@@ -1,0 +1,31 @@
+import type { Metadata } from "next";
+import { LegalPage, legalContact } from "@/components/legal/legal-page";
+
+export const metadata: Metadata = { title: "Data deletion · Bois & Chiffons" };
+// Read LEGAL_CONTACT_EMAIL at request time, not at build.
+export const dynamic = "force-dynamic";
+
+export default function DataDeletionPage() {
+  return (
+    <LegalPage title="Delete your data">
+      <p>You can remove the data the Bois &amp; Chiffons workspace holds about you and your connected accounts at any time.</p>
+
+      <h2>Disconnect Facebook, Instagram or Threads</h2>
+      <ul>
+        <li>In the app, open Settings, then Connections, and choose Disconnect. We delete the stored access tokens at once.</li>
+        <li>
+          Or, on Facebook, open Settings &amp; privacy, then Settings, then Business integrations (or Apps and websites),
+          find Bois &amp; Chiffons and remove it. On Instagram and Threads, remove it under Website permissions or Apps and
+          websites.
+        </li>
+      </ul>
+
+      <h2>Delete everything</h2>
+      <p>
+        Write to {legalContact()} from the email address you sign in with, asking us to delete your data. We confirm the
+        request and delete your account, the tokens and the content and insights we stored from your connected accounts
+        within 30 days, except where the law requires us to keep a record.
+      </p>
+    </LegalPage>
+  );
+}
