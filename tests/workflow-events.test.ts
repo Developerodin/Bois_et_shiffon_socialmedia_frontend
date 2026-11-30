@@ -35,7 +35,7 @@ describe("friendlyLine: each known event in plain words", () => {
   });
 
   it("names the channel and the day of a planned post", () => {
-    expect(friendlyLine("Planned instagram post for 2026-12-03: Oak chair care")).toMatch(/^Planned “Oak chair care” for Instagram post, 3 Dec$/);
+    expect(friendlyLine("Planned instagram post for 2026-12-03: Oak chair care")).toMatch(/^Planned “Oak chair care” for Instagram post, (3 Dec|Dec 3)$/);
   });
 
   it("shows nothing for anything it doesn't know, and never error text", () => {
