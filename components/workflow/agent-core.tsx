@@ -48,6 +48,7 @@ function Motif({ agent }: { agent: WorkflowStage }) {
       return (
         <g className="core-motif">
           <rect className="core-scan" x="26" y="43.5" width="36" height="1" rx="0.5" />
+          <path className="core-tick" d="M60 62 l2.5 2.5 l5 -5.5" fill="none" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </g>
       );
   }

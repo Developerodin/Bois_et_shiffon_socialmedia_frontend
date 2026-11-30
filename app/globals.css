@@ -228,7 +228,8 @@
 .agent-core .core-motif { fill: color-mix(in srgb, var(--primary) 55%, transparent); stroke: color-mix(in srgb, var(--primary) 40%, transparent); }
 .agent-core .core-motif rect, .agent-core .core-motif circle { stroke: none; }
 .agent-core .core-type { transform-box: fill-box; transform-origin: left; }
-.agent-core .core-node { transform-box: fill-box; transform-origin: center; }
+.agent-core .core-node, .agent-core .core-tick { transform-box: fill-box; transform-origin: center; }
+.agent-core .core-motif .core-tick { stroke: var(--primary); }
 .agent-core .core-check { stroke: var(--primary); stroke-dasharray: 1; stroke-dashoffset: 0; animation: core-draw 520ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both; }
 .agent-core[data-state="waiting"] .core-ring-outer { stroke: var(--warning); }
 .agent-core[data-state="attention"] .core-ring-outer { stroke: color-mix(in srgb, var(--warning) 60%, transparent); }
@@ -250,9 +251,10 @@
 .agent-core[data-state="running"] .core-swap-a { animation: core-swap-a 3.2s ease-in-out infinite; }
 .agent-core[data-state="running"] .core-swap-b { animation: core-swap-b 3.2s ease-in-out infinite; }
 .agent-core[data-state="running"] .core-scan { animation: core-scan 2.8s ease-in-out infinite alternate; }
+.agent-core[data-state="running"] .core-tick { animation: core-node 2.8s ease-in-out 1.4s infinite both; }
 .agent-core[data-state="running"] .core-icon { animation: core-icon 2.6s ease-in-out infinite; }
 .agent-core[data-paused] * { animation-play-state: paused !important; }
-.agent-core .core-mark { animation: check-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.agent-core .core-mark { animation: core-mark-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 @keyframes core-spin { to { transform: rotate(360deg); } }
 @keyframes core-breathe { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.94); opacity: 0.75; } }
@@ -264,6 +266,7 @@
 @keyframes core-swap-a { 0%, 35% { transform: none; } 50%, 85% { transform: translateX(16px); } 100% { transform: none; } }
 @keyframes core-swap-b { 0%, 35% { transform: none; } 50%, 85% { transform: translateX(-16px); } 100% { transform: none; } }
 @keyframes core-scan { from { transform: translateY(-12px); opacity: 0.3; } 50% { opacity: 0.9; } to { transform: translateY(12px); opacity: 0.3; } }
+@keyframes core-mark-in { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
 @keyframes core-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
 /* The "Create with agents" dialog's entrance (workflow-panel.tsx, plan-with-agents.tsx), on open only. The scrim fades

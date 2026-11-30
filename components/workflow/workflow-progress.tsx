@@ -107,10 +107,10 @@ export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; a
             </p>
             <p role="status" className="text-base font-medium text-pretty">{message.title}</p>
             {message.detail && <p className="text-sm text-muted-foreground text-pretty">{message.detail}</p>}
-            {/* activity feed */}
-            {feed}
           </div>
         </div>
+        {/* activity feed */}
+        {feed}
         <div className="flex flex-col gap-1.5">
           <div
             role="progressbar"
