@@ -1,0 +1,157 @@
+import type { Connection } from "@/components/settings/api";
+import { PLAN_CHANNELS, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
+import { CHANNEL_PROVIDER } from "@/lib/social-channels";
+import type { WorkflowGate, WorkflowStatus, WorkflowTarget, WorkflowView } from "@/shared";
+
+/**
+ * "Create with agents" (content workflows, server/content/workflow.ts): the pure parts of the wizard and of the
+ * workflow card's scope line.
+ */
+
+/**
+ * One destination the wizard offers: an account to post from, or a network with no working account (draft only: the
+ * posts are written and approved but nothing can publish them until it connects), or a by-hand network.
+ * connected: an ACTIVE account. reconnect: an account that needs reconnecting (ERROR), draft only. none: no account,
+ * draft only. manual: LinkedIn and X, posted by hand. off: by hand, and the agents don't plan it yet
+ * (PLANNER_HAND_CHANNELS). unknown: the role can't read connections (or they failed to load); the posts are bound to
+ * no account, as before workflows.
+ */
+export type DestinationState = "connected" | "reconnect" | "none" | "manual" | "off" | "unknown";
+export type Destination = {
+  key: string;
+  group: PlanChannelKey;
+  label: string;
+  /** The account's name (a Page, a handle), when there is one. */
+  account: string | null;
+  connectionId: string | null;
+  state: DestinationState;
+  /** Nothing will publish its posts: chosen only on purpose, and said so. */
+  draftOnly: boolean;
+  channels: readonly string[];
+};
+
+/**
+ * The destinations, one row per working account of each network the agents plan (a Facebook Page, an Instagram
+ * account), a "needs reconnect" row per broken one, or one "not connected" row. Revoked accounts are gone. `conns`:
+ * the brand's connections, or null when the role can't read them (one row per network, state unknown). `hand`: whether
+ * the agents may plan LinkedIn and X.
+ */
+export function destinationsFor(conns: readonly Connection[] | null, hand: boolean): Destination[] {
+  const out: Destination[] = [];
+  for (const g of PLAN_CHANNELS) {
+    const row = (over: Partial<Destination> & Pick<Destination, "key" | "state">): Destination => ({
+      group: g.key, label: g.label, account: null, connectionId: null, draftOnly: false, channels: g.channels, ...over,
+    });
+    if (g.byHand) {
+      out.push(row({ key: g.key, state: hand ? "manual" : "off" }));
+      continue;
+    }
+    if (!conns) {
+      out.push(row({ key: g.key, state: "unknown" }));
+      continue;
+    }
+    const provider = CHANNEL_PROVIDER[g.channels[0]];
+    const mine = conns.filter((c) => c.provider === provider && c.status !== "REVOKED");
+    for (const c of mine) {
+      out.push(
+        c.status === "ACTIVE"
+          ? row({ key: `${g.key}:${c.id}`, account: c.displayName, connectionId: c.id, state: "connected" })
+          : row({ key: `${g.key}:${c.id}`, account: c.displayName, state: "reconnect", draftOnly: true }),
+      );
+    }
+    if (!mine.length) out.push(row({ key: g.key, state: "none", draftOnly: true }));
+  }
+  return out;
+}
+
+export const selectable = (d: Destination) => d.state !== "off";
+
+/**
+ * Ticks or unticks a destination. One per network for now (the server takes one account per channel): ticking a
+ * second Facebook Page replaces the first.
+ */
+export function toggleDestination(picked: readonly string[], d: Destination, all: readonly Destination[]): string[] {
+  if (picked.includes(d.key)) return picked.filter((k) => k !== d.key);
+  const sameGroup = new Set(all.filter((x) => x.group === d.group).map((x) => x.key));
+  return [...picked.filter((k) => !sameGroup.has(k)), d.key];
+}
+
+/**
+ * What to tick when the wizard opens: the networks the calendar's channel filter names (none: every network the
+ * agents plan), each with its first working account, or the row whose state is unknown. A network that would only be
+ * draft only is never ticked for the person: they tick it on purpose.
+ */
+export function preselectDestinations(all: readonly Destination[], filter: string | undefined, hand: boolean): string[] {
+  const groups = preselectedChannels(filter, hand);
+  return groups.flatMap((g) => {
+    const first = all.find((d) => d.group === g && (d.state === "connected" || d.state === "unknown" || d.state === "manual"));
+    return first ? [first.key] : [];
+  });
+}
+
+/** The server's targets for the ticked destinations: each of a network's channels, posted from its account (or none). */
+export function targetsFor(picked: readonly string[], all: readonly Destination[]): WorkflowTarget[] {
+  return all.filter((d) => picked.includes(d.key) && selectable(d)).flatMap((d) => d.channels.map((channel) => ({ channel, connectionId: d.connectionId })));
+}
+
+/** Above this many posts the wizard asks for a second confirmation. */
+export const LARGE_BATCH = 12;
+/** The most posts a workflow may plan (the server's MAX_WORKFLOW_POSTS). */
+export const MAX_POSTS = 30;
+/** Each ticked destination is one account (or one network), so the plan has at most this many posts. */
+export const upperBound = (destinations: number, perDestination: number) => destinations * perDestination;
+
+/** YYYY-MM-DD of a day `days` after today (UTC, as the server reads the schedule). */
+export const utcDayFromNow = (days: number, now = new Date()) => new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10);
+
+/** The status in a few words, for the card and the workflow dialog. */
+export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
+  DRAFT: "Not started",
+  SCOUTING: "Scout is finding ideas",
+  REVIEW_IDEAS: "Ideas ready for your review",
+  PLANNING: "Planning posts",
+  REVIEW_PLAN: "Plan ready for your review",
+  REVIEW_BRIEFS: "Briefs ready for your review",
+  RUNNING: "Writing and checking drafts",
+  DONE: "Done: posts await approval",
+  NEEDS_ATTENTION: "Needs attention",
+  FAILED: "A step failed",
+  CANCELLED: "Cancelled",
+};
+
+const GATES: Partial<Record<WorkflowStatus, WorkflowGate>> = { REVIEW_IDEAS: "ideas", REVIEW_PLAN: "plan", REVIEW_BRIEFS: "briefs" };
+/** The gate a workflow waits at for a person, or null. */
+export const gateOf = (status: WorkflowStatus): WorkflowGate | null => GATES[status] ?? null;
+export const GATE_NOUN: Record<WorkflowGate, string> = { ideas: "ideas", plan: "plan", briefs: "briefs" };
+/** A workflow an agent is working on now: poll it. */
+export const isWorking = (status: WorkflowStatus) => status === "SCOUTING" || status === "PLANNING" || status === "RUNNING";
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * A workflow's scope in one line, from what it stored and its posts: "3 products · Instagram + Facebook · 8 planned
+ * posts". Networks are named once (Instagram's formats are one Instagram); cancelled posts don't count.
+ */
+export function scopeLine(w: Pick<WorkflowView, "input" | "posts">): string {
+  const { productMode, productIds = [], targets } = w.input;
+  const products =
+    productMode === "manual" ? plural(productIds.length, "product") : productMode === "scout" ? "Products by Scout" : productMode === "none" ? "Brand posts" : "Products from the catalogue";
+  const networks = [...new Set(targets.map((t) => PLAN_CHANNELS.find((g) => (g.channels as readonly string[]).includes(t.channel))?.label ?? t.channel))];
+  const posts = Object.entries(w.posts).reduce((n, [status, count]) => (status === "CANCELLED" ? n : n + count), 0);
+  return [products, networks.join(" + "), posts ? plural(posts, "planned post") : "No posts yet"].join(" · ");
+}
+
+/**
+ * The most posts a workflow plans, from its schedule: posts per destination × destinations (an account, else the
+ * channel's network, else the channel, as the server counts them). null without a schedule (no limit).
+ */
+export function postLimit(input: Pick<WorkflowView["input"], "targets" | "schedule">): { perDestination: number; destinations: number; total: number } | null {
+  if (!input.schedule) return null;
+  const destinations = new Set(input.targets.map((t) => t.connectionId ?? CHANNEL_PROVIDER[t.channel] ?? t.channel)).size;
+  return { perDestination: input.schedule.postsPerDestination, destinations, total: destinations * input.schedule.postsPerDestination };
+}
+
+/** The ideas to keep ticked at first: Scout's recommendations, best first, up to the most a workflow plans. Rejected ones never. */
+export function defaultKept(ideas: readonly { id: string; decision: string; score: number }[], max: number): string[] {
+  return [...ideas].filter((i) => i.decision === "RECOMMEND").sort((a, b) => b.score - a.score).slice(0, max).map((i) => i.id);
+}

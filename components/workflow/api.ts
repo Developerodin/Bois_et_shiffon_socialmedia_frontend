@@ -1,0 +1,64 @@
+"use client";
+
+import { request } from "@/components/settings/api";
+import { fetchShared, JOB_INTERVALS, putShared, useJob } from "@/components/workspace/use-job";
+import { isWorking } from "@/lib/workflow";
+import type { ApprovedIdea, PatchWorkflowRequest, StartWorkflowRequest, WorkflowView } from "@/shared";
+
+/**
+ * The content-workflows API (server: app/api/v1/.../content-workflows). `base`: the brand's API path. Reads go through
+ * the shared per-URL cache, so the card, the wizard and the review dialog share one request per workflow and see an
+ * approval's answer at once.
+ */
+export type WorkflowListRow = Pick<WorkflowView, "id" | "status" | "source" | "createdAt" | "input">;
+
+const listUrl = (base: string) => `${base}/content-workflows`;
+export const workflowUrl = (base: string, id: string) => `${base}/content-workflows/${encodeURIComponent(id)}`;
+
+export async function startWorkflow(base: string, body: StartWorkflowRequest): Promise<WorkflowView> {
+  const { workflow } = await request<{ workflow: WorkflowView }>(listUrl(base), { method: "POST", body: JSON.stringify(body) });
+  putShared(workflowUrl(base, workflow.id), { workflow });
+  void fetchShared(listUrl(base), true).catch(() => undefined);
+  return workflow;
+}
+
+async function patch(base: string, id: string, body: PatchWorkflowRequest): Promise<WorkflowView> {
+  const { workflow } = await request<{ workflow: WorkflowView }>(workflowUrl(base, id), { method: "PATCH", body: JSON.stringify(body) });
+  // The answer has no review (it moved past the gate, or was cancelled): read it again for the card and the dialog.
+  await fetchShared(workflowUrl(base, id), true).catch(() => putShared(workflowUrl(base, id), { workflow }));
+  void fetchShared(listUrl(base), true).catch(() => undefined);
+  return workflow;
+}
+export const approveIdeas = (base: string, id: string, ideas: ApprovedIdea[]) => patch(base, id, { action: "approve", stage: "ideas", ideas });
+export const approveGate = (base: string, id: string, stage: "plan" | "briefs") => patch(base, id, { action: "approve", stage });
+export const cancelWorkflow = (base: string, id: string) => patch(base, id, { action: "cancel" });
+
+// Module-level: useJob restarts its polling when these change.
+const pickWorkflow = (d: { workflow: WorkflowView }) => d.workflow;
+const settled = (w: WorkflowView) => !isWorking(w.status);
+const pickList = (d: { workflows: WorkflowListRow[] }) => d.workflows;
+const once = () => true;
+const GONE = [403, 404] as const;
+
+/** One workflow, polled while an agent works on it (Scout, the Planner, the chain); read once at a gate or when done. */
+export function useWorkflow(base: string, id: string | null, off = false) {
+  return useJob(id ? workflowUrl(base, id) : `${listUrl(base)}/none`, { pick: pickWorkflow as (d: never) => WorkflowView, done: settled, intervals: JOB_INTERVALS.always, stopOn: GONE, off: off || !id });
+}
+
+/** How far back the card looks for "the current workflow". */
+const RECENT_MS = 30 * 86_400_000;
+
+/**
+ * The brand's current workflow for the card: of those started in the last 30 days and not cancelled, the latest one
+ * waiting at a review, else the latest (the list's stored status; its own read gives the live one). null when there
+ * is none; undefined while loading. ponytail: one workflow on the card; a second one waiting at a review shows once
+ * the first is approved or cancelled. A list of open workflows is the upgrade (Phase 7).
+ */
+export function useCurrentWorkflowId(base: string, off = false): string | null | undefined {
+  const list = useJob(listUrl(base), { pick: pickList as (d: never) => WorkflowListRow[], done: once, intervals: JOB_INTERVALS.always, stopOn: GONE, off }).data;
+  if (!list) return undefined;
+  const now = Date.now();
+  const recent = list.filter((w) => w.status !== "CANCELLED" && now - new Date(w.createdAt).getTime() < RECENT_MS);
+  // One waiting for a person first, so a second workflow started meanwhile never hides its review.
+  return (recent.find((w) => w.status.startsWith("REVIEW_")) ?? recent[0])?.id ?? null;
+}

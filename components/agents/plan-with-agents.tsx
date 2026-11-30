@@ -1,91 +1,288 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import Link from "next/link";
-import { LoaderCircle, Sparkles } from "lucide-react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { ChevronLeft, LoaderCircle, Sparkles } from "lucide-react";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
-import { errorMessage, request } from "@/components/settings/api";
+import type { Product } from "@/components/products/api";
+import { errorMessage, type Connection } from "@/components/settings/api";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import type { Conns } from "@/components/social/channel-connection";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { fetchShared, useBrandData } from "@/components/workspace/use-job";
-import { channelsFor, PLAN_CHANNELS, plannerChainBody, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
-import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { connectionState, providersOf } from "@/lib/social-channels";
+import { startWorkflow } from "@/components/workflow/api";
+import { ProductPicker } from "@/components/workflow/product-picker";
+import { WorkflowPanel } from "@/components/workflow/workflow-panel";
+import type { Opportunity } from "@/components/workspace/content-panels";
+import { useBrandData } from "@/components/workspace/use-job";
+import { creditsText, loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
+import { destinationsFor, LARGE_BATCH, MAX_POSTS, preselectDestinations, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
+import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
+import { cn } from "@/lib/utils";
 
 // Module-level: useBrandData restarts its polling when `pick` changes.
-const pickShortlisted = (d: { opportunities: { status: string }[] }) => d.opportunities.filter((o) => o.status === "SHORTLISTED").length;
-// The Planner already queued or running (Start would join or double it), and whether it may plan LinkedIn and X.
-const pickPlanner = (d: { agents: { key: string; lastRun: { status: string } | null }[]; plannerHandChannels?: boolean }) => {
-  const s = d.agents.find((a) => a.key === "planner")?.lastRun?.status;
-  return { running: s === "QUEUED" || s === "RUNNING", hand: d.plannerHandChannels === true };
-};
+const pickIdeas = (d: { opportunities: Opportunity[] }) => d.opportunities;
+const pickHand = (d: { plannerHandChannels?: boolean }) => d.plannerHandChannels === true;
+const pickConns = (d: { connections: Connection[] }) => d.connections;
 
-/** A channel's line in the dialog: published by hand, connected, or draft only (not connected); nothing while unknown. */
-function channelNote(c: (typeof PLAN_CHANNELS)[number], conns: Conns, hand: boolean) {
-  if (c.byHand && !hand) return <StatusBadge quiet tone="muted">Not planned by the agents yet</StatusBadge>;
-  if (c.byHand) return <StatusBadge quiet tone="muted">Published by hand</StatusBadge>;
-  if (!conns || typeof conns !== "object") return null;
-  const state = connectionState(providersOf(c.filter), conns.list, conns.names);
-  return state.kind === "connected" ? <StatusBadge quiet tone="good">Connected</StatusBadge> : <StatusBadge quiet tone="muted">Draft only</StatusBadge>;
+const STEPS = ["destinations", "products", "ideas", "schedule", "start"] as const;
+type Step = (typeof STEPS)[number];
+const STEP_LABEL: Record<Step, string> = { destinations: "Where to post", products: "Products", ideas: "Ideas", schedule: "Schedule", start: "Start" };
+type ProductMode = "none" | "manual" | "scout";
+type IdeaSource = "scout" | "mine";
+
+const STATE_BADGE: Record<Destination["state"], { label: string; tone: "good" | "warn" | "muted" | "info" }> = {
+  connected: { label: "Connected", tone: "good" },
+  reconnect: { label: "Needs reconnect: draft only", tone: "warn" },
+  none: { label: "Not connected: draft only", tone: "muted" },
+  manual: { label: "Posted by hand", tone: "info" },
+  off: { label: "Not planned by the agents yet", tone: "muted" },
+  unknown: { label: "Connection not shown to you", tone: "muted" },
+};
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const fresh = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `wf-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+function Radio({ name, checked, onChange, disabled, title, note }: { name: string; checked: boolean; onChange: () => void; disabled?: boolean; title: string; note: ReactNode }) {
+  return (
+    <label className={cn("flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60", checked ? "border-control" : "border-border")}>
+      <input type="radio" name={name} className="mt-0.5 size-4 shrink-0 accent-primary" checked={checked} disabled={disabled} onChange={onChange} />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-medium">{title}</span>
+        <span className="text-xs text-muted-foreground">{note}</span>
+      </span>
+    </label>
+  );
 }
 
 /**
- * "Plan with agents": pick the channels, see how many ideas are shortlisted, then Start runs the Planner with the posts
- * chain on (Planner → Brief writer → Creator → Quality, as the phone's Generate calendar). With nothing shortlisted it
- * offers Find ideas (Scout) instead. `filter`: a calendar channel filter to preselect (a group preselects its channels).
- * Only for roles that can run agents (agents.run); others get nothing.
+ * "Create with agents": a content workflow in five steps, then its progress and reviews in the same dialog.
+ * 1. Where to post: each connected account, or a network that isn't connected (draft only, ticked on purpose).
+ * 2. Products: brand posts (none), chosen products (locked: the agents use only these) or Scout's recommendations.
+ * 3. Ideas: Scout finds fresh ones (you keep some before anything is planned), or your shortlisted and new ones.
+ * 4. Schedule: the first day and how many posts each destination gets at most.
+ * 5. Start: the summary and the price (Scout now and the Planner after you keep the ideas, or the Planner now).
+ * The workflow then stops after each agent for one approval of its whole batch (ideas, plan, briefs); each post
+ * ends at the usual approval. `filter`: a calendar channel filter to preselect (a group preselects its networks).
+ * `conns`: the page's connections when it has them, else they are read here (a role that can't read them sees every
+ * network as "not shown"). Only for roles that can run agents (agents.run).
  */
-export function PlanWithAgents({ base, perms, filter, conns = "hidden", label = "Plan with agents", variant = "default", labelClassName }: { base: string; perms: string[]; filter?: string; conns?: Conns; label?: string; variant?: "default" | "secondary" | "outline"; /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string }) {
+export function PlanWithAgents({ base, perms, filter, conns, label = "Create with agents", variant = "default", labelClassName }: { base: string; perms: string[]; filter?: string; conns?: Conns; label?: string; variant?: "default" | "secondary" | "outline"; /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string }) {
+  const canRun = perms.includes("agents.run");
   const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState<PlanChannelKey[]>(() => preselectedChannels(filter));
+  const [step, setStep] = useState<Step>("destinations");
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [productMode, setProductMode] = useState<ProductMode>("none");
+  const [products, setProducts] = useState<Product[]>([]);
+  const [ideaSource, setIdeaSource] = useState<IdeaSource | null>(null);
+  const [ideaIds, setIdeaIds] = useState<string[] | null>(null);
+  const [from, setFrom] = useState(() => utcDayFromNow(1));
+  const [perDestination, setPerDestination] = useState(2);
+  const [bigOk, setBigOk] = useState(false);
+  const [requestId, setRequestId] = useState(fresh);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [started, setStarted] = useState<string | null>(null);
-  const canRun = perms.includes("agents.run");
-  const shortlisted = useBrandData(base, "opportunities", pickShortlisted as (d: never) => number, canRun && open).data;
-  const planner = useBrandData(base, "agents", pickPlanner as (d: never) => { running: boolean; hand: boolean }, canRun && open && perms.includes("agents.read")).data;
-  const hand = planner?.hand ?? false;
-  const offered = (k: PlanChannelKey) => hand || !PLAN_CHANNELS.find((c) => c.key === k)!.byHand;
+  const [workflowId, setWorkflowId] = useState<string | null>(null);
+
+  const given = conns && typeof conns === "object" ? conns.list : null;
+  // The page's list; ours when the page has none (or is still reading it). The role can't read them ("hidden", a 403)
+  // or the read failed: every network's state is unknown.
+  const unread = conns === "hidden" || conns === "failed";
+  const own = useBrandData(base, "connections", pickConns as (d: never) => Connection[], canRun && open && !given && !unread);
+  const list = given ?? own.data ?? (own.failed || unread ? null : undefined);
+  const hand = useBrandData(base, "agents", pickHand as (d: never) => boolean, canRun && open && perms.includes("agents.read")).data ?? false;
+  const ideas = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[], canRun && open).data;
   const workspaceId = workspaceIdOf(base);
-  const planPrice = useRunPrice(workspaceId, "planner");
-  const scoutPrice = useRunPrice(workspaceId, "scout");
+  const scoutPrice = useRunPrice(canRun ? workspaceId : null, "scout");
+  const planPrice = useRunPrice(canRun ? workspaceId : null, "planner");
+
+  const destinations = useMemo(() => (list === undefined ? null : destinationsFor(list, hand)), [list, hand]);
+  // Ticked once the destinations are known (the filter's networks), then the person's.
+  const chosenKeys = picked ?? (destinations ? preselectDestinations(destinations, filter, hand) : []);
+  const chosen = destinations ? destinations.filter((d) => chosenKeys.includes(d.key) && selectable(d)) : [];
+  // Ideas a person can plan: shortlisted first, then new ones (never ones Scout advises skipping, nor planned or dismissed).
+  const plannable = useMemo(
+    () => (ideas ?? []).filter((o) => o.status === "SHORTLISTED" || (o.status === "NEW" && o.decision !== "REJECT")).sort((a, b) => Number(b.status === "SHORTLISTED") - Number(a.status === "SHORTLISTED") || b.score - a.score),
+    [ideas],
+  );
+  const source: IdeaSource = productMode === "scout" || (ideas && !plannable.length) ? "scout" : (ideaSource ?? (plannable.some((o) => o.status === "SHORTLISTED") ? "mine" : "scout"));
+  const pickedIdeas = ideaIds ?? plannable.filter((o) => o.status === "SHORTLISTED").slice(0, MAX_WORKFLOW_IDEAS).map((o) => o.id);
+  const most = Math.max(1, Math.min(10, Math.floor(MAX_POSTS / Math.max(1, chosen.length))));
+  const per = Math.min(perDestination, most);
+  const bound = upperBound(chosen.length, per);
+  const draftOnly = chosen.filter((d) => d.draftOnly);
 
   const change = useCallback(
     (o: boolean) => {
       if (busy) return;
       if (o) {
-        setPicked(preselectedChannels(filter, hand));
+        // A fresh wizard each time it opens: a new request id, the filter's networks, nothing else carried over.
+        setStep("destinations");
+        setPicked(null);
+        setProductMode("none");
+        setProducts([]);
+        setIdeaSource(null);
+        setIdeaIds(null);
+        setFrom(utcDayFromNow(1));
+        setPerDestination(2);
+        setBigOk(false);
+        setRequestId(fresh());
         setError(null);
-        setStarted(null);
+        setWorkflowId(null);
       }
       setOpen(o);
     },
-    [busy, filter, hand],
+    [busy],
   );
 
-  async function start(agent: "planner" | "scout") {
+  if (!canRun) return null;
+
+  const stepOk: Record<Step, boolean> = {
+    destinations: chosen.length > 0,
+    products: productMode !== "manual" || products.length > 0,
+    ideas: source === "scout" || pickedIdeas.length > 0,
+    schedule: !!from,
+    start: bound <= LARGE_BATCH || bigOk,
+  };
+  const at = STEPS.indexOf(step);
+
+  async function start() {
     setBusy(true);
     setError(null);
     try {
       await ensureWorkLanguage(base);
-      await request(`${base}/agents/${agent}/runs`, { method: "POST", body: agent === "planner" ? plannerChainBody(channelsFor(picked.filter((k) => offered(k)))) : "{}" });
+      const body: StartWorkflowRequest = {
+        requestId,
+        source: "web-wizard",
+        start: source === "scout" ? "scout" : "planner",
+        targets: targetsFor(chosenKeys, destinations ?? []),
+        productMode,
+        ...(productMode === "manual" ? { productIds: products.map((p) => p.id) } : {}),
+        ...(source === "mine" ? { ideaIds: pickedIdeas } : {}),
+        schedule: { from, postsPerDestination: per },
+      };
+      const w = await startWorkflow(base, body);
       if (workspaceId) void loadPlanCredits(workspaceId, true);
-      // The agent strips and panels share this list: they see the run at once and poll while it goes.
-      void fetchShared(`${base}/agents`, true).catch(() => undefined);
-      setStarted(agent === "planner" ? "The agents are planning your posts. Each one gets its brief, draft and quality check, then waits for your approval." : "Scout is finding ideas. Shortlist the ones you like, then plan them here.");
+      setWorkflowId(w.id);
     } catch (e) {
-      if (!isRunCancelled(e)) setError(errorMessage(e, agent === "planner" ? "Couldn't start the Planner. Try again." : "Couldn't start Scout. Try again."));
+      if (!isRunCancelled(e)) setError(errorMessage(e, "Couldn't start the workflow. Try again."));
     } finally {
       setBusy(false);
     }
   }
 
-  if (!canRun) return null;
-  const chosen = picked.filter((k) => offered(k));
-  const toggle = (k: PlanChannelKey) => setPicked((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]));
+  const accounts = new Map((list ?? []).map((c) => [c.id, c.displayName]));
+  let body: ReactNode;
+  if (workflowId) body = <WorkflowPanel base={base} workflowId={workflowId} canRun={canRun} accounts={accounts} />;
+  else if (step === "destinations") {
+    body = !destinations ? (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />Checking your connections…</p>
+    ) : (
+      <fieldset className="flex min-w-0 flex-col gap-1">
+        <legend className="mb-1 text-sm">Where should the posts go? One account per network.</legend>
+        {destinations.map((d) => (
+          <label key={d.key} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1 text-sm hover:bg-muted has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+            <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={chosenKeys.includes(d.key)} disabled={!selectable(d)} onChange={() => setPicked(toggleDestination(chosenKeys, d, destinations))} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span>{d.label}</span>
+              {d.account && <span className="truncate text-xs text-muted-foreground">{d.account}</span>}
+            </span>
+            <StatusBadge quiet tone={STATE_BADGE[d.state].tone}>{STATE_BADGE[d.state].label}</StatusBadge>
+          </label>
+        ))}
+        {draftOnly.length > 0 && (
+          <p role="status" className="mt-1 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+            {draftOnly.map((d) => d.label).join(", ")}: the posts are written and approved as usual, but nothing publishes them until the account is connected.
+          </p>
+        )}
+      </fieldset>
+    );
+  } else if (step === "products") {
+    body = (
+      <fieldset className="flex min-w-0 flex-col gap-2">
+        <legend className="mb-1 text-sm">Which products should the posts feature?</legend>
+        <Radio name="products" checked={productMode === "none"} onChange={() => setProductMode("none")} title="Brand posts" note="About the brand: its craft, story and values. No product." />
+        <Radio name="products" checked={productMode === "manual"} onChange={() => setProductMode("manual")} title="Choose products" note="Locked: the agents use only the products you choose, never others." />
+        <Radio name="products" checked={productMode === "scout"} onChange={() => setProductMode("scout")} title="Let Scout recommend products" note="Scout suggests products from your catalogue for each idea, with a reason. You keep or remove them before anything is planned." />
+        {productMode === "manual" && <ProductPicker base={base} value={products} onChange={setProducts} max={MAX_WORKFLOW_PRODUCTS} />}
+      </fieldset>
+    );
+  } else if (step === "ideas") {
+    const forced = productMode === "scout" ? "Scout recommends the products, so it finds the ideas too." : ideas && !plannable.length ? "You have no ideas to plan yet." : null;
+    body = (
+      <fieldset className="flex min-w-0 flex-col gap-2">
+        <legend className="mb-1 text-sm">What should the posts be about?</legend>
+        <Radio name="ideas" checked={source === "scout"} onChange={() => setIdeaSource("scout")} title="Find fresh ideas with Scout" note={`Scout looks for moments, trends and questions worth posting about. You keep the ones you like before anything is planned.${scoutPrice ? ` ${creditsText(scoutPrice)}.` : ""}`} />
+        <Radio name="ideas" checked={source === "mine"} onChange={() => setIdeaSource("mine")} disabled={!!forced} title="Use ideas you have" note={forced ?? `Up to ${MAX_WORKFLOW_IDEAS} of your shortlisted or new ideas.`} />
+        {source === "mine" && (
+          <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-lg border border-border p-1">
+            {plannable.map((o) => {
+              const on = pickedIdeas.includes(o.id);
+              const full = pickedIdeas.length >= MAX_WORKFLOW_IDEAS;
+              return (
+                <li key={o.id}>
+                  <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+                    <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={on} disabled={!on && full} onChange={() => setIdeaIds(on ? pickedIdeas.filter((x) => x !== o.id) : [...pickedIdeas, o.id])} />
+                    <span className="flex min-w-0 flex-col">
+                      <span>{o.title}</span>
+                      <span className="text-xs text-muted-foreground">{o.status === "SHORTLISTED" ? "Shortlisted" : o.decision === "RECOMMEND" ? "New · Recommended" : "New · Scout advises hold"}</span>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </fieldset>
+    );
+  } else if (step === "schedule") {
+    body = (
+      <div className="flex flex-col gap-4">
+        <label className="flex flex-col gap-1.5 text-sm">
+          <span className="text-muted-foreground">First day of the plan</span>
+          <Input type="date" value={from} min={utcDayFromNow(1)} max={utcDayFromNow(MAX_WORKFLOW_START_DAYS)} onChange={(e) => setFrom(e.target.value)} required />
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm">
+          <span className="text-muted-foreground">Posts for each destination, at most</span>
+          <select value={per} onChange={(e) => setPerDestination(Number(e.target.value))} className="h-9 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:h-11">
+            {Array.from({ length: most }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        <p className="text-xs text-muted-foreground">
+          The Planner dates each post over the 30 days from that day, on each channel&rsquo;s usual posting days and around the posts already on your calendar. You choose the time when you schedule each approved post.
+        </p>
+      </div>
+    );
+  } else {
+    body = (
+      <div className="flex flex-col gap-3 text-sm">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
+          <dt className="text-muted-foreground">Where</dt>
+          <dd>{chosen.map((d) => `${d.label}${d.account ? ` (${d.account})` : ""}${d.draftOnly ? ": draft only" : ""}`).join(", ")}</dd>
+          <dt className="text-muted-foreground">Products</dt>
+          <dd>{productMode === "none" ? "Brand posts, no product" : productMode === "scout" ? "Recommended by Scout, for you to keep or remove" : products.map((p) => p.title).join(", ")}</dd>
+          <dt className="text-muted-foreground">Ideas</dt>
+          <dd>{source === "scout" ? "Fresh ideas from Scout, for you to choose" : plural(pickedIdeas.length, "idea")}</dd>
+          <dt className="text-muted-foreground">Posts</dt>
+          <dd>Up to {plural(bound, "post")} from {new Date(`${from}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" })}</dd>
+          <dt className="text-muted-foreground">Price</dt>
+          <dd>
+            {source === "scout"
+              ? <>{withPrice("Scout now", scoutPrice)}, then {withPrice("the Planner", planPrice)} when you keep the ideas. The rest is included.</>
+              : <>{withPrice("The Planner", planPrice)}. The rest is included.</>}
+          </dd>
+        </dl>
+        <p className="text-xs text-muted-foreground">The agents stop after each step for your approval of the whole batch: {source === "scout" ? "the ideas, " : ""}the plan, then the briefs. Each post then waits for your approval as usual. Nothing is published by itself.</p>
+        {bound > LARGE_BATCH && (
+          <label className="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={bigOk} onChange={(e) => setBigOk(e.target.checked)} />
+            <span>This can make up to {bound} posts, each with a brief, a draft and a check. Start a batch this large.</span>
+          </label>
+        )}
+      </div>
+    );
+  }
+
   return (
     <>
       <Button size="sm" variant={variant} onClick={() => change(true)}>
@@ -93,50 +290,35 @@ export function PlanWithAgents({ base, perms, filter, conns = "hidden", label = 
         <span className={labelClassName}>{label}</span>
       </Button>
       <Dialog open={open} onOpenChange={change}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Plan with agents</DialogTitle>
-            <DialogDescription>The Planner turns your shortlisted ideas into dated posts. The Brief writer, Creator and Quality check then prepare each post for your approval.</DialogDescription>
+            <DialogTitle>Create with agents</DialogTitle>
+            <DialogDescription>
+              {workflowId ? "Your workflow. It stops after each agent for your approval." : `Step ${at + 1} of ${STEPS.length}: ${STEP_LABEL[step]}`}
+            </DialogDescription>
           </DialogHeader>
-          {started ? (
-            <p role="status" className="text-sm">{started}</p>
-          ) : (
-            <>
-              <fieldset className="flex flex-col gap-1">
-                <legend className="mb-1 text-sm font-medium">Channels</legend>
-                {PLAN_CHANNELS.map((c) => (
-                  <label key={c.key} className="flex min-h-9 items-center gap-3 rounded-md px-1 text-sm hover:bg-muted pointer-coarse:min-h-11">
-                    <input type="checkbox" className="size-4 accent-primary" checked={offered(c.key) && picked.includes(c.key)} disabled={!offered(c.key)} onChange={() => toggle(c.key)} />
-                    <span className="flex-1">{c.label}</span>
-                    {channelNote(c, conns, hand)}
-                  </label>
-                ))}
-              </fieldset>
-              <p className="text-sm text-muted-foreground">
-                {shortlisted === null ? "Checking your ideas…" : shortlisted === 1 ? "1 shortlisted idea" : `${shortlisted} shortlisted ideas`}
-                {" · "}
-                <Link href="/?peek=ideas" className="text-foreground underline underline-offset-2">
-                  Shortlist more
-                </Link>
-              </p>
-            </>
-          )}
+          {body}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <DialogFooter>
-            {started ? (
-              <Button size="sm" onClick={() => change(false)}>
-                Done
-              </Button>
-            ) : shortlisted === 0 ? (
-              <Button size="sm" onClick={() => void start("scout")} disabled={busy}>
-                {busy && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
-                {withPrice("Find ideas first", scoutPrice)}
-              </Button>
+          <DialogFooter className="gap-2">
+            {workflowId ? (
+              <Button size="sm" variant="outline" onClick={() => change(false)}>Close</Button>
             ) : (
-              <Button size="sm" onClick={() => void start("planner")} disabled={busy || !chosen.length || shortlisted === null || planner?.running}>
-                {(busy || planner?.running) && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
-                {planner?.running ? "Planning posts…" : withPrice("Start", planPrice)}
-              </Button>
+              <>
+                {at > 0 && (
+                  <Button size="sm" variant="ghost" onClick={() => setStep(STEPS[at - 1]!)} disabled={busy}>
+                    <ChevronLeft aria-hidden className="size-4" />
+                    Back
+                  </Button>
+                )}
+                {step === "start" ? (
+                  <Button size="sm" onClick={() => void start()} disabled={busy || !STEPS.every((s) => stepOk[s])}>
+                    {busy && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
+                    {withPrice(source === "scout" ? "Start with Scout" : "Start planning", source === "scout" ? scoutPrice : planPrice)}
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => setStep(STEPS[at + 1]!)} disabled={!stepOk[step]}>Next</Button>
+                )}
+              </>
             )}
           </DialogFooter>
         </DialogContent>

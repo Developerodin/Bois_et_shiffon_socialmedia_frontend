@@ -35,8 +35,6 @@ export function preselectedChannels(filter?: string, hand = false): PlanChannelK
   return offered.filter((c) => c.channels.some((ch) => wanted.has(ch))).map((c) => c.key);
 }
 
-/** The content channels the ticked options stand for. */
-export const channelsFor = (keys: readonly string[]): string[] => PLAN_CHANNELS.filter((c) => keys.includes(c.key)).flatMap((c) => [...c.channels]);
 
 export type StageState = "idle" | "queued" | "running" | "completed" | "failed";
 export const STAGE_LABEL: Record<StageState, string> = { idle: "Idle", queued: "Queued", running: "Running", completed: "Completed", failed: "Failed" };
@@ -69,12 +67,15 @@ export const CHAIN_STAGES = [
 export const ANALYST_STAGE = { key: "analyst", label: "Analyst" } as const;
 
 type Idea = { status: string };
-type Post = { status: string; studio?: boolean; latest?: { check?: { overall?: string } | null } | null };
+/** workflowId: a content workflow's post. Its brief and draft come from that workflow, after a person approves its plan
+ * and briefs, never from a plain run of the chain, so it isn't counted as waiting for one. */
+type Post = { status: string; studio?: boolean; workflowId?: string | null; latest?: { check?: { overall?: string } | null } | null };
 
 /**
  * What waits at each stage now, across the brand (current queues, not one run's output), counted the way the agents
  * pick their work: new ideas (Scout's output, to review), shortlisted ideas (the Planner's input), planned posts with no
- * version yet (the Brief writer's), briefs without a draft (the Creator's; studio reels are written in Reels), drafts not
+ * version yet (the Brief writer's), briefs without a draft (the Creator's; studio reels are written in Reels; a
+ * workflow's posts wait for its own approvals, shown by the workflow), drafts not
  * yet checked and drafts whose latest check is a blocker (Quality's), posts awaiting approval. A list not read (null)
  * gives no counts for its stages, never a guessed 0.
  * ponytail: the lists are capped (ideas: 100 newest best; posts: the calendar's 200 open + 30 days), so a bigger brand
@@ -85,8 +86,8 @@ export function workflowCounts(ideas: readonly Idea[] | null, posts: readonly Po
   return {
     newIdeas: n(ideas, (o) => o.status === "NEW"),
     shortlisted: n(ideas, (o) => o.status === "SHORTLISTED"),
-    toBrief: n(posts, (p) => p.status === "PLANNED" && !p.studio && !p.latest),
-    toDraft: n(posts, (p) => p.status === "BRIEF_READY" && !p.studio),
+    toBrief: n(posts, (p) => p.status === "PLANNED" && !p.studio && !p.latest && !p.workflowId),
+    toDraft: n(posts, (p) => p.status === "BRIEF_READY" && !p.studio && !p.workflowId),
     toCheck: n(posts, (p) => p.status === "DRAFT_REVIEW" && !p.latest?.check),
     blocked: n(posts, (p) => p.status === "DRAFT_REVIEW" && p.latest?.check?.overall === "BLOCKER"),
     awaitingApproval: n(posts, (p) => p.status === "AWAITING_APPROVAL"),
@@ -101,8 +102,8 @@ export type WorkflowCounts = ReturnType<typeof workflowCounts>;
 export function stageQueue<P extends Post>(key: string, posts: readonly P[]): { label: string; posts: P[] }[] {
   const pick = (label: string, test: (p: P) => boolean) => ({ label, posts: posts.filter(test) });
   const groups =
-    key === "planner" ? [pick("Planned, waiting for a brief", (p) => p.status === "PLANNED" && !p.studio && !p.latest)]
-    : key === "brief" ? [pick("Briefed, waiting for a draft", (p) => p.status === "BRIEF_READY" && !p.studio)]
+    key === "planner" ? [pick("Planned, waiting for a brief", (p) => p.status === "PLANNED" && !p.studio && !p.latest && !p.workflowId)]
+    : key === "brief" ? [pick("Briefed, waiting for a draft", (p) => p.status === "BRIEF_READY" && !p.studio && !p.workflowId)]
     : key === "creator" ? [pick("Drafted, waiting for the quality check", (p) => p.status === "DRAFT_REVIEW" && !p.latest?.check)]
     : key === "quality" ? [pick("Blocked by the check: needs fixes", (p) => p.status === "DRAFT_REVIEW" && p.latest?.check?.overall === "BLOCKER"), pick("Passed, awaiting your approval", (p) => p.status === "AWAITING_APPROVAL")]
     : [];

@@ -10,12 +10,15 @@ import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/langu
 import { errorMessage, request } from "@/components/settings/api";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
+import { useCurrentWorkflowId, useWorkflow } from "@/components/workflow/api";
+import { WorkflowDialog } from "@/components/workflow/workflow-panel";
 import { fetchShared, JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { ANALYST_STAGE, CHAIN_AGENTS, CHAIN_STAGES, FLAG_LABEL, nextAction, STAGE_LABEL, stageFlag, stageState, workflowCounts, type NextAction, type StageFlag, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
 import { calendarHref } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { GATE_NOUN, gateOf, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
 
 const COLLAPSED_KEY = "agent-strip.collapsed.v1";
 // Module-level: useJob restarts its polling when these change.
@@ -79,6 +82,11 @@ function nextTitle(n: NextAction): string {
   }
 }
 
+/** The banner's sentence while the current workflow waits at a gate. */
+const gateTitle = (gate: "ideas" | "plan" | "briefs") => (gate === "ideas" ? "Scout's ideas are ready for your review" : gate === "plan" ? "The plan is ready for your review" : "The briefs are ready for your review");
+/** Connection id → account name, to name a post's account in the workflow's review. */
+const accountsOf = (conns: Conns | undefined) => new Map(conns && typeof conns === "object" ? conns.list.map((c) => [c.id, c.displayName]) : []);
+
 const NEXT_NOTE: Record<NextAction["kind"], string> = {
   blocked: "Quality found a blocking issue in these drafts. Fix them, or send them back to the Creator.",
   chain: "The chain gives each post its brief, draft and quality check, then it waits for your approval.",
@@ -103,8 +111,10 @@ function Dot({ state, flag }: { state: StageState; flag?: StageFlag }) {
  * there, `onOpenIdeas`), else on the Overview. Collapsible, remembered per browser. Only for roles that read agents; starting runs needs
  * agents.run. `filter`, `conns`: a channel calendar's channel and the connections, so the Plan with agents dialog the
  * banner opens preselects that channel, as the toolbar's does.
- * TODO(Phase 2): a workflow scope line (products · channels · planned posts) once a workflow record is persisted; the
- * posts don't carry one shared scope today, so nothing is shown rather than a guess.
+ * The current workflow (the latest "Create with agents" of the last 30 days, not cancelled) shows as a scope line
+ * (products · networks · planned posts, from what it stored) with its status; Open shows it, with its review when it
+ * waits for a person. A workflow waiting for its ideas, plan or briefs to be approved takes the banner first: its posts
+ * aren't counted in the stages' queues (they wait for that approval, not for a plain run of the chain).
  */
 export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOpenAgent, onOpenIdeas }: { base: string; perms: string[]; className?: string; filter?: string; conns?: Conns; onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
   const canRead = perms.includes("agents.read");
@@ -121,6 +131,10 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const [starting, setStarting] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const workflowId = useCurrentWorkflowId(base, !canRead);
+  const workflow = useWorkflow(base, workflowId ?? null, !canRead).data;
+  const [workflowOpen, setWorkflowOpen] = useState(false);
+  const gate = workflow ? gateOf(workflow.status) : null;
   useEffect(() => {
     try {
       setCollapsed(localStorage.getItem(COLLAPSED_KEY) === "1");
@@ -161,6 +175,8 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const failed = CHAIN_STAGES.some((s) => stageState(runOf(s.key)) === "failed");
   const overall: { dot: string; label: string } | null = running
     ? { dot: DOT.running, label: "Agents at work" }
+    : gate
+      ? { dot: FLAG_DOT.waiting, label: "Waiting for you" }
     : failed
       ? { dot: DOT.failed, label: "An agent's last run failed" }
       : !next
@@ -223,10 +239,33 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
         {collapsed ? <ChevronRight aria-hidden className="size-4 shrink-0" /> : <ChevronDown aria-hidden className="size-4 shrink-0" />}
       </button>
       {collapsed ? (
-        next && <p className="-mt-1 truncate px-3 pb-2 text-xs text-muted-foreground">Next: {nextTitle(next)}</p>
+        (gate || next) && <p className="-mt-1 truncate px-3 pb-2 text-xs text-muted-foreground">Next: {gate ? gateTitle(gate) : nextTitle(next!)}</p>
       ) : (
         <div className="flex flex-col gap-3 border-t border-border p-3">
-          {next && (
+          {workflow ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span className="text-muted-foreground">Current workflow</span>
+              <span className="min-w-0 flex-1 basis-48 truncate font-medium" title={scopeLine(workflow)}>{scopeLine(workflow)}</span>
+              <span className="text-muted-foreground">{WORKFLOW_STATUS_LABEL[workflow.status]}</span>
+              {!gate && (
+                <Button size="sm" variant="ghost" onClick={() => setWorkflowOpen(true)}>Open</Button>
+              )}
+            </div>
+          ) : workflowId === null ? (
+            <p className="text-xs text-muted-foreground">No workflow yet: Create with agents picks where to post, the products and the ideas.</p>
+          ) : null}
+          {gate ? (
+            <div role="status" className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 @min-[34rem]/wf:flex-row @min-[34rem]/wf:items-center">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-muted-foreground">Next action</p>
+                <p className="text-sm font-medium">{gateTitle(gate)}</p>
+                <p className="text-xs text-muted-foreground">The agents wait for your approval of the whole batch before the next one starts.</p>
+              </div>
+              <div className="shrink-0">
+                <Button size="sm" onClick={() => setWorkflowOpen(true)}>Review {GATE_NOUN[gate]}</Button>
+              </div>
+            </div>
+          ) : next && (
             <div role="status" className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 @min-[34rem]/wf:flex-row @min-[34rem]/wf:items-center">
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">Next action</p>
@@ -324,6 +363,9 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
             )}
           </div>
         </div>
+      )}
+      {workflow && workflowOpen && (
+        <WorkflowDialog base={base} workflowId={workflow.id} canRun={canRun} accounts={accountsOf(conns)} open={workflowOpen} onOpenChange={setWorkflowOpen} />
       )}
     </section>
   );

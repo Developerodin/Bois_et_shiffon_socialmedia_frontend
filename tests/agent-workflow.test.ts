@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelsFor, nextAction, plannerChainBody, preselectedChannels, stageFlag, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
+import { nextAction, plannerChainBody, preselectedChannels, stageFlag, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
 
 describe("the web's posts chain", () => {
   it("starts the Planner with the chain on, in the runs route's input", () => {
@@ -21,10 +21,6 @@ describe("Plan with agents channels", () => {
     expect(preselectedChannels("LINKEDIN_POST")).toEqual([]);
     expect(preselectedChannels("LINKEDIN_POST", true)).toEqual(["linkedin"]);
   });
-
-  it("maps ticked options to the content channels the Planner plans (no Reels)", () => {
-    expect(channelsFor(["instagram", "x"])).toEqual(["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", "INSTAGRAM_STORY", "X_POST"]);
-  });
 });
 
 describe("workflow strip", () => {
@@ -45,6 +41,9 @@ describe("workflow strip", () => {
         { status: "PLANNED", studio: true, latest: null },
         { status: "BRIEF_READY" },
         { status: "BRIEF_READY", studio: true },
+        // A workflow's posts wait for its own approvals, not for a plain run of the chain.
+        { status: "PLANNED", latest: null, workflowId: "wf1" },
+        { status: "BRIEF_READY", workflowId: "wf1" },
         { status: "DRAFT_REVIEW", latest: { check: null } },
         { status: "DRAFT_REVIEW", latest: { check: { overall: "BLOCKER" } } },
         { status: "DRAFT_REVIEW", latest: { check: { overall: "WARN" } } },
