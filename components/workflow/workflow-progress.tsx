@@ -1,6 +1,9 @@
 "use client";
 
-import { Check, CircleMinus, CirclePause, CircleX, LoaderCircle, Sparkles, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
+import { Check, CircleMinus, CirclePause, CircleX, LoaderCircle, TriangleAlert } from "lucide-react";
+import { AgentCore } from "@/components/workflow/agent-core";
+import { agentCore } from "@/lib/agent-core";
 import { cn } from "@/lib/utils";
 import { productsSummary } from "@/lib/workflow";
 import { destinationChips, STAGE_DISPLAY_LABEL, STAGE_NAME, stageTimeline, statusMessage, workflowProgress, type StageDisplay } from "@/lib/workflow-progress";
@@ -83,27 +86,22 @@ function Timeline({ w, current }: { w: WorkflowView; current: string | null }) {
 }
 
 /**
- * The workflow's progress, from its live view only: the agent at work (breathing sparkles while a stage works), the
+ * The workflow's progress, from its live view only: the agent at work (AgentCore: alive while a stage runs), the
  * current stage and what it does, the stages done as a bar (never full before DONE), the posts it worked through when
  * there is a count, the products and destinations, and the five stages. Under reduced motion nothing moves; every
- * state is still in words.
+ * state is still in words. `feed`: the live activity feed, shown under the headline and its line.
  */
-export function WorkflowProgressView({ w, accounts }: { w: WorkflowView; accounts: ReadonlyMap<string, string> }) {
+export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; accounts: ReadonlyMap<string, string>; feed?: ReactNode }) {
   const p = workflowProgress(w);
   const message = statusMessage(w);
-  const line = stageTimeline(w);
-  const at = p.current ? line.find((s) => s.stage === p.current)?.display : undefined;
-  const working = at === "running";
   const bar = w.status === "FAILED" ? "bg-destructive" : w.status === "NEEDS_ATTENTION" ? "bg-warning" : w.status === "DONE" ? "bg-success" : "bg-primary";
   const chips = destinationChips(w.input.targets, accounts);
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border p-4">
         <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-muted/50">
-            <Sparkles className={cn("size-5 text-primary", working && "breathe")} />
-          </span>
-          <div className="flex min-w-0 flex-col gap-0.5">
+          <AgentCore {...agentCore(w)} />
+          <div className="flex min-w-0 flex-col gap-0.5 self-center">
             <p className="text-xs text-muted-foreground">
               {p.current && p.step ? `Stage ${p.step} of ${p.steps} · ${STAGE_NAME[p.current]}` : w.status === "DONE" ? `All ${p.steps} stages done` : `${p.done} of ${p.steps} stages done`}
             </p>
@@ -111,6 +109,8 @@ export function WorkflowProgressView({ w, accounts }: { w: WorkflowView; account
             {message.detail && <p className="text-sm text-muted-foreground text-pretty">{message.detail}</p>}
           </div>
         </div>
+        {/* activity feed */}
+        {feed}
         <div className="flex flex-col gap-1.5">
           <div
             role="progressbar"
