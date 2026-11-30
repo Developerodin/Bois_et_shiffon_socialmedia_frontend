@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { FileText } from "lucide-react";
-import { FacebookMark, InstagramMark, LinkedInMark, MetaMark, PinterestMark, ThreadsMark, XMark } from "@/components/icons/brand-marks";
+import { FacebookMark, InstagramMark, LinkedInMark, MetaMark, PinterestMark, ThreadsMark, XMark, YouTubeMark } from "@/components/icons/brand-marks";
 
 /**
  * A post's channel and status in words, and each channel's icon. Kept out of content-panels so the task pages and the
@@ -16,6 +16,7 @@ export const CHANNEL_LABEL: Record<string, string> = {
   THREADS_POST: "Threads",
   LINKEDIN_POST: "LinkedIn",
   X_POST: "X",
+  YOUTUBE_VIDEO: "YouTube",
 };
 /** The calendar's channel groups (CHANNEL_GROUPS in shared/channel-groups.ts) in words. */
 export const CHANNEL_GROUP_LABEL: Record<string, string> = {
@@ -54,6 +55,7 @@ export const CHANNEL_ICON: Record<string, ChannelIcon> = {
   THREADS_POST: ThreadsMark,
   LINKEDIN_POST: LinkedInMark,
   X_POST: XMark,
+  YOUTUBE_VIDEO: YouTubeMark,
   meta: MetaMark,
   instagram: InstagramMark,
 };

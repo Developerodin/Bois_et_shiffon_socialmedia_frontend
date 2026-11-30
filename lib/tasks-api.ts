@@ -208,7 +208,7 @@ async function uploadScreenshot(base: string, taskId: string, file: File, role: 
 }
 
 /** The browser's PUT of one file to a signed slot (storage checks the signed type and size); `failed` is what a refusal says. */
-async function putToSlot(slot: { url: string; headers: Record<string, string> }, file: File, failed: string): Promise<void> {
+export async function putToSlot(slot: { url: string; headers: Record<string, string> }, file: File, failed: string): Promise<void> {
   let put: Response;
   try {
     put = await fetch(slot.url, { method: "PUT", body: file, headers: slot.headers });

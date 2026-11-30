@@ -1,21 +1,22 @@
 import { channelsOf } from "@/lib/calendar-filter";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
-import { AI_POST_CHANNELS, WRITTEN_POST_CHANNELS, type WrittenPostChannel } from "@/shared";
+import { AI_POST_CHANNELS, VIDEO_POST_CHANNELS, WRITTEN_POST_CHANNELS, type WrittenPostChannel } from "@/shared";
 
 /**
  * What New post does with a channel: "ai" the Creator drafts it from a product photo (the server's NewPostInput);
  * "written" the person writes it (WrittenPostInput); "reel" and "story" are made elsewhere (Reels, the mobile app), so
- * the dialog points there instead of creating anything.
+ * the dialog points there instead of creating anything; "youtube" the person picks a video (a Studio reel or an uploaded
+ * clip) and writes its title and description (the server's YouTubePostInput).
  */
-export type ComposeKind = "ai" | "written" | "reel" | "story";
+export type ComposeKind = "ai" | "written" | "reel" | "story" | "youtube";
 export type ComposeChoice = { channel: string; label: string; kind: ComposeKind };
 
 const kindOf = (channel: string): ComposeKind =>
-  (AI_POST_CHANNELS as readonly string[]).includes(channel) ? "ai" : channel === "INSTAGRAM_REEL" ? "reel" : channel === "INSTAGRAM_STORY" ? "story" : "written";
+  (AI_POST_CHANNELS as readonly string[]).includes(channel) ? "ai" : channel === "INSTAGRAM_REEL" ? "reel" : channel === "INSTAGRAM_STORY" ? "story" : (VIDEO_POST_CHANNELS as readonly string[]).includes(channel) ? "youtube" : "written";
 
 /** Every choice, in the order the dialog lists them: the Instagram formats, then the other channels. */
-export const COMPOSE_CHOICES: readonly ComposeChoice[] = [...AI_POST_CHANNELS, "INSTAGRAM_REEL", "INSTAGRAM_STORY", ...WRITTEN_POST_CHANNELS].map((channel) => ({
+export const COMPOSE_CHOICES: readonly ComposeChoice[] = [...AI_POST_CHANNELS, "INSTAGRAM_REEL", "INSTAGRAM_STORY", ...WRITTEN_POST_CHANNELS, ...VIDEO_POST_CHANNELS].map((channel) => ({
   channel,
   label: CHANNEL_LABEL[channel] ?? channel,
   kind: kindOf(channel),

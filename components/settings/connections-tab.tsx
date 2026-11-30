@@ -35,6 +35,7 @@ const PURPOSE: Record<Provider, string> = {
   REDDIT: "Find relevant conversations and post approved replies.",
   PINTEREST: "Publish approved Pins to your boards and read saves and clicks.",
   SHOPIFY: "Sync your products, prices and stock from your Shopify store.",
+  YOUTUBE: "Upload approved Shorts and videos to your YouTube channel. Asks only to upload and to see your channel.",
   META_ADS: "Read ad spend, purchases and ROAS from your Meta ad accounts. Its own login, asking for ad reading only.",
 };
 

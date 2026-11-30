@@ -24,6 +24,7 @@ export const CHANNEL_PROVIDER: Readonly<Record<string, Provider | null>> = {
   THREADS_POST: "THREADS",
   LINKEDIN_POST: null,
   X_POST: null,
+  YOUTUBE_VIDEO: "YOUTUBE",
 };
 
 /** The connections a calendar channel filter (a channel or a group) publishes through, each once; none: posted by hand. */
@@ -48,6 +49,7 @@ export const SOCIAL_ROWS = [
   { key: "linkedin", label: channelLabel("LINKEDIN_POST"), blurb: "Company page updates", filter: "LINKEDIN_POST" },
   { key: "x", label: channelLabel("X_POST"), blurb: "Short posts", filter: "X_POST" },
   { key: "threads", label: channelLabel("THREADS_POST"), blurb: "Conversation posts", filter: "THREADS_POST" },
+  { key: "youtube", label: channelLabel("YOUTUBE_VIDEO"), blurb: "Shorts and videos", filter: "YOUTUBE_VIDEO" },
 ] as const satisfies readonly { key: string; label: string; blurb: string; filter: string }[];
 export type SocialRow = (typeof SOCIAL_ROWS)[number];
 
@@ -112,7 +114,7 @@ export function accountNames(providers: readonly Provider[], connections: readon
     .join(" · ");
 }
 
-/** Every connection a channel row publishes through (Facebook Pages, Instagram, Pinterest, Threads). */
+/** Every connection a channel row publishes through (Facebook Pages, Instagram, Pinterest, Threads, YouTube). */
 const SOCIAL_PROVIDERS: ReadonlySet<Provider> = new Set(SOCIAL_ROWS.flatMap((r) => providersOf(r.filter)));
 
 /**
