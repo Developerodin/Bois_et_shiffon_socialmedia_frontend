@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { toast } from "@/components/ui/toast";
 import { JOB_INTERVALS } from "@/components/workspace/use-job";
 import { urlHistoryHref } from "@/lib/seo-links";
+import { scopeLine } from "@/lib/workflow";
 import { listsCare, notificationsApi, onTasksChanged } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { navigate, samePage, taskHref } from "@/lib/workspace-view";
@@ -36,8 +37,46 @@ export function BellBadge({ count }: { count: number }) {
   );
 }
 
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const STAGE_NAME: Record<string, string> = { scout: "Scout", planner: "The Planner", brief: "The Brief writer", creator: "The Creator", quality: "Quality check" };
+
+/**
+ * A workflow notice in words: a title, a short explanation and the action its link stands for. The numbers are the
+ * server's, as they were when it happened; a group (one workflow's unread notices) shows its newest.
+ */
+export function workflowNoticeText(n: NotificationDto): { title: string; detail: string; action: string } | null {
+  const w = n.workflow;
+  if (!w) return null;
+  switch (w.event) {
+    case "ideas":
+      return { title: "Ideas ready for review", detail: `${plural(w.count, "new content idea is", "new content ideas are")} ready for review.`, action: "Review ideas" };
+    case "plan":
+      return { title: "Plan ready for review", detail: `${plural(w.count, "post has", "posts have")} been planned across your selected channels.`, action: "Review plan" };
+    case "briefs":
+      return { title: "Briefs ready for review", detail: `${plural(w.count, "brief is", "briefs are")} ready for review.`, action: "Open briefs" };
+    case "drafts":
+      return w.count
+        ? { title: "Drafts ready for approval", detail: `${plural(w.count, "draft is", "drafts are")} ready for approval.`, action: "Review drafts" }
+        : { title: "Workflow finished", detail: "No drafts are waiting for approval.", action: "Open workflow" };
+    case "blocked":
+      return {
+        title: "Drafts need attention",
+        detail: `${plural(w.count, "draft needs", "drafts need")} attention before approval.${w.ready ? ` ${plural(w.ready, "other is", "others are")} ready.` : ""}`,
+        action: "Review issues",
+      };
+    case "failed":
+      return { title: "Workflow step failed", detail: `${(w.stage && STAGE_NAME[w.stage]) || "A step"} couldn't finish.`, action: "Try again" };
+    case "cancelled":
+      return { title: "Workflow cancelled", detail: `${n.actor?.name ?? "Someone"} cancelled it.`, action: "Open workflow" };
+    default:
+      return { title: "Workflow needs attention", detail: "It stopped before finishing. Open it to see what's left.", action: "Open workflow" };
+  }
+}
+
 /** What happened, in words. The task's title shows beside it as text (never as HTML). A group says how many. */
 export function notificationText(n: NotificationDto): string {
+  const flow = workflowNoticeText(n);
+  if (flow) return flow.title;
   const who = n.actor ? n.actor.name : "Someone";
   const c = n.count;
   if (c > 1) {
@@ -93,6 +132,8 @@ export function notificationText(n: NotificationDto): string {
  * its task (the caller places it in this page's peek when it can).
  */
 export function notificationTarget(n: NotificationDto, opts: { data?: boolean } = {}): string | null {
+  // A workflow notice opens its workflow on the calendar (the calendar opens WorkflowDialog from `workflow`).
+  if (n.workflow) return `/calendar?workflow=${encodeURIComponent(n.workflow.id)}`;
   if (n.kind === "AD_ALERT") return "/performance?tab=ads";
   if (n.kind === "SEO_ALERT") {
     if (!opts.data) return null;
@@ -104,6 +145,18 @@ export function notificationTarget(n: NotificationDto, opts: { data?: boolean } 
 
 /** The task list a group of notices opens: review requests go to Approvals, the rest to My tasks (overdue to Overdue). */
 export const groupView = (kind: string) => (kind === "REVIEW_REQUESTED" ? "approvals" : kind === "TASK_OVERDUE" ? "overdue" : "mine");
+
+/** A workflow notice's explanation, its scope (products and channels, as stored) and the action its link opens. */
+function WorkflowNoticeLines({ n }: { n: NotificationDto }) {
+  const text = workflowNoticeText(n)!;
+  return (
+    <>
+      <span className="text-sm text-muted-foreground">{text.detail}</span>
+      <span className="truncate text-xs text-muted-foreground">{scopeLine({ input: n.workflow!.input as Parameters<typeof scopeLine>[0]["input"] })}</span>
+      <span className="text-xs font-medium text-primary">{text.action}</span>
+    </>
+  );
+}
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -171,7 +224,8 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
     const group = n.count > 1;
     if (!n.readAt) {
       // Fire and forget: opening the task matters more than the badge, which the next poll corrects.
-      const which = group ? { group: { kind: n.kind, brandId: n.brandId, upTo: n.createdAt } } : { ids: [n.id] };
+      // A workflow's group is that workflow's notices only.
+      const which = group ? { group: { kind: n.kind, brandId: n.brandId, upTo: n.createdAt, ...(n.workflow ? { workflowId: n.workflow.id } : {}) } } : { ids: [n.id] };
       void notificationsApi.read(workspaceId, which).then(refresh, () => undefined);
       setList((l) => l?.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)) ?? l);
     }
@@ -246,6 +300,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
                   </span>
                 </span>
                 {n.taskTitle && n.count === 1 ? <span className="line-clamp-2 text-sm text-muted-foreground">{n.taskTitle}</span> : null}
+                {n.workflow ? <WorkflowNoticeLines n={n} /> : null}
                 <span className="text-xs text-muted-foreground">{when(n.createdAt)}</span>
               </DropdownMenuItem>
             ))}
