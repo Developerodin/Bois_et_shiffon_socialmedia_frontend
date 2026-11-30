@@ -149,8 +149,8 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const workflowId = useCurrentWorkflowId(base, !canRead);
   const workflow = useWorkflow(base, workflowId ?? null, !canRead).data;
   const [workflowOpen, setWorkflowOpen] = useState(false);
-  // Any workflow at all (the list is the card's own request): Past workflows lists them, 20 at most.
-  const hasPast = (useWorkflowList(base, !canRead)?.length ?? 0) > 0;
+  // Any workflow besides the card's own (the list is the card's own request): Past workflows lists them, 20 at most.
+  const hasPast = (useWorkflowList(base, !canRead) ?? []).some((w) => w.id !== workflowId);
   const [pastOpen, setPastOpen] = useState(false);
   // The workflow started here for the waiting posts, or one picked from Past workflows: its dialog opens on it,
   // whichever workflow the card shows.

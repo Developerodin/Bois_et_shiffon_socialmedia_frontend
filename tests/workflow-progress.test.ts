@@ -54,6 +54,11 @@ describe("the workflow's stage timeline", () => {
   it("a failed step shows failed; a failed run a later step has since moved past is done", () => {
     expect(states(wf("FAILED", ["failed"]))).toEqual(["failed", "pending", "pending", "pending", "pending"]);
     expect(states(planner("FAILED", ["idle", "failed"]))).toEqual(["skipped", "failed", "pending", "pending", "pending"]);
+    // An earlier Brief writer round failed, the later steps went on and Quality failed: the failed step is the one Try
+    // again restarts (retryTarget), the stale one is done.
+    const w = wf("NEEDS_ATTENTION", ["completed", "completed", "failed", "completed", "failed"], { posts: { DRAFT_REVIEW: 2, AWAITING_APPROVAL: 3 } });
+    expect(states(w)).toEqual(["done", "done", "done", "done", "failed"]);
+    expect(statusMessage(w).title).toBe("Quality needs your attention");
   });
 
   it("needs attention without a failure: the step the server stopped at, never shown as failed", () => {

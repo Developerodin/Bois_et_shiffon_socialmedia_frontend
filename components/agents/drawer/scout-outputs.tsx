@@ -134,6 +134,8 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const selected = useMemo(() => new Set((data ?? []).filter((o) => selectable(o) && picked.has(o.id)).map((o) => o.id)), [data, picked]);
   const counts = useMemo(() => (data ? ideaCounts(data) : null), [data]);
   const planText = data ? planLabel(data, selected, MAX_WORKFLOW_IDEAS) : null;
+  // What Plan takes with nothing selected: the shortlisted ideas no workflow holds (as planLabel counts them).
+  const shortlistedFree = (data ?? []).filter((o) => o.status === "SHORTLISTED" && !o.inWorkflow).length;
 
   function toggle(id: string) {
     setPicked((s) => {
@@ -273,19 +275,29 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
                           )
                         ) : canDecide && o.status === "NEW" ? (
                           <>
-                            <Button size="sm" onClick={() => void set(o.id, "SHORTLISTED")} disabled={!!deciding}>
-                              {busy("SHORTLISTED") ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden />}
-                              {busy("SHORTLISTED") ? "Shortlisting…" : "Shortlist"}
-                            </Button>
+                            {/* Held by a workflow (its review, or a stopped step): it can't be shortlisted or planned here. */}
+                            {o.inWorkflow ? (
+                              <span className="text-xs text-muted-foreground">Waiting in a workflow</span>
+                            ) : (
+                              <Button size="sm" onClick={() => void set(o.id, "SHORTLISTED")} disabled={!!deciding}>
+                                {busy("SHORTLISTED") ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden />}
+                                {busy("SHORTLISTED") ? "Shortlisting…" : "Shortlist"}
+                              </Button>
+                            )}
                             <Button size="sm" variant="ghost" onClick={() => void set(o.id, "DISMISSED")} disabled={!!deciding}>
                               {busy("DISMISSED") ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <X aria-hidden />}
                               {busy("DISMISSED") ? "Dismissing…" : "Dismiss"}
                             </Button>
                           </>
                         ) : canDecide ? (
-                          <Button size="sm" variant={o.status === "SHORTLISTED" ? "secondary" : "ghost"} onClick={() => void set(o.id, "NEW")} disabled={!!deciding}>
-                            <Undo2 aria-hidden /> {busy("NEW") ? "Moving…" : "Back to review"}
-                          </Button>
+                          <>
+                            {o.inWorkflow && <span className="text-xs text-muted-foreground">Waiting in a workflow</span>}
+                            <Button size="sm" variant={o.status === "SHORTLISTED" ? "secondary" : "ghost"} onClick={() => void set(o.id, "NEW")} disabled={!!deciding}>
+                              <Undo2 aria-hidden /> {busy("NEW") ? "Moving…" : "Back to review"}
+                            </Button>
+                          </>
+                        ) : o.inWorkflow ? (
+                          <span className="text-xs text-muted-foreground">Waiting in a workflow</span>
                         ) : null}
                         {/* Translate is an AI call behind agents.read: a client reviewer doesn't get it. */}
                         {canRead && (
@@ -316,7 +328,7 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
       {showBar && (
         <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-4 py-3">
           <span className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
-            {selected.size > 0 ? `${selected.size} selected` : `${counts?.shortlisted ?? 0} shortlisted`} · the plan waits for your review
+            {selected.size > 0 ? `${selected.size} selected` : `${shortlistedFree} shortlisted`} · the plan waits for your review
             {selected.size > 0 && (
               <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setPicked(new Set())}>
                 Clear

@@ -3,6 +3,8 @@ import type { Connection } from "@/components/settings/api";
 import { SOCIAL_ROWS } from "@/lib/social-channels";
 import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, pastWorkflowRow, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
 import type { WorkflowStageView, WorkflowView } from "@/shared";
+// Apart from the list above, so branches adding to that list merge cleanly.
+import { presetIdeaIds } from "@/lib/workflow";
 
 const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
   ({ id, provider, status, displayName, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z" }) as Connection;
@@ -54,9 +56,15 @@ describe("Create with agents destinations", () => {
       { channel: "INSTAGRAM_POST", connectionId: "ig1" },
       { channel: "INSTAGRAM_CAROUSEL", connectionId: "ig1" },
       { channel: "INSTAGRAM_STORY", connectionId: "ig1" },
-      { channel: "PINTEREST_PIN", connectionId: null },
+      { channel: "PINTEREST_PIN", connectionId: null, draftOnly: true },
     ]);
     expect(upperBound(2, 3)).toBe(6);
+  });
+
+  it("targets with no account say whether they are draft only: unknown connections are not, so auto-publish still runs", () => {
+    const unknown = destinationsFor(null, false);
+    expect(targetsFor(["pinterest"], unknown)).toEqual([{ channel: "PINTEREST_PIN", connectionId: null, draftOnly: false }]);
+    expect(targetsFor(["threads"], destinationsFor(conns, false))).toEqual([{ channel: "THREADS_POST", connectionId: null, draftOnly: true }]);
   });
 });
 
@@ -124,6 +132,15 @@ describe("the wizard's own ideas", () => {
   });
 });
 
+describe("the ideas a wizard opens with", () => {
+  it("drops those waiting in a workflow, then keeps the first the workflow takes", () => {
+    const ideas = [{ id: "a", inWorkflow: true }, { id: "b" }, { id: "c" }];
+    expect(presetIdeaIds(["a", "b", "c"], ideas, 1)).toEqual(["b"]);
+    // Not read yet: kept as given, to the cap.
+    expect(presetIdeaIds(["a", "b", "c"], undefined, 2)).toEqual(["a", "b"]);
+  });
+});
+
 describe("an idea's products at approval", () => {
   it("are sent when the set changed, a swap of one for another included, never for a reorder", () => {
     expect(productsChanged(["a", "b"], undefined)).toBe(false);
@@ -161,6 +178,20 @@ describe("a failed workflow's Try again", () => {
     expect(retryTarget(wf("CANCELLED", stages({ planner: "failed" })))).toBeNull();
   });
 
+  it("ignores a failed step once a later step has run since: its failure is stale", () => {
+    expect(retryTarget(wf("NEEDS_ATTENTION", stages({ planner: "completed", brief: "failed", creator: "completed", quality: "completed" })))).toBeNull();
+    expect(retryTarget(wf("NEEDS_ATTENTION", stages({ planner: "completed", brief: "failed", creator: "completed", quality: "failed" })))).toEqual({ stage: "quality", paid: false });
+    expect(retryTarget(wf("FAILED", stages({ scout: "failed", planner: "failed" }), "scout"))).toEqual({ stage: "planner", paid: true });
+  });
+
+  it("with the posts: a failed step with none waiting for it gives way to a later failed step that has some", () => {
+    const s = stages({ planner: "completed", brief: "failed", creator: "failed" });
+    expect(retryTarget({ ...wf("NEEDS_ATTENTION", s), posts: { BRIEF_READY: 3 } })).toEqual({ stage: "creator", paid: false });
+    // Posts still waiting for the Brief writer: it comes first, as without the posts.
+    expect(retryTarget({ ...wf("NEEDS_ATTENTION", s), posts: { PLANNED: 1, BRIEF_READY: 2 } })).toEqual({ stage: "brief", paid: false });
+    expect(retryTarget(wf("NEEDS_ATTENTION", s))).toEqual({ stage: "brief", paid: false });
+  });
+
   it("ignores stages this workflow doesn't run", () => {
     // A stale Scout run on a Planner start, a Planner on a carried-on workflow: never retried (the server refuses them).
     expect(retryTarget(wf("FAILED", stages({ scout: "failed" })))).toBeNull();
@@ -175,13 +206,14 @@ describe("the past workflows list", () => {
     expect(scopeLine({ input })).toBe("Brand posts · Instagram");
   });
 
-  it("names the source, the scope and the stored status where it can be trusted", () => {
+  it("names the source, the scope and the status", () => {
     expect(pastWorkflowRow({ source: "web-chain", status: "REVIEW_BRIEFS", input })).toEqual({ source: "Run the chain", status: "Briefs ready for your review", scope: "Brand posts · Instagram" });
     expect(pastWorkflowRow({ source: "automation", status: "CANCELLED", input }).status).toBe("Cancelled");
     expect(pastWorkflowRow({ source: "web-wizard", status: "REVIEW_IDEAS", input }).source).toBe("Create with agents");
   });
 
-  it("says Started for a stored working status, which may since have finished or failed", () => {
-    for (const status of ["SCOUTING", "PLANNING", "RUNNING"] as const) expect(pastWorkflowRow({ source: "mobile", status, input }).status).toBe("Started");
+  it("shows the live status the server derives, and the post count when the row has one", () => {
+    expect(pastWorkflowRow({ source: "mobile", status: "DONE", input, posts: { AWAITING_APPROVAL: 3 } })).toEqual({ source: "Phone app", status: "Done: posts await approval", scope: "Brand posts · Instagram · 3 planned posts" });
+    expect(pastWorkflowRow({ source: "mobile", status: "PLANNING", input }).status).toBe("Planning posts");
   });
 });

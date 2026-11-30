@@ -10,7 +10,8 @@ import type { ApprovedIdea, PatchWorkflowRequest, StartWorkflowRequest, Workflow
  * the shared per-URL cache, so the card, the wizard and the review dialog share one request per workflow and see an
  * approval's answer at once.
  */
-export type WorkflowListRow = Pick<WorkflowView, "id" | "status" | "source" | "createdAt" | "input">;
+/** A list row: its live status and its posts counted by status (absent from a server before they were listed). */
+export type WorkflowListRow = Pick<WorkflowView, "id" | "status" | "source" | "createdAt" | "input"> & { posts?: WorkflowView["posts"] };
 
 const listUrl = (base: string) => `${base}/content-workflows`;
 export const workflowUrl = (base: string, id: string) => `${base}/content-workflows/${encodeURIComponent(id)}`;
@@ -54,7 +55,7 @@ export function useWorkflow(base: string, id: string | null, off = false) {
 export function useWorkflowList(base: string, off = false): WorkflowListRow[] | undefined {
   return useJob(listUrl(base), { pick: pickList as (d: never) => WorkflowListRow[], done: once, intervals: JOB_INTERVALS.always, stopOn: GONE, off }).data ?? undefined;
 }
-/** Reads the list again (the past workflows list, on opening: stored statuses move on approval and cancel). */
+/** Reads the list again (the past workflows list, on opening: statuses move as the agents work). */
 export const reloadWorkflowList = (base: string) => fetchShared(listUrl(base), true);
 
 /** How far back the card looks for "the current workflow". */
@@ -62,7 +63,7 @@ const RECENT_MS = 30 * 86_400_000;
 
 /**
  * The brand's current workflow for the card: of those started in the last 30 days and not cancelled, the latest one
- * waiting at a review, else the latest (the list's stored status; its own read gives the live one). null when there
+ * waiting at a review, else the latest (the list's status, as of the list's read; its own read stays current). null when there
  * is none; undefined while loading. ponytail: one workflow on the card; a second one waiting at a review shows once
  * the first is approved or cancelled. A list of open workflows is the upgrade (Phase 7).
  */
