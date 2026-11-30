@@ -1,7 +1,7 @@
 import type { Connection } from "@/components/settings/api";
 import { PLAN_CHANNELS, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
-import { MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
+import { MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStageView, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
  * "Create with agents" (content workflows, server/content/workflow.ts): the pure parts of the wizard and of the
@@ -144,16 +144,26 @@ export const isWorking = (status: WorkflowStatus) => status === "SCOUTING" || st
 export const runsStage = (input: Pick<WorkflowView["input"], "start">, stage: WorkflowStage) =>
   (stage !== "scout" || input.start === "scout") && (stage !== "planner" || input.start !== "brief");
 
+/** The posts each free step works on, as the server's retryStage needs one waiting (WAITING_FOR there). */
+const WAITING_FOR: Partial<Record<WorkflowStage, readonly string[]>> = { brief: ["PLANNED"], creator: ["BRIEF_READY", "DRAFT_REVIEW"], quality: ["DRAFT_REVIEW"] };
+
 /**
  * What Try again restarts on a stopped workflow (FAILED, or NEEDS_ATTENTION with a failed step): the first of its
- * stages whose last run failed (not one that only had nothing to do), else null. paid: the retry is charged again
- * (server: retryIsPaid): Scout and the Planner always, and a carried-on ("brief" start) workflow's Brief writer. ponytail:
- * the server's Brief writer retry is free once one of its runs succeeded, which the view can't tell (it shows the
+ * stages whose last run failed (not one that only had nothing to do) and isn't stale, else null. paid: the retry is
+ * charged again (server: retryIsPaid): Scout and the Planner always, and a carried-on ("brief" start) workflow's Brief
+ * writer. ponytail: the server's Brief writer retry is free once one of its runs succeeded, which the view can't tell (it shows the
  * latest run only), so a price may show that isn't charged; never the other way round.
  */
-export function retryTarget(w: Pick<WorkflowView, "status" | "stages" | "input">): { stage: WorkflowStage; paid: boolean } | null {
+export function retryTarget(w: Pick<WorkflowView, "status" | "stages" | "input"> & { posts?: WorkflowView["posts"] }): { stage: WorkflowStage; paid: boolean } | null {
   if (w.status !== "FAILED" && w.status !== "NEEDS_ATTENTION") return null;
-  const failed = w.stages.find((s) => s.state === "failed" && runsStage(w.input, s.stage));
+  // A failed step is stale once a later step has run since (the stages are in order): one that didn't fail, or one
+  // that failed with posts waiting for it while none wait for this one (the view shows latest runs only, no times).
+  // Scout, once the Planner ran at all: its ideas were approved, and the server refuses to run it again.
+  const runs = w.stages.filter((s) => runsStage(w.input, s.stage));
+  const waiting = (s: WorkflowStage) => (w.posts ? WAITING_FOR[s]?.some((status) => (w.posts![status] ?? 0) > 0) : undefined);
+  const stale = (s: WorkflowStageView, later: WorkflowStageView) =>
+    later.state !== "idle" && (later.state !== "failed" || s.stage === "scout" || (waiting(s.stage) === false && waiting(later.stage) === true));
+  const failed = runs.find((s, i) => s.state === "failed" && !runs.slice(i + 1).some((later) => stale(s, later)));
   if (!failed) return null;
   const paid = failed.stage === "scout" || failed.stage === "planner" || (failed.stage === "brief" && w.input.start === "brief");
   return { stage: failed.stage, paid };

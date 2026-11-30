@@ -167,6 +167,20 @@ describe("a failed workflow's Try again", () => {
     expect(retryTarget(wf("CANCELLED", stages({ planner: "failed" })))).toBeNull();
   });
 
+  it("ignores a failed step once a later step has run since: its failure is stale", () => {
+    expect(retryTarget(wf("NEEDS_ATTENTION", stages({ planner: "completed", brief: "failed", creator: "completed", quality: "completed" })))).toBeNull();
+    expect(retryTarget(wf("NEEDS_ATTENTION", stages({ planner: "completed", brief: "failed", creator: "completed", quality: "failed" })))).toEqual({ stage: "quality", paid: false });
+    expect(retryTarget(wf("FAILED", stages({ scout: "failed", planner: "failed" }), "scout"))).toEqual({ stage: "planner", paid: true });
+  });
+
+  it("with the posts: a failed step with none waiting for it gives way to a later failed step that has some", () => {
+    const s = stages({ planner: "completed", brief: "failed", creator: "failed" });
+    expect(retryTarget({ ...wf("NEEDS_ATTENTION", s), posts: { BRIEF_READY: 3 } })).toEqual({ stage: "creator", paid: false });
+    // Posts still waiting for the Brief writer: it comes first, as without the posts.
+    expect(retryTarget({ ...wf("NEEDS_ATTENTION", s), posts: { PLANNED: 1, BRIEF_READY: 2 } })).toEqual({ stage: "brief", paid: false });
+    expect(retryTarget(wf("NEEDS_ATTENTION", s))).toEqual({ stage: "brief", paid: false });
+  });
+
   it("ignores stages this workflow doesn't run", () => {
     // A stale Scout run on a Planner start, a Planner on a carried-on workflow: never retried (the server refuses them).
     expect(retryTarget(wf("FAILED", stages({ scout: "failed" })))).toBeNull();
