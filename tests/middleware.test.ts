@@ -28,6 +28,12 @@ describe("middleware", () => {
     }
   });
 
+  it("lets the privacy, terms and data deletion pages through without a cookie", () => {
+    for (const path of ["/privacy", "/terms", "/data-deletion"]) {
+      expect(middleware(req(path)).headers.get("location"), path).toBeNull();
+    }
+  });
+
   it("passes a page with a session cookie on, with x-pathname for the 401 redirect", () => {
     const res = middleware(req("/agents?x=1", "authjs.session-token=abc"));
     expect(res.headers.get("location")).toBeNull();

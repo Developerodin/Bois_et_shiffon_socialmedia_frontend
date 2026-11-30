@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const SESSION_COOKIES = ["authjs.session-token", "__Secure-authjs.session-token"];
-const PUBLIC_PATHS = ["/login", "/invite/", "/forgot-password", "/reset-password"];
+const PUBLIC_PATHS = ["/login", "/invite/", "/forgot-password", "/reset-password", "/privacy", "/terms", "/data-deletion"];
 
 /** True when a request carries an Auth.js session cookie (or its .0 chunk). Existence only: the server checks the session itself. */
 export function hasSessionCookie(cookies: { name: string }[]): boolean {
