@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, request } from "@/components/settings/api";
 
 /** Poll steps: until `untilMs` into the running episode, poll every `everyMs`. The last step applies past every `untilMs`. */
@@ -98,6 +98,14 @@ export function subscribeShared(url: string, fn: (d: unknown) => void): () => vo
 }
 
 const visible = () => document.visibilityState === "visible";
+
+const noSubscribe = () => () => {};
+/**
+ * True only while React hydrates server HTML (the server snapshot), false on every later client render. The server has
+ * no shared cache, so a job seeded from it would render data the server didn't (a hydration mismatch, e.g. the
+ * workflow strip on /social); hydrating renders show null, as the server did, and the very next render shows the cache.
+ */
+const useHydrating = () => useSyncExternalStore(noSubscribe, () => false, () => true);
 
 /**
  * Poll `url` until `done(data)` (forever without `done`), on the shared per-URL cache: panels on one URL share one
@@ -212,8 +220,9 @@ export function useJob<T>(
   }, [url, finished, capMs]);
 
   const reload = useCallback(() => fetchShared(url, true).then(() => undefined, onError), [url, onError]);
+  const hydrating = useHydrating();
 
-  return { data, failed, slow: slow && !finished, status, reload };
+  return { data: hydrating ? null : data, failed, slow: slow && !finished, status, reload };
 }
 
 /** Poll a brand API path every 6 s; `reload` refetches now. Starts from the last response any panel got. `on`: false doesn't fetch. */
