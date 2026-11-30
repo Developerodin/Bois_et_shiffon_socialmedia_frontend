@@ -28,6 +28,7 @@ import { stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { dayTime } from "@/lib/time";
+import { presetStartDay } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
@@ -400,9 +401,15 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const canCreate = perms.includes("content.create");
   // A channel's calendar offers that channel's posts in New post, starting on it.
   const newPost = <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} filter={filter.channel} reelsOn={reelsOn} />;
-  // The posts chain (Planner → Brief writer → Creator → Quality) for this calendar's channel, or every channel. Keyed by
-  // channel so a new channel filter preselects afresh.
-  const planWithAgents = (label: string, variant: "secondary" | "outline", labelClassName?: string) => <PlanWithAgents key={filter.channel ?? ""} base={base} perms={perms} filter={filter.channel} conns={connections} label={label} variant={variant} labelClassName={labelClassName} />;
+  // The posts chain (Planner → Brief writer → Creator → Quality) for this calendar's channel, or every channel, and its
+  // campaign filter (named from the campaigns list, else a post's own campaign). Keyed by channel so a new channel
+  // filter preselects afresh.
+  const campaignPreset = filter.campaignId
+    ? { id: filter.campaignId, name: campaigns.find((c) => c.id === filter.campaignId)?.name ?? data?.find((i) => i.campaign?.id === filter.campaignId)?.campaign?.name ?? "This campaign" }
+    : undefined;
+  const planWithAgents = (label: string, variant: "secondary" | "outline", labelClassName?: string) => <PlanWithAgents key={filter.channel ?? ""} base={base} perms={perms} filter={filter.channel} conns={connections} label={label} variant={variant} labelClassName={labelClassName} campaign={campaignPreset} />;
+  // The same wizard, opened from a day in Month (any day it can start on), starting on that day.
+  const [dayAgents, setDayAgents] = useState<string | null>(null);
   // Below the toolbar (never inside Month's sticky one).
   const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} className="mx-4 mt-3 @max-[640px]/cal:mx-2" />;
   // The same dialog, opened from an empty day in Month, set to that day (newPostTime; a day that is over starts undated).
@@ -541,7 +548,9 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
           accounts={accounts}
           onItems={reportMonth}
           onNewPost={canCreate ? (day) => setDayNewPost({ at: newPostTime(day) }) : undefined}
+          onAgents={perms.includes("agents.run") ? setDayAgents : undefined}
         />
+        <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => !o && setDayAgents(null)} />
         <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => !o && setDayNewPost(null)} at={dayNewPost?.at ?? undefined} filter={filter.channel} reelsOn={reelsOn} />
       </div>
     );
@@ -753,7 +762,7 @@ function DayPosts({ posts, accounts, onPick }: { posts: ContentItem[]; accounts:
  * read of the grid's dates (?from&to, so past months show); undated ones are the list's. The same filters apply. A day
  * opens a popover (wide) or the agenda (narrow) listing its posts as DayPosts rows; an empty day offers New post.
  */
-function MonthView({ base, filter, me, month, headId, undated, onOpen, selectedId, accounts, onItems, onNewPost }: { base: string; filter: CalendarFilter; me: string | null; month: { y: number; m: number }; headId: string; undated: ContentItem[]; onOpen: (id: string) => void; selectedId: string | null; accounts: readonly Connection[] | null; onItems: (items: ContentItem[], from: string) => void; onNewPost?: (day: string) => void }) {
+function MonthView({ base, filter, me, month, headId, undated, onOpen, selectedId, accounts, onItems, onNewPost, onAgents }: { base: string; filter: CalendarFilter; me: string | null; month: { y: number; m: number }; headId: string; undated: ContentItem[]; onOpen: (id: string) => void; selectedId: string | null; accounts: readonly Connection[] | null; onItems: (items: ContentItem[], from: string) => void; onNewPost?: (day: string) => void; onAgents?: (day: string) => void }) {
   const grid = useMemo(() => monthGrid(month.y, month.m), [month]);
   const { from, to } = gridRange(grid);
   // A month that is all past changes rarely: polled slower. ponytail: one cached read per month looked at, polled while Month is open.
@@ -785,6 +794,7 @@ function MonthView({ base, filter, me, month, headId, undated, onOpen, selectedI
       noun={POST_NOUN}
       emptyMonth="Nothing planned this month"
       newItem={onNewPost && { label: "New post", onNew: onNewPost }}
+      dayAction={onAgents && { label: "Create with agents", icon: <Sparkles aria-hidden="true" />, onNew: onAgents, offered: (day) => presetStartDay(day) === day }}
       loaded={!!data}
       gate={(children) => (
         <LoadGate ready={!!data} failed={failed} what="this month" onRetry={reload}>
