@@ -178,15 +178,21 @@ export function retryTarget(w: Pick<WorkflowView, "status" | "stages" | "input">
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** A channel's network as the wizard names it (Instagram for each of its formats), else the channel. */
+export const networkOf = (channel: string): string => PLAN_CHANNELS.find((g) => (g.channels as readonly string[]).includes(channel))?.label ?? channel;
+
+/** What a workflow's posts feature, in a few words: "3 products", "Products by Scout", "Brand posts". */
+export function productsSummary({ productMode, productIds = [] }: Pick<WorkflowView["input"], "productMode" | "productIds">): string {
+  return productMode === "manual" ? plural(productIds.length, "product") : productMode === "scout" ? "Products by Scout" : productMode === "none" ? "Brand posts" : "Products from the catalogue";
+}
+
 /**
  * A workflow's scope in one line, from what it stored and its posts: "3 products · Instagram + Facebook · 8 planned
  * posts". Networks are named once (Instagram's formats are one Instagram); cancelled posts don't count.
  */
 export function scopeLine(w: Pick<WorkflowView, "input"> & { posts?: WorkflowView["posts"] }): string {
-  const { productMode, productIds = [], targets } = w.input;
-  const products =
-    productMode === "manual" ? plural(productIds.length, "product") : productMode === "scout" ? "Products by Scout" : productMode === "none" ? "Brand posts" : "Products from the catalogue";
-  const networks = [...new Set(targets.map((t) => PLAN_CHANNELS.find((g) => (g.channels as readonly string[]).includes(t.channel))?.label ?? t.channel))];
+  const products = productsSummary(w.input);
+  const networks = [...new Set(w.input.targets.map((t) => networkOf(t.channel)))];
   // A list row has no post counts: the line then leaves them out.
   if (!w.posts) return [products, networks.join(" + ")].join(" · ");
   const posts = Object.entries(w.posts).reduce((n, [status, count]) => (status === "CANCELLED" ? n : n + count), 0);

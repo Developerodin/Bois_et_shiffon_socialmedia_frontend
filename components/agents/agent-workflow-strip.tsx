@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, ChevronDown, ChevronRight, Compass, FileText, LineChart, LoaderCircle, PenLine, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { AgentSummary } from "@/components/agents/api";
 import type { Conns } from "@/components/social/channel-connection";
@@ -20,6 +21,8 @@ import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { GATE_NOUN, gateOf, newRequestId, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
+import { linkedWorkflow, withoutLinkedWorkflow } from "@/lib/workflow-progress";
+import { navigate } from "@/lib/workspace-view";
 import { MAX_WORKFLOW_POSTS } from "@/shared";
 
 const COLLAPSED_KEY = "agent-strip.collapsed.v1";
@@ -152,6 +155,11 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   // The workflow started here for the waiting posts, or one picked from Past workflows: its dialog opens on it,
   // whichever workflow the card shows.
   const [startedId, setStartedId] = useState<string | null>(null);
+  // A link to one workflow (?workflow=<id>: the notifications on /calendar and /social) opens it in the same dialog; closing
+  // takes the link out of the URL. One strip per page, so one dialog.
+  const router = useRouter();
+  const pathname = usePathname();
+  const linked = linkedWorkflow(useSearchParams().toString());
   const gate = workflow ? gateOf(workflow.status) : null;
   useEffect(() => {
     try {
@@ -419,16 +427,19 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
           }}
         />
       )}
-      {(startedId ?? workflow?.id) && workflowOpen && (
+      {(linked ?? startedId ?? workflow?.id) && (workflowOpen || !!linked) && (
         <WorkflowDialog
           base={base}
-          workflowId={(startedId ?? workflow?.id)!}
+          workflowId={(linked ?? startedId ?? workflow?.id)!}
           canRun={canRun}
           accounts={accountsOf(conns)}
-          open={workflowOpen}
+          open
           onOpenChange={(o) => {
-            setWorkflowOpen(o);
-            if (!o) setStartedId(null);
+            if (o) return;
+            // Closing only hides it: the workflow carries on (or waits at its review).
+            setWorkflowOpen(false);
+            setStartedId(null);
+            if (linked) navigate(router, withoutLinkedWorkflow(window.location.search, pathname), pathname, "replace");
           }}
         />
       )}

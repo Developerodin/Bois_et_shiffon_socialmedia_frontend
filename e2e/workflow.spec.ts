@@ -46,7 +46,7 @@ async function languages(page: Page) {
 async function cancel(dialog: ReturnType<Page["getByRole"]>) {
   await dialog.getByRole("button", { name: "Cancel workflow" }).click();
   await dialog.getByRole("button", { name: "Cancel workflow" }).click();
-  await expect(dialog.getByRole("status").filter({ hasText: "Cancelled" })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("status").filter({ hasText: "Workflow cancelled" })).toBeVisible({ timeout: 30_000 });
 }
 
 test("Create with agents: five steps, then the plan waits for review", async ({ page }) => {
@@ -84,8 +84,10 @@ test("Create with agents: five steps, then the plan waits for review", async ({ 
   await dialog.getByRole("button", { name: /^Start planning/ }).click();
   await languages(page);
 
-  await expect(dialog.getByText("Your workflow. It stops after each agent for your approval.")).toBeVisible({ timeout: 30_000 });
-  await expect(dialog.getByRole("status").filter({ hasText: "Plan ready for your review" })).toBeVisible({ timeout: 180_000 });
+  // The steps hand over to the workflow itself; closing it would only hide it.
+  await expect(dialog.getByRole("button", { name: /^(Continue in background|Review later)$/ })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("status").filter({ hasText: "Waiting for your approval" })).toBeVisible({ timeout: 180_000 });
+  await expect(dialog.getByText(/posts? planned\. Review the plan before Brief writer starts\./)).toBeVisible();
   await expect(dialog.getByRole("button", { name: /^Approve the plan \(\d+ posts?\)$/ })).toBeEnabled();
   await page.screenshot({ path: path.join(SHOTS, "workflow-review-plan.png") });
   await cancel(dialog);
@@ -97,9 +99,10 @@ test("Write the briefs: posts waiting for a brief go to the Brief writer, then t
   await expect(write, "the strip offers Write the briefs (posts PLANNED without a workflow)").toBeVisible({ timeout: 60_000 });
   await write.click();
   await languages(page);
-  const dialog = page.getByRole("dialog", { name: "Content workflow" });
+  const dialog = page.getByRole("dialog", { name: "Create with agents" });
   await expect(dialog).toBeVisible({ timeout: 30_000 });
-  await expect(dialog.getByRole("status").filter({ hasText: "Briefs ready for your review" })).toBeVisible({ timeout: 180_000 });
+  await expect(dialog.getByRole("status").filter({ hasText: "Waiting for your approval" })).toBeVisible({ timeout: 180_000 });
+  await expect(dialog.getByText(/briefs? written\. Review them before Creator starts\./)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Approve the briefs" })).toBeEnabled();
   await page.screenshot({ path: path.join(SHOTS, "workflow-review-briefs.png") });
   await cancel(dialog);

@@ -196,7 +196,9 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
 
   const accounts = new Map((list ?? []).map((c) => [c.id, c.displayName]));
   let body: ReactNode;
-  if (workflowId) body = <WorkflowPanel base={base} workflowId={workflowId} canRun={canRun} accounts={accounts} />;
+  // Started: the workflow's own dialog content (its header, progress, review and Continue in background) replaces the
+  // steps. Closing it only hides it; reopening the wizard starts a fresh one, and the card keeps this workflow.
+  if (workflowId) body = <WorkflowPanel base={base} workflowId={workflowId} canRun={canRun} accounts={accounts} onClose={() => change(false)} focusClose />;
   else if (step === "destinations") {
     body = !destinations ? (
       <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />Checking your connections…</p>
@@ -322,12 +324,12 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
       )}
       <Dialog open={open} onOpenChange={change}>
         <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Create with agents</DialogTitle>
-            <DialogDescription>
-              {workflowId ? "Your workflow. It stops after each agent for your approval." : `Step ${at + 1} of ${STEPS.length}: ${STEP_LABEL[step]}`}
-            </DialogDescription>
-          </DialogHeader>
+          {!workflowId && (
+            <DialogHeader>
+              <DialogTitle>Create with agents</DialogTitle>
+              <DialogDescription>{`Step ${at + 1} of ${STEPS.length}: ${STEP_LABEL[step]}`}</DialogDescription>
+            </DialogHeader>
+          )}
           {/* The calendar's campaign: no step chooses one, so it shows here on every step, removable. */}
           {!workflowId && withCampaign && (
             <p className="flex min-w-0 items-center gap-1 text-sm">
@@ -340,28 +342,24 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
           )}
           {body}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <DialogFooter className="gap-2">
-            {workflowId ? (
-              <Button size="sm" variant="outline" onClick={() => change(false)}>Close</Button>
-            ) : (
-              <>
-                {at > 0 && (
-                  <Button size="sm" variant="ghost" onClick={() => setStep(STEPS[at - 1]!)} disabled={busy}>
-                    <ChevronLeft aria-hidden className="size-4" />
-                    Back
-                  </Button>
-                )}
-                {step === "start" ? (
-                  <Button size="sm" onClick={() => void start()} disabled={busy || !STEPS.every((s) => stepOk[s])}>
-                    {busy && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
-                    {withPrice(source === "scout" ? "Start with Scout" : "Start planning", source === "scout" ? scoutPrice : planPrice)}
-                  </Button>
-                ) : (
-                  <Button size="sm" onClick={() => setStep(STEPS[at + 1]!)} disabled={!stepOk[step]}>Next</Button>
-                )}
-              </>
-            )}
-          </DialogFooter>
+          {!workflowId && (
+            <DialogFooter className="gap-2">
+              {at > 0 && (
+                <Button size="sm" variant="ghost" onClick={() => setStep(STEPS[at - 1]!)} disabled={busy}>
+                  <ChevronLeft aria-hidden className="size-4" />
+                  Back
+                </Button>
+              )}
+              {step === "start" ? (
+                <Button size="sm" onClick={() => void start()} disabled={busy || !STEPS.every((s) => stepOk[s])}>
+                  {busy && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
+                  {withPrice(source === "scout" ? "Start with Scout" : "Start planning", source === "scout" ? scoutPrice : planPrice)}
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => setStep(STEPS[at + 1]!)} disabled={!stepOk[step]}>Next</Button>
+              )}
+            </DialogFooter>
+          )}
         </DialogContent>
       </Dialog>
     </>
