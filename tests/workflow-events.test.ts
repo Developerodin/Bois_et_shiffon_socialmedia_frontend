@@ -30,6 +30,13 @@ describe("friendlyLine: each known event in plain words", () => {
     ["Ready for approval, with notes (v1, 2 notes): Oak chair care", "Checked “Oak chair care”: ready, with 2 notes"],
     ["Ready for approval, with notes (v1, 1 note): Oak chair care", "Checked “Oak chair care”: ready, with 1 note"],
     ["Needs fixes (v1, 3 notes): Oak chair care", "Checked “Oak chair care”: needs fixes"],
+    ["Analysing business context", "Analysing business context"],
+    ["Reading the product catalogue", "Reading the product catalogue"],
+    ["Evaluating content opportunities", "Evaluating content opportunities"],
+    ["Writing the instagram post: Oak chair care", "Writing the Instagram post for “Oak chair care”"],
+    ["Revising the pinterest pin: Oak chair care", "Revising the Pinterest for “Oak chair care”"],
+    ["Checking product claims: Oak chair care", "Checking product claims for “Oak chair care”"],
+    ["Checking the draft: Oak chair care", "Checking “Oak chair care”"],
   ])("%s", (message, line) => {
     expect(friendlyLine(message)).toBe(line);
   });

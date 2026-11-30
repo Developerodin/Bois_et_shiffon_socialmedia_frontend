@@ -32,6 +32,9 @@ const RULES: readonly (readonly [RegExp, (m: RegExpMatchArray) => string])[] = [
   [new RegExp(`^(?:${AGENT_NAMES}) finished$`), () => "Finished"],
   // Scout
   [/^Looking for seasonal moments, trends and customer questions$/, () => "Looking for seasonal moments, trends and customer questions"],
+  [/^Analysing business context$/, () => "Analysing business context"],
+  [/^Reading the product catalogue$/, () => "Reading the product catalogue"],
+  [/^Evaluating content opportunities$/, () => "Evaluating content opportunities"],
   [/^Recommend: (.+)$/, (m) => `Recommended ${quote(m[1]!)}`],
   [/^Hold: (.+)$/, (m) => `Kept ${quote(m[1]!)} for later`],
   [/^Reject: (.+)$/, (m) => `Passed on ${quote(m[1]!)}`],
@@ -45,9 +48,12 @@ const RULES: readonly (readonly [RegExp, (m: RegExpMatchArray) => string])[] = [
   // Creator (its stories through stories/writer.ts)
   [/^Drafted v\d+(?: \([^)]*\))?: (.+)$/, (m) => `Wrote the draft for ${quote(m[1]!)}`],
   [/^Revised v\d+(?: \([^)]*\))?: (.+)$/, (m) => `Revised the draft for ${quote(m[1]!)}`],
+  [/^(Writing|Revising) the ([a-z ]+?): (.+)$/, (m) => `${m[1]} the ${channel(m[2]!)} for ${quote(m[3]!)}`],
   [/^(Wrote|Revised) story v\d+: (.+)$/, (m) => `${m[1]} the story for ${quote(m[2]!)}`],
   [/^(Wrote|Revised) story, preparing its clips: (.+)$/, (m) => `${m[1]} the story for ${quote(m[2]!)}, preparing its clips`],
   // Quality
+  [/^Checking product claims: (.+)$/, (m) => `Checking product claims for ${quote(m[1]!)}`],
+  [/^Checking the draft: (.+)$/, (m) => `Checking ${quote(m[1]!)}`],
   [/^Ready for approval \(v\d+, \d+ notes?\): (.+)$/, (m) => `Checked ${quote(m[1]!)}: ready for approval`],
   [/^Ready for approval, with notes \(v\d+, (\d+) notes?\): (.+)$/, (m) => `Checked ${quote(m[2]!)}: ready, with ${plural(m[1]!, "note")}`],
   [/^Needs fixes \(v\d+, \d+ notes?\): (.+)$/, (m) => `Checked ${quote(m[1]!)}: needs fixes`],
