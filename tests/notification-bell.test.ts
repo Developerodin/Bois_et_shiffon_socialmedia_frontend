@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BellBadge, badgeLabel, groupView, notificationTarget, notificationText } from "@/components/shell/notification-bell";
+import { BellBadge, badgeLabel, groupView, notificationTarget, notificationText, workflowNoticeText } from "@/components/shell/notification-bell";
 import { taskHref } from "@/lib/workspace-view";
 
 describe("notification bell", () => {
@@ -15,7 +15,7 @@ describe("notification bell", () => {
   });
 
   it("says what happened as plain words", () => {
-    const n = { id: "n1", count: 1, brandId: "b1", taskId: "t1", taskTitle: "<b>Fix</b>", actor: { id: "u1", name: "Ana", gone: false, client: false }, alert: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
+    const n = { id: "n1", count: 1, brandId: "b1", taskId: "t1", taskTitle: "<b>Fix</b>", actor: { id: "u1", name: "Ana", gone: false, client: false }, alert: null, workflow: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
     expect(notificationText({ ...n, kind: "TASK_ASSIGNED" })).toBe("Ana assigned you a task");
     expect(notificationText({ ...n, kind: "REVIEW_REQUESTED" })).toBe("Ana asked you to review a task");
     expect(notificationText({ ...n, kind: "TASK_OVERDUE" })).toBe("A task of yours is overdue");
@@ -29,7 +29,7 @@ describe("notification bell", () => {
     expect(groupView("TASK_ASSIGNED")).toBe("mine");
   });
 
-  const alert = { id: "n2", kind: "AD_ALERT", count: 1, brandId: "b2", taskId: null, taskTitle: null, actor: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
+  const alert = { id: "n2", kind: "AD_ALERT", count: 1, brandId: "b2", taskId: null, taskTitle: null, actor: null, workflow: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
 
   it("an ads alert reads as its server text, as text: markup stays literal", () => {
     const text = '<img src=x onerror=alert(1)> Campaign "Spring" spent 46.10 EUR';
@@ -67,5 +67,20 @@ describe("taskHref", () => {
     expect(taskHref("/tasks", "?area=seo", "t1")).toBe("/tasks?area=seo&task=t1");
     expect(taskHref("/projects/p1", "", "t1")).toBe("/projects/p1?task=t1");
     expect(taskHref("/library", "?x=1", "t1")).toBe("/tasks?task=t1");
+  });
+
+  it("a workflow notice: its title, explanation and action from the server's event and numbers, opening its workflow on the calendar", () => {
+    const input = { productMode: "manual" as const, productIds: ["p1", "p2"], targets: [{ channel: "INSTAGRAM_POST", connectionId: null }] };
+    const base = { id: "n3", count: 1, brandId: "b2", taskId: null, taskTitle: null, actor: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
+    const wf = (event: string, over: object = {}) => ({ ...base, kind: "WORKFLOW", alert: null, workflow: { id: "w 1", event: event as "plan", count: 3, input, ...over } });
+    expect(workflowNoticeText(wf("ideas"))).toEqual({ title: "Ideas ready for review", detail: "3 new content ideas are ready for review.", action: "Review ideas" });
+    expect(workflowNoticeText(wf("plan"))!.detail).toBe("3 posts have been planned across your selected channels.");
+    expect(workflowNoticeText(wf("briefs", { count: 1 }))).toEqual({ title: "Briefs ready for review", detail: "1 brief is ready for review.", action: "Open briefs" });
+    expect(workflowNoticeText(wf("drafts"))).toEqual({ title: "Drafts ready for approval", detail: "3 drafts are ready for approval.", action: "Review drafts" });
+    expect(workflowNoticeText(wf("blocked", { count: 2, ready: 1 }))).toEqual({ title: "Drafts need attention", detail: "2 drafts need attention before approval. 1 other is ready.", action: "Review issues" });
+    expect(workflowNoticeText(wf("failed", { count: 0, stage: "creator" }))).toEqual({ title: "Workflow step failed", detail: "The Creator couldn't finish.", action: "Try again" });
+    expect(notificationText(wf("plan", { count: 5 }))).toBe("Plan ready for review");
+    expect(notificationTarget(wf("plan"))).toBe("/calendar?workflow=w%201");
+    expect(workflowNoticeText({ ...base, kind: "TASK_ASSIGNED", alert: null, workflow: null })).toBeNull();
   });
 });
