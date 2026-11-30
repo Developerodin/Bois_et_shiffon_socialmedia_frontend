@@ -172,7 +172,13 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   }
 
   const shown = data ? filterIdeas(data, filter) : [];
-  const showBar = canPlan && !!planText;
+  // Kept once shown: the Planner marks its ideas planned, and unmounting the wizard would close its open workflow
+  // dialog just as the plan is ready for review. With nothing left to plan, its button is disabled.
+  const [barShown, setBarShown] = useState(false);
+  const showBar = canPlan && (barShown || !!planText);
+  useEffect(() => {
+    if (canPlan && planText) setBarShown(true);
+  }, [canPlan, planText]);
 
   return (
     <div className="flex min-h-full flex-col">
@@ -317,7 +323,7 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
               </button>
             )}
           </span>
-          <PlanWithAgents base={base} perms={perms} source="web-ideas" ideaIds={selected.size ? [...selected] : undefined} label={planText!} />
+          <PlanWithAgents base={base} perms={perms} source="web-ideas" ideaIds={selected.size ? [...selected] : undefined} label={planText ?? "Plan ideas"} disabled={!planText} />
         </div>
       )}
     </div>

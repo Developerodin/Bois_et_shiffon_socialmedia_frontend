@@ -208,20 +208,18 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
         <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
           {shortlisted} shortlisted
           {/* Create with agents, its ideas step on the shortlisted ones (the best MAX_WORKFLOW_IDEAS ticked): the plan then
-              waits for a review, as every workflow does. */}
-          {shortlisted > 0 && perms.includes("agents.run") ? (
-            <>
-              <PlanWithAgents
-                base={base}
-                perms={perms}
-                source="web-ideas"
-                label={shortlisted === 1 ? "Plan posts from this idea" : shortlisted > MAX_WORKFLOW_IDEAS ? `Plan posts from ${MAX_WORKFLOW_IDEAS} of these ideas` : `Plan posts from these ${shortlisted} ideas`}
-              />
-              <span>· you choose where they go, and the plan waits for your review before anything is written</span>
-            </>
-          ) : (
-            <span>· shortlist the ideas you like, then plan them into posts</span>
+              waits for a review, as every workflow does. Kept mounted with none shortlisted (disabled): the Planner marks
+              its ideas planned, and unmounting would close the open workflow dialog just as the plan is ready. */}
+          {perms.includes("agents.run") && (
+            <PlanWithAgents
+              base={base}
+              perms={perms}
+              source="web-ideas"
+              disabled={shortlisted === 0}
+              label={shortlisted <= 1 ? "Plan posts from this idea" : shortlisted > MAX_WORKFLOW_IDEAS ? `Plan posts from ${MAX_WORKFLOW_IDEAS} of these ideas` : `Plan posts from these ${shortlisted} ideas`}
+            />
           )}
+          <span>{shortlisted > 0 && perms.includes("agents.run") ? "· you choose where they go, and the plan waits for your review before anything is written" : "· shortlist the ideas you like, then plan them into posts"}</span>
         </span>
         <span className="flex items-center gap-2">
           {/* Translate is an AI call behind agents.read: a client reviewer doesn't get it. */}
