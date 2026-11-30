@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { approveGate, approveIdeas, cancelWorkflow, retryWorkflow, useWorkflow } from "@/components/workflow/api";
+import { WorkflowActivityFeed } from "@/components/workflow/workflow-activity-feed";
 import { WorkflowProgressLoading, WorkflowProgressView } from "@/components/workflow/workflow-progress";
 import { fetchShared } from "@/components/workspace/use-job";
 import { groupBy } from "@/lib/agent-drawer";
@@ -288,7 +289,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
     <>
       {header}
       <div className="flex min-w-0 flex-col gap-4">
-        <WorkflowProgressView w={w} accounts={accounts} />
+        <WorkflowProgressView w={w} accounts={accounts} feed={<WorkflowActivityFeed base={base} w={w} />} />
 
         {retry ? (
           <div className="flex flex-col gap-1 text-sm">

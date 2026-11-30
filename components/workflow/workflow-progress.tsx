@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Check, CircleMinus, CirclePause, CircleX, LoaderCircle, Sparkles, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { productsSummary } from "@/lib/workflow";
@@ -88,7 +89,7 @@ function Timeline({ w, current }: { w: WorkflowView; current: string | null }) {
  * there is a count, the products and destinations, and the five stages. Under reduced motion nothing moves; every
  * state is still in words.
  */
-export function WorkflowProgressView({ w, accounts }: { w: WorkflowView; accounts: ReadonlyMap<string, string> }) {
+export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; accounts: ReadonlyMap<string, string>; /** Under the headline: the activity feed. */ feed?: ReactNode }) {
   const p = workflowProgress(w);
   const message = statusMessage(w);
   const line = stageTimeline(w);
@@ -109,6 +110,8 @@ export function WorkflowProgressView({ w, accounts }: { w: WorkflowView; account
             </p>
             <p role="status" className="text-base font-medium text-pretty">{message.title}</p>
             {message.detail && <p className="text-sm text-muted-foreground text-pretty">{message.detail}</p>}
+            {/* activity feed */}
+            {feed}
           </div>
         </div>
         <div className="flex flex-col gap-1.5">
