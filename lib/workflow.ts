@@ -1,7 +1,7 @@
 import type { Connection } from "@/components/settings/api";
 import { PLAN_CHANNELS, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
-import { MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowStage, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
+import { MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
  * "Create with agents" (content workflows, server/content/workflow.ts): the pure parts of the wizard and of the
@@ -164,13 +164,35 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * A workflow's scope in one line, from what it stored and its posts: "3 products · Instagram + Facebook · 8 planned
  * posts". Networks are named once (Instagram's formats are one Instagram); cancelled posts don't count.
  */
-export function scopeLine(w: Pick<WorkflowView, "input" | "posts">): string {
+export function scopeLine(w: Pick<WorkflowView, "input"> & { posts?: WorkflowView["posts"] }): string {
   const { productMode, productIds = [], targets } = w.input;
   const products =
     productMode === "manual" ? plural(productIds.length, "product") : productMode === "scout" ? "Products by Scout" : productMode === "none" ? "Brand posts" : "Products from the catalogue";
   const networks = [...new Set(targets.map((t) => PLAN_CHANNELS.find((g) => (g.channels as readonly string[]).includes(t.channel))?.label ?? t.channel))];
+  // A list row has no post counts: the line then leaves them out.
+  if (!w.posts) return [products, networks.join(" + ")].join(" · ");
   const posts = Object.entries(w.posts).reduce((n, [status, count]) => (status === "CANCELLED" ? n : n + count), 0);
   return [products, networks.join(" + "), posts ? plural(posts, "planned post") : "No posts yet"].join(" · ");
+}
+
+/** Where a workflow was started. */
+export const WORKFLOW_SOURCE_LABEL: Record<WorkflowSource, string> = {
+  "web-ideas": "From ideas",
+  "web-wizard": "Create with agents",
+  "web-chain": "Run the chain",
+  mobile: "Phone app",
+  automation: "Automation",
+};
+
+/**
+ * One row of the past workflows list (GET .../content-workflows). Its status is the stored one: the review gates, a
+ * cancel and DRAFT are kept as written, but SCOUTING, PLANNING and RUNNING are written on start and approval and never
+ * moved on (done, failed and needs attention are derived on reading one workflow), so they say only "Started"; opening
+ * the row shows the live status. Upgrade: the server's list derives the status (and post counts) per row.
+ */
+export function pastWorkflowRow(w: Pick<WorkflowView, "source" | "status" | "input">): { source: string; status: string; scope: string } {
+  const status = isWorking(w.status) ? "Started" : WORKFLOW_STATUS_LABEL[w.status];
+  return { source: WORKFLOW_SOURCE_LABEL[w.source] ?? w.source, status, scope: scopeLine(w) };
 }
 
 /**

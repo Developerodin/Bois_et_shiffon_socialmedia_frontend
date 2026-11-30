@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
 import { SOCIAL_ROWS } from "@/lib/social-channels";
-import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
+import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, pastWorkflowRow, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
 import type { WorkflowStageView, WorkflowView } from "@/shared";
 
 const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
@@ -165,5 +165,23 @@ describe("a failed workflow's Try again", () => {
     // A stale Scout run on a Planner start, a Planner on a carried-on workflow: never retried (the server refuses them).
     expect(retryTarget(wf("FAILED", stages({ scout: "failed" })))).toBeNull();
     expect(retryTarget(wf("NEEDS_ATTENTION", stages({ planner: "failed", brief: "failed" }), "brief"))).toEqual({ stage: "brief", paid: true });
+  });
+});
+
+describe("the past workflows list", () => {
+  const input = { requestId: "r", source: "web-wizard" as const, productMode: "none" as const, targets: [{ channel: "INSTAGRAM_POST", connectionId: "ig" }] };
+
+  it("leaves the post count out of the scope line when the row has none", () => {
+    expect(scopeLine({ input })).toBe("Brand posts · Instagram");
+  });
+
+  it("names the source, the scope and the stored status where it can be trusted", () => {
+    expect(pastWorkflowRow({ source: "web-chain", status: "REVIEW_BRIEFS", input })).toEqual({ source: "Run the chain", status: "Briefs ready for your review", scope: "Brand posts · Instagram" });
+    expect(pastWorkflowRow({ source: "automation", status: "CANCELLED", input }).status).toBe("Cancelled");
+    expect(pastWorkflowRow({ source: "web-wizard", status: "REVIEW_IDEAS", input }).source).toBe("Create with agents");
+  });
+
+  it("says Started for a stored working status, which may since have finished or failed", () => {
+    for (const status of ["SCOUTING", "PLANNING", "RUNNING"] as const) expect(pastWorkflowRow({ source: "mobile", status, input }).status).toBe("Started");
   });
 });

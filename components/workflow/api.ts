@@ -47,6 +47,16 @@ export function useWorkflow(base: string, id: string | null, off = false) {
   return useJob(id ? workflowUrl(base, id) : `${listUrl(base)}/none`, { pick: pickWorkflow as (d: never) => WorkflowView, done: settled, intervals: JOB_INTERVALS.always, stopOn: GONE, off: off || !id });
 }
 
+/**
+ * The brand's latest workflows, newest first (the server sends 20 at most: listWorkflows), read once on the shared
+ * cache: the card's current workflow and the past workflows list share one request. undefined while loading.
+ */
+export function useWorkflowList(base: string, off = false): WorkflowListRow[] | undefined {
+  return useJob(listUrl(base), { pick: pickList as (d: never) => WorkflowListRow[], done: once, intervals: JOB_INTERVALS.always, stopOn: GONE, off }).data ?? undefined;
+}
+/** Reads the list again (the past workflows list, on opening: stored statuses move on approval and cancel). */
+export const reloadWorkflowList = (base: string) => fetchShared(listUrl(base), true);
+
 /** How far back the card looks for "the current workflow". */
 const RECENT_MS = 30 * 86_400_000;
 
@@ -57,7 +67,7 @@ const RECENT_MS = 30 * 86_400_000;
  * the first is approved or cancelled. A list of open workflows is the upgrade (Phase 7).
  */
 export function useCurrentWorkflowId(base: string, off = false): string | null | undefined {
-  const list = useJob(listUrl(base), { pick: pickList as (d: never) => WorkflowListRow[], done: once, intervals: JOB_INTERVALS.always, stopOn: GONE, off }).data;
+  const list = useWorkflowList(base, off);
   if (!list) return undefined;
   const now = Date.now();
   const recent = list.filter((w) => w.status !== "CANCELLED" && now - new Date(w.createdAt).getTime() < RECENT_MS);
