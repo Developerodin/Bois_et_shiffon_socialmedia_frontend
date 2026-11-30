@@ -432,7 +432,10 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
       await shot(page, `p6-wizard-2-${size.width}`);
       await wizard.getByRole("button", { name: "Next" }).click();
       await expect(wizard.getByText(/Step 3 of 5/)).toBeVisible();
-      await wizard.getByText("Use ideas you have").click();
+      // No ideas left (earlier runs planned them): Scout stays chosen.
+      if (await wizard.getByRole("radio", { name: /^Use ideas you have/ }).isEnabled()) await wizard.getByText("Use ideas you have").click();
+      // Only shortlisted ideas start ticked; a business with none left (an earlier run planned them) ticks a new one.
+      if ((await wizard.getByRole("radio", { name: /^Use ideas you have/ }).isChecked()) && !(await wizard.getByRole("list").getByRole("checkbox", { checked: true }).count())) await wizard.getByRole("list").getByRole("checkbox").first().check();
       await shot(page, `p6-wizard-3-${size.width}`);
       await wizard.getByRole("button", { name: "Next" }).click();
       await expect(wizard.getByText(/Step 4 of 5/)).toBeVisible();
