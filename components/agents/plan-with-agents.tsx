@@ -17,7 +17,7 @@ import { WorkflowPanel } from "@/components/workflow/workflow-panel";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { useBrandData } from "@/components/workspace/use-job";
 import { creditsText, loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { destinationsFor, LARGE_BATCH, MAX_POSTS, preselectDestinations, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
+import { destinationsFor, LARGE_BATCH, MAX_POSTS, newRequestId, preselectDestinations, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
 import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +41,6 @@ const STATE_BADGE: Record<Destination["state"], { label: string; tone: "good" | 
   unknown: { label: "Connection not shown to you", tone: "muted" },
 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const fresh = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `wf-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 function Radio({ name, checked, onChange, disabled, title, note }: { name: string; checked: boolean; onChange: () => void; disabled?: boolean; title: string; note: ReactNode }) {
   return (
@@ -65,9 +64,15 @@ function Radio({ name, checked, onChange, disabled, title, note }: { name: strin
  * The workflow then stops after each agent for one approval of its whole batch (ideas, plan, briefs); each post
  * ends at the usual approval. `filter`: a calendar channel filter to preselect (a group preselects its networks).
  * `conns`: the page's connections when it has them, else they are read here (a role that can't read them sees every
- * network as "not shown"). Only for roles that can run agents (agents.run).
+ * network as "not shown"). `ideaIds`: ideas to preselect (the first MAX_WORKFLOW_IDEAS), listed even if not shortlisted;
+ * the Ideas panel and Scout's drawer open it with theirs. `source`: where it was opened from, stored on the workflow.
+ * Only for roles that can run agents (agents.run).
  */
-export function PlanWithAgents({ base, perms, filter, conns, label = "Create with agents", variant = "default", labelClassName }: { base: string; perms: string[]; filter?: string; conns?: Conns; label?: string; variant?: "default" | "secondary" | "outline"; /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string }) {
+export function PlanWithAgents({ base, perms, filter, conns, label = "Create with agents", variant = "default", labelClassName, ideaIds: presetIdeas, source: origin = "web-wizard", disabled }: {
+  base: string; perms: string[]; filter?: string; conns?: Conns; label?: string; variant?: "default" | "secondary" | "outline";
+  /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string;
+  ideaIds?: readonly string[]; source?: "web-wizard" | "web-ideas"; disabled?: boolean;
+}) {
   const canRun = perms.includes("agents.run");
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("destinations");
@@ -79,7 +84,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const [from, setFrom] = useState(() => utcDayFromNow(1));
   const [perDestination, setPerDestination] = useState(2);
   const [bigOk, setBigOk] = useState(false);
-  const [requestId, setRequestId] = useState(fresh);
+  const [requestId, setRequestId] = useState(newRequestId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [workflowId, setWorkflowId] = useState<string | null>(null);
@@ -102,8 +107,8 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const chosen = destinations ? destinations.filter((d) => chosenKeys.includes(d.key) && selectable(d)) : [];
   // Ideas a person can plan: shortlisted first, then new ones (never ones Scout advises skipping, nor planned or dismissed).
   const plannable = useMemo(
-    () => (ideas ?? []).filter((o) => o.status === "SHORTLISTED" || (o.status === "NEW" && o.decision !== "REJECT")).sort((a, b) => Number(b.status === "SHORTLISTED") - Number(a.status === "SHORTLISTED") || b.score - a.score),
-    [ideas],
+    () => (ideas ?? []).filter((o) => o.status === "SHORTLISTED" || (o.status === "NEW" && (o.decision !== "REJECT" || presetIdeas?.includes(o.id)))).sort((a, b) => Number(b.status === "SHORTLISTED") - Number(a.status === "SHORTLISTED") || b.score - a.score),
+    [ideas, presetIdeas],
   );
   const source: IdeaSource = productMode === "scout" || (ideas && !plannable.length) ? "scout" : (ideaSource ?? (plannable.some((o) => o.status === "SHORTLISTED") ? "mine" : "scout"));
   const pickedIdeas = ideaIds ?? plannable.filter((o) => o.status === "SHORTLISTED").slice(0, MAX_WORKFLOW_IDEAS).map((o) => o.id);
@@ -121,18 +126,18 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
         setPicked(null);
         setProductMode("none");
         setProducts([]);
-        setIdeaSource(null);
-        setIdeaIds(null);
+        setIdeaSource(presetIdeas?.length ? "mine" : null);
+        setIdeaIds(presetIdeas?.length ? presetIdeas.slice(0, MAX_WORKFLOW_IDEAS) : null);
         setFrom(utcDayFromNow(1));
         setPerDestination(2);
         setBigOk(false);
-        setRequestId(fresh());
+        setRequestId(newRequestId());
         setError(null);
         setWorkflowId(null);
       }
       setOpen(o);
     },
-    [busy],
+    [busy, presetIdeas],
   );
 
   if (!canRun) return null;
@@ -153,7 +158,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
       await ensureWorkLanguage(base);
       const body: StartWorkflowRequest = {
         requestId,
-        source: "web-wizard",
+        source: origin,
         start: source === "scout" ? "scout" : "planner",
         targets: targetsFor(chosenKeys, destinations ?? []),
         productMode,
@@ -285,7 +290,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
 
   return (
     <>
-      <Button size="sm" variant={variant} onClick={() => change(true)}>
+      <Button size="sm" variant={variant} onClick={() => change(true)} disabled={disabled}>
         <Sparkles aria-hidden="true" />
         <span className={labelClassName}>{label}</span>
       </Button>

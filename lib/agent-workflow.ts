@@ -1,13 +1,12 @@
 import { channelsOf } from "@/lib/calendar-filter";
 
 /**
- * The posts chain the web starts ("Plan with agents", the Ideas panel's Plan posts): the Planner with chain on, so the
- * server runs Brief writer → Creator → Quality after it, as the phone's "Generate calendar" and the scheduled automation
- * do. `channels`: plan only on these (the Planner enforces it). The runs route reads the agent's input from `input`.
+ * The body of a plain Run from the web (the agent drawer, the Overview, the agents board, the chat's Start): that agent
+ * only. The runs route starts the Planner with the posts chain on unless told otherwise (the phone's Generate calendar
+ * relies on it), so the web says chain: false; its posts then wait for a brief, and the workflow card carries them on
+ * with a review after each agent. The other agents never chain on a plain run. undefined: no body.
  */
-export function plannerChainBody(channels?: readonly string[]): string {
-  return JSON.stringify({ input: channels?.length ? { chain: true, channels: [...new Set(channels)] } : { chain: true } });
-}
+export const singleRunBody = (agentKey: string): string | undefined => (agentKey === "planner" ? JSON.stringify({ input: { chain: false } }) : undefined);
 
 /**
  * The six channels "Plan with agents" offers, each with the content channels the Planner may plan for it (no Reels: the

@@ -3,28 +3,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronRight, ExternalLink, LoaderCircle, MoreHorizontal, Undo2, X } from "lucide-react";
 import type { AgentSummary } from "@/components/agents/api";
-import { ensureWorkLanguage, isRunCancelled, translateIdeas, type TranslatedIdea } from "@/components/languages/languages";
+import { PlanWithAgents } from "@/components/agents/plan-with-agents";
+import { translateIdeas, type TranslatedIdea } from "@/components/languages/languages";
 import { errorMessage, request } from "@/components/settings/api";
-import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { CHANNEL_LABEL, LoadGate, pickPostByIdea, useBrandData, type Opportunity } from "@/components/workspace/content-panels";
-import { filterIdeas, ideaCounts, ideaNoun, ideasToPlan, selectable, toShortlist, type IdeaFilter } from "@/components/agents/drawer/drawer-lists";
-import { plannerChainBody, STAGE_LABEL, stageState } from "@/lib/agent-workflow";
-import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
+import { filterIdeas, ideaCounts, ideaNoun, planLabel, selectable, type IdeaFilter } from "@/components/agents/drawer/drawer-lists";
+import { STAGE_LABEL, stageState } from "@/lib/agent-workflow";
 import { dayTime } from "@/lib/time";
-import { safeHttpUrl } from "@/shared";
+import { MAX_WORKFLOW_IDEAS, safeHttpUrl } from "@/shared";
 
 export type DrawerOutputsProps = { base: string; workspaceId: string; brandId: string; perms: string[]; agent: AgentSummary | null; onOpenPost: (id: string) => void; onRan: () => void };
 
 // Module-level picks: useBrandData restarts its polling when `pick` changes.
 const pickIdeas = (d: { opportunities: Opportunity[] }) => d.opportunities;
-const pickPlannerBusy = (d: { agents: { key: string; lastRun: { status: string } | null }[] }) => {
-  const s = d.agents.find((a) => a.key === "planner")?.lastRun?.status;
-  return s === "RUNNING" || s === "QUEUED";
-};
 
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommended", HOLD: "Scout advises hold", REJECT: "Scout advises skip" };
 const STATUS: Partial<Record<Opportunity["status"], string>> = { SHORTLISTED: "Shortlisted", DISMISSED: "Dismissed", PLANNED: "Planned" };
@@ -115,27 +110,22 @@ export function RunWatch({ base, runId, onFailed, onDone }: { base: string; runI
 
 /**
  * Scout's Outputs: its ideas to review, with Shortlist / Dismiss / Back to review, a More menu (Translate), and
- * multi-select. "Plan" shortlists the selected ideas, then starts the Planner with the posts chain, which plans every
- * shortlisted idea (its input can't name ideas), so the label counts those too.
+ * multi-select. "Plan" opens Create with agents with the selected ideas ticked (none selected: the shortlisted ones), so
+ * the plan waits for a review like every workflow's; a workflow takes MAX_WORKFLOW_IDEAS ideas, which the label says.
  * There is no Hold action: the server's idea statuses are New, Shortlisted and Dismissed (Hold is Scout's advice only).
  */
-export function ScoutOutputs({ base, workspaceId, perms, onOpenPost, onRan }: DrawerOutputsProps) {
+export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
   const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>).data;
   const canDecide = perms.includes("content.create");
   const canPlan = perms.includes("agents.run");
   const canRead = perms.includes("agents.read");
-  // Selecting only leads to Plan, which needs both shortlisting and running the Planner.
-  const canSelect = canDecide && canPlan;
-  const plannerBusy = useBrandData(base, "agents", pickPlannerBusy as (d: never) => boolean, canRead).data === true;
-  const planPrice = useRunPrice(workspaceId, "planner");
+  // Selecting only leads to Plan (Create with agents), which needs agents.run.
+  const canSelect = canPlan;
   const [filter, setFilter] = useState<IdeaFilter>("review");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [deciding, setDeciding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [planBusy, setPlanBusy] = useState(false);
-  const [planning, setPlanning] = useState<string | null>(null);
-  const [planned, setPlanned] = useState(false);
   const [translations, setTranslations] = useState<Map<string, TranslatedIdea>>(new Map());
   const [shownTranslated, setShownTranslated] = useState<Set<string>>(new Set());
   const [translating, setTranslating] = useState<string | null>(null);
@@ -143,17 +133,7 @@ export function ScoutOutputs({ base, workspaceId, perms, onOpenPost, onRan }: Dr
   // A picked idea that was planned or dismissed since (another tab, a run) drops out of the selection.
   const selected = useMemo(() => new Set((data ?? []).filter((o) => selectable(o) && picked.has(o.id)).map((o) => o.id)), [data, picked]);
   const counts = useMemo(() => (data ? ideaCounts(data) : null), [data]);
-  const toPlan = data ? ideasToPlan(data, selected) : 0;
-
-  const planFailed = useCallback((why: string) => {
-    setPlanning(null);
-    setError(why);
-  }, []);
-  const planDone = useCallback(() => {
-    setPlanning(null);
-    setPlanned(true);
-    void reload();
-  }, [reload]);
+  const planText = data ? planLabel(data, selected, MAX_WORKFLOW_IDEAS) : null;
 
   function toggle(id: string) {
     setPicked((s) => {
@@ -166,7 +146,6 @@ export function ScoutOutputs({ base, workspaceId, perms, onOpenPost, onRan }: Dr
 
   async function set(id: string, status: "NEW" | "SHORTLISTED" | "DISMISSED") {
     setError(null);
-    setPlanned(false);
     setDeciding(`${id}:${status}`);
     try {
       await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
@@ -175,36 +154,6 @@ export function ScoutOutputs({ base, workspaceId, perms, onOpenPost, onRan }: Dr
       setError("Couldn't update that idea. Your role may not allow it.");
     } finally {
       setDeciding(null);
-    }
-  }
-
-  async function plan() {
-    if (!data) return;
-    setError(null);
-    setPlanned(false);
-    setPlanBusy(true);
-    try {
-      // Shortlist the picked ideas first; if any fails, don't start: the Planner would plan a different set.
-      const ids = toShortlist(data, selected);
-      const results = await Promise.allSettled(
-        ids.map((id) => request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status: "SHORTLISTED" }) })),
-      );
-      await reload();
-      const bad = results.filter((r) => r.status === "rejected").length;
-      if (bad) {
-        setError(`Couldn't shortlist ${bad} of the selected ${ideaNoun(ids.length)}, so the Planner wasn't started. Try again.`);
-        return;
-      }
-      await ensureWorkLanguage(base);
-      const { run } = await request<{ run: { id: string } }>(`${base}/agents/planner/runs`, { method: "POST", body: plannerChainBody() });
-      setPicked(new Set());
-      setPlanning(run.id);
-      if (workspaceId) void loadPlanCredits(workspaceId, true);
-      onRan();
-    } catch (e) {
-      if (!isRunCancelled(e)) setError(errorMessage(e, "Couldn't start the Planner. Try again."));
-    } finally {
-      setPlanBusy(false);
     }
   }
 
@@ -223,8 +172,7 @@ export function ScoutOutputs({ base, workspaceId, perms, onOpenPost, onRan }: Dr
   }
 
   const shown = data ? filterIdeas(data, filter) : [];
-  const working = planBusy || !!planning || plannerBusy;
-  const showBar = canPlan && (selected.size > 0 || toPlan > 0 || working);
+  const showBar = canPlan && !!planText;
 
   return (
     <div className="flex min-h-full flex-col">
@@ -236,15 +184,6 @@ export function ScoutOutputs({ base, workspaceId, perms, onOpenPost, onRan }: Dr
           </p>
         )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {planned && (
-          <p role="status" className="text-sm">
-            Posts planned. The Brief writer, Creator and Quality now prepare each one for approval.{" "}
-            <button type="button" className="text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => setPlanned(false)}>
-              Dismiss
-            </button>
-          </p>
-        )}
-        {planning && <RunWatch base={base} runId={planning} onFailed={planFailed} onDone={planDone} />}
       </div>
       <div className="flex-1">
         <LoadGate ready={!!data} failed={failed} what="ideas" onRetry={() => void reload()} rows={3} className="px-4">
@@ -371,17 +310,14 @@ export function ScoutOutputs({ base, workspaceId, perms, onOpenPost, onRan }: Dr
       {showBar && (
         <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-4 py-3">
           <span className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
-            {selected.size > 0 ? `${selected.size} selected` : `${toPlan} shortlisted`}
+            {selected.size > 0 ? `${selected.size} selected` : `${counts?.shortlisted ?? 0} shortlisted`} · the plan waits for your review
             {selected.size > 0 && (
               <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setPicked(new Set())}>
                 Clear
               </button>
             )}
           </span>
-          <Button size="sm" onClick={() => void plan()} disabled={working || toPlan === 0}>
-            {working && <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />}
-            {working ? "Planning posts…" : withPrice(`Plan ${toPlan} ${selected.size > 0 && toPlan > selected.size ? "shortlisted and selected " : selected.size > 0 ? "selected " : ""}${ideaNoun(toPlan)}`, planPrice)}
-          </Button>
+          <PlanWithAgents base={base} perms={perms} source="web-ideas" ideaIds={selected.size ? [...selected] : undefined} label={planText!} />
         </div>
       )}
     </div>

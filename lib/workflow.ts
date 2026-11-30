@@ -101,6 +101,9 @@ export const MAX_POSTS = 30;
 /** Each ticked destination is one account (or one network), so the plan has at most this many posts. */
 export const upperBound = (destinations: number, perDestination: number) => destinations * perDestination;
 
+/** A fresh requestId for one press of Start: a repeat of the same id gets the same workflow back, never a second charge. */
+export const newRequestId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `wf-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
 /** YYYY-MM-DD of a day `days` after today (UTC, as the server reads the schedule). */
 export const utcDayFromNow = (days: number, now = new Date()) => new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10);
 
