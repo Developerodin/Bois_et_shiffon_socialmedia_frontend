@@ -35,8 +35,6 @@ export function preselectedChannels(filter?: string, hand = false): PlanChannelK
   return offered.filter((c) => c.channels.some((ch) => wanted.has(ch))).map((c) => c.key);
 }
 
-/** The content channels the ticked options stand for. */
-export const channelsFor = (keys: readonly string[]): string[] => PLAN_CHANNELS.filter((c) => keys.includes(c.key)).flatMap((c) => [...c.channels]);
 
 export type StageState = "idle" | "queued" | "running" | "completed" | "failed";
 export const STAGE_LABEL: Record<StageState, string> = { idle: "Idle", queued: "Queued", running: "Running", completed: "Completed", failed: "Failed" };

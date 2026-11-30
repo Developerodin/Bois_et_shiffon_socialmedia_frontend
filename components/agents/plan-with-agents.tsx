@@ -85,9 +85,11 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const [workflowId, setWorkflowId] = useState<string | null>(null);
 
   const given = conns && typeof conns === "object" ? conns.list : null;
-  const own = useBrandData(base, "connections", pickConns as (d: never) => Connection[], canRun && open && !given);
-  // The page's list, or ours; a role that can't read them (403) or a failed read: every network's state is unknown.
-  const list = given ?? own.data ?? (own.failed || conns === "hidden" || conns === "failed" ? null : undefined);
+  // The page's list; ours when the page has none (or is still reading it). The role can't read them ("hidden", a 403)
+  // or the read failed: every network's state is unknown.
+  const unread = conns === "hidden" || conns === "failed";
+  const own = useBrandData(base, "connections", pickConns as (d: never) => Connection[], canRun && open && !given && !unread);
+  const list = given ?? own.data ?? (own.failed || unread ? null : undefined);
   const hand = useBrandData(base, "agents", pickHand as (d: never) => boolean, canRun && open && perms.includes("agents.read")).data ?? false;
   const ideas = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[], canRun && open).data;
   const workspaceId = workspaceIdOf(base);

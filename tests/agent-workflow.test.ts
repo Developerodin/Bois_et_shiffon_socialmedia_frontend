@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelsFor, nextAction, plannerChainBody, preselectedChannels, stageFlag, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
+import { nextAction, plannerChainBody, preselectedChannels, stageFlag, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
 
 describe("the web's posts chain", () => {
   it("starts the Planner with the chain on, in the runs route's input", () => {
@@ -20,10 +20,6 @@ describe("Plan with agents channels", () => {
     expect(preselectedChannels()).toEqual(["instagram", "facebook", "pinterest", "threads"]);
     expect(preselectedChannels("LINKEDIN_POST")).toEqual([]);
     expect(preselectedChannels("LINKEDIN_POST", true)).toEqual(["linkedin"]);
-  });
-
-  it("maps ticked options to the content channels the Planner plans (no Reels)", () => {
-    expect(channelsFor(["instagram", "x"])).toEqual(["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", "INSTAGRAM_STORY", "X_POST"]);
   });
 });
 
