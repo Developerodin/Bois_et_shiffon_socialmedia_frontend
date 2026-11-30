@@ -354,10 +354,11 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   }, [base]);
   // A product filter reads its own list (GET content?product=: any variant of each, the brand's own products only), since
   // the window's 200 rows may not hold a product's posts. The unfiltered read still drives the empty state, the filter
-  // options and a channel's counts.
+  // options and a channel's counts. Until the filtered list arrives (or if it fails) the window's posts are filtered here
+  // (filterItems tests productIds), so the panel and its product dialog never fall back to the loading skeleton.
   const productQuery = filter.product?.length ? `content?product=${encodeURIComponent(filter.product.join(","))}` : null;
   const byProduct = useBrandData(base, productQuery ?? "content", pickFiltered as (d: never) => FilteredAnswer, !!productQuery);
-  const rows = productQuery ? (byProduct.data?.items ?? null) : data;
+  const rows = productQuery && byProduct.data ? byProduct.data.items : data;
   const shown = useMemo(() => (rows ? filterItems(rows, filter, me, new Date()) : null), [rows, filter, me]);
   // The filter's products by name: picked in this visit, else as the server named them (after a reload of the page).
   const [known, setKnown] = useState<ReadonlyMap<string, PickedProduct>>(new Map());
@@ -426,7 +427,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} className="mx-4 mt-3 @max-[640px]/cal:mx-2" />;
   // The same dialog, opened from an empty day in Month, set to that day (newPostTime; a day that is over starts undated).
   const [dayNewPost, setDayNewPost] = useState<{ at: string | null } | null>(null);
-  if (!data || !shown) return failed || (productQuery && byProduct.failed) ? <LoadFailed what="the calendar" onRetry={() => void (productQuery ? byProduct.reload() : reload())} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading calendar" rows={3} /></div>;
+  if (!data || !shown) return failed ? <LoadFailed what="the calendar" onRetry={reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading calendar" rows={3} /></div>;
   // A channel's calendar (cf_channel): its header, with counts over what this view has loaded and that range in words.
   // Month counts wait for the shown month's own read; List counts its open posts and the last 30 days of changes.
   const monthName = new Date(month.y, month.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
@@ -551,6 +552,8 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const filters = (
     <div className={cn("relative flex flex-col gap-2 border-b border-border px-4 py-2 @max-[640px]/cal:px-2", view === "month" && "sticky -top-4 z-10 rounded-t-2xl bg-card sm:-top-6")}>
       {channelHeader}
+      {/* Here, in the toolbar every view shares, so switching between the list, "no match" and Month never remounts it. */}
+      {productDialog}
       <div className="flex flex-wrap items-center gap-2">
         {viewSwitch}
         {view === "month" && monthNav}
@@ -596,7 +599,6 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
           onItems={reportMonth}
           onNewPost={canCreate ? (day) => setDayNewPost({ at: newPostTime(day) }) : undefined}
         />
-        {productDialog}
         <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => !o && setDayNewPost(null)} at={dayNewPost?.at ?? undefined} filter={filter.channel} reelsOn={reelsOn} />
       </div>
     );
@@ -612,7 +614,6 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
             Clear filters
           </Button>
         </div>
-        {productDialog}
       </div>
     );
   }
@@ -622,7 +623,6 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     <div className="@container/cal">
       {filters}
       {strip}
-      {productDialog}
       <ol className="flex flex-col">
         {[...groups].map(([k, list]) => (
           <li key={k}>
