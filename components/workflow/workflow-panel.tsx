@@ -92,7 +92,7 @@ function IdeasReview({ review, limit, kept, setKept, productsOf, setProductsOf, 
   const full = kept.length >= MAX_WORKFLOW_IDEAS;
   if (!review.ideas.length) return <p className="text-sm text-muted-foreground">Scout left no ideas in this workflow.</p>;
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-1 text-sm">
         Keep the ideas worth planning, up to {MAX_WORKFLOW_IDEAS}. <span className="text-muted-foreground">{kept.length} kept. The others stay in your ideas list.</span>
       </legend>

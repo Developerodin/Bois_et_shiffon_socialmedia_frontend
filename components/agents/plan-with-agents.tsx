@@ -178,7 +178,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
     body = !destinations ? (
       <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />Checking your connections…</p>
     ) : (
-      <fieldset className="flex flex-col gap-1">
+      <fieldset className="flex min-w-0 flex-col gap-1">
         <legend className="mb-1 text-sm">Where should the posts go? One account per network.</legend>
         {destinations.map((d) => (
           <label key={d.key} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1 text-sm hover:bg-muted has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
@@ -199,7 +199,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
     );
   } else if (step === "products") {
     body = (
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-sm">Which products should the posts feature?</legend>
         <Radio name="products" checked={productMode === "none"} onChange={() => setProductMode("none")} title="Brand posts" note="About the brand: its craft, story and values. No product." />
         <Radio name="products" checked={productMode === "manual"} onChange={() => setProductMode("manual")} title="Choose products" note="Locked: the agents use only the products you choose, never others." />
@@ -210,7 +210,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   } else if (step === "ideas") {
     const forced = productMode === "scout" ? "Scout recommends the products, so it finds the ideas too." : ideas && !plannable.length ? "You have no ideas to plan yet." : null;
     body = (
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-sm">What should the posts be about?</legend>
         <Radio name="ideas" checked={source === "scout"} onChange={() => setIdeaSource("scout")} title="Find fresh ideas with Scout" note={`Scout looks for moments, trends and questions worth posting about. You keep the ones you like before anything is planned.${scoutPrice ? ` ${creditsText(scoutPrice)}.` : ""}`} />
         <Radio name="ideas" checked={source === "mine"} onChange={() => setIdeaSource("mine")} disabled={!!forced} title="Use ideas you have" note={forced ?? `Up to ${MAX_WORKFLOW_IDEAS} of your shortlisted or new ideas.`} />
