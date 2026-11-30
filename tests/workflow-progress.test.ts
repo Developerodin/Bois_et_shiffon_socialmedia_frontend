@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeCopy, destinationChips, stageTimeline, statusMessage, workflowProgress } from "@/lib/workflow-progress";
+import { closeCopy, destinationChips, linkedWorkflow, stageTimeline, statusMessage, withoutLinkedWorkflow, workflowProgress } from "@/lib/workflow-progress";
 import type { WorkflowStage, WorkflowStageView, WorkflowView } from "@/shared";
 
 type State = WorkflowStageView["state"];
@@ -151,5 +151,21 @@ describe("the workflow's destinations", () => {
       // An account the viewer can't see (or since removed): the network alone.
       { key: "gone", network: "Threads", account: null },
     ]);
+  });
+});
+
+describe("a link to a workflow (?workflow=<id>)", () => {
+  it("names one workflow id; anything else opens nothing", () => {
+    expect(linkedWorkflow("?workflow=cmabc123_X-9")).toBe("cmabc123_X-9");
+    expect(linkedWorkflow("?cf_channel=instagram&workflow=w1")).toBe("w1");
+    expect(linkedWorkflow("")).toBeNull();
+    expect(linkedWorkflow("?workflow=")).toBeNull();
+    expect(linkedWorkflow("?workflow=../../x")).toBeNull();
+    expect(linkedWorkflow(`?workflow=${"a".repeat(65)}`)).toBeNull();
+  });
+
+  it("closing takes the link out and keeps the page's other filters", () => {
+    expect(withoutLinkedWorkflow("?cf_channel=instagram&workflow=w1&post=p1", "/calendar")).toBe("/calendar?cf_channel=instagram&post=p1");
+    expect(withoutLinkedWorkflow("?workflow=w1", "/social")).toBe("/social");
   });
 });

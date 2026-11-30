@@ -167,3 +167,24 @@ export function destinationChips(targets: readonly WorkflowTarget[], accounts: R
   }
   return [...out.values()];
 }
+
+/** A workflow id as the server makes them (cuid): letters, digits, _ and -. */
+const WORKFLOW_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * The workflow a page link opens in its dialog (?workflow=<id>, the notifications' deep link on /calendar and /social),
+ * or null. Another brand's or a removed workflow's id opens the dialog on "Couldn't load this workflow".
+ */
+export function linkedWorkflow(search: string): string | null {
+  const id = new URLSearchParams(search).get("workflow");
+  return id && WORKFLOW_ID.test(id) ? id : null;
+}
+
+/** The page's URL without the workflow link, its other filters kept: closing the dialog takes it out, so a reload
+ * doesn't open it again. */
+export function withoutLinkedWorkflow(search: string, pathname: string): string {
+  const q = new URLSearchParams(search);
+  q.delete("workflow");
+  const s = q.toString();
+  return s ? `${pathname}?${s}` : pathname;
+}
