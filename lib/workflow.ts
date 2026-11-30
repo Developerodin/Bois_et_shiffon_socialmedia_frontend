@@ -231,6 +231,13 @@ export function plannableIdeas<T extends { id: string; status: string; decision:
     .sort((a, b) => Number(b.status === "SHORTLISTED") - Number(a.status === "SHORTLISTED") || b.score - a.score);
 }
 
+/** The ideas a wizard opened with given ideas ticks: not one waiting in a workflow (the server refuses those; `ideas`
+ * undefined while unread), the first `max` of the rest. */
+export function presetIdeaIds(preset: readonly string[], ideas: readonly { id: string; inWorkflow?: boolean }[] | null | undefined, max: number): string[] {
+  const held = new Set((ideas ?? []).filter((o) => o.inWorkflow).map((o) => o.id));
+  return preset.filter((id) => !held.has(id)).slice(0, max);
+}
+
 /** Whether a person changed an idea's products at the ideas' review (`now` undefined: untouched); the order doesn't count. */
 export function productsChanged(original: readonly string[], now: readonly string[] | undefined): boolean {
   if (!now) return false;

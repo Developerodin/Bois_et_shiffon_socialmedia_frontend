@@ -273,19 +273,29 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
                           )
                         ) : canDecide && o.status === "NEW" ? (
                           <>
-                            <Button size="sm" onClick={() => void set(o.id, "SHORTLISTED")} disabled={!!deciding}>
-                              {busy("SHORTLISTED") ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden />}
-                              {busy("SHORTLISTED") ? "Shortlisting…" : "Shortlist"}
-                            </Button>
+                            {/* Held by a workflow (its review, or a stopped step): it can't be shortlisted or planned here. */}
+                            {o.inWorkflow ? (
+                              <span className="text-xs text-muted-foreground">Waiting in a workflow</span>
+                            ) : (
+                              <Button size="sm" onClick={() => void set(o.id, "SHORTLISTED")} disabled={!!deciding}>
+                                {busy("SHORTLISTED") ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden />}
+                                {busy("SHORTLISTED") ? "Shortlisting…" : "Shortlist"}
+                              </Button>
+                            )}
                             <Button size="sm" variant="ghost" onClick={() => void set(o.id, "DISMISSED")} disabled={!!deciding}>
                               {busy("DISMISSED") ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <X aria-hidden />}
                               {busy("DISMISSED") ? "Dismissing…" : "Dismiss"}
                             </Button>
                           </>
                         ) : canDecide ? (
-                          <Button size="sm" variant={o.status === "SHORTLISTED" ? "secondary" : "ghost"} onClick={() => void set(o.id, "NEW")} disabled={!!deciding}>
-                            <Undo2 aria-hidden /> {busy("NEW") ? "Moving…" : "Back to review"}
-                          </Button>
+                          <>
+                            {o.inWorkflow && <span className="text-xs text-muted-foreground">Waiting in a workflow</span>}
+                            <Button size="sm" variant={o.status === "SHORTLISTED" ? "secondary" : "ghost"} onClick={() => void set(o.id, "NEW")} disabled={!!deciding}>
+                              <Undo2 aria-hidden /> {busy("NEW") ? "Moving…" : "Back to review"}
+                            </Button>
+                          </>
+                        ) : o.inWorkflow ? (
+                          <span className="text-xs text-muted-foreground">Waiting in a workflow</span>
                         ) : null}
                         {/* Translate is an AI call behind agents.read: a client reviewer doesn't get it. */}
                         {canRead && (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
 import { SOCIAL_ROWS } from "@/lib/social-channels";
-import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, pastWorkflowRow, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
+import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetIdeaIds, presetStartDay, pastWorkflowRow, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
 import type { WorkflowStageView, WorkflowView } from "@/shared";
 
 const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
@@ -127,6 +127,15 @@ describe("the wizard's own ideas", () => {
       o("gone", "DISMISSED"),
     ];
     expect(plannableIdeas(ideas, ["skipPreset"]).map((i) => i.id)).toEqual(["short", "new", "skipPreset"]);
+  });
+});
+
+describe("the ideas a wizard opens with", () => {
+  it("drops those waiting in a workflow, then keeps the first the workflow takes", () => {
+    const ideas = [{ id: "a", inWorkflow: true }, { id: "b" }, { id: "c" }];
+    expect(presetIdeaIds(["a", "b", "c"], ideas, 1)).toEqual(["b"]);
+    // Not read yet: kept as given, to the cap.
+    expect(presetIdeaIds(["a", "b", "c"], undefined, 2)).toEqual(["a", "b"]);
   });
 });
 
