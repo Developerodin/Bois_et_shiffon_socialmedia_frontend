@@ -292,7 +292,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
             </div>
           ) : workflowId === null ? (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-              <p className="min-w-0 flex-1 basis-48 text-muted-foreground">{hasPast ? "No workflow in the last 30 days" : "No workflow yet"}: Create with agents picks where to post, the products and the ideas.</p>
+              <p className="min-w-0 flex-1 basis-48 text-muted-foreground">{hasPast ? "No current workflow" : "No workflow yet"}: Create with agents picks where to post, the products and the ideas.</p>
               {hasPast && <Button size="sm" variant="ghost" onClick={() => setPastOpen(true)}>Past workflows</Button>}
             </div>
           ) : null}
