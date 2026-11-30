@@ -76,7 +76,8 @@ export function filterItems<T extends CalendarItem>(items: T[], f: CalendarFilte
  */
 export function localFilter(f: CalendarFilter, answer: { filterProducts?: unknown } | null | undefined): CalendarFilter {
   if (!f.product || answer?.filterProducts === undefined) return f;
-  const { product: _applied, ...rest } = f;
+  const rest = { ...f };
+  delete rest.product;
   return rest;
 }
 
