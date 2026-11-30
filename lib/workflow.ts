@@ -1,7 +1,7 @@
 import type { Connection } from "@/components/settings/api";
 import { PLAN_CHANNELS, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
-import type { WorkflowGate, WorkflowStatus, WorkflowTarget, WorkflowView } from "@/shared";
+import { MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
  * "Create with agents" (content workflows, server/content/workflow.ts): the pure parts of the wizard and of the
@@ -106,6 +106,18 @@ export const newRequestId = () => (typeof crypto !== "undefined" && "randomUUID"
 
 /** YYYY-MM-DD of a day `days` after today (UTC, as the server reads the schedule). */
 export const utcDayFromNow = (days: number, now = new Date()) => new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The wizard's first day when opened from a calendar day (YYYY-MM-DD): that day while the schedule step can take it
+ * (tomorrow to MAX_WORKFLOW_START_DAYS ahead, UTC as the server reads it), else tomorrow, the usual start.
+ */
+export function presetStartDay(day: string | undefined, now = new Date()): string {
+  const first = utcDayFromNow(1, now);
+  return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= first && day <= utcDayFromNow(MAX_WORKFLOW_START_DAYS, now) ? day : first;
+}
+
+/** Whether the agents plan a channel filter's posts (a /social row): never LinkedIn and X (by hand) nor YouTube. */
+export const agentsPlan = (filter: string) => preselectedChannels(filter, false).length > 0;
 
 /** The status in a few words, for the card and the workflow dialog. */
 export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {

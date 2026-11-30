@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, Newspaper } from "lucide-react";
@@ -22,6 +22,7 @@ import { analyticsHref } from "@/lib/channel-analytics";
 import { channelIcon, channelLabel, STATUS_LABEL, type ChannelIcon } from "@/lib/post-labels";
 import { attentionPosts, connectionState, landingCounts, providersOf, rowSummary, SOCIAL_ROWS, type ChannelSummary, type SocialRow } from "@/lib/social-channels";
 import { dayTime } from "@/lib/time";
+import { agentsPlan } from "@/lib/workflow";
 import { namesItem, navigate, peekKey, viewToSearch, type View, type WorkflowPeekView } from "@/lib/workspace-view";
 
 type Summary = { channels: ChannelSummary[] };
@@ -45,6 +46,10 @@ export function SocialLanding({ workspaceId, brandId, canSeeConnections, canMana
   // past 200 open posts (undated ones sort first) undercounts them. A scheduled count in content/summary is the upgrade.
   const posts = useJob(`${base}/content`, { pick: pickItems as (d: never) => ContentItem[], intervals: JOB_INTERVALS.socialLanding });
   const conns = useChannelConnections(workspaceId, brandId, canSeeConnections);
+  // One wizard for the rows' Create posts with AI, opened on a row's channel (kept while it closes, so it doesn't change).
+  const [rowFilter, setRowFilter] = useState<string | undefined>(undefined);
+  const [rowWizard, setRowWizard] = useState(false);
+  const canRun = perms.includes("agents.run");
 
   return (
     <>
@@ -64,7 +69,7 @@ export function SocialLanding({ workspaceId, brandId, canSeeConnections, canMana
           <>
             <ul className="-mx-2 flex flex-col divide-y divide-border @container/social">
               {SOCIAL_ROWS.map((row) => (
-                <ChannelRow key={row.key} row={row} summary={data} conns={conns} canManage={canManageConnections} />
+                <ChannelRow key={row.key} row={row} summary={data} conns={conns} canManage={canManageConnections} onCreate={canRun && agentsPlan(row.filter) ? () => { setRowFilter(row.filter); setRowWizard(true); } : undefined} />
               ))}
               {blogOn && <BlogRow />}
             </ul>
@@ -75,6 +80,7 @@ export function SocialLanding({ workspaceId, brandId, canSeeConnections, canMana
           </>
         )}
       </PageSection>
+      <PlanWithAgents base={base} perms={perms} conns={conns} filter={rowFilter} open={rowWizard} onOpenChange={setRowWizard} />
       {canSeeAnalytics && <Analytics base={base} />}
       {posts.data && <Attention items={posts.data} />}
     </>
@@ -176,7 +182,8 @@ function RowName({ icon: Icon, label, blurb, href }: { icon: ChannelIcon; label:
   );
 }
 
-function ChannelRow({ row, summary, conns, canManage }: { row: SocialRow; summary: ChannelSummary[]; conns: Conns; canManage: boolean }) {
+/** `onCreate`: Create posts with AI on this row's channel (agents.run, and only rows the agents plan). */
+function ChannelRow({ row, summary, conns, canManage, onCreate }: { row: SocialRow; summary: ChannelSummary[]; conns: Conns; canManage: boolean; onCreate?: () => void }) {
   const { awaiting, next } = rowSummary(summary, row.filter);
   const providers = providersOf(row.filter);
   const state = conns && typeof conns === "object" ? connectionState(providers, conns.list, conns.names) : null;
@@ -202,6 +209,11 @@ function ChannelRow({ row, summary, conns, canManage }: { row: SocialRow; summar
           <Link href={CONNECTIONS} aria-label={`${action} ${row.label}`} className={ACTION}>
             {action}
           </Link>
+        )}
+        {onCreate && (
+          <button type="button" onClick={onCreate} aria-label={`Create posts with AI for ${row.label}`} className={ACTION}>
+            Create posts with AI
+          </button>
         )}
       </div>
       <div className="col-span-2 flex min-w-0 items-center gap-2 text-sm @min-[54rem]/social:col-span-1">

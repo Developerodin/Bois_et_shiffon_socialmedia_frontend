@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { ChevronLeft, LoaderCircle, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ChevronLeft, LoaderCircle, Sparkles, X } from "lucide-react";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
 import type { Product } from "@/components/products/api";
 import { errorMessage, type Connection } from "@/components/settings/api";
@@ -17,7 +17,7 @@ import { WorkflowPanel } from "@/components/workflow/workflow-panel";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { useBrandData } from "@/components/workspace/use-job";
 import { creditsText, loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { destinationsFor, LARGE_BATCH, MAX_POSTS, newRequestId, preselectDestinations, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
+import { destinationsFor, LARGE_BATCH, MAX_POSTS, newRequestId, preselectDestinations, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
 import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
 import { cn } from "@/lib/utils";
 
@@ -66,15 +66,22 @@ function Radio({ name, checked, onChange, disabled, title, note }: { name: strin
  * `conns`: the page's connections when it has them, else they are read here (a role that can't read them sees every
  * network as "not shown"). `ideaIds`: ideas to preselect (the first MAX_WORKFLOW_IDEAS), listed even if not shortlisted;
  * the Ideas panel and Scout's drawer open it with theirs. `source`: where it was opened from, stored on the workflow.
+ * `date`: a calendar day to start the plan on (presetStartDay: tomorrow when it can't be). `campaign`: the calendar's
+ * campaign filter, sent as the workflow's campaignId (the Planner plans that campaign's posts alongside the ideas) and
+ * shown as a line the person can remove. With `open`/`onOpenChange` the caller opens it (a calendar day) and no button shows.
  * Only for roles that can run agents (agents.run).
  */
-export function PlanWithAgents({ base, perms, filter, conns, label = "Create with agents", variant = "default", labelClassName, ideaIds: presetIdeas, source: origin = "web-wizard", disabled }: {
+export function PlanWithAgents({ base, perms, filter, conns, label = "Create with agents", variant = "default", labelClassName, ideaIds: presetIdeas, source: origin = "web-wizard", disabled, date, campaign, open: openProp, onOpenChange }: {
   base: string; perms: string[]; filter?: string; conns?: Conns; label?: string; variant?: "default" | "secondary" | "outline";
   /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string;
   ideaIds?: readonly string[]; source?: "web-wizard" | "web-ideas"; disabled?: boolean;
+  date?: string; campaign?: { id: string; name: string }; open?: boolean; onOpenChange?: (o: boolean) => void;
 }) {
   const canRun = perms.includes("agents.run");
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOpen] = useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : ownOpen;
+  const [campaignOn, setCampaignOn] = useState(true);
   const [step, setStep] = useState<Step>("destinations");
   const [picked, setPicked] = useState<string[] | null>(null);
   const [productMode, setProductMode] = useState<ProductMode>("none");
@@ -117,28 +124,37 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const bound = upperBound(chosen.length, per);
   const draftOnly = chosen.filter((d) => d.draftOnly);
 
+  // A fresh wizard each time it opens: a new request id, the filter's networks and the presets, nothing else carried over.
+  const reset = useCallback(() => {
+    setStep("destinations");
+    setPicked(null);
+    setProductMode("none");
+    setProducts([]);
+    setIdeaSource(presetIdeas?.length ? "mine" : null);
+    setIdeaIds(presetIdeas?.length ? presetIdeas.slice(0, MAX_WORKFLOW_IDEAS) : null);
+    setFrom(presetStartDay(date));
+    setCampaignOn(true);
+    setPerDestination(2);
+    setBigOk(false);
+    setRequestId(newRequestId());
+    setError(null);
+    setWorkflowId(null);
+  }, [presetIdeas, date]);
   const change = useCallback(
     (o: boolean) => {
       if (busy) return;
-      if (o) {
-        // A fresh wizard each time it opens: a new request id, the filter's networks, nothing else carried over.
-        setStep("destinations");
-        setPicked(null);
-        setProductMode("none");
-        setProducts([]);
-        setIdeaSource(presetIdeas?.length ? "mine" : null);
-        setIdeaIds(presetIdeas?.length ? presetIdeas.slice(0, MAX_WORKFLOW_IDEAS) : null);
-        setFrom(utcDayFromNow(1));
-        setPerDestination(2);
-        setBigOk(false);
-        setRequestId(newRequestId());
-        setError(null);
-        setWorkflowId(null);
-      }
-      setOpen(o);
+      if (o) reset();
+      if (controlled) onOpenChange?.(o);
+      else setOpen(o);
     },
-    [busy, presetIdeas],
+    [busy, reset, controlled, onOpenChange],
   );
+  // Opened by the caller: start fresh, as the button does.
+  useEffect(() => {
+    if (controlled && openProp) reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on opening (and a new day): a caller's re-rendered ideaIds array must not reset the steps
+  }, [controlled, openProp, date]);
+  const withCampaign = campaign && campaignOn ? campaign : null;
 
   if (!canRun) return null;
 
@@ -164,6 +180,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
         productMode,
         ...(productMode === "manual" ? { productIds: products.map((p) => p.id) } : {}),
         ...(source === "mine" ? { ideaIds: pickedIdeas } : {}),
+        ...(withCampaign ? { campaignId: withCampaign.id } : {}),
         schedule: { from, postsPerDestination: per },
       };
       const w = await startWorkflow(base, body);
@@ -268,6 +285,12 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
           <dd>{productMode === "none" ? "Brand posts, no product" : productMode === "scout" ? "Recommended by Scout, for you to keep or remove" : products.map((p) => p.title).join(", ")}</dd>
           <dt className="text-muted-foreground">Ideas</dt>
           <dd>{source === "scout" ? "Fresh ideas from Scout, for you to choose" : plural(pickedIdeas.length, "idea")}</dd>
+          {withCampaign && (
+            <>
+              <dt className="text-muted-foreground">Campaign</dt>
+              <dd>{withCampaign.name}</dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Posts</dt>
           <dd>Up to {plural(bound, "post")} from {new Date(`${from}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" })}</dd>
           <dt className="text-muted-foreground">Price</dt>
@@ -290,10 +313,12 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
 
   return (
     <>
-      <Button size="sm" variant={variant} onClick={() => change(true)} disabled={disabled}>
-        <Sparkles aria-hidden="true" />
-        <span className={labelClassName}>{label}</span>
-      </Button>
+      {controlled ? null : (
+        <Button size="sm" variant={variant} onClick={() => change(true)} disabled={disabled}>
+          <Sparkles aria-hidden="true" />
+          <span className={labelClassName}>{label}</span>
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={change}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
@@ -302,6 +327,16 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
               {workflowId ? "Your workflow. It stops after each agent for your approval." : `Step ${at + 1} of ${STEPS.length}: ${STEP_LABEL[step]}`}
             </DialogDescription>
           </DialogHeader>
+          {/* The calendar's campaign: no step chooses one, so it shows here on every step, removable. */}
+          {!workflowId && withCampaign && (
+            <p className="flex min-w-0 items-center gap-1 text-sm">
+              <span className="text-muted-foreground">For the campaign</span>
+              <span className="truncate font-medium">{withCampaign.name}</span>
+              <Button size="sm" variant="ghost" className="w-8 shrink-0 px-0" aria-label={`Don't plan for ${withCampaign.name}`} onClick={() => setCampaignOn(false)} disabled={busy}>
+                <X aria-hidden className="size-4" />
+              </Button>
+            </p>
+          )}
           {body}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter className="gap-2">

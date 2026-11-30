@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
-import { defaultKept, destinationsFor, postLimit, preselectDestinations, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
+import { SOCIAL_ROWS } from "@/lib/social-channels";
+import { agentsPlan, defaultKept, destinationsFor, postLimit, preselectDestinations, presetStartDay, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
 
 const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
   ({ id, provider, status, displayName, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z" }) as Connection;
@@ -82,5 +83,25 @@ describe("ideas kept at first", () => {
       { id: "d", decision: "HOLD", score: 70 }, { id: "e", decision: "RECOMMEND", score: 10 },
     ];
     expect(defaultKept(ideas, 2)).toEqual(["c", "a"]);
+  });
+});
+
+describe("Create with agents presets", () => {
+  const now = new Date("2026-11-30T15:00:00Z");
+
+  it("a calendar day becomes the first day of the plan while the wizard can start on it, else tomorrow", () => {
+    expect(presetStartDay("2026-12-05", now)).toBe("2026-12-05");
+    expect(presetStartDay("2026-12-01", now)).toBe("2026-12-01");
+    // Today and earlier can't be picked (posts are never dated before tomorrow), nor past the 60 days.
+    expect(presetStartDay("2026-11-30", now)).toBe("2026-12-01");
+    expect(presetStartDay("2026-10-02", now)).toBe("2026-12-01");
+    expect(presetStartDay("2027-01-29", now)).toBe("2027-01-29");
+    expect(presetStartDay("2027-01-30", now)).toBe("2026-12-01");
+    expect(presetStartDay("not a day", now)).toBe("2026-12-01");
+    expect(presetStartDay(undefined, now)).toBe("2026-12-01");
+  });
+
+  it("the channel rows agents plan: never LinkedIn, X or YouTube, whatever the hand-channel setting", () => {
+    expect(SOCIAL_ROWS.filter((r) => agentsPlan(r.filter)).map((r) => r.key)).toEqual(["meta", "instagram", "pinterest", "threads"]);
   });
 });

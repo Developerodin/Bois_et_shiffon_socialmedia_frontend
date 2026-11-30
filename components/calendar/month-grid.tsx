@@ -22,6 +22,8 @@ type PopoverAt = { left: number; top?: number; bottom?: number; maxHeight: numbe
 
 /** "New post" on an empty day: the button's label and what it does with the day (YYYY-MM-DD). */
 export type NewItem = { label: string; onNew: (day: string) => void };
+/** A second action on a day, with or without items, where `offered` allows it (Create with agents from that day). */
+export type DayAction = NewItem & { icon?: ReactNode; offered: (day: string) => boolean };
 
 /**
  * A day's items in a popover by its cell (the caller's `list`), each opening its item. Focus moves in on open; Esc, the
@@ -31,7 +33,7 @@ export type NewItem = { label: string; onNew: (day: string) => void };
  * slide from the cell (opacity and transform only), and back out on close.
  * ponytail: not Radix Popover (not installed).
  */
-function DayPopover({ label, count, noun, open, at, cell, onClose, onExited, newLabel, onNew, children }: {
+function DayPopover({ label, count, noun, open, at, cell, onClose, onExited, newLabel, onNew, action, children }: {
   label: string;
   count: number;
   noun: Noun;
@@ -42,6 +44,7 @@ function DayPopover({ label, count, noun, open, at, cell, onClose, onExited, new
   onExited: () => void;
   newLabel?: string;
   onNew?: () => void;
+  action?: { label: string; icon?: ReactNode; run: () => void };
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -102,18 +105,33 @@ function DayPopover({ label, count, noun, open, at, cell, onClose, onExited, new
         </Button>
       </div>
       {children}
-      {!count && onNew && newLabel && (
-        <div className="px-2 pb-1">
-          <Button
-            size="sm"
-            onClick={() => {
-              onClose();
-              onNew();
-            }}
-          >
-            <Plus aria-hidden="true" />
-            {newLabel}
-          </Button>
+      {((!count && onNew && newLabel) || action) && (
+        <div className="flex flex-wrap gap-2 px-2 pb-1">
+          {!count && onNew && newLabel && (
+            <Button
+              size="sm"
+              onClick={() => {
+                onClose();
+                onNew();
+              }}
+            >
+              <Plus aria-hidden="true" />
+              {newLabel}
+            </Button>
+          )}
+          {action && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                onClose();
+                action.run();
+              }}
+            >
+              {action.icon}
+              {action.label}
+            </Button>
+          )}
         </div>
       )}
     </div>
@@ -144,6 +162,8 @@ export type MonthGridProps<T> = {
   emptyMonth: string;
   /** New item on an empty day (popover and agenda). */
   newItem?: NewItem;
+  /** Another action on any day it is offered on (popover and agenda). */
+  dayAction?: DayAction;
   /** The caller's load gate around the grid: a skeleton or the retry until the month has loaded. */
   gate: (children: ReactNode) => ReactNode;
   /** Above the gate (always shown), inside it before the grid, and after the grid (a legend). */
@@ -166,7 +186,7 @@ export type MonthGridProps<T> = {
  * and the narrow width measured on, so it stays `relative flex flex-1 flex-col`.
  * ponytail: no drag to reschedule, no week view.
  */
-export function MonthGrid<T>({ month, headId, byDay, idOf, selectedId, onOpen, card, dayList, summary, tone, noun, emptyMonth, newItem, gate, top, notes, footer, loaded }: MonthGridProps<T>) {
+export function MonthGrid<T>({ month, headId, byDay, idOf, selectedId, onOpen, card, dayList, summary, tone, noun, emptyMonth, newItem, dayAction, gate, top, notes, footer, loaded }: MonthGridProps<T>) {
   // The day whose popover shows (its key) and where; `open` is false while it closes.
   const [pop, setPop] = useState<{ key: string; open: boolean; at: PopoverAt } | null>(null);
   // The day last focused: it holds the grid's one tab stop.
@@ -367,12 +387,20 @@ export function MonthGrid<T>({ month, headId, byDay, idOf, selectedId, onOpen, c
                 {agendaItems.length ? <>{dayLabel(agendaDay)} &middot; {itemCount(agendaItems.length, noun)}</> : `Nothing on ${dayLabel(agendaDay)}`}
               </h3>
               {agendaItems.length ? dayList(agendaItems, onOpen) : null}
-              {!agendaItems.length && newItem && (
-                <div className="px-2">
-                  <Button size="sm" onClick={() => newItem.onNew(agendaKey)}>
-                    <Plus aria-hidden="true" />
-                    {newItem.label}
-                  </Button>
+              {((!agendaItems.length && newItem) || dayAction?.offered(agendaKey)) && (
+                <div className="flex flex-wrap gap-2 px-2">
+                  {!agendaItems.length && newItem && (
+                    <Button size="sm" onClick={() => newItem.onNew(agendaKey)}>
+                      <Plus aria-hidden="true" />
+                      {newItem.label}
+                    </Button>
+                  )}
+                  {dayAction?.offered(agendaKey) && (
+                    <Button size="sm" variant="outline" onClick={() => dayAction.onNew(agendaKey)}>
+                      {dayAction.icon}
+                      {dayAction.label}
+                    </Button>
+                  )}
                 </div>
               )}
             </section>
@@ -393,6 +421,7 @@ export function MonthGrid<T>({ month, headId, byDay, idOf, selectedId, onOpen, c
           onExited={popExited}
           newLabel={newItem?.label}
           onNew={newItem && (() => newItem.onNew(pop.key))}
+          action={dayAction?.offered(pop.key) ? { label: dayAction.label, icon: dayAction.icon, run: () => dayAction.onNew(pop.key) } : undefined}
         >
           {(byDay.get(pop.key) ?? []).length
             ? dayList(byDay.get(pop.key) ?? [], (id) => {
