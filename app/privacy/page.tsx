@@ -18,10 +18,18 @@ export default function PrivacyPage() {
         <li>Account details: your name, email address and sign-in information.</li>
         <li>Workspace content: briefs, drafts, captions, images, videos, comments, approvals and tasks you create.</li>
         <li>
-          Connected accounts: when you connect Facebook, Instagram or Threads, we receive the access tokens Meta grants,
-          the names and IDs of the Pages and profiles you choose, and the posts and insights those permissions allow.
+          Connected accounts: when you connect Facebook Pages, Instagram, Threads, Pinterest, Reddit or Google Business
+          Profile, we receive the access tokens the platform grants, the names and IDs of the Pages, profiles, boards or
+          locations you choose, and the posts, messages and insights those permissions allow.
         </li>
-        <li>Connected stores and sites: product and catalogue data from Shopify and site data from Google services you connect.</li>
+        <li>Ad accounts: when you connect Meta ad accounts, read-only spend and results for those accounts.</li>
+        <li>
+          Connected stores and sites: products, catalogue and order data from Shopify or AskCart, and site data from the
+          Google Analytics and Search Console properties you connect.
+        </li>
+        <li>
+          Customer records: the customers, companies, notes, conversations, deals and quotes your team keeps in the app.
+        </li>
         <li>Technical data: log entries, device and browser information, used to keep the service secure and working.</li>
       </ul>
 
@@ -42,10 +50,23 @@ export default function PrivacyPage() {
 
       <h2>Retention and deletion</h2>
       <p>
-        We keep your information while your account or workspace is active. Customer records, notes and deals are deleted
-        24 months after their last activity, and customer messages 13 months after they were sent. Accepted quotes are
-        kept as a record of the sale. When you disconnect an account, we delete its access tokens. You can ask us to
-        delete your data at any time; see{" "}
+        We keep your information while your account or workspace is active, with these limits for customer records:
+      </p>
+      <ul>
+        <li>Customer messages are deleted 13 months after they were sent.</li>
+        <li>
+          Customers, with their notes, conversations and deals, are deleted 24 months after their last activity. This
+          rule doesn't cover customers imported from Shopify; they are deleted on request (see data deletion).
+        </li>
+        <li>Deals and companies no longer linked to a customer are deleted 24 months after their last change.</li>
+        <li>
+          Expired, declined and cancelled quotes have their personal details removed 24 months after their last change.
+          Accepted quotes are kept as a record of the sale, unless the person asks us to delete their data.
+        </li>
+      </ul>
+      <p>
+        When you disconnect an account, we delete its access tokens at once. You can ask us to delete your data at any
+        time; see{" "}
         <a className="underline underline-offset-2" href="/data-deletion">
           data deletion
         </a>

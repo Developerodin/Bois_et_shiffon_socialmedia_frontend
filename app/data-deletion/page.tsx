@@ -10,9 +10,12 @@ export default function DataDeletionPage() {
     <LegalPage title="Delete your data">
       <p>You can remove the data the Bois &amp; Chiffons workspace holds about you and your connected accounts at any time.</p>
 
-      <h2>Disconnect Facebook, Instagram or Threads</h2>
+      <h2>Disconnect a connected account</h2>
       <ul>
-        <li>In the app, open Settings, then Connections, and choose Disconnect. We delete the stored access tokens at once.</li>
+        <li>
+          In the app, open Connections (or Settings, then Connections) and choose Disconnect on the account. We delete the
+          stored access tokens at once.
+        </li>
         <li>
           Or, on Facebook, open Settings &amp; privacy, then Settings, then Business integrations (or Apps and websites),
           find Bois &amp; Chiffons and remove it. On Instagram and Threads, remove it under Website permissions or Apps and

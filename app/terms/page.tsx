@@ -27,7 +27,8 @@ export default function TermsPage() {
 
       <h2>Connected platforms</h2>
       <p>
-        When you connect Facebook, Instagram, Threads, Shopify or Google services, you also follow their terms. We publish
+        When you connect Facebook, Instagram, Threads, Pinterest, Reddit, Shopify, AskCart or Google services, you also
+        follow their terms. We publish
         only content that a person in your workspace approved, to the accounts you chose.
       </p>
 
