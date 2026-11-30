@@ -100,7 +100,7 @@ export default function PrivacyPage() {
         <li>Customer messages are deleted 13 months after they were sent.</li>
         <li>
           Customers, with their notes, conversations and deals, are deleted 24 months after their last activity. This
-          rule doesn't cover customers imported from Shopify; they are deleted on request (see data deletion).
+          rule doesn&rsquo;t cover customers imported from Shopify; they are deleted on request (see data deletion).
         </li>
         <li>Deals and companies no longer linked to a customer are deleted 24 months after their last change.</li>
         <li>
