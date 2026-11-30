@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextAction, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGES, postStage, preselectedChannels, singleRunBody, stageFlag, stageHint, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
+import { nextAction, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGES, postStage, preselectedChannels, singleRunBody, stageFlag, stageHint, stageQueue, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
 
 describe("a plain Run from the web", () => {
   it("runs the Planner alone (the runs route would chain it), and sends nothing for the other agents", () => {
@@ -40,6 +40,8 @@ describe("workflow strip", () => {
         // A workflow's posts wait for its own approvals, not for a plain run of the chain.
         { status: "PLANNED", latest: null, workflowId: "wf1" },
         { status: "BRIEF_READY", workflowId: "wf1" },
+        // A paid "New story" not yet written is its own paid run's, not the chain's (paidStoryUnwritten).
+        { status: "BRIEF_READY", channel: "INSTAGRAM_STORY", brief: { requestId: "r1" }, latest: null },
         { status: "DRAFT_REVIEW", latest: { check: null } },
         { status: "DRAFT_REVIEW", latest: { check: { overall: "BLOCKER" } } },
         { status: "DRAFT_REVIEW", latest: { check: { overall: "WARN" } } },
@@ -48,6 +50,12 @@ describe("workflow strip", () => {
     );
     expect(c).toEqual({ newIdeas: 2, shortlisted: 1, toBrief: 1, toDraft: 1, toCheck: 1, blocked: 1, awaitingApproval: 1 });
     expect(workflowCounts(null, null).toBrief).toBeNull();
+  });
+
+  it("lists a paid story not yet written under no stage; an unpaid one waits for a draft", () => {
+    const paid = { status: "BRIEF_READY", channel: "INSTAGRAM_STORY", brief: { requestId: "r1" }, latest: null };
+    const unpaid = { status: "BRIEF_READY", channel: "INSTAGRAM_STORY", brief: {}, latest: null };
+    expect(stageQueue("brief", [paid, unpaid])).toEqual([{ label: "Briefed, waiting for a draft", posts: [unpaid] }]);
   });
 });
 
