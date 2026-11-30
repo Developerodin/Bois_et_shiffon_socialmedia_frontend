@@ -17,8 +17,8 @@ import { WorkflowPanel } from "@/components/workflow/workflow-panel";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { useBrandData } from "@/components/workspace/use-job";
 import { creditsText, loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { destinationsFor, LARGE_BATCH, MAX_POSTS, newRequestId, plannableIdeas, preselectDestinations, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
-import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
+import { destinationsFor, LARGE_BATCH, newRequestId, plannableIdeas, preselectDestinations, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
+import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
 import { cn } from "@/lib/utils";
 
 // Module-level: useBrandData restarts its polling when `pick` changes.
@@ -117,7 +117,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const plannable = useMemo(() => plannableIdeas(ideas ?? [], presetIdeas), [ideas, presetIdeas]);
   const source: IdeaSource = productMode === "scout" || (ideas && !plannable.length) ? "scout" : (ideaSource ?? (plannable.some((o) => o.status === "SHORTLISTED") ? "mine" : "scout"));
   const pickedIdeas = ideaIds ?? plannable.filter((o) => o.status === "SHORTLISTED").slice(0, MAX_WORKFLOW_IDEAS).map((o) => o.id);
-  const most = Math.max(1, Math.min(10, Math.floor(MAX_POSTS / Math.max(1, chosen.length))));
+  const most = Math.max(1, Math.min(10, Math.floor(MAX_WORKFLOW_POSTS / Math.max(1, chosen.length))));
   const per = Math.min(perDestination, most);
   const bound = upperBound(chosen.length, per);
   const draftOnly = chosen.filter((d) => d.draftOnly);

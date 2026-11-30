@@ -96,8 +96,6 @@ export function targetsFor(picked: readonly string[], all: readonly Destination[
 
 /** Above this many posts the wizard asks for a second confirmation. */
 export const LARGE_BATCH = 12;
-/** The most posts a workflow may plan (the server's MAX_WORKFLOW_POSTS). */
-export const MAX_POSTS = 30;
 /** Each ticked destination is one account (or one network), so the plan has at most this many posts. */
 export const upperBound = (destinations: number, perDestination: number) => destinations * perDestination;
 
