@@ -26,9 +26,11 @@ function Thumb({ url }: { url: string | null }) {
  * Chooses catalogue products for a workflow: searched and paged on the server (GET products?page&q&limit, title and
  * SKU), 20 at a time with Load more, so a large catalogue never loads whole. The chosen ones stay as chips above the
  * list whatever the search shows. One row per variant as the catalogue lists them; the server stores a product once
- * whichever variant was picked. `max`: the most a workflow takes.
+ * whichever variant was picked. `max`: the most a workflow takes (`fullNote` says so when reached). `value` needs only
+ * what the chips show, so the calendar's filter can name products it knows by id and name only.
  */
-export function ProductPicker({ base, value, onChange, max }: { base: string; value: Product[]; onChange: (next: Product[]) => void; max: number }) {
+export type PickedProduct = Pick<Product, "id" | "title" | "imageUrl" | "sku">;
+export function ProductPicker<P extends PickedProduct>({ base, value, onChange, max, fullNote = "the most a workflow takes" }: { base: string; value: P[]; onChange: (next: (P | Product)[]) => void; max: number; fullNote?: string }) {
   const [q, setQ] = useState("");
   // One state, so a new search never fetches the old search's next page.
   const [{ query, page }, setView] = useState({ query: "", page: 1 });
@@ -70,7 +72,7 @@ export function ProductPicker({ base, value, onChange, max }: { base: string; va
 
   const chosen = new Set(value.map((p) => p.id));
   const full = value.length >= max;
-  const toggle = (p: Product) => onChange(chosen.has(p.id) ? value.filter((x) => x.id !== p.id) : full ? value : [...value, p]);
+  const toggle = (p: P | Product) => onChange(chosen.has(p.id) ? value.filter((x) => x.id !== p.id) : full ? value : [...value, p]);
 
   return (
     <div className="flex flex-col gap-2">
@@ -90,7 +92,7 @@ export function ProductPicker({ base, value, onChange, max }: { base: string; va
       )}
       <Input type="search" aria-label="Search products by name or SKU" placeholder="Search by name or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
       <p className="text-xs text-muted-foreground" aria-live="polite">
-        {value.length}/{max} chosen{full ? " (the most a workflow takes)" : ""}
+        {value.length}/{max} chosen{full ? ` (${fullNote})` : ""}
         {total !== null && !loading ? ` · ${total} ${query ? (total === 1 ? "match" : "matches") : "in your catalogue"}` : ""}
       </p>
       <div className="max-h-64 overflow-y-auto rounded-lg border border-border">

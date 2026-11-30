@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, ExternalLink, LoaderCircle, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ExternalLink, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -24,21 +24,22 @@ import { PeekSlot, usePeekTitle } from "@/components/workspace/peek";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { stageQueue } from "@/lib/agent-workflow";
+import { POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { dayTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
-import { channelSlug, MAX_WORKFLOW_IDEAS, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
+import { channelSlug, MAX_WORKFLOW_IDEAS, productName, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
 import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
-import { activeFilterCount, channelOptions, filterItems, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
+import { activeFilterCount, channelOptions, filterItems, localFilter, MAX_FILTER_PRODUCTS, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
+import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime } from "@/lib/calendar-month";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
 import { CHANNEL_LABEL, channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
-import { postCardDetails, postCardLine } from "@/lib/post-card";
+import { postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
 import { PostThumb, useStableSignedUrl } from "@/components/workspace/post-thumb";
 
 /* ───────────── shared types + data ───────────── */
@@ -85,6 +86,11 @@ export type ContentItem = {
   /** A Pinterest Pin's planned board (id and the name kept with it); older servers omit them. */
   plannedBoardId?: string | null;
   plannedBoardName?: string | null;
+  /** Catalogue products the post features, and their names (the brand's own); older servers omit them. */
+  productIds?: string[];
+  products?: { id: string; name: string }[];
+  /** The content workflow that planned it (its plan and briefs wait for a person's approval); older servers omit it. */
+  workflowId?: string | null;
   latest: {
     version: number;
     body: { hook: string; caption: string; hashtags: string[]; slides: string[]; script: string[]; pinTitle: string; altText: string; pinLink?: string; photoKeys?: string[]; youtube?: YouTubeSettings };
@@ -322,6 +328,10 @@ const STATUS_GROUP_LABEL: Record<keyof typeof STATUS_GROUPS, string> = { toWrite
 const NEED_LABEL = { overdue: "Overdue", blocked: "Blocked", week: "Next 7 days" } as const;
 const VIEW_KEY = "cal.view.v1";
 type CalendarView = "list" | "month";
+type FilterProduct = { id: string; name: string; imageUrl: string | null; sku: string | null };
+type FilteredAnswer = { items: ContentItem[]; filterProducts?: FilterProduct[] };
+// Module-level: useJob restarts its polling when `pick` changes.
+const pickFiltered = (d: FilteredAnswer) => d;
 
 /** A post's status as its badge and chip say it. */
 const statusText = (i: ContentItem) =>
@@ -344,7 +354,20 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     setCampaignsFailed(false);
     request<{ campaigns: { id: string; name: string }[] }>(`${base}/campaigns`).then((r) => setCampaigns(r.campaigns), () => setCampaignsFailed(true));
   }, [base]);
-  const shown = useMemo(() => (data ? filterItems(data, filter, me, new Date()) : null), [data, filter, me]);
+  // A product filter reads its own list (GET content?product=: any variant of each, the brand's own products only), since
+  // the window's 200 rows may not hold a product's posts. The unfiltered read still drives the empty state, the filter
+  // options and a channel's counts. Until the filtered list arrives (or if it fails) the window's posts are filtered here
+  // (filterItems tests productIds), so the panel and its product dialog never fall back to the loading skeleton.
+  const productQuery = filter.product?.length ? `content?product=${encodeURIComponent(filter.product.join(","))}` : null;
+  const byProduct = useBrandData(base, productQuery ?? "content", pickFiltered as (d: never) => FilteredAnswer, !!productQuery);
+  const served = productQuery ? byProduct.data : null;
+  const rows = served ? served.items : data;
+  const shown = useMemo(() => (rows ? filterItems(rows, localFilter(filter, served), me, new Date()) : null), [rows, served, filter, me]);
+  // The filter's products by name: picked in this visit, else as the server named them (after a reload of the page).
+  const [known, setKnown] = useState<ReadonlyMap<string, PickedProduct>>(new Map());
+  const [productOpen, setProductOpen] = useState(false);
+  const serverNamed = new Map((byProduct.data?.filterProducts ?? []).map((p) => [p.id, { id: p.id, title: p.name, imageUrl: p.imageUrl, sku: p.sku }]));
+  const pickedProducts: PickedProduct[] = (filter.product ?? []).map((id) => known.get(id) ?? serverNamed.get(id) ?? { id, title: "A product", imageUrl: null, sku: null });
   // The posts of the month last shown in Month, so its channels and campaigns can be filtered on too.
   const [monthItems, setMonthItems] = useState<ContentItem[]>([]);
   // The grid start those posts were read for, so a channel's counts never show one month's posts under another's name.
@@ -443,7 +466,37 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const named = new Map(campaigns.filter((c) => used.has(c.id)).map((c) => [c.id, c.name]));
   for (const i of [...data, ...monthItems]) if (i.campaign && !named.has(i.campaign.id)) named.set(i.campaign.id, i.campaign.name);
   const campaignOptions = [...named].map(([id, name]) => ({ id, name }));
-  const set = (patch: Partial<CalendarFilter>) => onFilter(Object.fromEntries(Object.entries({ ...filter, ...patch }).filter(([, v]) => v)) as CalendarFilter);
+  // An empty product list is no filter, as an empty select is.
+  const set = (patch: Partial<CalendarFilter>) => onFilter(Object.fromEntries(Object.entries({ ...filter, ...patch }).filter(([, v]) => (Array.isArray(v) ? v.length : v))) as CalendarFilter);
+  const productText = !pickedProducts.length ? "Any product" : pickedProducts.length === 1 ? `Product: ${productName(pickedProducts[0].title)}` : `${pickedProducts.length} products`;
+  // The products' picker in a dialog of its own: opened from the Filters popover too, which closes on a press outside it.
+  const productDialog = (
+    <Dialog open={productOpen} onOpenChange={setProductOpen}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogTitle>Show posts about these products</DialogTitle>
+        <ProductPicker
+          base={base}
+          value={pickedProducts}
+          max={MAX_FILTER_PRODUCTS}
+          fullNote="the most the calendar filters by"
+          onChange={(next) => {
+            setKnown((m) => new Map([...m, ...next.map((p) => [p.id, p] as const)]));
+            set({ product: next.map((p) => p.id) });
+          }}
+        />
+        <div className="flex justify-end gap-2">
+          {pickedProducts.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => set({ product: undefined })}>
+              Any product
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" onClick={() => setProductOpen(false)}>
+            Done
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
   // 16 px text on touch screens, so focusing a select doesn't zoom the page.
   const filterCount = activeFilterCount(filter);
   // The filter dropdowns: in the toolbar on a wide panel (`wide`), in the Filters popover otherwise, filling its width.
@@ -452,6 +505,11 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
       <>
         <FilterSelect label="Channel" fill={!wide} value={filter.channel ?? ""} onChange={(v) => set({ channel: v || undefined })} options={[{ value: "", label: "All channels" }, ...channelOptions(channels, filter.channel).map((ch) => ({ value: ch, label: channelLabel(ch), icon: channelIcon(ch) }))]} />
         <FilterSelect label="Status" fill={!wide} value={filter.status ?? ""} onChange={(v) => set({ status: (v || undefined) as CalendarFilter["status"] })} options={[{ value: "", label: "Any status" }, ...(Object.keys(STATUS_GROUPS) as (keyof typeof STATUS_GROUPS)[]).map((g) => ({ value: g, label: STATUS_GROUP_LABEL[g] }))]} />
+        <FilterSelect label="Agent stage" fill={!wide} value={filter.stage ?? ""} onChange={(v) => set({ stage: (v || undefined) as CalendarFilter["stage"] })} options={[{ value: "", label: "Any stage" }, ...POST_STAGES.map((st) => ({ value: st, label: POST_STAGE_LABEL[st] }))]} />
+        <Button size="sm" variant="outline" aria-haspopup="dialog" onClick={() => setProductOpen(true)} className={cn("max-w-56", !wide && "w-full max-w-none justify-start")}>
+          <Package aria-hidden="true" />
+          <span className="truncate">{productText}</span>
+        </Button>
         {(campaignOptions.length > 0 || filter.campaignId) && (
           <FilterSelect
             label="Campaign"
@@ -497,6 +555,8 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const filters = (
     <div className={cn("relative flex flex-col gap-2 border-b border-border px-4 py-2 @max-[640px]/cal:px-2", view === "month" && "sticky -top-4 z-10 rounded-t-2xl bg-card sm:-top-6")}>
       {channelHeader}
+      {/* Here, in the toolbar every view shares, so switching between the list, "no match" and Month never remounts it. */}
+      {productDialog}
       <div className="flex flex-wrap items-center gap-2">
         {viewSwitch}
         {view === "month" && monthNav}
@@ -593,7 +653,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
                           {i.title}
                         </span>
                         <span className="col-span-2 row-start-3 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground @min-[640px]/cal:col-span-1 @min-[640px]/cal:col-start-3 @min-[640px]/cal:row-start-1">
-                          <span className="truncate">{[ownerLabel(i.owner), postCardLine({ ...d, format: null })].filter(Boolean).join(" · ")}</span>
+                          <span className="truncate">{[ownerLabel(i.owner), productLabel(i.products), stageHint(i), postCardLine({ ...d, format: null })].filter(Boolean).join(" · ")}</span>
                           {i.byHand && i.scheduledFor && <span className="shrink-0 font-medium text-foreground">&middot; Post by hand {dayTime(i.scheduledFor)}</span>}
                         </span>
                         <span className="col-start-2 row-start-1 justify-self-end @min-[640px]/cal:col-start-4">
@@ -682,7 +742,7 @@ function FiltersMenu({ count, onClear, children }: { count: number; onClear: () 
   );
 }
 
-type RangeAnswer = { items: ContentItem[]; truncated?: boolean };
+type RangeAnswer = { items: ContentItem[]; truncated?: boolean; filterProducts?: FilterProduct[] };
 const pickRange = (d: RangeAnswer) => d;
 /** The month's cards mark their status with a coloured edge: this says what each colour is, since colour alone is not a label. */
 const LEGEND: readonly (readonly [Tone, string])[] = [["info", "Awaiting approval · Scheduled"], ["good", "Approved · Published"], ["warn", "Needs a look"], ["bad", "Blocked · Rejected"], ["muted", "To write"]];
@@ -700,20 +760,26 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false }
   const d = postCardDetails(item, accounts);
   // The channel's label already names an Instagram format; the line adds a carousel's pictures, a pin's board and where it leads, or a Facebook Post's Page.
   const extra = postCardLine({ ...d, format: null });
+  // The stage on a stacked card's top line (owner's call: the stage shows, the product goes in the tooltip); the product
+  // and the agent it waits for in the tooltip and accessible name. No new line: the card heights feed dayCards.
+  const product = productLabel(item.products);
+  const hint = stageHint(item);
+  const stage = postStage(item);
   const thumb = useStableSignedUrl(d.thumb);
   return (
     <CalendarCard
       form={form}
       tone={toneOf(item.publishIssue ?? item.status)}
       selected={selected}
-      about={`${time ? `${time} · ` : ""}${item.title} · ${channel}${extra ? ` · ${extra}` : ""} · ${status}`}
+      about={[`${time ? `${time} · ` : ""}${item.title}`, channel, extra, product, status, hint].filter(Boolean).join(" · ")}
       onClick={() => onOpen(item.id)}
       media={thumb}
       top={
         <span aria-hidden className="flex min-w-0 items-center gap-1 text-xs leading-3 text-muted-foreground">
           <Icon className="size-3 shrink-0" />
           {time && <span className="shrink-0 tabular-nums">{time}</span>}
-          {d.format && <span className="truncate">&middot; {d.format}</span>}
+          {d.format && <span className="shrink-0">&middot; {d.format}</span>}
+          {stage && <span className="truncate">&middot; {POST_STAGE_SHORT[stage]}</span>}
         </span>
       }
       lead={<Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />}
@@ -736,7 +802,7 @@ function DayPosts({ posts, accounts, onPick }: { posts: ContentItem[]; accounts:
             meta={
               <>
                 {time && <span className="tabular-nums">{time} &middot; </span>}
-                {[CHANNEL_LABEL[i.channel] ?? i.channel, postCardLine({ ...postCardDetails(i, accounts), format: null })].filter(Boolean).join(" · ")}
+                {[CHANNEL_LABEL[i.channel] ?? i.channel, productLabel(i.products), stageHint(i), postCardLine({ ...postCardDetails(i, accounts), format: null })].filter(Boolean).join(" · ")}
               </>
             }
             status={<StatusBadge quiet status={i.publishIssue ?? i.status}>{statusText(i)}</StatusBadge>}
@@ -758,11 +824,13 @@ function MonthView({ base, filter, me, month, headId, undated, onOpen, selectedI
   const { from, to } = gridRange(grid);
   // A month that is all past changes rarely: polled slower. ponytail: one cached read per month looked at, polled while Month is open.
   const past = new Date(to).getTime() <= Date.now();
-  const { data, failed, reload } = useJob(`${base}/content?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {
+  // The product filter is read on the server (any variant of each product), as the list's is.
+  const product = filter.product?.length ? `&product=${encodeURIComponent(filter.product.join(","))}` : "";
+  const { data, failed, reload } = useJob(`${base}/content?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${product}`, {
     pick: pickRange as (d: never) => RangeAnswer,
     intervals: past ? JOB_INTERVALS.preview : JOB_INTERVALS.always,
   });
-  const byDay = useMemo(() => groupByDay(data ? filterItems(data.items, filter, me, new Date()) : []), [data, filter, me]);
+  const byDay = useMemo(() => groupByDay(data ? filterItems(data.items, localFilter(filter, data), me, new Date()) : []), [data, filter, me]);
   // Reported only when what the filters and a channel's counts read changes (a post, its channel, campaign or status,
   // or the month), not on every poll.
   const itemsKey = data ? `${from}|${data.items.map((i) => `${i.id}:${i.channel}:${i.campaign?.id ?? i.campaignId ?? ""}:${i.status}`).join()}` : null;

@@ -1,4 +1,4 @@
-import { channelsOf } from "@/lib/calendar-filter";
+import { channelsOf, isBlocked } from "@/shared";
 
 /**
  * The body of a plain Run from the web (the agent drawer, the Overview, the agents board, the chat's Start): that agent
@@ -152,3 +152,53 @@ export function nextAction(c: WorkflowCounts, chainBusy: boolean): NextAction | 
 
 /** The chain's own agents (the Planner and the posts after it): one of them queued or running means the chain is going. */
 export const CHAIN_AGENTS: readonly string[] = ["planner", "brief", "creator", "quality"];
+
+/**
+ * The agent stage a post is at or waiting for, as the calendar filters and labels it: the same tests as stageQueue
+ * (the status, and the check on a draft) and isBlocked for "attention" (a blocker draft, BLOCKED, or a publish that went
+ * wrong, which wins over the status). Rejected and cancelled posts are at no stage.
+ */
+export const POST_STAGES = ["planned", "brief", "check", "awaiting", "approved", "scheduled", "published", "attention"] as const;
+export type PostStage = (typeof POST_STAGES)[number];
+export const POST_STAGE_LABEL: Record<PostStage, string> = {
+  planned: "Planned, waiting for a brief",
+  brief: "Briefed, waiting for a draft",
+  check: "Drafted, in the quality check",
+  awaiting: "Awaiting approval",
+  approved: "Approved",
+  scheduled: "Scheduled",
+  published: "Published",
+  attention: "Needs attention",
+};
+/** The stage in a word or two, for a month card's top line (34 px tall: it has to stay short). */
+export const POST_STAGE_SHORT: Record<PostStage, string> = {
+  planned: "Needs a brief",
+  brief: "Needs a draft",
+  check: "In quality check",
+  awaiting: "Awaiting approval",
+  approved: "Approved",
+  scheduled: "Scheduled",
+  published: "Published",
+  attention: "Needs attention",
+};
+type StagedPost = { status: string; publishIssue?: "FAILED" | "CHECK" | null; studio?: boolean; workflowId?: string | null; latest?: { check?: { overall?: string } | null } | null };
+const BY_STATUS: Partial<Record<string, PostStage>> = {
+  PLANNED: "planned", BRIEF_READY: "brief", DRAFT_REVIEW: "check", AWAITING_APPROVAL: "awaiting", APPROVED: "approved", SCHEDULED: "scheduled", PUBLISHED: "published", REVIEWED: "published",
+};
+
+export function postStage(p: StagedPost): PostStage | null {
+  if (isBlocked({ status: p.status, publishIssue: p.publishIssue ?? null, latest: p.latest?.check?.overall ? { check: { overall: p.latest.check.overall } } : null })) return "attention";
+  return BY_STATUS[p.status] ?? null;
+}
+
+/**
+ * The agent a post waits for, in words, for its card: only while an agent is next (the status badge says the rest:
+ * approval, publishing, a blocker). A studio reel's plan and draft are written in Reels; a content workflow's planned
+ * and briefed posts wait for a person's approval of its plan or briefs first (as stageQueue counts them); a checked
+ * draft waits for no agent.
+ */
+export function stageHint(p: StagedPost): string | null {
+  const s = postStage(p);
+  if (s === "planned" || s === "brief") return p.studio || p.workflowId ? null : s === "planned" ? "Waiting for a brief" : "Waiting for a draft";
+  return s === "check" && !p.latest?.check ? "Waiting for the quality check" : null;
+}

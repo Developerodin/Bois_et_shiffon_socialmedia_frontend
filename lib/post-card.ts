@@ -62,3 +62,9 @@ export function sameSignedObject(a: string, b: string): boolean {
     return false;
   }
 }
+
+/** A post's products as its card names them (GET content's `products`): the first, then "+N" for the rest; "" for none. */
+export function productLabel(products: readonly { id: string; name: string }[] | undefined): string {
+  if (!products?.length) return "";
+  return products.length === 1 ? products[0].name : `${products[0].name} +${products.length - 1}`;
+}
