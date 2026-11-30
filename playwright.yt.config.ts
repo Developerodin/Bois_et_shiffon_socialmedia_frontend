@@ -7,7 +7,7 @@ export default defineConfig({
   workers: 1,
   reporter: "list",
   timeout: 90_000,
-  outputDir: "../pw-results/yt",
-  use: { baseURL: "http://localhost:3500", trace: "retain-on-failure", viewport: { width: 1440, height: 900 } },
+  outputDir: process.env.E2E_OUT ?? "../pw-results/yt",
+  use: { baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3500", trace: "retain-on-failure", viewport: { width: 1440, height: 900 } },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, channel: process.env.PLAYWRIGHT_CHANNEL } }],
 });

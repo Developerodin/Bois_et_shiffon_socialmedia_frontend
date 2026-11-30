@@ -9,17 +9,21 @@ import { expect, test, type Page } from "@playwright/test";
  */
 const SHOTS = path.resolve(__dirname, "..", "..", "screenshots");
 const CLIPS = process.env.YT_CLIP_DIR ?? "";
-const WS = "cmx2vqppe0001v6u81kw5mgnm";
-const BRAND = "cmx2vqppl0005v6u82ko6sxav";
-const REEL = "cmx2vty2u001iv6x4zpfv4zj2";
+// The test database's business and a Studio reel of it: E2E_YT_BRAND=<workspaceId>/<brandId>, E2E_YT_REEL=<reel id>.
+const [WS, BRAND] = (process.env.E2E_YT_BRAND ?? "").split("/");
+const REEL = process.env.E2E_YT_REEL ?? "";
+test.skip(!WS || !BRAND || !REEL, "Set E2E_YT_BRAND=<workspaceId>/<brandId> and E2E_YT_REEL=<reel id>.");
 const API = `/api/v1/workspaces/${WS}/brands/${BRAND}`;
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(SHOTS, `yt-${name}.png`), fullPage: true });
 
 test.use({ storageState: path.join(__dirname, ".auth", "owner.json"), viewport: { width: 1440, height: 900 } });
 
 // The saved session has no brand cookie, so the shell opens the first business; pick Bois & Chiffons (cookie only, this context only).
-test.beforeEach(async ({ page }) => {
-  const r = await page.request.post("/api/v1/me/context", { data: { workspaceId: WS, brandId: BRAND }, headers: { Origin: "http://localhost:3500" } });
+/** The Origin the Server's CSRF check expects: this run's web app. */
+let ORIGIN = "";
+test.beforeEach(async ({ page, baseURL }) => {
+  ORIGIN = new URL(baseURL!).origin;
+  const r = await page.request.post("/api/v1/me/context", { data: { workspaceId: WS, brandId: BRAND }, headers: { Origin: ORIGIN } });
   expect(r.status()).toBe(200);
 });
 
@@ -65,8 +69,8 @@ test("Channels: the YouTube row opens the YouTube calendar with its header and m
   const headings = await page.getByRole("heading").allInnerTexts();
   console.log("HEADINGS:", JSON.stringify(headings));
   await shot(page, "calendar");
-  // The header is a span, not a heading (channel-calendar-header.tsx): "YouTube calendar", its mark and its connection badge.
-  const title = page.getByText("YouTube calendar", { exact: true });
+  // The header's title is the channel calendar's h2 (channel-calendar-header.tsx), with its mark and its connection badge.
+  const title = page.getByRole("heading", { level: 2, name: "YouTube calendar" });
   await expect(title).toBeVisible({ timeout: 20_000 });
   const header = page.locator("div").filter({ has: title }).first();
   await expect(header.locator("svg").first()).toBeVisible();
@@ -154,10 +158,14 @@ test("Server refuses bad YouTube posts with a message", async ({ page }) => {
     ["unknown upload", { ...good, source: { kind: "upload", id: "nope" } }],
   ];
   for (const [name, body] of cases) {
-    const res = await page.request.post(`${API}/content`, { data: body, headers: { Origin: "http://localhost:3500" } });
+    const res = await page.request.post(`${API}/content`, { data: body, headers: { Origin: ORIGIN } });
     const j = await res.json();
     console.log(`REFUSE ${name}: ${res.status()} ${j.detail}`);
     expect(res.status()).toBeGreaterThanOrEqual(400);
+    // Said in plain words, never Zod's own ("Invalid input: expected boolean, received undefined").
+    expect(j.detail).not.toMatch(/Invalid input|expected .*, received/);
+    if (name.startsWith("kids")) expect(j.detail).toBe("Say whether the video is made for kids (YouTube requires it).");
+    if (name === "no video") expect(j.detail).toBe("Choose the video: a Studio reel or a video you upload.");
   }
 });
 
@@ -165,7 +173,7 @@ test("A YouTube post: its summary and the publish panel (Publish never pressed)"
   const errors = watch(page);
   await page.goto("/calendar?cf_channel=YOUTUBE_VIDEO");
   const res = await page.request.post(`${API}/content`, {
-    headers: { Origin: "http://localhost:3500" },
+    headers: { Origin: ORIGIN },
     data: { channel: "YOUTUBE_VIDEO", title: "YT e2e oak care Short", description: "How to oil an oak table.", privacy: "unlisted", madeForKids: false, tags: ["oak", "furniture care"], source: { kind: "reel", id: REEL }, requestId: "6f1c2d1e-1130-4a7b-9b1e-0000000000a1" },
   });
   console.log("CREATE:", res.status(), await res.text());
