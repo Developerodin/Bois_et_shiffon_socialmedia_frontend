@@ -1,0 +1,84 @@
+import type { AgentEvent } from "@/components/agents/api";
+import { channelLabel } from "@/lib/post-labels";
+import type { WorkflowStage, WorkflowView } from "@/shared";
+
+/**
+ * The workflow dialog's activity feed: the pure parts. Lines come only from the running stage's real agent events
+ * (GET .../agent-events?runId=), each worded for people by a known pattern of what the agents log (server
+ * agents/engine.ts and agents/definitions/{scout,planner,brief,creator,quality}.ts, stories/writer.ts). Whitelist:
+ * a message no pattern knows shows nothing, so error text ("Attempt failed, will retry: <raw>", "Failed: …",
+ * "Story not saved (<error>)") never reaches the feed. A new message an agent starts logging shows only once it gets
+ * a pattern here.
+ */
+
+/** Lines the feed shows at most. */
+export const FEED_MAX = 3;
+const TITLE_MAX = 60;
+
+/** A post or idea title as the feed quotes it: one line, cut to TITLE_MAX. Shown as plain text (React escapes it). */
+function quote(t: string) {
+  const s = t.replace(/\s+/g, " ").trim();
+  return `“${s.length > TITLE_MAX ? `${s.slice(0, TITLE_MAX - 1).trimEnd()}…` : s}”`;
+}
+const plural = (n: string, one: string, many = `${one}s`) => `${n} ${n === "1" ? one : many}`;
+/** The Planner logs a channel as "instagram post" (its enum, lowercased, spaces for _). */
+const channel = (logged: string) => channelLabel(logged.trim().toUpperCase().replace(/ /g, "_"));
+/** A YYYY-MM-DD day as "3 Dec" (the day itself: read as UTC so no timezone shifts it). */
+const day = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+
+const AGENT_NAMES = "Opportunities|Planner|Brief writer|Creator|Quality check";
+const RULES: readonly (readonly [RegExp, (m: RegExpMatchArray) => string])[] = [
+  [new RegExp(`^(?:${AGENT_NAMES}) started$`), () => "Started work"],
+  [new RegExp(`^(?:${AGENT_NAMES}) finished$`), () => "Finished"],
+  // Scout
+  [/^Looking for seasonal moments, trends and customer questions$/, () => "Looking for seasonal moments, trends and customer questions"],
+  [/^Recommend: (.+)$/, (m) => `Recommended ${quote(m[1]!)}`],
+  [/^Hold: (.+)$/, (m) => `Kept ${quote(m[1]!)} for later`],
+  [/^Reject: (.+)$/, (m) => `Passed on ${quote(m[1]!)}`],
+  [/^(\d+) new idea\(s\), (\d+) refreshed$/, (m) => `Found ${plural(m[1]!, "new idea", "new ideas")}${m[2] === "0" ? "" : `, ${m[2]} refreshed`}`],
+  // Planner
+  [/^Planning (\d+) idea\(s\)(?: and (\d+) campaign\(s\) or priorities)?$/, (m) => `Planning ${plural(m[1]!, "idea")}${m[2] ? ` with ${plural(m[2], "campaign")} or priorities` : ""}`],
+  [/^Planned ([a-z ]+?) for (\d{4}-\d{2}-\d{2}): (.+)$/, (m) => `Planned ${quote(m[3]!)} for ${channel(m[1]!)}, ${day(m[2]!)}`],
+  [/^Planned ([a-z ]+?) \(no free slot in 30 days\): (.+)$/, (m) => `Planned ${quote(m[2]!)} for ${channel(m[1]!)}, no free date in the next 30 days`],
+  // Brief writer
+  [/^Brief ready: (.+)$/, (m) => `Wrote the brief for ${quote(m[1]!)}`],
+  // Creator (its stories through stories/writer.ts)
+  [/^Drafted v\d+(?: \([^)]*\))?: (.+)$/, (m) => `Wrote the draft for ${quote(m[1]!)}`],
+  [/^Revised v\d+(?: \([^)]*\))?: (.+)$/, (m) => `Revised the draft for ${quote(m[1]!)}`],
+  [/^(Wrote|Revised) story v\d+: (.+)$/, (m) => `${m[1]} the story for ${quote(m[2]!)}`],
+  [/^(Wrote|Revised) story, preparing its clips: (.+)$/, (m) => `${m[1]} the story for ${quote(m[2]!)}, preparing its clips`],
+  // Quality
+  [/^Ready for approval \(v\d+, \d+ notes?\): (.+)$/, (m) => `Checked ${quote(m[1]!)}: ready for approval`],
+  [/^Ready for approval, with notes \(v\d+, (\d+) notes?\): (.+)$/, (m) => `Checked ${quote(m[2]!)}: ready, with ${plural(m[1]!, "note")}`],
+  [/^Needs fixes \(v\d+, \d+ notes?\): (.+)$/, (m) => `Checked ${quote(m[1]!)}: needs fixes`],
+];
+
+/** An event's message in plain words, or null when it isn't one the feed knows (never shown then). */
+export function friendlyLine(message: string): string | null {
+  // One line: a title may carry line breaks.
+  const one = message.replace(/\s+/g, " ").trim();
+  for (const [re, line] of RULES) {
+    const m = one.match(re);
+    if (m) return line(m);
+  }
+  return null;
+}
+
+export type FeedLine = { id: string; at: string; text: string };
+
+/** The latest FEED_MAX known lines of a run's events (given oldest first), oldest first; ERROR events never. */
+export function feedLines(events: readonly AgentEvent[]): FeedLine[] {
+  const out: FeedLine[] = [];
+  for (let i = events.length - 1; i >= 0 && out.length < FEED_MAX; i--) {
+    const e = events[i]!;
+    const text = e.level === "ERROR" ? null : friendlyLine(e.message);
+    if (text) out.unshift({ id: e.id, at: e.createdAt, text });
+  }
+  return out;
+}
+
+/** The stage whose run is running now (the first in stage order) and that run; null when none runs (queued isn't). */
+export function runningStage(w: Pick<WorkflowView, "stages">): { stage: WorkflowStage; runId: string } | null {
+  const s = w.stages.find((x) => x.state === "running" && x.runId);
+  return s ? { stage: s.stage, runId: s.runId! } : null;
+}
