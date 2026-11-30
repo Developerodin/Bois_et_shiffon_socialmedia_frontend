@@ -124,6 +124,8 @@ describe("postStage (the calendar's agent stage)", () => {
     expect(stageHint(p("DRAFT_REVIEW"))).toBe("Waiting for the quality check");
     expect(stageHint(p("DRAFT_REVIEW", { latest: { check: { overall: "WARN" } } }))).toBeNull();
     expect(stageHint(p("PLANNED", { studio: true }))).toBeNull();
+    expect(stageHint(p("PLANNED", { workflowId: "w1" }))).toBeNull();
+    expect(stageHint(p("BRIEF_READY", { workflowId: "w1" }))).toBeNull();
     for (const s of ["AWAITING_APPROVAL", "APPROVED", "SCHEDULED", "PUBLISHED", "BLOCKED", "REJECTED"]) expect(stageHint(p(s))).toBeNull();
   });
 });

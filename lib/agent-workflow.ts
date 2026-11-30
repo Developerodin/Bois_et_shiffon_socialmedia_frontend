@@ -170,7 +170,7 @@ export const POST_STAGE_LABEL: Record<PostStage, string> = {
   published: "Published",
   attention: "Needs attention",
 };
-type StagedPost = { status: string; publishIssue?: "FAILED" | "CHECK" | null; studio?: boolean; latest?: { check?: { overall?: string } | null } | null };
+type StagedPost = { status: string; publishIssue?: "FAILED" | "CHECK" | null; studio?: boolean; workflowId?: string | null; latest?: { check?: { overall?: string } | null } | null };
 const BY_STATUS: Partial<Record<string, PostStage>> = {
   PLANNED: "planned", BRIEF_READY: "brief", DRAFT_REVIEW: "check", AWAITING_APPROVAL: "awaiting", APPROVED: "approved", SCHEDULED: "scheduled", PUBLISHED: "published", REVIEWED: "published",
 };
@@ -182,10 +182,12 @@ export function postStage(p: StagedPost): PostStage | null {
 
 /**
  * The agent a post waits for, in words, for its card: only while an agent is next (the status badge says the rest:
- * approval, publishing, a blocker). A studio reel's plan and draft are written in Reels; a checked draft waits for no agent.
+ * approval, publishing, a blocker). A studio reel's plan and draft are written in Reels; a content workflow's planned
+ * and briefed posts wait for a person's approval of its plan or briefs first (as stageQueue counts them); a checked
+ * draft waits for no agent.
  */
 export function stageHint(p: StagedPost): string | null {
   const s = postStage(p);
-  if (s === "planned" || s === "brief") return p.studio ? null : s === "planned" ? "Waiting for a brief" : "Waiting for a draft";
+  if (s === "planned" || s === "brief") return p.studio || p.workflowId ? null : s === "planned" ? "Waiting for a brief" : "Waiting for a draft";
   return s === "check" && !p.latest?.check ? "Waiting for the quality check" : null;
 }

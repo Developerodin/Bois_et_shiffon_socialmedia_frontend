@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
-import { activeFilterCount, CHANNEL_GROUPS, calendarHref, channelOptions, channelsOf, filterFromSearch, filterItems, filterToSearch, isBlocked, isOverdue, isThisWeek, ownerLabel, withFilter, type CalendarItem } from "@/lib/calendar-filter";
+import { activeFilterCount, CHANNEL_GROUPS, calendarHref, channelOptions, channelsOf, filterFromSearch, filterItems, filterToSearch, isBlocked, isOverdue, isThisWeek, localFilter, ownerLabel, withFilter, type CalendarItem } from "@/lib/calendar-filter";
 
 const now = new Date("2026-11-20T12:00:00Z");
 const past = "2026-11-19T12:00:00Z";
@@ -195,5 +195,18 @@ describe("product and stage filters", () => {
     expect(filterItems([a, d, e], { stage: "planned" }, null, now).map((i) => i.id)).toEqual(["a"]);
     expect(filterItems([a, d, e], { stage: "attention" }, null, now).map((i) => i.id)).toEqual(["d"]);
     expect(filterItems([a, d, e], { stage: "awaiting" }, null, now).map((i) => i.id)).toEqual(["e"]);
+  });
+});
+
+describe("localFilter", () => {
+  it("leaves the product test to the server once it applied it (it matches every variant), else keeps it", () => {
+    const f = { product: ["oak-natural"], stage: "planned" as const };
+    // The server sent a sibling variant's post for the picked one: kept.
+    const sibling = item({ id: "s", productIds: ["oak-black"] });
+    expect(filterItems([sibling], localFilter(f, { filterProducts: [] }), null, now).map((i) => i.id)).toEqual(["s"]);
+    expect(localFilter(f, { filterProducts: [] })).toEqual({ stage: "planned" });
+    // The window's posts (no answer yet) or an older server that ignored ?product=: tested here.
+    expect(localFilter(f, null)).toEqual(f);
+    expect(localFilter(f, {})).toEqual(f);
   });
 });

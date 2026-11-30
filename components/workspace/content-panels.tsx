@@ -33,7 +33,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
 import { channelSlug, MAX_WORKFLOW_IDEAS, productName, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
 import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
-import { activeFilterCount, channelOptions, filterItems, MAX_FILTER_PRODUCTS, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
+import { activeFilterCount, channelOptions, filterItems, localFilter, MAX_FILTER_PRODUCTS, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime } from "@/lib/calendar-month";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
@@ -89,6 +89,8 @@ export type ContentItem = {
   /** Catalogue products the post features, and their names (the brand's own); older servers omit them. */
   productIds?: string[];
   products?: { id: string; name: string }[];
+  /** The content workflow that planned it (its plan and briefs wait for a person's approval); older servers omit it. */
+  workflowId?: string | null;
   latest: {
     version: number;
     body: { hook: string; caption: string; hashtags: string[]; slides: string[]; script: string[]; pinTitle: string; altText: string; pinLink?: string; photoKeys?: string[]; youtube?: YouTubeSettings };
@@ -358,8 +360,9 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   // (filterItems tests productIds), so the panel and its product dialog never fall back to the loading skeleton.
   const productQuery = filter.product?.length ? `content?product=${encodeURIComponent(filter.product.join(","))}` : null;
   const byProduct = useBrandData(base, productQuery ?? "content", pickFiltered as (d: never) => FilteredAnswer, !!productQuery);
-  const rows = productQuery && byProduct.data ? byProduct.data.items : data;
-  const shown = useMemo(() => (rows ? filterItems(rows, filter, me, new Date()) : null), [rows, filter, me]);
+  const served = productQuery ? byProduct.data : null;
+  const rows = served ? served.items : data;
+  const shown = useMemo(() => (rows ? filterItems(rows, localFilter(filter, served), me, new Date()) : null), [rows, served, filter, me]);
   // The filter's products by name: picked in this visit, else as the server named them (after a reload of the page).
   const [known, setKnown] = useState<ReadonlyMap<string, PickedProduct>>(new Map());
   const [productOpen, setProductOpen] = useState(false);
@@ -739,7 +742,7 @@ function FiltersMenu({ count, onClear, children }: { count: number; onClear: () 
   );
 }
 
-type RangeAnswer = { items: ContentItem[]; truncated?: boolean };
+type RangeAnswer = { items: ContentItem[]; truncated?: boolean; filterProducts?: FilterProduct[] };
 const pickRange = (d: RangeAnswer) => d;
 /** The month's cards mark their status with a coloured edge: this says what each colour is, since colour alone is not a label. */
 const LEGEND: readonly (readonly [Tone, string])[] = [["info", "Awaiting approval · Scheduled"], ["good", "Approved · Published"], ["warn", "Needs a look"], ["bad", "Blocked · Rejected"], ["muted", "To write"]];
@@ -826,7 +829,7 @@ function MonthView({ base, filter, me, month, headId, undated, onOpen, selectedI
     pick: pickRange as (d: never) => RangeAnswer,
     intervals: past ? JOB_INTERVALS.preview : JOB_INTERVALS.always,
   });
-  const byDay = useMemo(() => groupByDay(data ? filterItems(data.items, filter, me, new Date()) : []), [data, filter, me]);
+  const byDay = useMemo(() => groupByDay(data ? filterItems(data.items, localFilter(filter, data), me, new Date()) : []), [data, filter, me]);
   // Reported only when what the filters and a channel's counts read changes (a post, its channel, campaign or status,
   // or the month), not on every poll.
   const itemsKey = data ? `${from}|${data.items.map((i) => `${i.id}:${i.channel}:${i.campaign?.id ?? i.campaignId ?? ""}:${i.status}`).join()}` : null;

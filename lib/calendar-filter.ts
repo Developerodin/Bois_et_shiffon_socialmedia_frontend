@@ -69,6 +69,17 @@ export function filterItems<T extends CalendarItem>(items: T[], f: CalendarFilte
   );
 }
 
+/**
+ * The filter to test on posts the server already read for it: without the product test once the server applied it
+ * (its answer names `filterProducts`), since it matches every variant of a picked product and a post may store a
+ * sibling's id. The window's posts, or an older server's answer, are tested in full.
+ */
+export function localFilter(f: CalendarFilter, answer: { filterProducts?: unknown } | null | undefined): CalendarFilter {
+  if (!f.product || answer?.filterProducts === undefined) return f;
+  const { product: _applied, ...rest } = f;
+  return rest;
+}
+
 const KEYS = ["channel", "status", "campaignId", "owner", "need", "product", "stage"] as const;
 const param = (k: (typeof KEYS)[number]) => `cf_${k}`;
 const OWNERS = ["me", "none"], NEEDS = ["overdue", "blocked", "week"];
