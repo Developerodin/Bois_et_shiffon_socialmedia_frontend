@@ -8,7 +8,8 @@ import { authFile } from "./global-setup";
  * Read-only against a shared database: it only navigates, switches views and filters (which live in the URL), opens
  * posts that already exist, and opens New post and cancels it. Any write to a post is refused in the browser and fails
  * the test. Checks that need a post or a busy day skip with a message when the business has none.
- * Run with `E2E_ROLES=owner,viewer` (the viewer test skips when that role has no saved session). Screenshots go to
+ * Run with `E2E_ROLES=owner,viewer` (the viewer test skips when that role has no saved session) and E2E_CALENDAR_BRAND
+ * naming a business with posts (pickBrand). Screenshots go to
  * e2e/screenshots/ (git-ignored), of the viewport, so the calendar's fill can be judged by eye.
  */
 // The dev server compiles each route on its first visit; one wait for everything this spec looks for.
@@ -66,6 +67,19 @@ async function guard(page: Page) {
     expect(pageErrors, "uncaught page errors").toEqual([]);
     expect(consoleErrors, "console errors").toEqual([]);
   };
+}
+
+/**
+ * E2E_CALENDAR_BRAND=<workspaceId>/<brandId> picks the business this run reads (a saved session otherwise opens its
+ * first one, which may have no posts, so the month's checks would judge an empty calendar). Set by cookie through
+ * /me/context, for this test's browser context only; page.request isn't routed through guard(), so it isn't a "write".
+ */
+async function pickBrand(page: Page, baseURL: string | undefined) {
+  const pick = process.env.E2E_CALENDAR_BRAND?.split("/");
+  if (!pick) return;
+  if (pick.length !== 2) throw new Error("E2E_CALENDAR_BRAND is <workspaceId>/<brandId>.");
+  const r = await page.request.post("/api/v1/me/context", { data: { workspaceId: pick[0], brandId: pick[1] }, headers: { Origin: new URL(baseURL!).origin } });
+  expect(r.status(), "switching to E2E_CALENDAR_BRAND").toBe(200);
 }
 
 /** Opens a page and fails at once if the session is gone (the page went to /login). */
@@ -224,6 +238,7 @@ async function layout(page: Page) {
 
 test.describe("owner", () => {
   test.use({ storageState: authFile("owner") });
+  test.beforeEach(({ page, baseURL }) => pickBrand(page, baseURL));
 
   for (const size of SIZES) {
     const tag = `${size.width}x${size.height}`;
@@ -537,6 +552,7 @@ test.describe("viewer", () => {
   // The viewer's saved session is made by global setup when E2E_ROLES includes viewer and its sign-in works.
   test.skip(!existsSync(authFile("viewer")), "No viewer session (E2E_ROLES without viewer, or the viewer account can't sign in).");
   test.use({ storageState: authFile("viewer"), viewport: { width: 1657, height: 921 } });
+  test.beforeEach(({ page, baseURL }) => pickBrand(page, baseURL));
 
   test("sees the calendar, without New post or Export", async ({ page }) => {
     const done = await guard(page);
