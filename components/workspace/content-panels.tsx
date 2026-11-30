@@ -24,7 +24,7 @@ import { PeekSlot, usePeekTitle } from "@/components/workspace/peek";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
+import { POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { dayTime } from "@/lib/time";
@@ -757,9 +757,9 @@ const pickRange = (d: RangeAnswer) => d;
 const LEGEND: readonly (readonly [Tone, string])[] = [["info", "Awaiting approval · Scheduled"], ["good", "Approved · Published"], ["warn", "Needs a look"], ["bad", "Blocked · Rejected"], ["muted", "To write"]];
 
 /**
- * One post as a month card (CalendarCard): the channel's icon and the time above the title when stacked, the icon before
- * it on one line (the time left to the tooltip so the title keeps the width). The full time, title, channel and status
- * are its tooltip and accessible name.
+ * One post as a month card (CalendarCard): the channel's icon, the stage, the time and the format above the title when
+ * stacked; the icon and the stage's tiny form before it on one line (the time left to the tooltip). The full time,
+ * title, channel and status are its tooltip and accessible name.
  */
 function PostCard({ item, accounts, onOpen, form = "compact", selected = false }: { item: ContentItem; accounts: readonly Connection[] | null; onOpen: (id: string) => void; form?: CardForm; selected?: boolean }) {
   const time = item.scheduledFor ? shortTime(item.scheduledFor) : null;
@@ -784,14 +784,28 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false }
       onClick={() => onOpen(item.id)}
       media={thumb}
       top={
-        <span aria-hidden className="flex min-w-0 items-center gap-1 text-xs leading-3 text-muted-foreground">
+        // The stage first and whole: its words when the line has room (120 px), else its tiny form. The line is one
+        // 12 px row that wraps out of sight, so the time and the format drop whole, never cut, when they don't fit after it.
+        <span aria-hidden className="@container/top flex h-3 min-w-0 flex-wrap items-center gap-x-1 overflow-hidden text-xs leading-3 text-muted-foreground">
           <Icon className="size-3 shrink-0" />
-          {time && <span className="shrink-0 tabular-nums">{time}</span>}
+          {stage && (
+            <span data-card-stage className="max-w-full shrink-0 truncate">
+              <span className="hidden @min-[120px]/top:inline">{POST_STAGE_SHORT[stage]}</span>
+              <span className="@min-[120px]/top:hidden">{POST_STAGE_TINY[stage]}</span>
+            </span>
+          )}
+          {time && <span className="shrink-0 tabular-nums">{stage && <>&middot; </>}{time}</span>}
           {d.format && <span className="shrink-0">&middot; {d.format}</span>}
-          {stage && <span className="truncate">&middot; {POST_STAGE_SHORT[stage]}</span>}
         </span>
       }
-      lead={<Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />}
+      // One line: the stage's tiny form before the title (the owner's call), the title cut after it. In a day cell under
+      // 140 px the stage stands in for the channel's icon (in the tooltip), so the title keeps a few more letters.
+      lead={
+        <span aria-hidden className="flex max-w-full shrink-0 items-center gap-1 text-muted-foreground">
+          <Icon className={cn("size-3 shrink-0", stage && "@max-[139px]/cell:hidden")} />
+          {stage && <span data-card-stage className="truncate">{POST_STAGE_TINY[stage]}</span>}
+        </span>
+      }
       title={item.title}
     />
   );
