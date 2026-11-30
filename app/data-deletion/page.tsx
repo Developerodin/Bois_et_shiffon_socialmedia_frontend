@@ -26,8 +26,9 @@ export default function DataDeletionPage() {
       <h2>Delete everything</h2>
       <p>
         Write to {legalContact()} from the email address you sign in with, asking us to delete your data. We confirm the
-        request and delete your account, the tokens and the content and insights we stored from your connected accounts
-        within 30 days, except where the law requires us to keep a record.
+        request and delete your account, the tokens, the content and insights we stored from your connected accounts, and
+        any customer records about you (contact details, notes, conversations, deals and quotes) within 30 days, except
+        where the law requires us to keep a record.
       </p>
     </LegalPage>
   );
