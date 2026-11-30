@@ -42,8 +42,10 @@ export default function PrivacyPage() {
 
       <h2>Retention and deletion</h2>
       <p>
-        We keep your information while your account or workspace is active. When you disconnect an account, we delete its
-        access tokens. You can ask us to delete your data at any time; see{" "}
+        We keep your information while your account or workspace is active. Customer records, notes and deals are deleted
+        24 months after their last activity, and customer messages 13 months after they were sent. Accepted quotes are
+        kept as a record of the sale. When you disconnect an account, we delete its access tokens. You can ask us to
+        delete your data at any time; see{" "}
         <a className="underline underline-offset-2" href="/data-deletion">
           data deletion
         </a>
