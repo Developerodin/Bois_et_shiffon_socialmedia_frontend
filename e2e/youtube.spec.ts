@@ -188,7 +188,9 @@ test("A YouTube post: its summary and the publish panel (Publish never pressed)"
   await expect(page.getByText("Tags: oak, furniture care")).toBeVisible();
   await shot(page, "post-view");
   const approve = page.getByRole("button", { name: /^Approve v\d/ });
-  if (await approve.count()) {
+  // The owner wrote this post: while someone else can approve, Approve is off and the panel says why (approveRefusal).
+  if ((await approve.count()) && !(await approve.isEnabled())) console.log("APPROVE OFF:", await page.getByText("You wrote this draft").first().innerText());
+  else if (await approve.count()) {
     await approve.click(); // approval only, in this app; the post has no date, so nothing is scheduled
     await page.waitForTimeout(3000);
   }
