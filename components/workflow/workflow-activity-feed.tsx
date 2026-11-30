@@ -13,7 +13,7 @@ import type { WorkflowView } from "@/shared";
 const TONE = ["opacity-50", "opacity-70", "opacity-100"];
 
 /**
- * Under the current agent's line: the running stage's latest real events (feedLines: at most three, known messages
+ * In its own row under the headline: the running stage's latest real events (feedLines: at most three, known messages
  * only), each with how long ago, and a link to the run's full log. Nothing at all when no stage runs or its run logged
  * nothing the feed knows: never placeholder progress.
  * Data: the Agent Log's own endpoint (GET .../agent-events?runId=&agentKey=, agents.read, brand-scoped), read again
@@ -49,7 +49,7 @@ export function WorkflowActivityFeed({ base, w }: { base: string; w: WorkflowVie
   if (!at || state?.runId !== at.runId || !state.lines.length) return null;
   const { lines, still } = state;
   return (
-    <div className="mt-2 flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1">
       <ol aria-label="Latest activity" className="flex min-w-0 flex-col gap-0.5">
         {lines.map((l, i) => (
           <li

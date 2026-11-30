@@ -289,7 +289,8 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
     <>
       {header}
       <div className="flex min-w-0 flex-col gap-4">
-        <WorkflowProgressView w={w} accounts={accounts} feed={<WorkflowActivityFeed base={base} w={w} />} />
+        {/* Keyed by workflow: switching workflows starts a fresh view, so no one-shot animation compares two workflows. */}
+        <WorkflowProgressView key={w.id} w={w} accounts={accounts} feed={<WorkflowActivityFeed base={base} w={w} />} />
 
         {retry ? (
           <div className="flex flex-col gap-1 text-sm">
