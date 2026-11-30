@@ -9,6 +9,7 @@ import { CREDITS_POPOVER_ID, CreditsChip } from "@/components/shell/credits-chip
 import { NotificationBell } from "@/components/shell/notification-bell";
 import { QuickCreate } from "@/components/shell/quick-create";
 import { SearchBox } from "@/components/shell/search-box";
+import { WorkflowActivity } from "@/components/shell/workflow-activity";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { assistantDocks, navFor } from "@/lib/nav";
@@ -31,7 +32,8 @@ export const TOPBAR_SLOT_ID = "topbar-slot";
  * a phone's 358 px row holds Menu, Search, New, the bell, Recent, More and the assistant toggle, seven 44 px icons with
  * 4 px gaps; at 768 px the page title comes back beside the labelled Search, New and Recent; at 1024 px Menu, Layout and
  * the assistant gain labels; the business joins the breadcrumb from 1280 px. Adding a tool to the bar means checking
- * that budget again.
+ * that budget again. The workflow indicator (only while one is active) is an eighth: on phones it is icon and count
+ * only, and on the Overview at 390 px that row is about 22 px over (open: see the workflow-activity report).
  */
 export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, features, perms }: Props) {
   const pathname = usePathname();
@@ -87,6 +89,8 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
           {workspaceId && <CreditsChip workspaceId={workspaceId} className="max-xl:hidden" />}
           {/* Notifications are per person across the workspace's businesses; the server lists only tasks they can see. */}
           {tasksOn && workspaceId && <NotificationBell workspaceId={workspaceId} brandId={brandId} dataOn={features.includes("data")} />}
+          {/* Workflows running or waiting for approval on this business (agents.read); nothing when none is active. */}
+          {workspaceId && brandId && agents && <WorkflowActivity key={brandId} base={brandBase(workspaceId, brandId)} />}
           {/* The Overview's panel layout portals its Layout menu here (one header band instead of two). */}
           <div id={TOPBAR_SLOT_ID} className="contents" />
           {brandId && agents && (
