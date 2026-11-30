@@ -10,9 +10,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { SLOW_MS } from "@/lib/net";
 import { putToSlot } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
-import { YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, youtubeShort, type ReelSummary, type YouTubePrivacy, type YouTubeSettings } from "@/shared";
+import { YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, type ReelSummary, type YouTubePrivacy, type YouTubeSettings } from "@/shared";
 
-/** The video a YouTube post uploads, as New post picked it: a Studio reel or a verified clip upload. */
+/** The video a YouTube post uploads, as New post picked it: a Studio reel or a verified video upload. */
 export type YouTubeVideoChoice = { kind: "reel" | "upload"; id: string; title: string; previewUrl: string; short: boolean };
 export type YouTubeDraft = { video: YouTubeVideoChoice | null; title: string; description: string; privacy: YouTubePrivacy; madeForKids: boolean | null; tags: string };
 
@@ -23,7 +23,7 @@ export const tagList = (raw: string) => raw.split(",").map((t) => t.trim()).filt
 
 /** What still stops the post (the server's own check, shared/content-limits.ts), or null. */
 export function youtubeDraftProblem(d: YouTubeDraft): string | null {
-  if (!d.video) return "Choose the video: a Studio reel or a clip you upload.";
+  if (!d.video) return "Choose the video: a Studio reel or a video you upload.";
   return youtubeProblem({ title: d.title, description: d.description, privacy: d.privacy, madeForKids: d.madeForKids ?? undefined, tags: tagList(d.tags) });
 }
 
@@ -35,13 +35,14 @@ export function youtubeBody(d: YouTubeDraft) {
   };
 }
 
-const MB = 1024 * 1024;
 const CLIP_TYPES = ["video/mp4", "video/quicktime"];
-const UPLOAD_FAILED = "Couldn't upload the clip. Try again.";
+const UPLOAD_FAILED = "Couldn't upload the video. Try again.";
+/** "2 GB" and "60 minutes", from the server's own limits (shared/content-limits.ts). */
+export const UPLOAD_LIMITS_TEXT = `MP4 or MOV, up to ${YOUTUBE_LIMITS.uploadBytesMax / 1_000_000_000} GB and ${YOUTUBE_LIMITS.uploadSecondsMax / 60} minutes`;
 
 /**
- * New post's YouTube fields: the video (a Studio reel when Reels is on, or a clip uploaded through the same checked
- * upload as story clips: MP4 or MOV, up to 100 MB and 3 minutes), then title, description, who can watch it, the
+ * New post's YouTube fields: the video (a Studio reel when Reels is on, or a video uploaded on YouTube's own path: MP4
+ * or MOV, up to 2 GB and 60 minutes, sent straight to storage and measured there), then title, description, who can watch it, the
  * made-for-kids answer YouTube requires, and tags. Whether it is a Short follows from the video (vertical or square,
  * 3 minutes at most), so it is shown, not asked.
  */
@@ -52,6 +53,7 @@ export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { 
   const [uploading, setUploading] = useState(false);
   const [rights, setRights] = useState(false);
   const [uploadError, setUploadError] = useState("");
+  const [progress, setProgress] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -69,28 +71,30 @@ export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { 
   async function upload(file: File | undefined) {
     if (!file) return;
     setUploadError("");
-    if (!CLIP_TYPES.includes(file.type)) return setUploadError("Choose an MP4 or MOV clip.");
-    if (file.size > 100 * MB) return setUploadError("That clip is too large (up to 100 MB).");
+    if (!CLIP_TYPES.includes(file.type)) return setUploadError("Choose an MP4 or MOV video.");
+    if (file.size > YOUTUBE_LIMITS.uploadBytesMax) return setUploadError("That video is too large (up to 2 GB).");
     setUploading(true);
     onBusy(true);
     try {
-      const slot = await request<{ uploadId: string; url: string; headers: Record<string, string> }>(`${base}/stories/uploads`, {
+      const slot = await request<{ uploadId: string; url: string; headers: Record<string, string> }>(`${base}/youtube/uploads`, {
         method: "POST",
-        body: JSON.stringify({ kind: "video", contentType: file.type, bytes: file.size, rightsConfirmed: rights }),
+        body: JSON.stringify({ contentType: file.type, bytes: file.size, rightsConfirmed: rights }),
       });
+      setProgress("Uploading…");
       await putToSlot(slot, file, UPLOAD_FAILED);
-      // The server reads the clip back and measures it: allow it time on a large file.
-      const checked = await request<{ status: "VERIFIED"; previewUrl: string; width?: number; height?: number; durationSec?: number } | { status: "REJECTED"; reason: string }>(
-        `${base}/stories/uploads/${encodeURIComponent(slot.uploadId)}`,
+      setProgress("Checking the video…");
+      // The server measures it from its header and copies it on the storage side: quick, but give a large file time.
+      const checked = await request<{ status: "VERIFIED"; previewUrl: string; short: boolean } | { status: "REJECTED"; reason: string }>(
+        `${base}/youtube/uploads/${encodeURIComponent(slot.uploadId)}`,
         { method: "POST", timeoutMs: SLOW_MS },
       );
       if (checked.status !== "VERIFIED") throw new ApiError(400, checked.reason);
-      const short = youtubeShort({ width: checked.width ?? 0, height: checked.height ?? 0, seconds: checked.durationSec ?? 0 });
-      set({ video: { kind: "upload", id: slot.uploadId, title: file.name, previewUrl: checked.previewUrl, short } });
+      set({ video: { kind: "upload", id: slot.uploadId, title: file.name, previewUrl: checked.previewUrl, short: checked.short } });
     } catch (e) {
       setUploadError(errorMessage(e, UPLOAD_FAILED));
     } finally {
       setUploading(false);
+      setProgress("");
       onBusy(false);
       if (fileInput.current) fileInput.current.value = "";
     }
@@ -123,7 +127,7 @@ export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { 
                 {(["reel", "upload"] as const).map((t) => (
                   <Button key={t} type="button" size="sm" variant={tab === t ? "secondary" : "ghost"} role="radio" aria-checked={tab === t} onClick={() => setTab(t)}>
                     {t === "reel" ? <Film aria-hidden="true" /> : <Upload aria-hidden="true" />}
-                    {t === "reel" ? "Studio reel" : "Upload a clip"}
+                    {t === "reel" ? "Studio reel" : "Upload a video"}
                   </Button>
                 ))}
               </div>
@@ -132,9 +136,9 @@ export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { 
               reels === null ? (
                 <p className="text-muted-foreground">Loading your reels…</p>
               ) : reels === "failed" ? (
-                <p className="text-destructive">Couldn&rsquo;t load your reels. Upload a clip instead, or try again later.</p>
+                <p className="text-destructive">Couldn&rsquo;t load your reels. Upload a video instead, or try again later.</p>
               ) : reels.length === 0 ? (
-                <p className="text-muted-foreground">No finished reels yet. Make one in Reels, or upload a clip.</p>
+                <p className="text-muted-foreground">No finished reels yet. Make one in Reels, or upload a video.</p>
               ) : (
                 <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto" aria-label="Finished reels">
                   {reels.map((r) => (
@@ -157,14 +161,14 @@ export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { 
               <div className="flex flex-col items-start gap-2">
                 <label className="flex min-h-11 items-start gap-2">
                   <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
-                  <span>I have the rights to post this clip, its music and anyone in it.</span>
+                  <span>I have the rights to post this video, its music and anyone in it.</span>
                 </label>
                 <input ref={fileInput} type="file" accept="video/mp4,video/quicktime" className="sr-only" id="yt-clip" onChange={(e) => void upload(e.target.files?.[0])} disabled={!rights || uploading} />
                 <Button type="button" size="sm" variant="secondary" disabled={!rights || uploading} onClick={() => fileInput.current?.click()}>
                   {uploading ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Upload aria-hidden="true" />}
-                  {uploading ? "Uploading and checking…" : "Choose a clip"}
+                  {uploading ? progress || "Uploading…" : "Choose a video"}
                 </Button>
-                <p className="text-xs text-muted-foreground">MP4 or MOV, up to 100 MB and 3 minutes. A vertical or square clip goes out as a Short.</p>
+                <p className="text-xs text-muted-foreground">{UPLOAD_LIMITS_TEXT}. A vertical or square video of 3 minutes or less goes out as a Short; anything else as a normal video. Keep this window open while it uploads.</p>
                 {uploadError && <p role="alert" className="text-destructive">{uploadError}</p>}
               </div>
             )}

@@ -18,3 +18,10 @@ describe("New post for YouTube", () => {
     });
   });
 });
+
+describe("the YouTube upload's limits as shown", () => {
+  it("says 2 GB and 60 minutes, from the shared limits", async () => {
+    const { UPLOAD_LIMITS_TEXT } = await import("@/components/workspace/youtube-post-fields");
+    expect(UPLOAD_LIMITS_TEXT).toBe("MP4 or MOV, up to 2 GB and 60 minutes");
+  });
+});
