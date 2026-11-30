@@ -3,7 +3,7 @@
 import { request } from "@/components/settings/api";
 import { fetchShared, JOB_INTERVALS, putShared, useJob } from "@/components/workspace/use-job";
 import { isWorking } from "@/lib/workflow";
-import type { ApprovedIdea, PatchWorkflowRequest, StartWorkflowRequest, WorkflowView } from "@/shared";
+import type { ApprovedIdea, PatchWorkflowRequest, StartWorkflowRequest, WorkflowStage, WorkflowView } from "@/shared";
 
 /**
  * The content-workflows API (server: app/api/v1/.../content-workflows). `base`: the brand's API path. Reads go through
@@ -32,6 +32,8 @@ async function patch(base: string, id: string, body: PatchWorkflowRequest): Prom
 export const approveIdeas = (base: string, id: string, ideas: ApprovedIdea[]) => patch(base, id, { action: "approve", stage: "ideas", ideas });
 export const approveGate = (base: string, id: string, stage: "plan" | "briefs") => patch(base, id, { action: "approve", stage });
 export const cancelWorkflow = (base: string, id: string) => patch(base, id, { action: "cancel" });
+/** Restarts a failed stage, chain on (server: retryStage); Scout, the Planner and a carried-on Brief writer are charged again. */
+export const retryWorkflow = (base: string, id: string, stage: WorkflowStage) => patch(base, id, { action: "retry", stage });
 
 // Module-level: useJob restarts its polling when these change.
 const pickWorkflow = (d: { workflow: WorkflowView }) => d.workflow;

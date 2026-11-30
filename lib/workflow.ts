@@ -1,7 +1,7 @@
 import type { Connection } from "@/components/settings/api";
 import { PLAN_CHANNELS, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
-import { MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
+import { MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowStage, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
  * "Create with agents" (content workflows, server/content/workflow.ts): the pure parts of the wizard and of the
@@ -138,6 +138,25 @@ export const gateOf = (status: WorkflowStatus): WorkflowGate | null => GATES[sta
 export const GATE_NOUN: Record<WorkflowGate, string> = { ideas: "ideas", plan: "plan", briefs: "briefs" };
 /** A workflow an agent is working on now: poll it. */
 export const isWorking = (status: WorkflowStatus) => status === "SCOUTING" || status === "PLANNING" || status === "RUNNING";
+
+/** The stages a workflow runs: Scout only when it started with it, the Planner not when it carries on posts already planned. */
+export const runsStage = (input: Pick<WorkflowView["input"], "start">, stage: WorkflowStage) =>
+  (stage !== "scout" || input.start === "scout") && (stage !== "planner" || input.start !== "brief");
+
+/**
+ * What Try again restarts on a stopped workflow (FAILED, or NEEDS_ATTENTION with a failed step): the first of its
+ * stages whose last run failed (not one that only had nothing to do), else null. paid: the retry is charged again
+ * (server: retryIsPaid): Scout and the Planner always, and a carried-on ("brief" start) workflow's Brief writer. ponytail:
+ * the server's Brief writer retry is free once one of its runs succeeded, which the view can't tell (it shows the
+ * latest run only), so a price may show that isn't charged; never the other way round.
+ */
+export function retryTarget(w: Pick<WorkflowView, "status" | "stages" | "input">): { stage: WorkflowStage; paid: boolean } | null {
+  if (w.status !== "FAILED" && w.status !== "NEEDS_ATTENTION") return null;
+  const failed = w.stages.find((s) => s.state === "failed" && runsStage(w.input, s.stage));
+  if (!failed) return null;
+  const paid = failed.stage === "scout" || failed.stage === "planner" || (failed.stage === "brief" && w.input.start === "brief");
+  return { stage: failed.stage, paid };
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

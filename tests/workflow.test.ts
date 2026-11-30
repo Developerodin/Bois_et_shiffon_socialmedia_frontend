@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
 import { SOCIAL_ROWS } from "@/lib/social-channels";
-import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
+import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
+import type { WorkflowStageView, WorkflowView } from "@/shared";
 
 const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
   ({ id, provider, status, displayName, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z" }) as Connection;
@@ -130,5 +131,39 @@ describe("an idea's products at approval", () => {
     expect(productsChanged(["a", "b"], ["a", "c"])).toBe(true);
     expect(productsChanged(["a"], [])).toBe(true);
     expect(productsChanged([], ["a"])).toBe(true);
+  });
+});
+
+describe("a failed workflow's Try again", () => {
+  const stages = (failed: Partial<Record<WorkflowStageView["stage"], WorkflowStageView["state"]>>): WorkflowStageView[] =>
+    (["scout", "planner", "brief", "creator", "quality"] as const).map((stage) => ({ stage, state: failed[stage] ?? "idle", runId: null }));
+  const wf = (status: WorkflowView["status"], s: WorkflowStageView[], start?: "planner" | "scout" | "brief") =>
+    ({ status, stages: s, input: { requestId: "r", source: "web-wizard", productMode: "catalogue", targets: [], start } }) as Pick<WorkflowView, "status" | "stages" | "input">;
+
+  it("retries the first failed step, paid for Scout and the Planner", () => {
+    expect(retryTarget(wf("FAILED", stages({ planner: "failed" })))).toEqual({ stage: "planner", paid: true });
+    expect(retryTarget(wf("FAILED", stages({ scout: "failed" }), "scout"))).toEqual({ stage: "scout", paid: true });
+  });
+
+  it("retries a free step that failed while the workflow needs attention", () => {
+    expect(retryTarget(wf("NEEDS_ATTENTION", stages({ planner: "completed", brief: "completed", creator: "failed", quality: "failed" })))).toEqual({ stage: "creator", paid: false });
+    expect(retryTarget(wf("NEEDS_ATTENTION", stages({ planner: "completed", brief: "failed" })))).toEqual({ stage: "brief", paid: false });
+  });
+
+  it("counts a carried-on workflow's Brief writer as paid", () => {
+    expect(retryTarget(wf("NEEDS_ATTENTION", stages({ brief: "failed" }), "brief"))).toEqual({ stage: "brief", paid: true });
+  });
+
+  it("offers nothing when no step failed, a step only had nothing to do, or the workflow isn't stopped", () => {
+    expect(retryTarget(wf("NEEDS_ATTENTION", stages({ planner: "nothing-to-do" })))).toBeNull();
+    expect(retryTarget(wf("NEEDS_ATTENTION", stages({ planner: "completed", brief: "completed" })))).toBeNull();
+    expect(retryTarget(wf("RUNNING", stages({ planner: "failed", brief: "running" })))).toBeNull();
+    expect(retryTarget(wf("CANCELLED", stages({ planner: "failed" })))).toBeNull();
+  });
+
+  it("ignores stages this workflow doesn't run", () => {
+    // A stale Scout run on a Planner start, a Planner on a carried-on workflow: never retried (the server refuses them).
+    expect(retryTarget(wf("FAILED", stages({ scout: "failed" })))).toBeNull();
+    expect(retryTarget(wf("NEEDS_ATTENTION", stages({ planner: "failed", brief: "failed" }), "brief"))).toEqual({ stage: "brief", paid: true });
   });
 });
