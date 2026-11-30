@@ -132,7 +132,7 @@ export function statusMessage(w: WorkflowView): { title: string; detail: string 
   if (isWorking(w.status)) return current ? AT_WORK[current] : { title: "The agents are working", detail: null };
   switch (w.status) {
     case "DONE":
-      return { title: "All stages done", detail: null };
+      return { title: doneSummary(w).title, detail: null };
     case "FAILED":
       return { title: current ? `${STAGE_NAME[current]} failed` : "A step failed", detail: null };
     case "NEEDS_ATTENTION":
@@ -142,6 +142,23 @@ export function statusMessage(w: WorkflowView): { title: string; detail: string 
     default:
       return { title: "Not started yet", detail: null };
   }
+}
+
+const n = (w: Pick<WorkflowView, "posts">, ...s: string[]) => s.reduce((t, k) => t + (w.posts[k] ?? 0), 0);
+
+/**
+ * A DONE workflow's outcome, counted from its posts only: drafts awaiting approval (`ready`, what the calendar's
+ * "awaiting" filter shows), blocked by their check, and already approved or further on. Rejected and cancelled posts
+ * aren't named. No posts in any of these: "No drafts were made".
+ */
+export function doneSummary(w: Pick<WorkflowView, "posts">): { title: string; ready: number } {
+  const ready = n(w, "AWAITING_APPROVAL");
+  const blocked = n(w, "BLOCKED");
+  const approved = n(w, "APPROVED", "SCHEDULED", "PUBLISHED", "REVIEWED");
+  const rest = [blocked ? `${blocked} ${blocked === 1 ? "needs" : "need"} attention` : null, approved ? `${approved} approved` : null].filter(Boolean);
+  const head = ready ? `${plural(ready, "draft")} ready${rest.length ? "" : " for approval"}` : null;
+  const parts = [head, ...rest].filter(Boolean);
+  return { title: parts.length ? parts.join(" · ") : "No drafts were made", ready };
 }
 
 /**

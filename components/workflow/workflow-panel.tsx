@@ -23,7 +23,7 @@ import { dayTime } from "@/lib/time";
 import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { defaultKept, gateOf, postLimit, productsChanged, retryTarget, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
-import { closeCopy, STAGE_NAME } from "@/lib/workflow-progress";
+import { closeCopy, doneSummary, STAGE_NAME } from "@/lib/workflow-progress";
 import { MAX_WORKFLOW_IDEAS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStatus, type WorkflowView } from "@/shared";
 
 const DECISION: Record<WorkflowIdeaView["decision"], { label: string; tone: "good" | "warn" | "muted" }> = {
@@ -40,7 +40,6 @@ const STATUS_TONE: Record<WorkflowStatus, Tone> = {
   DONE: "good", NEEDS_ATTENTION: "warn", FAILED: "bad", CANCELLED: "muted",
 };
 const END_NOTE: Partial<Record<WorkflowView["status"], string>> = {
-  DONE: "Every post has its draft and its check. Each one now waits for your approval before it can be scheduled.",
   NEEDS_ATTENTION: "It stopped short: an agent found nothing to do (Scout no new ideas, or the Planner nothing to plan), today's AI allowance ran out, or a draft was blocked by its check. Open the calendar to see its posts, or cancel it and start again.",
   FAILED: "An agent's run failed.",
   CANCELLED: "This workflow was cancelled. Drafts already written stay; posts not yet written were cancelled.",
@@ -283,7 +282,8 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
   const canApprove = canRun && !!gate && !!review;
   const canRetry = canRun && !!retry;
   // One black button: Approve or Try again when there is one, else the close button.
-  const closeVariant = canApprove || canRetry ? "outline" : "default";
+  const reviewDrafts = w.status === "DONE" && doneSummary(w).ready > 0;
+  const closeVariant = canApprove || canRetry || reviewDrafts ? "outline" : "default";
 
   return (
     <>
@@ -307,9 +307,9 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
             </p>
           )
         )}
-        {(w.status === "DONE" || w.status === "NEEDS_ATTENTION") && (
-          <Link href={calendarHref({ status: w.status === "DONE" ? "awaiting" : "toWrite" })} className="text-sm font-medium text-primary-strong underline-offset-2 hover:underline">
-            {w.status === "DONE" ? "Review approvals" : "Open the calendar"}
+        {w.status === "NEEDS_ATTENTION" && (
+          <Link href={calendarHref({ status: "toWrite" })} className="text-sm font-medium text-primary-strong underline-offset-2 hover:underline">
+            Open the calendar
           </Link>
         )}
 
@@ -338,6 +338,11 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
                   <Button ref={cancelButton} size="sm" variant="ghost" className="mr-auto" onClick={() => setConfirmCancel(true)} disabled={busy !== null}>Cancel workflow</Button>
                 )}
                 <Button size="sm" variant={closeVariant} onClick={onClose} autoFocus={focusClose}>{close.button}</Button>
+                {reviewDrafts && (
+                  <Button size="sm" asChild>
+                    <Link href={calendarHref({ status: "awaiting" })}>Review drafts</Link>
+                  </Button>
+                )}
                 {canRetry && retry && (
                   <Button size="sm" onClick={() => void act("retry")} disabled={busy !== null}>
                     {busy === "retry" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
