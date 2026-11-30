@@ -1,5 +1,5 @@
-import { gateOf, isWorking, retryTarget, runsStage } from "@/lib/workflow";
-import { WORKFLOW_STAGES, type WorkflowGate, type WorkflowStage, type WorkflowStatus, type WorkflowView } from "@/shared";
+import { gateOf, isWorking, networkOf, retryTarget, runsStage } from "@/lib/workflow";
+import { WORKFLOW_STAGES, type WorkflowGate, type WorkflowStage, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
  * The running workflow dialog's progress, from the live view only (GET .../content-workflows/[id]): the five stages'
@@ -152,4 +152,18 @@ export function closeCopy(status: WorkflowStatus): { button: string; note: strin
   if (isWorking(status)) return { button: "Continue in background", note: "You can safely close this window. Your workflow keeps running." };
   if (gateOf(status)) return { button: "Review later", note: "You can safely close this window. Your workflow waits here for your approval." };
   return { button: "Close", note: null };
+}
+
+/**
+ * The workflow's destinations as chips: one per account posted from (else per network), named by its network and the
+ * account's name when the viewer's connections list has it (`accounts`: connection id to name).
+ */
+export function destinationChips(targets: readonly WorkflowTarget[], accounts: ReadonlyMap<string, string>): { key: string; network: string; account: string | null }[] {
+  const out = new Map<string, { key: string; network: string; account: string | null }>();
+  for (const t of targets) {
+    const network = networkOf(t.channel);
+    const key = t.connectionId ?? network;
+    if (!out.has(key)) out.set(key, { key, network, account: (t.connectionId && accounts.get(t.connectionId)) || null });
+  }
+  return [...out.values()];
 }

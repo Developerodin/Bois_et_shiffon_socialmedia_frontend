@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeCopy, stageTimeline, statusMessage, workflowProgress } from "@/lib/workflow-progress";
+import { closeCopy, destinationChips, stageTimeline, statusMessage, workflowProgress } from "@/lib/workflow-progress";
 import type { WorkflowStage, WorkflowStageView, WorkflowView } from "@/shared";
 
 type State = WorkflowStageView["state"];
@@ -132,5 +132,24 @@ describe("closing the workflow", () => {
     expect(closeCopy("REVIEW_PLAN")).toEqual({ button: "Review later", note: "You can safely close this window. Your workflow waits here for your approval." });
     expect(closeCopy("DONE")).toEqual({ button: "Close", note: null });
     expect(closeCopy("FAILED")).toEqual({ button: "Close", note: null });
+  });
+});
+
+describe("the workflow's destinations", () => {
+  it("one chip per account (a network's formats on one account are one), named by the network and the account", () => {
+    const targets = [
+      { channel: "INSTAGRAM_POST", connectionId: "ig" },
+      { channel: "INSTAGRAM_STORY", connectionId: "ig" },
+      { channel: "FACEBOOK_POST", connectionId: "fb" },
+      { channel: "PINTEREST_PIN", connectionId: null },
+      { channel: "THREADS_POST", connectionId: "gone" },
+    ];
+    expect(destinationChips(targets, new Map([["ig", "@oak"], ["fb", "Oak Page"]]))).toEqual([
+      { key: "ig", network: "Instagram", account: "@oak" },
+      { key: "fb", network: "Facebook", account: "Oak Page" },
+      { key: "Pinterest", network: "Pinterest", account: null },
+      // An account the viewer can't see (or since removed): the network alone.
+      { key: "gone", network: "Threads", account: null },
+    ]);
   });
 });
