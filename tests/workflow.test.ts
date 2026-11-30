@@ -54,9 +54,15 @@ describe("Create with agents destinations", () => {
       { channel: "INSTAGRAM_POST", connectionId: "ig1" },
       { channel: "INSTAGRAM_CAROUSEL", connectionId: "ig1" },
       { channel: "INSTAGRAM_STORY", connectionId: "ig1" },
-      { channel: "PINTEREST_PIN", connectionId: null },
+      { channel: "PINTEREST_PIN", connectionId: null, draftOnly: true },
     ]);
     expect(upperBound(2, 3)).toBe(6);
+  });
+
+  it("targets with no account say whether they are draft only: unknown connections are not, so auto-publish still runs", () => {
+    const unknown = destinationsFor(null, false);
+    expect(targetsFor(["pinterest"], unknown)).toEqual([{ channel: "PINTEREST_PIN", connectionId: null, draftOnly: false }]);
+    expect(targetsFor(["threads"], destinationsFor(conns, false))).toEqual([{ channel: "THREADS_POST", connectionId: null, draftOnly: true }]);
   });
 });
 

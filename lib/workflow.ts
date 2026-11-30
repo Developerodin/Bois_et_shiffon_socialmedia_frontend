@@ -89,9 +89,10 @@ export function preselectDestinations(all: readonly Destination[], filter: strin
   });
 }
 
-/** The server's targets for the ticked destinations: each of a network's channels, posted from its account (or none). */
+/** The server's targets for the ticked destinations: each of a network's channels, posted from its account (or none:
+ * then draftOnly says whether it is draft only, or bound to no account when the connections couldn't be read). */
 export function targetsFor(picked: readonly string[], all: readonly Destination[]): WorkflowTarget[] {
-  return all.filter((d) => picked.includes(d.key) && selectable(d)).flatMap((d) => d.channels.map((channel) => ({ channel, connectionId: d.connectionId })));
+  return all.filter((d) => picked.includes(d.key) && selectable(d)).flatMap((d) => d.channels.map((channel) => (d.connectionId ? { channel, connectionId: d.connectionId } : { channel, connectionId: null, draftOnly: d.draftOnly })));
 }
 
 /** Above this many posts the wizard asks for a second confirmation. */
