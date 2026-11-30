@@ -134,6 +134,8 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const selected = useMemo(() => new Set((data ?? []).filter((o) => selectable(o) && picked.has(o.id)).map((o) => o.id)), [data, picked]);
   const counts = useMemo(() => (data ? ideaCounts(data) : null), [data]);
   const planText = data ? planLabel(data, selected, MAX_WORKFLOW_IDEAS) : null;
+  // What Plan takes with nothing selected: the shortlisted ideas no workflow holds (as planLabel counts them).
+  const shortlistedFree = (data ?? []).filter((o) => o.status === "SHORTLISTED" && !o.inWorkflow).length;
 
   function toggle(id: string) {
     setPicked((s) => {
@@ -326,7 +328,7 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
       {showBar && (
         <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-4 py-3">
           <span className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
-            {selected.size > 0 ? `${selected.size} selected` : `${counts?.shortlisted ?? 0} shortlisted`} · the plan waits for your review
+            {selected.size > 0 ? `${selected.size} selected` : `${shortlistedFree} shortlisted`} · the plan waits for your review
             {selected.size > 0 && (
               <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setPicked(new Set())}>
                 Clear
