@@ -57,8 +57,8 @@ export type Opportunity = {
   timing: string | null;
   sources: { url: string; title: string }[];
   status: "NEW" | "SHORTLISTED" | "DISMISSED" | "PLANNED";
-  /** The content workflow that found it; while it is still to plan there, it is that workflow's (ideaInWorkflow). */
-  workflowId?: string | null;
+  /** Waiting in a content workflow (the server works it out): another workflow can't choose it. */
+  inWorkflow?: boolean;
 };
 export type ContentItem = {
   id: string;

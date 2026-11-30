@@ -112,9 +112,9 @@ describe("the wizard's own ideas", () => {
     const ideas = [
       o("new", "NEW", { score: 90 }),
       o("short", "SHORTLISTED", { score: 10 }),
-      o("theirs", "NEW", { workflowId: "wf1", score: 99 }),
-      o("theirsShort", "SHORTLISTED", { workflowId: "wf1" }),
-      o("planned", "PLANNED", { workflowId: "wf1" }),
+      o("theirs", "NEW", { inWorkflow: true, score: 99 }),
+      o("theirsShort", "SHORTLISTED", { inWorkflow: true }),
+      o("planned", "PLANNED"),
       o("skip", "NEW", { decision: "REJECT" }),
       o("skipPreset", "NEW", { decision: "REJECT" }),
       o("gone", "DISMISSED"),
