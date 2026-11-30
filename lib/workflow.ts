@@ -1,7 +1,7 @@
 import type { Connection } from "@/components/settings/api";
 import { PLAN_CHANNELS, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
-import { MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
+import { ideaInWorkflow, MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
  * "Create with agents" (content workflows, server/content/workflow.ts): the pure parts of the wizard and of the
@@ -169,4 +169,14 @@ export function postLimit(input: Pick<WorkflowView["input"], "targets" | "schedu
 /** The ideas to keep ticked at first: Scout's recommendations, best first, up to the most a workflow plans. Rejected ones never. */
 export function defaultKept(ideas: readonly { id: string; decision: string; score: number }[], max: number): string[] {
   return [...ideas].filter((i) => i.decision === "RECOMMEND").sort((a, b) => b.score - a.score).slice(0, max).map((i) => i.id);
+}
+
+/**
+ * The ideas "Use ideas you have" offers: shortlisted first, then new ones, best first; never ones Scout advises skipping
+ * (unless the caller preset them), planned or dismissed, nor one waiting in a workflow (the server refuses those).
+ */
+export function plannableIdeas<T extends { id: string; status: string; decision: string; score: number; workflowId?: string | null }>(ideas: readonly T[], preset?: readonly string[]): T[] {
+  return ideas
+    .filter((o) => !ideaInWorkflow(o) && (o.status === "SHORTLISTED" || (o.status === "NEW" && (o.decision !== "REJECT" || preset?.includes(o.id)))))
+    .sort((a, b) => Number(b.status === "SHORTLISTED") - Number(a.status === "SHORTLISTED") || b.score - a.score);
 }

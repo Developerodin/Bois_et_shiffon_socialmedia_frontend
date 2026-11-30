@@ -17,7 +17,7 @@ import { WorkflowPanel } from "@/components/workflow/workflow-panel";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { useBrandData } from "@/components/workspace/use-job";
 import { creditsText, loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { destinationsFor, LARGE_BATCH, MAX_POSTS, newRequestId, preselectDestinations, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
+import { destinationsFor, LARGE_BATCH, MAX_POSTS, newRequestId, plannableIdeas, preselectDestinations, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
 import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
 import { cn } from "@/lib/utils";
 
@@ -112,11 +112,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   // Ticked once the destinations are known (the filter's networks), then the person's.
   const chosenKeys = picked ?? (destinations ? preselectDestinations(destinations, filter, hand) : []);
   const chosen = destinations ? destinations.filter((d) => chosenKeys.includes(d.key) && selectable(d)) : [];
-  // Ideas a person can plan: shortlisted first, then new ones (never ones Scout advises skipping, nor planned or dismissed).
-  const plannable = useMemo(
-    () => (ideas ?? []).filter((o) => o.status === "SHORTLISTED" || (o.status === "NEW" && (o.decision !== "REJECT" || presetIdeas?.includes(o.id)))).sort((a, b) => Number(b.status === "SHORTLISTED") - Number(a.status === "SHORTLISTED") || b.score - a.score),
-    [ideas, presetIdeas],
-  );
+  const plannable = useMemo(() => plannableIdeas(ideas ?? [], presetIdeas), [ideas, presetIdeas]);
   const source: IdeaSource = productMode === "scout" || (ideas && !plannable.length) ? "scout" : (ideaSource ?? (plannable.some((o) => o.status === "SHORTLISTED") ? "mine" : "scout"));
   const pickedIdeas = ideaIds ?? plannable.filter((o) => o.status === "SHORTLISTED").slice(0, MAX_WORKFLOW_IDEAS).map((o) => o.id);
   const most = Math.max(1, Math.min(10, Math.floor(MAX_POSTS / Math.max(1, chosen.length))));
