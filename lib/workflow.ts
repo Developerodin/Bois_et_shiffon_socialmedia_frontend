@@ -178,3 +178,11 @@ export function plannableIdeas<T extends { id: string; status: string; decision:
     .filter((o) => !ideaInWorkflow(o) && (o.status === "SHORTLISTED" || (o.status === "NEW" && (o.decision !== "REJECT" || preset?.includes(o.id)))))
     .sort((a, b) => Number(b.status === "SHORTLISTED") - Number(a.status === "SHORTLISTED") || b.score - a.score);
 }
+
+/** Whether a person changed an idea's products at the ideas' review (`now` undefined: untouched); the order doesn't count. */
+export function productsChanged(original: readonly string[], now: readonly string[] | undefined): boolean {
+  if (!now) return false;
+  const was = new Set(original);
+  const is = new Set(now);
+  return was.size !== is.size || [...is].some((id) => !was.has(id));
+}

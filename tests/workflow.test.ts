@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
 import { SOCIAL_ROWS } from "@/lib/social-channels";
-import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, postLimit, preselectDestinations, presetStartDay, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
+import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
 
 const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
   ({ id, provider, status, displayName, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z" }) as Connection;
@@ -120,5 +120,15 @@ describe("the wizard's own ideas", () => {
       o("gone", "DISMISSED"),
     ];
     expect(plannableIdeas(ideas, ["skipPreset"]).map((i) => i.id)).toEqual(["short", "new", "skipPreset"]);
+  });
+});
+
+describe("an idea's products at approval", () => {
+  it("are sent when the set changed, a swap of one for another included, never for a reorder", () => {
+    expect(productsChanged(["a", "b"], undefined)).toBe(false);
+    expect(productsChanged(["a", "b"], ["b", "a"])).toBe(false);
+    expect(productsChanged(["a", "b"], ["a", "c"])).toBe(true);
+    expect(productsChanged(["a"], [])).toBe(true);
+    expect(productsChanged([], ["a"])).toBe(true);
   });
 });

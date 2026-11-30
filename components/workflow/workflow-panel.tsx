@@ -18,7 +18,7 @@ import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { dayTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { defaultKept, gateOf, isWorking, postLimit, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
+import { defaultKept, gateOf, isWorking, postLimit, productsChanged, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
 import { MAX_WORKFLOW_IDEAS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStageView, type WorkflowView } from "@/shared";
 
 const STAGE_NAME: Record<WorkflowStageView["stage"], string> = { scout: "Scout", planner: "Planner", brief: "Brief writer", creator: "Creator", quality: "Quality" };
@@ -228,7 +228,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
         const ideas = (kept ?? []).map((id) => {
           const original = review?.ideas.find((i) => i.id === id)?.productIds ?? [];
           const now = productsOf[id];
-          return now && now.length !== original.length ? { id, productIds: now } : { id };
+          return now && productsChanged(original, now) ? { id, productIds: now } : { id };
         });
         await approveIdeas(base, w.id, ideas);
         if (workspaceId) void loadPlanCredits(workspaceId, true);
