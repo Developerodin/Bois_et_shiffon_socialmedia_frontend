@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextAction, preselectedChannels, singleRunBody, stageFlag, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
+import { nextAction, POST_STAGE_LABEL, POST_STAGES, postStage, preselectedChannels, singleRunBody, stageFlag, stageHint, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
 
 describe("a plain Run from the web", () => {
   it("runs the Planner alone (the runs route would chain it), and sends nothing for the other agents", () => {
@@ -91,5 +91,39 @@ describe("workflow stage flags", () => {
     expect(stageFlag("quality", queues({ toCheck: 3 }))).toBeNull();
     expect(stageFlag("scout", queues({ newIdeas: 5 }))).toBeNull();
     expect(stageFlag("quality", workflowCounts(null, null))).toBeNull();
+  });
+});
+
+describe("postStage (the calendar's agent stage)", () => {
+  const p = (status: string, over: Partial<Parameters<typeof postStage>[0]> = {}) => ({ status, publishIssue: null, latest: null, ...over });
+  it("follows the status through the chain", () => {
+    expect(postStage(p("PLANNED"))).toBe("planned");
+    expect(postStage(p("BRIEF_READY"))).toBe("brief");
+    expect(postStage(p("DRAFT_REVIEW"))).toBe("check");
+    expect(postStage(p("DRAFT_REVIEW", { latest: { check: { overall: "WARN" } } }))).toBe("check");
+    expect(postStage(p("AWAITING_APPROVAL"))).toBe("awaiting");
+    expect(postStage(p("APPROVED"))).toBe("approved");
+    expect(postStage(p("SCHEDULED"))).toBe("scheduled");
+    expect(postStage(p("PUBLISHED"))).toBe("published");
+    expect(postStage(p("REVIEWED"))).toBe("published");
+  });
+  it("needs attention as isBlocked says: a blocker draft, BLOCKED, or a publish that went wrong", () => {
+    expect(postStage(p("DRAFT_REVIEW", { latest: { check: { overall: "BLOCKER" } } }))).toBe("attention");
+    expect(postStage(p("BLOCKED"))).toBe("attention");
+    expect(postStage(p("APPROVED", { publishIssue: "FAILED" }))).toBe("attention");
+    expect(postStage(p("SCHEDULED", { publishIssue: "CHECK" }))).toBe("attention");
+  });
+  it("rejected and cancelled posts are at no stage; every stage has a filter label", () => {
+    expect(postStage(p("REJECTED"))).toBeNull();
+    expect(postStage(p("CANCELLED"))).toBeNull();
+    expect(Object.keys(POST_STAGE_LABEL)).toEqual([...POST_STAGES]);
+  });
+  it("names the agent a post waits for, only while one is next (the status badge says the rest)", () => {
+    expect(stageHint(p("PLANNED"))).toBe("Waiting for a brief");
+    expect(stageHint(p("BRIEF_READY"))).toBe("Waiting for a draft");
+    expect(stageHint(p("DRAFT_REVIEW"))).toBe("Waiting for the quality check");
+    expect(stageHint(p("DRAFT_REVIEW", { latest: { check: { overall: "WARN" } } }))).toBeNull();
+    expect(stageHint(p("PLANNED", { studio: true }))).toBeNull();
+    for (const s of ["AWAITING_APPROVAL", "APPROVED", "SCHEDULED", "PUBLISHED", "BLOCKED", "REJECTED"]) expect(stageHint(p(s))).toBeNull();
   });
 });

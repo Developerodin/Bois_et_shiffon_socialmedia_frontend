@@ -164,3 +164,36 @@ describe("channel names", () => {
     for (const members of Object.values(CHANNEL_GROUPS)) for (const c of members) expect(enumValues).toContain(c);
   });
 });
+
+describe("product and stage filters", () => {
+  it("round-trip through cf_product (comma-joined ids) and cf_stage, with the other filters", () => {
+    const f = { channel: "instagram", product: ["p1", "p2"], stage: "brief" as const, owner: "me" as const };
+    expect(filterToSearch(f)).toBe("cf_channel=instagram&cf_owner=me&cf_product=p1%2Cp2&cf_stage=brief");
+    expect(filterFromSearch(new URLSearchParams(filterToSearch(f)))).toEqual(f);
+    expect(calendarHref({ product: ["p1"] })).toBe("/calendar?cf_product=p1");
+    expect(activeFilterCount(f)).toBe(4);
+  });
+  it("an empty product list is no filter, and bad values are dropped", () => {
+    expect(filterToSearch({ product: [] })).toBe("");
+    expect(activeFilterCount({ product: [] })).toBe(0);
+    expect(filterFromSearch(new URLSearchParams("cf_product=,%20,&cf_stage=nope"))).toEqual({});
+    expect(filterFromSearch(new URLSearchParams("cf_stage=__proto__"))).toEqual({});
+    expect(filterFromSearch(new URLSearchParams("cf_product=a,a,b, ,c"))).toEqual({ product: ["a", "b", "c"] });
+    // At most 5 products, and only id-shaped ones.
+    expect(filterFromSearch(new URLSearchParams("cf_product=a,b,c,d,e,f"))).toEqual({ product: ["a", "b", "c", "d", "e"] });
+    expect(filterFromSearch(new URLSearchParams("cf_product=a%20b,c"))).toEqual({ product: ["c"] });
+  });
+  it("withFilter replaces cf_product and cf_stage too", () => {
+    const q = new URLSearchParams(withFilter("?post=p&cf_product=x&cf_stage=brief", { owner: "none" }));
+    expect([...q.keys()].sort()).toEqual(["cf_owner", "post"]);
+  });
+  it("filterItems keeps posts naming any chosen product, and posts at the stage", () => {
+    const a = item({ id: "a", productIds: ["p1"] }), b = item({ id: "b", productIds: ["p2", "p3"] }), c = item({ id: "c" });
+    expect(filterItems([a, b, c], { product: ["p3", "p9"] }, null, now).map((i) => i.id)).toEqual(["b"]);
+    expect(filterItems([a, b, c], { product: [] }, null, now).map((i) => i.id)).toEqual(["a", "b", "c"]);
+    const d = item({ id: "d", status: "DRAFT_REVIEW", latest: { check: { overall: "BLOCKER" } } }), e = item({ id: "e", status: "AWAITING_APPROVAL" });
+    expect(filterItems([a, d, e], { stage: "planned" }, null, now).map((i) => i.id)).toEqual(["a"]);
+    expect(filterItems([a, d, e], { stage: "attention" }, null, now).map((i) => i.id)).toEqual(["d"]);
+    expect(filterItems([a, d, e], { stage: "awaiting" }, null, now).map((i) => i.id)).toEqual(["e"]);
+  });
+});

@@ -1,3 +1,4 @@
+import { POST_STAGES, postStage, type PostStage } from "@/lib/agent-workflow";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { CHANNEL_GROUPS, channelsOf, inNextWeek, isBlocked, isChannelGroup, isOverdue, STATUS_GROUPS } from "@/shared";
 
@@ -16,10 +17,19 @@ export type CalendarItem = {
   /** Older servers omit it: undefined reads as unassigned. */
   owner?: { id: string; name: string | null } | null;
   latest: { check?: { overall: string } | null } | null;
+  /** Catalogue products the post features; older servers omit it (read as none). */
+  productIds?: string[];
+  /** Made in the reels studio (its agent stages happen in Reels). */
+  studio?: boolean;
 };
 
 export type StatusGroup = keyof typeof STATUS_GROUPS;
-export type CalendarFilter = { channel?: string; status?: StatusGroup; campaignId?: string; owner?: "me" | "none"; need?: "overdue" | "blocked" | "week" };
+/** product: posts naming any of these catalogue products (GET content?product= reads them; the list tests them too).
+ * stage: the agent stage (postStage). */
+export type CalendarFilter = { channel?: string; status?: StatusGroup; campaignId?: string; owner?: "me" | "none"; need?: "overdue" | "blocked" | "week"; product?: string[]; stage?: PostStage };
+
+/** The most products the calendar filters by at once. */
+export const MAX_FILTER_PRODUCTS = 5;
 
 const PUBLISHED: readonly string[] = STATUS_GROUPS.published;
 
@@ -53,13 +63,18 @@ export function filterItems<T extends CalendarItem>(items: T[], f: CalendarFilte
       (f.owner !== "none" || i.owner == null) &&
       (f.need !== "overdue" || isOverdue(i, now)) &&
       (f.need !== "blocked" || isBlocked(i)) &&
-      (f.need !== "week" || isThisWeek(i, now)),
+      (f.need !== "week" || isThisWeek(i, now)) &&
+      (!f.product?.length || (i.productIds ?? []).some((p) => f.product!.includes(p))) &&
+      (!f.stage || postStage(i) === f.stage),
   );
 }
 
-const KEYS = ["channel", "status", "campaignId", "owner", "need"] as const;
+const KEYS = ["channel", "status", "campaignId", "owner", "need", "product", "stage"] as const;
 const param = (k: (typeof KEYS)[number]) => `cf_${k}`;
 const OWNERS = ["me", "none"], NEEDS = ["overdue", "blocked", "week"];
+const PRODUCT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** A filter value as URL text: product ids comma-joined; an empty list is no value. */
+const text = (v: CalendarFilter[(typeof KEYS)[number]]): string => (Array.isArray(v) ? v.join(",") : (v ?? ""));
 
 export function filterFromSearch(q: URLSearchParams): CalendarFilter {
   const f: CalendarFilter = {};
@@ -69,13 +84,17 @@ export function filterFromSearch(q: URLSearchParams): CalendarFilter {
   if (campaignId) f.campaignId = campaignId;
   if (owner && OWNERS.includes(owner)) f.owner = owner as "me" | "none";
   if (need && NEEDS.includes(need)) f.need = need as NonNullable<CalendarFilter["need"]>;
+  const product = [...new Set((q.get("cf_product") ?? "").split(",").map((s) => s.trim()).filter((s) => PRODUCT_ID.test(s)))].slice(0, MAX_FILTER_PRODUCTS);
+  if (product.length) f.product = product;
+  const stage = q.get("cf_stage");
+  if (stage && (POST_STAGES as readonly string[]).includes(stage)) f.stage = stage as PostStage;
   return f;
 }
 
 /** The filter as query-string text without the leading "?" (empty for no filter). */
 export function filterToSearch(f: CalendarFilter): string {
   const q = new URLSearchParams();
-  for (const k of KEYS) if (f[k]) q.set(param(k), f[k]!);
+  for (const k of KEYS) if (text(f[k])) q.set(param(k), text(f[k]));
   return q.toString();
 }
 
@@ -96,4 +115,4 @@ export function withFilter(search: string, f: CalendarFilter): string {
 }
 
 /** How many filters are set, for the Filters button's count. */
-export const activeFilterCount = (f: CalendarFilter): number => KEYS.filter((k) => f[k]).length;
+export const activeFilterCount = (f: CalendarFilter): number => KEYS.filter((k) => text(f[k])).length;
