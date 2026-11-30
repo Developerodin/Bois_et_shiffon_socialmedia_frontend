@@ -18,8 +18,8 @@ export default function PrivacyPage() {
         <li>Account details: your name, email address and sign-in information.</li>
         <li>Workspace content: briefs, drafts, captions, images, videos, comments, approvals and tasks you create.</li>
         <li>
-          Connected accounts: when you connect Facebook Pages, Instagram, Threads, Pinterest, Reddit or Google Business
-          Profile, we receive the access tokens the platform grants, the names and IDs of the Pages, profiles, boards or
+          Connected accounts: when you connect Facebook Pages, Instagram, Threads, Pinterest, Reddit, Google Business
+          Profile or YouTube, we receive the access tokens the platform grants, the names and IDs of the Pages, profiles, boards or
           locations you choose, and the posts, messages and insights those permissions allow.
         </li>
         <li>Ad accounts: when you connect Meta ad accounts, read-only spend and results for those accounts.</li>
@@ -41,6 +41,50 @@ export default function PrivacyPage() {
         <li>To secure the service, prevent abuse and fix problems.</li>
       </ul>
       <p>We do not sell your information and do not use data from Meta platforms for advertising or profiling.</p>
+
+      <h2>YouTube and Google user data</h2>
+      <p>
+        The app uses YouTube API Services to publish videos you approve to the YouTube channel you connect. By connecting
+        a YouTube channel you agree to the{" "}
+        <a className="underline underline-offset-2" href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">
+          YouTube Terms of Service
+        </a>
+        , and Google&rsquo;s handling of your data is described in the{" "}
+        <a className="underline underline-offset-2" href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">
+          Google Privacy Policy
+        </a>
+        .
+      </p>
+      <ul>
+        <li>
+          What we access: permission to upload videos to your channel, and to read your channel&rsquo;s ID and name so you
+          can choose which channel to post to. We don&rsquo;t read your videos, comments, subscribers or analytics.
+        </li>
+        <li>
+          What we store: the channel&rsquo;s ID and name, the access tokens Google grants (encrypted), and the ID and link
+          of each video the app uploads for you.
+        </li>
+        <li>
+          How we use it: only to upload the videos, titles and descriptions a person in your workspace approved, at the
+          time they chose. We don&rsquo;t share YouTube data with anyone else, and we don&rsquo;t use it for advertising.
+        </li>
+        <li>
+          Removing access: choose Disconnect on the Connections page and we delete the tokens at once. You can also revoke
+          the app&rsquo;s access at any time on your{" "}
+          <a className="underline underline-offset-2" href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">
+            Google Account permissions page
+          </a>
+          .
+        </li>
+      </ul>
+      <p>
+        The app&rsquo;s use and transfer of information received from Google APIs, including YouTube, Google Analytics,
+        Search Console and Business Profile, adheres to the{" "}
+        <a className="underline underline-offset-2" href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">
+          Google API Services User Data Policy
+        </a>
+        , including the Limited Use requirements. We don&rsquo;t use Google user data to train AI models.
+      </p>
 
       <h2>Sharing</h2>
       <p>

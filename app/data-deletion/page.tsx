@@ -21,6 +21,13 @@ export default function DataDeletionPage() {
           find Bois &amp; Chiffons and remove it. On Instagram and Threads, remove it under Website permissions or Apps and
           websites.
         </li>
+        <li>
+          For YouTube and other Google services, remove the app on your{" "}
+          <a className="underline underline-offset-2" href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">
+            Google Account permissions page
+          </a>
+          .
+        </li>
       </ul>
 
       <h2>Delete everything</h2>
