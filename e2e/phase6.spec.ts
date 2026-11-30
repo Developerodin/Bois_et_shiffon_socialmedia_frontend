@@ -72,7 +72,7 @@ async function nextMonth(page: Page) {
 /** The Month cards' top lines (the stage) and accessible names. */
 async function cards(page: Page) {
   return page.locator('[role=cell] button[title]').evaluateAll((els) =>
-    els.map((e) => ({ top: (e.querySelector("span[aria-hidden]:not([class*='absolute'])")?.textContent ?? "").trim(), about: e.getAttribute("title") ?? "" })),
+    els.map((e) => ({ top: (e.querySelector<HTMLElement>("[data-card-stage]")?.innerText ?? "").trim(), about: e.getAttribute("title") ?? "" })),
   );
 }
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -148,6 +148,11 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]
       planned: "Needs a brief", brief: "Needs a draft", check: "In quality check", awaiting: "Awaiting approval",
       approved: "Approved", scheduled: "Scheduled", published: "Published", attention: "Needs attention",
     };
+    // A narrow cell's card (1440) shows the stage's tiny form.
+    const TINY: Record<string, string> = {
+      planned: "To brief", brief: "To draft", check: "Checking", awaiting: "To approve",
+      approved: "Approved", scheduled: "Scheduled", published: "Published", attention: "Attention",
+    };
     const all = await cards(page);
     console.log("DECEMBER CARDS:", JSON.stringify(all));
     for (const [value, short] of Object.entries(SHORT)) {
@@ -159,7 +164,7 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]
       await expect(page.getByLabel("Loading calendar")).toHaveCount(0, { timeout: 30_000 });
       const shown = await cards(page);
       console.log(`STAGE ${value}: ${shown.length} cards: ${shown.map((c) => `[${c.top}] ${c.about}`).join(" | ")}`);
-      for (const c of shown) expect.soft(c.top, `card under cf_stage=${value}`).toContain(short);
+      for (const c of shown) expect.soft([short, TINY[value]], `card under cf_stage=${value}`).toContain(c.top);
       if (value === "planned") {
         await page.reload();
         await expect(page).toHaveURL(/cf_stage=planned/);
@@ -236,17 +241,19 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]
     const c = await cards(page);
     for (const x of c) console.log(`CARD [${x.top}] ${x.about}`);
     const planned = c.find((x) => x.about.startsWith("Le tabouret Oscar pour Noël") || x.about.includes("Le tabouret Oscar pour Noël"));
-    expect.soft(planned?.top, "planned card's top line").toContain("Needs a brief");
+    expect.soft(["Needs a brief", "To brief"], "planned card's top line").toContain(planned?.top);
     expect.soft(planned?.about, "planned card's tooltip names the product").toContain("Tabouret Oscar");
     expect.soft(planned?.about, "planned card's tooltip has the hint").toContain("Waiting for a brief");
     const blocked = c.find((x) => x.about.includes("Commode Lucie — à revoir"));
-    expect.soft(blocked?.top, "blocked card's top line").toContain("Needs attention");
+    expect.soft(["Needs attention", "Attention"], "blocked card's top line").toContain(blocked?.top);
     // The stage on the top line: shown in full, cut short, or not there (a one-line card has no top line).
     const fit = await page.locator("[role=cell] button[title]").evaluateAll((els) =>
       els.map((b) => {
-        const top = b.querySelector(":scope > span[aria-hidden]:not(.absolute)");
-        const stage = top ? [...top.querySelectorAll("span.truncate")].pop() : null;
-        return !top ? "one-line" : !stage ? "no stage" : stage.scrollWidth > stage.clientWidth ? "cut" : "full";
+        // Whole: not cut by its own ellipsis, and inside the card's content box (a clipped label reports no overflow).
+        const stage = b.querySelector<HTMLElement>("[data-card-stage]");
+        if (!stage) return "no stage";
+        const r = stage.getBoundingClientRect(), box = b.getBoundingClientRect(), pad = parseFloat(getComputedStyle(b).paddingRight);
+        return stage.scrollWidth > stage.clientWidth || r.right > box.right - pad + 0.5 ? "cut" : "full";
       }),
     );
     console.log(`STAGE ON CARDS ${W}: ${JSON.stringify(fit)}`);
