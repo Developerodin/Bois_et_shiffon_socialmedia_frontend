@@ -22,12 +22,13 @@ export function ChannelCalendarHeader({ channel, conns, counts, range, onReset, 
   const name = channelName(channel);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <span className="flex min-w-0 items-center gap-2">
+      {/* The page's h1 is "Content calendar" (screen-reader only); a channel's calendar is its section, beside the month's h2. */}
+      <div className="flex min-w-0 items-center gap-2">
         <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent">
           <Icon aria-hidden className="size-4" />
         </span>
-        <span className="truncate text-sm font-semibold">{name} calendar</span>
-      </span>
+        <h2 className="truncate text-sm font-semibold">{name} calendar</h2>
+      </div>
       <ChannelConnection filter={channel} conns={conns} detail={false} />
       {counts && (
         <p className="text-xs text-muted-foreground">
