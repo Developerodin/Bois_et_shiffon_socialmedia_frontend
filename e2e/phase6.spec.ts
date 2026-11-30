@@ -14,7 +14,10 @@ import { SHELL_COOKIE_BRAND, SHELL_COOKIE_WORKSPACE } from "@/shared";
  * browser) and a Pin awaiting approval. E2E_PHASE6_SIBLING=<variantId> (the variant no post names; its sibling is
  * named by E2E_PHASE6_SIBLING_POST=<post title>), E2E_PHASE6_CAMPAIGN=<campaign name>, E2E_PHASE6_PIN=<pin post id>,
  * E2E_PHASE6_OWN=<post id of a draft the owner wrote>. The wizard test starts one workflow (mock AI) and cancels it.
- * Screenshots go to E2E_SHOT_DIR (default e2e/screenshots/, git-ignored).
+ * It reads the seed's own titles and dates (2026-12-10 "Le tabouret Oscar pour Noël", "Commode Lucie — à revoir", the
+ * December month), so it fits that seed only: see the run notes. The India-midnight test fails while the bug it shows is
+ * open (Create with agents offered on the person's own today). Screenshots go to E2E_SHOT_DIR (default e2e/screenshots/,
+ * git-ignored).
  */
 test.setTimeout(240_000);
 const SHOTS = process.env.E2E_SHOT_DIR ?? path.join(__dirname, "screenshots");
@@ -132,8 +135,9 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]
   });
 }
 
-test.describe("filters and cards at 1920", () => {
-  test.use({ viewport: { width: 1920, height: 1080 } });
+for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]) test.describe(`filters and cards at ${size.width}`, () => {
+  test.use({ viewport: size });
+  const W = size.width;
 
   test("Agent stage: each option goes into the URL, survives a reload, and the cards show that stage", async ({ page }) => {
     const out = watch(page);
@@ -147,6 +151,7 @@ test.describe("filters and cards at 1920", () => {
     const all = await cards(page);
     console.log("DECEMBER CARDS:", JSON.stringify(all));
     for (const [value, short] of Object.entries(SHORT)) {
+      if (await page.getByRole("button", { name: /^Filters/ }).isVisible()) await page.getByRole("button", { name: /^Filters/ }).click();
       await page.getByRole("button", { name: /^Agent stage: / }).click();
       const menu = page.getByRole("menu", { name: "Agent stage" });
       await menu.locator(`[data-value="${value}"]`).click();
@@ -159,7 +164,7 @@ test.describe("filters and cards at 1920", () => {
         await page.reload();
         await expect(page).toHaveURL(/cf_stage=planned/);
         await expect(page.getByRole("button", { name: /^Agent stage: Planned, waiting for a brief$/ })).toBeVisible({ timeout: 60_000 });
-        await shot(page, "p6-stage-planned-1920");
+        await shot(page, `p6-stage-planned-${W}`);
         // The month isn't in the URL: a reload shows this month again; step back to December.
         await expect(days(page).first()).toBeVisible();
         await nextMonth(page);
@@ -180,7 +185,7 @@ test.describe("filters and cards at 1920", () => {
     await page.getByRole("button", { name: "Any product", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Show posts about these products" });
     await expect(dialog).toBeVisible();
-    await shot(page, "p6-product-picker-1920");
+    await shot(page, `p6-product-picker-${W}`);
     const names = (await dialog.locator("label").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
     console.log("PICKER OPTIONS:", JSON.stringify(names));
     // Banc en chêne massif: the product most seeded posts name.
@@ -197,7 +202,7 @@ test.describe("filters and cards at 1920", () => {
     await page.reload();
     await expect(page).toHaveURL(/cf_product=/);
     await expect(page.getByRole("button", { name: /^Product: Banc en chêne massif$/ })).toBeVisible({ timeout: 60_000 });
-    await shot(page, "p6-product-filter-list-1920");
+    await shot(page, `p6-product-filter-list-${W}`);
 
     // A sibling variant: picking the variant no post names still shows the post naming its sibling.
     if (sibling && siblingPost) {
@@ -211,7 +216,7 @@ test.describe("filters and cards at 1920", () => {
       const c = await cards(page);
       console.log("SIBLING MONTH CARDS:", JSON.stringify(c));
       expect.soft(c.some((x) => x.about.includes(siblingPost)), "sibling post on Month").toBe(true);
-      await shot(page, "p6-product-sibling-month-1920");
+      await shot(page, `p6-product-sibling-month-${W}`);
       await toList(page);
     }
     // Any product clears it.
@@ -236,17 +241,27 @@ test.describe("filters and cards at 1920", () => {
     expect.soft(planned?.about, "planned card's tooltip has the hint").toContain("Waiting for a brief");
     const blocked = c.find((x) => x.about.includes("Commode Lucie — à revoir"));
     expect.soft(blocked?.top, "blocked card's top line").toContain("Needs attention");
-    await shot(page, "p6-month-cards-1920");
+    // The stage on the top line: shown in full, cut short, or not there (a one-line card has no top line).
+    const fit = await page.locator("[role=cell] button[title]").evaluateAll((els) =>
+      els.map((b) => {
+        const top = b.querySelector(":scope > span[aria-hidden]:not(.absolute)");
+        const stage = top ? [...top.querySelectorAll("span.truncate")].pop() : null;
+        return !top ? "one-line" : !stage ? "no stage" : stage.scrollWidth > stage.clientWidth ? "cut" : "full";
+      }),
+    );
+    console.log(`STAGE ON CARDS ${W}: ${JSON.stringify(fit)}`);
+    expect.soft(fit.filter((f) => f !== "full"), "every Month card shows its stage in full").toEqual([]);
+    await shot(page, `p6-month-cards-${W}`);
     // The day popover of Dec 10.
-    // Pressed at its corner: the cards over the cell's middle open the post instead.
-    await page.locator('button[data-day="2026-12-10"]').click({ position: { x: 4, y: 4 } });
+    // The day itself, not a card over it (a narrow cell's cards cover even its corner).
+    await page.locator('button[data-day="2026-12-10"]').dispatchEvent("click");
     const pop = page.getByRole("dialog").filter({ hasText: /10 December|December 10|10 Dec/ });
     await expect(pop).toBeVisible();
     const popText = (await pop.innerText()).replace(/\s+/g, " ");
     console.log("POPOVER Dec 10:", popText);
     expect.soft(popText).toContain("Tabouret Oscar");
     expect.soft(popText).toContain("Waiting for a brief");
-    await shot(page, "p6-day-popover-1920");
+    await shot(page, `p6-day-popover-${W}`);
     await page.keyboard.press("Escape");
     // List rows.
     await toList(page);
@@ -257,7 +272,7 @@ test.describe("filters and cards at 1920", () => {
     console.log("LIST ROW:", rowText);
     expect.soft(rowText).toContain("Tabouret Oscar");
     expect.soft(rowText).toContain("Waiting for a brief");
-    await shot(page, "p6-list-rows-1920", true);
+    await shot(page, `p6-list-rows-${W}`, true);
     report("cards", out);
   });
 });
@@ -281,8 +296,9 @@ test.describe("cards on a phone", () => {
   });
 });
 
-test.describe("day presets at 1440", () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
+for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]) test.describe(`day presets at ${size.width}`, () => {
+  test.use({ viewport: size });
+  const W = size.width;
 
   test("Create with agents from a day: offered tomorrow to 60 days ahead only, and the wizard starts on that day", async ({ page }) => {
     const out = watch(page);
@@ -317,7 +333,7 @@ test.describe("day presets at 1440", () => {
     const from = await wizard.getByLabel("First day of the plan").inputValue();
     console.log(`WIZARD from tomorrow: First day = ${from} (expected ${tomorrow}; UTC tomorrow ${utcDay(1)})`);
     expect.soft(from).toBe(tomorrow);
-    await shot(page, "p6-wizard-from-day-1440");
+    await shot(page, `p6-wizard-from-day-${W}`);
     await wizard.getByRole("button", { name: /^(Cancel|Close)$/ }).first().click().catch(() => page.keyboard.press("Escape"));
     await expect(wizard).toBeHidden();
     // Far days.
@@ -364,13 +380,13 @@ test.describe("day presets at 1440", () => {
     await expect(wizard.getByText("For the campaign")).toBeVisible();
     await expect(wizard.getByText(name, { exact: true }).first()).toBeVisible();
     await expect(wizard.getByRole("button", { name: `Don't plan for ${name}` })).toBeVisible();
-    await shot(page, "p6-wizard-campaign-1440");
+    await shot(page, `p6-wizard-campaign-${W}`);
     for (let i = 0; i < 4; i++) await wizard.getByRole("button", { name: "Next" }).click();
     await expect(wizard.getByText(/Step 5 of 5/)).toBeVisible();
     const summary = (await wizard.locator("dl").innerText()).replace(/\s+/g, " ");
     console.log("START SUMMARY:", summary);
     expect.soft(summary).toContain(`Campaign ${name}`);
-    await shot(page, "p6-wizard-campaign-start-1440");
+    await shot(page, `p6-wizard-campaign-start-${W}`);
     // × drops it: no Campaign row any more.
     await wizard.getByRole("button", { name: `Don't plan for ${name}` }).click();
     await expect(wizard.getByText("For the campaign")).toHaveCount(0);
@@ -380,7 +396,7 @@ test.describe("day presets at 1440", () => {
   });
 });
 
-for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test.describe(`/social at ${size.width}`, () => {
     test.use({ viewport: size });
     test("Create posts with AI on Meta, Instagram, Pinterest and Threads only, opening the wizard on that channel", async ({ page }) => {
@@ -410,7 +426,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
   });
 }
 
-for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test.describe(`wizard at ${size.width}`, () => {
     test.use({ viewport: size });
     test("Create with agents: every step; on desktop Start to the plan review, approve, the briefs review, then cancel", async ({ page }) => {
@@ -446,7 +462,8 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
       await shot(page, `p6-wizard-5-${size.width}`);
       const sideways = await wizard.evaluate((d) => d.scrollWidth > d.clientWidth);
       expect.soft(sideways, "wizard scrolls sideways").toBe(false);
-      if (size.width < 640) {
+      // Started once, at 1440: the other sizes walk the steps only.
+      if (size.width !== 1440) {
         await page.keyboard.press("Escape");
         report(`wizard ${size.width}`, out);
         return;
