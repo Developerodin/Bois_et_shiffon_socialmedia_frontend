@@ -402,11 +402,9 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   // A channel's calendar offers that channel's posts in New post, starting on it.
   const newPost = <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} filter={filter.channel} reelsOn={reelsOn} />;
   // The posts chain (Planner → Brief writer → Creator → Quality) for this calendar's channel, or every channel, and its
-  // campaign filter (named from the campaigns list, else a post's own campaign). Keyed by channel so a new channel
-  // filter preselects afresh.
-  const campaignPreset = filter.campaignId
-    ? { id: filter.campaignId, name: campaigns.find((c) => c.id === filter.campaignId)?.name ?? data?.find((i) => i.campaign?.id === filter.campaignId)?.campaign?.name ?? "This campaign" }
-    : undefined;
+  // campaign filter when the campaigns list names it (one archived or long over plans nothing, so it isn't sent). Keyed
+  // by channel so a new channel filter preselects afresh.
+  const campaignPreset = campaigns.find((c) => c.id === filter.campaignId);
   const planWithAgents = (label: string, variant: "secondary" | "outline", labelClassName?: string) => <PlanWithAgents key={filter.channel ?? ""} base={base} perms={perms} filter={filter.channel} conns={connections} label={label} variant={variant} labelClassName={labelClassName} campaign={campaignPreset} />;
   // The same wizard, opened from a day in Month (any day it can start on), starting on that day.
   const [dayAgents, setDayAgents] = useState<string | null>(null);
