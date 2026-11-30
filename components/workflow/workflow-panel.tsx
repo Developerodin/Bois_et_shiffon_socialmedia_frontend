@@ -45,6 +45,9 @@ const END_NOTE: Partial<Record<WorkflowView["status"], string>> = {
   CANCELLED: "This workflow was cancelled. Drafts already written stay; posts not yet written were cancelled.",
 };
 
+/** A workflow that carried on posts already planned gives its unwritten posts back on cancel (server: cancelWorkflow). */
+const CANCELLED_CARRY_ON = "This workflow was cancelled. Drafts already written stay; the other posts are back on your calendar as they were.";
+
 function ProductChip({ p, reason, onRemove }: { p: WorkflowProductView | undefined; reason?: string; onRemove?: () => void }) {
   if (!p) return null;
   return (
@@ -67,9 +70,10 @@ function ProductChip({ p, reason, onRemove }: { p: WorkflowProductView | undefin
   );
 }
 
-/** The workflow's stages in a row of dots with their state (Scout only when the workflow started with it). */
+/** The workflow's stages in a row of dots with their state (Scout only when the workflow started with it, the Planner
+ * not when it carries on posts already planned). */
 function Stages({ w }: { w: WorkflowView }) {
-  const shown = w.stages.filter((s) => s.stage !== "scout" || w.input.start === "scout");
+  const shown = w.stages.filter((s) => (s.stage !== "scout" || w.input.start === "scout") && (s.stage !== "planner" || w.input.start !== "brief"));
   return (
     <ol aria-label="Steps" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
       {shown.map((s) => (
@@ -256,7 +260,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
       </div>
 
       {isWorking(w.status) && <p className="text-sm text-muted-foreground">{WORKING_NOTE[w.status]}</p>}
-      {END_NOTE[w.status] && <p className="text-sm text-muted-foreground">{END_NOTE[w.status]}</p>}
+      {END_NOTE[w.status] && <p className="text-sm text-muted-foreground">{w.status === "CANCELLED" && w.input.start === "brief" ? CANCELLED_CARRY_ON : END_NOTE[w.status]}</p>}
       {(w.status === "DONE" || w.status === "NEEDS_ATTENTION") && (
         <Link href={calendarHref({ status: w.status === "DONE" ? "awaiting" : "toWrite" })} className="text-sm font-medium text-primary-strong underline-offset-2 hover:underline">
           {w.status === "DONE" ? "Review approvals" : "Open the calendar"}

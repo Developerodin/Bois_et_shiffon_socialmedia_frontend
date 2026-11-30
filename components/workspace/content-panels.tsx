@@ -24,14 +24,14 @@ import { PeekSlot, usePeekTitle } from "@/components/workspace/peek";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { plannerChainBody, stageQueue } from "@/lib/agent-workflow";
+import { stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { dayTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
-import { channelSlug, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
+import { channelSlug, MAX_WORKFLOW_IDEAS, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
 import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import { activeFilterCount, channelOptions, filterItems, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime } from "@/lib/calendar-month";
@@ -182,46 +182,12 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   }, [translateOn, shownIds, base]);
   const translated = translateOn ? translations : null;
   const canDecide = perms.includes("content.create");
-  const [planning, setPlanning] = useState<string | null>(null);
-  const [planned, setPlanned] = useState(false);
   // The idea being updated and the status it is moving to, so its button can say so.
   const [deciding, setDeciding] = useState<{ id: string; status: Opportunity["status"] } | null>(null);
-  // The Planner may already be running (started here before a reload, or from another panel): read it from the agents list.
-  const pickPlanner = useCallback((d: { agents: { key: string; lastRun: { status: string } | null }[] }) => {
-    const s = d.agents.find((a) => a.key === "planner")?.lastRun?.status;
-    return s === "RUNNING" || s === "QUEUED";
-  }, []);
-  // Only for roles that can read agents (a client reviewer can't): never asked, so never a failure here.
-  const plannerRunning = useBrandData(base, "agents", pickPlanner as (d: never) => boolean, !!perms.includes("agents.read")).data === true;
-  const workspaceId = workspaceIdOf(base);
-  const planPrice = useRunPrice(workspaceId, "planner");
-  const scoutPrice = useRunPrice(workspaceId, "scout");
-  const planFailed = useCallback((why: string) => {
-    setPlanning(null);
-    setError(why);
-  }, []);
-  const planDone = useCallback(() => {
-    setPlanning(null);
-    setPlanned(true);
-    void reload();
-  }, [reload]);
-
-  async function plan() {
-    setError(null);
-    setPlanned(false);
-    try {
-      await ensureWorkLanguage(base);
-      const { run } = await request<{ run: { id: string } }>(`${base}/agents/planner/runs`, { method: "POST", body: plannerChainBody() });
-      setPlanning(run.id);
-      if (workspaceId) void loadPlanCredits(workspaceId, true);
-    } catch (e) {
-      if (!isRunCancelled(e)) setError(errorMessage(e, "Couldn't start the Planner. Try again."));
-    }
-  }
+  const scoutPrice = useRunPrice(workspaceIdOf(base), "scout");
 
   async function set(id: string, status: Opportunity["status"]) {
     setError(null);
-    setPlanned(false);
     setDeciding({ id, status });
     try {
       await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
@@ -242,15 +208,19 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
       <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 text-xs">
         <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
           {shortlisted} shortlisted
-          {shortlisted > 0 && perms.includes("agents.run") ? (
-            <Button size="sm" onClick={() => void plan()} disabled={!!planning || plannerRunning}>
-              {planning || plannerRunning ? <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> : null}
-              {planning || plannerRunning ? "Planning posts…" : withPrice(`Plan posts from ${shortlisted === 1 ? "this idea" : `these ${shortlisted} ideas`}`, planPrice)}
-            </Button>
-          ) : (
-            <span>· shortlist the ideas you like, then plan them into posts</span>
+          {/* Create with agents, its ideas step on the shortlisted ones (the best MAX_WORKFLOW_IDEAS ticked): the plan then
+              waits for a review, as every workflow does. Kept mounted with none shortlisted (disabled): the Planner marks
+              its ideas planned, and unmounting would close the open workflow dialog just as the plan is ready. */}
+          {perms.includes("agents.run") && (
+            <PlanWithAgents
+              base={base}
+              perms={perms}
+              source="web-ideas"
+              disabled={shortlisted === 0}
+              label={shortlisted <= 1 ? "Plan posts from this idea" : shortlisted > MAX_WORKFLOW_IDEAS ? `Plan posts from ${MAX_WORKFLOW_IDEAS} of these ideas` : `Plan posts from these ${shortlisted} ideas`}
+            />
           )}
-          {planning && <RunWatch base={base} runId={planning} onFailed={planFailed} onDone={planDone} />}
+          <span>{shortlisted > 0 && perms.includes("agents.run") ? "· you choose where they go, and the plan waits for your review before anything is written" : "· shortlist the ideas you like, then plan them into posts"}</span>
         </span>
         <span className="flex items-center gap-2">
           {/* Translate is an AI call behind agents.read: a client reviewer doesn't get it. */}
@@ -266,21 +236,6 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
         </span>
       </div>
       {error && <p role="alert" className="px-4 pt-3 text-sm text-destructive">{error}</p>}
-      {planned && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3 text-sm">
-          <span>Posts planned. The Brief writer, Creator and Quality check now prepare each one for your approval; the Planner&apos;s own view lists them.</span>
-          <span className="flex gap-2">
-            {onOpenPosts && (
-              <Button size="sm" onClick={() => { setPlanned(false); onOpenPosts(); }}>
-                See them on the calendar
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={() => setPlanned(false)}>
-              Dismiss
-            </Button>
-          </span>
-        </div>
-      )}
       {shown.length === 0 ? (
         <div className="flex flex-col items-start gap-3 p-4">
           <p className="text-sm text-muted-foreground">{data.length ? "No open ideas. Switch to All to see past ones." : "No ideas yet. The Opportunities agent finds what to post about."}</p>

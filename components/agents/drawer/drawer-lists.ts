@@ -33,16 +33,14 @@ export function filterIdeas<T extends Idea>(ideas: readonly T[], filter: IdeaFil
 export const selectable = (o: Idea) => o.status === "NEW" || o.status === "SHORTLISTED";
 
 /**
- * How many ideas one Planner run takes after "Plan selected": it plans every shortlisted idea (its input can't name
- * ideas), so the selected ones still to shortlist plus those already shortlisted.
+ * What "Plan" opens Create with agents with: the selected ideas, else the shortlisted ones. A workflow takes `max` ideas
+ * at most, so a bigger count says how many of them: "Plan 5 of 7 selected ideas" (the wizard ticks the first ones and
+ * the person can change them).
  */
-export function ideasToPlan(ideas: readonly Idea[], selected: ReadonlySet<string>): number {
-  return ideas.filter((o) => o.status === "SHORTLISTED" || (o.status === "NEW" && selected.has(o.id))).length;
-}
-
-/** Selected ids still to shortlist before planning (still NEW in the list). */
-export function toShortlist(ideas: readonly Idea[], selected: ReadonlySet<string>): string[] {
-  return ideas.filter((o) => o.status === "NEW" && selected.has(o.id)).map((o) => o.id);
+export function planLabel(ideas: readonly Idea[], selected: ReadonlySet<string>, max: number): string | null {
+  const count = selected.size || ideas.filter((o) => o.status === "SHORTLISTED").length;
+  if (!count) return null;
+  return `Plan ${count > max ? `${max} of ${count}` : count} ${selected.size ? "selected" : "shortlisted"} ${ideaNoun(count)}`;
 }
 
 export const ideaNoun = (n: number) => (n === 1 ? "idea" : "ideas");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterIdeas, ideaCounts, ideaNoun, ideasToPlan, qualityCounts, qualityGroups, selectable, toShortlist } from "@/components/agents/drawer/drawer-lists";
+import { filterIdeas, ideaCounts, ideaNoun, planLabel, qualityCounts, qualityGroups, selectable } from "@/components/agents/drawer/drawer-lists";
 
 type S = "NEW" | "SHORTLISTED" | "DISMISSED" | "PLANNED";
 type D = "RECOMMEND" | "HOLD" | "REJECT";
@@ -23,10 +23,11 @@ describe("Scout drawer lists", () => {
     expect(ideas.filter(selectable).map((o) => o.id)).toEqual(["a", "b", "c"]);
   });
 
-  it("plans the selected new ideas plus every shortlisted one", () => {
-    expect(ideasToPlan(ideas, new Set())).toBe(1);
-    expect(ideasToPlan(ideas, new Set(["a", "c", "d", "e"]))).toBe(2);
-    expect(toShortlist(ideas, new Set(["a", "c", "d"]))).toEqual(["a"]);
+  it("plans the selected ideas, else the shortlisted ones, saying when a workflow takes only some", () => {
+    expect(planLabel(ideas, new Set(), 5)).toBe("Plan 1 shortlisted idea");
+    expect(planLabel(ideas, new Set(["a", "b"]), 5)).toBe("Plan 2 selected ideas");
+    expect(planLabel(ideas, new Set(["a", "b", "c"]), 2)).toBe("Plan 2 of 3 selected ideas");
+    expect(planLabel([idea("a", "NEW")], new Set(), 5)).toBeNull();
     expect(ideaNoun(1)).toBe("idea");
     expect(ideaNoun(2)).toBe("ideas");
   });

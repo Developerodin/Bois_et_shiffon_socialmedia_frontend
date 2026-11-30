@@ -10,7 +10,7 @@ import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/langu
 import { errorMessage, request } from "@/components/settings/api";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
-import { useCurrentWorkflowId, useWorkflow } from "@/components/workflow/api";
+import { startWorkflow, useCurrentWorkflowId, useWorkflow } from "@/components/workflow/api";
 import { WorkflowDialog } from "@/components/workflow/workflow-panel";
 import { fetchShared, JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { ANALYST_STAGE, CHAIN_AGENTS, CHAIN_STAGES, FLAG_LABEL, nextAction, STAGE_LABEL, stageFlag, stageState, workflowCounts, type NextAction, type StageFlag, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
@@ -18,7 +18,8 @@ import { calendarHref } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { GATE_NOUN, gateOf, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
+import { GATE_NOUN, gateOf, newRequestId, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
+import { MAX_WORKFLOW_POSTS } from "@/shared";
 
 const COLLAPSED_KEY = "agent-strip.collapsed.v1";
 // Module-level: useJob restarts its polling when these change.
@@ -87,11 +88,13 @@ const gateTitle = (gate: "ideas" | "plan" | "briefs") => (gate === "ideas" ? "Sc
 /** Connection id → account name, to name a post's account in the workflow's review. */
 const accountsOf = (conns: Conns | undefined) => new Map(conns && typeof conns === "object" ? conns.list.map((c) => [c.id, c.displayName]) : []);
 
+/** The chain's note when every waiting post already has its brief: nothing runs before the review. */
+const CHAIN_REVIEW_NOTE = `Their briefs are written: review them, and once you approve, the Creator and Quality prepare each post for your approval. Up to ${MAX_WORKFLOW_POSTS} posts at a time.`;
 const NEXT_NOTE: Record<NextAction["kind"], string> = {
   blocked: "Quality found a blocking issue in these drafts. Fix them, or send them back to the Creator.",
-  chain: "The chain gives each post its brief, draft and quality check, then it waits for your approval.",
+  chain: `The Brief writer writes their briefs, then stops for your review. Once you approve, the Creator and Quality prepare each post for your approval. Up to ${MAX_WORKFLOW_POSTS} posts at a time.`,
   working: "Each post gets its brief, draft and quality check, then waits for your approval.",
-  plan: "The Planner turns them into dated posts; the Brief writer, Creator and Quality then prepare each one.",
+  plan: "Create with agents plans them into dated posts, then stops for your review of the plan and then of the briefs.",
   "review-ideas": "Scout's ideas wait for you: shortlist the ones worth planning.",
   approvals: "They wait for your decision before they can be scheduled.",
   create: "Pick channels and let the agents plan, write and check new posts.",
@@ -111,6 +114,8 @@ function Dot({ state, flag }: { state: StageState; flag?: StageFlag }) {
  * there, `onOpenIdeas`), else on the Overview. Collapsible, remembered per browser. Only for roles that read agents; starting runs needs
  * agents.run. `filter`, `conns`: a channel calendar's channel and the connections, so the Plan with agents dialog the
  * banner opens preselects that channel, as the toolbar's does.
+ * Posts waiting for a brief or a draft are carried on by a workflow too (start "brief"): its Brief writer, then the
+ * briefs' review, so nothing runs past an agent without a person; its dialog opens on start.
  * The current workflow (the latest "Create with agents" of the last 30 days, not cancelled) shows as a scope line
  * (products · networks · planned posts, from what it stored) with its status; Open shows it, with its review when it
  * waits for a person. A workflow waiting for its ideas, plan or briefs to be approved takes the banner first: its posts
@@ -127,13 +132,15 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const workspaceId = workspaceIdOf(base);
   // Prices only for roles that can start a run: others never load the subscription for this.
   const priceWs = canRun ? workspaceId : null;
-  const price = { brief: useRunPrice(priceWs, "brief"), creator: useRunPrice(priceWs, "creator"), analyst: useRunPrice(priceWs, "analyst") };
+  const price = { brief: useRunPrice(priceWs, "brief"), analyst: useRunPrice(priceWs, "analyst") };
   const [starting, setStarting] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const workflowId = useCurrentWorkflowId(base, !canRead);
   const workflow = useWorkflow(base, workflowId ?? null, !canRead).data;
   const [workflowOpen, setWorkflowOpen] = useState(false);
+  // The workflow started here for the waiting posts: its dialog opens on it, whichever workflow the card shows.
+  const [startedId, setStartedId] = useState<string | null>(null);
   const gate = workflow ? gateOf(workflow.status) : null;
   useEffect(() => {
     try {
@@ -153,17 +160,35 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
     });
   };
   // As Plan with agents starts one: the team language first, then the run; the strips share the agents list and poll.
-  async function start(agent: string, input?: object) {
+  async function start(agent: string) {
     setStarting(agent);
     setRunError(null);
     try {
       await ensureWorkLanguage(base);
-      await request(`${base}/agents/${encodeURIComponent(agent)}/runs`, { method: "POST", body: JSON.stringify(input ? { input } : {}) });
+      await request(`${base}/agents/${encodeURIComponent(agent)}/runs`, { method: "POST", body: "{}" });
       if (workspaceId) void loadPlanCredits(workspaceId, true);
       // Wait for the list to show the run queued, so a charged button can't be pressed twice in between.
       await fetchShared(`${base}/agents`, true).catch(() => undefined);
     } catch (e) {
       if (!isRunCancelled(e)) setRunError(errorMessage(e, "Couldn't start the agent. Try again."));
+    } finally {
+      setStarting(null);
+    }
+  }
+  // Run the chain, as a workflow: it claims the waiting posts (Brief writer charged when some wait for a brief).
+  async function carryOn(toBrief: number) {
+    setStarting("chain");
+    setRunError(null);
+    try {
+      await ensureWorkLanguage(base);
+      const w = await startWorkflow(base, { requestId: newRequestId(), source: "web-chain", start: "brief", targets: [], productMode: "catalogue" });
+      if (toBrief && workspaceId) void loadPlanCredits(workspaceId, true);
+      // The posts moved into the workflow and a run may be queued: read both before the button can be pressed again.
+      await Promise.all([fetchShared(`${base}/agents`, true), fetchShared(`${base}/content`, true)]).catch(() => undefined);
+      setStartedId(w.id);
+      setWorkflowOpen(true);
+    } catch (e) {
+      if (!isRunCancelled(e)) setRunError(errorMessage(e, "Couldn't start the agents. Try again."));
     } finally {
       setStarting(null);
     }
@@ -193,9 +218,9 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
         return <Button asChild size="sm"><Link href={calendarHref({ status: "toWrite", need: "blocked" })}>Review issues</Link></Button>;
       case "chain":
         return canRun ? (
-          <Button size="sm" onClick={() => void start(n.agent, { chain: true })} disabled={starting !== null}>
-            {starting === n.agent && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
-            {withPrice("Run the chain", price[n.agent])}
+          <Button size="sm" onClick={() => void carryOn(n.toBrief)} disabled={starting !== null}>
+            {starting === "chain" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
+            {n.toBrief ? withPrice("Write the briefs", price.brief) : "Review the briefs"}
           </Button>
         ) : null;
       case "plan":
@@ -270,7 +295,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">Next action</p>
                 <p className="text-sm font-medium">{nextTitle(next)}</p>
-                <p className="text-xs text-muted-foreground">{NEXT_NOTE[next.kind]}</p>
+                <p className="text-xs text-muted-foreground">{next.kind === "chain" && !next.toBrief ? CHAIN_REVIEW_NOTE : NEXT_NOTE[next.kind]}</p>
               </div>
               <div className="shrink-0">{action(next)}</div>
             </div>
@@ -364,8 +389,18 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
           </div>
         </div>
       )}
-      {workflow && workflowOpen && (
-        <WorkflowDialog base={base} workflowId={workflow.id} canRun={canRun} accounts={accountsOf(conns)} open={workflowOpen} onOpenChange={setWorkflowOpen} />
+      {(startedId ?? workflow?.id) && workflowOpen && (
+        <WorkflowDialog
+          base={base}
+          workflowId={(startedId ?? workflow?.id)!}
+          canRun={canRun}
+          accounts={accountsOf(conns)}
+          open={workflowOpen}
+          onOpenChange={(o) => {
+            setWorkflowOpen(o);
+            if (!o) setStartedId(null);
+          }}
+        />
       )}
     </section>
   );

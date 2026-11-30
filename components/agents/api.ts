@@ -37,6 +37,7 @@ export type AgentEvent = {
 import { request } from "@/components/settings/api";
 import { ensureWorkLanguage } from "@/components/languages/languages";
 import { fetchShared } from "@/components/workspace/use-job";
+import { singleRunBody } from "@/lib/agent-workflow";
 
 export { ApiError } from "@/components/settings/api";
 
@@ -55,12 +56,15 @@ export function fetchAgents(workspaceId: string, brandId: string, fresh = false)
   return fetchShared(agentsUrl(base(workspaceId, brandId)), fresh) as Promise<{ agents: AgentSummary[] }>;
 }
 
-/** Starts a run; asks for the team language first if the business has none yet (throws RunCancelled on Cancel). */
+/**
+ * Starts one agent's run (the Planner without the posts chain: singleRunBody); asks for the team language first if the
+ * business has none yet (throws RunCancelled on Cancel).
+ */
 export async function startRun(workspaceId: string, brandId: string, agentKey: string) {
   await ensureWorkLanguage(base(workspaceId, brandId));
   return request<{ run: { id: string; status: string } }>(
     `${base(workspaceId, brandId)}/agents/${encodeURIComponent(agentKey)}/runs`,
-    { method: "POST" },
+    { method: "POST", body: singleRunBody(agentKey) },
   );
 }
 

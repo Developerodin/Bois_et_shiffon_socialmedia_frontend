@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { nextAction, plannerChainBody, preselectedChannels, stageFlag, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
+import { nextAction, preselectedChannels, singleRunBody, stageFlag, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
 
-describe("the web's posts chain", () => {
-  it("starts the Planner with the chain on, in the runs route's input", () => {
-    expect(JSON.parse(plannerChainBody())).toEqual({ input: { chain: true } });
-    expect(JSON.parse(plannerChainBody([]))).toEqual({ input: { chain: true } });
-  });
-
-  it("passes the chosen channels, deduped", () => {
-    expect(JSON.parse(plannerChainBody(["PINTEREST_PIN", "PINTEREST_PIN", "FACEBOOK_POST"]))).toEqual({ input: { chain: true, channels: ["PINTEREST_PIN", "FACEBOOK_POST"] } });
+describe("a plain Run from the web", () => {
+  it("runs the Planner alone (the runs route would chain it), and sends nothing for the other agents", () => {
+    expect(JSON.parse(singleRunBody("planner")!)).toEqual({ input: { chain: false } });
+    for (const key of ["scout", "brief", "creator", "quality", "analyst"]) expect(singleRunBody(key)).toBeUndefined();
   });
 });
 
