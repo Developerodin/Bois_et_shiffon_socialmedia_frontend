@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardChoice, mergeBoards, publishBlocker, publishCalls, type PublishCheck } from "@/components/workspace/release";
+import { boardChoice, defaultAccount, mergeBoards, publishBlocker, publishCalls, type PublishCheck } from "@/components/workspace/release";
 
 describe("publishCalls", () => {
   const body = { connectionId: "c1" };
@@ -67,5 +67,18 @@ describe("mergeBoards", () => {
   it("shows a board made here while the list couldn't load or is still loading", () => {
     expect(mergeBoards(null, [pine])).toEqual([pine]);
     expect(mergeBoards(undefined, [pine])).toEqual([pine]);
+  });
+});
+
+describe("defaultAccount", () => {
+  const accounts = [{ id: "a1" }, { id: "a2" }];
+  it("starts on the account the post was planned for when it is listed", () => {
+    expect(defaultAccount(accounts, "a2")).toBe("a2");
+  });
+  it("else the first account, as before (none planned, or the planned one not active)", () => {
+    expect(defaultAccount(accounts, null)).toBe("a1");
+    expect(defaultAccount(accounts, undefined)).toBe("a1");
+    expect(defaultAccount(accounts, "gone")).toBe("a1");
+    expect(defaultAccount([], "a2")).toBe("");
   });
 });

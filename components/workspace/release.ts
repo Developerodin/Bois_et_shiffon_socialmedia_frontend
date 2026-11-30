@@ -21,6 +21,14 @@ export function boardChoice(boards: readonly { id: string }[], current: string, 
   return plannedListed ? planned : boards[0].id;
 }
 
+/**
+ * The account the schedule step starts on: the one a workflow planned the post for while it is listed (active), else
+ * the first, as before. The server checks whichever is chosen.
+ */
+export function defaultAccount(accounts: readonly { id: string }[], planned: string | null | undefined): string {
+  return accounts.find((a) => a.id === planned)?.id ?? accounts[0]?.id ?? "";
+}
+
 /** What the publish form knows when it decides whether Publish can be pressed. */
 export type PublishCheck = {
   needsBoard: boolean;
