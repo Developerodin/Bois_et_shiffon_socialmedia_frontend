@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardChoice, publishBlocker, publishCalls, type PublishCheck } from "@/components/workspace/release";
+import { boardChoice, mergeBoards, publishBlocker, publishCalls, type PublishCheck } from "@/components/workspace/release";
 
 describe("publishCalls", () => {
   const body = { connectionId: "c1" };
@@ -54,4 +54,18 @@ describe("publishBlocker", () => {
   ])("%j says %s", (change, reason) => expect(publishBlocker({ ...ok, ...change })).toBe(reason));
   it("a board isn't asked for when the channel has none", () => expect(publishBlocker({ ...ok, needsBoard: false, boardId: "" })).toBeNull());
   it("a future time passes", () => expect(publishBlocker({ ...ok, later: true, runAt: "2026-11-30T12:30" })).toBeNull());
+});
+
+describe("mergeBoards", () => {
+  const oak = { id: "b1", name: "Oak" }, pine = { id: "b2", name: "Pine" };
+  it("keeps the served state when nothing was made here", () => {
+    expect(mergeBoards(undefined, [])).toBeUndefined();
+    expect(mergeBoards(null, [])).toBeNull();
+    expect(mergeBoards([oak], [])).toEqual([oak]);
+  });
+  it("adds boards made here once, after the served ones", () => expect(mergeBoards([oak], [oak, pine])).toEqual([oak, pine]));
+  it("shows a board made here while the list couldn't load or is still loading", () => {
+    expect(mergeBoards(null, [pine])).toEqual([pine]);
+    expect(mergeBoards(undefined, [pine])).toEqual([pine]);
+  });
 });

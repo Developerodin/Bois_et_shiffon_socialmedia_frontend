@@ -57,3 +57,14 @@ export function publishBlocker(c: PublishCheck): string | null {
   if (c.later && new Date(c.runAt).getTime() <= c.now.getTime()) return "Pick a time in the future.";
   return null;
 }
+
+type Board = { id: string; name: string };
+
+/**
+ * An account's boards as the form lists them: the server's list (undefined while loading, null when it couldn't load)
+ * plus boards made in the form, each once. A board made here always shows, even when Pinterest's list didn't load.
+ */
+export function mergeBoards(served: readonly Board[] | null | undefined, made: readonly Board[]): readonly Board[] | null | undefined {
+  if (!made.length) return served;
+  return [...(served ?? []), ...made.filter((b, i) => !served?.some((x) => x.id === b.id) && made.findIndex((x) => x.id === b.id) === i)];
+}

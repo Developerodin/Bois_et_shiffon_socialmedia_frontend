@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { boardChoice, publishBlocker, publishCalls } from "@/components/workspace/release";
+import { boardChoice, mergeBoards, publishBlocker, publishCalls } from "@/components/workspace/release";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
@@ -406,12 +406,7 @@ function PublishForm({ base, data, photos = [], photosFixed = false, version, ap
   // Boards made here, per account, merged into every reload so a poll that predates them doesn't drop them.
   const [made, setMade] = useState<Record<string, { id: string; name: string }[]>>({});
   const served = data.boards?.[accountId];
-  const boards = useMemo(() => {
-    const extra = made[accountId] ?? [];
-    if (served === null) return null;
-    if (!extra.length) return served;
-    return [...(served ?? []), ...extra.filter((b) => !served?.some((x) => x.id === b.id))];
-  }, [served, made, accountId]);
+  const boards = useMemo(() => mergeBoards(served, made[accountId] ?? []), [served, made, accountId]);
   const [boardId, setBoardId] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
