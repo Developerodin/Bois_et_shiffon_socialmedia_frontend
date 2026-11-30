@@ -28,7 +28,7 @@ import { POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGES, postStage, stageHint, 
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { dayTime } from "@/lib/time";
-import { presetStartDay } from "@/lib/workflow";
+import { agentsOfferedOn } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
@@ -36,7 +36,7 @@ import { channelSlug, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, safe
 import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
-import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime } from "@/lib/calendar-month";
+import { type CardForm, dayKey, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime } from "@/lib/calendar-month";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
 import { CHANNEL_LABEL, channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
@@ -862,7 +862,7 @@ function MonthView({ base, filter, me, month, headId, undated, onOpen, selectedI
       noun={POST_NOUN}
       emptyMonth="Nothing planned this month"
       newItem={onNewPost && { label: "New post", onNew: onNewPost }}
-      dayAction={onAgents && { label: "Create with agents", icon: <Sparkles aria-hidden="true" />, onNew: onAgents, offered: (day) => presetStartDay(day) === day }}
+      dayAction={onAgents && { label: "Create with agents", icon: <Sparkles aria-hidden="true" />, onNew: onAgents, offered: (day) => agentsOfferedOn(day, dayKey(new Date())) }}
       loaded={!!data}
       gate={(children) => (
         <LoadGate ready={!!data} failed={failed} what="this month" onRetry={reload}>
