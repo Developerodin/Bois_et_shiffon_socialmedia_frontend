@@ -60,7 +60,8 @@ export function syncNowError(err: unknown) {
 /** How a person-owned row came in, under its name. */
 const OWNED_LINE: Partial<Record<Product["source"], string>> = { MANUAL: "Added by hand", IMPORT: "Imported" };
 
-function price(p: Product) {
+/** A product's price in its currency ("—" when unknown). Also the workflow picker's and reviews'. */
+export function price(p: Pick<Product, "price" | "currency">) {
   if (p.price === null) return "—";
   if (!p.currency) return p.price;
   try {

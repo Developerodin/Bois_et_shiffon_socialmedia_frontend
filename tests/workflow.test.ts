@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import type { Connection } from "@/components/settings/api";
+import { defaultKept, destinationsFor, preselectDestinations, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
+
+const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
+  ({ id, provider, status, displayName, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z" }) as Connection;
+
+describe("Create with agents destinations", () => {
+  const conns = [conn("ig1", "INSTAGRAM", "ACTIVE", "@oak"), conn("p1", "META", "ACTIVE", "Oak Page"), conn("p2", "META", "ACTIVE", "Oak Outlet"), conn("pin", "PINTEREST", "ERROR"), conn("old", "THREADS", "REVOKED")];
+
+  it("one row per working account, a reconnect row for a broken one, and draft only where nothing works", () => {
+    const rows = destinationsFor(conns, false);
+    const view = rows.map((d) => [d.key, d.state, d.connectionId, d.draftOnly]);
+    expect(view).toEqual([
+      ["instagram:ig1", "connected", "ig1", false],
+      ["facebook:p1", "connected", "p1", false],
+      ["facebook:p2", "connected", "p2", false],
+      ["pinterest:pin", "reconnect", null, true],
+      // A revoked account is gone: Threads is not connected.
+      ["threads", "none", null, true],
+      ["linkedin", "off", null, false],
+      ["x", "off", null, false],
+    ]);
+    expect(destinationsFor(conns, true).find((d) => d.group === "x")!.state).toBe("manual");
+  });
+
+  it("without the connections (the role can't read them) every network's state is unknown and bound to no account", () => {
+    const rows = destinationsFor(null, false).filter((d) => !["linkedin", "x"].includes(d.group));
+    expect(rows.every((d) => d.state === "unknown" && d.connectionId === null && !d.draftOnly)).toBe(true);
+  });
+
+  it("one account per network: ticking a second Page replaces the first", () => {
+    const rows = destinationsFor(conns, false);
+    const page = (k: string) => rows.find((d) => d.key === k)!;
+    let picked = toggleDestination([], page("instagram:ig1"), rows);
+    picked = toggleDestination(picked, page("facebook:p1"), rows);
+    picked = toggleDestination(picked, page("facebook:p2"), rows);
+    expect(picked).toEqual(["instagram:ig1", "facebook:p2"]);
+    expect(toggleDestination(picked, page("facebook:p2"), rows)).toEqual(["instagram:ig1"]);
+  });
+
+  it("preselects the filter's networks with their first working account, never a draft-only one", () => {
+    const rows = destinationsFor(conns, false);
+    expect(preselectDestinations(rows, undefined, false)).toEqual(["instagram:ig1", "facebook:p1"]);
+    expect(preselectDestinations(rows, "meta", false)).toEqual(["instagram:ig1", "facebook:p1"]);
+    expect(preselectDestinations(rows, "PINTEREST_PIN", false)).toEqual([]);
+  });
+
+  it("targets: each of a network's channels, posted from its account; draft only posts from none", () => {
+    const rows = destinationsFor(conns, false);
+    expect(targetsFor(["instagram:ig1", "pinterest:pin", "x"], rows)).toEqual([
+      { channel: "INSTAGRAM_POST", connectionId: "ig1" },
+      { channel: "INSTAGRAM_CAROUSEL", connectionId: "ig1" },
+      { channel: "INSTAGRAM_STORY", connectionId: "ig1" },
+      { channel: "PINTEREST_PIN", connectionId: null },
+    ]);
+    expect(upperBound(2, 3)).toBe(6);
+  });
+});
+
+describe("the workflow card's scope line", () => {
+  it("names the products, the networks once and the posts not cancelled", () => {
+    const input = { requestId: "r", source: "web-wizard" as const, productMode: "manual" as const, productIds: ["a", "b", "c"], targets: [{ channel: "INSTAGRAM_POST", connectionId: "ig" }, { channel: "INSTAGRAM_CAROUSEL", connectionId: "ig" }, { channel: "FACEBOOK_POST", connectionId: null }] };
+    expect(scopeLine({ input, posts: { PLANNED: 5, BRIEF_READY: 3, CANCELLED: 2 } })).toBe("3 products · Instagram + Facebook · 8 planned posts");
+    expect(scopeLine({ input: { ...input, productMode: "scout", productIds: [] }, posts: {} })).toBe("Products by Scout · Instagram + Facebook · No posts yet");
+    expect(scopeLine({ input: { ...input, productMode: "none", productIds: [], targets: [{ channel: "PINTEREST_PIN", connectionId: null }] }, posts: { PLANNED: 1 } })).toBe("Brand posts · Pinterest · 1 planned post");
+  });
+});
+
+describe("ideas kept at first", () => {
+  it("Scout's recommendations, best first, up to the cap; never a rejected one", () => {
+    const ideas = [
+      { id: "a", decision: "RECOMMEND", score: 50 }, { id: "b", decision: "REJECT", score: 99 }, { id: "c", decision: "RECOMMEND", score: 80 },
+      { id: "d", decision: "HOLD", score: 70 }, { id: "e", decision: "RECOMMEND", score: 10 },
+    ];
+    expect(defaultKept(ideas, 2)).toEqual(["c", "a"]);
+  });
+});

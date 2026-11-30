@@ -45,6 +45,9 @@ describe("workflow strip", () => {
         { status: "PLANNED", studio: true, latest: null },
         { status: "BRIEF_READY" },
         { status: "BRIEF_READY", studio: true },
+        // A workflow's posts wait for its own approvals, not for a plain run of the chain.
+        { status: "PLANNED", latest: null, workflowId: "wf1" },
+        { status: "BRIEF_READY", workflowId: "wf1" },
         { status: "DRAFT_REVIEW", latest: { check: null } },
         { status: "DRAFT_REVIEW", latest: { check: { overall: "BLOCKER" } } },
         { status: "DRAFT_REVIEW", latest: { check: { overall: "WARN" } } },
