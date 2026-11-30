@@ -121,7 +121,11 @@ function Dot({ state, flag }: { state: StageState; flag?: StageFlag }) {
  * waits for a person. A workflow waiting for its ideas, plan or briefs to be approved takes the banner first: its posts
  * aren't counted in the stages' queues (they wait for that approval, not for a plain run of the chain).
  */
-export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOpenAgent, onOpenIdeas }: { base: string; perms: string[]; className?: string; filter?: string; conns?: Conns; onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
+export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOpenAgent, onOpenIdeas, defaultCollapsed = false }: {
+  base: string; perms: string[]; className?: string; filter?: string; conns?: Conns; onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void;
+  /** Start collapsed (the calendar's Month view, so the grid fills the page); the choice made there is remembered apart. */
+  defaultCollapsed?: boolean;
+}) {
   const canRead = perms.includes("agents.read");
   const canRun = perms.includes("agents.run");
   const agents = useJob(`${base}/agents`, { pick: pickAgents as (d: never) => AgentSummary[], done: idle, intervals: JOB_INTERVALS.agents, off: !canRead }).data;
@@ -135,7 +139,9 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const price = { brief: useRunPrice(priceWs, "brief"), analyst: useRunPrice(priceWs, "analyst") };
   const [starting, setStarting] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  // Where this placement remembers open/closed: a default-collapsed one (Month) keeps its own choice.
+  const collapsedKey = defaultCollapsed ? `${COLLAPSED_KEY}.compact` : COLLAPSED_KEY;
   const workflowId = useCurrentWorkflowId(base, !canRead);
   const workflow = useWorkflow(base, workflowId ?? null, !canRead).data;
   const [workflowOpen, setWorkflowOpen] = useState(false);
@@ -144,15 +150,17 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const gate = workflow ? gateOf(workflow.status) : null;
   useEffect(() => {
     try {
-      setCollapsed(localStorage.getItem(COLLAPSED_KEY) === "1");
+      const stored = localStorage.getItem(collapsedKey);
+      setCollapsed(stored === null ? defaultCollapsed : stored === "1");
     } catch {
-      // storage blocked: open
+      // storage blocked: the placement's default
+      setCollapsed(defaultCollapsed);
     }
-  }, []);
+  }, [collapsedKey, defaultCollapsed]);
   const toggle = () => {
     setCollapsed((c) => {
       try {
-        localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
+        localStorage.setItem(collapsedKey, c ? "0" : "1");
       } catch {
         // ignore
       }
