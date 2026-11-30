@@ -559,3 +559,21 @@ test.describe("hydration", () => {
     });
   }
 });
+
+test.describe("day presets just after local midnight east of UTC", () => {
+  // 00:30 in India on Dec 1 is still Nov 30 in UTC: the person's today is Dec 1, the server's "tomorrow" is Dec 1 too.
+  test.use({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Kolkata" });
+  test("today's cell does not offer Create with agents", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-11-30T19:00:00Z") });
+    await calendar(page);
+    await toMonth(page);
+    const today = "2026-12-01";
+    await page.locator(`button[data-day="${today}"]`).click({ position: { x: 4, y: 4 } });
+    const pop = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Close this day" }) });
+    await expect(pop).toBeVisible();
+    const offered = await pop.getByRole("button", { name: "Create with agents" }).count();
+    console.log(`LOCAL TODAY ${today} (aria-current: ${await page.locator(`button[data-day="${today}"]`).getAttribute("aria-current")}): Create with agents ${offered ? "offered" : "not offered"}`);
+    await shot(page, "p6-day-preset-ist-midnight");
+    expect.soft(offered, "Create with agents on the person's today").toBe(0);
+  });
+});
