@@ -1,6 +1,6 @@
 import { POST_STAGES, postStage, type PostStage } from "@/lib/agent-workflow";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
-import { CHANNEL_GROUPS, channelsOf, inNextWeek, isBlocked, isChannelGroup, isOverdue, STATUS_GROUPS } from "@/shared";
+import { CHANNEL_GROUPS, channelsOf, inNextWeek, isBlocked, isChannelGroup, isOverdue, MAX_FILTER_PRODUCTS, STATUS_GROUPS } from "@/shared";
 
 // The channel groups (meta, instagram) live in shared/ so the calendar export takes the same values.
 export { CHANNEL_GROUPS, channelsOf, isBlocked, isOverdue };
@@ -28,8 +28,6 @@ export type StatusGroup = keyof typeof STATUS_GROUPS;
  * stage: the agent stage (postStage). */
 export type CalendarFilter = { channel?: string; status?: StatusGroup; campaignId?: string; owner?: "me" | "none"; need?: "overdue" | "blocked" | "week"; product?: string[]; stage?: PostStage };
 
-/** The most products the calendar filters by at once. */
-export const MAX_FILTER_PRODUCTS = 5;
 
 const PUBLISHED: readonly string[] = STATUS_GROUPS.published;
 
