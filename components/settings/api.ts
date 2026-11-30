@@ -272,7 +272,7 @@ export type ProjectPeople = {
   roles: { id: string; name: string; description: string | null }[];
 };
 
-export type Provider = "META" | "INSTAGRAM" | "THREADS" | "GOOGLE" | "GOOGLE_BUSINESS" | "REDDIT" | "PINTEREST" | "SHOPIFY" | "META_ADS";
+export type Provider = "META" | "INSTAGRAM" | "THREADS" | "GOOGLE" | "GOOGLE_BUSINESS" | "REDDIT" | "PINTEREST" | "SHOPIFY" | "META_ADS" | "YOUTUBE";
 /**
  * `kind`: "oauth" signs in on the platform; "token" (Shopify) takes a pasted Admin API token in a dialog.
  * `askCart` (Shopify only): how this platform reads a store through AskCart, with no token: "per-brand" (each brand

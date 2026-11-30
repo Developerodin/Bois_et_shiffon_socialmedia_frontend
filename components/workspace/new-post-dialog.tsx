@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { composeChoices, isWrittenChannel, postedByHand } from "@/lib/new-post";
+import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem, type YouTubeDraft } from "@/components/workspace/youtube-post-fields";
 import { workspaceIdOf } from "@/lib/plan-credits";
 import { nowLocalInput } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,8 @@ const DIRECTION_MAX = 500;
 /**
  * "New post" for people who can create content. Instagram posts and carousels: a product photo, a goal and a note,
  * then the Creator drafts it. Facebook, Pinterest, Threads, LinkedIn and X: the person writes it (within the channel's
- * limits, shared with the server) and it goes to the check. A Reel or a story points to where those are made.
+ * limits, shared with the server) and it goes to the check. YouTube: the person picks a video (a Studio reel or an uploaded
+ * clip) and writes its title and description; it goes to the check too. A Reel or a story points to where those are made.
  * With `open`/`onOpenChange` (the top bar's quick create) the caller opens it and no "New post" button shows.
  * `at` (a datetime-local value; the calendar's empty day) adds a date and time field set to it, and the post is made on
  * that date; cleared, or without `at`, the post is made undated as before.
@@ -42,6 +44,8 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const [text, setText] = useState("");
   const [pinTitle, setPinTitle] = useState("");
   const [pinLink, setPinLink] = useState("");
+  const [youtube, setYouTube] = useState<YouTubeDraft>(emptyYouTubeDraft);
+  const [uploading, setUploading] = useState(false);
   const [when, setWhen] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -58,6 +62,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setText("");
     setPinTitle("");
     setPinLink("");
+    setYouTube(emptyYouTubeDraft());
     setWhen(at ?? "");
     setError("");
     setRequestId(crypto.randomUUID());
@@ -75,8 +80,9 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const pin = choice.channel === "PINTEREST_PIN";
   const textMax = captionMaxFor(choice.channel);
   // The server's own check (shared/content-limits.ts): what still stops the post, said under the form.
-  const problem = written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: photo ? 1 : 0 }) : photo ? null : "Choose a photo to draft the post.";
-  const creates = choice.kind === "ai" || choice.kind === "written";
+  const yt = choice.kind === "youtube";
+  const problem = yt ? (uploading ? "Uploading the clip…" : youtubeDraftProblem(youtube)) : written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: photo ? 1 : 0 }) : photo ? null : "Choose a photo to draft the post.";
+  const creates = choice.kind === "ai" || choice.kind === "written" || yt;
 
   function change(next: boolean) {
     if (next) reset();
@@ -89,7 +95,9 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setBusy(true);
     setError("");
     const scheduledFor = at && when ? { scheduledFor: new Date(when).toISOString() } : {};
-    const body = written
+    const body = yt
+      ? { ...youtubeBody(youtube), ...scheduledFor, requestId }
+      : written
       ? { channel: written, text: text.trim(), ...(pin ? { pinTitle: pinTitle.trim(), ...(pinLink.trim() ? { pinLink: pinLink.trim() } : {}) } : {}), photoKeys: photo ? [photo.key] : [], ...scheduledFor, requestId }
       : { channel: choice.channel, goal, product: { title: photo!.title.trim() || "Product", photoKey: photo!.key }, ...(direction.trim() ? { direction: direction.trim() } : {}), ...scheduledFor, requestId };
     try {
@@ -137,15 +145,15 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
           New post
         </Button>
       )}
-      <Dialog open={shown} onOpenChange={(o) => !busy && change(o)}>
+      <Dialog open={shown} onOpenChange={(o) => !busy && !uploading && change(o)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{choice.kind === "ai" ? "New product post" : choice.kind === "written" ? `New ${choice.label} post` : `New ${choice.label}`}</DialogTitle>
+            <DialogTitle>{choice.kind === "ai" ? "New product post" : choice.kind === "written" || yt ? `New ${choice.label} post` : `New ${choice.label}`}</DialogTitle>
             <DialogDescription>
               {choice.kind === "ai"
                 ? "Pick a photo and what the post is for. We’ll draft it, then you review it."
-                : choice.kind === "written"
-                  ? "Write it here. It goes to the quality check, then to approval."
+                : choice.kind === "written" || yt
+                  ? yt ? "Pick the video and write its title and description. It goes to the quality check, then to approval." : "Write it here. It goes to the quality check, then to approval."
                   : "This one is made in its own place."}
             </DialogDescription>
           </DialogHeader>
@@ -197,6 +205,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 </div>
               </>
             )}
+            {yt && <YouTubePostFields base={base} value={youtube} onChange={setYouTube} reelsOn={reelsOn} onBusy={setUploading} />}
             {written && (
               <>
                 {postedByHand(written) && (
@@ -243,7 +252,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
             {creates && <p className="text-sm text-muted-foreground">Cost: included in your plan</p>}
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => change(false)}>
+            <Button type="button" variant="outline" disabled={busy || uploading} onClick={() => change(false)}>
               {creates ? "Cancel" : "Close"}
             </Button>
             {creates && (

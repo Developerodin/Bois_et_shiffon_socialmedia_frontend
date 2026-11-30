@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { CAPTION_LIMITS, captionMaxFor } from "@/shared";
+import { CAPTION_LIMITS, captionMaxFor, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
+import { MadeForKids, PRIVACY_LABEL, tagList } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
 
 type Body = NonNullable<ContentItem["latest"]>["body"];
@@ -46,6 +47,12 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
   const [pinTitle, setPinTitle] = useState(start.pinTitle ?? "");
   const [altText, setAltText] = useState(start.altText ?? "");
   const [pinLink, setPinLink] = useState(start.pinLink ?? "");
+  // A YouTube post's settings; its video and Short flag aren't edited here (the server keeps them).
+  const yt = start.youtube;
+  const [ytTitle, setYtTitle] = useState(yt?.title ?? "");
+  const [ytPrivacy, setYtPrivacy] = useState<YouTubePrivacy>(yt?.privacy ?? "public");
+  const [ytKids, setYtKids] = useState<boolean | null>(yt?.madeForKids ?? null);
+  const [ytTags, setYtTags] = useState((yt?.tags ?? []).join(", "));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
@@ -65,10 +72,13 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
     // Only a pin has one; "" tells the server to take it off.
     ...(ch === "PINTEREST_PIN" ? { pinLink: pinLink.trim() } : {}),
   };
+  const youtube = ch === "YOUTUBE_VIDEO" ? { title: ytTitle, privacy: ytPrivacy, ...(ytKids === null ? {} : { madeForKids: ytKids }), tags: tagList(ytTags) } : null;
   // Hashtags are added under the caption when it posts (server/services/publishing.ts postText), so they count too.
   const tagText = body.hashtags.map((h) => `#${h.replace(/^#*/, "")}`).join(" ");
   const postLength = caption.trim().length + (tagText ? tagText.length + 2 : 0);
-  const dirty = JSON.stringify(body) !== JSON.stringify({ ...EMPTY, ...(ch === "PINTEREST_PIN" ? { pinLink: "" } : {}), ...start, hashtags: start.hashtags ?? [], slides: start.slides ?? [], script: start.script ?? [] });
+  const { youtube: _startYouTube, ...startText } = start;
+  const ytDirty = !!youtube && JSON.stringify(youtube) !== JSON.stringify({ title: yt?.title ?? "", privacy: yt?.privacy ?? "public", ...(yt?.madeForKids === undefined ? {} : { madeForKids: yt.madeForKids }), tags: yt?.tags ?? [] });
+  const dirty = ytDirty || JSON.stringify(body) !== JSON.stringify({ ...EMPTY, ...(ch === "PINTEREST_PIN" ? { pinLink: "" } : {}), ...startText, hashtags: start.hashtags ?? [], slides: start.slides ?? [], script: start.script ?? [] });
 
   // Leaving the page with unsaved text asks first.
   useUnsavedGuard(dirty);
@@ -88,7 +98,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
     setPending(true);
     setError(null);
     try {
-      await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, body }) });
+      await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, body: youtube ? { ...body, youtube } : body }) });
       onSaved();
     } catch (err) {
       setError(errorMessage(err));
@@ -126,14 +136,34 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
           <p className="text-xs text-muted-foreground">Leave empty to lead to the brand&rsquo;s website.</p>
         </div>
       )}
-      {ch !== "PINTEREST_PIN" && ch !== "THREADS_POST" && (
+      {ch === "YOUTUBE_VIDEO" && (
+        <>
+          <div className={field}>
+            <span className="flex justify-between"><label htmlFor="ed-yt-title" className={label}>Video title</label>{count(ytTitle.trim().length, YOUTUBE_LIMITS.titleMax)}</span>
+            <Input id="ed-yt-title" value={ytTitle} onChange={(e) => setYtTitle(e.target.value)} className="h-11" />
+          </div>
+          <label className={cn(field, label)}>
+            Who can watch it
+            <select value={ytPrivacy} onChange={(e) => setYtPrivacy(e.target.value as YouTubePrivacy)} className="h-11 rounded-md border border-input bg-background px-3 text-sm font-normal">
+              {YOUTUBE_PRIVACY.map((p) => <option key={p} value={p}>{PRIVACY_LABEL[p]}</option>)}
+            </select>
+          </label>
+          <MadeForKids value={ytKids} onChange={setYtKids} />
+          <div className={field}>
+            <label htmlFor="ed-yt-tags" className={label}>Tags <span className="font-normal text-muted-foreground">(separated by commas)</span></label>
+            <Input id="ed-yt-tags" value={ytTags} onChange={(e) => setYtTags(e.target.value)} className="h-11" />
+          </div>
+          <p className="text-xs text-muted-foreground">{yt?.short ? "Goes out as a Short." : "Goes out as a normal video."} The video itself can&rsquo;t be changed here: make a new post to use another one.</p>
+        </>
+      )}
+      {ch !== "PINTEREST_PIN" && ch !== "THREADS_POST" && ch !== "YOUTUBE_VIDEO" && (
         <div className={field}>
           <label htmlFor="ed-hook" className={label}>Hook <span className="font-normal text-muted-foreground">(the line that stops the scroll)</span></label>
           <Input id="ed-hook" value={hook} onChange={(e) => setHook(e.target.value)} className="h-11" />
         </div>
       )}
       <div className={field}>
-        <span className="flex justify-between"><label htmlFor="ed-caption" className={label}>{ch === "PINTEREST_PIN" ? "Description" : "Caption"}</label>{count(postLength, captionMax)}</span>
+        <span className="flex justify-between"><label htmlFor="ed-caption" className={label}>{ch === "PINTEREST_PIN" || ch === "YOUTUBE_VIDEO" ? "Description" : "Caption"}</label>{count(postLength, captionMax)}</span>
         <Textarea id="ed-caption" ref={captionRef} value={caption} onChange={(e) => setCaption(e.target.value)} rows={8} aria-invalid={!caption.trim() && Boolean(error)} />
       </div>
       <div className={field}>
@@ -152,7 +182,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
           <Textarea id="ed-script" value={script} onChange={(e) => setScript(e.target.value)} rows={6} />
         </div>
       )}
-      {ch !== "THREADS_POST" && (
+      {ch !== "THREADS_POST" && ch !== "YOUTUBE_VIDEO" && (
         <div className={field}>
           <label htmlFor="ed-alt" className={label}>Image description <span className="font-normal text-muted-foreground">(alt text)</span></label>
           <Textarea id="ed-alt" value={altText} onChange={(e) => setAltText(e.target.value)} rows={2} />

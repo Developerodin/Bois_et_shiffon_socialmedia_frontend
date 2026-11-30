@@ -65,7 +65,7 @@ for (const id of ["library", "photoshoot", "reels", "studio"])
     { icon: CalendarRange, title: "Plan my next 30 days", hint: "A content and marketing plan from your strategy.", ask: "Plan my next 30 days of marketing." },
   ];
 
-type ChannelFamily = "meta" | "instagram" | "facebook" | "pinterest" | "linkedin" | "x" | "threads";
+type ChannelFamily = "meta" | "instagram" | "facebook" | "pinterest" | "linkedin" | "x" | "threads" | "youtube";
 
 /** The starters of a channel calendar, by channel family (channelFamily). Each ask names the channel, so the answer is about it. */
 const BY_CHANNEL: Record<ChannelFamily, Suggestion[]> = {
@@ -95,6 +95,10 @@ const BY_CHANNEL: Record<ChannelFamily, Suggestion[]> = {
     { icon: PenLine, title: "Suggest short-form content", hint: "Short posts in your brand voice.", ask: "Suggest short posts for X that fit my brand voice and audience." },
     { icon: ClipboardCheck, title: "Review scheduled posts", hint: "What's going out on X next.", ask: "Review my scheduled X posts." },
   ],
+  youtube: [
+    { icon: Film, title: "Suggest titles for a video", hint: "Titles and descriptions for YouTube.", ask: "Suggest YouTube titles and a short description for my next video, in my brand voice." },
+    { icon: ClipboardCheck, title: "Review upcoming videos", hint: "What's going out on YouTube next.", ask: "Review my upcoming YouTube posts." },
+  ],
   threads: [
     { icon: MessagesSquare, title: "Generate conversation starters", hint: "Posts that invite replies.", ask: "Generate conversation starters for Threads that fit my brand and audience." },
     { icon: ClipboardCheck, title: "Review upcoming posts", hint: "What's going out on Threads next.", ask: "Review my upcoming Threads posts." },
@@ -106,7 +110,7 @@ export function channelFamily(channel: string | null | undefined): ChannelFamily
   if (!channel) return null;
   if (channel === "meta") return "meta";
   if (channel === "instagram" || channel.startsWith("INSTAGRAM_")) return "instagram";
-  const one: Record<string, ChannelFamily> = { FACEBOOK_POST: "facebook", PINTEREST_PIN: "pinterest", LINKEDIN_POST: "linkedin", X_POST: "x", THREADS_POST: "threads" };
+  const one: Record<string, ChannelFamily> = { FACEBOOK_POST: "facebook", PINTEREST_PIN: "pinterest", LINKEDIN_POST: "linkedin", X_POST: "x", THREADS_POST: "threads", YOUTUBE_VIDEO: "youtube" };
   return Object.hasOwn(one, channel) ? one[channel] : null;
 }
 

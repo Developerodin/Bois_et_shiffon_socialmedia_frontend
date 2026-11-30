@@ -1,0 +1,236 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Film, LoaderCircle, Upload } from "lucide-react";
+import { ApiError, errorMessage, request } from "@/components/settings/api";
+import { selectClass } from "@/components/settings/shared";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { SLOW_MS } from "@/lib/net";
+import { putToSlot } from "@/lib/tasks-api";
+import { cn } from "@/lib/utils";
+import { YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, type ReelSummary, type YouTubePrivacy, type YouTubeSettings } from "@/shared";
+
+/** The video a YouTube post uploads, as New post picked it: a Studio reel or a verified video upload. */
+export type YouTubeVideoChoice = { kind: "reel" | "upload"; id: string; title: string; previewUrl: string; short: boolean };
+export type YouTubeDraft = { video: YouTubeVideoChoice | null; title: string; description: string; privacy: YouTubePrivacy; madeForKids: boolean | null; tags: string };
+
+export const emptyYouTubeDraft = (): YouTubeDraft => ({ video: null, title: "", description: "", privacy: "public", madeForKids: null, tags: "" });
+export const PRIVACY_LABEL: Record<YouTubePrivacy, string> = { public: "Public", unlisted: "Unlisted (anyone with the link)", private: "Private" };
+/** Tags as typed: comma-separated, trimmed, empty ones dropped. */
+export const tagList = (raw: string) => raw.split(",").map((t) => t.trim()).filter(Boolean);
+
+/** What still stops the post (the server's own check, shared/content-limits.ts), or null. */
+export function youtubeDraftProblem(d: YouTubeDraft): string | null {
+  if (!d.video) return "Choose the video: a Studio reel or a video you upload.";
+  return youtubeProblem({ title: d.title, description: d.description, privacy: d.privacy, madeForKids: d.madeForKids ?? undefined, tags: tagList(d.tags) });
+}
+
+/** The request body for POST content (the server's YouTubePostInput). */
+export function youtubeBody(d: YouTubeDraft) {
+  return {
+    channel: "YOUTUBE_VIDEO", title: d.title.trim(), description: d.description.trim(), privacy: d.privacy, madeForKids: d.madeForKids, tags: tagList(d.tags),
+    source: { kind: d.video!.kind, id: d.video!.id },
+  };
+}
+
+const CLIP_TYPES = ["video/mp4", "video/quicktime"];
+const UPLOAD_FAILED = "Couldn't upload the video. Try again.";
+/** "2 GB" and "60 minutes", from the server's own limits (shared/content-limits.ts). */
+export const UPLOAD_LIMITS_TEXT = `MP4 or MOV, up to ${YOUTUBE_LIMITS.uploadBytesMax / 1_000_000_000} GB and ${YOUTUBE_LIMITS.uploadSecondsMax / 60} minutes`;
+
+/**
+ * New post's YouTube fields: the video (a Studio reel when Reels is on, or a video uploaded on YouTube's own path: MP4
+ * or MOV, up to 2 GB and 60 minutes, sent straight to storage and measured there), then title, description, who can watch it, the
+ * made-for-kids answer YouTube requires, and tags. Whether it is a Short follows from the video (vertical or square,
+ * 3 minutes at most), so it is shown, not asked.
+ */
+export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { base: string; value: YouTubeDraft; onChange: (d: YouTubeDraft) => void; reelsOn: boolean; onBusy: (busy: boolean) => void }) {
+  const set = (patch: Partial<YouTubeDraft>) => onChange({ ...value, ...patch });
+  const [tab, setTab] = useState<"reel" | "upload">(reelsOn ? "reel" : "upload");
+  const [reels, setReels] = useState<ReelSummary[] | null | "failed">(null);
+  const [uploading, setUploading] = useState(false);
+  const [rights, setRights] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [progress, setProgress] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!reelsOn || tab !== "reel" || reels !== null) return;
+    let live = true;
+    request<{ reels: ReelSummary[] }>(`${base}/reels`).then(
+      (r) => live && setReels(r.reels.filter((x) => x.videoUrl)),
+      () => live && setReels("failed"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [base, reelsOn, tab, reels]);
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    setUploadError("");
+    if (!CLIP_TYPES.includes(file.type)) return setUploadError("Choose an MP4 or MOV video.");
+    if (file.size > YOUTUBE_LIMITS.uploadBytesMax) return setUploadError("That video is too large (up to 2 GB).");
+    setUploading(true);
+    onBusy(true);
+    try {
+      const slot = await request<{ uploadId: string; url: string; headers: Record<string, string> }>(`${base}/youtube/uploads`, {
+        method: "POST",
+        body: JSON.stringify({ contentType: file.type, bytes: file.size, rightsConfirmed: rights }),
+      });
+      setProgress("Uploading…");
+      await putToSlot(slot, file, UPLOAD_FAILED);
+      setProgress("Checking the video…");
+      // The server measures it from its header and copies it on the storage side: quick, but give a large file time.
+      const checked = await request<{ status: "VERIFIED"; previewUrl: string; short: boolean } | { status: "REJECTED"; reason: string }>(
+        `${base}/youtube/uploads/${encodeURIComponent(slot.uploadId)}`,
+        { method: "POST", timeoutMs: SLOW_MS },
+      );
+      if (checked.status !== "VERIFIED") throw new ApiError(400, checked.reason);
+      set({ video: { kind: "upload", id: slot.uploadId, title: file.name, previewUrl: checked.previewUrl, short: checked.short } });
+    } catch (e) {
+      setUploadError(errorMessage(e, UPLOAD_FAILED));
+    } finally {
+      setUploading(false);
+      setProgress("");
+      onBusy(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  const count = (n: number, max: number, id: string) => (
+    <span id={id} className={cn("text-xs font-normal tabular-nums", n > max ? "text-destructive" : "text-muted-foreground")}>
+      {n}/{max}
+    </span>
+  );
+  const v = value.video;
+
+  return (
+    <>
+      <fieldset className="flex flex-col gap-2 text-sm">
+        <legend className="mb-1.5 font-medium">Video</legend>
+        {v ? (
+          <div className="flex items-center gap-3">
+            <video src={v.previewUrl} className="h-24 w-auto max-w-32 rounded-md border border-border bg-black" muted playsInline controls preload="metadata" aria-label={`Preview of ${v.title}`} />
+            <div className="flex min-w-0 flex-col items-start gap-1">
+              <span className="truncate font-medium">{v.title}</span>
+              <span className="text-xs text-muted-foreground">{v.short ? "Goes out as a Short (vertical, 3 minutes or less)." : "Goes out as a normal video."}</span>
+              <Button type="button" size="sm" variant="ghost" onClick={() => set({ video: null })}>Change video</Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {reelsOn && (
+              <div role="radiogroup" aria-label="Where the video comes from" className="flex gap-2">
+                {(["reel", "upload"] as const).map((t) => (
+                  <Button key={t} type="button" size="sm" variant={tab === t ? "secondary" : "ghost"} role="radio" aria-checked={tab === t} onClick={() => setTab(t)}>
+                    {t === "reel" ? <Film aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                    {t === "reel" ? "Studio reel" : "Upload a video"}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {tab === "reel" && reelsOn ? (
+              reels === null ? (
+                <p className="text-muted-foreground">Loading your reels…</p>
+              ) : reels === "failed" ? (
+                <p className="text-destructive">Couldn&rsquo;t load your reels. Upload a video instead, or try again later.</p>
+              ) : reels.length === 0 ? (
+                <p className="text-muted-foreground">No finished reels yet. Make one in Reels, or upload a video.</p>
+              ) : (
+                <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto" aria-label="Finished reels">
+                  {reels.map((r) => (
+                    <li key={r.id}>
+                      <button
+                        type="button"
+                        className="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-1 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => set({ video: { kind: "reel", id: r.id, title: r.title, previewUrl: r.videoUrl!, short: true }, title: value.title || r.title.slice(0, YOUTUBE_LIMITS.titleMax) })}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element -- a signed storage preview */}
+                        {r.thumbUrl ? <img src={r.thumbUrl} alt="" className="size-10 shrink-0 rounded object-cover" /> : <Film aria-hidden="true" className="size-5 shrink-0" />}
+                        <span className="truncate">{r.title}</span>
+                        {r.seconds !== null && <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">{Math.round(r.seconds)} s</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : (
+              <div className="flex flex-col items-start gap-2">
+                <label className="flex min-h-11 items-start gap-2">
+                  <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+                  <span>I have the rights to post this video, its music and anyone in it.</span>
+                </label>
+                <input ref={fileInput} type="file" accept="video/mp4,video/quicktime" className="sr-only" id="yt-clip" onChange={(e) => void upload(e.target.files?.[0])} disabled={!rights || uploading} />
+                <Button type="button" size="sm" variant="secondary" disabled={!rights || uploading} onClick={() => fileInput.current?.click()}>
+                  {uploading ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Upload aria-hidden="true" />}
+                  {uploading ? progress || "Uploading…" : "Choose a video"}
+                </Button>
+                <p className="text-xs text-muted-foreground">{UPLOAD_LIMITS_TEXT}. A vertical or square video of 3 minutes or less goes out as a Short; anything else as a normal video. Keep this window open while it uploads.</p>
+                {uploadError && <p role="alert" className="text-destructive">{uploadError}</p>}
+              </div>
+            )}
+          </>
+        )}
+      </fieldset>
+
+      <div className="flex flex-col gap-1.5 text-sm font-medium">
+        <span className="flex justify-between">
+          <label htmlFor="yt-title">Title</label>
+          {count(value.title.trim().length, YOUTUBE_LIMITS.titleMax, "yt-title-count")}
+        </span>
+        <Input id="yt-title" value={value.title} onChange={(e) => set({ title: e.target.value })} aria-describedby="yt-title-count" className="h-11" />
+      </div>
+      <div className="flex flex-col gap-1.5 text-sm font-medium">
+        <label htmlFor="yt-description">Description</label>
+        <Textarea id="yt-description" value={value.description} onChange={(e) => set({ description: e.target.value })} rows={5} aria-describedby="yt-description-help" />
+        <p id="yt-description-help" className="text-xs font-normal text-muted-foreground">Up to 5000 bytes. Links work here.{value.video?.short ? " #Shorts is added if it isn’t there." : ""}</p>
+      </div>
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Who can watch it
+        <select value={value.privacy} onChange={(e) => set({ privacy: e.target.value as YouTubePrivacy })} className={selectClass}>
+          {YOUTUBE_PRIVACY.map((p) => <option key={p} value={p}>{PRIVACY_LABEL[p]}</option>)}
+        </select>
+      </label>
+      <MadeForKids value={value.madeForKids} onChange={(madeForKids) => set({ madeForKids })} />
+      <div className="flex flex-col gap-1.5 text-sm font-medium">
+        <label htmlFor="yt-tags">
+          Tags <span className="font-normal text-muted-foreground">(optional, separated by commas)</span>
+        </label>
+        <Input id="yt-tags" value={value.tags} onChange={(e) => set({ tags: e.target.value })} placeholder="oak table, furniture care" className="h-11" />
+      </div>
+    </>
+  );
+}
+
+/** YouTube requires the answer (COPPA); no default, so nobody says "no" by not looking. */
+export function MadeForKids({ value, onChange }: { value: boolean | null; onChange: (v: boolean) => void }) {
+  return (
+    <fieldset className="flex flex-col gap-1 text-sm">
+      <legend className="mb-1 font-medium">Is it made for kids?</legend>
+      {([[false, "No, it's not made for kids"], [true, "Yes, it's made for kids"]] as const).map(([v, label]) => (
+        <label key={String(v)} className="flex min-h-11 items-center gap-2">
+          <input type="radio" name="yt-kids" checked={value === v} onChange={() => onChange(v)} className="size-4 accent-primary" />
+          {label}
+        </label>
+      ))}
+      <p className="text-xs text-muted-foreground">YouTube requires this. Made for kids turns off comments and personalised ads.</p>
+    </fieldset>
+  );
+}
+
+/** A YouTube post's settings as the approver reads them, above its description (the approval covers them all). */
+export function YouTubeSummary({ settings }: { settings: Partial<YouTubeSettings> }) {
+  const privacy = settings.privacy && PRIVACY_LABEL[settings.privacy];
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="font-medium">{settings.title || "Untitled video"}</p>
+      <p className="text-xs text-muted-foreground">
+        {[settings.short ? "Short" : "Video", privacy, settings.madeForKids === undefined ? "Made for kids: not answered" : settings.madeForKids ? "Made for kids" : "Not made for kids"].filter(Boolean).join(" · ")}
+      </p>
+      {settings.tags && settings.tags.length > 0 && <p className="text-xs text-muted-foreground">Tags: {settings.tags.join(", ")}</p>}
+    </div>
+  );
+}

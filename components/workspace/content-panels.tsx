@@ -31,7 +31,8 @@ import { dayTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
-import { channelSlug, safeHttpUrl, STATUS_GROUPS, type CheckResult } from "@/shared";
+import { channelSlug, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
+import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import { activeFilterCount, channelOptions, filterItems, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime } from "@/lib/calendar-month";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
@@ -86,7 +87,7 @@ export type ContentItem = {
   plannedBoardName?: string | null;
   latest: {
     version: number;
-    body: { hook: string; caption: string; hashtags: string[]; slides: string[]; script: string[]; pinTitle: string; altText: string; pinLink?: string; photoKeys?: string[] };
+    body: { hook: string; caption: string; hashtags: string[]; slides: string[]; script: string[]; pinTitle: string; altText: string; pinLink?: string; photoKeys?: string[]; youtube?: YouTubeSettings };
     /** The draft's pictures, signed for an hour; the first is the cover (a studio reel's first scene). */
     photoUrls?: string[];
     byPerson: boolean;
@@ -869,8 +870,15 @@ const postSummary = (i: ContentItem) => ({ title: i.title, time: i.scheduledFor 
 
 /* ───────────── Centre: one post ───────────── */
 
-/** What moves this post forward, and which agent does it. Approval and publishing live in the release panel. */
+/**
+ * What moves this post forward, and which agent does it. Approval and publishing live in the release panel. A YouTube
+ * post is never the Creator's (its video and settings are the person's): it is fixed by editing it.
+ */
 function nextStep(i: ContentItem): { text: string; agent?: { key: string; label: string }; edit?: string } | null {
+  const step = agentStep(i);
+  return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
+}
+function agentStep(i: ContentItem): { text: string; agent?: { key: string; label: string }; edit?: string } | null {
   const l = i.latest;
   if (i.status === "PLANNED") return { text: "Next: the Brief writer turns this plan into a production brief.", agent: { key: "brief", label: "Write the brief" }, edit: "Skip it and write the draft" };
   if (i.status === "BRIEF_READY") return { text: "Next: write the draft from the brief.", agent: { key: "creator", label: "Write it with the Creator" }, edit: "Write it yourself" };
@@ -1346,6 +1354,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
             ) : (
               <div className="mt-3 flex flex-col gap-3 text-sm">
                 {b.pinTitle && <p className="font-medium">{b.pinTitle}</p>}
+                {b.youtube && <YouTubeSummary settings={b.youtube} />}
                 {b.hook && item.channel !== "PINTEREST_PIN" && !b.caption.startsWith(b.hook) && <p className="font-medium">{b.hook}</p>}
                 <p className="whitespace-pre-wrap">{b.caption}</p>
                 {b.hashtags.length > 0 && <p className="text-muted-foreground">{b.hashtags.join(" ")}</p>}

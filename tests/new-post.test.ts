@@ -17,14 +17,15 @@ describe("composeChoices: what New post offers on a channel's calendar", () => {
     expect(channels("meta")[0]).toBe("INSTAGRAM_POST");
   });
   it("no filter, or one it doesn't know, offers everything, starting on an Instagram post as before", () => {
-    expect(channels()).toHaveLength(9);
+    expect(channels()).toHaveLength(10);
     expect(channels("NOPE")).toEqual(channels());
     expect(channels()[0]).toBe("INSTAGRAM_POST");
   });
   it("Reels and stories hand off; nothing else is offered that the server can't make", () => {
     expect(kind("INSTAGRAM_REEL")).toBe("reel");
     expect(kind("INSTAGRAM_STORY")).toBe("story");
-    const makes = COMPOSE_CHOICES.filter((c) => c.kind === "ai" || c.kind === "written").map((c) => c.channel);
+    expect(kind("YOUTUBE_VIDEO")).toBe("youtube");
+    const makes = COMPOSE_CHOICES.filter((c) => c.kind === "ai" || c.kind === "written" || c.kind === "youtube").map((c) => c.channel);
     expect(makes.sort()).toEqual([...NEW_POST_CHANNELS].sort());
     expect(COMPOSE_CHOICES.filter((c) => c.kind === "written").every((c) => isWrittenChannel(c.channel))).toBe(true);
   });

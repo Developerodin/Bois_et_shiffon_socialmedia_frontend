@@ -159,7 +159,7 @@ describe("calendarHref", () => {
 
 describe("channel names", () => {
   it("names every ContentChannel (server enum), so each can be filtered by URL, and the groups hold only those", () => {
-    const enumValues = ["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", "INSTAGRAM_REEL", "INSTAGRAM_STORY", "FACEBOOK_POST", "PINTEREST_PIN", "THREADS_POST", "LINKEDIN_POST", "X_POST"];
+    const enumValues = ["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", "INSTAGRAM_REEL", "INSTAGRAM_STORY", "FACEBOOK_POST", "PINTEREST_PIN", "THREADS_POST", "LINKEDIN_POST", "X_POST", "YOUTUBE_VIDEO"];
     expect(Object.keys(CHANNEL_LABEL).sort()).toEqual([...enumValues].sort());
     for (const members of Object.values(CHANNEL_GROUPS)) for (const c of members) expect(enumValues).toContain(c);
   });

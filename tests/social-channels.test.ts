@@ -22,7 +22,7 @@ describe("SOCIAL_ROWS", () => {
     }
   });
   it("lists Meta, Instagram, Pinterest, LinkedIn, X and Threads; LinkedIn and X have no connection", () => {
-    expect(SOCIAL_ROWS.map((r) => r.label)).toEqual(["Meta", "Instagram", "Pinterest", "LinkedIn", "X", "Threads"]);
+    expect(SOCIAL_ROWS.map((r) => r.label)).toEqual(["Meta", "Instagram", "Pinterest", "LinkedIn", "X", "Threads", "YouTube"]);
     expect(SOCIAL_ROWS.filter((r) => !providersOf(r.filter).length).map((r) => r.key)).toEqual(["linkedin", "x"]);
   });
 });

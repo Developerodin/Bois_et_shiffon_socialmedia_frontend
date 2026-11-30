@@ -50,6 +50,8 @@ type Release = {
   postUrl?: string | null;
   accounts: { id: string; displayName: string }[];
   boards?: Record<string, { id: string; name: string }[] | null>;
+  /** A YouTube post's video (signed for an hour), so the approver watches what goes out; other channels omit it. */
+  videoUrl?: string | null;
   /** A Pinterest Pin's planned board; older servers omit it. */
   plannedBoard?: { id: string; name: string } | null;
   decisions: Decision[];
@@ -58,7 +60,7 @@ type Release = {
   campaign: Campaign | null;
 };
 
-const PROVIDER_NAME: Record<string, string> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest" };
+const PROVIDER_NAME: Record<string, string> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
 const CAMPAIGN_KIND = { offer: "Offer", campaign: "Campaign", priority: "Priority" } as const;
 /** "Offer: Black Friday · -20 % · 2026-11-27 08:00 – 2026-11-30 20:00 (Paris)" or "Priority: Oak dining". */
 function campaignLine(c: Campaign) {
@@ -156,6 +158,13 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
       <h2 id="release-h" className="text-sm font-semibold">Approval and publishing</h2>
       {data.campaign && <p className="text-sm">{campaignLine(data.campaign)}</p>}
       {pinLink && <p className="break-all text-sm"><span className="text-muted-foreground">This pin leads to</span> {pinLink}</p>}
+      {data.videoUrl !== undefined && (
+        data.videoUrl ? (
+          <video src={data.videoUrl} controls playsInline preload="metadata" className="max-h-80 w-full rounded-lg border border-border bg-black" aria-label="The video this post uploads" />
+        ) : (
+          <p className="text-sm text-destructive">This post&rsquo;s video can&rsquo;t be shown. Make the post again from its video.</p>
+        )
+      )}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && !BOARD_LOCKED.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
       {issues.length > 0 && (
         <ul aria-label="Issues" className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm">
@@ -538,6 +547,9 @@ function PublishForm({ base, data, photos = [], photosFixed = false, version, ap
           <Input id="pub-video" type="url" inputMode="url" placeholder="https://…/reel.mp4" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} className="h-11" aria-describedby="pub-video-help" />
           <p id="pub-video-help" className="text-xs text-muted-foreground">A public https link to an MP4 (vertical, 3 to 90 seconds). Instagram downloads it from there.</p>
         </div>
+      )}
+      {req.provider === "YOUTUBE" && (
+        <p className="text-xs text-muted-foreground">YouTube gets the approved video with its title, description, tags and privacy. Large clips take a few minutes to upload.</p>
       )}
       {req.maxImages > 0 && (
       <div className="flex flex-col gap-1.5">
