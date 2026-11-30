@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
-import { facebookPage, postCardDetails, postCardLine, sameSignedObject, type CardPost } from "@/lib/post-card";
+import { facebookPage, postCardDetails, postCardLine, productLabel, sameSignedObject, type CardPost } from "@/lib/post-card";
 
 const post = (channel: string, latest: CardPost["latest"], firstFrameUrl?: string | null): CardPost => ({ channel, latest, firstFrameUrl });
 
@@ -87,5 +87,14 @@ describe("a pin's planned board", () => {
     expect(postCardDetails({ channel: "PINTEREST_PIN", plannedBoardName: null, latest: null }).board).toBeNull();
     expect(postCardDetails({ channel: "PINTEREST_PIN", latest: null }).board).toBeNull();
     expect(postCardDetails({ channel: "FACEBOOK_POST", plannedBoardName: "Kitchen", latest: null }).board).toBeNull();
+  });
+});
+
+describe("productLabel", () => {
+  it("names the first product and counts the rest; nothing for none or an older server", () => {
+    expect(productLabel(undefined)).toBe("");
+    expect(productLabel([])).toBe("");
+    expect(productLabel([{ id: "a", name: "Oak chair" }])).toBe("Oak chair");
+    expect(productLabel([{ id: "a", name: "Oak chair" }, { id: "b", name: "Lamp" }, { id: "c", name: "Vase" }])).toBe("Oak chair +2");
   });
 });
