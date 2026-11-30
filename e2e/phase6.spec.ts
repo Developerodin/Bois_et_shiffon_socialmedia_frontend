@@ -475,13 +475,14 @@ test.describe("publish and approve at 1440", () => {
     test.skip(!pin, "Set E2E_PHASE6_PIN");
     const out = watch(page);
     let created = 0;
+    let served: { id: string; name: string }[] = [{ id: "b1", name: "Salon" }, { id: "b2", name: "Chambre" }];
     // The post view's boards come from Pinterest through the server: answer them here, so nothing reaches Pinterest.
     await page.route(new RegExp(`/content/${pin}(\\?.*)?$`), async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       const res = await route.fetch();
       const body = await res.json();
       if (body && typeof body === "object" && "boards" in body) {
-        for (const k of Object.keys(body.boards)) body.boards[k] = [{ id: "b1", name: "Salon" }, { id: "b2", name: "Chambre" }];
+        for (const k of Object.keys(body.boards)) body.boards[k] = served;
       }
       return route.fulfill({ response: res, json: body });
     });
@@ -494,17 +495,57 @@ test.describe("publish and approve at 1440", () => {
     const panel = page.getByRole("region", { name: "Approval and publishing" });
     await expect(panel).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(3000);
-    console.log("PANEL:", (await panel.innerText()).replace(/\s+/g, " ").slice(0, 2500));
-    await shot(page, "p6-pin-panel-1440", true);
-    const board = panel.getByLabel("Board");
-    if (await board.count()) {
-      console.log("BOARD OPTIONS:", JSON.stringify(await board.locator("option").allInnerTexts()), "chosen:", await board.inputValue());
-      const why = panel.locator("#publish-why");
-      console.log("PUBLISH WHY (boards listed):", (await why.count()) ? await why.innerText() : "none");
-      await panel.getByRole("button", { name: "New board" }).click();
-      await shot(page, "p6-pin-new-board-1440", true);
-      console.log("NEW BOARD FORM:", (await panel.innerText()).replace(/\s+/g, " ").slice(0, 1500));
-    } else console.log("No Board select in the panel.");
+    console.log("PANEL (awaiting):", (await panel.innerText()).replace(/\s+/g, " ").slice(0, 2500));
+    await shot(page, "p6-pin-awaiting-1440", true);
+    // The publish form shows once the Pin is approved: approve it (an agent wrote it; it has no date, so nothing is booked).
+    // In a peek the Approve button sits in the peek's footer, outside the panel.
+    const approve = page.getByRole("button", { name: /^Approve v\d+$/ });
+    if ((await approve.count()) && (await approve.isEnabled())) {
+      await approve.click();
+      await expect(panel.getByText(/is approved\. Choose where and when it goes out/)).toBeVisible({ timeout: 30_000 });
+    }
+    const board = panel.getByLabel("Board", { exact: true });
+    await expect(board.or(panel.getByText("This account has no boards yet. Create one below."))).toBeVisible({ timeout: 30_000 });
+    const why = page.locator("#publish-why");
+    const publish = page.getByRole("button", { name: /^(Publish|Schedule|Confirm)/ }).last();
+    console.log("PANEL (approved):", (await panel.innerText()).replace(/\s+/g, " ").slice(0, 2500));
+    console.log("BOARD OPTIONS:", JSON.stringify(await board.locator("option").allInnerTexts()), "chosen:", JSON.stringify(await board.inputValue()));
+    console.log("PUBLISH WHY (boards listed):", (await why.count()) ? await why.innerText() : "none", "| publish button:", await publish.innerText(), (await publish.isDisabled()) ? "off" : "on");
+    await shot(page, "p6-pin-publish-form-1440", true);
+    // Pick a board: the next reason is the image.
+    if ((await board.locator("option").count()) > 0) {
+      await board.selectOption({ label: "Chambre" });
+      console.log("PUBLISH WHY (board chosen):", (await why.count()) ? await why.innerText() : "none");
+    }
+    // An image link that isn't https: its reason.
+    const image = panel.getByLabel(/^Image/).first();
+    if (await image.count()) {
+      await image.fill("http://example.com/a.jpg");
+      console.log("PUBLISH WHY (http image):", (await why.count()) ? await why.innerText() : "none");
+      await image.fill("https://example.com/a.jpg");
+      console.log("PUBLISH WHY (https image):", (await why.count()) ? await why.innerText() : "none", "| publish:", (await publish.isDisabled()) ? "off" : "on");
+      // Schedule without a time.
+      await panel.getByText("Schedule", { exact: true }).click();
+      console.log("PUBLISH WHY (schedule, no time):", (await why.count()) ? await why.innerText() : "none");
+      await shot(page, "p6-pin-schedule-reason-1440", true);
+      await panel.getByText("Now", { exact: true }).click();
+      await image.fill("");
+    }
+    // An account with no boards: the reason, then New board makes one (answered here), lists and chooses it.
+    served = [];
+    await page.reload();
+    await expect(panel.getByText("This account has no boards yet. Create one below.")).toBeVisible({ timeout: 60_000 });
+    console.log("PUBLISH WHY (no boards):", (await why.count()) ? await why.innerText() : "none");
+    await shot(page, "p6-pin-no-boards-1440", true);
+    await panel.getByRole("button", { name: "New board" }).click();
+    await panel.getByLabel(/new board name/i).fill("Entrée e2e");
+    await shot(page, "p6-pin-new-board-1440", true);
+    await panel.getByRole("button", { name: "Create board" }).click();
+    await expect(board).toBeVisible({ timeout: 10_000 });
+    console.log("AFTER NEW BOARD: options", JSON.stringify(await board.locator("option").allInnerTexts()), "chosen", JSON.stringify(await board.inputValue()), "requests", created, "| why:", (await why.count()) ? await why.innerText() : "none");
+    expect.soft(created, "New board sent once (to the browser stand-in)").toBe(1);
+    await expect.soft(board).toHaveValue("new-1");
+    await shot(page, "p6-pin-board-made-1440", true);
     report("pin panel", out);
   });
 
@@ -516,7 +557,8 @@ test.describe("publish and approve at 1440", () => {
     const panel = page.getByRole("region", { name: "Approval and publishing" });
     await expect(panel).toBeVisible({ timeout: 60_000 });
     await expect(panel.getByText(/^You wrote this draft, so someone else has to approve it\.?$/)).toBeVisible({ timeout: 30_000 });
-    const approve = panel.getByRole("button", { name: /^Approve/ });
+    // In a peek the actions sit in its footer, outside the panel.
+    const approve = page.getByRole("button", { name: /^Approve( v\d+| anyway)$/ });
     const states = await approve.evaluateAll((els) => els.map((e) => `${e.textContent?.trim()}: ${(e as HTMLButtonElement).disabled ? "off" : "on"}`));
     console.log("APPROVE BUTTONS:", JSON.stringify(states));
     for (let i = 0; i < (await approve.count()); i++) await expect.soft(approve.nth(i)).toBeDisabled();
