@@ -41,6 +41,8 @@ type Campaign = { kind: "offer" | "campaign" | "priority"; name: string; offer: 
 type Release = {
   latestVersion: number | null;
   approvalValid: boolean;
+  /** Why this person can't approve the latest draft (they wrote it and someone else can approve), or null. Older servers omit it. */
+  approveRefusal?: string | null;
   /** `studio`: a reel made in the app; it posts its own video, so no link is asked. An older server sends none. */
   requirements: { provider: string | null; needsImage: boolean; minImages: number; maxImages: number; needsVideo: boolean; needsBoard: boolean; frames?: [number, number]; studio?: boolean };
   /** A story marked to be posted by hand, and when it is due. */
@@ -189,13 +191,13 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
         )
       ) : status === "AWAITING_APPROVAL" && version !== null ? (
         canApprove ? (
-          <ApproveForm {...decideProps} blocked={qualityBlocked} />
+          <ApproveForm {...decideProps} blocked={qualityBlocked} ownDraft={data.approveRefusal ?? null} />
         ) : (
           <p className="text-sm text-muted-foreground">Waiting for a brand approver to sign off draft v{version}.</p>
         )
       ) : status === "APPROVED" && data.approvalValid && refused ? (
         canApprove ? (
-          <ApproveForm {...decideProps} blocked={false} approved />
+          <ApproveForm {...decideProps} blocked={false} ownDraft={data.approveRefusal ?? null} approved />
         ) : (
           <p className="text-sm text-muted-foreground">An issue stops this post. An approver needs to look at it.</p>
         )
@@ -248,8 +250,12 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
   );
 }
 
-/** approved: the post is already approved but an issue now stops it (only "Approve anyway" or "Ask for changes"). */
-function ApproveForm({ version, blocked, issues, canOverride, approved = false, onDecide }: { version: number; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; approved?: boolean; onDecide: (v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
+/**
+ * approved: the post is already approved but an issue now stops it (only "Approve anyway" or "Ask for changes").
+ * ownDraft: the server's reason this person can't approve (they wrote the draft): both approve buttons stay off and the
+ * reason shows first; changes and reject stay open.
+ */
+function ApproveForm({ version, blocked, issues, canOverride, ownDraft, approved = false, onDecide }: { version: number; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; onDecide: (v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
   // An issue only a rewrite fixes (a wrong price, a changed or withdrawn offer): the note starts with what to fix.
   // Fixed at mount: a poll that changes the issues mustn't make an untouched note count as unsaved.
   const [startNote] = useState(() => issues.filter((i) => i.refuses && !i.overridable).map((i) => i.message).join("\n"));
@@ -295,12 +301,21 @@ function ApproveForm({ version, blocked, issues, canOverride, approved = false, 
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="flex items-start gap-2 text-sm">
-        <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
-        <span>
-          You&rsquo;re signing off <span className="font-medium">draft v{version} exactly as shown above</span>. If anyone edits it later, the new version needs its own approval.
-        </span>
-      </p>
+      {ownDraft && (
+        <p id="own-draft" className="flex items-start gap-2 text-sm">
+          <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <span>{ownDraft}.</span>
+        </p>
+      )}
+      {/* Someone who can't approve isn't signing anything off. */}
+      {!ownDraft && (
+        <p className="flex items-start gap-2 text-sm">
+          <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+          <span>
+            You&rsquo;re signing off <span className="font-medium">draft v{version} exactly as shown above</span>. If anyone edits it later, the new version needs its own approval.
+          </span>
+        </p>
+      )}
       <div className="flex flex-col gap-1.5">
         <label htmlFor="approval-note" className="text-sm font-medium">
           Note
@@ -325,12 +340,12 @@ function ApproveForm({ version, blocked, issues, canOverride, approved = false, 
       <div className="flex flex-wrap gap-1.5">
         {/* With "Approve anyway" on offer, the plain approve (which would be refused) steps aside. */}
         {!approved && !overrideShown && (
-          <Button onClick={() => run("APPROVED")} disabled={pending !== null || blocked || refused} aria-describedby={blocked || refused ? "approve-why" : undefined}>
+          <Button onClick={() => run("APPROVED")} disabled={pending !== null || blocked || refused || !!ownDraft} aria-describedby={ownDraft ? "own-draft" : blocked || refused ? "approve-why" : undefined}>
             <Check aria-hidden /> {pending === "APPROVED" ? "Approving…" : `Approve v${version}`}
           </Button>
         )}
         {overrideShown && (
-          <Button onClick={() => run("OVERRIDE")} disabled={pending !== null || blocked} aria-describedby="override-why">
+          <Button onClick={() => run("OVERRIDE")} disabled={pending !== null || blocked || !!ownDraft} aria-describedby={ownDraft ? "own-draft" : "override-why"}>
             <Check aria-hidden /> {pending === "OVERRIDE" ? "Approving…" : "Approve anyway"}
           </Button>
         )}
@@ -348,7 +363,7 @@ function ApproveForm({ version, blocked, issues, canOverride, approved = false, 
           </Button>
         )}
       </div>
-      {!approved && !overrideShown && (blocked || refused) && (
+      {!approved && !overrideShown && !ownDraft && (blocked || refused) && (
         <p id="approve-why" className="text-xs text-muted-foreground">{blocked ? "Fix the quality blockers first." : "An issue stops this post."}</p>
       )}
       {overrideShown && <p id="override-why" className="text-xs text-muted-foreground">Approves with the issue; your note is recorded.</p>}
