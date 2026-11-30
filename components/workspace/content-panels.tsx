@@ -32,9 +32,9 @@ import { presetStartDay } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
-import { channelSlug, MAX_WORKFLOW_IDEAS, productName, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
+import { channelSlug, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
 import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
-import { activeFilterCount, channelOptions, filterItems, localFilter, MAX_FILTER_PRODUCTS, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
+import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime } from "@/lib/calendar-month";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
@@ -57,6 +57,8 @@ export type Opportunity = {
   timing: string | null;
   sources: { url: string; title: string }[];
   status: "NEW" | "SHORTLISTED" | "DISMISSED" | "PLANNED";
+  /** Waiting in a content workflow (the server works it out): another workflow can't choose it. */
+  inWorkflow?: boolean;
 };
 export type ContentItem = {
   id: string;

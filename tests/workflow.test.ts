@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
 import { SOCIAL_ROWS } from "@/lib/social-channels";
-import { agentsPlan, defaultKept, destinationsFor, postLimit, preselectDestinations, presetStartDay, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
+import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
 
 const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
   ({ id, provider, status, displayName, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z" }) as Connection;
@@ -103,5 +103,32 @@ describe("Create with agents presets", () => {
 
   it("the channel rows agents plan: never LinkedIn, X or YouTube, whatever the hand-channel setting", () => {
     expect(SOCIAL_ROWS.filter((r) => agentsPlan(r.filter)).map((r) => r.key)).toEqual(["meta", "instagram", "pinterest", "threads"]);
+  });
+});
+
+describe("the wizard's own ideas", () => {
+  const o = (id: string, status: string, over: object = {}) => ({ id, status, decision: "RECOMMEND", score: 50, ...over });
+  it("lists shortlisted then new ideas, never one waiting in a workflow, Scout's skips only when preset", () => {
+    const ideas = [
+      o("new", "NEW", { score: 90 }),
+      o("short", "SHORTLISTED", { score: 10 }),
+      o("theirs", "NEW", { inWorkflow: true, score: 99 }),
+      o("theirsShort", "SHORTLISTED", { inWorkflow: true }),
+      o("planned", "PLANNED"),
+      o("skip", "NEW", { decision: "REJECT" }),
+      o("skipPreset", "NEW", { decision: "REJECT" }),
+      o("gone", "DISMISSED"),
+    ];
+    expect(plannableIdeas(ideas, ["skipPreset"]).map((i) => i.id)).toEqual(["short", "new", "skipPreset"]);
+  });
+});
+
+describe("an idea's products at approval", () => {
+  it("are sent when the set changed, a swap of one for another included, never for a reorder", () => {
+    expect(productsChanged(["a", "b"], undefined)).toBe(false);
+    expect(productsChanged(["a", "b"], ["b", "a"])).toBe(false);
+    expect(productsChanged(["a", "b"], ["a", "c"])).toBe(true);
+    expect(productsChanged(["a"], [])).toBe(true);
+    expect(productsChanged([], ["a"])).toBe(true);
   });
 });

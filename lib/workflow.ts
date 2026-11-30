@@ -96,8 +96,6 @@ export function targetsFor(picked: readonly string[], all: readonly Destination[
 
 /** Above this many posts the wizard asks for a second confirmation. */
 export const LARGE_BATCH = 12;
-/** The most posts a workflow may plan (the server's MAX_WORKFLOW_POSTS). */
-export const MAX_POSTS = 30;
 /** Each ticked destination is one account (or one network), so the plan has at most this many posts. */
 export const upperBound = (destinations: number, perDestination: number) => destinations * perDestination;
 
@@ -169,4 +167,22 @@ export function postLimit(input: Pick<WorkflowView["input"], "targets" | "schedu
 /** The ideas to keep ticked at first: Scout's recommendations, best first, up to the most a workflow plans. Rejected ones never. */
 export function defaultKept(ideas: readonly { id: string; decision: string; score: number }[], max: number): string[] {
   return [...ideas].filter((i) => i.decision === "RECOMMEND").sort((a, b) => b.score - a.score).slice(0, max).map((i) => i.id);
+}
+
+/**
+ * The ideas "Use ideas you have" offers: shortlisted first, then new ones, best first; never ones Scout advises skipping
+ * (unless the caller preset them), planned or dismissed, nor one waiting in a workflow (inWorkflow: the server refuses those).
+ */
+export function plannableIdeas<T extends { id: string; status: string; decision: string; score: number; inWorkflow?: boolean }>(ideas: readonly T[], preset?: readonly string[]): T[] {
+  return ideas
+    .filter((o) => !o.inWorkflow && (o.status === "SHORTLISTED" || (o.status === "NEW" && (o.decision !== "REJECT" || preset?.includes(o.id)))))
+    .sort((a, b) => Number(b.status === "SHORTLISTED") - Number(a.status === "SHORTLISTED") || b.score - a.score);
+}
+
+/** Whether a person changed an idea's products at the ideas' review (`now` undefined: untouched); the order doesn't count. */
+export function productsChanged(original: readonly string[], now: readonly string[] | undefined): boolean {
+  if (!now) return false;
+  const was = new Set(original);
+  const is = new Set(now);
+  return was.size !== is.size || [...is].some((id) => !was.has(id));
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, LoaderCircle, Sparkles, X } from "lucide-react";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
 import type { Product } from "@/components/products/api";
@@ -17,8 +17,8 @@ import { WorkflowPanel } from "@/components/workflow/workflow-panel";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { useBrandData } from "@/components/workspace/use-job";
 import { creditsText, loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { destinationsFor, LARGE_BATCH, MAX_POSTS, newRequestId, preselectDestinations, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
-import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
+import { destinationsFor, LARGE_BATCH, newRequestId, plannableIdeas, preselectDestinations, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
+import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
 import { cn } from "@/lib/utils";
 
 // Module-level: useBrandData restarts its polling when `pick` changes.
@@ -95,6 +95,8 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [workflowId, setWorkflowId] = useState<string | null>(null);
+  // The caller's open and date as last seen (controlled mode), to start fresh in the render that opens it.
+  const [seen, setSeen] = useState<{ open: boolean; date?: string }>({ open: false, date });
 
   const given = conns && typeof conns === "object" ? conns.list : null;
   // The page's list; ours when the page has none (or is still reading it). The role can't read them ("hidden", a 403)
@@ -112,14 +114,10 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   // Ticked once the destinations are known (the filter's networks), then the person's.
   const chosenKeys = picked ?? (destinations ? preselectDestinations(destinations, filter, hand) : []);
   const chosen = destinations ? destinations.filter((d) => chosenKeys.includes(d.key) && selectable(d)) : [];
-  // Ideas a person can plan: shortlisted first, then new ones (never ones Scout advises skipping, nor planned or dismissed).
-  const plannable = useMemo(
-    () => (ideas ?? []).filter((o) => o.status === "SHORTLISTED" || (o.status === "NEW" && (o.decision !== "REJECT" || presetIdeas?.includes(o.id)))).sort((a, b) => Number(b.status === "SHORTLISTED") - Number(a.status === "SHORTLISTED") || b.score - a.score),
-    [ideas, presetIdeas],
-  );
+  const plannable = useMemo(() => plannableIdeas(ideas ?? [], presetIdeas), [ideas, presetIdeas]);
   const source: IdeaSource = productMode === "scout" || (ideas && !plannable.length) ? "scout" : (ideaSource ?? (plannable.some((o) => o.status === "SHORTLISTED") ? "mine" : "scout"));
   const pickedIdeas = ideaIds ?? plannable.filter((o) => o.status === "SHORTLISTED").slice(0, MAX_WORKFLOW_IDEAS).map((o) => o.id);
-  const most = Math.max(1, Math.min(10, Math.floor(MAX_POSTS / Math.max(1, chosen.length))));
+  const most = Math.max(1, Math.min(10, Math.floor(MAX_WORKFLOW_POSTS / Math.max(1, chosen.length))));
   const per = Math.min(perDestination, most);
   const bound = upperBound(chosen.length, per);
   const draftOnly = chosen.filter((d) => d.draftOnly);
@@ -149,11 +147,13 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
     },
     [busy, reset, controlled, onOpenChange],
   );
-  // Opened by the caller: start fresh, as the button does.
-  useEffect(() => {
-    if (controlled && openProp) reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on opening (and a new day): a caller's re-rendered ideaIds array must not reset the steps
-  }, [controlled, openProp, date]);
+  // Opened by the caller (or given a new day while open): start fresh, as the button does, in this same render, so the
+  // dialog never shows the last session for a frame (nor reads its workflow). Only on opening and a new day: a caller's
+  // re-rendered ideaIds array must not reset the steps.
+  if (controlled && (openProp !== seen.open || date !== seen.date)) {
+    setSeen({ open: openProp, date });
+    if (openProp) reset();
+  }
   const withCampaign = campaign && campaignOn ? campaign : null;
 
   if (!canRun) return null;
