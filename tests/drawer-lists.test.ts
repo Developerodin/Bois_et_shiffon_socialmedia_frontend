@@ -31,6 +31,13 @@ describe("Scout drawer lists", () => {
     expect(ideaNoun(1)).toBe("idea");
     expect(ideaNoun(2)).toBe("ideas");
   });
+
+  it("never selects or plans an idea waiting in a workflow", () => {
+    const held = [{ ...idea("h", "SHORTLISTED"), inWorkflow: true }, { ...idea("n", "NEW"), inWorkflow: true }, idea("c", "SHORTLISTED")];
+    expect(held.filter(selectable).map((o) => o.id)).toEqual(["c"]);
+    expect(planLabel(held, new Set(), 5)).toBe("Plan 1 shortlisted idea");
+    expect(planLabel([held[0]!], new Set(), 5)).toBeNull();
+  });
 });
 
 const post = (id: string, status: string, overall?: "PASS" | "WARN" | "BLOCKER") => ({ id, status, latest: overall ? { check: { overall } } : { check: null } });

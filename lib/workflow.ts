@@ -1,7 +1,7 @@
 import type { Connection } from "@/components/settings/api";
 import { PLAN_CHANNELS, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
-import { MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
+import { MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStageView, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
  * "Create with agents" (content workflows, server/content/workflow.ts): the pure parts of the wizard and of the
@@ -89,9 +89,10 @@ export function preselectDestinations(all: readonly Destination[], filter: strin
   });
 }
 
-/** The server's targets for the ticked destinations: each of a network's channels, posted from its account (or none). */
+/** The server's targets for the ticked destinations: each of a network's channels, posted from its account (or none:
+ * then draftOnly says whether it is draft only, or bound to no account when the connections couldn't be read). */
 export function targetsFor(picked: readonly string[], all: readonly Destination[]): WorkflowTarget[] {
-  return all.filter((d) => picked.includes(d.key) && selectable(d)).flatMap((d) => d.channels.map((channel) => ({ channel, connectionId: d.connectionId })));
+  return all.filter((d) => picked.includes(d.key) && selectable(d)).flatMap((d) => d.channels.map((channel) => (d.connectionId ? { channel, connectionId: d.connectionId } : { channel, connectionId: null, draftOnly: d.draftOnly })));
 }
 
 /** Above this many posts the wizard asks for a second confirmation. */
@@ -143,16 +144,26 @@ export const isWorking = (status: WorkflowStatus) => status === "SCOUTING" || st
 export const runsStage = (input: Pick<WorkflowView["input"], "start">, stage: WorkflowStage) =>
   (stage !== "scout" || input.start === "scout") && (stage !== "planner" || input.start !== "brief");
 
+/** The posts each free step works on, as the server's retryStage needs one waiting (WAITING_FOR there). */
+const WAITING_FOR: Partial<Record<WorkflowStage, readonly string[]>> = { brief: ["PLANNED"], creator: ["BRIEF_READY", "DRAFT_REVIEW"], quality: ["DRAFT_REVIEW"] };
+
 /**
  * What Try again restarts on a stopped workflow (FAILED, or NEEDS_ATTENTION with a failed step): the first of its
- * stages whose last run failed (not one that only had nothing to do), else null. paid: the retry is charged again
- * (server: retryIsPaid): Scout and the Planner always, and a carried-on ("brief" start) workflow's Brief writer. ponytail:
- * the server's Brief writer retry is free once one of its runs succeeded, which the view can't tell (it shows the
+ * stages whose last run failed (not one that only had nothing to do) and isn't stale, else null. paid: the retry is
+ * charged again (server: retryIsPaid): Scout and the Planner always, and a carried-on ("brief" start) workflow's Brief
+ * writer. ponytail: the server's Brief writer retry is free once one of its runs succeeded, which the view can't tell (it shows the
  * latest run only), so a price may show that isn't charged; never the other way round.
  */
-export function retryTarget(w: Pick<WorkflowView, "status" | "stages" | "input">): { stage: WorkflowStage; paid: boolean } | null {
+export function retryTarget(w: Pick<WorkflowView, "status" | "stages" | "input"> & { posts?: WorkflowView["posts"] }): { stage: WorkflowStage; paid: boolean } | null {
   if (w.status !== "FAILED" && w.status !== "NEEDS_ATTENTION") return null;
-  const failed = w.stages.find((s) => s.state === "failed" && runsStage(w.input, s.stage));
+  // A failed step is stale once a later step has run since (the stages are in order): one that didn't fail, or one
+  // that failed with posts waiting for it while none wait for this one (the view shows latest runs only, no times).
+  // Scout, once the Planner ran at all: its ideas were approved, and the server refuses to run it again.
+  const runs = w.stages.filter((s) => runsStage(w.input, s.stage));
+  const waiting = (s: WorkflowStage) => (w.posts ? WAITING_FOR[s]?.some((status) => (w.posts![status] ?? 0) > 0) : undefined);
+  const stale = (s: WorkflowStageView, later: WorkflowStageView) =>
+    later.state !== "idle" && (later.state !== "failed" || s.stage === "scout" || (waiting(s.stage) === false && waiting(later.stage) === true));
+  const failed = runs.find((s, i) => s.state === "failed" && !runs.slice(i + 1).some((later) => stale(s, later)));
   if (!failed) return null;
   const paid = failed.stage === "scout" || failed.stage === "planner" || (failed.stage === "brief" && w.input.start === "brief");
   return { stage: failed.stage, paid };
@@ -185,14 +196,11 @@ export const WORKFLOW_SOURCE_LABEL: Record<WorkflowSource, string> = {
 };
 
 /**
- * One row of the past workflows list (GET .../content-workflows). Its status is the stored one: the review gates, a
- * cancel and DRAFT are kept as written, but SCOUTING, PLANNING and RUNNING are written on start and approval and never
- * moved on (done, failed and needs attention are derived on reading one workflow), so they say only "Started"; opening
- * the row shows the live status. Upgrade: the server's list derives the status (and post counts) per row.
+ * One row of the past workflows list (GET .../content-workflows): its live status (the server derives it per row, as
+ * for one workflow) and its scope with the post count when the row has one.
  */
-export function pastWorkflowRow(w: Pick<WorkflowView, "source" | "status" | "input">): { source: string; status: string; scope: string } {
-  const status = isWorking(w.status) ? "Started" : WORKFLOW_STATUS_LABEL[w.status];
-  return { source: WORKFLOW_SOURCE_LABEL[w.source] ?? w.source, status, scope: scopeLine(w) };
+export function pastWorkflowRow(w: Pick<WorkflowView, "source" | "status" | "input"> & { posts?: WorkflowView["posts"] }): { source: string; status: string; scope: string } {
+  return { source: WORKFLOW_SOURCE_LABEL[w.source] ?? w.source, status: WORKFLOW_STATUS_LABEL[w.status], scope: scopeLine(w) };
 }
 
 /**
@@ -218,6 +226,13 @@ export function plannableIdeas<T extends { id: string; status: string; decision:
   return ideas
     .filter((o) => !o.inWorkflow && (o.status === "SHORTLISTED" || (o.status === "NEW" && (o.decision !== "REJECT" || preset?.includes(o.id)))))
     .sort((a, b) => Number(b.status === "SHORTLISTED") - Number(a.status === "SHORTLISTED") || b.score - a.score);
+}
+
+/** The ideas a wizard opened with given ideas ticks: not one waiting in a workflow (the server refuses those; `ideas`
+ * undefined while unread), the first `max` of the rest. */
+export function presetIdeaIds(preset: readonly string[], ideas: readonly { id: string; inWorkflow?: boolean }[] | null | undefined, max: number): string[] {
+  const held = new Set((ideas ?? []).filter((o) => o.inWorkflow).map((o) => o.id));
+  return preset.filter((id) => !held.has(id)).slice(0, max);
 }
 
 /** Whether a person changed an idea's products at the ideas' review (`now` undefined: untouched); the order doesn't count. */

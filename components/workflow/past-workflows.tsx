@@ -8,7 +8,7 @@ import { pastWorkflowRow } from "@/lib/workflow";
 import { dayDate } from "@/lib/time";
 
 /**
- * The brand's latest workflows (20 at most, newest first) in a compact list: when it started, where from, its stored
+ * The brand's latest workflows (20 at most, newest first) in a compact list: when it started, where from, its
  * status and its scope. A row calls `onPick` with its id (the card then opens it in its WorkflowDialog). The list is
  * the card's own request (shared cache), read again on opening.
  */

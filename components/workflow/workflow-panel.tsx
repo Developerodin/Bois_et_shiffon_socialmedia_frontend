@@ -42,13 +42,16 @@ const WORKING_NOTE: Partial<Record<WorkflowView["status"], string>> = {
 const END_NOTE: Partial<Record<WorkflowView["status"], string>> = {
   DONE: "Every post has its draft and its check. Each one now waits for your approval before it can be scheduled.",
   NEEDS_ATTENTION: "It stopped short: an agent found nothing to do (Scout no new ideas, or the Planner nothing to plan), today's AI allowance ran out, or a draft was blocked by its check. Open the calendar to see its posts, or cancel it and start again.",
-  FAILED: "An agent's run failed, and its credits were given back.",
+  FAILED: "An agent's run failed.",
   CANCELLED: "This workflow was cancelled. Drafts already written stay; posts not yet written were cancelled.",
 };
 
-/** Under a stopped workflow's failed step (retryTarget): what Try again does. Paid steps' credits came back on failure. */
+/** Under a stopped workflow's failed step (retryTarget): what Try again does. A paid run's credits came back on failure
+ * (the stage's refunded: a free run, or one that delivered work, has none to give back). */
 const RETRY_NOTE = "Try again restarts that step; the steps after it follow. Or cancel the workflow.";
 const PAID_FAILED = "Its credits were given back.";
+/** A stopped workflow keeps its ideas (no other plan can take them) until it is retried or cancelled. */
+const HELD_IDEAS = "Its ideas stay with it until you try again or cancel.";
 
 /** A workflow that carried on posts already planned gives its unwritten posts back on cancel (server: cancelWorkflow). */
 const CANCELLED_CARRY_ON = "This workflow was cancelled. Drafts already written stay; the other posts are back on your calendar as they were.";
@@ -223,6 +226,8 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
     );
   }
   const gate = gateOf(w.status);
+  // A stopped workflow holds the ideas it plans (a carried-on one has none of its own).
+  const holdsIdeas = (w.status === "FAILED" || w.status === "NEEDS_ATTENTION") && w.input.start !== "brief";
 
   async function act(kind: "approve" | "cancel" | "retry") {
     if (!w || (kind === "approve" && !gate) || (kind === "retry" && !retry)) return;
@@ -276,11 +281,18 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
       {isWorking(w.status) && <p className="text-sm text-muted-foreground">{WORKING_NOTE[w.status]}</p>}
       {retry ? (
         <div className="flex flex-col gap-1 text-sm">
-          <p className="font-medium">Failed step: {STAGE_NAME[retry.stage]}.{retry.paid ? ` ${PAID_FAILED}` : ""}</p>
+          <p className="font-medium">Failed step: {STAGE_NAME[retry.stage]}.{w.stages.find((s) => s.stage === retry.stage)?.refunded ? ` ${PAID_FAILED}` : ""}</p>
           {canRun && <p className="text-muted-foreground">{RETRY_NOTE}</p>}
+          {holdsIdeas && <p className="text-muted-foreground">{HELD_IDEAS}</p>}
         </div>
       ) : (
-        END_NOTE[w.status] && <p className="text-sm text-muted-foreground">{w.status === "CANCELLED" && w.input.start === "brief" ? CANCELLED_CARRY_ON : END_NOTE[w.status]}</p>
+        END_NOTE[w.status] && (
+          <p className="text-sm text-muted-foreground">
+            {w.status === "CANCELLED" && w.input.start === "brief" ? CANCELLED_CARRY_ON : END_NOTE[w.status]}
+            {w.status === "FAILED" && w.stages.some((s) => s.refunded) ? ` ${PAID_FAILED}` : ""}
+            {holdsIdeas ? ` ${HELD_IDEAS}` : ""}
+          </p>
+        )
       )}
       {(w.status === "DONE" || w.status === "NEEDS_ATTENTION") && (
         <Link href={calendarHref({ status: w.status === "DONE" ? "awaiting" : "toWrite" })} className="text-sm font-medium text-primary-strong underline-offset-2 hover:underline">

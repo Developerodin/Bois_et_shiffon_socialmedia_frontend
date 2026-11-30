@@ -2,7 +2,8 @@ import { stageQueue, workflowCounts } from "@/lib/agent-workflow";
 
 /* Pure list helpers for the Scout and Quality drawers (type-only imports, so they load in node tests). */
 
-type Idea = { id: string; status: "NEW" | "SHORTLISTED" | "DISMISSED" | "PLANNED"; decision: "RECOMMEND" | "HOLD" | "REJECT" };
+/** inWorkflow: waiting in a workflow (its review or a stopped step), which the server won't plan or shortlist again. */
+type Idea = { id: string; status: "NEW" | "SHORTLISTED" | "DISMISSED" | "PLANNED"; decision: "RECOMMEND" | "HOLD" | "REJECT"; inWorkflow?: boolean };
 
 export type IdeaFilter = "review" | "shortlisted" | "dismissed" | "all";
 
@@ -29,16 +30,17 @@ export function filterIdeas<T extends Idea>(ideas: readonly T[], filter: IdeaFil
   return ideas.filter((o) => o.status === status);
 }
 
-/** Only ideas the Planner can still take: a planned one is locked (404), a dismissed one would be revived silently. */
-export const selectable = (o: Idea) => o.status === "NEW" || o.status === "SHORTLISTED";
+/** Only ideas the Planner can still take: a planned one is locked (404), a dismissed one would be revived silently, and
+ * one waiting in a workflow is that workflow's. */
+export const selectable = (o: Idea) => !o.inWorkflow && (o.status === "NEW" || o.status === "SHORTLISTED");
 
 /**
- * What "Plan" opens Create with agents with: the selected ideas, else the shortlisted ones. A workflow takes `max` ideas
+ * What "Plan" opens Create with agents with: the selected ideas, else the shortlisted ones not waiting in a workflow. A workflow takes `max` ideas
  * at most, so a bigger count says how many of them: "Plan 5 of 7 selected ideas" (the wizard ticks the first ones and
  * the person can change them).
  */
 export function planLabel(ideas: readonly Idea[], selected: ReadonlySet<string>, max: number): string | null {
-  const count = selected.size || ideas.filter((o) => o.status === "SHORTLISTED").length;
+  const count = selected.size || ideas.filter((o) => o.status === "SHORTLISTED" && !o.inWorkflow).length;
   if (!count) return null;
   return `Plan ${count > max ? `${max} of ${count}` : count} ${selected.size ? "selected" : "shortlisted"} ${ideaNoun(count)}`;
 }
