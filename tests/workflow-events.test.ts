@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { feedLines, friendlyLine, runningStage } from "@/lib/workflow-events";
+import type { AgentEvent } from "@/components/agents/api";
+import type { WorkflowView } from "@/shared";
+
+describe("friendlyLine: each known event in plain words", () => {
+  it.each([
+    ["Opportunities started", "Started work"],
+    ["Planner started", "Started work"],
+    ["Brief writer started", "Started work"],
+    ["Creator started", "Started work"],
+    ["Quality check started", "Started work"],
+    ["Creator finished", "Finished"],
+    ["Looking for seasonal moments, trends and customer questions", "Looking for seasonal moments, trends and customer questions"],
+    ["Recommend: Oak chair care", "Recommended “Oak chair care”"],
+    ["Hold: Oak chair care", "Kept “Oak chair care” for later"],
+    ["Reject: Oak chair care", "Passed on “Oak chair care”"],
+    ["3 new idea(s), 1 refreshed", "Found 3 new ideas, 1 refreshed"],
+    ["1 new idea(s), 0 refreshed", "Found 1 new idea"],
+    ["Planning 2 idea(s)", "Planning 2 ideas"],
+    ["Planning 1 idea(s) and 2 campaign(s) or priorities", "Planning 1 idea with 2 campaigns or priorities"],
+    ["Planned instagram post (no free slot in 30 days): Oak chair care", "Planned “Oak chair care” for Instagram post, no free date in the next 30 days"],
+    ["Brief ready: Oak chair care", "Wrote the brief for “Oak chair care”"],
+    ["Drafted v1: Oak chair care", "Wrote the draft for “Oak chair care”"],
+    ["Revised v2 (now about Oak table): Oak chair care", "Revised the draft for “Oak chair care”"],
+    ["Wrote story v1: Oak chair care", "Wrote the story for “Oak chair care”"],
+    ["Revised story v2: Oak chair care", "Revised the story for “Oak chair care”"],
+    ["Wrote story, preparing its clips: Oak chair care", "Wrote the story for “Oak chair care”, preparing its clips"],
+    ["Ready for approval (v1, 0 notes): Oak chair care", "Checked “Oak chair care”: ready for approval"],
+    ["Ready for approval, with notes (v1, 2 notes): Oak chair care", "Checked “Oak chair care”: ready, with 2 notes"],
+    ["Ready for approval, with notes (v1, 1 note): Oak chair care", "Checked “Oak chair care”: ready, with 1 note"],
+    ["Needs fixes (v1, 3 notes): Oak chair care", "Checked “Oak chair care”: needs fixes"],
+  ])("%s", (message, line) => {
+    expect(friendlyLine(message)).toBe(line);
+  });
+
+  it("names the channel and the day of a planned post", () => {
+    expect(friendlyLine("Planned instagram post for 2026-12-03: Oak chair care")).toMatch(/^Planned “Oak chair care” for Instagram post, 3 Dec$/);
+  });
+
+  it("shows nothing for anything it doesn't know, and never error text", () => {
+    for (const m of [
+      "Attempt failed, will retry: OpenAI 500: { \"error\": \"boom\" }",
+      "Failed: TypeError: cannot read x",
+      "Stopped. Out of AI credits.",
+      "Story not saved (render failed: 502): Oak chair care",
+      "Creator queued (manual)",
+      "Skipped (someone changed it while I was writing): Oak chair care",
+      "The workflow was cancelled: stopping",
+      "Recommend:", // no title
+      "",
+    ]) expect(friendlyLine(m), m).toBeNull();
+  });
+
+  it("cuts a long title and collapses its whitespace", () => {
+    const line = friendlyLine(`Brief ready: ${"Oak   chair\n".repeat(20)}`)!;
+    expect(line).not.toMatch(/\s{2}|\n/);
+    expect(line.length).toBeLessThan(100);
+    expect(line).toMatch(/…”$/);
+  });
+});
+
+const ev = (id: number, message: string, level: AgentEvent["level"] = "SUCCESS"): AgentEvent => ({
+  id: String(id), runId: "r1", agentKey: "creator", createdAt: new Date(Date.UTC(2026, 10, 30, 12, id)).toISOString(), level, message, entityType: null, entityId: null,
+});
+
+describe("feedLines", () => {
+  it("keeps the latest three known lines, oldest first, keyed by event id", () => {
+    const lines = feedLines([ev(1, "Creator started", "INFO"), ev(2, "Drafted v1: A"), ev(3, "Attempt failed, will retry: boom", "WARN"), ev(4, "Drafted v1: B"), ev(5, "Drafted v1: C")]);
+    expect(lines.map((l) => l.id)).toEqual(["2", "4", "5"]);
+    expect(lines[2]).toEqual({ id: "5", at: ev(5, "").createdAt, text: "Wrote the draft for “C”" });
+  });
+
+  it("drops ERROR events even when their text looks known", () => {
+    expect(feedLines([ev(1, "Brief ready: A", "ERROR")])).toEqual([]);
+  });
+
+  it("is empty with no events", () => {
+    expect(feedLines([])).toEqual([]);
+  });
+});
+
+describe("runningStage", () => {
+  const view = (stages: WorkflowView["stages"]) => ({ stages }) as WorkflowView;
+  it("is the first running stage with a run", () => {
+    expect(runningStage(view([
+      { stage: "brief", state: "completed", runId: "a" },
+      { stage: "creator", state: "running", runId: "b" },
+      { stage: "quality", state: "running", runId: "c" },
+    ]))).toEqual({ stage: "creator", runId: "b" });
+  });
+  it("is null when a stage is only queued, or nothing runs", () => {
+    expect(runningStage(view([{ stage: "creator", state: "queued", runId: "b" }]))).toBeNull();
+    expect(runningStage(view([{ stage: "creator", state: "completed", runId: "b" }]))).toBeNull();
+  });
+});
