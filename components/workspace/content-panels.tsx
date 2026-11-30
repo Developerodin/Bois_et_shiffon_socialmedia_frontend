@@ -803,7 +803,7 @@ function DayPosts({ posts, accounts, onPick }: { posts: ContentItem[]; accounts:
   return (
     <ul className="flex flex-col">
       {posts.map((i) => {
-        const time = i.scheduledFor && shortTime(i.scheduledFor) ? new Date(i.scheduledFor).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : null;
+        const time = i.scheduledFor ? shortTime(i.scheduledFor) : null;
         return (
           <DayRow
             key={i.id}
