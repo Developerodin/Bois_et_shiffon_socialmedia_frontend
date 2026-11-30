@@ -115,6 +115,13 @@ export function presetStartDay(day: string | undefined, now = new Date()): strin
   return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= first && day <= utcDayFromNow(MAX_WORKFLOW_START_DAYS, now) ? day : first;
 }
 
+/**
+ * Whether a calendar day offers Create with agents: the wizard can start on it (presetStartDay) and it is after the
+ * person's own today (`today`, their local day key). Just after local midnight east of UTC the server's tomorrow is
+ * still the person's today, which posts can't be planned for from the calendar.
+ */
+export const agentsOfferedOn = (day: string, today: string, now = new Date()) => day > today && presetStartDay(day, now) === day;
+
 /** Whether the agents plan a channel filter's posts (a /social row): never LinkedIn and X (by hand) nor YouTube. */
 export const agentsPlan = (filter: string) => preselectedChannels(filter, false).length > 0;
 

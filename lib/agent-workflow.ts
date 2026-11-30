@@ -183,6 +183,17 @@ export const POST_STAGE_SHORT: Record<PostStage, string> = {
   published: "Published",
   attention: "Needs attention",
 };
+/** The stage in one word or two, for a card too narrow for POST_STAGE_SHORT (a 1440 px window's day cell, a one-line card). */
+export const POST_STAGE_TINY: Record<PostStage, string> = {
+  planned: "To brief",
+  brief: "To draft",
+  check: "Checking",
+  awaiting: "To approve",
+  approved: "Approved",
+  scheduled: "Scheduled",
+  published: "Published",
+  attention: "Attention",
+};
 type StagedPost = { status: string; publishIssue?: "FAILED" | "CHECK" | null; studio?: boolean; workflowId?: string | null; latest?: { check?: { overall?: string } | null } | null };
 const BY_STATUS: Partial<Record<string, PostStage>> = {
   PLANNED: "planned", BRIEF_READY: "brief", DRAFT_REVIEW: "check", AWAITING_APPROVAL: "awaiting", APPROVED: "approved", SCHEDULED: "scheduled", PUBLISHED: "published", REVIEWED: "published",

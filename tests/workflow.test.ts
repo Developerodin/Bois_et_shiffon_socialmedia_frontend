@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
 import { SOCIAL_ROWS } from "@/lib/social-channels";
-import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, pastWorkflowRow, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
+import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, agentsOfferedOn, pastWorkflowRow, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
 import type { WorkflowStageView, WorkflowView } from "@/shared";
 // Apart from the list above, so branches adding to that list merge cleanly.
 import { presetIdeaIds } from "@/lib/workflow";
@@ -108,6 +108,17 @@ describe("Create with agents presets", () => {
     expect(presetStartDay("2027-01-30", now)).toBe("2026-12-01");
     expect(presetStartDay("not a day", now)).toBe("2026-12-01");
     expect(presetStartDay(undefined, now)).toBe("2026-12-01");
+  });
+
+  it("a day offers Create with agents only after the person's own today, as well as from the server's tomorrow", () => {
+    // 00:30 on Dec 1 in India is 19:00 on Nov 30 in UTC: the server's tomorrow is the person's today.
+    const late = new Date("2026-11-30T19:00:00Z");
+    expect(agentsOfferedOn("2026-12-01", "2026-12-01", late)).toBe(false);
+    expect(agentsOfferedOn("2026-12-02", "2026-12-01", late)).toBe(true);
+    // West of UTC (or at noon anywhere) the server's tomorrow is the person's tomorrow too.
+    expect(agentsOfferedOn("2026-12-01", "2026-11-30", late)).toBe(true);
+    expect(agentsOfferedOn("2026-11-30", "2026-11-30", late)).toBe(false);
+    expect(agentsOfferedOn("2027-01-30", "2026-11-30", late)).toBe(false);
   });
 
   it("the channel rows agents plan: never LinkedIn, X or YouTube, whatever the hand-channel setting", () => {
