@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
-import { defaultKept, destinationsFor, preselectDestinations, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
+import { defaultKept, destinationsFor, postLimit, preselectDestinations, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
 
 const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
   ({ id, provider, status, displayName, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z" }) as Connection;
@@ -64,6 +64,14 @@ describe("the workflow card's scope line", () => {
     expect(scopeLine({ input, posts: { PLANNED: 5, BRIEF_READY: 3, CANCELLED: 2 } })).toBe("3 products · Instagram + Facebook · 8 planned posts");
     expect(scopeLine({ input: { ...input, productMode: "scout", productIds: [] }, posts: {} })).toBe("Products by Scout · Instagram + Facebook · No posts yet");
     expect(scopeLine({ input: { ...input, productMode: "none", productIds: [], targets: [{ channel: "PINTEREST_PIN", connectionId: null }] }, posts: { PLANNED: 1 } })).toBe("Brand posts · Pinterest · 1 planned post");
+  });
+});
+
+describe("a workflow's post limit", () => {
+  it("counts one account's formats as one destination, and none without a schedule", () => {
+    const targets = [{ channel: "INSTAGRAM_POST", connectionId: "ig" }, { channel: "INSTAGRAM_CAROUSEL", connectionId: "ig" }, { channel: "PINTEREST_PIN", connectionId: null }];
+    expect(postLimit({ targets, schedule: { from: "2026-12-01", postsPerDestination: 2 } })).toEqual({ perDestination: 2, destinations: 2, total: 4 });
+    expect(postLimit({ targets })).toBeNull();
   });
 });
 

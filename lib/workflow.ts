@@ -141,6 +141,16 @@ export function scopeLine(w: Pick<WorkflowView, "input" | "posts">): string {
   return [products, networks.join(" + "), posts ? plural(posts, "planned post") : "No posts yet"].join(" · ");
 }
 
+/**
+ * The most posts a workflow plans, from its schedule: posts per destination × destinations (an account, else the
+ * channel's network, else the channel, as the server counts them). null without a schedule (no limit).
+ */
+export function postLimit(input: Pick<WorkflowView["input"], "targets" | "schedule">): { perDestination: number; destinations: number; total: number } | null {
+  if (!input.schedule) return null;
+  const destinations = new Set(input.targets.map((t) => t.connectionId ?? CHANNEL_PROVIDER[t.channel] ?? t.channel)).size;
+  return { perDestination: input.schedule.postsPerDestination, destinations, total: destinations * input.schedule.postsPerDestination };
+}
+
 /** The ideas to keep ticked at first: Scout's recommendations, best first, up to the most a workflow plans. Rejected ones never. */
 export function defaultKept(ideas: readonly { id: string; decision: string; score: number }[], max: number): string[] {
   return [...ideas].filter((i) => i.decision === "RECOMMEND").sort((a, b) => b.score - a.score).slice(0, max).map((i) => i.id);

@@ -18,7 +18,7 @@ import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { dayTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { defaultKept, gateOf, isWorking, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
+import { defaultKept, gateOf, isWorking, postLimit, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
 import { MAX_WORKFLOW_IDEAS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStageView, type WorkflowView } from "@/shared";
 
 const STAGE_NAME: Record<WorkflowStageView["stage"], string> = { scout: "Scout", planner: "Planner", brief: "Brief writer", creator: "Creator", quality: "Quality" };
@@ -40,8 +40,8 @@ const WORKING_NOTE: Partial<Record<WorkflowView["status"], string>> = {
 };
 const END_NOTE: Partial<Record<WorkflowView["status"], string>> = {
   DONE: "Every post has its draft and its check. Each one now waits for your approval before it can be scheduled.",
-  NEEDS_ATTENTION: "Some posts didn't get through: an agent found nothing to do, today's AI allowance ran out, or a draft was blocked by its check. Open the calendar to see them.",
-  FAILED: "An agent's run failed. Nothing was charged for it. Cancel this workflow and start again.",
+  NEEDS_ATTENTION: "It stopped short: an agent found nothing to do (Scout no new ideas, or the Planner nothing to plan), today's AI allowance ran out, or a draft was blocked by its check. Open the calendar to see its posts, or cancel it and start again.",
+  FAILED: "An agent's run failed, and its credits were given back. Cancel this workflow and start again.",
   CANCELLED: "This workflow was cancelled. Drafts already written stay; posts not yet written were cancelled.",
 };
 
@@ -84,8 +84,8 @@ function Stages({ w }: { w: WorkflowView }) {
 }
 
 /** The ideas Scout found: keep up to five, each with the products it named (removable unless the posts are brand-only). */
-function IdeasReview({ review, kept, setKept, productsOf, setProductsOf, canRun }: {
-  review: WorkflowReview; kept: string[]; setKept: (k: string[]) => void;
+function IdeasReview({ review, limit, kept, setKept, productsOf, setProductsOf, canRun }: {
+  review: WorkflowReview; limit: ReturnType<typeof postLimit>; kept: string[]; setKept: (k: string[]) => void;
   productsOf: Record<string, string[]>; setProductsOf: (p: Record<string, string[]>) => void; canRun: boolean;
 }) {
   const product = new Map(review.products.map((p) => [p.id, p]));
@@ -96,6 +96,11 @@ function IdeasReview({ review, kept, setKept, productsOf, setProductsOf, canRun 
       <legend className="mb-1 text-sm">
         Keep the ideas worth planning, up to {MAX_WORKFLOW_IDEAS}. <span className="text-muted-foreground">{kept.length} kept. The others stay in your ideas list.</span>
       </legend>
+      {limit && (
+        <p className="text-xs text-muted-foreground">
+          This workflow plans at most {limit.total} post{limit.total === 1 ? "" : "s"} ({limit.perDestination} per destination). Ideas that get no post stay in your ideas list to plan another time.
+        </p>
+      )}
       <ul className="flex flex-col gap-2">
         {review.ideas.map((idea) => {
           const on = kept.includes(idea.id);
@@ -209,7 +214,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
   const gate = gateOf(w.status);
 
   async function act(kind: "approve" | "cancel") {
-    if (!w || !gate) return;
+    if (!w || (kind === "approve" && !gate)) return;
     setBusy(kind);
     setError(null);
     try {
@@ -223,7 +228,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
         });
         await approveIdeas(base, w.id, ideas);
         if (workspaceId) void loadPlanCredits(workspaceId, true);
-      } else await approveGate(base, w.id, gate);
+      } else if (gate) await approveGate(base, w.id, gate);
       setConfirmCancel(false);
     } catch (e) {
       if (!isRunCancelled(e)) setError(errorMessage(e, kind === "cancel" ? "Couldn't cancel the workflow. Try again." : "Couldn't approve. Try again."));
@@ -259,13 +264,13 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
       )}
 
       {gate && !review && <p className="text-sm text-muted-foreground">Loading what to review…</p>}
-      {gate === "ideas" && review && <IdeasReview review={review} kept={kept ?? []} setKept={setKept} productsOf={productsOf} setProductsOf={setProductsOf} canRun={canRun} />}
+      {gate === "ideas" && review && <IdeasReview review={review} limit={postLimit(w.input)} kept={kept ?? []} setKept={setKept} productsOf={productsOf} setProductsOf={setProductsOf} canRun={canRun} />}
       {(gate === "plan" || gate === "briefs") && review && <PostsReview review={review} accounts={accounts} />}
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {gate && canRun && review && (
+      {canRun && w.status !== "CANCELLED" && w.status !== "DONE" && (
         <div className="flex flex-col gap-2 border-t border-border pt-3">
-          <p className="text-xs text-muted-foreground">{approveNote}</p>
+          {gate && review && <p className="text-xs text-muted-foreground">{approveNote}</p>}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {confirmCancel ? (
               <>
@@ -279,10 +284,12 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
             ) : (
               <>
                 <Button size="sm" variant="ghost" onClick={() => setConfirmCancel(true)} disabled={busy !== null}>Cancel workflow</Button>
-                <Button size="sm" onClick={() => void act("approve")} disabled={busy !== null || (gate === "ideas" ? !kept?.length : !review.posts.length)}>
-                  {busy === "approve" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
-                  {approveLabel}
-                </Button>
+                {gate && review && (
+                  <Button size="sm" onClick={() => void act("approve")} disabled={busy !== null || (gate === "ideas" ? !kept?.length : !review.posts.length)}>
+                    {busy === "approve" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
+                    {approveLabel}
+                  </Button>
+                )}
               </>
             )}
           </div>
