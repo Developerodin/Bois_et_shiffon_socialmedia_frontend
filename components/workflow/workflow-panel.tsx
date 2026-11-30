@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { LoaderCircle, Package, X } from "lucide-react";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
@@ -12,19 +12,19 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { approveGate, approveIdeas, cancelWorkflow, retryWorkflow, useWorkflow } from "@/components/workflow/api";
+import { WorkflowProgressLoading, WorkflowProgressView } from "@/components/workflow/workflow-progress";
 import { fetchShared } from "@/components/workspace/use-job";
 import { groupBy } from "@/lib/agent-drawer";
 import { calendarHref } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { dayTime } from "@/lib/time";
+import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
-import { defaultKept, gateOf, isWorking, postLimit, productsChanged, retryTarget, runsStage, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
-import { MAX_WORKFLOW_IDEAS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStageView, type WorkflowView } from "@/shared";
+import { defaultKept, gateOf, postLimit, productsChanged, retryTarget, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
+import { closeCopy, STAGE_NAME } from "@/lib/workflow-progress";
+import { MAX_WORKFLOW_IDEAS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStatus, type WorkflowView } from "@/shared";
 
-const STAGE_NAME: Record<WorkflowStageView["stage"], string> = { scout: "Scout", planner: "Planner", brief: "Brief writer", creator: "Creator", quality: "Quality" };
-const STAGE_STATE: Record<WorkflowStageView["state"], string> = { idle: "Not run", queued: "Queued", running: "Running", completed: "Done", "nothing-to-do": "Nothing to do", failed: "Failed" };
-const DOT: Record<WorkflowStageView["state"], string> = { idle: "bg-muted-foreground/40", queued: "bg-primary/40", running: "bg-primary", completed: "bg-success", "nothing-to-do": "bg-muted-foreground/40", failed: "bg-destructive" };
 const DECISION: Record<WorkflowIdeaView["decision"], { label: string; tone: "good" | "warn" | "muted" }> = {
   RECOMMEND: { label: "Recommended", tone: "good" },
   HOLD: { label: "Scout advises hold", tone: "warn" },
@@ -33,11 +33,10 @@ const DECISION: Record<WorkflowIdeaView["decision"], { label: string; tone: "goo
 const STOCK: Record<string, string> = { in: "In stock", out: "Out of stock", unconfirmed: "Stock unconfirmed", unknown: "Stock unknown", gone: "No longer in the catalogue" };
 const channelName = (c: string) => CHANNEL_LABEL[c] ?? c;
 
-/** What each working status says is happening, and what comes next for the person. */
-const WORKING_NOTE: Partial<Record<WorkflowView["status"], string>> = {
-  SCOUTING: "Scout is looking for ideas. You choose which ones to plan before anything else runs.",
-  PLANNING: "The Planner is turning the ideas into dated posts. You review the plan before any brief is written.",
-  RUNNING: "The agents are writing and checking. Briefs wait for your review; drafts end at the usual approval of each post.",
+/** The header's status pill: restrained, its colour on its dot only. */
+const STATUS_TONE: Record<WorkflowStatus, Tone> = {
+  DRAFT: "muted", SCOUTING: "info", PLANNING: "info", RUNNING: "info", REVIEW_IDEAS: "warn", REVIEW_PLAN: "warn", REVIEW_BRIEFS: "warn",
+  DONE: "good", NEEDS_ATTENTION: "warn", FAILED: "bad", CANCELLED: "muted",
 };
 const END_NOTE: Partial<Record<WorkflowView["status"], string>> = {
   DONE: "Every post has its draft and its check. Each one now waits for your approval before it can be scheduled.",
@@ -72,23 +71,6 @@ function ProductChip({ p, reason, onRemove }: { p: WorkflowProductView | undefin
         <span className="w-1" />
       )}
     </li>
-  );
-}
-
-/** The workflow's stages in a row of dots with their state (Scout only when the workflow started with it, the Planner
- * not when it carries on posts already planned). */
-function Stages({ w }: { w: WorkflowView }) {
-  const shown = w.stages.filter((s) => runsStage(w.input, s.stage));
-  return (
-    <ol aria-label="Steps" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      {shown.map((s) => (
-        <li key={s.stage} className="flex items-center gap-1.5">
-          {s.state === "running" ? <LoaderCircle aria-hidden className="size-3 animate-spin text-primary motion-reduce:animate-none" /> : <span aria-hidden className={cn("size-2 rounded-full", DOT[s.state])} />}
-          <span>{STAGE_NAME[s.stage]}</span>
-          <span className="sr-only">: {STAGE_STATE[s.state]}</span>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -189,13 +171,17 @@ function PostsReview({ review, accounts }: { review: WorkflowReview; accounts: M
 }
 
 /**
- * One content workflow: its status, its steps and, when it waits for a person, the review of that step's whole batch
- * with one Approve and one Cancel (the owner's rule: one approval after each agent). Ideas (REVIEW_IDEAS): keep some,
- * drop products; approving starts the Planner (paid). Plan (REVIEW_PLAN) and briefs (REVIEW_BRIEFS): approve or cancel
- * the batch. Polls while an agent works. Approving and cancelling need agents.run (`canRun`); others only see it.
- * `accounts`: connection id → name, to name a post's account.
+ * One content workflow in its dialog: the header (title, status, the dialog's X), its progress (WorkflowProgressView:
+ * the agent at work, the stage, the stages done, the five stages) and, when it waits for a person, the review of that
+ * step's whole batch with one Approve (the owner's rule: one approval after each agent). Ideas (REVIEW_IDEAS): keep
+ * some, drop products; approving starts the Planner (paid). Plan (REVIEW_PLAN) and briefs (REVIEW_BRIEFS): approve the
+ * batch. Polls while an agent works. Approving, retrying and cancelling need agents.run (`canRun`); others only see it.
+ * `accounts`: connection id → name, to name a post's account and the destinations.
+ * Closing (`onClose`: Continue in background, the X, Escape, a click outside) only hides the dialog: nothing here sends
+ * a cancel or an approval on close or unmount, and no request is tied to the dialog's life. Cancel is its own button,
+ * confirmed. `focusClose`: focus the close button on mount (the wizard, whose Start button just went away).
  */
-export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: string; workflowId: string; canRun: boolean; accounts: Map<string, string> }) {
+export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, focusClose }: { base: string; workflowId: string; canRun: boolean; accounts: Map<string, string>; onClose: () => void; focusClose?: boolean }) {
   const { data: w, failed, reload } = useWorkflow(base, workflowId);
   const workspaceId = workspaceIdOf(base);
   const planPrice = useRunPrice(canRun ? workspaceId : null, "planner");
@@ -206,23 +192,49 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [kept, setKept] = useState<string[] | null>(null);
   const [productsOf, setProductsOf] = useState<Record<string, string[]>>({});
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const confirming = useRef(false);
   const review = w?.review;
   // The ideas Scout recommends, ticked once when the review first arrives.
   useEffect(() => {
     if (review?.gate === "ideas" && kept === null) setKept(defaultKept(review.ideas, MAX_WORKFLOW_IDEAS));
   }, [review, kept]);
+  // Keep it: focus goes back to Cancel workflow, which the confirmation replaced.
+  useEffect(() => {
+    if (confirming.current && !confirmCancel) cancelButton.current?.focus();
+    confirming.current = confirmCancel;
+  }, [confirmCancel]);
+
+  const gate = w ? gateOf(w.status) : null;
+  const close = closeCopy(w?.status ?? "SCOUTING");
+  const header = (
+    <DialogHeader>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <DialogTitle>Create with agents</DialogTitle>
+        {w && <StatusBadge quiet tone={STATUS_TONE[w.status]}>{WORKFLOW_STATUS_LABEL[w.status]}</StatusBadge>}
+      </div>
+      <DialogDescription>Your agents work stage by stage and stop for your approval after each batch.</DialogDescription>
+    </DialogHeader>
+  );
 
   if (!w) {
-    return failed ? (
-      <div role="alert" className="flex items-center justify-between gap-3 text-sm">
-        <span className="text-destructive">Couldn&rsquo;t load this workflow.</span>
-        <Button size="sm" variant="outline" onClick={() => void reload()}>Try again</Button>
-      </div>
-    ) : (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />Loading the workflow…</p>
+    return (
+      <>
+        {header}
+        {failed ? (
+          <div role="alert" className="flex items-center justify-between gap-3 text-sm">
+            <span className="text-destructive">Couldn&rsquo;t load this workflow.</span>
+            <Button size="sm" variant="outline" onClick={() => void reload()}>Try again</Button>
+          </div>
+        ) : (
+          <WorkflowProgressLoading />
+        )}
+        <div className="flex justify-end">
+          <Button size="sm" variant="outline" onClick={onClose} autoFocus={focusClose}>{failed ? "Close" : close.button}</Button>
+        </div>
+      </>
     );
   }
-  const gate = gateOf(w.status);
 
   async function act(kind: "approve" | "cancel" | "retry") {
     if (!w || (kind === "approve" && !gate) || (kind === "retry" && !retry)) return;
@@ -261,85 +273,84 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
       : gate === "plan" ? `Approve the plan (${review?.posts.length ?? 0} post${review?.posts.length === 1 ? "" : "s"})` : "Approve the briefs";
   const approveNote =
     gate === "ideas" ? "The Planner then turns them into dated posts for your review." : gate === "plan" ? "The Brief writer then writes a brief for each post, for your review." : "The Creator then writes each draft and Quality checks it; each post then waits for your approval.";
+  const cancellable = canRun && w.status !== "CANCELLED" && w.status !== "DONE";
+  const canApprove = canRun && !!gate && !!review;
+  const canRetry = canRun && !!retry;
+  // One black button: Approve or Try again when there is one, else the close button.
+  const closeVariant = canApprove || canRetry ? "outline" : "default";
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <p className="flex items-center gap-2 text-sm font-medium" role="status">
-          {isWorking(w.status) && <LoaderCircle aria-hidden className="size-4 animate-spin text-primary motion-reduce:animate-none" />}
-          {WORKFLOW_STATUS_LABEL[w.status]}
-        </p>
-        <p className="text-xs text-muted-foreground">{scopeLine(w)}</p>
-        <Stages w={w} />
-      </div>
+    <>
+      {header}
+      <div className="flex min-w-0 flex-col gap-4">
+        <WorkflowProgressView w={w} accounts={accounts} />
 
-      {isWorking(w.status) && <p className="text-sm text-muted-foreground">{WORKING_NOTE[w.status]}</p>}
-      {retry ? (
-        <div className="flex flex-col gap-1 text-sm">
-          <p className="font-medium">Failed step: {STAGE_NAME[retry.stage]}.{retry.paid ? ` ${PAID_FAILED}` : ""}</p>
-          {canRun && <p className="text-muted-foreground">{RETRY_NOTE}</p>}
-        </div>
-      ) : (
-        END_NOTE[w.status] && <p className="text-sm text-muted-foreground">{w.status === "CANCELLED" && w.input.start === "brief" ? CANCELLED_CARRY_ON : END_NOTE[w.status]}</p>
-      )}
-      {(w.status === "DONE" || w.status === "NEEDS_ATTENTION") && (
-        <Link href={calendarHref({ status: w.status === "DONE" ? "awaiting" : "toWrite" })} className="text-sm font-medium text-primary-strong underline-offset-2 hover:underline">
-          {w.status === "DONE" ? "Review approvals" : "Open the calendar"}
-        </Link>
-      )}
+        {retry ? (
+          <div className="flex flex-col gap-1 text-sm">
+            <p className="font-medium">Failed step: {STAGE_NAME[retry.stage]}.{retry.paid ? ` ${PAID_FAILED}` : ""}</p>
+            {canRun && <p className="text-muted-foreground">{RETRY_NOTE}</p>}
+          </div>
+        ) : (
+          END_NOTE[w.status] && <p className="text-sm text-muted-foreground">{w.status === "CANCELLED" && w.input.start === "brief" ? CANCELLED_CARRY_ON : END_NOTE[w.status]}</p>
+        )}
+        {(w.status === "DONE" || w.status === "NEEDS_ATTENTION") && (
+          <Link href={calendarHref({ status: w.status === "DONE" ? "awaiting" : "toWrite" })} className="text-sm font-medium text-primary-strong underline-offset-2 hover:underline">
+            {w.status === "DONE" ? "Review approvals" : "Open the calendar"}
+          </Link>
+        )}
 
-      {gate && !review && <p className="text-sm text-muted-foreground">Loading what to review…</p>}
-      {gate === "ideas" && review && <IdeasReview review={review} limit={postLimit(w.input)} kept={kept ?? []} setKept={setKept} productsOf={productsOf} setProductsOf={setProductsOf} canRun={canRun} />}
-      {(gate === "plan" || gate === "briefs") && review && <PostsReview review={review} accounts={accounts} />}
+        {gate && !review && <p className="text-sm text-muted-foreground">Loading what to review…</p>}
+        {gate === "ideas" && review && <IdeasReview review={review} limit={postLimit(w.input)} kept={kept ?? []} setKept={setKept} productsOf={productsOf} setProductsOf={setProductsOf} canRun={canRun} />}
+        {(gate === "plan" || gate === "briefs") && review && <PostsReview review={review} accounts={accounts} />}
 
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {canRun && w.status !== "CANCELLED" && w.status !== "DONE" && (
-        <div className="flex flex-col gap-2 border-t border-border pt-3">
-          {gate && review && <p className="text-xs text-muted-foreground">{approveNote}</p>}
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {confirmCancel ? (
-              <>
-                <span className="mr-auto text-sm">Cancel the whole workflow? Posts not yet written are cancelled.</span>
-                <Button size="sm" variant="outline" onClick={() => setConfirmCancel(false)} disabled={busy !== null}>Keep it</Button>
-                <Button size="sm" variant="destructive" onClick={() => void act("cancel")} disabled={busy !== null}>
-                  {busy === "cancel" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
-                  Cancel workflow
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button size="sm" variant="ghost" onClick={() => setConfirmCancel(true)} disabled={busy !== null}>Cancel workflow</Button>
-                {retry && (
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {/* Stays in view under a long review: it covers the dialog's bottom padding so nothing scrolls under it. */}
+        <div className="sticky -bottom-6 -mx-6 -mb-6 flex flex-col gap-2 border-t border-border bg-card px-6 pt-3 pb-6 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-8">
+          {canApprove && <p className="text-xs text-muted-foreground">{approveNote}</p>}
+          {confirmCancel ? (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <span className="mr-auto text-sm">Cancel the whole workflow? Posts not yet written are cancelled.</span>
+              <Button size="sm" variant="outline" onClick={() => setConfirmCancel(false)} disabled={busy !== null} autoFocus>Keep it</Button>
+              <Button size="sm" variant="destructive" onClick={() => void act("cancel")} disabled={busy !== null}>
+                {busy === "cancel" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
+                Cancel workflow
+              </Button>
+            </div>
+          ) : (
+            <>
+              {close.note && <p className="text-xs text-muted-foreground">{close.note}</p>}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {cancellable && (
+                  <Button ref={cancelButton} size="sm" variant="ghost" className="mr-auto" onClick={() => setConfirmCancel(true)} disabled={busy !== null}>Cancel workflow</Button>
+                )}
+                <Button size="sm" variant={closeVariant} onClick={onClose} autoFocus={focusClose}>{close.button}</Button>
+                {canRetry && retry && (
                   <Button size="sm" onClick={() => void act("retry")} disabled={busy !== null}>
                     {busy === "retry" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
                     {withPrice("Try again", retry.paid ? retryPrice : null)}
                   </Button>
                 )}
-                {gate && review && (
+                {canApprove && review && (
                   <Button size="sm" onClick={() => void act("approve")} disabled={busy !== null || (gate === "ideas" ? !kept?.length : !review.posts.length)}>
                     {busy === "approve" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
                     {approveLabel}
                   </Button>
                 )}
-              </>
-            )}
-          </div>
+              </div>
+            </>
+          )}
         </div>
-      )}
-    </div>
+      </div>
+    </>
   );
 }
 
-/** The workflow panel in a dialog: opened from the workflow card (Review, Open). */
+/** The workflow panel in a dialog: opened from the workflow card (Review, Open), Past workflows or a link (?workflow=). */
 export function WorkflowDialog({ base, workflowId, canRun, accounts, open, onOpenChange }: { base: string; workflowId: string; canRun: boolean; accounts: Map<string, string>; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Content workflow</DialogTitle>
-          <DialogDescription>The agents stop after each step for your approval of the whole batch.</DialogDescription>
-        </DialogHeader>
-        <WorkflowPanel base={base} workflowId={workflowId} canRun={canRun} accounts={accounts} />
+        <WorkflowPanel base={base} workflowId={workflowId} canRun={canRun} accounts={accounts} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
