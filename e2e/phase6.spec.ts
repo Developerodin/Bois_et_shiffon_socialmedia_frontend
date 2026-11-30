@@ -160,6 +160,9 @@ test.describe("filters and cards at 1920", () => {
         await expect(page).toHaveURL(/cf_stage=planned/);
         await expect(page.getByRole("button", { name: /^Agent stage: Planned, waiting for a brief$/ })).toBeVisible({ timeout: 60_000 });
         await shot(page, "p6-stage-planned-1920");
+        // The month isn't in the URL: a reload shows this month again; step back to December.
+        await expect(days(page).first()).toBeVisible();
+        await nextMonth(page);
       }
     }
     await page.getByRole("button", { name: /^Agent stage: / }).click();
@@ -235,7 +238,8 @@ test.describe("filters and cards at 1920", () => {
     expect.soft(blocked?.top, "blocked card's top line").toContain("Needs attention");
     await shot(page, "p6-month-cards-1920");
     // The day popover of Dec 10.
-    await page.locator('button[data-day="2026-12-10"]').click();
+    // Pressed at its corner: the cards over the cell's middle open the post instead.
+    await page.locator('button[data-day="2026-12-10"]').click({ position: { x: 4, y: 4 } });
     const pop = page.getByRole("dialog").filter({ hasText: /10 December|December 10|10 Dec/ });
     await expect(pop).toBeVisible();
     const popText = (await pop.innerText()).replace(/\s+/g, " ");
@@ -289,7 +293,7 @@ test.describe("day presets at 1440", () => {
       for (let i = 0; i < 4 && !(await page.locator(`button[data-day="${day}"]`).count()); i++) await nextMonth(page);
       const cell = page.locator(`button[data-day="${day}"]`);
       if (!(await cell.count())) return "not in grid";
-      await cell.click();
+      await cell.click({ position: { x: 4, y: 4 } });
       const pop = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Close this day" }) });
       await expect(pop).toBeVisible();
       const has = await pop.getByRole("button", { name: "Create with agents" }).count();
