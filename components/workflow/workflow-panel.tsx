@@ -11,14 +11,15 @@ import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { approveGate, approveIdeas, cancelWorkflow, useWorkflow } from "@/components/workflow/api";
+import { approveGate, approveIdeas, cancelWorkflow, retryWorkflow, useWorkflow } from "@/components/workflow/api";
+import { fetchShared } from "@/components/workspace/use-job";
 import { groupBy } from "@/lib/agent-drawer";
 import { calendarHref } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { dayTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { defaultKept, gateOf, isWorking, postLimit, productsChanged, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
+import { defaultKept, gateOf, isWorking, postLimit, productsChanged, retryTarget, runsStage, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
 import { MAX_WORKFLOW_IDEAS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStageView, type WorkflowView } from "@/shared";
 
 const STAGE_NAME: Record<WorkflowStageView["stage"], string> = { scout: "Scout", planner: "Planner", brief: "Brief writer", creator: "Creator", quality: "Quality" };
@@ -41,9 +42,13 @@ const WORKING_NOTE: Partial<Record<WorkflowView["status"], string>> = {
 const END_NOTE: Partial<Record<WorkflowView["status"], string>> = {
   DONE: "Every post has its draft and its check. Each one now waits for your approval before it can be scheduled.",
   NEEDS_ATTENTION: "It stopped short: an agent found nothing to do (Scout no new ideas, or the Planner nothing to plan), today's AI allowance ran out, or a draft was blocked by its check. Open the calendar to see its posts, or cancel it and start again.",
-  FAILED: "An agent's run failed, and its credits were given back. Cancel this workflow and start again.",
+  FAILED: "An agent's run failed, and its credits were given back.",
   CANCELLED: "This workflow was cancelled. Drafts already written stay; posts not yet written were cancelled.",
 };
+
+/** Under a stopped workflow's failed step (retryTarget): what Try again does. Paid steps' credits came back on failure. */
+const RETRY_NOTE = "Try again restarts that step; the steps after it follow. Or cancel the workflow.";
+const PAID_FAILED = "Its credits were given back.";
 
 /** A workflow that carried on posts already planned gives its unwritten posts back on cancel (server: cancelWorkflow). */
 const CANCELLED_CARRY_ON = "This workflow was cancelled. Drafts already written stay; the other posts are back on your calendar as they were.";
@@ -73,7 +78,7 @@ function ProductChip({ p, reason, onRemove }: { p: WorkflowProductView | undefin
 /** The workflow's stages in a row of dots with their state (Scout only when the workflow started with it, the Planner
  * not when it carries on posts already planned). */
 function Stages({ w }: { w: WorkflowView }) {
-  const shown = w.stages.filter((s) => (s.stage !== "scout" || w.input.start === "scout") && (s.stage !== "planner" || w.input.start !== "brief"));
+  const shown = w.stages.filter((s) => runsStage(w.input, s.stage));
   return (
     <ol aria-label="Steps" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
       {shown.map((s) => (
@@ -194,7 +199,9 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
   const { data: w, failed, reload } = useWorkflow(base, workflowId);
   const workspaceId = workspaceIdOf(base);
   const planPrice = useRunPrice(canRun ? workspaceId : null, "planner");
-  const [busy, setBusy] = useState<"approve" | "cancel" | null>(null);
+  const retry = w ? retryTarget(w) : null;
+  const retryPrice = useRunPrice(canRun && retry?.paid ? workspaceId : null, retry?.stage ?? "planner");
+  const [busy, setBusy] = useState<"approve" | "cancel" | "retry" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [kept, setKept] = useState<string[] | null>(null);
@@ -217,12 +224,19 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
   }
   const gate = gateOf(w.status);
 
-  async function act(kind: "approve" | "cancel") {
-    if (!w || (kind === "approve" && !gate)) return;
+  async function act(kind: "approve" | "cancel" | "retry") {
+    if (!w || (kind === "approve" && !gate) || (kind === "retry" && !retry)) return;
     setBusy(kind);
     setError(null);
     try {
       if (kind === "cancel") await cancelWorkflow(base, w.id);
+      else if (kind === "retry" && retry) {
+        // As a start: the team language first; the answer is read again (patch), and the agents strip sees the run.
+        await ensureWorkLanguage(base);
+        await retryWorkflow(base, w.id, retry.stage);
+        if (retry.paid && workspaceId) void loadPlanCredits(workspaceId, true);
+        void fetchShared(`${base}/agents`, true).catch(() => undefined);
+      }
       else if (gate === "ideas") {
         await ensureWorkLanguage(base);
         const ideas = (kept ?? []).map((id) => {
@@ -235,7 +249,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
       } else if (gate) await approveGate(base, w.id, gate);
       setConfirmCancel(false);
     } catch (e) {
-      if (!isRunCancelled(e)) setError(errorMessage(e, kind === "cancel" ? "Couldn't cancel the workflow. Try again." : "Couldn't approve. Try again."));
+      if (!isRunCancelled(e)) setError(errorMessage(e, kind === "cancel" ? "Couldn't cancel the workflow. Try again." : kind === "retry" ? "Couldn't restart the step. Try again." : "Couldn't approve. Try again."));
     } finally {
       setBusy(null);
     }
@@ -260,7 +274,14 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
       </div>
 
       {isWorking(w.status) && <p className="text-sm text-muted-foreground">{WORKING_NOTE[w.status]}</p>}
-      {END_NOTE[w.status] && <p className="text-sm text-muted-foreground">{w.status === "CANCELLED" && w.input.start === "brief" ? CANCELLED_CARRY_ON : END_NOTE[w.status]}</p>}
+      {retry ? (
+        <div className="flex flex-col gap-1 text-sm">
+          <p className="font-medium">Failed step: {STAGE_NAME[retry.stage]}.{retry.paid ? ` ${PAID_FAILED}` : ""}</p>
+          {canRun && <p className="text-muted-foreground">{RETRY_NOTE}</p>}
+        </div>
+      ) : (
+        END_NOTE[w.status] && <p className="text-sm text-muted-foreground">{w.status === "CANCELLED" && w.input.start === "brief" ? CANCELLED_CARRY_ON : END_NOTE[w.status]}</p>
+      )}
       {(w.status === "DONE" || w.status === "NEEDS_ATTENTION") && (
         <Link href={calendarHref({ status: w.status === "DONE" ? "awaiting" : "toWrite" })} className="text-sm font-medium text-primary-strong underline-offset-2 hover:underline">
           {w.status === "DONE" ? "Review approvals" : "Open the calendar"}
@@ -288,6 +309,12 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts }: { base: st
             ) : (
               <>
                 <Button size="sm" variant="ghost" onClick={() => setConfirmCancel(true)} disabled={busy !== null}>Cancel workflow</Button>
+                {retry && (
+                  <Button size="sm" onClick={() => void act("retry")} disabled={busy !== null}>
+                    {busy === "retry" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
+                    {withPrice("Try again", retry.paid ? retryPrice : null)}
+                  </Button>
+                )}
                 {gate && review && (
                   <Button size="sm" onClick={() => void act("approve")} disabled={busy !== null || (gate === "ideas" ? !kept?.length : !review.posts.length)}>
                     {busy === "approve" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}

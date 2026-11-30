@@ -3,7 +3,7 @@
 import { request } from "@/components/settings/api";
 import { fetchShared, JOB_INTERVALS, putShared, useJob } from "@/components/workspace/use-job";
 import { isWorking } from "@/lib/workflow";
-import type { ApprovedIdea, PatchWorkflowRequest, StartWorkflowRequest, WorkflowView } from "@/shared";
+import type { ApprovedIdea, PatchWorkflowRequest, StartWorkflowRequest, WorkflowStage, WorkflowView } from "@/shared";
 
 /**
  * The content-workflows API (server: app/api/v1/.../content-workflows). `base`: the brand's API path. Reads go through
@@ -32,6 +32,8 @@ async function patch(base: string, id: string, body: PatchWorkflowRequest): Prom
 export const approveIdeas = (base: string, id: string, ideas: ApprovedIdea[]) => patch(base, id, { action: "approve", stage: "ideas", ideas });
 export const approveGate = (base: string, id: string, stage: "plan" | "briefs") => patch(base, id, { action: "approve", stage });
 export const cancelWorkflow = (base: string, id: string) => patch(base, id, { action: "cancel" });
+/** Restarts a failed stage, chain on (server: retryStage); Scout, the Planner and a carried-on Brief writer are charged again. */
+export const retryWorkflow = (base: string, id: string, stage: WorkflowStage) => patch(base, id, { action: "retry", stage });
 
 // Module-level: useJob restarts its polling when these change.
 const pickWorkflow = (d: { workflow: WorkflowView }) => d.workflow;
@@ -45,6 +47,16 @@ export function useWorkflow(base: string, id: string | null, off = false) {
   return useJob(id ? workflowUrl(base, id) : `${listUrl(base)}/none`, { pick: pickWorkflow as (d: never) => WorkflowView, done: settled, intervals: JOB_INTERVALS.always, stopOn: GONE, off: off || !id });
 }
 
+/**
+ * The brand's latest workflows, newest first (the server sends 20 at most: listWorkflows), read once on the shared
+ * cache: the card's current workflow and the past workflows list share one request. undefined while loading.
+ */
+export function useWorkflowList(base: string, off = false): WorkflowListRow[] | undefined {
+  return useJob(listUrl(base), { pick: pickList as (d: never) => WorkflowListRow[], done: once, intervals: JOB_INTERVALS.always, stopOn: GONE, off }).data ?? undefined;
+}
+/** Reads the list again (the past workflows list, on opening: stored statuses move on approval and cancel). */
+export const reloadWorkflowList = (base: string) => fetchShared(listUrl(base), true);
+
 /** How far back the card looks for "the current workflow". */
 const RECENT_MS = 30 * 86_400_000;
 
@@ -55,7 +67,7 @@ const RECENT_MS = 30 * 86_400_000;
  * the first is approved or cancelled. A list of open workflows is the upgrade (Phase 7).
  */
 export function useCurrentWorkflowId(base: string, off = false): string | null | undefined {
-  const list = useJob(listUrl(base), { pick: pickList as (d: never) => WorkflowListRow[], done: once, intervals: JOB_INTERVALS.always, stopOn: GONE, off }).data;
+  const list = useWorkflowList(base, off);
   if (!list) return undefined;
   const now = Date.now();
   const recent = list.filter((w) => w.status !== "CANCELLED" && now - new Date(w.createdAt).getTime() < RECENT_MS);

@@ -10,7 +10,8 @@ import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/langu
 import { errorMessage, request } from "@/components/settings/api";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
-import { startWorkflow, useCurrentWorkflowId, useWorkflow } from "@/components/workflow/api";
+import { startWorkflow, useCurrentWorkflowId, useWorkflow, useWorkflowList } from "@/components/workflow/api";
+import { PastWorkflowsDialog } from "@/components/workflow/past-workflows";
 import { WorkflowDialog } from "@/components/workflow/workflow-panel";
 import { fetchShared, JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { ANALYST_STAGE, CHAIN_AGENTS, CHAIN_STAGES, FLAG_LABEL, nextAction, STAGE_LABEL, stageFlag, stageState, workflowCounts, type NextAction, type StageFlag, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
@@ -145,7 +146,11 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const workflowId = useCurrentWorkflowId(base, !canRead);
   const workflow = useWorkflow(base, workflowId ?? null, !canRead).data;
   const [workflowOpen, setWorkflowOpen] = useState(false);
-  // The workflow started here for the waiting posts: its dialog opens on it, whichever workflow the card shows.
+  // Any workflow at all (the list is the card's own request): Past workflows lists them, 20 at most.
+  const hasPast = (useWorkflowList(base, !canRead)?.length ?? 0) > 0;
+  const [pastOpen, setPastOpen] = useState(false);
+  // The workflow started here for the waiting posts, or one picked from Past workflows: its dialog opens on it,
+  // whichever workflow the card shows.
   const [startedId, setStartedId] = useState<string | null>(null);
   const gate = workflow ? gateOf(workflow.status) : null;
   useEffect(() => {
@@ -283,9 +288,13 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               {!gate && (
                 <Button size="sm" variant="ghost" onClick={() => setWorkflowOpen(true)}>Open</Button>
               )}
+              {hasPast && <Button size="sm" variant="ghost" onClick={() => setPastOpen(true)}>Past workflows</Button>}
             </div>
           ) : workflowId === null ? (
-            <p className="text-xs text-muted-foreground">No workflow yet: Create with agents picks where to post, the products and the ideas.</p>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <p className="min-w-0 flex-1 basis-48 text-muted-foreground">{hasPast ? "No current workflow" : "No workflow yet"}: Create with agents picks where to post, the products and the ideas.</p>
+              {hasPast && <Button size="sm" variant="ghost" onClick={() => setPastOpen(true)}>Past workflows</Button>}
+            </div>
           ) : null}
           {gate ? (
             <div role="status" className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 @min-[34rem]/wf:flex-row @min-[34rem]/wf:items-center">
@@ -396,6 +405,19 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
             )}
           </div>
         </div>
+      )}
+      {pastOpen && (
+        <PastWorkflowsDialog
+          base={base}
+          open={pastOpen}
+          onOpenChange={setPastOpen}
+          onPick={(id) => {
+            // One dialog at a time: the list closes, the picked workflow opens.
+            setPastOpen(false);
+            setStartedId(id);
+            setWorkflowOpen(true);
+          }}
+        />
       )}
       {(startedId ?? workflow?.id) && workflowOpen && (
         <WorkflowDialog
