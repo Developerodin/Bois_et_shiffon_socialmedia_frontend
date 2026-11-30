@@ -28,8 +28,8 @@ test.describe("owner", () => {
   test("products page lists the catalogue and syncs it", async ({ page }) => {
     await page.goto("/products");
     await expect(page.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
-    // Wait for the list: the source line shows once it has loaded.
-    await expect(page.getByText(/From your|No synced source/)).toBeVisible({ timeout: 60_000 });
+    // Wait for the list: its count line shows once it has loaded (the header's source line isn't shown since 8c95a40).
+    await expect(page.getByRole("region", { name: "Catalogue" }).getByText(/^\d[\d,]* products?$/)).toBeVisible({ timeout: 60_000 });
     const sync = page.getByRole("button", { name: "Sync now" });
     if (await sync.isVisible()) {
       await sync.click();
@@ -53,7 +53,7 @@ test.describe("owner", () => {
 
   test("person-owned facts can be edited on a synced product", async ({ page }) => {
     await page.goto("/products");
-    await expect(page.getByText(/From your|No synced source/)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("region", { name: "Catalogue" }).getByText(/^\d[\d,]* products?$/)).toBeVisible({ timeout: 60_000 });
     const firstRow = page.locator("tbody tr").first();
     test.skip((await firstRow.count()) === 0, "this business has no products");
     // Follow this one product by its name: saving re-sorts the list (newest edit first).
@@ -83,7 +83,7 @@ test.describe("owner", () => {
     await expect(dialog).toBeVisible();
     await dialog.getByLabel("Store address", { exact: true }).fill("evil.example.com");
     await dialog.getByLabel("Admin API access token").fill("shpat_not_a_real_token");
-    await dialog.getByRole("button", { name: "Connect" }).click();
+    await dialog.getByRole("button", { name: "Connect with token" }).click();
     await expect(dialog.getByText(/myshopify\.com/i).last()).toBeVisible();
     const opts = shot("shopify-connect");
     if (opts) await page.screenshot(opts);
@@ -98,6 +98,8 @@ test.describe("viewer", () => {
     await expect(page.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add product" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+    // Exact: the top bar's credits button ("… credits …") contains "edit" too. Campaign rows say "Edit <name>".
+    await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(0);
   });
 });
