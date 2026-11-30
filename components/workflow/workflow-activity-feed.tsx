@@ -6,6 +6,7 @@ import type { AgentEvent } from "@/components/agents/api";
 import { request } from "@/components/settings/api";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/time";
+import { isWorking } from "@/lib/workflow";
 import { feedLines, runningStage, type FeedLine } from "@/lib/workflow-events";
 import type { WorkflowView } from "@/shared";
 
@@ -27,7 +28,10 @@ const TONE = ["opacity-50", "opacity-70", "opacity-100"];
  */
 export function WorkflowActivityFeed({ base, w }: { base: string; w: WorkflowView }) {
   const at = runningStage(w);
-  const [state, setState] = useState<{ runId: string; lines: FeedLine[]; still: ReadonlySet<string> } | null>(null);
+  const working = isWorking(w.status);
+  const [state, setState] = useState<{ runId: string; stage: string; lines: FeedLine[]; still: ReadonlySet<string> } | null>(null);
+  // Stopped (gate, done, failed, cancelled): the feed clears, so a later run never shows this one's lines.
+  if (!working && state) setState(null);
 
   useEffect(() => {
     if (!at) return;
@@ -37,7 +41,7 @@ export function WorkflowActivityFeed({ base, w }: { base: string; w: WorkflowVie
       (d) => {
         if (ctrl.signal.aborted) return;
         const lines = feedLines(d.events ?? []);
-        setState((s) => (s?.runId === at.runId ? { ...s, lines } : { runId: at.runId, lines, still: new Set(lines.map((l) => l.id)) }));
+        setState((s) => (s?.runId === at.runId ? { ...s, lines } : { runId: at.runId, stage: at.stage, lines, still: new Set(lines.map((l) => l.id)) }));
       },
       () => undefined,
     );
@@ -46,10 +50,14 @@ export function WorkflowActivityFeed({ base, w }: { base: string; w: WorkflowVie
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, w, at?.runId, at?.stage]);
 
-  if (!at || state?.runId !== at.runId || !state.lines.length) return null;
-  const { lines, still } = state;
+  if (!working) return null;
+  // Between runs, or until a new run's first read arrives, the last lines stay, dimmed; the row keeps its height
+  // (three lines and the link) while the workflow works, so the bar and the stages below never jump.
+  const stale = !state || state.runId !== at?.runId;
+  const lines = state?.lines ?? [];
+  const still = state?.still ?? new Set<string>();
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className={cn("flex min-h-[4.75rem] min-w-0 flex-col gap-1 transition-opacity duration-200 motion-reduce:transition-none", stale && "opacity-50")}>
       <ol aria-label="Latest activity" className="flex min-w-0 flex-col gap-0.5">
         {lines.map((l, i) => (
           <li
@@ -66,12 +74,12 @@ export function WorkflowActivityFeed({ base, w }: { base: string; w: WorkflowVie
           </li>
         ))}
       </ol>
-      <Link
-        href={`/?agent=${encodeURIComponent(at.stage)}&runId=${encodeURIComponent(at.runId)}`}
+      {state && lines.length > 0 && <Link
+        href={`/?agent=${encodeURIComponent(state.stage)}&runId=${encodeURIComponent(state.runId)}`}
         className="w-fit text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
       >
         Full history
-      </Link>
+      </Link>}
     </div>
   );
 }
