@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { boardChoice, mergeBoards, publishBlocker, publishCalls } from "@/components/workspace/release";
+import { boardChoice, defaultAccount, mergeBoards, publishBlocker, publishCalls } from "@/components/workspace/release";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
@@ -56,6 +56,8 @@ type Release = {
   videoUrl?: string | null;
   /** A Pinterest Pin's planned board; older servers omit it. */
   plannedBoard?: { id: string; name: string } | null;
+  /** The account a workflow planned the post for (the schedule step starts on it); older servers omit it. */
+  plannedConnectionId?: string | null;
   decisions: Decision[];
   attempts: Attempt[];
   productIssues: ProductIssue[];
@@ -417,7 +419,7 @@ function PublishForm({ base, data, photos = [], photosFixed = false, version, ap
   const { requirements: req, accounts } = data;
   // A studio reel posts its own video: no link to ask for.
   const needsLink = req.needsVideo && !req.studio;
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [accountId, setAccountId] = useState(() => defaultAccount(accounts, data.plannedConnectionId));
   // Boards made here, per account, merged into every reload so a poll that predates them doesn't drop them.
   const [made, setMade] = useState<Record<string, { id: string; name: string }[]>>({});
   const served = data.boards?.[accountId];
