@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextAction, POST_STAGE_LABEL, POST_STAGES, postStage, preselectedChannels, singleRunBody, stageFlag, stageHint, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
+import { nextAction, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGES, postStage, preselectedChannels, singleRunBody, stageFlag, stageHint, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
 
 describe("a plain Run from the web", () => {
   it("runs the Planner alone (the runs route would chain it), and sends nothing for the other agents", () => {
@@ -117,6 +117,8 @@ describe("postStage (the calendar's agent stage)", () => {
     expect(postStage(p("REJECTED"))).toBeNull();
     expect(postStage(p("CANCELLED"))).toBeNull();
     expect(Object.keys(POST_STAGE_LABEL)).toEqual([...POST_STAGES]);
+    expect(Object.keys(POST_STAGE_SHORT)).toEqual([...POST_STAGES]);
+    for (const short of Object.values(POST_STAGE_SHORT)) expect(short.length).toBeLessThanOrEqual(17);
   });
   it("names the agent a post waits for, only while one is next (the status badge says the rest)", () => {
     expect(stageHint(p("PLANNED"))).toBe("Waiting for a brief");

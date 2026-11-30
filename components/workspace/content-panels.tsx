@@ -24,7 +24,7 @@ import { PeekSlot, usePeekTitle } from "@/components/workspace/peek";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { POST_STAGE_LABEL, POST_STAGES, stageHint, stageQueue } from "@/lib/agent-workflow";
+import { POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { dayTime } from "@/lib/time";
@@ -760,10 +760,11 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false }
   const d = postCardDetails(item, accounts);
   // The channel's label already names an Instagram format; the line adds a carousel's pictures, a pin's board and where it leads, or a Facebook Post's Page.
   const extra = postCardLine({ ...d, format: null });
-  // The product it features and the agent it waits for: in the tooltip, and the product on a stacked card's top line
-  // (no new line: the card heights feed dayCards).
+  // The stage on a stacked card's top line (owner's call: the stage shows, the product goes in the tooltip); the product
+  // and the agent it waits for in the tooltip and accessible name. No new line: the card heights feed dayCards.
   const product = productLabel(item.products);
   const hint = stageHint(item);
+  const stage = postStage(item);
   const thumb = useStableSignedUrl(d.thumb);
   return (
     <CalendarCard
@@ -778,7 +779,7 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false }
           <Icon className="size-3 shrink-0" />
           {time && <span className="shrink-0 tabular-nums">{time}</span>}
           {d.format && <span className="shrink-0">&middot; {d.format}</span>}
-          {product && <span className="truncate">&middot; {product}</span>}
+          {stage && <span className="truncate">&middot; {POST_STAGE_SHORT[stage]}</span>}
         </span>
       }
       lead={<Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />}

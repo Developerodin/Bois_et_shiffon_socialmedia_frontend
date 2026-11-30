@@ -170,6 +170,17 @@ export const POST_STAGE_LABEL: Record<PostStage, string> = {
   published: "Published",
   attention: "Needs attention",
 };
+/** The stage in a word or two, for a month card's top line (34 px tall: it has to stay short). */
+export const POST_STAGE_SHORT: Record<PostStage, string> = {
+  planned: "Needs a brief",
+  brief: "Needs a draft",
+  check: "In quality check",
+  awaiting: "Awaiting approval",
+  approved: "Approved",
+  scheduled: "Scheduled",
+  published: "Published",
+  attention: "Needs attention",
+};
 type StagedPost = { status: string; publishIssue?: "FAILED" | "CHECK" | null; studio?: boolean; workflowId?: string | null; latest?: { check?: { overall?: string } | null } | null };
 const BY_STATUS: Partial<Record<string, PostStage>> = {
   PLANNED: "planned", BRIEF_READY: "brief", DRAFT_REVIEW: "check", AWAITING_APPROVAL: "awaiting", APPROVED: "approved", SCHEDULED: "scheduled", PUBLISHED: "published", REVIEWED: "published",
