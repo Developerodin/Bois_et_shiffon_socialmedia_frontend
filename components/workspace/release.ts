@@ -20,3 +20,51 @@ export function boardChoice(boards: readonly { id: string }[], current: string, 
   if (boards.some((b) => b.id === current)) return null;
   return plannedListed ? planned : boards[0].id;
 }
+
+/** What the publish form knows when it decides whether Publish can be pressed. */
+export type PublishCheck = {
+  needsBoard: boolean;
+  /** undefined while loading, null when Pinterest couldn't be read. */
+  boards: readonly unknown[] | null | undefined;
+  boardId: string;
+  uploading: boolean;
+  imageCount: number;
+  minImages: number;
+  maxImages: number;
+  allHttps: boolean;
+  needsLink: boolean;
+  videoHttps: boolean;
+  later: boolean;
+  /** datetime-local value, "" when none. */
+  runAt: string;
+  now: Date;
+};
+
+/** Why Publish is disabled, as a sentence shown under it, or null when it can be pressed. The first reason wins. */
+export function publishBlocker(c: PublishCheck): string | null {
+  if (c.needsBoard && !c.boardId) {
+    if (c.boards === undefined) return "Loading boards from Pinterest…";
+    if (c.boards === null) return "Boards couldn't be loaded from Pinterest.";
+    if (!c.boards.length) return "This account has no boards yet: create one below.";
+    return "Choose a board.";
+  }
+  if (c.uploading) return "Wait for the upload to finish.";
+  if (c.imageCount < c.minImages) return c.minImages > 1 ? `Add at least ${c.minImages} images.` : "Add an image.";
+  if (c.imageCount > c.maxImages) return c.maxImages ? `Use at most ${c.maxImages} image${c.maxImages === 1 ? "" : "s"}.` : "Reels take a video link, not images.";
+  if (!c.allHttps) return "Image links must start with https://.";
+  if (c.needsLink && !c.videoHttps) return "Add a public https video link.";
+  if (c.later && !c.runAt) return "Pick a date and time.";
+  if (c.later && new Date(c.runAt).getTime() <= c.now.getTime()) return "Pick a time in the future.";
+  return null;
+}
+
+type Board = { id: string; name: string };
+
+/**
+ * An account's boards as the form lists them: the server's list (undefined while loading, null when it couldn't load)
+ * plus boards made in the form, each once. A board made here always shows, even when Pinterest's list didn't load.
+ */
+export function mergeBoards(served: readonly Board[] | null | undefined, made: readonly Board[]): readonly Board[] | null | undefined {
+  if (!made.length) return served;
+  return [...(served ?? []), ...made.filter((b, i) => !served?.some((x) => x.id === b.id) && made.findIndex((x) => x.id === b.id) === i)];
+}

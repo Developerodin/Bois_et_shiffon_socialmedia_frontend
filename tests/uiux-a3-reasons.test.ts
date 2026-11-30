@@ -11,6 +11,7 @@ describe("disabled buttons say why in visible text", () => {
     expect(src).toContain('id="approve-why"');
     expect(src).not.toContain('title="Fix the quality blockers first"');
     expect(src).not.toContain("(needed to");
+    expect(src).toContain('aria-describedby={missing ? "publish-why" : undefined}');
   });
   it("Draft post / Create post explains what is missing", () => {
     const src = read("components/workspace/new-post-dialog.tsx");

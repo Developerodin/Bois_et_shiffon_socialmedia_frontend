@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardChoice, publishCalls } from "@/components/workspace/release";
+import { boardChoice, mergeBoards, publishBlocker, publishCalls, type PublishCheck } from "@/components/workspace/release";
 
 describe("publishCalls", () => {
   const body = { connectionId: "c1" };
@@ -31,5 +31,41 @@ describe("boardChoice", () => {
   it("on another account, falls back when the current board isn't listed there", () => {
     expect(boardChoice([{ id: "x1" }], "b2", "b2", "b2")).toBe("x1");
     expect(boardChoice([], "b2", "b2", null)).toBeNull();
+  });
+});
+
+describe("publishBlocker", () => {
+  const ok: PublishCheck = { needsBoard: true, boards: [{}], boardId: "b1", uploading: false, imageCount: 1, minImages: 1, maxImages: 1, allHttps: true, needsLink: false, videoHttps: false, later: false, runAt: "", now: new Date("2026-11-30T12:00:00") };
+  it("is null when everything is in place", () => expect(publishBlocker(ok)).toBeNull());
+  it.each<[Partial<PublishCheck>, string]>([
+    [{ boardId: "", boards: undefined }, "Loading boards from Pinterest…"],
+    [{ boardId: "", boards: null }, "Boards couldn't be loaded from Pinterest."],
+    [{ boardId: "", boards: [] }, "This account has no boards yet: create one below."],
+    [{ boardId: "" }, "Choose a board."],
+    [{ uploading: true }, "Wait for the upload to finish."],
+    [{ imageCount: 0 }, "Add an image."],
+    [{ imageCount: 1, minImages: 2, maxImages: 10 }, "Add at least 2 images."],
+    [{ imageCount: 2 }, "Use at most 1 image."],
+    [{ imageCount: 1, minImages: 0, maxImages: 0 }, "Reels take a video link, not images."],
+    [{ allHttps: false }, "Image links must start with https://."],
+    [{ needsLink: true }, "Add a public https video link."],
+    [{ later: true }, "Pick a date and time."],
+    [{ later: true, runAt: "2026-11-30T11:59" }, "Pick a time in the future."],
+  ])("%j says %s", (change, reason) => expect(publishBlocker({ ...ok, ...change })).toBe(reason));
+  it("a board isn't asked for when the channel has none", () => expect(publishBlocker({ ...ok, needsBoard: false, boardId: "" })).toBeNull());
+  it("a future time passes", () => expect(publishBlocker({ ...ok, later: true, runAt: "2026-11-30T12:30" })).toBeNull());
+});
+
+describe("mergeBoards", () => {
+  const oak = { id: "b1", name: "Oak" }, pine = { id: "b2", name: "Pine" };
+  it("keeps the served state when nothing was made here", () => {
+    expect(mergeBoards(undefined, [])).toBeUndefined();
+    expect(mergeBoards(null, [])).toBeNull();
+    expect(mergeBoards([oak], [])).toEqual([oak]);
+  });
+  it("adds boards made here once, after the served ones", () => expect(mergeBoards([oak], [oak, pine])).toEqual([oak, pine]));
+  it("shows a board made here while the list couldn't load or is still loading", () => {
+    expect(mergeBoards(null, [pine])).toEqual([pine]);
+    expect(mergeBoards(undefined, [pine])).toEqual([pine]);
   });
 });

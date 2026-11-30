@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, Check, CircleAlert, Download, ExternalLink, ImageUp, Send, ShieldCheck, Undo2, X } from "lucide-react";
+import { CalendarClock, Check, CircleAlert, Download, ExternalLink, ImageUp, Info, Plus, Send, ShieldCheck, Undo2, X } from "lucide-react";
 import { ApiError, request } from "@/components/settings/api";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { boardChoice, publishCalls } from "@/components/workspace/release";
+import { boardChoice, mergeBoards, publishBlocker, publishCalls } from "@/components/workspace/release";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
@@ -403,7 +403,10 @@ function PublishForm({ base, data, photos = [], photosFixed = false, version, ap
   // A studio reel posts its own video: no link to ask for.
   const needsLink = req.needsVideo && !req.studio;
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
-  const boards = data.boards?.[accountId];
+  // Boards made here, per account, merged into every reload so a poll that predates them doesn't drop them.
+  const [made, setMade] = useState<Record<string, { id: string; name: string }[]>>({});
+  const served = data.boards?.[accountId];
+  const boards = useMemo(() => mergeBoards(served, made[accountId] ?? []), [served, made, accountId]);
   const [boardId, setBoardId] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
@@ -456,15 +459,10 @@ function PublishForm({ base, data, photos = [], photosFixed = false, version, ap
     );
   }
 
-  const missing =
-    (req.needsBoard && !boardId && "Choose a board") ||
-    (uploading && "Uploading…") ||
-    (imageCount < req.minImages && (req.minImages > 1 ? `Add at least ${req.minImages} images` : "Add an image")) ||
-    (imageCount > req.maxImages && (req.maxImages ? `At most ${req.maxImages} images` : "Reels take a video link, not images")) ||
-    (!allHttps && "Image links must start with https://") ||
-    (needsLink && video?.protocol !== "https:" && "Add a public https video link") ||
-    (later && !runAt && "Pick a date and time") ||
-    null;
+  const missing = publishBlocker({
+    needsBoard: req.needsBoard, boards, boardId, uploading, imageCount, minImages: req.minImages, maxImages: req.maxImages,
+    allHttps, needsLink, videoHttps: video?.protocol === "https:", later, runAt, now: new Date(),
+  });
 
   async function upload(files: FileList | null) {
     if (!files?.length) return;
@@ -532,11 +530,21 @@ function PublishForm({ base, data, photos = [], photosFixed = false, version, ap
           ) : boards === null ? (
             <p className="text-sm text-destructive">Couldn&rsquo;t load boards from Pinterest. Reconnect the account and try again.</p>
           ) : boards.length === 0 ? (
-            <p className="text-sm text-muted-foreground">This account has no boards yet. Create one on Pinterest, then reopen this post.</p>
+            <p className="text-sm text-muted-foreground">This account has no boards yet. Create one below.</p>
           ) : (
             <select id="pub-board" value={boardId} onChange={(e) => setBoardId(e.target.value)} className={SELECT_CLASS}>
               {boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
+          )}
+          {boards !== undefined && (
+            <NewBoard
+              key={accountId}
+              url={`${base}/connections/${encodeURIComponent(accountId)}/pinterest/boards`}
+              onMade={(b) => {
+                setMade((m) => ({ ...m, [accountId]: [...(m[accountId] ?? []), b] }));
+                setBoardId(b.id);
+              }}
+            />
           )}
         </div>
       )}
@@ -607,14 +615,87 @@ function PublishForm({ base, data, photos = [], photosFixed = false, version, ap
 
       {error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={pending || Boolean(missing)}>
+        <Button type="submit" disabled={pending || Boolean(missing)} aria-describedby={missing ? "publish-why" : undefined}>
           {later ? <CalendarClock aria-hidden /> : <Send aria-hidden />}
           {pending ? (later ? "Scheduling…" : "Publishing…") : confirming ? (later ? `Confirm: schedule for ${account?.displayName}` : `Confirm: post to ${account?.displayName} now`) : later ? "Schedule" : "Publish now"}
         </Button>
         {confirming && !pending && <Button type="button" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>}
-        {missing && <span className="text-xs text-muted-foreground">{missing}</span>}
       </div>
+      {missing && <p id="publish-why" className="flex items-start gap-2 text-sm text-muted-foreground"><Info aria-hidden className="mt-0.5 size-4 shrink-0" />{missing}</p>}
     </form>
+  );
+}
+
+/**
+ * "New board" under Board: a name and a Secret box, made on Pinterest at once. Enter in the name creates the board
+ * (it never submits the publish form around it); focus goes to the name on open and back to the toggle on close.
+ */
+function NewBoard({ url, onMade }: { url: string; onMade: (b: { id: string; name: string }) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [secret, setSecret] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) field.current?.focus();
+    else if (wasOpen.current) toggle.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+
+  function close() {
+    setOpen(false);
+    setName("");
+    setSecret(false);
+    setError(null);
+  }
+  async function create() {
+    if (pending || !name.trim()) return;
+    setPending(true);
+    setError(null);
+    try {
+      onMade(await request<{ id: string; name: string }>(url, { method: "POST", body: JSON.stringify({ name: name.trim(), privacy: secret ? "SECRET" : "PUBLIC" }) }));
+      close();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <Button ref={toggle} type="button" variant="ghost" size="sm" className="w-fit" onClick={() => setOpen(true)}>
+        <Plus aria-hidden /> New board
+      </Button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+      <label htmlFor="new-board-name" className="text-sm font-medium">New board name</label>
+      <Input
+        id="new-board-name"
+        ref={field}
+        value={name}
+        maxLength={50}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void create(); } }}
+        className="h-11"
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? "new-board-error" : undefined}
+      />
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} className="size-4 accent-primary" />
+        Secret board (only you and people you invite see it)
+      </label>
+      {error && <p id="new-board-error" role="alert" className="flex items-start gap-2 text-sm text-destructive"><CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" disabled={pending || !name.trim()} onClick={() => void create()}>{pending ? "Creating…" : "Create board"}</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={close}>Cancel</Button>
+      </div>
+    </div>
   );
 }
 
