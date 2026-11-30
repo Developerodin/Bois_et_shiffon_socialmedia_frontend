@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, LoaderCircle, Sparkles, X } from "lucide-react";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
 import type { Product } from "@/components/products/api";
@@ -95,6 +95,8 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [workflowId, setWorkflowId] = useState<string | null>(null);
+  // The caller's open and date as last seen (controlled mode), to start fresh in the render that opens it.
+  const [seen, setSeen] = useState<{ open: boolean; date?: string }>({ open: false, date });
 
   const given = conns && typeof conns === "object" ? conns.list : null;
   // The page's list; ours when the page has none (or is still reading it). The role can't read them ("hidden", a 403)
@@ -145,11 +147,13 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
     },
     [busy, reset, controlled, onOpenChange],
   );
-  // Opened by the caller: start fresh, as the button does.
-  useEffect(() => {
-    if (controlled && openProp) reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on opening (and a new day): a caller's re-rendered ideaIds array must not reset the steps
-  }, [controlled, openProp, date]);
+  // Opened by the caller (or given a new day while open): start fresh, as the button does, in this same render, so the
+  // dialog never shows the last session for a frame (nor reads its workflow). Only on opening and a new day: a caller's
+  // re-rendered ideaIds array must not reset the steps.
+  if (controlled && (openProp !== seen.open || date !== seen.date)) {
+    setSeen({ open: openProp, date });
+    if (openProp) reset();
+  }
   const withCampaign = campaign && campaignOn ? campaign : null;
 
   if (!canRun) return null;
