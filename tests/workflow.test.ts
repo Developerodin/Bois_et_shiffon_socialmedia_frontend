@@ -204,13 +204,14 @@ describe("the past workflows list", () => {
     expect(scopeLine({ input })).toBe("Brand posts · Instagram");
   });
 
-  it("names the source, the scope and the stored status where it can be trusted", () => {
+  it("names the source, the scope and the status", () => {
     expect(pastWorkflowRow({ source: "web-chain", status: "REVIEW_BRIEFS", input })).toEqual({ source: "Run the chain", status: "Briefs ready for your review", scope: "Brand posts · Instagram" });
     expect(pastWorkflowRow({ source: "automation", status: "CANCELLED", input }).status).toBe("Cancelled");
     expect(pastWorkflowRow({ source: "web-wizard", status: "REVIEW_IDEAS", input }).source).toBe("Create with agents");
   });
 
-  it("says Started for a stored working status, which may since have finished or failed", () => {
-    for (const status of ["SCOUTING", "PLANNING", "RUNNING"] as const) expect(pastWorkflowRow({ source: "mobile", status, input }).status).toBe("Started");
+  it("shows the live status the server derives, and the post count when the row has one", () => {
+    expect(pastWorkflowRow({ source: "mobile", status: "DONE", input, posts: { AWAITING_APPROVAL: 3 } })).toEqual({ source: "Phone app", status: "Done: posts await approval", scope: "Brand posts · Instagram · 3 planned posts" });
+    expect(pastWorkflowRow({ source: "mobile", status: "PLANNING", input }).status).toBe("Planning posts");
   });
 });

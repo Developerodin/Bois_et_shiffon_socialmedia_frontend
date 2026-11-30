@@ -196,14 +196,11 @@ export const WORKFLOW_SOURCE_LABEL: Record<WorkflowSource, string> = {
 };
 
 /**
- * One row of the past workflows list (GET .../content-workflows). Its status is the stored one: the review gates, a
- * cancel and DRAFT are kept as written, but SCOUTING, PLANNING and RUNNING are written on start and approval and never
- * moved on (done, failed and needs attention are derived on reading one workflow), so they say only "Started"; opening
- * the row shows the live status. Upgrade: the server's list derives the status (and post counts) per row.
+ * One row of the past workflows list (GET .../content-workflows): its live status (the server derives it per row, as
+ * for one workflow) and its scope with the post count when the row has one.
  */
-export function pastWorkflowRow(w: Pick<WorkflowView, "source" | "status" | "input">): { source: string; status: string; scope: string } {
-  const status = isWorking(w.status) ? "Started" : WORKFLOW_STATUS_LABEL[w.status];
-  return { source: WORKFLOW_SOURCE_LABEL[w.source] ?? w.source, status, scope: scopeLine(w) };
+export function pastWorkflowRow(w: Pick<WorkflowView, "source" | "status" | "input"> & { posts?: WorkflowView["posts"] }): { source: string; status: string; scope: string } {
+  return { source: WORKFLOW_SOURCE_LABEL[w.source] ?? w.source, status: WORKFLOW_STATUS_LABEL[w.status], scope: scopeLine(w) };
 }
 
 /**
