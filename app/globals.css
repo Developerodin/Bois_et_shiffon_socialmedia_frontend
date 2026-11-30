@@ -216,6 +216,65 @@
 .check-in {
   animation: check-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+/* The workflow dialog's AI core (components/workflow/agent-core.tsx). Ink and stone only, no glow. Every part rests in
+   its final, visible state; loops run only under [data-state="running"], so a core that stops is still at once.
+   Transforms and opacity only. */
+.agent-core { color: var(--primary); }
+.agent-core svg { overflow: visible; }
+.agent-core .core-ring-inner { stroke: var(--border); }
+.agent-core .core-ring-outer { stroke: color-mix(in srgb, var(--primary) 35%, transparent); transform-origin: 44px 44px; }
+.agent-core .core-orbit { fill: var(--primary); transform-origin: 44px 44px; }
+.agent-core .core-twinkle { fill: color-mix(in srgb, var(--primary) 70%, transparent); transform-box: fill-box; transform-origin: center; }
+.agent-core .core-motif { fill: color-mix(in srgb, var(--primary) 55%, transparent); stroke: color-mix(in srgb, var(--primary) 40%, transparent); }
+.agent-core .core-motif rect, .agent-core .core-motif circle { stroke: none; }
+.agent-core .core-type { transform-box: fill-box; transform-origin: left; }
+.agent-core .core-node { transform-box: fill-box; transform-origin: center; }
+.agent-core .core-check { stroke: var(--primary); stroke-dasharray: 1; stroke-dashoffset: 0; animation: core-draw 520ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both; }
+.agent-core[data-state="waiting"] .core-ring-outer { stroke: var(--warning); }
+.agent-core[data-state="attention"] .core-ring-outer { stroke: color-mix(in srgb, var(--warning) 60%, transparent); }
+.agent-core[data-state="failed"] .core-ring-outer { stroke: color-mix(in srgb, var(--destructive) 55%, transparent); }
+.agent-core[data-state="done"] .core-ring-outer { stroke: var(--primary); }
+.agent-core:is([data-state="cancelled"], [data-state="idle"]) { color: var(--muted-foreground); }
+.agent-core:is([data-state="cancelled"], [data-state="idle"]) .core-ring-outer { stroke: var(--border); }
+.agent-core[data-state="cancelled"] { opacity: 0.6; }
+
+.agent-core[data-state="running"] .core-disc { animation: core-breathe 2.6s ease-in-out infinite; }
+.agent-core[data-state="running"] .core-ring-outer { animation: core-spin 10s linear infinite; }
+.agent-core[data-state="running"] .core-orbit { animation: core-spin 5s linear infinite; }
+.agent-core[data-state="running"] .core-orbit-slow { animation-duration: 7.3s; animation-direction: reverse; }
+.agent-core[data-state="running"] .core-twinkle { animation: core-twinkle 4.7s ease-in-out infinite both; }
+.agent-core[data-state="running"] .core-twinkle-rare { animation-duration: 9.4s; animation-delay: 5.2s; }
+.agent-core[data-state="running"] .core-node { animation: core-node 2.4s ease-in-out infinite both; }
+.agent-core[data-state="running"] .core-path { animation: core-fade 2.4s ease-in-out infinite; }
+.agent-core[data-state="running"] .core-type { animation: core-type 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite both; }
+.agent-core[data-state="running"] .core-swap-a { animation: core-swap-a 3.2s ease-in-out infinite; }
+.agent-core[data-state="running"] .core-swap-b { animation: core-swap-b 3.2s ease-in-out infinite; }
+.agent-core[data-state="running"] .core-scan { animation: core-scan 2.8s ease-in-out infinite alternate; }
+.agent-core[data-state="running"] .core-icon { animation: core-icon 2.6s ease-in-out infinite; }
+.agent-core[data-paused] * { animation-play-state: paused !important; }
+.agent-core .core-mark { animation: check-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes core-spin { to { transform: rotate(360deg); } }
+@keyframes core-breathe { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.94); opacity: 0.75; } }
+@keyframes core-icon { 0%, 100% { transform: none; } 50% { transform: scale(0.96); } }
+@keyframes core-twinkle { 0%, 70%, 100% { opacity: 0; transform: scale(0.4); } 80% { opacity: 1; transform: scale(1); } 90% { opacity: 0.3; transform: scale(0.8); } }
+@keyframes core-node { 0%, 100% { opacity: 0.35; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1.15); } }
+@keyframes core-fade { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+@keyframes core-type { 0% { transform: scaleX(0); opacity: 0; } 15% { opacity: 1; } 45%, 85% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes core-swap-a { 0%, 35% { transform: none; } 50%, 85% { transform: translateX(16px); } 100% { transform: none; } }
+@keyframes core-swap-b { 0%, 35% { transform: none; } 50%, 85% { transform: translateX(-16px); } 100% { transform: none; } }
+@keyframes core-scan { from { transform: translateY(-12px); opacity: 0.3; } 50% { opacity: 0.9; } to { transform: translateY(12px); opacity: 0.3; } }
+@keyframes core-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* The "Create with agents" dialog's entrance (workflow-panel.tsx, plan-with-agents.tsx), on open only. The scrim fades
+   over a light static blur; the dialog rises a few px from 0.97. transform only: Tailwind's centring is the separate
+   translate property. */
+@keyframes wf-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wf-dialog-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
+.wf-scrim { backdrop-filter: blur(2px); }
+.wf-scrim[data-state="open"] { animation: wf-scrim-in 200ms ease-out both; }
+.wf-dialog[data-state="open"] { animation: wf-dialog-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
 /* An opened <details> eases its content in instead of popping. */
 details[open] > :not(summary) {
   animation: rise-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -232,6 +291,12 @@ details[open] > :not(summary) {
   .check-in,
   details[open] > :not(summary) {
     animation: none;
+  }
+  /* The workflow dialog's core and entrance: nothing moves; the check and marks show at once. */
+  .agent-core *,
+  .wf-scrim[data-state],
+  .wf-dialog[data-state] {
+    animation: none !important;
   }
   .slide-indicator,
   .nav-progress[data-state] {

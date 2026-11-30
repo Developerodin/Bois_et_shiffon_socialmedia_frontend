@@ -323,7 +323,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
         </Button>
       )}
       <Dialog open={open} onOpenChange={change}>
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="wf-dialog sm:max-w-2xl" overlayClassName="wf-scrim">
           {!workflowId && (
             <DialogHeader>
               <DialogTitle>Create with agents</DialogTitle>

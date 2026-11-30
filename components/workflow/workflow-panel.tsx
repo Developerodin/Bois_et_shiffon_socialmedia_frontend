@@ -361,7 +361,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
 export function WorkflowDialog({ base, workflowId, canRun, accounts, open, onOpenChange }: { base: string; workflowId: string; canRun: boolean; accounts: Map<string, string>; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="wf-dialog sm:max-w-2xl" overlayClassName="wf-scrim">
         <WorkflowPanel base={base} workflowId={workflowId} canRun={canRun} accounts={accounts} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
