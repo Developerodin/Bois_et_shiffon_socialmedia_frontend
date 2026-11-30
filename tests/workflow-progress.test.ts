@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeCopy, destinationChips, linkedWorkflow, stageTimeline, statusMessage, withoutLinkedWorkflow, workflowProgress } from "@/lib/workflow-progress";
+import { closeCopy, destinationChips, doneSummary, linkedWorkflow, stageTimeline, statusMessage, withoutLinkedWorkflow, workflowProgress } from "@/lib/workflow-progress";
 import type { WorkflowStage, WorkflowStageView, WorkflowView } from "@/shared";
 
 type State = WorkflowStageView["state"];
@@ -126,8 +126,21 @@ describe("what the workflow says it is doing", () => {
   it("a stopped workflow names where it stopped; its explanation stays the panel's", () => {
     expect(statusMessage(planner("FAILED", ["idle", "failed"]))).toEqual({ title: "Planner failed", detail: null });
     expect(statusMessage(wf("NEEDS_ATTENTION", ["nothing-to-do"]))).toEqual({ title: "Scout needs your attention", detail: null });
-    expect(statusMessage(wf("DONE", ["completed", "completed", "completed", "completed", "completed"])).title).toBe("All stages done");
+    expect(statusMessage(wf("DONE", ["completed", "completed", "completed", "completed", "completed"])).title).toBe("No drafts were made");
     expect(statusMessage(wf("CANCELLED", ["completed"])).title).toBe("Workflow cancelled");
+  });
+});
+
+describe("a finished workflow's summary", () => {
+  const done = (posts: Record<string, number>) => doneSummary(wf("DONE", [], { posts }));
+  it("counts the drafts from the view's posts, never invented", () => {
+    expect(done({ AWAITING_APPROVAL: 5 })).toEqual({ title: "5 drafts ready for approval", ready: 5 });
+    expect(done({ AWAITING_APPROVAL: 1 })).toEqual({ title: "1 draft ready for approval", ready: 1 });
+    expect(done({ AWAITING_APPROVAL: 3, BLOCKED: 1 })).toEqual({ title: "3 drafts ready · 1 needs attention", ready: 3 });
+    expect(done({ BLOCKED: 2, CANCELLED: 4 })).toEqual({ title: "2 need attention", ready: 0 });
+    expect(done({ APPROVED: 2, SCHEDULED: 1 })).toEqual({ title: "3 approved", ready: 0 });
+    expect(done({ CANCELLED: 2 })).toEqual({ title: "No drafts were made", ready: 0 });
+    expect(done({})).toEqual({ title: "No drafts were made", ready: 0 });
   });
 });
 
