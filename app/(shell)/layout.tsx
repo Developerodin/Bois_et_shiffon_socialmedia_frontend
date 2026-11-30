@@ -41,8 +41,13 @@ export default async function ShellLayout({ children }: { children: React.ReactN
       <Suspense fallback={<div className="hidden h-full w-[232px] shrink-0 bg-card xl:block" />}>
         <Sidebar {...sidebarProps} />
       </Suspense>
+      {/* Fragments: when a client component's code arrives after hydration starts, React re-runs it and (React 19.2)
+          loses its position among siblings, which shifted every useId under it (the top bar's Radix menu ids didn't
+          match the server's). As a fragment's only child its position is held by the fragment, so ids stay stable. */}
+      <>
       <AssistantProvider>
         <div className="flex min-w-0 flex-1 flex-col">
+          <>
           <TopBar
             brandName={brandName}
             workspaceId={workspaceId}
@@ -57,6 +62,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
               </Suspense>
             }
           />
+          </>
           {/* The top bar spans the page and the Bois & Chiffons column, so its controls sit at the window's right edge. */}
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
@@ -72,6 +78,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
           </div>
         </div>
       </AssistantProvider>
+      </>
       {workspaceId && shell.activeBrandId && shell.brandPermissions.includes("agents.read") ? (
         <AgentWatcher key={shell.activeBrandId} workspaceId={workspaceId} brandId={shell.activeBrandId} />
       ) : null}
