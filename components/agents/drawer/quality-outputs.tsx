@@ -217,7 +217,8 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
                   onToggle={() => toggle(p.id)}
                   onOpenPost={onOpenPost}
                   actions={
-                    canRun ? (
+                    // A YouTube post is never the Creator's (server creator.ts): it is fixed by editing it.
+                    canRun && p.channel !== "YOUTUBE_VIDEO" ? (
                       waiting ? (
                         // No spinner: a run that ends with nothing to do leaves the version as it was; a failed run gives Fix back.
                         <span role="status" className="text-xs text-muted-foreground">

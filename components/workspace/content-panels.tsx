@@ -870,8 +870,15 @@ const postSummary = (i: ContentItem) => ({ title: i.title, time: i.scheduledFor 
 
 /* ───────────── Centre: one post ───────────── */
 
-/** What moves this post forward, and which agent does it. Approval and publishing live in the release panel. */
+/**
+ * What moves this post forward, and which agent does it. Approval and publishing live in the release panel. A YouTube
+ * post is never the Creator's (its video and settings are the person's): it is fixed by editing it.
+ */
 function nextStep(i: ContentItem): { text: string; agent?: { key: string; label: string }; edit?: string } | null {
+  const step = agentStep(i);
+  return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
+}
+function agentStep(i: ContentItem): { text: string; agent?: { key: string; label: string }; edit?: string } | null {
   const l = i.latest;
   if (i.status === "PLANNED") return { text: "Next: the Brief writer turns this plan into a production brief.", agent: { key: "brief", label: "Write the brief" }, edit: "Skip it and write the draft" };
   if (i.status === "BRIEF_READY") return { text: "Next: write the draft from the brief.", agent: { key: "creator", label: "Write it with the Creator" }, edit: "Write it yourself" };
