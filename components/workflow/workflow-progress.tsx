@@ -1,33 +1,40 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Check, CircleMinus, CirclePause, CircleX, LoaderCircle, TriangleAlert } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { CircleMinus, CirclePause, CircleX, LoaderCircle, TriangleAlert } from "lucide-react";
 import { AgentCore } from "@/components/workflow/agent-core";
 import { agentCore } from "@/lib/agent-core";
 import { cn } from "@/lib/utils";
-import { productsSummary } from "@/lib/workflow";
+import { isWorking, productsSummary } from "@/lib/workflow";
+import { connectors, isMoving, transitions, type Line, type Transitions } from "@/lib/workflow-motion";
 import { destinationChips, STAGE_DISPLAY_LABEL, STAGE_NAME, stageTimeline, statusMessage, workflowProgress, type StageDisplay } from "@/lib/workflow-progress";
-import type { WorkflowView } from "@/shared";
+import type { WorkflowStage, WorkflowView } from "@/shared";
 
-/** Each stage state's marker: a small icon in a circle. Colour only for attention (amber) and failure (red). */
-function Marker({ display }: { display: StageDisplay }) {
-  const ring = "flex size-6 shrink-0 items-center justify-center rounded-full border transition-colors duration-300 motion-reduce:transition-none";
+/** Each stage state's marker: a small icon in a circle. Colour only for waiting and attention (amber) and failure (red).
+ * Running: an arc turns around the ring while `moving`. Done: a check, drawn in once when `fresh` (it just turned done). */
+function Marker({ display, moving, fresh }: { display: StageDisplay; moving: boolean; fresh: boolean }) {
+  const ring = "relative flex size-6 shrink-0 items-center justify-center rounded-full border";
   switch (display) {
     case "running":
       return (
-        <span className={cn(ring, "border-primary bg-card")}>
-          <LoaderCircle aria-hidden className="size-3.5 animate-spin text-primary [animation-duration:1.4s] motion-reduce:animate-none" />
+        <span className={cn(ring, "border-border bg-card text-primary", fresh && "wf-pipe-pop")}>
+          <svg aria-hidden viewBox="0 0 24 24" className={cn("absolute -inset-px size-6", moving && "wf-pipe-spin")}>
+            <circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray="17 52" />
+          </svg>
+          <span className="size-1.5 rounded-full bg-primary" />
         </span>
       );
     case "done":
       return (
-        <span className={cn(ring, "border-primary bg-primary text-primary-foreground")}>
-          <Check aria-hidden strokeWidth={3} className="check-in size-3.5" />
+        <span className={cn(ring, "border-primary bg-primary text-primary-foreground", fresh && "wf-pipe-lift")}>
+          <svg aria-hidden viewBox="0 0 24 24" className="size-3.5">
+            <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" pathLength={1} className={cn("wf-pipe-check", fresh && "wf-pipe-draw")} />
+          </svg>
         </span>
       );
     case "waiting":
       return (
-        <span className={cn(ring, "border-primary bg-card text-primary")}>
+        <span className={cn(ring, "border-warning bg-warning/10 text-warning-ink")}>
           <CirclePause aria-hidden className="size-3.5" />
         </span>
       );
@@ -54,29 +61,67 @@ function Marker({ display }: { display: StageDisplay }) {
   }
 }
 
-const LABEL_TONE: Partial<Record<StageDisplay, string>> = { attention: "text-warning-ink", failed: "text-destructive", running: "text-foreground", waiting: "text-foreground" };
+const LABEL_TONE: Partial<Record<StageDisplay, string>> = { attention: "text-warning-ink", failed: "text-destructive", running: "text-foreground", waiting: "text-warning-ink" };
 
-/** The five stages in a row (a column on a phone), each with its state in words; the current one gently highlighted. */
-function Timeline({ w, current }: { w: WorkflowView; current: string | null }) {
+/**
+ * The timeline's last change, kept across polls: which stages just finished, started, went waiting or stopped. Worked
+ * out only when the timeline changes (React's "state from the previous render"), so a re-render with the same data
+ * keeps a one-shot animation running instead of cutting it, and opening the dialog replays nothing.
+ */
+function useLineChanges(line: Line): Transitions {
+  const key = line.map((s) => s.display).join();
+  const [last, setLast] = useState(() => ({ key, line, changes: transitions(null, line) }));
+  if (last.key !== key) {
+    const next = { key, line, changes: transitions(last.line, line) };
+    setLast(next);
+    return next.changes;
+  }
+  return last.changes;
+}
+
+/**
+ * The five stages in a row (a column on a phone), each with its state in words, joined by connectors that fill as the
+ * run moves past. While a stage runs a small light travels along the connector into it. Motion only while `moving`;
+ * one-shot changes (a check drawn, a label crossfading) only when the data changed.
+ */
+function Timeline({ line, current, moving }: { line: Line; current: string | null; moving: boolean }) {
+  const changes = useLineChanges(line);
+  const links = connectors(line);
+  const changed = (s: WorkflowStage) => changes.finished.includes(s) || changes.started.includes(s) || changes.waiting.includes(s) || changes.stopped.includes(s);
   return (
     <ol aria-label="Stages" className="grid grid-cols-1 gap-1 sm:grid-cols-5 sm:gap-2">
-      {stageTimeline(w).map(({ stage, display }) => {
+      {line.map(({ stage, display }, i) => {
         const on = stage === current;
+        const out = links[i];
         return (
           <li
             key={stage}
             aria-current={on ? "step" : undefined}
             className={cn(
-              "flex items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-colors duration-300 motion-reduce:transition-none sm:flex-col sm:items-start sm:gap-2",
-              on ? "border-border bg-muted/60" : "border-transparent",
+              "relative isolate flex items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-colors duration-300 motion-reduce:transition-none sm:flex-col sm:items-start sm:gap-2",
+              on ? "border-border" : "border-transparent",
               display === "skipped" && "opacity-60",
             )}
           >
-            {/* Keyed by state: a stage turning done mounts its check, which settles in once. */}
-            <Marker key={display} display={display} />
+            {/* The current stage's emphasis fades in and out (opacity only). */}
+            <span aria-hidden className={cn("wf-pipe-emph absolute inset-0 -z-10 rounded-lg bg-muted/60", on && "wf-pipe-on")} />
+            {out && (
+              <span aria-hidden className="wf-pipe-link">
+                <span className={cn("wf-pipe-fill", out.filled && "wf-pipe-filled")} />
+                {moving && out.flowing && (
+                  <span className="wf-pipe-flow">
+                    <span className="wf-pipe-dot" />
+                  </span>
+                )}
+              </span>
+            )}
+            {/* Keyed by state: a stage changing state mounts its new marker, whose one-shot plays only if it's fresh. */}
+            <Marker key={display} display={display} moving={moving} fresh={changed(stage)} />
             <span className="flex min-w-0 flex-1 items-baseline justify-between gap-2 sm:flex-col sm:items-start sm:gap-0.5">
               <span className="truncate text-sm font-medium">{STAGE_NAME[stage]}</span>
-              <span className={cn("text-xs text-muted-foreground", LABEL_TONE[display])}>{STAGE_DISPLAY_LABEL[display]}</span>
+              <span key={display} className={cn("text-xs text-muted-foreground", LABEL_TONE[display], changed(stage) && "wf-pipe-fade")}>
+                {STAGE_DISPLAY_LABEL[display]}
+              </span>
             </span>
           </li>
         );
@@ -94,6 +139,11 @@ function Timeline({ w, current }: { w: WorkflowView; current: string | null }) {
 export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; accounts: ReadonlyMap<string, string>; feed?: ReactNode }) {
   const p = workflowProgress(w);
   const message = statusMessage(w);
+  const line = stageTimeline(w);
+  const at = p.current ? line.find((s) => s.stage === p.current)?.display : undefined;
+  const working = at === "running";
+  // Anything loops only while a stage runs; at a gate, done, failed or cancelled the pipeline is still.
+  const moving = isWorking(w.status) && isMoving(line);
   const bar = w.status === "FAILED" ? "bg-destructive" : w.status === "NEEDS_ATTENTION" ? "bg-warning" : w.status === "DONE" ? "bg-success" : "bg-primary";
   const chips = destinationChips(w.input.targets, accounts);
   return (
@@ -119,9 +169,16 @@ export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; a
             aria-valuemax={p.steps}
             aria-valuenow={p.done}
             aria-valuetext={`${p.done} of ${p.steps} stages done`}
-            className="h-1.5 overflow-hidden rounded-full bg-muted"
+            className="relative h-1.5 overflow-hidden rounded-full bg-muted"
           >
             <div className={cn("h-full rounded-full transition-[width,background-color] duration-500 ease-out motion-reduce:transition-none", bar)} style={{ width: `${Math.round(p.fraction * 100)}%` }} />
+            {/* The current stage's segment, after the stages done: a soft light passes through it while the stage runs.
+                No number: it says "working", not how far. */}
+            {moving && working && p.done < p.steps && (
+              <span aria-hidden className="wf-pipe-segment" style={{ left: `${(p.done / p.steps) * 100}%`, width: `${100 / p.steps}%` }}>
+                <span className="wf-pipe-shimmer" />
+              </span>
+            )}
           </div>
           <p className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
             <span>{p.done} of {p.steps} stages done</span>
@@ -144,7 +201,7 @@ export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; a
           </dd>
         </dl>
       </div>
-      <Timeline w={w} current={p.current} />
+      <Timeline line={line} current={p.current} moving={moving} />
     </div>
   );
 }
