@@ -10,7 +10,7 @@ const AGENTS = ["Spark", "Beat", "Wave", "Echo", "Pulse", "Hum", "Surge", "Drift
 const SOON = ["Echo"];
 const LIVE = ["Wave", "Hum", "Surge", "Drift"];
 const CONNECT_BUTTON = /^(re)?connect\b|^disconnect\b/i;
-const MORE = ["Calendar", "Growth reports", "Agent log", "Settings"];
+const MORE = ["Content calendar", "Growth reports", "Agent log", "Settings"];
 
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
 /** A sidebar row by its label; agent rows also read their "Soon" tag and role. */
@@ -60,7 +60,7 @@ test.describe("owner", () => {
 
   test("the workspace at / has no chat column of its own", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Agents", level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Agents", level: 2, exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Chat", exact: true })).toHaveCount(0);
     await expect(panel(page).getByRole("textbox")).toBeVisible();
     await expect(page.getByRole("textbox", { name: /^Message (Bois & Chiffons|your CMO)$/ })).toHaveCount(1);
@@ -133,8 +133,9 @@ test.describe("viewer", () => {
   test("/connections offers no Connect, Reconnect or Disconnect", async ({ page }) => {
     await page.goto("/connections");
     await expect(page.getByRole("heading", { name: "Connections", level: 1 })).toBeVisible();
-    // Wait for the list itself, or an empty button count proves nothing.
-    await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+    // Wait for the list itself, or an empty button count proves nothing. A Viewer has none of CONNECTIONS_READ, so the
+    // page shows its locked state instead of the list (46cf064); either way nothing offers Connect.
+    await expect(page.getByRole("main").getByRole("listitem").first().or(page.getByText("Your role cannot see this business's connections."))).toBeVisible();
     await expect(page.getByRole("button", { name: CONNECT_BUTTON })).toHaveCount(0);
   });
 });
