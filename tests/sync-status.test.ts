@@ -74,3 +74,13 @@ describe("Sales tab history note", () => {
     expect(historyNote(src(null))).toBeNull();
   });
 });
+
+describe("dayTime and clockTime are 24-hour in any locale", () => {
+  it("a 14:30 reads 14:30, never 02:30 PM", async () => {
+    const { dayTime, clockTime } = await import("@/lib/time");
+    const at = new Date(2026, 11, 11, 14, 30).toISOString();
+    expect(dayTime(at)).toMatch(/14:30/);
+    expect(dayTime(at)).not.toMatch(/PM/i);
+    expect(clockTime(at, new Date(2026, 11, 11, 16).getTime())).toMatch(/^14:30$/);
+  });
+});

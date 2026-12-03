@@ -23,6 +23,17 @@ function quote(t: string) {
 const plural = (n: string, one: string, many = `${one}s`) => `${n} ${n === "1" ? one : many}`;
 /** The Planner logs a channel as "instagram post" (its enum, lowercased, spaces for _). */
 const channel = (logged: string) => channelLabel(logged.trim().toUpperCase().replace(/ /g, "_"));
+/**
+ * A channel as the thing being written ("Writing the Threads post"): CHANNEL_LABEL names some channels by network
+ * alone, which reads well after "for" (the Planner's lines) but not after "the".
+ */
+const POST_NOUN: Record<string, string> = {
+  FACEBOOK_POST: "Facebook post", PINTEREST_PIN: "Pinterest Pin", THREADS_POST: "Threads post", LINKEDIN_POST: "LinkedIn post", X_POST: "X post", YOUTUBE_VIDEO: "YouTube video",
+};
+const postNoun = (logged: string) => {
+  const c = logged.trim().toUpperCase().replace(/ /g, "_");
+  return POST_NOUN[c] ?? channelLabel(c);
+};
 /** A YYYY-MM-DD day as "3 Dec" (the day itself: read as UTC so no timezone shifts it). */
 const day = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -54,7 +65,7 @@ const RULES: readonly (readonly [RegExp, (m: RegExpMatchArray) => string])[] = [
   // Creator (its stories through stories/writer.ts)
   [/^Drafted v\d+(?: \([^)]*\))?: (.+)$/, (m) => `Wrote the draft for ${quote(m[1]!)}`],
   [/^Revised v\d+(?: \([^)]*\))?: (.+)$/, (m) => `Revised the draft for ${quote(m[1]!)}`],
-  [new RegExp(`^(Writing|Revising) the (${CHANNELS}): (.+)$`), (m) => `${m[1]} the ${channel(m[2]!)} for ${quote(m[3]!)}`],
+  [new RegExp(`^(Writing|Revising) the (${CHANNELS}): (.+)$`), (m) => `${m[1]} the ${postNoun(m[2]!)} for ${quote(m[3]!)}`],
   [/^(Wrote|Revised) story v\d+: (.+)$/, (m) => `${m[1]} the story for ${quote(m[2]!)}`],
   [/^(Wrote|Revised) story, preparing its clips: (.+)$/, (m) => `${m[1]} the story for ${quote(m[2]!)}, preparing its clips`],
   // Quality

@@ -20,7 +20,7 @@ import { calendarHref } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { GATE_NOUN, gateOf, newRequestId, scopeLine, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
+import { GATE_NOUN, gateOf, newRequestId, scopeLine, workflowStatusLabel } from "@/lib/workflow";
 import { linkedWorkflow, withoutLinkedWorkflow } from "@/lib/workflow-progress";
 import { navigate } from "@/lib/workspace-view";
 import { MAX_WORKFLOW_POSTS } from "@/shared";
@@ -292,7 +292,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <span className="text-muted-foreground">Current workflow</span>
               <span className="min-w-0 flex-1 basis-48 truncate font-medium" title={scopeLine(workflow)}>{scopeLine(workflow)}</span>
-              <span className="text-muted-foreground">{WORKFLOW_STATUS_LABEL[workflow.status]}</span>
+              <span className="text-muted-foreground">{workflowStatusLabel(workflow)}</span>
               {!gate && (
                 <Button size="sm" variant="ghost" onClick={() => setWorkflowOpen(true)}>Open</Button>
               )}

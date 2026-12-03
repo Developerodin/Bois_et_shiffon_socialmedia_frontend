@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
 import { SOCIAL_ROWS } from "@/lib/social-channels";
-import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, agentsOfferedOn, pastWorkflowRow, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound } from "@/lib/workflow";
+import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, agentsOfferedOn, pastWorkflowRow, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound, workflowStatusLabel } from "@/lib/workflow";
 import type { WorkflowStageView, WorkflowView } from "@/shared";
 // Apart from the list above, so branches adding to that list merge cleanly.
 import { presetIdeaIds } from "@/lib/workflow";
@@ -225,7 +225,7 @@ describe("the past workflows list", () => {
   });
 
   it("shows the live status the server derives, and the post count when the row has one", () => {
-    expect(pastWorkflowRow({ source: "mobile", status: "DONE", input, posts: { AWAITING_APPROVAL: 3 } })).toEqual({ source: "Phone app", status: "Done: posts await approval", scope: "Brand posts · Instagram · 3 planned posts" });
+    expect(pastWorkflowRow({ source: "mobile", status: "DONE", input, posts: { AWAITING_APPROVAL: 3 } })).toEqual({ source: "Phone app", status: "Done: 3 posts await approval", scope: "Brand posts · Instagram · 3 planned posts" });
     expect(pastWorkflowRow({ source: "mobile", status: "PLANNING", input }).status).toBe("Planning posts");
   });
 });
@@ -266,5 +266,33 @@ describe("editing a planned post", () => {
   it("says what a post with no product becomes", () => {
     expect(noProductNote("catalogue")).toMatch(/Brief writer picks/);
     expect(noProductNote("scout")).toMatch(/brand post/);
+  });
+});
+
+describe("workflowStatusLabel", () => {
+  const st = (state: Record<string, string>) =>
+    (["scout", "planner", "brief", "creator", "quality"] as const).map((stage) => ({ stage, state: (state[stage] ?? "idle") as "idle", runId: null }));
+  it("names the stage that runs, from the stages or else the post counts", () => {
+    expect(workflowStatusLabel({ status: "RUNNING", stages: st({ planner: "completed", brief: "running" }) })).toBe("Writing briefs");
+    expect(workflowStatusLabel({ status: "RUNNING", stages: st({ brief: "completed", creator: "running", quality: "queued" }) })).toBe("Writing drafts");
+    expect(workflowStatusLabel({ status: "RUNNING", stages: st({ creator: "completed", quality: "running" }) })).toBe("Checking drafts");
+    expect(workflowStatusLabel({ status: "RUNNING", posts: { PLANNED: 2, BRIEF_READY: 1 } })).toBe("Writing briefs");
+    expect(workflowStatusLabel({ status: "RUNNING", posts: { BRIEF_READY: 1, DRAFT_REVIEW: 1 } })).toBe("Writing drafts");
+    expect(workflowStatusLabel({ status: "RUNNING", posts: { DRAFT_REVIEW: 1, AWAITING_APPROVAL: 2 } })).toBe("Checking drafts");
+    expect(workflowStatusLabel({ status: "RUNNING" })).toBe("Agents are working on the posts");
+  });
+  it("words DONE from what came out", () => {
+    expect(workflowStatusLabel({ status: "DONE", posts: { AWAITING_APPROVAL: 3, APPROVED: 1 } })).toBe("Done: 3 posts await approval");
+    expect(workflowStatusLabel({ status: "DONE", posts: { AWAITING_APPROVAL: 1 } })).toBe("Done: 1 post awaits approval");
+    expect(workflowStatusLabel({ status: "DONE", posts: { AWAITING_APPROVAL: 3, BLOCKED: 2 } })).toBe("Done: 3 posts await approval, 2 blocked");
+    expect(workflowStatusLabel({ status: "DONE", posts: { BLOCKED: 2, APPROVED: 1 } })).toBe("Done: 2 blocked");
+    expect(workflowStatusLabel({ status: "DONE", posts: { APPROVED: 2, REJECTED: 1 } })).toBe("Done: no posts await approval");
+    expect(workflowStatusLabel({ status: "DONE", posts: { CANCELLED: 3 } })).toBe("Done: no drafts were made");
+    expect(workflowStatusLabel({ status: "DONE", posts: {} })).toBe("Done: no drafts were made");
+    expect(workflowStatusLabel({ status: "DONE" })).toBe("Done");
+  });
+  it("leaves the other statuses as they were", () => {
+    expect(workflowStatusLabel({ status: "REVIEW_PLAN", posts: { PLANNED: 2 } })).toBe("Plan ready for your review");
+    expect(pastWorkflowRow({ source: "web-chain", status: "DONE", input: { requestId: "r", source: "web-chain", targets: [], productMode: "catalogue" }, posts: { AWAITING_APPROVAL: 2 } }).status).toBe("Done: 2 posts await approval");
   });
 });
