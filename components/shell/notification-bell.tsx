@@ -302,7 +302,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
           onKeyDown={keepTab}
           className={cn(
             "z-50 flex flex-col overflow-hidden bg-popover text-popover-foreground outline-none",
-            narrow ? "fixed inset-0" : "rounded-2xl border border-border shadow-lg",
+            narrow ? "fixed inset-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "rounded-2xl border border-border shadow-lg",
           )}
         >
           <div className="flex items-center gap-2 border-b border-border px-4 pb-2 pt-3">
