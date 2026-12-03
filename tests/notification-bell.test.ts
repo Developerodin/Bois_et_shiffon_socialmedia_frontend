@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BellBadge, badgeLabel, notificationTarget, notificationText, workflowNoticeText } from "@/components/shell/notification-bell";
+import { BellBadge, badgeLabel, notificationTarget } from "@/components/shell/notification-bell";
+import { notificationText, workflowNoticeText } from "@/components/shell/notification-item";
 import { notificationMeta, type NotificationDto } from "@/shared";
 
 /** A notice as the list endpoint sends it: its category and action from the shared mapping. */
