@@ -34,8 +34,8 @@ export const TOPBAR_SLOT_ID = "topbar-slot";
  * the assistant gain labels; the business joins the breadcrumb from 1280 px. Adding a tool to the bar means checking
  * that budget again. The workflow indicator (only while one is active) is an eighth: on phones it is a 44 px icon with
  * its count as a badge, and below 640 px the tools sit edge to edge (their 44 px targets keep 24 px between icons) and
- * the bar's own gaps are 4 px, so eight fit a 390 px phone (372 of 374 px). A ninth tool on phones needs one moved out
- * (Recent into a menu, say).
+ * the bar's own gaps are 4 px, so eight fit a 390 px phone exactly (the last ends at 374 px, the row's edge, with touch
+ * too). Any tool growing on phones, or a ninth, needs one moved out (Recent into a menu, say).
  */
 export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, features, perms }: Props) {
   const pathname = usePathname();
