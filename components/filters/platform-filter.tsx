@@ -69,7 +69,11 @@ export function PlatformFilter({
     if (!open) return;
     const down = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!box.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
+      // As close(false): the search and the active option are cleared too, so a reopen starts fresh.
+      if (box.current?.contains(t) || btn.current?.contains(t)) return;
+      setOpen(false);
+      setQuery("");
+      setActive(-1);
     };
     document.addEventListener("pointerdown", down);
     return () => document.removeEventListener("pointerdown", down);
