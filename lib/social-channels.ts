@@ -2,6 +2,7 @@ import type { Connection, Provider } from "@/components/settings/api";
 import { channelsOf, type CalendarItem } from "@/lib/calendar-filter";
 import { channelLabel } from "@/lib/post-labels";
 import { connectionBadge, type Tone } from "@/lib/status";
+import { browserZone, zoneDay } from "@/lib/zoned-time";
 import { OPEN_STATUSES, STATUS_GROUPS } from "@/shared";
 
 /** The next planned post on a channel, as GET content/summary sends it. */
@@ -150,16 +151,15 @@ export function attentionPosts<T extends Listed>(items: readonly T[], now: Date,
 
 /**
  * A channel calendar's counts over the posts it has loaded, in the calendar's status groups: scheduled, awaiting approval
- * and published. `month` (the Month view's, local time): only posts dated in it; without it, every post given (the
+ * and published. `month` (the Month view's, in `zone`: the brand's, else the browser's): only posts dated in it; without it, every post given (the
  * List view's open posts and last 30 days of changes).
  */
-export function channelCounts(items: readonly Pick<CalendarItem, "channel" | "status" | "scheduledFor">[], filter: string, month?: { y: number; m: number }) {
+export function channelCounts(items: readonly Pick<CalendarItem, "channel" | "status" | "scheduledFor">[], filter: string, month?: { y: number; m: number }, zone: string = browserZone()) {
   const channels = channelsOf(filter);
   const inMonth = (iso: string | null) => {
     if (!month) return true;
     if (!iso) return false;
-    const d = new Date(iso);
-    return d.getFullYear() === month.y && d.getMonth() === month.m;
+    return zoneDay(new Date(iso), zone).slice(0, 7) === `${month.y}-${String(month.m + 1).padStart(2, "0")}`;
   };
   const mine = items.filter((i) => channels.includes(i.channel) && inMonth(i.scheduledFor));
   const count = (group: readonly string[]) => mine.filter((i) => group.includes(i.status)).length;
