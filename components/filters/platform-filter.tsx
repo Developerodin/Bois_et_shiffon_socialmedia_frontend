@@ -62,12 +62,6 @@ export function PlatformFilter({
   const toggle = (value: string) => onChange(toggleValue(selected, value));
 
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") {
-      // Handled here: the peek or drawer around it leaves a prevented Escape alone.
-      e.preventDefault();
-      close(true);
-      return;
-    }
     if (e.key === "Enter") {
       e.preventDefault();
       if (active >= 0 && shown[active]) toggle(shown[active].value);
@@ -105,6 +99,12 @@ export function PlatformFilter({
           id={`${id}-pop`}
           role="dialog"
           aria-label={`Filter by ${label.toLowerCase()}`}
+          onKeyDown={(e) => {
+            // From the search box or a button in it: the peek or drawer around it leaves a prevented Escape alone.
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            close(true);
+          }}
           onBlur={(e) => {
             const to = e.relatedTarget as Node | null;
             if (to && !box.current?.contains(to) && !btn.current?.contains(to)) close(false);

@@ -276,7 +276,11 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
         </p>
       </div>
       {error && <p role="alert" className="px-4 pt-3 text-sm text-destructive">{error}</p>}
-      {ideas.failed && <p role="status" className="px-4 pt-3 text-xs text-muted-foreground">Couldn&rsquo;t refresh. Showing the last update.</p>}
+      {ideas.failed && ideas.updating ? (
+        <LoadFailed what="the ideas for these filters" onRetry={ideas.reload} className="px-4 pt-3" />
+      ) : ideas.failed ? (
+        <p role="status" className="px-4 pt-3 text-xs text-muted-foreground">Couldn&rsquo;t refresh. Showing the last update.</p>
+      ) : null}
       {shown.length === 0 ? (
         filtered ? (
           <div className="flex flex-col items-start gap-3 p-4">

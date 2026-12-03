@@ -71,19 +71,25 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
   const tailPages = tail?.url === url ? tail.pages : [];
   const nextCursor = tailPages.length ? tailPages[tailPages.length - 1].nextCursor : (first?.nextCursor ?? null);
 
+  /**
+   * The next page. If a refetch of the tail is still out (page 1's cursor moved), it is cancelled and the whole tail is
+   * fetched again from the new cursor, one page more, so a click never appends to a stale tail.
+   */
   const loadMore = useCallback(async () => {
     if (!data?.nextCursor || !nextCursor) return;
     setMore("loading");
     const start = data.nextCursor;
+    const current = tail?.url === url && tail.from === start ? tail.pages : null;
     try {
-      const pages = await fetchChain(nextCursor, 1);
-      if (!pages) return;
-      setTail((t) => ({ url, from: start, pages: [...(t?.url === url && t.from === start ? t.pages : []), ...pages] }));
+      const pages = current ? await fetchChain(nextCursor, 1) : await fetchChain(start, loadedPages + 1);
+      if (pages) setTail({ url, from: start, pages: [...(current ?? []), ...pages] });
       setMore("idle");
     } catch {
       setMore("failed");
     }
-  }, [data, nextCursor, fetchChain, url]);
+  }, [data, nextCursor, tail, url, loadedPages, fetchChain]);
+  // A new filter starts with no Load more error or spinner of the old one.
+  useEffect(() => setMore("idle"), [url]);
 
   /**
    * After a change (Shortlist, Dismiss): page 1 and the loaded tail again, and the plain ideas list other panels read
