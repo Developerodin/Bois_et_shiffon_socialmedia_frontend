@@ -172,7 +172,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   // Status and platforms: per brand, outside this component (lib/ideas-filter.ts), so they outlive closing the panel.
   // The server filters and pages (GET opportunities?status&platforms&unassigned&cursor); the counts come from it too.
   const [filter, setFilter] = useIdeasFilter(base);
-  const ideas = useIdeasPages<Opportunity>(base, filter);
+  const ideas = useIdeasPages<Opportunity>(base, filter, perms.includes("agents.read"));
   const data = ideas.items;
   const setPlatforms = (platforms: string[]) => setFilter({ ...filter, platforms });
   const filterBox = useRef<HTMLDivElement>(null);

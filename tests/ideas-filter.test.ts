@@ -2,16 +2,17 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
-import { DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, planIdeas, ideasAnnouncement, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, writeIdeasFilter } from "@/lib/ideas-filter";
+import { DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, ideasFacetsUrl, tailAction, planIdeas, ideasAnnouncement, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, writeIdeasFilter } from "@/lib/ideas-filter";
 import { platformOptions } from "@/lib/platform-filter";
 
 const base = "/api/v1/workspaces/w/brands/b";
 
 describe("Ideas filter state and query", () => {
   it("asks the server for status AND (platforms OR unassigned), a page at a time", () => {
-    expect(ideasPageUrl(base, DEFAULT_IDEAS_FILTER)).toBe(`${base}/opportunities?status=open&limit=30`);
+    expect(ideasPageUrl(base, DEFAULT_IDEAS_FILTER)).toBe(`${base}/opportunities?status=open&limit=30&facets=0`);
+    expect(ideasFacetsUrl(base, "all")).toBe(`${base}/opportunities?status=all&limit=1`);
     const url = new URL(ideasPageUrl(base, { status: "all", platforms: ["instagram", "pinterest", "unassigned"] }, "CUR"), "http://x");
-    expect(Object.fromEntries(url.searchParams)).toEqual({ status: "all", platforms: "instagram,pinterest", unassigned: "1", limit: "30", cursor: "CUR" });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ status: "all", platforms: "instagram,pinterest", unassigned: "1", limit: "30", facets: "0", cursor: "CUR" });
   });
 
   it("keeps each brand's filter at panel level, cleaned, and tells subscribers (no storage in node)", () => {
@@ -74,5 +75,22 @@ describe("PlatformFilter and PlatformChips", () => {
     expect(html).toContain('aria-label="Remove Unassigned filter"');
     expect(html).toContain("Clear all");
     expect(renderToStaticMarkup(createElement(PlatformChips, { selected: [], onChange: () => {}, fallback: () => null }))).toBe("");
+  });
+});
+
+describe("Load more pages after page 1 answers again", () => {
+  const page = { nextCursor: "c1", total: 90 };
+  it("keeps them while nothing moved, and never during a Load more", () => {
+    expect(tailAction(null, page, false)).toBe("keep");
+    expect(tailAction({ from: "c1", total: 90 }, page, false)).toBe("keep");
+    expect(tailAction({ from: "c0", total: 90 }, page, true)).toBe("keep");
+  });
+  it("fetches them again when the cursor or the total moved, or after a change", () => {
+    expect(tailAction({ from: "c0", total: 90 }, page, false)).toBe("refetch");
+    expect(tailAction({ from: "c1", total: 91 }, page, false)).toBe("refetch");
+    expect(tailAction({ from: "c1", total: 90, stale: true }, page, false)).toBe("refetch");
+  });
+  it("drops them once page 1 holds every match", () => {
+    expect(tailAction({ from: "c1", total: 90 }, { nextCursor: null, total: 20 }, false)).toBe("drop");
   });
 });

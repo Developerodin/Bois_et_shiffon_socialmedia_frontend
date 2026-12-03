@@ -48,11 +48,17 @@ export function subscribeIdeasFilter(fn: () => void): () => void {
   return () => void listeners.delete(fn);
 }
 
-/** A page of ideas: the first (no cursor) with the total and the counts, Load more without them. */
+/**
+ * A page of ideas. Page 1 is polled with facets=0 (the server skips the counts); Load more pages carry a cursor and no
+ * counts either. The counts come from ideasFacetsUrl.
+ */
 export function ideasPageUrl(base: string, f: IdeasFilter, cursor?: string): string {
-  const q = new URLSearchParams([["status", f.status], ...platformParams(f.platforms), ["limit", String(IDEAS_PAGE_SIZE)], ...(cursor ? [["cursor", cursor] as [string, string]] : [])]);
+  const q = new URLSearchParams([["status", f.status], ...platformParams(f.platforms), ["limit", String(IDEAS_PAGE_SIZE)], ["facets", "0"], ...(cursor ? [["cursor", cursor] as [string, string]] : [])]);
   return `${base}/opportunities?${q}`;
 }
+
+/** The facet counts for a status (they ignore the platform selection, so one URL serves every selection). */
+export const ideasFacetsUrl = (base: string, status: IdeasStatus): string => `${base}/opportunities?status=${status}&limit=1`;
 
 /** The first page then the Load more pages, each idea once (the first copy: page 1 is the freshest). */
 export function mergeIdeaPages<T extends { id: string }>(first: readonly T[], tail: readonly (readonly T[])[]): T[] {
@@ -86,3 +92,16 @@ export const PLAN_IDEAS_PATHS = {
 /** The two lists as one, each idea once (open first: the order plannableIdeas then sorts). */
 export const planIdeas = <T extends { id: string }>(open: readonly T[] | null, shortlisted: readonly T[] | null): T[] | null =>
   open && shortlisted ? mergeIdeaPages(open, [shortlisted]) : null;
+
+/** What the Load more pages were fetched against: page 1's nextCursor and total then, and whether a change made them stale. */
+export type TailKey = { from: string; total: number | null; stale?: boolean };
+/**
+ * After page 1 answers again, what to do with the loaded Load more pages: keep them, drop them (page 1 now holds every
+ * match), or fetch them again from page 1's cursor (it moved, the total changed, or a Shortlist/Dismiss made them
+ * stale). Never while a Load more is out: that click's own pages would be cancelled; the next answer decides.
+ */
+export function tailAction(tail: TailKey | null, page: { nextCursor: string | null; total?: number }, loadingMore: boolean): "keep" | "drop" | "refetch" {
+  if (!tail || loadingMore) return "keep";
+  if (!page.nextCursor) return "drop";
+  return tail.stale || tail.from !== page.nextCursor || tail.total !== (page.total ?? null) ? "refetch" : "keep";
+}
