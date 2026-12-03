@@ -37,6 +37,10 @@ describe("friendlyLine: each known event in plain words", () => {
     ["Revising the pinterest pin: Oak chair care", "Revising the Pinterest for “Oak chair care”"],
     ["Checking product claims: Oak chair care", "Checking product claims for “Oak chair care”"],
     ["Checking the draft: Oak chair care", "Checking “Oak chair care”"],
+    ["Checking campaigns and priorities", "Checking campaigns and priorities"],
+    ["Reading the chosen products", "Reading the chosen products"],
+    ["Finding free dates on the calendar", "Finding free dates on the calendar"],
+    ["Writing a brief: Oak chair care", "Writing the brief for “Oak chair care”"],
   ])("%s", (message, line) => {
     expect(friendlyLine(message)).toBe(line);
   });
@@ -55,6 +59,7 @@ describe("friendlyLine: each known event in plain words", () => {
       "Skipped (someone changed it while I was writing): Oak chair care",
       "The workflow was cancelled: stopping",
       "Recommend:", // no title
+      "Writing a brief:", // no title
       "",
     ]) expect(friendlyLine(m), m).toBeNull();
   });

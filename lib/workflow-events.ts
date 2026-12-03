@@ -40,10 +40,14 @@ const RULES: readonly (readonly [RegExp, (m: RegExpMatchArray) => string])[] = [
   [/^Reject: (.+)$/, (m) => `Passed on ${quote(m[1]!)}`],
   [/^(\d+) new idea\(s\), (\d+) refreshed$/, (m) => `Found ${plural(m[1]!, "new idea", "new ideas")}${m[2] === "0" ? "" : `, ${m[2]} refreshed`}`],
   // Planner
+  [/^Checking campaigns and priorities$/, () => "Checking campaigns and priorities"],
+  [/^Reading the chosen products$/, () => "Reading the chosen products"],
+  [/^Finding free dates on the calendar$/, () => "Finding free dates on the calendar"],
   [/^Planning (\d+) idea\(s\)(?: and (\d+) campaign\(s\) or priorities)?$/, (m) => `Planning ${plural(m[1]!, "idea")}${m[2] ? ` with ${plural(m[2], "campaign")} or priorities` : ""}`],
   [/^Planned ([a-z ]+?) for (\d{4}-\d{2}-\d{2}): (.+)$/, (m) => `Planned ${quote(m[3]!)} for ${channel(m[1]!)}, ${day(m[2]!)}`],
   [/^Planned ([a-z ]+?) \(no free slot in 30 days\): (.+)$/, (m) => `Planned ${quote(m[2]!)} for ${channel(m[1]!)}, no free date in the next 30 days`],
-  // Brief writer
+  // Brief writer ("Analysing business context" and "Reading the product catalogue" as Scout's, above)
+  [/^Writing a brief: (.+)$/, (m) => `Writing the brief for ${quote(m[1]!)}`],
   [/^Brief ready: (.+)$/, (m) => `Wrote the brief for ${quote(m[1]!)}`],
   // Creator (its stories through stories/writer.ts)
   [/^Drafted v\d+(?: \([^)]*\))?: (.+)$/, (m) => `Wrote the draft for ${quote(m[1]!)}`],
