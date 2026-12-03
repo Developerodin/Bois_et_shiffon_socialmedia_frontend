@@ -20,7 +20,7 @@ import type { Conns } from "@/components/social/channel-connection";
 import { CHANNEL_PROVIDER, channelCounts } from "@/lib/social-channels";
 import { DraftEditor } from "@/components/workspace/draft-editor";
 import { ReleasePanel } from "@/components/workspace/release-panel";
-import { PostDateRow } from "@/components/workspace/post-date-field";
+import { AddDateButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { PeekSlot, usePeekTitle } from "@/components/workspace/peek";
 import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { QualityCheck } from "@/components/workspace/quality-check";
@@ -1354,7 +1354,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
                 </span>
                 <span className={cn("rounded-full border px-2 py-0.5 font-medium", TONE_CLASS[toneOf(item.publishIssue ?? item.status)])}>{statusText(item)}</span>
               </div>
-              {item.scheduledFor && <ShowOnCalendar id={item.id} at={item.scheduledFor} />}
+              {item.scheduledFor ? <ShowOnCalendar id={item.id} at={item.scheduledFor} /> : <AddDateButton base={base} id={item.id} title={item.title} status={item.status} perms={perms} onChanged={reload} />}
             </div>
           </PeekSlot>
           <PostDateRow base={base} id={item.id} status={item.status} scheduledFor={item.scheduledFor} perms={perms} onChanged={reload} />
