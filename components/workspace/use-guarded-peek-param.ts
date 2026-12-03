@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { okToDiscard } from "@/components/context/unsaved";
+import { guardedNavigate, okToDiscard } from "@/components/context/unsaved";
 import { writeRecent } from "@/lib/recent";
 import { agreedToDrop, navigate, parseViewParts, viewToSearch, type View } from "@/lib/workspace-view";
 
@@ -28,6 +28,14 @@ export function useGuardedPeekParam(param: keyof typeof KIND, recentKey: string 
   // Recent records an item once per opening, not on every reload of its view.
   const recorded = useRef<string | null>(null);
   const kind = KIND[param];
+  // True while the URL change being handled came from browser Back/Forward: putting the accepted URL back then pushes,
+  // since replacing would overwrite the entry they went back to (and a second Back would leave the page).
+  const popped = useRef(false);
+  useEffect(() => {
+    const onPop = () => void (popped.current = true);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   const hrefFor = useCallback(
     (id: string | null) => {
@@ -45,23 +53,38 @@ export function useGuardedPeekParam(param: keyof typeof KIND, recentKey: string 
     if (raw !== null && !next) return void navigate(router, hrefFor(null), pathname, "replace");
     const agreed = agreedToDrop(window.location.search || window.location.pathname);
     if (next !== shownRef.current) {
-      if (!agreed && !okToDiscard()) return void navigate(router, accepted.current ?? hrefFor(shownRef.current), pathname, "replace");
+      // Unsaved edits: the accepted URL goes back at once while the site's dialog asks. Discard shows the item the URL
+      // named (the view first, so the URL change that follows finds nothing to ask about).
+      const target = `${pathname}${query ? `?${query}` : ""}`;
+      const show = () => {
+        shownRef.current = next;
+        recorded.current = null;
+        setShownId(next);
+        navigate(router, target, pathname);
+      };
+      if (!agreed && !okToDiscard(show)) {
+        const back = popped.current ? "push" : "replace";
+        popped.current = false;
+        return void navigate(router, accepted.current ?? hrefFor(shownRef.current), pathname, back);
+      }
       shownRef.current = next;
       recorded.current = null;
       setShownId(next);
     }
+    popped.current = false;
     accepted.current = `${pathname}${query ? `?${query}` : ""}`;
   }, [query, pathname, router, hrefFor, param, kind]);
 
   /** Opens an item, or closes the peek with null, after asking about unsaved edits. */
   const open = (id: string | null) => {
     if (id === shownRef.current) return;
-    if (!okToDiscard()) return;
-    // The view first, so the URL change that follows finds nothing to ask about.
-    shownRef.current = id;
-    recorded.current = null;
-    setShownId(id);
-    navigate(router, hrefFor(id), pathname);
+    guardedNavigate(() => {
+      // The view first, so the URL change that follows finds nothing to ask about.
+      shownRef.current = id;
+      recorded.current = null;
+      setShownId(id);
+      navigate(router, hrefFor(id), pathname);
+    });
   };
 
   const recordLoaded = (id: string) => {

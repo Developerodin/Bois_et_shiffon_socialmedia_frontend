@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Workflow } from "lucide-react";
-import { okToDiscard } from "@/components/context/unsaved";
+import { guardedNavigate } from "@/components/context/unsaved";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { WorkflowListRow } from "@/components/workflow/api";
@@ -39,8 +39,9 @@ export function WorkflowActivity({ base }: { base: string }) {
 
   const open = (id: string) => {
     const href = workflowHref(pathname, id);
-    if (!samePage(href, pathname) && !okToDiscard()) return;
-    navigate(router, href, pathname);
+    const go = () => navigate(router, href, pathname);
+    if (samePage(href, pathname)) go();
+    else guardedNavigate(go);
   };
 
   const item = (w: WorkflowListRow) => {

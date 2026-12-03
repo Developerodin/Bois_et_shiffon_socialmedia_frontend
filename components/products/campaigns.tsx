@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { okToDiscard, useUnsavedGuard } from "@/components/context/unsaved";
+import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -206,7 +206,7 @@ function CampaignDialog({
   const snapshot = JSON.stringify([kind, name, startDate, startTime, endDate, endTime, productIds, picked, offer, percent, code, zone]);
   const [initial] = useState(snapshot);
   useUnsavedGuard(snapshot !== initial);
-  const close = () => okToDiscard() && onClose();
+  const close = () => guardedNavigate(onClose);
   // Saved ids with no loaded row (archived since, or a store switch) stay ticked so an unrelated edit keeps them.
   const known = new Set(groups.map((g) => g.id));
   const rows = [...groups, ...(campaign?.productIds ?? []).filter((id) => !known.has(id)).map((id) => ({ id, name: REMOVED_PRODUCT_NAME, imageUrl: null }))];

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
-import { okToDiscard } from "@/components/context/unsaved";
+import { guardedNavigate } from "@/components/context/unsaved";
 import { toast } from "@/components/ui/toast";
 import type { PeekItem } from "@/components/workspace/use-peek";
 import { entryToView, isReopenKey, R_BLOCKED_TARGET, viewToEntry, type RecentEntry } from "@/lib/recent";
@@ -7,7 +7,7 @@ import { peekKey, type View } from "@/lib/workspace-view";
 
 /**
  * Opening and closing the peek, and Reopen. Every view change asks first when an editor has unsaved work
- * (okToDiscard); closing is opening home. The last closed item is kept for Reopen (the toast's button, and R) and
+ * (guardedNavigate); closing is opening home. The last closed item is kept for Reopen (the toast's button, and R) and
  * cleared when anything else is shown (`forgetClosed`, for the URL effect too).
  */
 export function useReopen(setView: (v: View) => void, viewNow: MutableRefObject<View>) {
@@ -16,11 +16,14 @@ export function useReopen(setView: (v: View) => void, viewNow: MutableRefObject<
   const forgetClosed = useCallback(() => void (lastClosed.current = null), []);
   const open = useCallback(
     (v: View) => {
+      const show = () => {
+        // Anything shown now makes an older close stale: R must not bring it back.
+        lastClosed.current = null;
+        setView(v);
+      };
       // Opening the item that's already open keeps its editor, so there's nothing to discard.
-      if (peekKey(v) !== peekKey(viewNow.current) && !okToDiscard()) return;
-      // Anything shown now makes an older close stale: R must not bring it back.
-      lastClosed.current = null;
-      setView(v);
+      if (peekKey(v) === peekKey(viewNow.current)) show();
+      else guardedNavigate(show);
     },
     [setView, viewNow],
   );
@@ -31,12 +34,13 @@ export function useReopen(setView: (v: View) => void, viewNow: MutableRefObject<
   }, [open]);
   const close = useCallback(() => {
     const cur = peekNow.current;
-    if (!okToDiscard()) return;
-    setView({ kind: "home" });
-    const entry = cur && viewToEntry(cur.view, Date.now());
-    if (!entry) return;
-    lastClosed.current = entry;
-    toast({ title: `Closed ${cur.title}`, tone: "success", ms: 6000, action: { label: "Reopen", onAction: reopen } });
+    guardedNavigate(() => {
+      setView({ kind: "home" });
+      const entry = cur && viewToEntry(cur.view, Date.now());
+      if (!entry) return;
+      lastClosed.current = entry;
+      toast({ title: `Closed ${cur.title}`, tone: "success", ms: 6000, action: { label: "Reopen", onAction: reopen } });
+    });
   }, [reopen, setView]);
   // R reopens the last closed item, unless the person is typing or something else already handled the key.
   useEffect(() => {

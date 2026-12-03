@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PAGE_SIZES, productsApi, stockLabel, thumbUrl, type CatalogSync, type FullProduct, type PageQuery, type Product, type ProductPage } from "@/components/products/api";
 import { CampaignsSection } from "@/components/products/campaigns";
 import { ImportDialog } from "@/components/products/import-dialog";
-import { okToDiscard, useUnsavedGuard } from "@/components/context/unsaved";
+import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { ConfirmDialog, ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
 import { Pagination } from "@/components/ui/pagination";
@@ -586,7 +586,7 @@ function ProductDialog({
   // Closing with typed changes asks first; the guard also covers in-app links and the tab.
   const [initial] = useState(form);
   useUnsavedGuard((Object.keys(form) as FieldKey[]).some((k) => form[k] !== initial[k]));
-  const close = () => okToDiscard() && onClose();
+  const close = () => guardedNavigate(onClose);
   const set = (k: FieldKey) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
 

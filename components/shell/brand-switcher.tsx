@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Plus } from "lucide-react";
 import { setActiveContext } from "@/components/context/api";
 import { dropOpenItem } from "@/lib/workspace-view";
-import { okToDiscard } from "@/components/context/unsaved";
+import { guardedNavigate } from "@/components/context/unsaved";
 import { finishNavigation, startNavigation } from "@/components/nav/nav-progress";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toast } from "@/components/ui/toast";
@@ -93,20 +93,21 @@ function SidebarSwitcher({ workspaceId, brands, activeBrandId, canCreate }: Omit
             onSelect={() => {
               // The active brand again: nothing changes, so nothing is closed or asked.
               if (brand.id === active.id) return;
-              if (!okToDiscard()) return;
-              setTarget(brand.id);
-              startNavigation();
-              startSwitch(async () => {
-                try {
-                  await setActiveContext({ workspaceId, brandId: brand.id });
-                  // The Overview remounts for the new brand (keyed by brand); its URL must not name the old brand's item.
-                  const away = dropOpenItem();
-                  if (away) router.replace(away);
-                  router.refresh();
-                } catch {
-                  finishNavigation();
-                  toast({ title: "Couldn't switch business", detail: "Try again.", tone: "warning" });
-                }
+              guardedNavigate(() => {
+                setTarget(brand.id);
+                startNavigation();
+                startSwitch(async () => {
+                  try {
+                    await setActiveContext({ workspaceId, brandId: brand.id });
+                    // The Overview remounts for the new brand (keyed by brand); its URL must not name the old brand's item.
+                    const away = dropOpenItem();
+                    if (away) router.replace(away);
+                    router.refresh();
+                  } catch {
+                    finishNavigation();
+                    toast({ title: "Couldn't switch business", detail: "Try again.", tone: "warning" });
+                  }
+                });
               });
             }}
           >

@@ -6,7 +6,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Bell, X } from "lucide-react";
 import { notificationMeta, type NotificationDto } from "@/shared";
 import { setActiveContext } from "@/components/context/api";
-import { okToDiscard } from "@/components/context/unsaved";
+import { guardedNavigate } from "@/components/context/unsaved";
 import { errorMessage } from "@/components/settings/api";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { NotificationItem, filterNotifications, groupByDay, type NotificationFilter } from "@/components/shell/notification-item";
@@ -236,22 +236,25 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
     if (!target) return;
     if (n.brandId !== brandId) {
       // Another business: the same guard the business switcher uses, then its /tasks page opens the task or list.
-      if (!okToDiscard()) return;
-      setOpen(false);
-      try {
-        await setActiveContext({ workspaceId, brandId: n.brandId });
-      } catch {
-        return toast({ title: "Couldn't switch business", detail: "Try again.", tone: "warning" });
-      }
-      router.push(target);
-      router.refresh();
-      return;
+      return guardedNavigate(async () => {
+        setOpen(false);
+        try {
+          await setActiveContext({ workspaceId, brandId: n.brandId });
+        } catch {
+          return toast({ title: "Couldn't switch business", detail: "Try again.", tone: "warning" });
+        }
+        router.push(target);
+        router.refresh();
+      });
     }
     const href = group || !n.taskId ? target : taskHref(pathname, window.location.search, n.taskId);
     // Leaving this page for /tasks: ask about unsaved work here (a page with a peek asks itself when its URL changes).
-    if (!samePage(href, pathname) && !okToDiscard()) return;
-    setOpen(false);
-    navigate(router, href, pathname);
+    const go = () => {
+      setOpen(false);
+      navigate(router, href, pathname);
+    };
+    if (samePage(href, pathname)) go();
+    else guardedNavigate(go);
   };
 
   // The popover isn't modal, so it keeps Tab itself: past the last control Tab loops to the first, and Shift+Tab from the

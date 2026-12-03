@@ -31,7 +31,7 @@ import { AgentLog } from "@/components/agents/agent-log";
 import { fetchAgents, startRun, type AgentSummary } from "@/components/agents/api";
 import { DocPane } from "@/components/context/doc-pane";
 import { fetchContextDocs, type ContextDocEntry, type ContextDocKind, type ContextDocsResponse } from "@/components/context/api";
-import { okToDiscard, UnsavedGuardOff } from "@/components/context/unsaved";
+import { guardedNavigate, okToDiscard, UnsavedGuardOff } from "@/components/context/unsaved";
 import { errorMessage, request, settingsApi, type Connection } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
@@ -188,9 +188,14 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, t
     // A link naming an item that isn't valid: replace it with the clean URL, so Back doesn't return to it.
     if (v.kind === "home" && namesItem(window.location.search)) window.history.replaceState(null, "", viewSearch(v));
     if (viewSearch(v) !== viewSearch(viewNow.current)) {
-      // An open document with unsaved edits asks first; staying puts the accepted URL back (in place of the new
-      // entry), and the effect run that follows finds nothing to change.
-      if (!agreed && !okToDiscard()) {
+      // An open document with unsaved edits asks first: the accepted URL goes back at once (in place of the new entry),
+      // and the effect run that follows finds nothing to change. Discard then shows the view the URL named; the URL
+      // effect below writes its URL.
+      const show = () => {
+        forgetClosed();
+        setView(v);
+      };
+      if (!agreed && !okToDiscard(show)) {
         // After Back/Forward, push: replacing would overwrite the entry they went back to.
         const back = acceptedUrl.current ?? viewSearch(viewNow.current);
         if (popped.current) window.history.pushState(null, "", back);
@@ -355,15 +360,15 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, t
   // scrolled to and flashed (panel-layout's reveal; the sidebar's ?panel= goes through `focus`). A revealed panel can sit under the peek, so an open peek closes first (asking about unsaved work).
   const revealRef = useRef<((id: PanelId) => void) | null>(null);
   const revealPanel = (id: PanelId) => {
-    if (viewNow.current.kind !== "home") {
-      if (!okToDiscard()) return;
+    if (viewNow.current.kind === "home") return void revealRef.current?.(id);
+    guardedNavigate(() => {
       setView({ kind: "home" });
-    }
-    revealRef.current?.(id);
+      revealRef.current?.(id);
+    });
   };
   // The posts now live on the Content calendar page: leaving for it asks about unsaved work in the peek first.
   const openCalendar = () => {
-    if (okToDiscard()) router.push("/calendar");
+    guardedNavigate(() => router.push("/calendar"));
   };
   // Toasts with a button (Reopen) do nothing once this page is gone.
   useEffect(() => clearActionToasts, []);
