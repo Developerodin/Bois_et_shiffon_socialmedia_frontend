@@ -21,6 +21,7 @@ import { channelCounts } from "@/lib/social-channels";
 import { DraftEditor } from "@/components/workspace/draft-editor";
 import { ReleasePanel } from "@/components/workspace/release-panel";
 import { PeekSlot, usePeekTitle } from "@/components/workspace/peek";
+import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
@@ -94,9 +95,11 @@ export type ContentItem = {
   products?: { id: string; name: string }[];
   /** The content workflow that planned it (its plan and briefs wait for a person's approval); older servers omit it. */
   workflowId?: string | null;
+  /** Blocked after the Creator's two automatic rewrites: a person rewrites or fixes it (NeedsAttention); older servers omit it. */
+  needsAttention?: boolean;
   latest: {
     version: number;
-    body: { hook: string; caption: string; hashtags: string[]; slides: string[]; script: string[]; pinTitle: string; altText: string; pinLink?: string; photoKeys?: string[]; youtube?: YouTubeSettings };
+    body: { hook: string; caption: string; hashtags: string[]; slides: string[]; script: string[]; pinTitle: string; altText: string; pinLink?: string; photoKeys?: string[]; youtube?: YouTubeSettings; needsConfirmation?: string[] };
     /** The draft's pictures, signed for an hour; the first is the cover (a studio reel's first scene). */
     photoUrls?: string[];
     byPerson: boolean;
@@ -338,7 +341,11 @@ const pickFiltered = (d: FilteredAnswer) => d;
 
 /** A post's status as its badge and chip say it. */
 const statusText = (i: ContentItem) =>
-  i.publishIssue ? PUBLISH_ISSUE[i.publishIssue] : i.latest?.check?.overall === "BLOCKER" && i.status === "DRAFT_REVIEW" ? "Needs fixes" : (STATUS_LABEL[i.status] ?? i.status);
+  i.publishIssue
+    ? PUBLISH_ISSUE[i.publishIssue]
+    : i.latest?.check?.overall === "BLOCKER" && i.status === "DRAFT_REVIEW"
+      ? i.needsAttention ? "Needs attention" : "Needs fixes"
+      : (STATUS_LABEL[i.status] ?? i.status);
 
 /**
  * `selectedId`: the post open in the side peek, which the month marks. `connections`: the brand's connections, for a
@@ -931,6 +938,9 @@ function agentStep(i: ContentItem): { text: string; agent?: { key: string; label
   if (i.status === "BRIEF_READY") return { text: "Next: write the draft from the brief.", agent: { key: "creator", label: "Write it with the Creator" }, edit: "Write it yourself" };
   if (i.status === "DRAFT_REVIEW" && l?.review?.verdict === "CHANGES_REQUESTED")
     return { text: `The approver asked for changes${l.review.note ? `: \u201c${l.review.note}\u201d` : "."}`, agent: { key: "creator", label: "Rewrite with the Creator" }, edit: "Edit it yourself" };
+  // Blockers only a person can fix (the post's products, its pin's link): the Creator's runs leave those alone.
+  if (i.status === "DRAFT_REVIEW" && l?.check?.overall === "BLOCKER" && personOnly(l.check.results))
+    return { text: "The quality check found problems only a person can fix (listed below): the post's products or its pin's link.", edit: "Fix it yourself" };
   if (i.status === "DRAFT_REVIEW" && l?.check?.overall === "BLOCKER")
     return { text: "The quality check found problems to fix (listed below).", agent: { key: "creator", label: "Fix with the Creator" }, edit: "Fix it yourself" };
   if (i.status === "DRAFT_REVIEW" && l && !l.check) return { text: `Next: the quality check reviews v${l.version} before it goes to the approver.`, agent: { key: "quality", label: "Run the quality check" } };
@@ -1325,8 +1335,19 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
                 </Button>
               ) : null}
             </section>
+          ) : editing ? null : item.needsAttention && item.status === "DRAFT_REVIEW" && item.latest?.check ? (
+            <NeedsAttention
+              base={base}
+              itemId={item.id}
+              version={item.latest.version}
+              results={item.latest.check.results}
+              canRewrite={perms.includes("content.create")}
+              canEdit={perms.includes("content.create") && item.channel !== "INSTAGRAM_STORY"}
+              onEdit={() => setEditing(true)}
+              onChanged={reload}
+            />
           ) : (
-            !editing && <NextStep base={base} item={item} perms={perms} onEdit={() => setEditing(true)} />
+            <NextStep base={base} item={item} perms={perms} onEdit={() => setEditing(true)} />
           )}
 
           {/* The review first: the check's summary, then the brief, the draft and the approval. */}
