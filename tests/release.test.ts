@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addPhotosEdit, boardChoice, defaultAccount, mergeBoards, photoShortfall, publishBlocker, publishCalls, type PublishCheck } from "@/components/workspace/release";
+import { addPhotosEdit, boardChoice, defaultAccount, mergeBoards, photoShortfall, publishBlocker, publishCalls, usablePhotos, type PublishCheck } from "@/components/workspace/release";
 
 describe("publishCalls", () => {
   const body = { connectionId: "c1" };
@@ -100,6 +100,11 @@ describe("adding pictures a fixed draft lacks", () => {
       action: "edit", version: 3,
       body: { hook: "h", caption: "c", hashtags: ["#a"], slides: ["s"], script: [], pinTitle: "", altText: "alt", photoKeys: ["w/b/1.jpg", "w/b/2.jpg"] },
     });
+  });
+  it("counts only JPEG pictures for Instagram", () => {
+    const photos = [{ key: "a.jpg" }, { key: "b.png" }, { key: "c.JPEG" }];
+    expect(usablePhotos("INSTAGRAM", photos).map((p) => p.key)).toEqual(["a.jpg", "c.JPEG"]);
+    expect(usablePhotos("PINTEREST", photos)).toHaveLength(3);
   });
   it("blocks Publish while added pictures wait to be saved as a new draft", () => {
     const ok: PublishCheck = { needsBoard: false, boards: [], boardId: "", uploading: false, imageCount: 2, minImages: 2, maxImages: 10, allHttps: true, needsLink: false, videoHttps: false, later: false, runAt: "", now: new Date() };

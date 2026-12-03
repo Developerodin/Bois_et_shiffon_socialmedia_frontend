@@ -99,3 +99,8 @@ export function addPhotosEdit(version: number, body: DraftBody, added: readonly 
   const { hook, caption, hashtags, slides, script, pinTitle, altText } = body;
   return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText, photoKeys: [...new Set([...(body.photoKeys ?? []), ...added])] } };
 }
+
+/** The draft's pictures a channel can post: Instagram takes JPEG only, so a PNG on the draft isn't offered there. */
+export function usablePhotos<P extends { key: string }>(provider: string | null | undefined, photos: readonly P[]): readonly P[] {
+  return provider === "INSTAGRAM" ? photos.filter((p) => /\.jpe?g$/i.test(p.key)) : photos;
+}
