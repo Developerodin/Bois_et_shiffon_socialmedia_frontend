@@ -98,7 +98,10 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
     setPending(true);
     setError(null);
     try {
-      await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, body: youtube ? { ...body, youtube } : body }) });
+      // A draft that names no pictures yet (the first one written here, or an older one) names none from now on: only
+      // the approved version's pictures can be published, and pictures are added to it as a new draft.
+      const pictures = item.latest?.body.photoKeys === undefined ? { photoKeys: [] } : {};
+      await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, body: { ...body, ...pictures, ...(youtube ? { youtube } : {}) } }) });
       onSaved();
     } catch (err) {
       setError(errorMessage(err));
