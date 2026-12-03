@@ -64,6 +64,18 @@ describe("friendlyLine: each known event in plain words", () => {
     ]) expect(friendlyLine(m), m).toBeNull();
   });
 
+  it("reads only known channels as one: anything else after 'the' or 'Planned' shows nothing", () => {
+    expect(friendlyLine("Revising the instagram story: Oak chair care")).toBe("Revising the Instagram story for “Oak chair care”");
+    expect(friendlyLine("Writing the youtube video: Oak chair care")).toBe("Writing the YouTube for “Oak chair care”");
+    expect(friendlyLine("Planned x post (no free slot in 30 days): Oak chair care")).toBe("Planned “Oak chair care” for X, no free date in the next 30 days");
+    for (const m of [
+      "Revising the brief: Oak chair care",
+      "Writing the brief: Oak chair care",
+      "Planned brief for 2026-12-03: Oak chair care",
+      "Planned something else (no free slot in 30 days): Oak chair care",
+    ]) expect(friendlyLine(m), m).toBeNull();
+  });
+
   it("cuts a long title and collapses its whitespace", () => {
     const line = friendlyLine(`Brief ready: ${"Oak   chair\n".repeat(20)}`)!;
     expect(line).not.toMatch(/\s{2}|\n/);
