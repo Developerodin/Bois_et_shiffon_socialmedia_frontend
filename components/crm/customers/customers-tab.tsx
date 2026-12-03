@@ -85,6 +85,13 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
   };
   /** A saved customer moves to the top: its activity is the newest. */
   const put = (c: CustomerDto) => setRows((list) => [rowOf(c), ...(list ?? []).filter((x) => x.id !== c.id)]);
+  /** A company erased (here or from a customer's page): gone from the list at once, and from the customer rows (they stay, without it). */
+  const eraseCompanyLocally = (id: string) => {
+    setErased((l) => [...l, id]);
+    setAdded((l) => l.filter((c) => c.id !== id));
+    reloadCompanies();
+    setRows((list) => list && list.map((x) => (x.company?.id === id ? { ...x, company: null } : x)));
+  };
   const show = (id: string) => (setCreating(false), setView("customers"), open(id, "always"));
 
   // A link from another tab (?customer=<id>): open it once per link, then the list's own clicks decide.
@@ -101,14 +108,20 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
     setView("customers");
     open(urlCustomer, "always");
   }, [urlCustomer, listed, open]);
-  // ?company=<id>: the Companies view, once per link; CompaniesView opens the company when it's in the list.
+  // ?company=<id>: the Companies view, once per link; CompaniesView opens the company when it's in the list, then
+  // `pendingCompany` clears, so switching to Customers and back doesn't open it again. With ?customer= too, the
+  // customer wins (the more specific link) and ?company= is ignored.
   const handledCompany = useRef<string | null>(null);
+  const [pendingCompany, setPendingCompany] = useState<string | null>(null);
+  const clearPendingCompany = useCallback(() => setPendingCompany(null), []);
   useEffect(() => {
-    if (!urlCompany || handledCompany.current === urlCompany) return;
+    if (!urlCompany || urlCustomer || handledCompany.current === urlCompany) return;
     handledCompany.current = urlCompany;
     setCreating(false);
+    setCreatingCompany(false);
     setView("companies");
-  }, [urlCompany]);
+    setPendingCompany(urlCompany);
+  }, [urlCompany, urlCustomer]);
 
   const results = searchResults(search);
   const searching = results !== null;
@@ -155,7 +168,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
           type="button"
           aria-pressed={v === view}
           // Companies read afresh: customer counts change with every customer saved, merged or erased here.
-          onClick={() => (setView(v), v === "companies" && reloadCompanies())}
+          onClick={() => (setView(v), setCreatingCompany(false), v === "companies" && reloadCompanies())}
           className={cn(
             "rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2",
             v === view ? "border-control bg-accent text-foreground" : "border-border text-muted-foreground hover:text-foreground",
@@ -179,19 +192,14 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
         owners={owners}
         admin={access.admin}
         creating={creatingCompany}
-        linked={urlCompany}
+        linked={pendingCompany}
+        onLinked={clearPendingCompany}
         onCancelCreate={() => setCreatingCompany(false)}
         onCreated={(c) => {
           setAdded((l) => [c, ...l]);
           setCreatingCompany(false);
         }}
-        onErased={(id) => {
-          setErased((l) => [...l, id]);
-          setAdded((l) => l.filter((c) => c.id !== id));
-          reloadCompanies();
-          // Its customers stay, without the company.
-          setRows((list) => list && list.map((x) => (x.company?.id === id ? { ...x, company: null } : x)));
-        }}
+        onErased={eraseCompanyLocally}
         onSaved={(c) => {
           reloadCompanies();
           // A renamed company reads right on the customer rows without reading them again.
@@ -278,7 +286,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
                 setRows((list) => (list ?? []).filter((x) => x.id !== selected));
                 closed();
               }}
-              onCompanyErased={reloadCompanies}
+              onCompanyErased={eraseCompanyLocally}
             />
           ) : null
         }

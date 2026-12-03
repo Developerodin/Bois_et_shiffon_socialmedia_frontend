@@ -206,7 +206,7 @@ export function CustomerPage({ sectionId, w, b, id, name, access, companies, onC
   /** `otherId` was merged into this customer and is gone. */
   onMerged(c: CustomerDto, otherId: string): void;
   onErased(): void;
-  onCompanyErased(): void;
+  onCompanyErased(id: string): void;
 }) {
   const [merging, setMerging] = useState(false);
   const [customer, setCustomer] = useState<CustomerDto | null>(null);
@@ -310,7 +310,7 @@ export function CustomerPage({ sectionId, w, b, id, name, access, companies, onC
           <CustomerConversations conversations={customer.conversations} />
           {access.inbox ? <LogConversation w={w} b={b} customerId={customer.id} onLogged={() => load(false)} /> : null}
         </div>
-        {access.admin ? <CustomerData w={w} b={b} customer={customer} onErased={onErased} onCompanyErased={() => (onCompanyErased(), load(true))} /> : null}
+        {access.admin ? <CustomerData w={w} b={b} customer={customer} onErased={onErased} onCompanyErased={(companyId) => (onCompanyErased(companyId), load(true))} /> : null}
         {merging ? (
           <MergeDialog
             w={w}

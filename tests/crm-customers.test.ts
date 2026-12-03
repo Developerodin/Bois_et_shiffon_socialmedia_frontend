@@ -6,7 +6,7 @@ import { identityConflict } from "@/components/crm/api";
 import { crmAccess, crmHref } from "@/components/crm/crm-link";
 import { crmTabs, defaultCrmTab } from "@/components/crm/crm-tabs";
 import { CustomerConversations, CustomerQuotes, draftOf, fieldsBody } from "@/components/crm/customers/customer-page";
-import { CompaniesView, companyBody, companyDraft, customersLabel, linkedCompany, websiteProblem } from "@/components/crm/customers/companies";
+import { CompaniesView, CompanyErase, companyBody, companyDraft, customersLabel, linkedCompany, websiteProblem } from "@/components/crm/customers/companies";
 import { ERASE_COMPANY } from "@/components/crm/customers/customer-admin";
 import { ownerOptions } from "@/components/crm/customers/people";
 import { searchTerm } from "@/components/crm/customers/search";
@@ -144,6 +144,7 @@ describe("a company", () => {
         admin: false,
         creating,
         linked: null,
+        onLinked() {},
         onCancelCreate() {},
         onCreated() {},
         onSaved() {},
@@ -167,6 +168,13 @@ describe("a company", () => {
     expect(linkedCompany([company], "another-business")).toBeNull();
     expect(linkedCompany([company], null)).toBeNull();
     expect(linkedCompany(null, "co1")).toBeNull();
+  });
+
+  it("offers Erase only to owners and admins", () => {
+    const erase = (admin: boolean) => html(createElement(CompanyErase, { w: "w", b: "b", company, admin, onErased() {} }));
+    expect(erase(true)).toContain("Erase this company");
+    expect(erase(false)).not.toContain("Erase this company");
+    expect(erase(false)).toBe("");
   });
 
   it("says plainly what erasing it does to its customers and deals", () => {

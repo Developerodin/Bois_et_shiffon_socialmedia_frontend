@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Building2 } from "lucide-react";
 import { CRM_LIMITS, type CompanyDto, type CustomerRow } from "@/shared";
 import { crmApi } from "@/components/crm/api";
@@ -43,10 +43,11 @@ export const linkedCompany = (companies: readonly CompanyDto[] | null, id: strin
 /**
  * The Companies view of the Customers tab (crm.manage): the business's companies by name, each with its customer
  * count, and one company beside the list. `companies` null: still loading (`failed`: the read failed). `creating`: the
- * New company form (the tab's button) instead of the open company. `linked`: a `?company=<id>` to open once loaded.
+ * New company form (the tab's button) instead of the open company. `linked`: a `?company=<id>` to open once the list is
+ * in, then `onLinked` (the tab clears it, so coming back to this view doesn't open it again).
  * `admin` (members.manage with crm.manage): Erase on a company.
  */
-export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin, creating, linked, onCancelCreate, onCreated, onSaved, onErased, onOpenCustomer }: {
+export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin, creating, linked, onLinked, onCancelCreate, onCreated, onSaved, onErased, onOpenCustomer }: {
   w: string;
   b: string;
   companies: CompanyDto[] | null;
@@ -56,6 +57,7 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin,
   admin: boolean;
   creating: boolean;
   linked: string | null;
+  onLinked(): void;
   onCancelCreate(): void;
   onCreated(c: CompanyDto): void;
   onSaved(c: CompanyDto): void;
@@ -65,14 +67,13 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin,
   const { selected, open, closed, ids } = useListSelection({ item: "company", list: "companies-list", emptyHeadingId: "companies-empty-h" });
   const current = companies?.find((c) => c.id === selected) ?? null;
 
-  // A link from elsewhere (?company=<id>): open it once per link, after the list is in; an unknown id leaves the list.
-  const handled = useRef<string | null>(null);
+  // A link from elsewhere (?company=<id>), after the list is in; an unknown id leaves the list.
   useEffect(() => {
-    if (!linked || !companies || handled.current === linked) return;
-    handled.current = linked;
+    if (!linked || !companies) return;
     const id = linkedCompany(companies, linked);
     if (id) open(id, "always");
-  }, [linked, companies, open]);
+    onLinked();
+  }, [linked, companies, open, onLinked]);
 
   if (failed) return <LoadFailed what="the companies" onRetry={onRetry} />;
   if (!companies) return <ListSkeleton label="Loading companies" rows={3} />;
@@ -232,7 +233,6 @@ function CompanyPage({ sectionId, w, b, id, name, owners, admin, onSaved, onEras
   const [base, setBase] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; stale: boolean } | null>(null);
-  const [erasing, setErasing] = useState(false);
 
   const adopt = (c: CompanyDto) => {
     setCompany(c);
@@ -295,27 +295,7 @@ function CompanyPage({ sectionId, w, b, id, name, owners, admin, onSaved, onEras
           </Button>
         </form>
         <CompanyCustomers w={w} b={b} companyId={id} onOpen={onOpenCustomer} />
-        {admin ? (
-          <section aria-labelledby="company-data-h" className="flex flex-col gap-2 rounded-xl border border-border p-3 text-sm">
-            <h3 id="company-data-h" className="text-xs font-medium text-muted-foreground">
-              Its data (owners and admins)
-            </h3>
-            <Button size="sm" variant="outline" className="self-start text-destructive" onClick={() => setErasing(true)}>
-              Erase this company
-            </Button>
-            <ConfirmDialog
-              open={erasing}
-              onOpenChange={setErasing}
-              title={`Erase the company ${company.name}?`}
-              description={ERASE_COMPANY}
-              confirmLabel="Erase the company"
-              onConfirm={async () => {
-                await crmApi.eraseCompany(w, b, id);
-                onErased();
-              }}
-            />
-          </section>
-        ) : null}
+        <CompanyErase w={w} b={b} company={company} admin={admin} onErased={onErased} />
       </div>
     );
 
@@ -323,6 +303,36 @@ function CompanyPage({ sectionId, w, b, id, name, owners, admin, onSaved, onEras
     <PageSection id={sectionId} title={company?.name ?? name ?? "Company"} description={company ? customersLabel(company.customers) : undefined}>
       {body}
     </PageSection>
+  );
+}
+
+/**
+ * Erase the company, for workspace owners and admins holding crm.manage (`admin`; nothing for anyone else). The
+ * server checks the same; the confirm says what happens to its customers and deals.
+ */
+export function CompanyErase({ w, b, company, admin, onErased }: { w: string; b: string; company: Pick<CompanyDto, "id" | "name">; admin: boolean; onErased(): void }) {
+  const [erasing, setErasing] = useState(false);
+  if (!admin) return null;
+  return (
+    <section aria-labelledby="company-data-h" className="flex flex-col gap-2 rounded-xl border border-border p-3 text-sm">
+      <h3 id="company-data-h" className="text-xs font-medium text-muted-foreground">
+        Its data (owners and admins)
+      </h3>
+      <Button size="sm" variant="outline" className="self-start text-destructive" onClick={() => setErasing(true)}>
+        Erase this company
+      </Button>
+      <ConfirmDialog
+        open={erasing}
+        onOpenChange={setErasing}
+        title={`Erase the company ${company.name}?`}
+        description={ERASE_COMPANY}
+        confirmLabel="Erase the company"
+        onConfirm={async () => {
+          await crmApi.eraseCompany(w, b, company.id);
+          onErased();
+        }}
+      />
+    </section>
   );
 }
 
