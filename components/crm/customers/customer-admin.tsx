@@ -149,7 +149,7 @@ export const ERASE_COMPANY =
  * download everything held as JSON, erase the customer, erase their company. The server checks the same and limits
  * both to 10 an hour.
  */
-export function CustomerData({ w, b, customer, onErased, onCompanyErased }: { w: string; b: string; customer: CustomerDto; onErased(): void; onCompanyErased(): void }) {
+export function CustomerData({ w, b, customer, onErased, onCompanyErased }: { w: string; b: string; customer: CustomerDto; onErased(): void; onCompanyErased(id: string): void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<"customer" | "company" | null>(null);
@@ -212,7 +212,7 @@ export function CustomerData({ w, b, customer, onErased, onCompanyErased }: { w:
           confirmLabel="Erase the company"
           onConfirm={async () => {
             await crmApi.eraseCompany(w, b, company.id);
-            onCompanyErased();
+            onCompanyErased(company.id);
           }}
         />
       ) : null}
