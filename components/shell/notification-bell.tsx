@@ -100,6 +100,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   const narrow = useMediaQuery(NARROW);
   const bellRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const pointerOutside = useRef(false);
   const [count, setCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<NotificationDto[] | null>(null);
@@ -300,6 +301,14 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
           aria-describedby={undefined}
           style={narrow ? undefined : place}
           onKeyDown={keepTab}
+          // Radix skips returning focus once focus has visited the bell (Shift+Tab), so do it here: back to the bell,
+          // unless the panel closed because someone clicked elsewhere on the page.
+          onPointerDownOutside={() => (pointerOutside.current = true)}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            if (!pointerOutside.current) bellRef.current?.focus();
+            pointerOutside.current = false;
+          }}
           className={cn(
             "z-50 flex flex-col overflow-hidden bg-popover text-popover-foreground outline-none",
             narrow ? "fixed inset-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "rounded-2xl border border-border shadow-lg",
