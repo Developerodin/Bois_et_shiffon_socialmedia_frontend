@@ -5,7 +5,7 @@ import { authFile } from "./global-setup";
 
 /**
  * The "Create with agents" dialog in each workflow state, opened by its link (/calendar?workflow=<id>), at 1440 and
- * 390 px, as the owner. Read-only: the workflows are seeded rows (server scripts/_tmp/seed-workflow-states.ts, no jobs,
+ * 390 px, as the owner. Read-only: the workflows are seeded rows (server scripts/e2e/seed-workflow-states.mts, no jobs,
  * so nothing runs), and any write from the page is refused here and fails the test.
  * Needs E2E_WF_SEED=<path to the seed's seeded.json> and E2E_WF_BRAND=<workspaceId>/<brandId> (the seeded business).
  * Screenshots go to E2E_SHOT_DIR (default e2e/screenshots/, git-ignored).
