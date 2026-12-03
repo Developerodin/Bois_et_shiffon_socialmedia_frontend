@@ -1,7 +1,7 @@
 "use client";
 
 import { Activity, CircleCheck, Info, ListTodo, TriangleAlert, type LucideIcon } from "lucide-react";
-import type { NotificationCategory, NotificationDto } from "@/shared";
+import { notificationMeta, type NotificationCategory, type NotificationDto } from "@/shared";
 import { dayTime } from "@/lib/time";
 import { scopeLine } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
@@ -48,7 +48,7 @@ export function relativeTime(iso: string, now: Date): string {
  * row is one button: opening it marks it read and goes to the action's place.
  */
 export function NotificationItem({ n, now, action, onOpen }: { n: NotificationDto; now: Date; action: NotificationDto["action"]; onOpen: (n: NotificationDto) => void }) {
-  const cat = CATEGORY[n.category] ?? CATEGORY.activity;
+  const cat = CATEGORY[n.category ?? notificationMeta(n).category] ?? CATEGORY.activity;
   const Icon = cat.icon;
   const unread = !n.readAt;
   const text = itemText(n);

@@ -85,3 +85,10 @@ describe("taskHref", () => {
     expect(workflowNoticeText(dto({ ...base, kind: "TASK_ASSIGNED", alert: null, workflow: null }))).toBeNull();
   });
 });
+
+describe("deploy skew", () => {
+  it("a notice from a server that sends no action still opens its place", () => {
+    const old = { id: "n9", kind: "TASK_ASSIGNED", count: 1, brandId: "b", taskId: "t 1", taskTitle: null, actor: null, alert: null, workflow: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" } as unknown as NotificationDto;
+    expect(notificationTarget(old)).toBe("/tasks?task=t%201");
+  });
+});

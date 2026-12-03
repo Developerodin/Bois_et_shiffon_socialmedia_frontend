@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { usePathname, useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Bell, X } from "lucide-react";
-import type { NotificationDto } from "@/shared";
+import { notificationMeta, type NotificationDto } from "@/shared";
 import { setActiveContext } from "@/components/context/api";
 import { okToDiscard } from "@/components/context/unsaved";
 import { errorMessage } from "@/components/settings/api";
@@ -134,8 +134,11 @@ export function notificationText(n: NotificationDto): string {
 export function notificationTarget(n: NotificationDto, opts: { data?: boolean } = {}): string | null {
   // The server's action (notificationMeta): a workflow opens on the calendar, an ads alert the Ads tab, a task or list.
   if (n.kind === "SEO_ALERT" && !opts.data) return null;
-  return n.action?.href ?? null;
+  return actionOf(n)?.href ?? null;
 }
+
+/** The server's action, or the same mapping here when a server deployed before it sends none (deploy skew). */
+export const actionOf = (n: NotificationDto) => (n.action !== undefined ? n.action : notificationMeta(n).action);
 
 /** Below 640 px the panel is a full-screen sheet; above it, a popover under the bell. */
 const NARROW = "(max-width: 639px)";
@@ -277,7 +280,10 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
     if (!n.readAt) {
       // Fire and forget: opening the task matters more than the badge, which the next poll corrects.
       // A workflow's group is that workflow's notices only.
-      const which = group ? { group: { kind: n.kind, brandId: n.brandId, upTo: n.createdAt, ...(n.workflow ? { workflowId: n.workflow.id } : {}) } } : { ids: [n.id] };
+      // A WORKFLOW group without its workflow id is marked by its own id only, never widened to every workflow's notices.
+      const workflowId = n.workflowId ?? n.workflow?.id;
+      const which =
+        group && (n.kind !== "WORKFLOW" || workflowId) ? { group: { kind: n.kind, brandId: n.brandId, upTo: n.createdAt, ...(workflowId ? { workflowId } : {}) } } : { ids: [n.id] };
       void notificationsApi.read(workspaceId, which).then(refresh, () => undefined);
       setList((l) => l?.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)) ?? l);
     }
@@ -397,7 +403,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
                   <ul className="flex flex-col gap-1">
                     {g.items.map((n) => (
                       <li key={n.id}>
-                        <NotificationItem n={n} now={now} action={n.kind === "SEO_ALERT" && !dataOn ? null : n.action} onOpen={(x) => void openOne(x)} />
+                        <NotificationItem n={n} now={now} action={n.kind === "SEO_ALERT" && !dataOn ? null : actionOf(n)} onOpen={(x) => void openOne(x)} />
                       </li>
                     ))}
                   </ul>
