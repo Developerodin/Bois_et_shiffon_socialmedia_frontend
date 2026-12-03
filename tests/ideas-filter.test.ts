@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
-import { DEFAULT_IDEAS_FILTER, ideasAnnouncement, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, writeIdeasFilter } from "@/lib/ideas-filter";
+import { DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, planIdeas, ideasAnnouncement, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, writeIdeasFilter } from "@/lib/ideas-filter";
 import { platformOptions } from "@/lib/platform-filter";
 
 const base = "/api/v1/workspaces/w/brands/b";
@@ -37,6 +37,21 @@ describe("Ideas filter state and query", () => {
     expect(ideasAnnouncement(0, 0)).toBe("No ideas match these filters.");
     expect(ideasAnnouncement(1, 1)).toBe("1 idea matches.");
     expect(ideasAnnouncement(124, 30)).toBe("124 ideas match. Showing 30.");
+  });
+});
+
+describe("Plan posts' ideas", () => {
+  it("reads the open ideas and every shortlisted one apart, so a shortlisted idea under 100 others is planned", () => {
+    expect(PLAN_IDEAS_PATHS.open).toBe("opportunities?status=open&limit=100&facets=0");
+    expect(PLAN_IDEAS_PATHS.shortlisted).toMatch(/^opportunities\?status=shortlisted&limit=\d+&facets=0$/);
+    // 100 open ideas above 3 shortlisted ones the open page doesn't reach.
+    const open = Array.from({ length: 100 }, (_, i) => ({ id: `n${i}`, status: "NEW" }));
+    const short = [1, 2, 3].map((i) => ({ id: `s${i}`, status: "SHORTLISTED" }));
+    const all = planIdeas(open, short)!;
+    expect(all.filter((o) => o.status === "SHORTLISTED").map((o) => o.id)).toEqual(["s1", "s2", "s3"]);
+    // A shortlisted idea in both lists appears once; nothing until both have loaded.
+    expect(planIdeas([short[0]], short)!.length).toBe(3);
+    expect(planIdeas(open, null)).toBeNull();
   });
 });
 

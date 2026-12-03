@@ -1,4 +1,5 @@
 import { cleanSelection, platformParams } from "@/lib/platform-filter";
+import { MAX_WORKFLOW_IDEAS } from "@/shared";
 
 /**
  * The Ideas panel's filters: the status (To decide / All) and the platforms. Kept per brand at panel level, outside
@@ -71,3 +72,17 @@ export function ideasAnnouncement(total: number, shown: number): string {
   const noun = total === 1 ? "idea matches" : "ideas match";
   return shown < total ? `${total} ${noun}. Showing ${shown}.` : `${total} ${noun}.`;
 }
+
+/**
+ * What Plan posts reads (paths under the brand): the best 100 open ideas, and every shortlisted one up to what a
+ * workflow takes, apart, so a shortlisted idea ranked below 100 others is never missed. No facet counts (facets=0).
+ * The Overview's shortlisted count reads the second one's total, so it agrees with the Ideas panel.
+ */
+export const PLAN_IDEAS_PATHS = {
+  open: "opportunities?status=open&limit=100&facets=0",
+  shortlisted: `opportunities?status=shortlisted&limit=${MAX_WORKFLOW_IDEAS}&facets=0`,
+} as const;
+
+/** The two lists as one, each idea once (open first: the order plannableIdeas then sorts). */
+export const planIdeas = <T extends { id: string }>(open: readonly T[] | null, shortlisted: readonly T[] | null): T[] | null =>
+  open && shortlisted ? mergeIdeaPages(open, [shortlisted]) : null;

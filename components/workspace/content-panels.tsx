@@ -222,8 +222,11 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
 
   if (!data) return ideas.failed ? <LoadFailed what="ideas" onRetry={ideas.reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading ideas" rows={3} /></div>;
   const shown = data;
-  // Brand-wide, whatever the filters: "Plan posts" plans every shortlisted idea.
+  // Brand-wide, whatever the filters. Plan posts plans the shortlisted ideas no workflow holds (`free`); the rest wait
+  // for their workflow's review, and the line says so rather than counting them.
   const shortlisted = ideas.facets?.shortlisted ?? 0;
+  const free = ideas.facets?.shortlistedFree ?? shortlisted;
+  const held = shortlisted - free;
   const filtered = filter.platforms.length > 0;
   const total = ideas.total ?? shown.length;
   return (
@@ -232,7 +235,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
       <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-border bg-card px-4 py-2 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
-            {shortlisted} shortlisted
+            {shortlisted} shortlisted{held > 0 && ` · ${held} waiting in a workflow`}
             {/* Create with agents, its ideas step on the shortlisted ones (the best MAX_WORKFLOW_IDEAS ticked): the plan then
                 waits for a review, as every workflow does. Kept mounted with none shortlisted (disabled): the Planner marks
                 its ideas planned, and unmounting would close the open workflow dialog just as the plan is ready. */}
@@ -241,11 +244,11 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
                 base={base}
                 perms={perms}
                 source="web-ideas"
-                disabled={shortlisted === 0}
-                label={shortlisted <= 1 ? "Plan posts from this idea" : shortlisted > MAX_WORKFLOW_IDEAS ? `Plan posts from ${MAX_WORKFLOW_IDEAS} of these ideas` : `Plan posts from these ${shortlisted} ideas`}
+                disabled={free === 0}
+                label={free <= 1 ? "Plan posts from this idea" : free > MAX_WORKFLOW_IDEAS ? `Plan posts from ${MAX_WORKFLOW_IDEAS} of these ideas` : `Plan posts from these ${free} ideas`}
               />
             )}
-            <span>{shortlisted > 0 && perms.includes("agents.run") ? "· you choose where they go, and the plan waits for your review before anything is written" : "· shortlist the ideas you like, then plan them into posts"}</span>
+            <span>{free > 0 && perms.includes("agents.run") ? "· you choose where they go, and the plan waits for your review before anything is written" : "· shortlist the ideas you like, then plan them into posts"}</span>
           </span>
           <span ref={filterBox} className="flex flex-wrap items-center gap-2">
             {/* Translate is an AI call behind agents.read: a client reviewer doesn't get it. */}

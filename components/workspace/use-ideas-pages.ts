@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { request } from "@/components/settings/api";
 import { fetchShared, JOB_INTERVALS, sharedResponse, useJob } from "@/components/workspace/use-job";
-import { DEFAULT_IDEAS_FILTER, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, writeIdeasFilter, type IdeasFilter } from "@/lib/ideas-filter";
+import { DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, writeIdeasFilter, type IdeasFilter } from "@/lib/ideas-filter";
 
 /** GET opportunities' paged answer (server/content/opportunity-list.ts). */
-export type IdeaFacets = { platforms: { key: string; count: number }[]; unassigned: number; shortlisted: number; ideas: number };
+export type IdeaFacets = { platforms: { key: string; count: number }[]; unassigned: number; shortlisted: number; shortlistedFree?: number; ideas: number };
 export type IdeasPage<T> = { opportunities: T[]; nextCursor: string | null; total?: number; facets?: IdeaFacets };
 
 /** The brand's Ideas filter (lib/ideas-filter.ts) and its setter; the default during a server render. */
@@ -96,8 +96,12 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
    * (Plan posts, the Overview's counts, the workflow strip) when one of them has it.
    */
   const refresh = useCallback(async () => {
-    const legacy = `${base}/opportunities`;
-    if (sharedResponse(legacy) !== undefined) void fetchShared(legacy, true).catch(() => {});
+    // The other lists of ideas on the page: the plain one (the workflow strip, Scout's outputs, Reels) and Plan posts'
+    // two (PLAN_IDEAS_PATHS, also the Overview's shortlisted count), each only when some panel has it.
+    for (const path of ["opportunities", PLAN_IDEAS_PATHS.open, PLAN_IDEAS_PATHS.shortlisted]) {
+      const other = `${base}/${path}`;
+      if (sharedResponse(other) !== undefined) void fetchShared(other, true).catch(() => {});
+    }
     await reload();
     const fresh = sharedResponse(url) as IdeasPage<T> | undefined;
     const n = loadedPages;
