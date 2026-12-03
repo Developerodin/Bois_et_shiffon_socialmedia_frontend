@@ -101,6 +101,12 @@ describe("adding pictures a fixed draft lacks", () => {
       body: { hook: "h", caption: "c", hashtags: ["#a"], slides: ["s"], script: [], pinTitle: "", altText: "alt", photoKeys: ["w/b/1.jpg", "w/b/2.jpg"] },
     });
   });
+  it("takes the pictures Instagram can't post off a draft the pictures are added to", () => {
+    const body = { hook: "h", caption: "c", hashtags: [], slides: [], script: [], pinTitle: "", altText: "", photoKeys: ["w/b/1.png", "w/b/2.png"] };
+    expect(addPhotosEdit(3, body, ["w/b/3.jpg", "w/b/4.jpg"], "INSTAGRAM").body.photoKeys).toEqual(["w/b/3.jpg", "w/b/4.jpg"]);
+    expect(addPhotosEdit(3, { ...body, photoKeys: ["w/b/1.png", "w/b/0.jpg"] }, ["w/b/3.jpg"], "INSTAGRAM").body.photoKeys).toEqual(["w/b/0.jpg", "w/b/3.jpg"]);
+    expect(addPhotosEdit(3, body, ["w/b/3.jpg"], "PINTEREST").body.photoKeys).toEqual(["w/b/1.png", "w/b/2.png", "w/b/3.jpg"]);
+  });
   it("counts only JPEG pictures for Instagram", () => {
     const photos = [{ key: "a.jpg" }, { key: "b.png" }, { key: "c.JPEG" }];
     expect(usablePhotos("INSTAGRAM", photos).map((p) => p.key)).toEqual(["a.jpg", "c.JPEG"]);
