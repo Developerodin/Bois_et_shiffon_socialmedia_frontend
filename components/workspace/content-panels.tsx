@@ -798,8 +798,9 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false }
           {d.format && <span className="shrink-0">&middot; {d.format}</span>}
         </span>
       }
-      // One line: the stage's tiny form before the title (the owner's call), the title cut after it. In a day cell under
-      // 140 px the stage stands in for the channel's icon (in the tooltip), so the title keeps a few more letters.
+      // The stage's tiny form (the owner's call): on a "line" card in its own small row above the title (CalendarCard),
+      // so the title has the card's width; on a "compact" one before the title, the title cut after it. In a day cell
+      // under 140 px the stage stands in for the channel's icon (in the tooltip).
       lead={
         <span aria-hidden className="flex max-w-full shrink-0 items-center gap-1 text-muted-foreground">
           <Icon className={cn("size-3 shrink-0", stage && "@max-[139px]/cell:hidden")} />
