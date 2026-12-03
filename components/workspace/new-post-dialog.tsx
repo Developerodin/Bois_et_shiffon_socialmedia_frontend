@@ -13,13 +13,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { composeChoices, isWrittenChannel, postedByHand } from "@/lib/new-post";
 import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem, type YouTubeDraft } from "@/components/workspace/youtube-post-fields";
 import { workspaceIdOf } from "@/lib/plan-credits";
-import { nowLocalInput } from "@/lib/time";
-import { browserZone, instantOf } from "@/lib/zoned-time";
+import { browserZone, instantOf, wallIn } from "@/lib/zoned-time";
+import { campaignsApi } from "@/components/products/api";
 import { DateTimeField } from "@/components/workspace/post-date-field";
 import { cn } from "@/lib/utils";
 import { CAPTION_LIMITS, CONTENT_GOALS, CONTENT_GOAL_LABELS, captionMaxFor, writtenPostProblem, type ContentGoal, type LibraryPhoto } from "@/shared";
 
 const DIRECTION_MAX = 500;
+
+/** A wall time in `from` as the same instant's wall time in `to` (unchanged when it isn't one). */
+const rezone = (wall: string, from: string, to: string) => {
+  const at = wall ? instantOf(wall, from) : null;
+  return at ? wallIn(at, to) : wall;
+};
 
 /**
  * "New post" for people who can create content. Instagram posts and carousels: a product photo, a goal and a note,
@@ -27,7 +33,8 @@ const DIRECTION_MAX = 500;
  * limits, shared with the server) and it goes to the check. YouTube: the person picks a video (a Studio reel or an uploaded
  * clip) and writes its title and description; it goes to the check too. A Reel or a story points to where those are made.
  * With `open`/`onOpenChange` (the top bar's quick create) the caller opens it and no "New post" button shows.
- * The optional date and time field always shows (in the browser's zone, as the Schedule field): `at` (a datetime-local
+ * The optional date and time field always shows, in the brand's zone (the browser's until it is read, or when the brand
+ * has none), as the post panel's Date and time row: `at` (a datetime-local
  * value; the calendar's empty day) fills it; empty, the post is made undated (No date).
  * `filter`: the calendar's channel filter (a channel or a group); the dialog offers that channel's choices and starts on
  * the first. Without it, every channel. `reelsOn`: the Reels pages are on, so a Reel links to them.
@@ -55,6 +62,18 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const [requestId, setRequestId] = useState("");
   const controlled = openProp !== undefined;
   const shown = controlled ? openProp : open;
+  // The brand's zone, read once on the first opening (the campaigns read is the web's only one that carries it).
+  const [brandZone, setBrandZone] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!shown || brandZone !== undefined || !workspaceId || !brandId) return;
+    setBrandZone(null);
+    campaignsApi.list(workspaceId, brandId).then((r) => {
+      setBrandZone(r.timeZone);
+      // A time already in the field (the calendar's, in the browser's zone) keeps its instant in the brand's.
+      if (r.timeZone) setWhen((w) => rezone(w, browserZone(), r.timeZone!));
+    }, () => {});
+  }, [shown, brandZone, workspaceId, brandId]);
+  const zone = brandZone ?? browserZone();
 
   function reset() {
     setChannel(startChannel);
@@ -65,7 +84,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setPinTitle("");
     setPinLink("");
     setYouTube(emptyYouTubeDraft());
-    setWhen(at ?? "");
+    setWhen(at ? rezone(at, browserZone(), zone) : "");
     setError("");
     setRequestId(crypto.randomUUID());
   }
@@ -84,7 +103,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   // The server's own check (shared/content-limits.ts): what still stops the post, said under the form.
   const yt = choice.kind === "youtube";
   // A new post's date is from now on (the server refuses a past one); empty is fine (No date).
-  const whenAt = when ? instantOf(when, browserZone()) : null;
+  const whenAt = when ? instantOf(when, zone) : null;
   const dateProblem = when && !(whenAt && whenAt.getTime() > Date.now()) ? "Pick a date and time from now on, or leave it empty." : null;
   const problem = (yt ? (uploading ? "Uploading the clip…" : youtubeDraftProblem(youtube)) : written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: photo ? 1 : 0 }) : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
   const creates = choice.kind === "ai" || choice.kind === "written" || yt;
@@ -248,7 +267,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
             )}
             {creates && (
               <div className="flex flex-col gap-1">
-                <DateTimeField label="Date and time (optional)" value={when} min={nowLocalInput()} onChange={setWhen} zone={browserZone()} />
+                <DateTimeField label="Date and time (optional)" value={when} min={wallIn(new Date(), zone)} onChange={setWhen} zone={zone} />
                 <p className="text-xs text-muted-foreground">{when ? "You can change it later on the post." : "Empty: the post goes to No date. You can set a date later."}</p>
               </div>
             )}
