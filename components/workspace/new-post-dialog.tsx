@@ -15,7 +15,7 @@ import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem,
 import { workspaceIdOf } from "@/lib/plan-credits";
 import { browserZone, instantOf, wallIn } from "@/lib/zoned-time";
 import { campaignsApi } from "@/components/products/api";
-import { DateTimeField } from "@/components/workspace/post-date-field";
+import { DateTimeField, wallProblem } from "@/components/workspace/post-date-field";
 import { cn } from "@/lib/utils";
 import { CAPTION_LIMITS, CONTENT_GOALS, CONTENT_GOAL_LABELS, captionMaxFor, writtenPostProblem, type ContentGoal, type LibraryPhoto } from "@/shared";
 
@@ -104,7 +104,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const yt = choice.kind === "youtube";
   // A new post's date is from now on (the server refuses a past one); empty is fine (No date).
   const whenAt = when ? instantOf(when, zone) : null;
-  const dateProblem = when && !(whenAt && whenAt.getTime() > Date.now()) ? "Pick a date and time from now on, or leave it empty." : null;
+  const dateProblem = !when ? null : wallProblem(when, zone) ?? (whenAt && whenAt.getTime() > Date.now() ? null : "Pick a date and time from now on, or leave it empty.");
   const problem = (yt ? (uploading ? "Uploading the clip…" : youtubeDraftProblem(youtube)) : written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: photo ? 1 : 0 }) : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
   const creates = choice.kind === "ai" || choice.kind === "written" || yt;
 

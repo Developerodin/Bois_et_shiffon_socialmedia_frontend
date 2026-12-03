@@ -1,40 +1,121 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { CalendarClock, CircleAlert, LoaderCircle } from "lucide-react";
+import { useUnsavedGuard } from "@/components/context/unsaved";
 import { errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
-import { browserZone, instantOf, wallIn, zonedDayTime } from "@/lib/zoned-time";
+import { browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, wallIn, wallText, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
 import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
 export const PAST_DATE_HINT = "This date has passed. The post won't go out by itself on a past date: schedule it, or pick a new date.";
 
+/** The time a date gets when none is set yet. */
+export const DEFAULT_TIME = "10:00";
+
+/** The wall time with its date part set to `date` ("" clears it), keeping the time it has, else `time` (else 10:00). */
+export const withDate = (value: string, date: string, time = "") => (date ? `${date}T${value.slice(11) || time || DEFAULT_TIME}` : "");
+/** The wall time with its time part set to `time`; unchanged while there is no date or the time is empty. */
+export const withTime = (value: string, time: string) => (value && time ? `${value.slice(0, 10)}T${time}` : value);
+
+/** "HH:mm" (24-hour) for a typed time ("9:05" and "0905" too), or null when it isn't one. */
+export function typedTime(text: string): string | null {
+  const m = /^([01]?\d|2[0-3]):?([0-5]\d)$/.exec(text.trim());
+  return m ? `${m[1]!.padStart(2, "0")}:${m[2]}` : null;
+}
+
+/** Why a wall time in `zone` can't be used as typed, or null: a date that isn't one, or a time the clocks skip. */
+export function wallProblem(wall: string, zone: string): string | null {
+  const c = checkWall(wall, zone);
+  return c.ok ? null : c.reason === "invalid" ? "Enter a valid date." : "That time doesn't exist in this zone (the clocks change). Pick another.";
+}
+
 /**
- * A date and time field in a named zone: the native datetime-local input (as the Schedule field), the zone named beside
- * it, and any warnings under it. `value` is the wall time in `zone` ("" = no date).
+ * A date and a time in a named zone: a native date input (years MIN_YEAR..MAX_YEAR, so a 6-digit year can't be typed) and a
+ * separate time input, the date read back in words when it is valid, and the zone with its offset. `value` is the wall time
+ * in `zone` ("YYYY-MM-DDTHH:mm", "" = no date); changing the date keeps the time and changing the time keeps the date.
+ * A time picked before any date is held here and used when a date is picked. `min`: a wall time, its date bounds the date.
  */
 export function DateTimeField({ id, label, value, onChange, zone, warnings = [], min, disabled }: { id?: string; label: string; value: string; onChange: (wall: string) => void; zone: string; warnings?: readonly string[]; min?: string; disabled?: boolean }) {
   const own = useId();
-  const inputId = id ?? own;
-  const zoneId = `${inputId}-zone`;
+  const dateId = id ?? own;
+  const timeId = `${dateId}-time`;
+  const zoneId = `${dateId}-zone`;
+  const [pending, setPending] = useState(DEFAULT_TIME);
+  // The time as typed while it isn't a whole one yet ("14:" on the way to "14:30"); null shows the field's time.
+  const [typed, setTyped] = useState<string | null>(null);
+  const date = value.slice(0, 10);
+  const time = value ? value.slice(11) : pending;
+  const valid = value ? checkWall(value, zone) : null;
+  const minDate = min && min.slice(0, 10) > `${MIN_YEAR}-01-01` ? min.slice(0, 10) : `${MIN_YEAR}-01-01`;
   return (
-    <div className="flex flex-col gap-1.5 text-sm">
-      <label htmlFor={inputId} className="font-medium">{label}</label>
-      <div className="flex flex-wrap items-center gap-2">
-        <Input id={inputId} type="datetime-local" value={value} min={min} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-describedby={zoneId} className="h-11 w-fit" />
-        <span id={zoneId} className="text-muted-foreground">{zoneCity(zone)} time</span>
+    <fieldset className="flex min-w-0 flex-col gap-1.5 text-sm" aria-describedby={zoneId}>
+      <legend className="mb-1.5 font-medium">{label}</legend>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-col gap-1">
+          <label htmlFor={dateId} className="text-xs text-muted-foreground">Date</label>
+          <Input
+            id={dateId}
+            type="date"
+            value={date}
+            min={minDate}
+            max={`${MAX_YEAR}-12-31`}
+            disabled={disabled}
+            onChange={(e) => {
+              // Partly typed, the input reports "": the time is kept for when the date is whole again.
+              if (!e.target.value && value) setPending(time);
+              onChange(withDate(value, e.target.value, pending));
+            }}
+            className="h-11 w-fit"
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor={timeId} className="text-xs text-muted-foreground">Time (24-hour)</label>
+          {/* Text, not type=time: a native time input follows the computer's 12/24-hour setting, and the app is 24-hour. */}
+          <Input
+            id={timeId}
+            type="text"
+            inputMode="numeric"
+            placeholder="HH:mm"
+            maxLength={5}
+            value={typed ?? time}
+            disabled={disabled}
+            aria-invalid={typed !== null && !typedTime(typed)}
+            onChange={(e) => {
+              const t = typedTime(e.target.value);
+              setTyped(t && e.target.value.length === 5 ? null : e.target.value);
+              // Not a time: passed on as typed, so the wall time is invalid and Save/Create stay off (never the last good time).
+              if (!t) return value && onChange(`${value.slice(0, 10)}T${e.target.value}`);
+              setPending(t);
+              onChange(withTime(value, t));
+            }}
+            onBlur={() => typed !== null && typedTime(typed) && setTyped(null)}
+            className="h-11 w-24"
+          />
+        </div>
       </div>
+      {typed !== null && !typedTime(typed) && <p className="text-xs text-destructive">Enter the time as HH:mm, 24-hour (14:30).</p>}
+      <p id={zoneId} className="font-medium">Time zone: {zoneLabel(zone, valid?.ok ? valid.at : new Date())}</p>
+      {valid?.ok && <p data-testid="date-confirm" aria-live="polite" className="text-muted-foreground">{wallText(value)}</p>}
       {warnings.map((w) => (
         <p key={w} role="status" className="flex items-start gap-1.5 text-xs text-warning-ink">
           <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
           {w}
         </p>
       ))}
-    </div>
+    </fieldset>
   );
+}
+
+/** Why the row's form can't save `wall` (in `zone`), or null. Free: empty is "no change" (Save stays off). Move: a time from now on. */
+export function rowDateProblem(wall: string, zone: string, mode: "free" | "move" | "final", now = Date.now()): string | null {
+  if (!wall) return mode === "move" ? "Pick a date and time." : null;
+  const c = checkWall(wall, zone);
+  if (!c.ok) return wallProblem(wall, zone);
+  return mode === "move" && c.at.getTime() < now ? "Pick a time from now on" : null;
 }
 
 type DateState = { mode: "free" | "move" | "final"; refusal: string | null; timeZone: string | null; history: PostDateChange[] };
@@ -42,7 +123,9 @@ type ReleaseDate = { scheduledFor?: string | null; date?: DateState };
 const pickDate = (d: ReleaseDate) => d;
 
 /** "Tue 9 Dec, 10:00 (Paris time)", or "No date". */
-export const dateText = (iso: string | null | undefined, zone: string) => (iso ? `${zonedDayTime(iso, zone)} (${zoneCity(zone)} time)` : "No date");
+export const dateText = (iso: string | null | undefined, zone: string) => (!iso ? "No date" : storedDateOk(iso) ? `${zonedDayTime(iso, zone)} (${zoneCity(canonicalZone(zone))} time)` : "Unreadable date");
+/** A stored date that is a real instant (a bad one shows as an error, never as a made-up date). */
+const storedDateOk = (iso: string) => !Number.isNaN(Date.parse(iso));
 
 /**
  * The post panel's "Date and time" row: the planned date in the brand's zone (the browser's when the brand has none)
@@ -62,14 +145,27 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   const current = data?.scheduledFor !== undefined ? data.scheduledFor : scheduledFor;
   const [editing, setEditing] = useState(inDialog);
   const [wall, setWall] = useState("");
+  // The wall time the form opened on: only a change from it is unsaved work (an untouched form never asks before closing).
+  const [initial, setInitial] = useState("");
+  // What the last save did, said briefly under the row ("Saved · Thu, 3 Dec 2026 · 14:30 IST").
+  const [saved, setSaved] = useState<string | null>(null);
   const [requestId, setRequestId] = useState(() => (inDialog ? crypto.randomUUID() : ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<PostDateWarning[]>([]);
   const reasonId = useId();
+  useUnsavedGuard(editing && wall !== initial);
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(null), 6000);
+    return () => clearTimeout(t);
+  }, [saved]);
 
   const open = () => {
-    setWall(current ? wallIn(new Date(current), zone) : "");
+    const start = current && storedDateOk(current) ? wallIn(new Date(current), zone) : "";
+    setWall(start);
+    setInitial(start);
+    setSaved(null);
     setRequestId(crypto.randomUUID());
     setError(null);
     setWarnings([]);
@@ -87,6 +183,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
       // A fresh read, not this reply: the post's GET also carries boards and story frames that set-date doesn't return.
       await fetchShared(url, true).catch(() => undefined);
       setWarnings(res.dateChange?.warnings ?? []);
+      setSaved(to ? `Saved · ${savedText(to, zone)}` : "Date cleared");
       setEditing(false);
       onChanged();
       onDone?.();
@@ -101,9 +198,11 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
     }
   }
 
-  const picked = wall ? instantOf(wall, zone) : null;
+  const check = wall ? checkWall(wall, zone) : null;
+  const picked = check?.ok ? check.at : null;
   const past = picked !== null && picked.getTime() < Date.now();
-  const problem = !wall ? (mode === "move" ? "Pick a date and time." : null) : !picked ? "That time doesn't exist in this zone (the clocks change). Pick another." : mode === "move" && past ? "Pick a time from now on" : null;
+  const problem = rowDateProblem(wall, zone, mode);
+  const unreadable = !!current && !storedDateOk(current);
   const history = data?.date?.history ?? [];
 
   return (
@@ -112,7 +211,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
         <p className="flex min-w-0 items-center gap-2 text-sm">
           <CalendarClock aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span className="font-medium">Date and time</span>
-          <span data-testid="post-date-value" className={current ? "text-foreground" : "text-muted-foreground"}>{dateText(current, zone)}</span>
+          <span data-testid="post-date-value" className={unreadable ? "text-destructive" : current ? "text-foreground" : "text-muted-foreground"}>{dateText(current, zone)}</span>
         </p>
         {!editing && mode !== "final" && (
           <div className="flex gap-1.5">
@@ -136,7 +235,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
             if (!problem && picked) void save(picked.toISOString(), requestId);
           }}
         >
-          <DateTimeField label={mode === "move" ? "New date and time" : "Date and time"} value={wall} onChange={setWall} zone={zone} warnings={mode === "free" && past ? [PAST_DATE_HINT] : []} />
+          <DateTimeField label="New date (not saved yet)" value={wall} onChange={setWall} zone={zone} warnings={mode === "free" && past ? [PAST_DATE_HINT] : []} />
           {mode === "move" && <p className="text-xs text-muted-foreground">The booking moves as one: it stays at its current time until the new one is confirmed. The approval stays valid.</p>}
           {problem && wall && <p className="text-xs text-destructive">{problem}</p>}
           <div className="flex gap-1.5">
@@ -144,11 +243,15 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
               {busy && <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />}
               {mode === "move" ? "Move" : "Save"}
             </Button>
+            {mode === "free" && current && (
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void save(null, crypto.randomUUID())}>Clear date</Button>
+            )}
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => (inDialog ? onDone() : setEditing(false))}>Cancel</Button>
           </div>
         </form>
       )}
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+      <p role="status" data-testid="post-date-saved" className="mt-2 text-xs font-medium text-success-ink empty:hidden">{!editing && saved}</p>
       {!editing && warnings.map((w) => (
         <p key={w.code} role="status" className="mt-2 flex items-start gap-1.5 text-xs text-warning-ink">
           <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
@@ -162,7 +265,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
             {history.map((h) => (
               <li key={`${h.at}${h.op}`}>
                 {h.by} {h.op === "move" ? "moved it" : h.op === "clear" ? "cleared the date" : "set the date"}
-                {h.op !== "clear" ? ` from ${h.from ? zonedDayTime(h.from, h.timeZone) : "no date"} to ${zonedDayTime(h.to!, h.timeZone)}` : ` (was ${h.from ? zonedDayTime(h.from, h.timeZone) : "none"})`} ({zoneCity(h.timeZone)} time) · {zonedDayTime(h.at, zone)}
+                {h.op !== "clear" ? ` from ${h.from ? zonedDayTime(h.from, h.timeZone) : "no date"} to ${zonedDayTime(h.to!, h.timeZone)}` : ` (was ${h.from ? zonedDayTime(h.from, h.timeZone) : "none"})`} ({zoneCity(canonicalZone(h.timeZone))} time) · {zonedDayTime(h.at, zone)}
               </li>
             ))}
           </ol>

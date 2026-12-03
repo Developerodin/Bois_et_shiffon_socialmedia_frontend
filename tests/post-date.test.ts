@@ -1,9 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { approvalSummary, dateText, DateTimeField, PAST_DATE_HINT, PostDateRow } from "@/components/workspace/post-date-field";
+import { approvalSummary, dateText, DateTimeField, PAST_DATE_HINT, PostDateRow, rowDateProblem, typedTime, wallProblem, withDate, withTime } from "@/components/workspace/post-date-field";
 import { postDateText } from "@/components/shell/notification-item";
-import { instantOf, wallIn } from "@/lib/zoned-time";
+import { checkWall, instantOf, savedText, wallIn, wallText, zoneLabel, zoneShort } from "@/lib/zoned-time";
 import type { NotificationDto } from "@/shared";
 
 describe("zoned wall times", () => {
@@ -18,6 +18,83 @@ describe("zoned wall times", () => {
     expect(instantOf("2026-03-29T03:30", "Europe/Paris")?.toISOString()).toBe("2026-03-29T01:30:00.000Z");
     expect(instantOf("tomorrow", "Europe/Paris")).toBeNull();
   });
+  it("Asia/Kolkata: 14:30 is 09:00Z, the instant the server stores as sent (no DST, so no time is a gap)", () => {
+    expect(instantOf("2026-12-03T14:30", "Asia/Kolkata")?.toISOString()).toBe("2026-12-03T09:00:00.000Z");
+    expect(instantOf("2026-03-29T02:30", "Asia/Kolkata")?.toISOString()).toBe("2026-03-28T21:00:00.000Z");
+    expect(instantOf("2026-12-03T14:30", "Europe/Paris")?.toISOString()).toBe("2026-12-03T13:30:00.000Z");
+  });
+  it("tells a malformed or impossible date from a DST gap", () => {
+    expect(checkWall("202222-02-22T14:22", "Asia/Kolkata")).toEqual({ ok: false, reason: "invalid" });
+    expect(checkWall("1999-12-31T10:00", "Asia/Kolkata")).toEqual({ ok: false, reason: "invalid" });
+    expect(checkWall("2101-01-01T10:00", "Asia/Kolkata")).toEqual({ ok: false, reason: "invalid" });
+    expect(checkWall("2026-13-01T10:00", "Asia/Kolkata")).toEqual({ ok: false, reason: "invalid" });
+    expect(checkWall("2026-02-30T10:00", "Asia/Kolkata")).toEqual({ ok: false, reason: "invalid" });
+    expect(checkWall("2026-04-31T10:00", "Europe/Paris")).toEqual({ ok: false, reason: "invalid" });
+    expect(checkWall("2026-02-10T24:00", "Europe/Paris")).toEqual({ ok: false, reason: "invalid" });
+    expect(checkWall("2026-03-29T02:30", "Europe/Paris")).toEqual({ ok: false, reason: "gap" });
+    expect(wallProblem("202222-02-22T14:22", "Asia/Kolkata")).toBe("Enter a valid date.");
+    expect(wallProblem("2026-03-29T02:30", "Europe/Paris")).toMatch(/clocks change/);
+    expect(wallProblem("2026-12-03T14:30", "Asia/Kolkata")).toBeNull();
+  });
+  it("the fall-back hour (02:30 happens twice in Paris on 25 Oct) takes the later one, never refused", () => {
+    expect(instantOf("2026-10-25T02:30", "Europe/Paris")?.toISOString()).toBe("2026-10-25T01:30:00.000Z");
+  });
+  it("round trips a valid wall time; no date stays no date", () => {
+    const at = instantOf("2026-12-03T14:30", "Asia/Kolkata")!;
+    expect(wallIn(at, "Asia/Kolkata")).toBe("2026-12-03T14:30");
+    expect(dateText(null, "Asia/Kolkata")).toBe("No date");
+  });
+  it("the same wall time in the brand's zone and the browser's names different instants", () => {
+    const brand = instantOf("2026-12-03T14:30", "Europe/Paris")!;
+    const browser = instantOf("2026-12-03T14:30", "Asia/Kolkata")!;
+    expect(brand.getTime() - browser.getTime()).toBe(4.5 * 3600_000);
+    expect(wallIn(brand, "Asia/Kolkata")).toBe("2026-12-03T19:00");
+  });
+  it("names the zone with its offset at that date, and reads the date back in words", () => {
+    expect(zoneLabel("Asia/Kolkata", new Date("2026-12-03T09:00:00Z"))).toBe("Asia/Kolkata (UTC+05:30)");
+    expect(zoneLabel("Europe/Paris", new Date("2026-07-03T09:00:00Z"))).toBe("Europe/Paris (UTC+02:00)");
+    expect(zoneLabel("UTC", new Date("2026-07-03T09:00:00Z"))).toBe("UTC (UTC+00:00)");
+    expect(zoneLabel("Asia/Calcutta", new Date("2026-12-03T09:00:00Z"))).toBe("Asia/Kolkata (UTC+05:30)");
+    expect(wallText("2026-12-03T14:30")).toBe("Thu 3 December 2026, 14:30");
+    expect(zoneShort("Asia/Kolkata")).toBe("IST");
+    expect(zoneShort("Asia/Tokyo")).toBe("UTC+09:00");
+    expect(savedText("2026-12-03T09:00:00.000Z", "Asia/Kolkata")).toBe("Thu, 3 Dec 2026 · 14:30 IST");
+    expect(savedText("2026-12-03T13:30:00.000Z", "Europe/Paris")).toBe("Thu, 3 Dec 2026 · 14:30 CET");
+  });
+});
+
+describe("the split date and time", () => {
+  it("a date-only change keeps the time; a first date takes 10:00 or the time picked first", () => {
+    expect(withDate("2026-12-03T14:37", "2026-12-09")).toBe("2026-12-09T14:37");
+    expect(withDate("", "2026-12-09")).toBe("2026-12-09T10:00");
+    expect(withDate("", "2026-12-09", "08:05")).toBe("2026-12-09T08:05");
+    expect(withDate("2026-12-03T14:37", "")).toBe("");
+  });
+  it("a time-only change keeps the date, to the minute; no date yet stays no date", () => {
+    expect(withTime("2026-12-03T14:30", "09:07")).toBe("2026-12-03T09:07");
+    expect(withTime("", "09:07")).toBe("");
+    expect(withTime("2026-12-03T14:30", "")).toBe("2026-12-03T14:30");
+  });
+  it("a typed 24-hour time, to the minute", () => {
+    expect(typedTime("14:30")).toBe("14:30");
+    expect(typedTime("9:05")).toBe("09:05");
+    expect(typedTime("0905")).toBe("09:05");
+    expect(typedTime("24:00")).toBeNull();
+    expect(typedTime("14:6")).toBeNull();
+    expect(typedTime("2:30 PM")).toBeNull();
+  });
+  it("Move refuses a past time; a draft's save allows one (it warns)", () => {
+    const now = Date.parse("2026-12-03T09:00:00Z");
+    expect(rowDateProblem("2026-12-03T14:00", "Asia/Kolkata", "move", now)).toBe("Pick a time from now on");
+    expect(rowDateProblem("2026-12-03T14:31", "Asia/Kolkata", "move", now)).toBeNull();
+    expect(rowDateProblem("2026-12-03T14:00", "Asia/Kolkata", "free", now)).toBeNull();
+    expect(rowDateProblem("", "Asia/Kolkata", "move", now)).toBe("Pick a date and time.");
+    expect(rowDateProblem("", "Asia/Kolkata", "free", now)).toBeNull();
+    expect(rowDateProblem("202222-02-22T14:22", "Asia/Kolkata", "free", now)).toBe("Enter a valid date.");
+    // A half-typed time reaches the row as typed: Save stays off rather than keeping the last good time.
+    expect(rowDateProblem("2026-12-09T25:7", "Asia/Kolkata", "free", now)).toBe("Enter a valid date.");
+    expect(rowDateProblem("2026-12-09T", "Asia/Kolkata", "free", now)).toBe("Enter a valid date.");
+  });
 });
 
 describe("the approver's line", () => {
@@ -31,14 +108,33 @@ describe("the approver's line", () => {
   it("reads No date for an undated post", () => {
     expect(dateText(null, "Europe/Paris")).toBe("No date");
   });
+  it("an unreadable stored date shows as one, never as a made-up date", () => {
+    expect(dateText("not-a-date", "Europe/Paris")).toBe("Unreadable date");
+  });
 });
 
 describe("DateTimeField", () => {
   it("shows the zone beside the field and each warning", () => {
     const html = renderToStaticMarkup(createElement(DateTimeField, { id: "d", label: "Date and time", value: "2026-12-09T10:00", onChange: () => undefined, zone: "Europe/Paris", warnings: [PAST_DATE_HINT] }));
-    expect(html).toContain('type="datetime-local"');
-    expect(html).toContain("Paris time");
+    expect(html).toContain('type="date"');
+    expect(html).toContain('placeholder="HH:mm"');
+    expect(html).toContain('max="2100-12-31"');
+    expect(html).toContain('min="2000-01-01"');
+    expect(html).toContain('value="2026-12-09"');
+    expect(html).toContain('value="10:00"');
+    expect(html).toContain("Europe/Paris (UTC+01:00)");
+    expect(html).toContain("Wed 9 December 2026, 10:00");
     expect(html).toContain("won&#x27;t go out by itself");
+  });
+});
+
+describe("DateTimeField bounds", () => {
+  it("no date: empty date, the 10:00 default time, no read-back; a later min bounds the date", () => {
+    const html = renderToStaticMarkup(createElement(DateTimeField, { id: "d", label: "Date and time", value: "", onChange: () => undefined, zone: "Asia/Kolkata", min: "2026-12-03T14:00" }));
+    expect(html).toContain('min="2026-12-03"');
+    expect(html).toContain('value="10:00"');
+    expect(html).toContain("Asia/Kolkata (UTC+05:30)");
+    expect(html).not.toContain("date-confirm");
   });
 });
 
@@ -68,6 +164,16 @@ describe("PostDateRow", () => {
     const html = row("APPROVED", ["publish.execute"]);
     expect(html).toContain('disabled=""');
     expect(html).toContain("Only people who edit posts can change the date.");
+  });
+  it("the Add date form (opens editing): labelled unsaved, Save and Cancel, no Clear for an undated post", () => {
+    const html = renderToStaticMarkup(createElement(PostDateRow, { base: "/api/v1/workspaces/w/brands/b", id: "p1", status: "PLANNED", scheduledFor: null, perms: ["content.create"], onChanged: () => undefined, onDone: () => undefined }));
+    expect(html).toContain("New date (not saved yet)");
+    expect(html).toContain(">Save<");
+    expect(html).toContain(">Cancel<");
+    expect(html).not.toContain("Clear date");
+  });
+  it("an unreadable stored date shows an error, not a date", () => {
+    expect(row("DRAFT_REVIEW", ["content.create"], "garbage")).toContain("Unreadable date");
   });
   it("a published post: read-only, with no buttons", () => {
     const html = row("PUBLISHED", ["content.create", "publish.execute"]);
