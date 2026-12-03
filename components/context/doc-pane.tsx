@@ -36,6 +36,7 @@ function formatDate(iso: string) {
     : date.toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
+        hourCycle: "h23",
       });
 }
 

@@ -16,6 +16,7 @@ import { scopeLine } from "@/lib/workflow";
 import { listsCare, notificationsApi, onTasksChanged } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { navigate, samePage, taskHref } from "@/lib/workspace-view";
+import { dayTime } from "@/lib/time";
 
 /** The server counts unread up to 100; past 99 the badge says so instead of a number it doesn't know. */
 const CAP = 100;
@@ -158,7 +159,7 @@ function WorkflowNoticeLines({ n }: { n: NotificationDto }) {
   );
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = dayTime;
 
 /**
  * The top bar's bell (flag `tasks`): unread count polled every minute while the tab is visible, again when it is shown

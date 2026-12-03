@@ -34,7 +34,7 @@ describe("friendlyLine: each known event in plain words", () => {
     ["Reading the product catalogue", "Reading the product catalogue"],
     ["Evaluating content opportunities", "Evaluating content opportunities"],
     ["Writing the instagram post: Oak chair care", "Writing the Instagram post for “Oak chair care”"],
-    ["Revising the pinterest pin: Oak chair care", "Revising the Pinterest for “Oak chair care”"],
+    ["Revising the pinterest pin: Oak chair care", "Revising the Pinterest Pin for “Oak chair care”"],
     ["Checking product claims: Oak chair care", "Checking product claims for “Oak chair care”"],
     ["Checking the draft: Oak chair care", "Checking “Oak chair care”"],
     ["Checking campaigns and priorities", "Checking campaigns and priorities"],
@@ -66,7 +66,7 @@ describe("friendlyLine: each known event in plain words", () => {
 
   it("reads only known channels as one: anything else after 'the' or 'Planned' shows nothing", () => {
     expect(friendlyLine("Revising the instagram story: Oak chair care")).toBe("Revising the Instagram story for “Oak chair care”");
-    expect(friendlyLine("Writing the youtube video: Oak chair care")).toBe("Writing the YouTube for “Oak chair care”");
+    expect(friendlyLine("Writing the youtube video: Oak chair care")).toBe("Writing the YouTube video for “Oak chair care”");
     expect(friendlyLine("Planned x post (no free slot in 30 days): Oak chair care")).toBe("Planned “Oak chair care” for X, no free date in the next 30 days");
     for (const m of [
       "Revising the brief: Oak chair care",
@@ -86,6 +86,16 @@ describe("friendlyLine: each known event in plain words", () => {
 
 const ev = (id: number, message: string, level: AgentEvent["level"] = "SUCCESS"): AgentEvent => ({
   id: String(id), runId: "r1", agentKey: "creator", createdAt: new Date(Date.UTC(2026, 10, 30, 12, id)).toISOString(), level, message, entityType: null, entityId: null,
+});
+
+describe("the Creator's lines name every channel as a post", () => {
+  it.each([
+    ["instagram post", "Instagram post"], ["instagram carousel", "Instagram carousel"], ["instagram reel", "Instagram Reel"], ["instagram story", "Instagram story"],
+    ["facebook post", "Facebook post"], ["pinterest pin", "Pinterest Pin"], ["threads post", "Threads post"], ["linkedin post", "LinkedIn post"], ["x post", "X post"], ["youtube video", "YouTube video"],
+  ])("%s", (logged, noun) => {
+    expect(friendlyLine(`Writing the ${logged}: Oak`)).toBe(`Writing the ${noun} for “Oak”`);
+    expect(friendlyLine(`Revising the ${logged}: Oak`)).toBe(`Revising the ${noun} for “Oak”`);
+  });
 });
 
 describe("feedLines", () => {

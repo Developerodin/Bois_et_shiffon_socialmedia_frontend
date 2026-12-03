@@ -17,7 +17,7 @@ import { reelHref } from "@/components/reels/href";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { ChannelCalendarHeader } from "@/components/social/channel-calendar-header";
 import type { Conns } from "@/components/social/channel-connection";
-import { channelCounts } from "@/lib/social-channels";
+import { CHANNEL_PROVIDER, channelCounts } from "@/lib/social-channels";
 import { DraftEditor } from "@/components/workspace/draft-editor";
 import { ReleasePanel } from "@/components/workspace/release-panel";
 import { PeekSlot, usePeekTitle } from "@/components/workspace/peek";
@@ -33,7 +33,7 @@ import { agentsOfferedOn } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
-import { channelSlug, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
+import { channelSlug, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
 import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
@@ -864,8 +864,9 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false }
           {d.format && <span className="shrink-0">&middot; {d.format}</span>}
         </span>
       }
-      // One line: the stage's tiny form before the title (the owner's call), the title cut after it. In a day cell under
-      // 140 px the stage stands in for the channel's icon (in the tooltip), so the title keeps a few more letters.
+      // The stage's tiny form (the owner's call): on a "line" card in its own small row above the title (CalendarCard),
+      // so the title has the card's width; on a "compact" one before the title, the title cut after it. In a day cell
+      // under 140 px the stage stands in for the channel's icon (in the tooltip).
       lead={
         <span aria-hidden className="flex max-w-full shrink-0 items-center gap-1 text-muted-foreground">
           <Icon className={cn("size-3 shrink-0", stage && "@max-[139px]/cell:hidden")} />
@@ -1223,7 +1224,7 @@ function ShowOnCalendar({ id, at }: { id: string; at: string }) {
     router.push(`/calendar?${q.toString()}`, { scroll: false });
   };
   return (
-    <button type="button" onClick={go} className="ml-auto inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <button type="button" onClick={go} className="w-fit rounded-sm font-medium text-foreground underline underline-offset-2 hover:text-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       Show on calendar
     </button>
   );
@@ -1341,14 +1342,17 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
         )
       ) : (
         <div className="flex flex-col gap-5 px-5 py-5">
-          {/* In the peek's sticky header, under the title: where and when it goes out, and where it stands. */}
+          {/* In the peek's sticky header, under the title: where and when it goes out, and where it stands; then a link to
+              its day, left-aligned on its own line so nothing floats or changes row with the panel's width. */}
           <PeekSlot to="header">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <span>
-                {CHANNEL_LABEL[item.channel]} · {item.scheduledFor ? day(item.scheduledFor) : "no date"}
-                {item.latest ? ` · draft v${item.latest.version}` : ""}
-              </span>
-              <span className={cn("rounded-full border px-2 py-0.5 font-medium", TONE_CLASS[toneOf(item.publishIssue ?? item.status)])}>{statusText(item)}</span>
+            <div className="flex flex-col items-start gap-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                <span>
+                  {CHANNEL_LABEL[item.channel]} · {item.scheduledFor ? day(item.scheduledFor) : "no date"}
+                  {item.latest ? ` · draft v${item.latest.version}` : ""}
+                </span>
+                <span className={cn("rounded-full border px-2 py-0.5 font-medium", TONE_CLASS[toneOf(item.publishIssue ?? item.status)])}>{statusText(item)}</span>
+              </div>
               {item.scheduledFor && <ShowOnCalendar id={item.id} at={item.scheduledFor} />}
             </div>
           </PeekSlot>
@@ -1379,7 +1383,9 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
               <p role="status" className={cn("mt-2 flex items-start gap-2 rounded-lg px-3 py-2 text-sm", TONE_CLASS[toneOf(item.publishIssue)])}>
                 <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
                 <span>
-                  <span className="font-medium">{item.publishIssue === "FAILED" ? "Not posted." : "Check needed: it may or may not have posted."}</span> {item.publishError}
+                  <span className="font-medium">{item.publishIssue === "FAILED" ? "Not posted." : "Check needed: it may or may not have posted."}</span>{" "}
+                  {/* Worded as the server words it (publicRefusal), also when an older server sends the raw text. */}
+                  {publicRefusal(CHANNEL_PROVIDER[item.channel] ?? "", item.publishError, null).error}
                 </span>
               </p>
             )}

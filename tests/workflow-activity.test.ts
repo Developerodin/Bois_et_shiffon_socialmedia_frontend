@@ -51,3 +51,10 @@ describe("workflowHref", () => {
     expect(workflowHref("/overview", "w1")).toBe("/calendar?workflow=w1");
   });
 });
+
+describe("indicatorLabel's stage", () => {
+  it("names what a lone running workflow does, from its post counts", () => {
+    expect(indicatorLabel([{ status: "RUNNING", posts: { PLANNED: 3 } }])?.stage).toBe("Writing briefs");
+    expect(indicatorLabel([{ status: "RUNNING", posts: { BRIEF_READY: 3 } }])?.stage).toBe("Writing drafts");
+  });
+});

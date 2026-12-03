@@ -125,7 +125,10 @@ export const agentsOfferedOn = (day: string, today: string, now = new Date()) =>
 /** Whether the agents plan a channel filter's posts (a /social row): never LinkedIn and X (by hand) nor YouTube. */
 export const agentsPlan = (filter: string) => preselectedChannels(filter, false).length > 0;
 
-/** The status in a few words, for the card and the workflow dialog. */
+/**
+ * The status in a few words. RUNNING and DONE here are the fallbacks when neither the stages nor the post counts are
+ * known: workflowStatusLabel words them from what is running and what came out.
+ */
 export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
   DRAFT: "Not started",
   SCOUTING: "Scout is finding ideas",
@@ -133,12 +136,43 @@ export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
   PLANNING: "Planning posts",
   REVIEW_PLAN: "Plan ready for your review",
   REVIEW_BRIEFS: "Briefs ready for your review",
-  RUNNING: "Writing and checking drafts",
-  DONE: "Done: posts await approval",
+  RUNNING: "Agents are working on the posts",
+  DONE: "Done",
   NEEDS_ATTENTION: "Needs attention",
   FAILED: "A step failed",
   CANCELLED: "Cancelled",
 };
+
+/** What RUNNING is doing, by the stage that runs (Scout and the Planner have their own statuses). */
+const RUNNING_STAGE: Partial<Record<WorkflowStage, string>> = { brief: "Writing briefs", creator: "Writing drafts", quality: "Checking drafts" };
+/** Post statuses that never had a draft: still to brief or to write, or cancelled. */
+const NO_DRAFT = new Set(["PLANNED", "BRIEF_READY", "CANCELLED"]);
+
+/**
+ * The status in a few words, for the card, the workflow dialog and the top bar's activity. RUNNING names the stage at
+ * work: from `stages` (the workflow's own read), else from the post counts (a list row has no stages): posts waiting
+ * for a brief mean the Brief writer, for a draft the Creator, a draft in review Quality. DONE says what came out: how
+ * many posts await approval and how many Quality blocked, or that none do, or that no draft was made. Neither known: WORKFLOW_STATUS_LABEL.
+ */
+export function workflowStatusLabel(w: Pick<WorkflowView, "status"> & { stages?: WorkflowView["stages"]; posts?: WorkflowView["posts"] }): string {
+  const posts = w.posts;
+  if (w.status === "RUNNING") {
+    const going = w.stages?.find((s) => s.state === "running") ?? w.stages?.find((s) => s.state === "queued");
+    const fromPosts: WorkflowStage | undefined = !posts ? undefined : posts.PLANNED ? "brief" : posts.BRIEF_READY ? "creator" : posts.DRAFT_REVIEW ? "quality" : undefined;
+    const stage = going?.stage ?? fromPosts;
+    return (stage && RUNNING_STAGE[stage]) || WORKFLOW_STATUS_LABEL.RUNNING;
+  }
+  if (w.status === "DONE" && posts) {
+    const waiting = posts.AWAITING_APPROVAL ?? 0;
+    const blocked = posts.BLOCKED ?? 0;
+    const blockedNote = blocked ? `${blocked} blocked` : "";
+    if (waiting) return `Done: ${waiting} ${waiting === 1 ? "post awaits" : "posts await"} approval${blocked ? `, ${blockedNote}` : ""}`;
+    if (blocked) return `Done: ${blockedNote}`;
+    const drafted = Object.entries(posts).some(([status, n]) => n > 0 && !NO_DRAFT.has(status));
+    return drafted ? "Done: no posts await approval" : "Done: no drafts were made";
+  }
+  return WORKFLOW_STATUS_LABEL[w.status];
+}
 
 const GATES: Partial<Record<WorkflowStatus, WorkflowGate>> = { REVIEW_IDEAS: "ideas", REVIEW_PLAN: "plan", REVIEW_BRIEFS: "briefs" };
 /** The gate a workflow waits at for a person, or null. */
@@ -213,7 +247,7 @@ export const WORKFLOW_SOURCE_LABEL: Record<WorkflowSource, string> = {
  * for one workflow) and its scope with the post count when the row has one.
  */
 export function pastWorkflowRow(w: Pick<WorkflowView, "source" | "status" | "input"> & { posts?: WorkflowView["posts"] }): { source: string; status: string; scope: string } {
-  return { source: WORKFLOW_SOURCE_LABEL[w.source] ?? w.source, status: WORKFLOW_STATUS_LABEL[w.status], scope: scopeLine(w) };
+  return { source: WORKFLOW_SOURCE_LABEL[w.source] ?? w.source, status: workflowStatusLabel(w), scope: scopeLine(w) };
 }
 
 /**
