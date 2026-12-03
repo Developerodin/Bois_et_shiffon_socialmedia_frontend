@@ -32,10 +32,11 @@ export const TOPBAR_SLOT_ID = "topbar-slot";
  * a phone's 358 px row holds Menu, Search, New, the bell, Recent, More and the assistant toggle, seven 44 px icons with
  * 4 px gaps; at 768 px the page title comes back beside the labelled Search, New and Recent; at 1024 px Menu, Layout and
  * the assistant gain labels; the business joins the breadcrumb from 1280 px. Adding a tool to the bar means checking
- * that budget again. The workflow indicator (only while one is active) is an eighth: on phones it is a 44 px icon with
- * its count as a badge, and below 640 px the tools sit edge to edge (their 44 px targets keep 24 px between icons) and
- * the bar's own gaps are 4 px, so eight fit a 390 px phone exactly (the last ends at 374 px, the row's edge, with touch
- * too). Any tool growing on phones, or a ninth, needs one moved out (Recent into a menu, say).
+ * that budget again. The workflow indicator (only while one is active) is an eighth: on phones an icon with its count
+ * as a badge. Below 640 px the tools sit edge to edge, the bar's own gap is 4 px and the breadcrumb (screen readers
+ * only there) is out of the row, so it takes no gap; up to 400 px wide the icon tools are 40 px wide (44 px tall).
+ * Eight then take 324 px: on a 360 px phone the row (328 px) has 4 px to spare, measured with touch at 360, 375 and
+ * 390 px with no sideways scroll. A ninth tool on phones needs one moved out (Recent into a menu, say).
  */
 export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, features, perms }: Props) {
   const pathname = usePathname();
@@ -65,9 +66,9 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
 
   return (
     <div className="sticky top-0 z-30 bg-card">
-      <header className="flex h-18 items-center gap-1 px-4 sm:gap-3 sm:px-6">
+      <header className="flex h-18 items-center gap-1 px-4 max-[400px]:[&_button]:px-2.5 sm:gap-3 sm:px-6">
         {nav}
-        <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
+        <nav aria-label="Breadcrumb" className="min-w-0 flex-1 max-md:absolute max-md:w-px">
           <ol className="flex min-w-0 items-center gap-1 text-sm max-md:sr-only">
             {brandScoped && brandName ? (
               <>
@@ -84,7 +85,7 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
           </ol>
         </nav>
 
-        <div className="flex shrink-0 items-center sm:gap-1">
+        <div className="ml-auto flex shrink-0 items-center sm:gap-1">
           {/* Search and "+" work on the active business; the "+" offers only what the role may create. */}
           {tasksOn && workspaceId && brandId && perms.includes("brand.read") && <SearchBox base={brandBase(workspaceId, brandId)} />}
           {tasksOn && workspaceId && brandId && <QuickCreate base={brandBase(workspaceId, brandId)} perms={perms} userId={userId} reelsOn={features.includes("reels")} />}
