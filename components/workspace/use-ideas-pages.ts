@@ -18,7 +18,8 @@ export function useIdeasFilter(base: string): [IdeasFilter, (f: IdeasFilter) => 
 
 const pickPage = (d: never) => d as IdeasPage<never>;
 const pickFacets = (d: never) => (d as IdeasPage<never>).facets ?? null;
-const pickScoutRun = (d: never) => (d as { agents?: { key: string; lastRun: { finishedAt: string | null } | null }[] }).agents?.find((a) => a.key === "scout")?.lastRun?.finishedAt ?? null;
+/** Scout's last finished run ("" for none), so null means only "the agents list hasn't loaded yet". */
+const pickScoutRun = (d: never) => (d as { agents?: { key: string; lastRun: { finishedAt: string | null } | null }[] }).agents?.find((a) => a.key === "scout")?.lastRun?.finishedAt ?? "";
 const once = () => true;
 /** `staleOf`: the page 1 answer showing when a change made the pages stale; they are fetched again on a newer one. */
 type Tail<T> = TailKey & { url: string; pages: IdeasPage<T>[]; staleOf?: unknown };
@@ -107,7 +108,7 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
   const scoutRun = useJob(`${base}/agents`, { pick: pickScoutRun as (d: never) => string | null, intervals: JOB_INTERVALS.agentWatch, off: !watchRuns }).data;
   const seenRun = useRef<string | null | undefined>(undefined);
   useEffect(() => {
-    if (!watchRuns || scoutRun === undefined) return;
+    if (!watchRuns || scoutRun === null) return;
     if (seenRun.current !== undefined && scoutRun !== seenRun.current) {
       chain.current++;
       setTail(null);
