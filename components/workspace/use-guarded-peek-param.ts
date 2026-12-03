@@ -29,12 +29,31 @@ export function useGuardedPeekParam(param: keyof typeof KIND, recentKey: string 
   const recorded = useRef<string | null>(null);
   const kind = KIND[param];
   // True while the URL change being handled came from browser Back/Forward: putting the accepted URL back then pushes,
-  // since replacing would overwrite the entry they went back to (and a second Back would leave the page).
+  // since replacing would overwrite the entry they went back to (and a second Back would leave the page). A move that
+  // only changes the #hash runs no URL effect, so it must not set this for a later change.
   const popped = useRef(false);
   useEffect(() => {
-    const onPop = () => void (popped.current = true);
+    const moved = (url: string) => {
+      const to = new URL(url, window.location.href);
+      return to.pathname + to.search !== accepted.current;
+    };
+    // The Navigation API's traverse fires before the URL changes; on this page the URL effect below can run before
+    // popstate is delivered, so popstate alone comes too late. popstate stays for browsers without the API (after the
+    // effect has run it finds the accepted URL in place and sets nothing).
+    type Nav = EventTarget & { addEventListener(t: "navigate", f: (e: { navigationType: string; destination: { url: string } }) => void): void };
+    const nav = (window as unknown as { navigation?: Nav }).navigation;
+    const onNavigate = (e: { navigationType: string; destination: { url: string } }) => {
+      if (e.navigationType === "traverse" && moved(e.destination.url)) popped.current = true;
+    };
+    const onPop = () => {
+      if (moved(window.location.href)) popped.current = true;
+    };
+    nav?.addEventListener("navigate", onNavigate);
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    return () => {
+      nav?.removeEventListener("navigate", onNavigate as unknown as EventListener);
+      window.removeEventListener("popstate", onPop);
+    };
   }, []);
 
   const hrefFor = useCallback(
@@ -54,13 +73,15 @@ export function useGuardedPeekParam(param: keyof typeof KIND, recentKey: string 
     const agreed = agreedToDrop(window.location.search || window.location.pathname);
     if (next !== shownRef.current) {
       // Unsaved edits: the accepted URL goes back at once while the site's dialog asks. Discard shows the item the URL
-      // named (the view first, so the URL change that follows finds nothing to ask about).
+      // named (the view first, so the URL change that follows finds nothing to ask about). After Back/Forward it replaces
+      // the accepted URL that was pushed back, so one more Back doesn't reopen the discarded item.
       const target = `${pathname}${query ? `?${query}` : ""}`;
+      const wasPopped = popped.current;
       const show = () => {
         shownRef.current = next;
         recorded.current = null;
         setShownId(next);
-        navigate(router, target, pathname);
+        navigate(router, target, pathname, wasPopped ? "replace" : "push");
       };
       if (!agreed && !okToDiscard(show)) {
         const back = popped.current ? "push" : "replace";

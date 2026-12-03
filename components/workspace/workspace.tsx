@@ -190,9 +190,12 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, t
     if (viewSearch(v) !== viewSearch(viewNow.current)) {
       // An open document with unsaved edits asks first: the accepted URL goes back at once (in place of the new entry),
       // and the effect run that follows finds nothing to change. Discard then shows the view the URL named; the URL
-      // effect below writes its URL.
+      // effect below writes its URL. After Back/Forward it replaces the accepted URL that was pushed back, so one more
+      // Back doesn't reopen the discarded item.
+      const wasPopped = popped.current;
       const show = () => {
         forgetClosed();
+        if (wasPopped) replaceUrl.current = true;
         setView(v);
       };
       if (!agreed && !okToDiscard(show)) {
