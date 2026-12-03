@@ -6,7 +6,8 @@ import { identityConflict } from "@/components/crm/api";
 import { crmAccess, crmHref } from "@/components/crm/crm-link";
 import { crmTabs, defaultCrmTab } from "@/components/crm/crm-tabs";
 import { CustomerConversations, CustomerQuotes, draftOf, fieldsBody } from "@/components/crm/customers/customer-page";
-import { companyBody, companyDraft, customersLabel, websiteProblem } from "@/components/crm/customers/companies";
+import { CompaniesView, CompanyErase, companyBody, companyDraft, customersLabel, linkedCompany, websiteProblem } from "@/components/crm/customers/companies";
+import { ERASE_COMPANY } from "@/components/crm/customers/customer-admin";
 import { ownerOptions } from "@/components/crm/customers/people";
 import { searchTerm } from "@/components/crm/customers/search";
 import { ApiError } from "@/components/settings/api";
@@ -129,5 +130,56 @@ describe("a company", () => {
     expect(customersLabel(0)).toBe("0 customers");
     expect(customersLabel(1)).toBe("1 customer");
     expect(customersLabel(1200)).toBe("1,200 customers");
+  });
+
+  const view = (companies: (typeof company)[], creating: boolean) =>
+    html(
+      createElement(CompaniesView, {
+        w: "w",
+        b: "b",
+        companies,
+        failed: false,
+        onRetry() {},
+        owners: [],
+        admin: false,
+        creating,
+        linked: null,
+        onLinked() {},
+        onCancelCreate() {},
+        onCreated() {},
+        onSaved() {},
+        onErased() {},
+        onOpenCustomer() {},
+      }),
+    );
+
+  it("offers New company on an empty list, and its form even when there are none yet", () => {
+    expect(view([], false)).toContain("Add one with New company above");
+    const form = view([], true);
+    expect(form).toContain("New company");
+    expect(form).toContain("Add company");
+    expect(form).not.toContain("No companies yet");
+    expect(view([company], true)).toContain("Studio Lin");
+  });
+
+  it("opens from a ?company= link only when it is in the list; else the list shows", () => {
+    expect(crmHref("customers", { company: "co1" })).toBe("/crm?tab=customers&company=co1");
+    expect(linkedCompany([company], "co1")).toBe("co1");
+    expect(linkedCompany([company], "another-business")).toBeNull();
+    expect(linkedCompany([company], null)).toBeNull();
+    expect(linkedCompany(null, "co1")).toBeNull();
+  });
+
+  it("offers Erase only to owners and admins", () => {
+    const erase = (admin: boolean) => html(createElement(CompanyErase, { w: "w", b: "b", company, admin, onErased() {} }));
+    expect(erase(true)).toContain("Erase this company");
+    expect(erase(false)).not.toContain("Erase this company");
+    expect(erase(false)).toBe("");
+  });
+
+  it("says plainly what erasing it does to its customers and deals", () => {
+    expect(ERASE_COMPANY).toContain("Its customers stay, without the company.");
+    expect(ERASE_COMPANY).toContain("Its deals stay");
+    expect(ERASE_COMPANY).toContain("can't be undone");
   });
 });

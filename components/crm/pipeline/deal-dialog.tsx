@@ -233,9 +233,9 @@ export function DealDialog({ w, b, deal, companies, owners, defaultCurrency, can
   );
 }
 
-/** The customer's conversations to link (read when the picker opens: reading a customer is audited), latest first. */
+/** The customer's latest 50 conversations to link, read when the picker opens. */
 function ConversationChoices({ w, b, customerId, current, onPick }: { w: string; b: string; customerId: string; current: string; onPick(c: ConversationRow): void }) {
-  const fetcher = useCallback(() => crmApi.customer(w, b, customerId).then((r) => r.customer.conversations ?? []), [w, b, customerId]);
+  const fetcher = useCallback(() => crmApi.conversations(w, b, { customerId }).then((r) => r.conversations), [w, b, customerId]);
   const { state, reload } = useLoad(fetcher);
   if (state.kind === "loading") return <ListSkeleton label="Loading the customer's conversations" rows={1} />;
   if (state.kind !== "ready") return <LoadFailed what="the customer's conversations" message={state.kind === "error" ? state.message : undefined} onRetry={reload} />;

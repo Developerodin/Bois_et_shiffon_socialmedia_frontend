@@ -36,7 +36,8 @@ const rowOf = (c: CustomerDto): CustomerRow => ({
 /**
  * The Customers tab of /crm (crm.manage): the list (latest activity first, 50 a page, Load more), a search from 2
  * characters, a new customer, and one customer's page beside the list. `?customer=<id>` (a link from a quote) opens
- * that customer. A switch shows the Companies view instead (companies.tsx); the tab's state stays under it.
+ * that customer; `?company=<id>` opens that company on the Companies view. A switch shows the Companies view instead (companies.tsx), with New company in place of New customer;
+ * the tab's state stays under it.
  */
 export function CustomersTab({ w, b, access }: { w: string; b: string; access: CrmAccess }) {
   const [rows, setRows] = useState<CustomerRow[] | null>(null);
@@ -47,13 +48,18 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
   const search = useCustomerSearch(w, b, typed);
   const [creating, setCreating] = useState(false);
   const [view, setView] = useState<"customers" | "companies">("customers");
+  const [creatingCompany, setCreatingCompany] = useState(false);
   const { selected, open, closed, ids } = useListSelection({ item: "customer", list: "customers-list", emptyHeadingId: "customers-empty-h" });
 
   const companiesFetch = useCallback(() => crmApi.companies(w, b).then((r) => r.companies), [w, b]);
   const { state: companiesLoad, reload: reloadCompanies } = useLoad(companiesFetch);
   const [added, setAdded] = useState<CompanyDto[]>([]);
+  // Erased here: hidden at once, before the list read afresh comes back without them.
+  const [erased, setErased] = useState<string[]>([]);
   const loadedCompanies = companiesLoad.kind === "ready" ? companiesLoad.data : null;
-  const companies = loadedCompanies ? [...added.filter((c) => !loadedCompanies.some((x) => x.id === c.id)), ...loadedCompanies].sort((x, y) => x.name.localeCompare(y.name)) : null;
+  const companies = loadedCompanies
+    ? [...added.filter((c) => !loadedCompanies.some((x) => x.id === c.id)), ...loadedCompanies].filter((c) => !erased.includes(c.id)).sort((x, y) => x.name.localeCompare(y.name))
+    : null;
   const owners = useOwners(w, b);
 
   const load = () => {
@@ -79,10 +85,19 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
   };
   /** A saved customer moves to the top: its activity is the newest. */
   const put = (c: CustomerDto) => setRows((list) => [rowOf(c), ...(list ?? []).filter((x) => x.id !== c.id)]);
+  /** A company erased (here or from a customer's page): gone from the list at once, and from the customer rows (they stay, without it). */
+  const eraseCompanyLocally = (id: string) => {
+    setErased((l) => [...l, id]);
+    setAdded((l) => l.filter((c) => c.id !== id));
+    reloadCompanies();
+    setRows((list) => list && list.map((x) => (x.company?.id === id ? { ...x, company: null } : x)));
+  };
   const show = (id: string) => (setCreating(false), setView("customers"), open(id, "always"));
 
   // A link from another tab (?customer=<id>): open it once per link, then the list's own clicks decide.
-  const urlCustomer = useSearchParams().get("customer");
+  const params = useSearchParams();
+  const urlCustomer = params.get("customer");
+  const urlCompany = params.get("company");
   const handled = useRef<string | null>(null);
   // After the list is in: the customer's heading has to be on the page to take focus.
   const listed = rows !== null || failed;
@@ -93,6 +108,20 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
     setView("customers");
     open(urlCustomer, "always");
   }, [urlCustomer, listed, open]);
+  // ?company=<id>: the Companies view, once per link; CompaniesView opens the company when it's in the list, then
+  // `pendingCompany` clears, so switching to Customers and back doesn't open it again. With ?customer= too, the
+  // customer wins (the more specific link) and ?company= is ignored.
+  const handledCompany = useRef<string | null>(null);
+  const [pendingCompany, setPendingCompany] = useState<string | null>(null);
+  const clearPendingCompany = useCallback(() => setPendingCompany(null), []);
+  useEffect(() => {
+    if (!urlCompany || urlCustomer || handledCompany.current === urlCompany) return;
+    handledCompany.current = urlCompany;
+    setCreating(false);
+    setCreatingCompany(false);
+    setView("companies");
+    setPendingCompany(urlCompany);
+  }, [urlCompany, urlCustomer]);
 
   const results = searchResults(search);
   const searching = results !== null;
@@ -103,6 +132,12 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
     <Button disabled={creating} onClick={() => setCreating(true)}>
       <Plus aria-hidden="true" />
       New customer
+    </Button>
+  );
+  const newCompany = (
+    <Button disabled={creatingCompany} onClick={() => setCreatingCompany(true)}>
+      <Plus aria-hidden="true" />
+      New company
     </Button>
   );
   const searchBox = (
@@ -133,7 +168,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
           type="button"
           aria-pressed={v === view}
           // Companies read afresh: customer counts change with every customer saved, merged or erased here.
-          onClick={() => (setView(v), v === "companies" && reloadCompanies())}
+          onClick={() => (setView(v), setCreatingCompany(false), v === "companies" && reloadCompanies())}
           className={cn(
             "rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2",
             v === view ? "border-control bg-accent text-foreground" : "border-border text-muted-foreground hover:text-foreground",
@@ -155,6 +190,16 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
         failed={companiesLoad.kind === "error" || companiesLoad.kind === "forbidden"}
         onRetry={reloadCompanies}
         owners={owners}
+        admin={access.admin}
+        creating={creatingCompany}
+        linked={pendingCompany}
+        onLinked={clearPendingCompany}
+        onCancelCreate={() => setCreatingCompany(false)}
+        onCreated={(c) => {
+          setAdded((l) => [c, ...l]);
+          setCreatingCompany(false);
+        }}
+        onErased={eraseCompanyLocally}
         onSaved={(c) => {
           reloadCompanies();
           // A renamed company reads right on the customer rows without reading them again.
@@ -241,7 +286,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
                 setRows((list) => (list ?? []).filter((x) => x.id !== selected));
                 closed();
               }}
-              onCompanyErased={reloadCompanies}
+              onCompanyErased={eraseCompanyLocally}
             />
           ) : null
         }
@@ -253,7 +298,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-prose text-sm text-muted-foreground">The people the business sells to: contact details, the team&rsquo;s notes, and their quotes.</p>
-        {view === "customers" ? newCustomer : null}
+        {view === "customers" ? newCustomer : newCompany}
       </div>
       {viewSwitch}
       {body}
