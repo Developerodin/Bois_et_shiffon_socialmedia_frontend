@@ -23,8 +23,8 @@ const EXPECT: Record<string, { title: RegExp; badge: RegExp; badgeNot?: RegExp; 
   planning: { title: /^Planner is building your content plan$/, badge: /^Planning posts$/, buttons: ["Continue in background", "Cancel workflow"] },
   // The Brief writer at work: the pill must not say drafts are being written.
   briefing: { title: /^Brief writer is writing the post briefs$/, badge: /./, badgeNot: /drafts/i, buttons: ["Continue in background", "Cancel workflow"] },
-  creating: { title: /^Creator is writing the drafts$/, badge: /^Writing and checking drafts$/, buttons: ["Continue in background", "Cancel workflow"] },
-  checking: { title: /^Quality is checking the drafts$/, badge: /^Writing and checking drafts$/, buttons: ["Continue in background", "Cancel workflow"] },
+  creating: { title: /^Creator is writing the drafts$/, badge: /^Writing drafts$/, buttons: ["Continue in background", "Cancel workflow"] },
+  checking: { title: /^Quality is checking the drafts$/, badge: /^Checking drafts$/, buttons: ["Continue in background", "Cancel workflow"] },
   "review-ideas": { title: /^Waiting for your approval$/, badge: /^Ideas ready for your review$/, buttons: ["Review later", "Cancel workflow", "Plan 2 ideas"] },
   "review-plan": { title: /^Waiting for your approval$/, badge: /^Plan ready for your review$/, buttons: ["Review later", "Cancel workflow", "Approve the plan (3 posts)"] },
   "review-briefs": { title: /^Waiting for your approval$/, badge: /^Briefs ready for your review$/, buttons: ["Review later", "Cancel workflow", "Approve the briefs"] },
