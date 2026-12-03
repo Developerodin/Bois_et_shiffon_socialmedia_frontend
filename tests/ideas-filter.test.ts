@@ -1,0 +1,63 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
+import { DEFAULT_IDEAS_FILTER, ideasAnnouncement, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, writeIdeasFilter } from "@/lib/ideas-filter";
+import { platformOptions } from "@/lib/platform-filter";
+
+const base = "/api/v1/workspaces/w/brands/b";
+
+describe("Ideas filter state and query", () => {
+  it("asks the server for status AND (platforms OR unassigned), a page at a time", () => {
+    expect(ideasPageUrl(base, DEFAULT_IDEAS_FILTER)).toBe(`${base}/opportunities?status=open&limit=30`);
+    const url = new URL(ideasPageUrl(base, { status: "all", platforms: ["instagram", "pinterest", "unassigned"] }, "CUR"), "http://x");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ status: "all", platforms: "instagram,pinterest", unassigned: "1", limit: "30", cursor: "CUR" });
+  });
+
+  it("keeps each brand's filter at panel level, cleaned, and tells subscribers (no storage in node)", () => {
+    expect(readIdeasFilter(`${base}-fresh`)).toBe(DEFAULT_IDEAS_FILTER);
+    let calls = 0;
+    const off = subscribeIdeasFilter(() => calls++);
+    writeIdeasFilter(base, { status: "all", platforms: ["pinterest", "meta", "instagram"] });
+    off();
+    expect(calls).toBe(1);
+    const saved = readIdeasFilter(base);
+    expect(saved).toEqual({ status: "all", platforms: ["instagram", "pinterest"] });
+    // The same object until it changes (useSyncExternalStore needs that).
+    expect(readIdeasFilter(base)).toBe(saved);
+    expect(readIdeasFilter("/other")).toBe(DEFAULT_IDEAS_FILTER);
+  });
+
+  it("joins pages with each idea once, page 1's copy first", () => {
+    const merged = mergeIdeaPages([{ id: "a", v: 1 }, { id: "b", v: 1 }], [[{ id: "b", v: 0 }, { id: "c", v: 0 }], [{ id: "d", v: 0 }]]);
+    expect(merged).toEqual([{ id: "a", v: 1 }, { id: "b", v: 1 }, { id: "c", v: 0 }, { id: "d", v: 0 }]);
+  });
+
+  it("announces the server's total and how many are shown", () => {
+    expect(ideasAnnouncement(0, 0)).toBe("No ideas match these filters.");
+    expect(ideasAnnouncement(1, 1)).toBe("1 idea matches.");
+    expect(ideasAnnouncement(124, 30)).toBe("124 ideas match. Showing 30.");
+  });
+});
+
+describe("PlatformFilter and PlatformChips", () => {
+  const options = platformOptions({ platforms: [{ key: "instagram", count: 40 }, { key: "facebook", count: 12 }], unassigned: 3 }, []);
+  it("names the trigger by what is chosen, closed until pressed", () => {
+    const all = renderToStaticMarkup(createElement(PlatformFilter, { options, selected: [], onChange: () => {} }));
+    expect(all).toContain('aria-label="Platforms: all"');
+    expect(all).toContain('aria-haspopup="dialog"');
+    expect(all).toContain('aria-expanded="false"');
+    expect(all).not.toContain('role="listbox"');
+    const two = renderToStaticMarkup(createElement(PlatformFilter, { options, selected: ["instagram", "unassigned"], onChange: () => {} }));
+    expect(two).toContain('aria-label="Platforms: Instagram, Unassigned"');
+    expect(two).toContain("Instagram +1");
+  });
+
+  it("shows a removable chip per platform and Clear all, nothing when none is chosen", () => {
+    const html = renderToStaticMarkup(createElement(PlatformChips, { selected: ["facebook", "unassigned"], onChange: () => {}, fallback: () => null }));
+    expect(html).toContain('aria-label="Remove Facebook filter"');
+    expect(html).toContain('aria-label="Remove Unassigned filter"');
+    expect(html).toContain("Clear all");
+    expect(renderToStaticMarkup(createElement(PlatformChips, { selected: [], onChange: () => {}, fallback: () => null }))).toBe("");
+  });
+});
