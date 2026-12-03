@@ -91,20 +91,25 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
   };
   const dirty = ytDirty || JSON.stringify(body) !== JSON.stringify(startBody);
 
-  // Leaving the page with unsaved text asks first.
-  useUnsavedGuard(dirty);
+  // Leaving the page with unsaved text asks first; the unsaved-changes bar can save it or close the editor.
+  useUnsavedGuard(dirty, { label: "this draft", save: submit, discard: onCancel });
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    await submit();
+  }
+
+  /** Checks and saves the form; false when it didn't save (the form shows why). The bar's Save calls this too. */
+  async function submit(): Promise<boolean> {
     if (!caption.trim()) {
       setError("Write a caption first.");
       captionRef.current?.focus();
-      return;
+      return false;
     }
     // Instagram allows 5; elsewhere more is only a warning (server/content/rules.ts), shown by the counter turning red.
     if (ch.startsWith("INSTAGRAM") && body.hashtags.length > HASHTAGS_MAX) {
       setError(`Instagram allows ${HASHTAGS_MAX} hashtags at most.`);
-      return;
+      return false;
     }
     setPending(true);
     setError(null);
@@ -114,8 +119,10 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
       const pictures = item.latest?.body.photoKeys === undefined ? { photoKeys: [] } : {};
       await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, body: { ...body, ...pictures, ...(youtube ? { youtube } : {}) } }) });
       onSaved();
+      return true;
     } catch (err) {
       setError(errorMessage(err));
+      return false;
     } finally {
       setPending(false);
     }
