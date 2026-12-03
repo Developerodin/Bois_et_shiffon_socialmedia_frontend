@@ -224,9 +224,8 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   const filtered = filter.platforms.length > 0;
   const total = ideas.total ?? shown.length;
   return (
-    <div className="@container/ideas flex flex-col">
-      {/* Pinned, so the next step (Plan posts) and the filters stay in view while scrolling the ideas. The platform
-          popover is placed against this bar (it is positioned): it spans the bar in a narrow drawer. */}
+    <div className="flex flex-col">
+      {/* Pinned, so the next step (Plan posts) and the filters stay in view while scrolling the ideas. */}
       <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-border bg-card px-4 py-2 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
@@ -259,7 +258,6 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
               options={platformOptions(ideas.facets, filter.platforms)}
               selected={filter.platforms}
               onChange={setPlatforms}
-              popoverClassName="left-2 right-2 @min-[480px]/ideas:left-auto @min-[480px]/ideas:right-4 @min-[480px]/ideas:w-72"
             />
             <SegmentedRadios label="Filter ideas" name="ideas-filter" value={filter.status} onChange={(status) => setFilter({ ...filter, status })} options={[{ value: "open", label: "To decide" }, { value: "all", label: "All" }]} />
           </span>

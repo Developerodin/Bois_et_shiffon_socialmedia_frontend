@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanSelection, focusAfterRemove, nextActive, platformOptions, platformParams, searchOptions, toggleValue, triggerLabel } from "@/lib/platform-filter";
+import { cleanSelection, focusAfterRemove, nextActive, platformOptions, platformParams, popoverPlacement, searchOptions, toggleValue, triggerLabel } from "@/lib/platform-filter";
 
 describe("platform filter logic", () => {
   it("offers only the platforms counted, Unassigned when some are on none, and keeps a chosen one at 0", () => {
@@ -45,5 +45,17 @@ describe("platform filter logic", () => {
     expect(focusAfterRemove(0, 3)).toBe(0);
     expect(focusAfterRemove(2, 3)).toBe(1);
     expect(focusAfterRemove(0, 1)).toBe(-1);
+  });
+});
+
+describe("popover placement", () => {
+  it("opens under the trigger, right edges lined up, within the margins", () => {
+    expect(popoverPlacement({ top: 100, bottom: 132, right: 1000 }, 1400, 900)).toEqual({ left: 712, width: 288, top: 136, maxHeight: 756 });
+    // 390 px: as wide as the window allows, kept 8 px in.
+    expect(popoverPlacement({ top: 220, bottom: 252, right: 120 }, 390, 844)).toMatchObject({ left: 8, width: 288 });
+    expect(popoverPlacement({ top: 0, bottom: 30, right: 300 }, 280, 600)).toMatchObject({ left: 8, width: 264 });
+  });
+  it("opens above when there is too little room below", () => {
+    expect(popoverPlacement({ top: 700, bottom: 732, right: 600 }, 1400, 800)).toEqual({ left: 312, width: 288, bottom: 104, maxHeight: 688 });
   });
 });

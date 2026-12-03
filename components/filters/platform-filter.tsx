@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { focusAfterRemove, nextActive, platformLabel, searchOptions, toggleValue, triggerLabel, type PlatformOption } from "@/lib/platform-filter";
+import { focusAfterRemove, nextActive, platformLabel, popoverPlacement, searchOptions, toggleValue, triggerLabel, type PlatformOption } from "@/lib/platform-filter";
 import { cn } from "@/lib/utils";
 
 /**
@@ -13,24 +14,24 @@ import { cn } from "@/lib/utils";
  * The trigger opens a popover holding a search box and the options. The search box is an ARIA 1.2 combobox driving a
  * multi-select listbox: focus stays in the box; ArrowDown/ArrowUp (wrapping), Home and End move the active option
  * (aria-activedescendant), Enter turns it on or off; typing filters the options. Escape, or Done, closes and gives focus
- * back to the trigger; a press outside or tabbing out closes it. Each option shows how many rows it would show.
- * ponytail: not Radix Popover (not installed); the calendar's day popover and Filters menu are built the same way.
- * `popoverClassName` places it: the caller knows how much room its container has (390 px: span the toolbar).
+ * back to the trigger; a press outside closes it, and tabbing past its first or last control closes it and goes back
+ * to the trigger. Each option shows how many rows it would show.
+ * The popover is portalled to the body and fixed (popoverPlacement), so a short panel on the Overview board, which
+ * hides its overflow, never clips it; it follows the trigger on scroll and resize.
+ * ponytail: not Radix Popover (not installed); the calendar's day popover and Filters menu are hand-built too.
  */
 export function PlatformFilter({
   label = "Platforms",
   options,
   selected,
   onChange,
-  wrapperClassName,
-  popoverClassName = "left-0 w-72",
+  className,
 }: {
   label?: string;
   options: readonly PlatformOption[];
   selected: readonly string[];
   onChange: (next: string[]) => void;
-  wrapperClassName?: string;
-  popoverClassName?: string;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -51,6 +52,23 @@ export function PlatformFilter({
     };
     document.addEventListener("pointerdown", down);
     return () => document.removeEventListener("pointerdown", down);
+  }, [open]);
+
+  // Placed before paint and again on any scroll (capture: the panel's own scroller too) or resize.
+  const [place, setPlace] = useState<CSSProperties | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return setPlace(null);
+    const update = () => {
+      const r = btn.current?.getBoundingClientRect();
+      if (r) setPlace(popoverPlacement(r, window.innerWidth, window.innerHeight));
+    };
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+    };
   }, [open]);
 
   const close = (focusTrigger: boolean) => {
@@ -76,7 +94,7 @@ export function PlatformFilter({
 
   const listId = `${id}-list`;
   return (
-    <div className={cn("shrink-0", wrapperClassName)}>
+    <div className={cn("shrink-0", className)}>
       <button
         ref={btn}
         type="button"
@@ -93,7 +111,7 @@ export function PlatformFilter({
         <span className="min-w-0 flex-1 truncate text-left">{triggerLabel(selected, label)}</span>
         <ChevronDown aria-hidden className="size-3.5 shrink-0 opacity-70" />
       </button>
-      {open && (
+      {open && place && createPortal(
         <div
           ref={box}
           id={`${id}-pop`}
@@ -101,15 +119,25 @@ export function PlatformFilter({
           aria-label={`Filter by ${label.toLowerCase()}`}
           onKeyDown={(e) => {
             // From the search box or a button in it: the peek or drawer around it leaves a prevented Escape alone.
-            if (e.key !== "Escape") return;
-            e.preventDefault();
-            close(true);
+            if (e.key === "Escape") {
+              e.preventDefault();
+              close(true);
+              return;
+            }
+            // The popover sits at the end of the body: tabbing out of it goes back to the trigger, not past the page.
+            if (e.key !== "Tab") return;
+            const f = [...(box.current?.querySelectorAll<HTMLElement>("input, button") ?? [])];
+            if ((e.shiftKey && document.activeElement === f[0]) || (!e.shiftKey && document.activeElement === f[f.length - 1])) {
+              e.preventDefault();
+              close(true);
+            }
           }}
           onBlur={(e) => {
             const to = e.relatedTarget as Node | null;
             if (to && !box.current?.contains(to) && !btn.current?.contains(to)) close(false);
           }}
-          className={cn("absolute top-full z-30 mt-1 flex flex-col gap-2 rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-lg", popoverClassName)}
+          style={place}
+          className="fixed z-50 flex flex-col gap-2 overflow-hidden rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-lg"
         >
           <div className="relative">
             <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -129,7 +157,7 @@ export function PlatformFilter({
               className="h-9 w-full rounded-lg border border-input bg-card pl-8 pr-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
-          <ul id={listId} role="listbox" aria-multiselectable="true" aria-label={label} className="flex max-h-64 flex-col overflow-y-auto">
+          <ul id={listId} role="listbox" aria-multiselectable="true" aria-label={label} className="flex max-h-64 min-h-0 shrink flex-col overflow-y-auto">
             {shown.map((o, i) => {
               const picked = selected.includes(o.value);
               return (
@@ -173,7 +201,8 @@ export function PlatformFilter({
               Done
             </Button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

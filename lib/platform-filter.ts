@@ -82,3 +82,19 @@ export function triggerLabel(selected: readonly string[], noun = "Platforms"): s
 
 /** Where focus goes after a chip at `index` is removed from `count` chips: the next chip, else the one before, else nowhere (-1). */
 export const focusAfterRemove = (index: number, count: number): number => (count <= 1 ? -1 : index < count - 1 ? index : index - 1);
+
+/**
+ * Where the popover sits, in viewport pixels (it is fixed, outside any panel that would clip it): lined up with the
+ * trigger's right edge, at most `width` wide and never past an 8 px margin; below the trigger, or above it when there is
+ * more room there and too little below; never taller than that room.
+ */
+export function popoverPlacement(t: { top: number; bottom: number; right: number }, vw: number, vh: number, width = 288, want = 360) {
+  const m = 8;
+  const w = Math.min(width, vw - 2 * m);
+  const left = Math.min(Math.max(t.right - w, m), vw - w - m);
+  const below = vh - t.bottom - 4 - m;
+  const above = t.top - 4 - m;
+  return below >= Math.min(want, 240) || below >= above
+    ? { left, width: w, top: t.bottom + 4, maxHeight: Math.max(below, 120) }
+    : { left, width: w, bottom: vh - t.top + 4, maxHeight: above };
+}
