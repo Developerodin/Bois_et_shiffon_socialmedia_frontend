@@ -72,13 +72,14 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged }
     setWarnings([]);
     setEditing(true);
   };
-  async function save(to: string | null) {
+  // `id`: the request's idempotency key: one per edit session (a retry of the same save replays it), a fresh one per Clear.
+  async function save(to: string | null, id: string) {
     setBusy(true);
     setError(null);
     try {
       const res = await request<ReleaseDate & { dateChange?: { warnings: PostDateWarning[] } }>(url, {
         method: "POST",
-        body: JSON.stringify({ action: "set-date", from: current ?? null, scheduledFor: to, requestId: to === null ? `${requestId}:clear` : requestId, timeZone: browserZone() }),
+        body: JSON.stringify({ action: "set-date", from: current ?? null, scheduledFor: to, requestId: id, timeZone: browserZone() }),
       });
       putShared(url, res);
       setWarnings(res.dateChange?.warnings ?? []);
@@ -114,7 +115,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged }
               {mode === "move" ? "Move" : current ? "Change" : "Set date"}
             </Button>
             {mode === "free" && current && (
-              <Button type="button" variant="ghost" size="sm" disabled={!!refusal || busy} aria-describedby={refusal ? reasonId : undefined} onClick={() => { setRequestId((r) => r || crypto.randomUUID()); void save(null); }}>
+              <Button type="button" variant="ghost" size="sm" disabled={!!refusal || busy} aria-describedby={refusal ? reasonId : undefined} onClick={() => void save(null, crypto.randomUUID())}>
                 Clear
               </Button>
             )}
@@ -127,7 +128,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged }
           className="mt-3 flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!problem && picked) void save(picked.toISOString());
+            if (!problem && picked) void save(picked.toISOString(), requestId);
           }}
         >
           <DateTimeField label={mode === "move" ? "New date and time" : "Date and time"} value={wall} onChange={setWall} zone={zone} warnings={mode === "free" && past ? [PAST_DATE_HINT] : []} />
