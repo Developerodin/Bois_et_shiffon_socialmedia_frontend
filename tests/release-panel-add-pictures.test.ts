@@ -20,7 +20,7 @@ const draftBody = { hook: "", caption: "Oak", hashtags: [], slides: [], script: 
 const panel = (perms: string[]) =>
   renderToStaticMarkup(createElement(ReleasePanel, {
     base: "/api/v1/workspaces/w/brands/b", id: "p1", status: "APPROVED", version: 1, qualityBlocked: false, perms, onChanged: () => {},
-    photos: [{ key: "w/b/1.jpg", previewUrl: "https://signed.example/1.jpg" }], photosFixed: true, draftBody,
+    photos: [{ key: "w/b/1.jpg", previewUrl: "https://signed.example/1.jpg" }], draftBody,
   }));
 
 describe("adding a short carousel's pictures in the release panel", () => {
@@ -40,6 +40,15 @@ describe("adding a short carousel's pictures in the release panel", () => {
     expect(html).toContain("the approved draft has 1 usable.");
     expect(html).toContain("Add pictures");
     expect(html).not.toContain("Publish now");
+  });
+  it("offers the add on a draft that names no pictures, and never a links field", () => {
+    const html = renderToStaticMarkup(createElement(ReleasePanel, {
+      base: "/api/v1/workspaces/w/brands/b", id: "p1", status: "APPROVED", version: 1, qualityBlocked: false, perms: ["content.create", "publish.execute"], onChanged: () => {},
+      photos: [], draftBody: { ...draftBody, photoKeys: undefined },
+    }));
+    expect(html).toContain("the approved draft has 0 usable.");
+    expect(html).not.toContain('id="pub-image"');
+    expect(html).not.toContain("paste public https");
   });
   it("tells a publisher who can't edit that an editor adds them", () => {
     const html = panel(["publish.execute"]);

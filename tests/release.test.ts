@@ -84,15 +84,15 @@ describe("defaultAccount", () => {
 });
 
 describe("adding pictures a fixed draft lacks", () => {
-  const carousel = { photosFixed: true, minImages: 2, maxImages: 10 };
+  const carousel = { minImages: 2, maxImages: 10 };
   it("counts the pictures a carousel draft is short of", () => {
     expect(photoShortfall({ ...carousel, photoCount: 1 })).toBe(1);
     expect(photoShortfall({ ...carousel, photoCount: 0 })).toBe(2);
     expect(photoShortfall({ ...carousel, photoCount: 2 })).toBe(0);
   });
-  it("offers nothing when the draft doesn't fix its pictures, or the channel takes none", () => {
-    expect(photoShortfall({ ...carousel, photosFixed: false, photoCount: 1 })).toBe(0);
-    expect(photoShortfall({ photosFixed: true, photoCount: 0, minImages: 0, maxImages: 0 })).toBe(0);
+  it("offers nothing when the channel takes no pictures or needs none", () => {
+    expect(photoShortfall({ photoCount: 0, minImages: 0, maxImages: 0 })).toBe(0);
+    expect(photoShortfall({ photoCount: 0, minImages: 0, maxImages: 1 })).toBe(0);
   });
   it("sends the editor's edit of the same version with the pictures added, each once", () => {
     const body = { hook: "h", caption: "c", hashtags: ["#a"], slides: ["s"], script: [], pinTitle: "", altText: "alt", photoKeys: ["w/b/1.jpg"], needsConfirmation: ["x"], youtube: {} };

@@ -84,11 +84,11 @@ export function mergeBoards(served: readonly Board[] | null | undefined, made: r
 }
 
 /**
- * How many pictures a draft that fixes its pictures (photoKeys) is short of the channel's minimum, or 0. Only then are
- * pictures added here, and they are saved as a new draft (addPhotosEdit), never posted with this approval.
+ * How many pictures the approved draft (its photoKeys, none when it names none) is short of the channel's minimum, or
+ * 0. Only its own pictures can go out, so the rest are added as a new draft (addPhotosEdit), never with this approval.
  */
-export function photoShortfall(c: { photosFixed: boolean; photoCount: number; minImages: number; maxImages: number }): number {
-  return c.photosFixed && c.maxImages > 0 && c.photoCount < c.minImages ? c.minImages - c.photoCount : 0;
+export function photoShortfall(c: { photoCount: number; minImages: number; maxImages: number }): number {
+  return c.maxImages > 0 && c.photoCount < c.minImages ? c.minImages - c.photoCount : 0;
 }
 
 type DraftBody = { hook: string; caption: string; hashtags: string[]; slides: string[]; script: string[]; pinTitle: string; altText: string; photoKeys?: string[] };
