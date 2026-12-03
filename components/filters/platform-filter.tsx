@@ -43,17 +43,6 @@ export function PlatformFilter({
   const shown = searchOptions(options, query);
   const on = selected.length > 0;
 
-  useEffect(() => {
-    if (!open) return;
-    input.current?.focus();
-    const down = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!box.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", down);
-    return () => document.removeEventListener("pointerdown", down);
-  }, [open]);
-
   // Placed before paint and again on any scroll (capture: the panel's own scroller too) or resize.
   const [place, setPlace] = useState<CSSProperties | null>(null);
   useLayoutEffect(() => {
@@ -69,6 +58,21 @@ export function PlatformFilter({
       window.removeEventListener("scroll", update, true);
       window.removeEventListener("resize", update);
     };
+  }, [open]);
+
+  // Focus moves into the search box once the popover is placed and drawn (the frame after it opens).
+  const placed = place !== null;
+  useEffect(() => {
+    if (placed) input.current?.focus();
+  }, [placed]);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!box.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", down);
+    return () => document.removeEventListener("pointerdown", down);
   }, [open]);
 
   const close = (focusTrigger: boolean) => {
