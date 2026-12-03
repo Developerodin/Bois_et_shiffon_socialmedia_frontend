@@ -68,7 +68,7 @@ export function NotificationItem({ n, now, action, onOpen }: { n: NotificationDt
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-start gap-2">
-          <span className={cn("min-w-0 flex-1 break-words text-sm leading-5", unread ? "font-semibold text-foreground" : "font-medium text-foreground/90")}>
+          <span className={cn("line-clamp-3 min-w-0 flex-1 break-words text-sm leading-5", unread ? "font-semibold text-foreground" : "font-medium text-foreground/90")}>
             {unread ? <span className="sr-only">Unread. </span> : null}
             <span className="sr-only">{cat.label}: </span>
             {text.title}
