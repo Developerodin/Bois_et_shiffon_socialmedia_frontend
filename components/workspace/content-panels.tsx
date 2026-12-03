@@ -1154,7 +1154,7 @@ function ShowOnCalendar({ id, at }: { id: string; at: string }) {
     router.push(`/calendar?${q.toString()}`, { scroll: false });
   };
   return (
-    <button type="button" onClick={go} className="ml-auto inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <button type="button" onClick={go} className="w-fit rounded-sm font-medium text-foreground underline underline-offset-2 hover:text-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       Show on calendar
     </button>
   );
@@ -1272,14 +1272,17 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
         )
       ) : (
         <div className="flex flex-col gap-5 px-5 py-5">
-          {/* In the peek's sticky header, under the title: where and when it goes out, and where it stands. */}
+          {/* In the peek's sticky header, under the title: where and when it goes out, and where it stands; then a link to
+              its day, left-aligned on its own line so nothing floats or changes row with the panel's width. */}
           <PeekSlot to="header">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <span>
-                {CHANNEL_LABEL[item.channel]} · {item.scheduledFor ? day(item.scheduledFor) : "no date"}
-                {item.latest ? ` · draft v${item.latest.version}` : ""}
-              </span>
-              <span className={cn("rounded-full border px-2 py-0.5 font-medium", TONE_CLASS[toneOf(item.publishIssue ?? item.status)])}>{statusText(item)}</span>
+            <div className="flex flex-col items-start gap-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                <span>
+                  {CHANNEL_LABEL[item.channel]} · {item.scheduledFor ? day(item.scheduledFor) : "no date"}
+                  {item.latest ? ` · draft v${item.latest.version}` : ""}
+                </span>
+                <span className={cn("rounded-full border px-2 py-0.5 font-medium", TONE_CLASS[toneOf(item.publishIssue ?? item.status)])}>{statusText(item)}</span>
+              </div>
               {item.scheduledFor && <ShowOnCalendar id={item.id} at={item.scheduledFor} />}
             </div>
           </PeekSlot>
