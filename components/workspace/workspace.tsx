@@ -39,6 +39,7 @@ import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { Findings, Score } from "@/components/performance/audit-board";
 import { CompetitorView } from "@/components/workspace/competitors-panel";
+import { PLAN_IDEAS_PATHS } from "@/lib/ideas-filter";
 import { ContentView, IdeasPanel, LoadFailed, LoadGate, StageQueue, useBrandData, type ContentItem, type Opportunity } from "@/components/workspace/content-panels";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { Peek } from "@/components/workspace/peek";
@@ -309,11 +310,12 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, t
   const pickOpps = useCallback((d: { opportunities: Opportunity[] }) => d.opportunities.filter((o) => o.status === "NEW" && o.decision === "RECOMMEND").length, []);
   const pickItems = useCallback((d: { items: ContentItem[] }) => d.items.filter((i) => i.status === "AWAITING_APPROVAL").length, []);
   const pickToWrite = useCallback((d: { items: ContentItem[] }) => d.items.filter((i) => (STATUS_GROUPS.toWrite as readonly string[]).includes(i.status)).length, []);
-  const pickShortlisted = useCallback((d: { opportunities: Opportunity[] }) => d.opportunities.filter((o) => o.status === "SHORTLISTED").length, []);
+  // Every shortlisted idea (the list's total), as the Ideas panel counts them: not just those in the best 100.
+  const pickShortlisted = useCallback((d: { total?: number }) => d.total ?? 0, []);
   const overdueQ = useBrandData(base, "content", pickOverdue as (d: never) => number);
   const blockedQ = useBrandData(base, "content", pickBlocked as (d: never) => number);
   const ideas = useBrandData(base, "opportunities", pickOpps as (d: never) => number);
-  const shortlistedQ = useBrandData(base, "opportunities", pickShortlisted as (d: never) => number);
+  const shortlistedQ = useBrandData(base, PLAN_IDEAS_PATHS.shortlisted, pickShortlisted as (d: never) => number);
   const awaitingQ = useBrandData(base, "content", pickItems as (d: never) => number);
   const toWriteQ = useBrandData(base, "content", pickToWrite as (d: never) => number);
   const ideasToDecide = ideas.data, awaiting = awaitingQ.data, toWrite = toWriteQ.data, shortlisted = shortlistedQ.data;

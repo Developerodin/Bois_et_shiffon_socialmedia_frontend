@@ -43,6 +43,10 @@ import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, ty
 import { CHANNEL_LABEL, channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
 import { postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
 import { PostThumb, useStableSignedUrl } from "@/components/workspace/post-thumb";
+import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
+import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
+import { platformOptions } from "@/lib/platform-filter";
+import { ideasAnnouncement } from "@/lib/ideas-filter";
 
 /* ───────────── shared types + data ───────────── */
 
@@ -165,17 +169,22 @@ export function pickPostByIdea(d: { items?: ContentItem[] }): Map<string, string
 }
 
 export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }: { base: string; perms: string[]; onRunScout: () => void; onOpenPosts?: () => void; onOpenPost?: (id: string) => void }) {
-  const pick = useCallback((d: { opportunities: Opportunity[] }) => d.opportunities, []);
-  const { data, failed, reload } = useBrandData(base, "opportunities", pick as (d: never) => Opportunity[]);
+  // Status and platforms: per brand, outside this component (lib/ideas-filter.ts), so they outlive closing the panel.
+  // The server filters and pages (GET opportunities?status&platforms&unassigned&cursor); the counts come from it too.
+  const [filter, setFilter] = useIdeasFilter(base);
+  const ideas = useIdeasPages<Opportunity>(base, filter, perms.includes("agents.read"));
+  const data = ideas.items;
+  const setPlatforms = (platforms: string[]) => setFilter({ ...filter, platforms });
+  const filterBox = useRef<HTMLDivElement>(null);
+  const focusTrigger = useCallback(() => filterBox.current?.querySelector<HTMLElement>("button[aria-haspopup]") ?? null, []);
   // A planned idea links to the post made from it: read from the calendar's own (shared) list, no extra request.
   const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>, !!onOpenPost).data;
-  const [filter, setFilter] = useState<"open" | "all">("open");
   const [error, setError] = useState<string | null>(null);
   // Translate: while on, the shown ideas in the team language (machine translation, display only), until Show original.
   const [translateOn, setTranslateOn] = useState(false);
   const [translations, setTranslations] = useState<Map<string, TranslatedIdea>>(new Map());
   const [translating, setTranslating] = useState(false);
-  const shownIds = (data ?? []).filter((o) => (filter === "all" ? true : o.status === "NEW" || o.status === "SHORTLISTED")).map((o) => o.id).join(",");
+  const shownIds = (data ?? []).map((o) => o.id).join(",");
   useEffect(() => {
     if (!translateOn || !shownIds) return;
     let cancelled = false;
@@ -203,7 +212,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
     setDeciding({ id, status });
     try {
       await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
-      await reload();
+      await ideas.refresh();
     } catch {
       setError("Couldn't update that idea. Your role may not allow it.");
     } finally {
@@ -211,118 +220,168 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
     }
   }
 
-  if (!data) return failed ? <LoadFailed what="ideas" onRetry={reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading ideas" rows={3} /></div>;
-  const shown = data.filter((o) => (filter === "all" ? true : o.status === "NEW" || o.status === "SHORTLISTED"));
-  const shortlisted = data.filter((o) => o.status === "SHORTLISTED").length;
+  if (!data) return ideas.failed ? <LoadFailed what="ideas" onRetry={ideas.reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading ideas" rows={3} /></div>;
+  const shown = data;
+  // Brand-wide, whatever the filters. Plan posts plans the shortlisted ideas no workflow holds (`free`); the rest wait
+  // for their workflow's review, and the line says so rather than counting them.
+  const shortlisted = ideas.facets?.shortlisted ?? 0;
+  const free = ideas.facets?.shortlistedFree ?? shortlisted;
+  const held = shortlisted - free;
+  const filtered = filter.platforms.length > 0;
+  const total = ideas.total ?? shown.length;
   return (
     <div className="flex flex-col">
-      {/* Pinned, so the next step (Plan posts) stays in view while scrolling the ideas. */}
-      <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 text-xs">
-        <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
-          {shortlisted} shortlisted
-          {/* Create with agents, its ideas step on the shortlisted ones (the best MAX_WORKFLOW_IDEAS ticked): the plan then
-              waits for a review, as every workflow does. Kept mounted with none shortlisted (disabled): the Planner marks
-              its ideas planned, and unmounting would close the open workflow dialog just as the plan is ready. */}
-          {perms.includes("agents.run") && (
-            <PlanWithAgents
-              base={base}
-              perms={perms}
-              source="web-ideas"
-              disabled={shortlisted === 0}
-              label={shortlisted <= 1 ? "Plan posts from this idea" : shortlisted > MAX_WORKFLOW_IDEAS ? `Plan posts from ${MAX_WORKFLOW_IDEAS} of these ideas` : `Plan posts from these ${shortlisted} ideas`}
+      {/* Pinned, so the next step (Plan posts) and the filters stay in view while scrolling the ideas. */}
+      <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-border bg-card px-4 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
+            {shortlisted} shortlisted{held > 0 && ` · ${held} waiting in a workflow`}
+            {/* Create with agents, its ideas step on the shortlisted ones (the best MAX_WORKFLOW_IDEAS ticked): the plan then
+                waits for a review, as every workflow does. Kept mounted with none shortlisted (disabled): the Planner marks
+                its ideas planned, and unmounting would close the open workflow dialog just as the plan is ready. */}
+            {perms.includes("agents.run") && (
+              <PlanWithAgents
+                base={base}
+                perms={perms}
+                source="web-ideas"
+                disabled={free === 0}
+                label={free <= 1 ? "Plan posts from this idea" : free > MAX_WORKFLOW_IDEAS ? `Plan posts from ${MAX_WORKFLOW_IDEAS} of these ideas` : `Plan posts from these ${free} ideas`}
+              />
+            )}
+            <span>{free > 0 && perms.includes("agents.run") ? "· you choose where they go, and the plan waits for your review before anything is written" : "· shortlist the ideas you like, then plan them into posts"}</span>
+          </span>
+          <span ref={filterBox} className="flex flex-wrap items-center gap-2">
+            {/* Translate is an AI call behind agents.read: a client reviewer doesn't get it. */}
+            {shown.length > 0 && perms.includes("agents.read") && (
+              <TranslateToggle
+                on={translateOn && !translating}
+                busy={translating}
+                onTranslate={() => (setError(null), setTranslateOn(true))}
+                onOriginal={() => setTranslateOn(false)}
+              />
+            )}
+            <PlatformFilter
+              options={platformOptions(ideas.facets, filter.platforms)}
+              selected={filter.platforms}
+              onChange={setPlatforms}
             />
-          )}
-          <span>{shortlisted > 0 && perms.includes("agents.run") ? "· you choose where they go, and the plan waits for your review before anything is written" : "· shortlist the ideas you like, then plan them into posts"}</span>
-        </span>
-        <span className="flex items-center gap-2">
-          {/* Translate is an AI call behind agents.read: a client reviewer doesn't get it. */}
-          {shown.length > 0 && perms.includes("agents.read") && (
-            <TranslateToggle
-              on={translateOn && !translating}
-              busy={translating}
-              onTranslate={() => (setError(null), setTranslateOn(true))}
-              onOriginal={() => setTranslateOn(false)}
-            />
-          )}
-          <SegmentedRadios label="Filter ideas" name="ideas-filter" value={filter} onChange={setFilter} options={[{ value: "open", label: "To decide" }, { value: "all", label: "All" }]} />
-        </span>
+            <SegmentedRadios label="Filter ideas" name="ideas-filter" value={filter.status} onChange={(status) => setFilter({ ...filter, status })} options={[{ value: "open", label: "To decide" }, { value: "all", label: "All" }]} />
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground tabular-nums">
+            {total} {total === 1 ? "idea" : "ideas"}
+            {ideas.updating && " · updating…"}
+          </span>
+          <PlatformChips selected={filter.platforms} onChange={setPlatforms} fallback={focusTrigger} />
+        </div>
+        <p role="status" className="sr-only">
+          {ideas.updating ? "" : ideasAnnouncement(total, shown.length)}
+        </p>
       </div>
       {error && <p role="alert" className="px-4 pt-3 text-sm text-destructive">{error}</p>}
-      {shown.length === 0 ? (
-        <div className="flex flex-col items-start gap-3 p-4">
-          <p className="text-sm text-muted-foreground">{data.length ? "No open ideas. Switch to All to see past ones." : "No ideas yet. The Opportunities agent finds what to post about."}</p>
-          {perms.includes("agents.run") && (
-            <Button size="sm" variant="secondary" onClick={onRunScout}>
-              {withPrice("Get ideas", scoutPrice)}
+      {ideas.failed && ideas.updating ? (
+        <LoadFailed what="the ideas for these filters" onRetry={ideas.reload} className="px-4 pt-3" />
+      ) : ideas.failed ? (
+        <p role="status" className="px-4 pt-3 text-xs text-muted-foreground">Couldn&rsquo;t refresh. Showing the last update.</p>
+      ) : null}
+      {/* A new filter that failed to load: only its error and Try again, not the previous filter's list under its chips. */}
+      {ideas.failed && ideas.updating ? null : shown.length === 0 ? (
+        filtered ? (
+          <div className="flex flex-col items-start gap-3 p-4">
+            <p className="text-sm text-muted-foreground">No ideas match these filters.</p>
+            <Button size="sm" variant="secondary" onClick={() => (setPlatforms([]), focusTrigger()?.focus())}>
+              Clear all
             </Button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="flex flex-col items-start gap-3 p-4">
+            <p className="text-sm text-muted-foreground">{ideas.facets?.ideas ? "No open ideas. Switch to All to see past ones." : "No ideas yet. The Opportunities agent finds what to post about."}</p>
+            {perms.includes("agents.run") && (
+              <Button size="sm" variant="secondary" onClick={onRunScout}>
+                {withPrice("Get ideas", scoutPrice)}
+              </Button>
+            )}
+          </div>
+        )
       ) : (
-        <ul className="divide-y divide-border">
-          {shown.map((o) => (
-            <li key={o.id} className="flex flex-col gap-2 px-4 py-3.5">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <StatusBadge status={o.decision}>{DECISION[o.decision]}</StatusBadge>
-                {o.timing && <span className="text-muted-foreground">{o.timing}</span>}
-                {o.status !== "NEW" && <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">{o.status === "SHORTLISTED" ? "Shortlisted" : o.status === "PLANNED" ? "Planned" : "Dismissed"}</span>}
-              </div>
-              <p className="text-sm font-medium">{translated?.get(o.id)?.title ?? o.title}</p>
-              <p className="text-sm text-muted-foreground">{translated?.get(o.id)?.summary ?? o.summary}</p>
-              <p className="text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">Why: </span>
-                {translated?.get(o.id)?.reason ?? o.reason}
-              </p>
-              <p className="text-xs text-muted-foreground">{o.channels.map((c) => CHANNEL_LABEL[c] ?? c).join(" · ")}</p>
-              {o.sources.length > 0 && (
-                <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                  {o.sources.flatMap((s) => { const u = safeHttpUrl(s.url); return u ? [{ ...s, u }] : []; }).slice(0, 3).map((s) => (
-                    <li key={s.u.href}>
-                      <a href={s.u.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 py-0.5 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
-                        {s.title || s.u.hostname} <ExternalLink className="size-3" aria-hidden="true" />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {o.status === "PLANNED" && (postByIdea?.get(o.id) && onOpenPost ? (
-                <div className="flex gap-2 pt-1">
-                  <Button size="sm" onClick={() => onOpenPost(postByIdea.get(o.id)!)}>Open post</Button>
+        <>
+          <ul aria-busy={ideas.updating} className={cn("divide-y divide-border transition-opacity motion-reduce:transition-none", ideas.updating && "opacity-60")}>
+            {shown.map((o) => (
+              <li key={o.id} className="flex flex-col gap-2 px-4 py-3.5">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <StatusBadge status={o.decision}>{DECISION[o.decision]}</StatusBadge>
+                  {o.timing && <span className="text-muted-foreground">{o.timing}</span>}
+                  {o.status !== "NEW" && <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">{o.status === "SHORTLISTED" ? "Shortlisted" : o.status === "PLANNED" ? "Planned" : "Dismissed"}</span>}
                 </div>
-              ) : onOpenPosts ? (
-                <div className="flex gap-2 pt-1">
-                  <Button size="sm" variant="secondary" onClick={onOpenPosts}>See them on the calendar</Button>
-                </div>
-              ) : null)}
-              {o.status !== "PLANNED" && canDecide && (
-                <div className="flex gap-2 pt-1">
-                  {o.status === "SHORTLISTED" ? (
-                    <>
-                      {/* The pinned bar above is the one place to plan: the Planner plans every shortlisted idea in one run. */}
-                      <Button size="sm" variant="secondary" onClick={() => set(o.id, "NEW")} disabled={!!deciding}>
-                        {deciding?.id === o.id ? "Removing…" : "Remove from shortlist"}
+                <p className="text-sm font-medium">{translated?.get(o.id)?.title ?? o.title}</p>
+                <p className="text-sm text-muted-foreground">{translated?.get(o.id)?.summary ?? o.summary}</p>
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">Why: </span>
+                  {translated?.get(o.id)?.reason ?? o.reason}
+                </p>
+                <p className="text-xs text-muted-foreground">{o.channels.map((c) => CHANNEL_LABEL[c] ?? c).join(" · ")}</p>
+                {o.sources.length > 0 && (
+                  <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                    {o.sources.flatMap((s) => { const u = safeHttpUrl(s.url); return u ? [{ ...s, u }] : []; }).slice(0, 3).map((s) => (
+                      <li key={s.u.href}>
+                        <a href={s.u.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 py-0.5 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                          {s.title || s.u.hostname} <ExternalLink className="size-3" aria-hidden="true" />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {o.status === "PLANNED" && (postByIdea?.get(o.id) && onOpenPost ? (
+                  <div className="flex gap-2 pt-1">
+                    <Button size="sm" onClick={() => onOpenPost(postByIdea.get(o.id)!)}>Open post</Button>
+                  </div>
+                ) : onOpenPosts ? (
+                  <div className="flex gap-2 pt-1">
+                    <Button size="sm" variant="secondary" onClick={onOpenPosts}>See them on the calendar</Button>
+                  </div>
+                ) : null)}
+                {o.status !== "PLANNED" && canDecide && (
+                  <div className="flex gap-2 pt-1">
+                    {o.status === "SHORTLISTED" ? (
+                      <>
+                        {/* The pinned bar above is the one place to plan: the Planner plans every shortlisted idea in one run. */}
+                        <Button size="sm" variant="secondary" onClick={() => set(o.id, "NEW")} disabled={!!deciding}>
+                          {deciding?.id === o.id ? "Removing…" : "Remove from shortlist"}
+                        </Button>
+                      </>
+                    ) : o.status === "DISMISSED" ? (
+                      <Button size="sm" variant="ghost" onClick={() => set(o.id, "NEW")} disabled={!!deciding}>
+                        {deciding?.id === o.id ? "Restoring…" : "Undo dismiss"}
                       </Button>
-                    </>
-                  ) : o.status === "DISMISSED" ? (
-                    <Button size="sm" variant="ghost" onClick={() => set(o.id, "NEW")} disabled={!!deciding}>
-                      {deciding?.id === o.id ? "Restoring…" : "Undo dismiss"}
-                    </Button>
-                  ) : (
-                    <>
-                      <Button size="sm" onClick={() => set(o.id, "SHORTLISTED")} disabled={!!deciding}>
-                        {deciding?.id === o.id && deciding.status === "SHORTLISTED" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden="true" />}
-                        {deciding?.id === o.id && deciding.status === "SHORTLISTED" ? "Shortlisting…" : "Shortlist"}
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => set(o.id, "DISMISSED")} disabled={!!deciding}>
-                        {deciding?.id === o.id && deciding.status === "DISMISSED" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <X aria-hidden="true" />}
-                        {deciding?.id === o.id && deciding.status === "DISMISSED" ? "Dismissing…" : "Dismiss"}
-                      </Button>
-                    </>
-                  )}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                    ) : (
+                      <>
+                        <Button size="sm" onClick={() => set(o.id, "SHORTLISTED")} disabled={!!deciding}>
+                          {deciding?.id === o.id && deciding.status === "SHORTLISTED" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden="true" />}
+                          {deciding?.id === o.id && deciding.status === "SHORTLISTED" ? "Shortlisting…" : "Shortlist"}
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => set(o.id, "DISMISSED")} disabled={!!deciding}>
+                          {deciding?.id === o.id && deciding.status === "DISMISSED" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <X aria-hidden="true" />}
+                          {deciding?.id === o.id && deciding.status === "DISMISSED" ? "Dismissing…" : "Dismiss"}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          {ideas.hasMore && (
+            <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+              <span className="tabular-nums">Showing {shown.length} of {total}</span>
+              <Button size="sm" variant="secondary" onClick={() => void ideas.loadMore()} disabled={ideas.more === "loading" || ideas.updating}>
+                {ideas.more === "loading" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : null}
+                {ideas.more === "loading" ? "Loading…" : "Load more ideas"}
+              </Button>
+              {ideas.more === "failed" && <span role="alert" className="text-destructive">Couldn&rsquo;t load more ideas. Try again.</span>}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

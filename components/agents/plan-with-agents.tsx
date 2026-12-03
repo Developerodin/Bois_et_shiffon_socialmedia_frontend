@@ -17,6 +17,7 @@ import { WorkflowPanel } from "@/components/workflow/workflow-panel";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { useBrandData } from "@/components/workspace/use-job";
 import { creditsText, loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
+import { PLAN_IDEAS_PATHS, planIdeas } from "@/lib/ideas-filter";
 import { destinationsFor, LARGE_BATCH, newRequestId, plannableIdeas, preselectDestinations, presetIdeaIds, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
 import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
 import { cn } from "@/lib/utils";
@@ -105,7 +106,11 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const own = useBrandData(base, "connections", pickConns as (d: never) => Connection[], canRun && open && !given && !unread);
   const list = given ?? own.data ?? (own.failed || unread ? null : undefined);
   const hand = useBrandData(base, "agents", pickHand as (d: never) => boolean, canRun && open && perms.includes("agents.read")).data ?? false;
-  const ideas = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[], canRun && open).data;
+  // The best 100 open ideas and every shortlisted one (PLAN_IDEAS_PATHS): the best-100 list of every status missed
+  // shortlisted ideas ranked under 100 planned or dismissed ones, and the wizard then fell back to a Scout run.
+  const openIdeas = useBrandData(base, PLAN_IDEAS_PATHS.open, pickIdeas as (d: never) => Opportunity[], canRun && open).data;
+  const shortIdeas = useBrandData(base, PLAN_IDEAS_PATHS.shortlisted, pickIdeas as (d: never) => Opportunity[], canRun && open).data;
+  const ideas = useMemo(() => planIdeas(openIdeas, shortIdeas), [openIdeas, shortIdeas]);
   const workspaceId = workspaceIdOf(base);
   const scoutPrice = useRunPrice(canRun ? workspaceId : null, "scout");
   const planPrice = useRunPrice(canRun ? workspaceId : null, "planner");

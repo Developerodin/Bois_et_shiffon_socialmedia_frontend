@@ -1,0 +1,98 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
+import { DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, ideasFacetsUrl, tailAction, planIdeas, ideasAnnouncement, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, writeIdeasFilter } from "@/lib/ideas-filter";
+import { platformOptions } from "@/lib/platform-filter";
+
+const base = "/api/v1/workspaces/w/brands/b";
+
+describe("Ideas filter state and query", () => {
+  it("asks the server for status AND (platforms OR unassigned), a page at a time", () => {
+    expect(ideasPageUrl(base, DEFAULT_IDEAS_FILTER)).toBe(`${base}/opportunities?status=open&limit=30&facets=0`);
+    expect(ideasFacetsUrl(base, "all")).toBe(`${base}/opportunities?status=all&limit=1`);
+    const url = new URL(ideasPageUrl(base, { status: "all", platforms: ["instagram", "pinterest", "unassigned"] }, "CUR"), "http://x");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ status: "all", platforms: "instagram,pinterest", unassigned: "1", limit: "30", facets: "0", cursor: "CUR" });
+  });
+
+  it("keeps each brand's filter at panel level, cleaned, and tells subscribers (no storage in node)", () => {
+    expect(readIdeasFilter(`${base}-fresh`)).toBe(DEFAULT_IDEAS_FILTER);
+    let calls = 0;
+    const off = subscribeIdeasFilter(() => calls++);
+    writeIdeasFilter(base, { status: "all", platforms: ["pinterest", "meta", "instagram"] });
+    off();
+    expect(calls).toBe(1);
+    const saved = readIdeasFilter(base);
+    expect(saved).toEqual({ status: "all", platforms: ["instagram", "pinterest"] });
+    // The same object until it changes (useSyncExternalStore needs that).
+    expect(readIdeasFilter(base)).toBe(saved);
+    expect(readIdeasFilter("/other")).toBe(DEFAULT_IDEAS_FILTER);
+  });
+
+  it("joins pages with each idea once, page 1's copy first", () => {
+    const merged = mergeIdeaPages([{ id: "a", v: 1 }, { id: "b", v: 1 }], [[{ id: "b", v: 0 }, { id: "c", v: 0 }], [{ id: "d", v: 0 }]]);
+    expect(merged).toEqual([{ id: "a", v: 1 }, { id: "b", v: 1 }, { id: "c", v: 0 }, { id: "d", v: 0 }]);
+  });
+
+  it("announces the server's total and how many are shown", () => {
+    expect(ideasAnnouncement(0, 0)).toBe("No ideas match these filters.");
+    expect(ideasAnnouncement(1, 1)).toBe("1 idea matches.");
+    expect(ideasAnnouncement(124, 30)).toBe("124 ideas match. Showing 30.");
+  });
+});
+
+describe("Plan posts' ideas", () => {
+  it("reads the open ideas and every shortlisted one apart, so a shortlisted idea under 100 others is planned", () => {
+    expect(PLAN_IDEAS_PATHS.open).toBe("opportunities?status=open&limit=100&facets=0");
+    expect(PLAN_IDEAS_PATHS.shortlisted).toMatch(/^opportunities\?status=shortlisted&limit=\d+&facets=0$/);
+    // 100 open ideas above 3 shortlisted ones the open page doesn't reach.
+    const open = Array.from({ length: 100 }, (_, i) => ({ id: `n${i}`, status: "NEW" }));
+    const short = [1, 2, 3].map((i) => ({ id: `s${i}`, status: "SHORTLISTED" }));
+    const all = planIdeas(open, short)!;
+    expect(all.filter((o) => o.status === "SHORTLISTED").map((o) => o.id)).toEqual(["s1", "s2", "s3"]);
+    // A shortlisted idea in both lists appears once; nothing until both have loaded.
+    expect(planIdeas([short[0]], short)!.length).toBe(3);
+    expect(planIdeas(open, null)).toBeNull();
+  });
+});
+
+describe("PlatformFilter and PlatformChips", () => {
+  const options = platformOptions({ platforms: [{ key: "instagram", count: 40 }, { key: "facebook", count: 12 }], unassigned: 3 }, []);
+  it("names the trigger by what is chosen, closed until pressed", () => {
+    const all = renderToStaticMarkup(createElement(PlatformFilter, { options, selected: [], onChange: () => {} }));
+    expect(all).toContain('aria-label="Platforms: all"');
+    expect(all).toContain('aria-haspopup="dialog"');
+    expect(all).toContain('aria-expanded="false"');
+    expect(all).not.toContain('role="listbox"');
+    const two = renderToStaticMarkup(createElement(PlatformFilter, { options, selected: ["instagram", "unassigned"], onChange: () => {} }));
+    expect(two).toContain('aria-label="Platforms: Instagram +1"');
+    expect(two).toMatch(/aria-describedby="[^"]+"/);
+    expect(two).toContain("Instagram, Unassigned");
+    expect(two).toContain("Instagram +1");
+  });
+
+  it("shows a removable chip per platform and Clear all, nothing when none is chosen", () => {
+    const html = renderToStaticMarkup(createElement(PlatformChips, { selected: ["facebook", "unassigned"], onChange: () => {}, fallback: () => null }));
+    expect(html).toContain('aria-label="Remove Facebook filter"');
+    expect(html).toContain('aria-label="Remove Unassigned filter"');
+    expect(html).toContain("Clear all");
+    expect(renderToStaticMarkup(createElement(PlatformChips, { selected: [], onChange: () => {}, fallback: () => null }))).toBe("");
+  });
+});
+
+describe("Load more pages after page 1 answers again", () => {
+  const page = { nextCursor: "c1", total: 90 };
+  it("keeps them while nothing moved, and never during a Load more", () => {
+    expect(tailAction(null, page, false)).toBe("keep");
+    expect(tailAction({ from: "c1", total: 90 }, page, false)).toBe("keep");
+    expect(tailAction({ from: "c0", total: 90 }, page, true)).toBe("keep");
+  });
+  it("fetches them again when the cursor or the total moved, or after a change", () => {
+    expect(tailAction({ from: "c0", total: 90 }, page, false)).toBe("refetch");
+    expect(tailAction({ from: "c1", total: 91 }, page, false)).toBe("refetch");
+    expect(tailAction({ from: "c1", total: 90, stale: true }, page, false)).toBe("refetch");
+  });
+  it("drops them once page 1 holds every match", () => {
+    expect(tailAction({ from: "c1", total: 90 }, { nextCursor: null, total: 20 }, false)).toBe("drop");
+  });
+});
