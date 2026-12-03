@@ -119,40 +119,89 @@ for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", 
       expect(native).toEqual([]);
     });
 
-    test("browser Back/Forward on a dirty post: the URL goes back at once, Keep editing stays, Discard replays the move", async ({ page }) => {
-      const native = await watch(page);
-      const dialog = page.getByRole("dialog", { name: "Discard unsaved changes?" });
-      const edit = page.getByRole("button", { name: "Edit", exact: true });
-      const caption = page.getByLabel("Caption");
-      // History the app made itself: the post, then closed (/calendar), then Back to the post. Forward is then a popstate
-      // away from the dirty post, the same path browser Back takes.
-      const dirtyAfterBack = async () => {
-        await page.goto(`/calendar?post=${encodeURIComponent(POST!)}`);
-        await edit.waitFor();
-        await page.getByRole("button", { name: "Close", exact: true }).first().click();
-        await expect(page).not.toHaveURL(/post=/);
-        await page.goBack();
+    for (const [where, base] of [["the calendar peek", "/calendar"], ["the Overview", "/"]] as const) {
+      test(`browser Back/Forward on a dirty post in ${where}: the URL goes back at once, Keep editing stays, Discard replays the move and Back doesn't reopen it`, async ({ page }) => {
+        const native = await watch(page);
+        const dialog = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+        const edit = page.getByRole("button", { name: "Edit", exact: true });
+        const caption = page.getByLabel("Caption");
+        // History the app made itself: the post, then closed, then Back to the post. Forward is then a popstate away from
+        // the dirty post, the same path browser Back takes.
+        const dirtyAfterBack = async () => {
+          await page.goto(`${base}?post=${encodeURIComponent(POST!)}`);
+          await edit.waitFor();
+          await page.getByRole("button", { name: "Close", exact: true }).first().click();
+          await expect(page).not.toHaveURL(/post=/);
+          await page.goBack();
+          await expect(page).toHaveURL(/post=/);
+          await edit.click();
+          await caption.fill("TEST caption, then Forward");
+        };
+
+        await dirtyAfterBack();
+        await page.goForward();
+        await expect(dialog).toBeVisible();
         await expect(page).toHaveURL(/post=/);
-        await edit.click();
-        await caption.fill("TEST caption, then Forward");
-      };
+        await dialog.getByRole("button", { name: "Keep editing" }).click();
+        await expect(caption).toHaveValue("TEST caption, then Forward");
+        await expect(page).toHaveURL(/post=/);
+        // The bar's Discard closes the editor, so the next page load has nothing to warn about.
+        await bar(page).getByRole("button", { name: "Discard", exact: true }).click();
+        await expect(caption).toHaveCount(0);
 
-      await dirtyAfterBack();
-      await page.goForward();
-      await expect(dialog).toBeVisible();
-      await expect(page).toHaveURL(/post=/);
-      await dialog.getByRole("button", { name: "Keep editing" }).click();
-      await expect(caption).toHaveValue("TEST caption, then Forward");
-      await expect(page).toHaveURL(/post=/);
-      // The bar's Discard closes the editor, so the next page load has nothing to warn about.
-      await bar(page).getByRole("button", { name: "Discard", exact: true }).click();
-      await expect(caption).toHaveCount(0);
+        await dirtyAfterBack();
+        await page.goForward();
+        await dialog.getByRole("button", { name: "Discard changes" }).click();
+        await expect(caption).toHaveCount(0);
+        await expect(page).not.toHaveURL(/post=/);
+        // The URL pushed back while asking was replaced: one more Back lands on the page without the post, not on it.
+        await page.goBack();
+        await page.waitForTimeout(500);
+        await expect(page).not.toHaveURL(/post=/);
+        await expect(edit).toHaveCount(0);
+        expect(native).toEqual([]);
+      });
+    }
 
-      await dirtyAfterBack();
-      await page.goForward();
-      await dialog.getByRole("button", { name: "Discard changes" }).click();
-      await expect(caption).toHaveCount(0);
-      await expect(page).not.toHaveURL(/post=/);
+    test("a product dialog and the unsaved dialog close together; focus comes back; the page stays usable", async ({ page }) => {
+      const native = await watch(page);
+      await page.goto("/products");
+      await page.getByRole("button", { name: "Add product" }).click();
+      const form = page.getByRole("dialog").first();
+      const field = form.getByRole("textbox").first();
+      await field.fill("TEST product, never saved");
+      const ask = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+
+      // Keep editing: the product dialog stays, and focus goes back to the field that had it.
+      await page.keyboard.press("Escape");
+      await expect(ask).toBeVisible();
+      await ask.getByRole("button", { name: "Keep editing" }).click();
+      await expect(ask).toHaveCount(0);
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue("TEST product, never saved");
+
+      // Discard: both dialogs go, and the page takes clicks again (Radix gives pointer events back to <body>).
+      await page.keyboard.press("Escape");
+      await ask.getByRole("button", { name: "Discard changes" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => document.body.style.pointerEvents)).toBe("");
+      await page.getByRole("button", { name: "Add product" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(native).toEqual([]);
+    });
+
+    test("Discard on a guarded link follows the link in the app, with no native prompt", async ({ page }) => {
+      test.skip(viewport.width < 1280, "The sidebar's links are in the menu sheet below 1280 px.");
+      const native = await watch(page);
+      const caption = await openEditor(page);
+      await caption.fill("TEST caption, then a link");
+      await page.getByRole("link", { name: "Products", exact: true }).click();
+      const ask = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+      await ask.getByRole("button", { name: "Discard changes" }).click();
+      await expect(page).toHaveURL(/\/products$/);
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(/Products/);
       expect(native).toEqual([]);
     });
 
