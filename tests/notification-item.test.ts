@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { popoverPlacement } from "@/components/shell/notification-bell";
+import { appendPage, popoverPlacement } from "@/components/shell/notification-bell";
 import { NotificationItem, dayGroup, filterNotifications, groupByDay, itemText, relativeTime } from "@/components/shell/notification-item";
 import { notificationMeta, type NotificationDto } from "@/shared";
 
@@ -97,5 +97,15 @@ describe("popoverPlacement", () => {
     expect(p).toMatchObject({ right: 8, width: 380, maxHeight: 428 });
     const left = popoverPlacement({ bottom: 56, right: 100 }, { width: 800, height: 900 });
     expect((left.right as number) + 380).toBeLessThanOrEqual(800 - 8);
+  });
+});
+
+describe("appendPage", () => {
+  it("adds an older page after the list without repeating a notice it holds", () => {
+    const a = dto({ id: "a" });
+    const b = dto({ id: "b", readAt: at(2, 9) });
+    const c = dto({ id: "c", readAt: at(1, 9) });
+    expect(appendPage([a, b], [b, c]).map((n) => n.id)).toEqual(["a", "b", "c"]);
+    expect(appendPage([], [a]).map((n) => n.id)).toEqual(["a"]);
   });
 });

@@ -140,6 +140,9 @@ export function notificationTarget(n: NotificationDto, opts: { data?: boolean } 
 /** The server's action, or the same mapping here when a server deployed before it sends none (deploy skew). */
 export const actionOf = (n: NotificationDto) => (n.action !== undefined ? n.action : notificationMeta(n).action);
 
+/** The list with an older page added after it, leaving out any notice it already holds. */
+export const appendPage = (list: NotificationDto[], page: NotificationDto[]) => [...list, ...page.filter((n) => !list.some((x) => x.id === n.id))];
+
 /** Below 640 px the panel is a full-screen sheet; above it, a popover under the bell. */
 const NARROW = "(max-width: 639px)";
 const GAP = 8; // between the bell and the panel, and the panel and the viewport's edge
@@ -238,29 +241,40 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
     };
   }, [open, narrow]);
 
-  const load = () => {
+  // Each list load bumps this; a response (first page or older) from an earlier load is dropped.
+  const loadId = useRef(0);
+  const openRef = useRef(false);
+  openRef.current = open;
+
+  /** The first page again; `quiet` keeps the current rows on screen until it lands (after a mark-read). */
+  const load = (quiet = false) => {
+    const id = ++loadId.current;
     setListError("");
-    setList(null);
+    setMore("idle");
+    if (!quiet) setList(null);
     setNow(new Date());
     notificationsApi.page(workspaceId).then(
       (p) => {
+        if (id !== loadId.current) return;
         setList(p.notifications);
         setCursor(p.nextCursor);
       },
-      (e) => setListError(errorMessage(e, "Couldn't load your notifications. Try again.")),
+      (e) => id === loadId.current && setListError(errorMessage(e, "Couldn't load your notifications. Try again.")),
     );
   };
 
   const loadMore = () => {
-    if (!cursor) return;
+    if (!cursor || more === "loading") return;
+    const id = loadId.current;
     setMore("loading");
     notificationsApi.page(workspaceId, cursor).then(
       (p) => {
-        setList((l) => [...(l ?? []), ...p.notifications.filter((n) => !l?.some((x) => x.id === n.id))]);
+        if (id !== loadId.current) return;
+        setList((l) => appendPage(l ?? [], p.notifications));
         setCursor(p.nextCursor);
         setMore("idle");
       },
-      () => setMore("failed"),
+      () => id === loadId.current && setMore("failed"),
     );
   };
 
@@ -270,6 +284,8 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
       const at = new Date().toISOString();
       setList((l) => l?.map((n) => ({ ...n, readAt: n.readAt ?? at })) ?? l);
       setCount(0);
+      // Read groups come back as their single notices: reload rather than page on from a stale cursor (double rows).
+      load(true);
     } catch (e) {
       toast({ title: "Couldn't mark them read", detail: errorMessage(e, "Try again."), tone: "warning" });
     }
@@ -284,7 +300,10 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
       const workflowId = n.workflowId ?? n.workflow?.id;
       const which =
         group && (n.kind !== "WORKFLOW" || workflowId) ? { group: { kind: n.kind, brandId: n.brandId, upTo: n.createdAt, ...(workflowId ? { workflowId } : {}) } } : { ids: [n.id] };
-      void notificationsApi.read(workspaceId, which).then(refresh, () => undefined);
+      void notificationsApi.read(workspaceId, which).then(() => {
+        refresh();
+        if (openRef.current) load(true); // still open (nowhere to go): reload, as after Mark all as read
+      }, () => undefined);
       setList((l) => l?.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)) ?? l);
     }
     const target = notificationTarget(n, { data: dataOn });
@@ -404,7 +423,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
                 {list ? (
                   <span className="ml-1.5 text-xs text-muted-foreground">
                     <span className="sr-only">, </span>
-                    {f === "all" ? allNotices : unreadNotices}
+                    {f === "all" ? `${allNotices}${cursor ? "+" : ""}` : unreadNotices}
                   </span>
                 ) : null}
               </button>
@@ -412,7 +431,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2" onKeyDown={moveFocus}>
             {listError ? (
-              <LoadFailed what="your notifications" message={listError} onRetry={load} className="px-2 py-4" />
+              <LoadFailed what="your notifications" message={listError} onRetry={() => load()} className="px-2 py-4" />
             ) : list === null ? (
               <NotificationSkeleton />
             ) : shown.length === 0 ? (
