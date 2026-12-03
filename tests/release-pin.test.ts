@@ -9,7 +9,7 @@ vi.mock("@/components/workspace/use-job", () => ({
 }));
 
 import { ArrivedBanner, ReleasePanel } from "@/components/workspace/release-panel";
-import { arrivedSince, decideCall, pinFields, publishCalls } from "@/components/workspace/release";
+import { arrivedSince, decideCall, heldFor, pinFields, publishCalls } from "@/components/workspace/release";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -85,6 +85,21 @@ describe("the web's decide always carries the packageHash", () => {
     const src = readFileSync(path.resolve(__dirname, "../components/workspace/release-panel.tsx"), "utf8");
     expect(src.match(/action: "decide"/g) ?? []).toEqual([]);
     expect(src).toContain("decideCall(pin,");
-    expect(src).toContain("publishCalls(version!, status, body, packageHash)");
+    expect(src).toContain("publishCalls(pin.version, status, body, pin.packageHash)");
+  });
+});
+
+describe("approve-then-publish (the reel page) is held when a newer draft arrives", () => {
+  it("holds a press on the pinned draft once another arrived, and lets the pinned one through", () => {
+    expect(heldFor({ version: 4, packageHash: "h4" }, { version: 4, packageHash: "h4" })).toBeNull();
+    expect(heldFor({ version: 4, packageHash: "h4" }, { version: 5, packageHash: "h5" })).toBe("v5 arrived while you were reviewing v4. Show it, then publish.");
+  });
+  it("the banner's live region is mounted, empty, before anything arrives, and says it when something does", () => {
+    const quiet = renderToStaticMarkup(createElement(ArrivedBanner, { arrived: null, pinned: 4, onShow: () => {} }));
+    expect(quiet).toContain('role="status"');
+    expect(quiet).not.toContain("arrived while");
+    expect(quiet).not.toContain("Show v");
+    const loud = renderToStaticMarkup(createElement(ArrivedBanner, { arrived: 5, pinned: 4, onShow: () => {} }));
+    expect(loud).toMatch(/role="status"[^>]*>v5 arrived while you were reviewing v4/);
   });
 });

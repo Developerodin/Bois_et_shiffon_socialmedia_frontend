@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary } from "@/components/workspace/post-date-field";
-import { addedTooMany, addPhotosEdit, arrivedSince, boardChoice, decideCall, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, type ApprovalPin } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, arrivedSince, boardChoice, decideCall, heldFor, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, type ApprovalPin } from "@/components/workspace/release";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
@@ -134,10 +134,14 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
 
   // Approve (when awaiting approval) then publish, in order. One read of each afterwards, also after an error; the
   // status this leaves is noted first, so the status effect above doesn't read the release again for it.
-  async function approveAndPublish(body: Record<string, unknown>) {
+  // `pin`: the draft the form showed when it opened. A newer one that arrived since holds the call (heldFor): the person
+  // shows it first, as with Approve.
+  async function approveAndPublish(body: Record<string, unknown>, pin: ApprovalPin) {
+    const held = heldFor(pin, { version: version!, packageHash });
+    if (held) throw new ApiError(409, held, "approval.stale");
     let reached = status;
     try {
-      for (const call of publishCalls(version!, status, body, packageHash)) {
+      for (const call of publishCalls(pin.version, status, body, pin.packageHash)) {
         await request<Release>(url, { method: "POST", body: JSON.stringify(call) });
         reached = call.action === "decide" ? "APPROVED" : "SCHEDULED";
       }
@@ -215,7 +219,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
         // A blocking check: the page says why above, and there is no form.
         qualityBlocked ? null : (status === "APPROVED" || canApprove) && canPublish ? (
-          <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} />
+          <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} packageHash={packageHash} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {canPublish ? "Your role can't approve reels, so it can't publish this one." : "Your role can't publish reels. Someone who can publish will post it."}
@@ -349,7 +353,7 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
       )}
       {!ownDraft && arrived === null && summary && <p data-testid="approval-summary" className="text-sm font-medium">{summary}</p>}
       {/* Someone who can't approve isn't signing anything off. */}
-      {!ownDraft && (
+      {!ownDraft && arrived === null && (
         <p className="flex items-start gap-2 text-sm">
           <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
           <span>
@@ -379,11 +383,11 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
       <PeekSlot to="footer">
       <div className="flex flex-col gap-2">
       {/* Beside the disabled Approve, so it is in view on a phone too (the footer stays on screen). */}
-      {arrived !== null && <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => {
+      <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => {
         setPin({ version, packageHash });
         setError(null);
-        document.getElementById("draft-h")?.scrollIntoView({ block: "start", behavior: "smooth" });
-      }} />}
+        showDraft();
+      }} />
       <div className="flex flex-wrap gap-1.5">
         {/* With "Approve anyway" on offer, the plain approve (which would be refused) steps aside. */}
         {!approved && !overrideShown && (
@@ -396,11 +400,12 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
             <Check aria-hidden /> {pending === "OVERRIDE" ? "Approving…" : "Approve anyway"}
           </Button>
         )}
-        <Button variant="outline" onClick={() => run("CHANGES_REQUESTED")} disabled={pending !== null}>
+        {/* Sending back or rejecting the pinned draft once a newer one arrived would only be refused: off until it is shown. */}
+        <Button variant="outline" onClick={() => run("CHANGES_REQUESTED")} disabled={pending !== null || arrived !== null} aria-describedby={arrived !== null ? "arrived" : undefined}>
           <Undo2 aria-hidden /> {pending === "CHANGES_REQUESTED" ? "Sending…" : issues.length ? "Ask for changes" : "Request changes"}
         </Button>
         {!approved && (
-          <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => run("REJECTED")} disabled={pending !== null}>
+          <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => run("REJECTED")} disabled={pending !== null || arrived !== null} aria-describedby={arrived !== null ? "arrived" : undefined}>
             <X aria-hidden /> {pending === "REJECTED" ? "Rejecting…" : confirmReject ? "Confirm: reject this post" : "Reject"}
           </Button>
         )}
@@ -420,17 +425,37 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
   );
 }
 
-/** "v3 arrived while you were reviewing": Approve stays off until the person shows the new draft (and so pins it). */
-export function ArrivedBanner({ arrived, pinned, onShow }: { arrived: number; pinned: number; onShow: () => void }) {
+/**
+ * "v3 arrived while you were reviewing": the decision stays off until the person shows the new draft (and so pins it).
+ * The live region is always mounted (empty while nothing arrived) so screen readers announce the text when it appears;
+ * it is visually hidden and out of the layout (no gap in the form), and the visible box repeats it for sighted people.
+ */
+export function ArrivedBanner({ arrived, pinned, onShow }: { arrived: number | null; pinned: number; onShow: () => void }) {
+  const text = arrived === null ? "" : `v${arrived} arrived while you were reviewing v${pinned}. Look at it before you decide.`;
   return (
-    <div id="arrived" role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted p-3 text-sm">
-      <CircleAlert aria-hidden className="size-4 shrink-0 text-primary" />
-      <span className="min-w-0 flex-1">
-        <span className="font-medium">v{arrived} arrived while you were reviewing</span> v{pinned}. Look at it before you approve.
-      </span>
-      <Button size="sm" variant="outline" onClick={onShow}>Show v{arrived}</Button>
-    </div>
+    <>
+      <p id="arrived" role="status" aria-live="polite" className="sr-only">{text}</p>
+      {arrived !== null && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted p-3 text-sm">
+          <CircleAlert aria-hidden className="size-4 shrink-0 text-primary" />
+          <span aria-hidden className="min-w-0 flex-1">
+            <span className="font-medium">v{arrived} arrived while you were reviewing</span> v{pinned}. Look at it before you decide.
+          </span>
+          <Button size="sm" variant="outline" onClick={onShow}>Show v{arrived}</Button>
+        </div>
+      )}
+    </>
   );
+}
+
+/**
+ * "Show vN": brings the draft into view and moves focus there, so keyboard and screen-reader users land on what they
+ * now review: the post's draft heading, or the reel page's preview (both focusable with tabIndex -1).
+ */
+function showDraft() {
+  const target = document.getElementById("draft-h") ?? document.getElementById("reel-preview");
+  target?.scrollIntoView({ block: "start", behavior: "smooth" });
+  target?.focus({ preventScroll: true });
 }
 
 /**
@@ -474,7 +499,13 @@ function PlannedBoard({ data, canEdit, onSet }: { data: Release; canEdit: boolea
 
 /** approving: the press approves draft v`version` first (approveFirst). */
 /** addPhotos: saves pictures added to a draft too short of them as a new draft (absent: this person can't edit the post). */
-function PublishForm({ base, data, photos = [], counted, addPhotos, version, approving, onPublish }: { base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; approving: boolean; onPublish: (b: Record<string, unknown>) => Promise<void> }) {
+function PublishForm({ base, data, photos = [], counted, addPhotos, version, packageHash, approving, onPublish }: { base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
+  // Approve-first (the reel page): the draft this one press approves is the one shown when the form opened. A newer one
+  // arriving meanwhile is announced, and Publish stays off until the person shows it. Plain publishing needs no pin:
+  // the server publishes only the approved draft.
+  const [pin, setPin] = useState<ApprovalPin>(() => ({ version, packageHash }));
+  const arrived = approving ? arrivedSince(pin, { version, packageHash }) : null;
+  const sent = approving ? pin : { version, packageHash };
   const { requirements: req, accounts } = data;
   // A studio reel posts its own video: no link to ask for.
   const needsLink = req.needsVideo && !req.studio;
@@ -550,7 +581,7 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, app
         ...(uploads.length ? { mediaKeys: uploads.map((u) => u.key) } : {}),
         ...(needsLink ? { videoUrl: videoUrl.trim() } : {}),
         ...(later ? { runAt: new Date(runAt).toISOString() } : {}),
-      });
+      }, sent);
       setConfirming(false);
     } catch (e) {
       setError(errText(e));
@@ -562,7 +593,8 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, app
 
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void go(); }} onChange={() => setConfirming(false)}>
-      <p className="text-sm text-muted-foreground">{approving ? `Publishing approves draft v${version} first.` : `Draft v${version} is approved. Choose where and when it goes out.`}</p>
+      {approving && <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => { setPin({ version, packageHash }); setError(null); showDraft(); }} />}
+      {arrived === null && <p className="text-sm text-muted-foreground">{approving ? `Publishing approves draft v${pin.version} first.` : `Draft v${version} is approved. Choose where and when it goes out.`}</p>}
       {accounts.length > 1 ? (
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{name} account</legend>
@@ -650,7 +682,7 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, app
       {error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{error}</p>}
       {trial && <p className="flex items-start gap-2 text-sm"><Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />The last try didn&rsquo;t go out: {trial}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={pending || Boolean(missing)} aria-describedby={missing ? "publish-why" : undefined}>
+        <Button type="submit" disabled={pending || Boolean(missing) || arrived !== null} aria-describedby={arrived !== null ? "arrived" : missing ? "publish-why" : undefined}>
           {later ? <CalendarClock aria-hidden /> : <Send aria-hidden />}
           {pending ? (later ? "Scheduling…" : "Publishing…") : confirming ? (later ? `Confirm: schedule for ${account?.displayName}` : `Confirm: post to ${account?.displayName} now`) : later ? "Schedule" : "Publish now"}
         </Button>

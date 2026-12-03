@@ -154,3 +154,12 @@ export const pinFields = (pin: ApprovalPin) => ({ version: pin.version, ...(pin.
 export function decideCall(pin: ApprovalPin, verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED", note: string | undefined, extra: Record<string, unknown> = {}) {
   return { action: "decide", verdict, ...(note !== undefined ? { note } : {}), ...extra, ...pinFields(pin) };
 }
+
+/**
+ * Why a decision on `pin` must wait (a newer draft arrived after the form opened), or null. Approve-then-publish checks
+ * it again when pressed, so a press racing the poll can't send the old draft's approval.
+ */
+export function heldFor(pin: ApprovalPin, latest: ApprovalPin): string | null {
+  const arrived = arrivedSince(pin, latest);
+  return arrived === null ? null : `v${arrived} arrived while you were reviewing v${pin.version}. Show it, then publish.`;
+}

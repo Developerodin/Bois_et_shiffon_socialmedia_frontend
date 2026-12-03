@@ -1466,7 +1466,8 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           ) : (
           <section aria-labelledby="draft-h" className="border-t border-border pt-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 id="draft-h" className="text-sm font-semibold">
+              {/* Focusable for "Show vN" (release panel), which moves focus here. */}
+              <h2 id="draft-h" tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">
                 {editing ? "Edit draft" : `Draft ${item.latest ? `v${item.latest.version}` : ""}`}
                 {!editing && item.latest?.byPerson && <span className="ml-2 font-normal text-muted-foreground">edited by a person</span>}
               </h2>
