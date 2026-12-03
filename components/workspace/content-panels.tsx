@@ -21,7 +21,7 @@ import { channelCounts } from "@/lib/social-channels";
 import { DraftEditor } from "@/components/workspace/draft-editor";
 import { ReleasePanel } from "@/components/workspace/release-panel";
 import { PeekSlot, usePeekTitle } from "@/components/workspace/peek";
-import { NeedsAttention } from "@/components/workspace/needs-attention";
+import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
@@ -932,10 +932,6 @@ function nextStep(i: ContentItem): { text: string; agent?: { key: string; label:
   const step = agentStep(i);
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
-const personOnly = (results: readonly CheckResult[]) => {
-  const blockers = results.filter((r) => r.status === "blocker");
-  return blockers.length > 0 && blockers.every((r) => r.person === true);
-};
 function agentStep(i: ContentItem): { text: string; agent?: { key: string; label: string }; edit?: string } | null {
   const l = i.latest;
   if (i.status === "PLANNED") return { text: "Next: the Brief writer turns this plan into a production brief.", agent: { key: "brief", label: "Write the brief" }, edit: "Skip it and write the draft" };

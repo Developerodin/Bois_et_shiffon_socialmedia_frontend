@@ -16,6 +16,18 @@ import type { CheckResult } from "@/shared";
 /** The blockers to show, with their suggested fix (older checks have no fix: the note stands alone). */
 export const blockingFindings = (results: readonly CheckResult[]) => results.filter((r) => r.status === "blocker");
 
+/** Every blocker is one only a person can fix (the post's products, its pin's link): a rewrite can't help (the server refuses it). */
+export const personOnly = (results: readonly CheckResult[]) => {
+  const blockers = blockingFindings(results);
+  return blockers.length > 0 && blockers.every((r) => r.person === true);
+};
+
+/**
+ * How long "Rewriting…" waits for the new version before giving the buttons back: a Creator run takes well under a
+ * minute, so one that hasn't landed by then failed or found nothing to write (the Agents feed says which).
+ */
+export const REWRITE_WAIT_MS = 3 * 60_000;
+
 /**
  * oneAtATime(fn) → fn, but a call while the last one is still going returns that same promise instead of starting
  * another: a double click sends one request. (The server folds a repeat into the same run too, and refuses one for
@@ -58,6 +70,16 @@ export function NeedsAttention({
     setStarted(false);
     setError(null);
   }, [version]);
+  // No new version in time: the run ended without one. Give the buttons back and say where to look.
+  // ponytail: a timer, not the run's own state; a run still queued behind others after 3 minutes reads as not finished.
+  useEffect(() => {
+    if (!started) return;
+    const t = setTimeout(() => {
+      setStarted(false);
+      setError("The rewrite didn't finish. Check the Agents feed, then try again or fix it yourself.");
+    }, REWRITE_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [started]);
   // One guard per version: a double click sends one request; a new version gets a fresh one.
   const send = useMemo(
     () =>
@@ -78,12 +100,13 @@ export function NeedsAttention({
   );
 
   const findings = blockingFindings(results);
+  const rewrite = canRewrite && !personOnly(results);
   return (
     <section aria-labelledby="attention-h" className="flex flex-col gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
       <h2 id="attention-h" className="text-sm font-semibold">Needs attention</h2>
       <p className="text-sm">
         The Creator rewrote this post twice and the quality check still finds {findings.length === 1 ? "a problem" : "problems"}. It won&rsquo;t try again by itself.
-        Read what to fix, then rewrite it once more or fix it yourself.
+        {personOnly(results) ? "Only a person can fix these: a new draft wouldn\u2019t change them." : "Read what to fix, then rewrite it once more or fix it yourself."}
       </p>
       {findings.length > 0 && (
         <ul className="flex flex-col gap-2 text-sm">
@@ -103,17 +126,17 @@ export function NeedsAttention({
         </p>
       ) : (
         <div className="flex flex-wrap gap-2">
-          {canRewrite && (
+          {rewrite && (
             <Button size="sm" onClick={() => void send()} disabled={pending}>
               <Sparkles aria-hidden /> {pending ? "Starting…" : "Rewrite"}
             </Button>
           )}
           {canEdit && (
-            <Button size="sm" variant={canRewrite ? "outline" : "default"} onClick={onEdit}>
+            <Button size="sm" variant={rewrite ? "outline" : "default"} onClick={onEdit}>
               <Pencil aria-hidden /> Fix it yourself
             </Button>
           )}
-          {!canRewrite && !canEdit && <p className="text-sm text-muted-foreground">Your role can&rsquo;t change this post. Someone who edits content will pick it up.</p>}
+          {!rewrite && !canEdit && <p className="text-sm text-muted-foreground">Your role can&rsquo;t change this post. Someone who edits content will pick it up.</p>}
         </div>
       )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

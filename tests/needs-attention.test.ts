@@ -3,7 +3,7 @@ import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { blockingFindings, NeedsAttention, oneAtATime } from "@/components/workspace/needs-attention";
+import { blockingFindings, NeedsAttention, oneAtATime, personOnly, REWRITE_WAIT_MS } from "@/components/workspace/needs-attention";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import type { CheckResult } from "@/shared";
 
@@ -89,5 +89,27 @@ describe("the post's status says it needs attention", () => {
   });
   it("offers no Creator run for blockers only a person can fix (the Creator would skip them)", () => {
     expect(src).toMatch(/personOnly\(l\.check\.results\)\)\s*return \{ text: "The quality check found problems only a person can fix[^}]*edit: "Fix it yourself" \}/);
+  });
+});
+
+describe("Rewrite only when a new draft can help", () => {
+  const personal: CheckResult[] = [{ check: "Product identity", status: "blocker", note: "Not the workflow's product", person: true }];
+  it("hides Rewrite when every blocker is a person's to fix, and says so", () => {
+    expect(personOnly(personal)).toBe(true);
+    expect(html({ results: personal })).not.toContain(">Rewrite<");
+    expect(html({ results: personal })).toContain("Only a person can fix these");
+    expect(html({ results: personal })).toContain("Fix it yourself");
+  });
+  it("shows Rewrite when any blocker is the text's", () => {
+    expect(personOnly([...personal, ...results])).toBe(false);
+    expect(html({ results: [...personal, ...results] })).toContain("Rewrite");
+  });
+});
+
+describe("a rewrite that never lands", () => {
+  it("gives the buttons back after the wait, pointing at the Agents feed", () => {
+    const src = fs.readFileSync(path.join(__dirname, "../components/workspace/needs-attention.tsx"), "utf8");
+    expect(REWRITE_WAIT_MS).toBe(180_000);
+    expect(src).toMatch(/setTimeout\([\s\S]*setStarted\(false\)[\s\S]*Agents feed[\s\S]*REWRITE_WAIT_MS/);
   });
 });
