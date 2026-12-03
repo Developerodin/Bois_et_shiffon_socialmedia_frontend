@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { FolderKanban } from "lucide-react";
 import type { WorkProjectDto } from "@/shared";
 import { errorMessage } from "@/components/settings/api";
-import { okToDiscard } from "@/components/context/unsaved";
+import { guardedNavigate } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -152,8 +152,7 @@ export function NewProject({ base, onCreated }: { base: string; onCreated?: () =
       onCreated?.();
       const href = `/projects/${encodeURIComponent(p.id)}`;
       // Quick create opens this over any page: leaving one with unsaved work asks first; staying shows a link instead.
-      if (!okToDiscard()) return void toast({ title: "Project created", href, tone: "success" });
-      router.push(href);
+      guardedNavigate(() => router.push(href), () => toast({ title: "Project created", href, tone: "success" }));
     } catch (e) {
       setError(errorMessage(e, "Couldn't start the project. Try again."));
       setBusy(false);

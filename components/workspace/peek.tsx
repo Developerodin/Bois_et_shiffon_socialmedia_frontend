@@ -76,7 +76,7 @@ export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asid
   const page = placement === "page";
   return (
     <>
-      <div aria-hidden="true" className={cn("pointer-events-none bg-foreground/5 transition-opacity duration-200 motion-reduce:transition-none", page ? "fixed inset-x-0 bottom-0 top-18 z-20" : "absolute inset-0 z-20", shown ? "opacity-100" : "opacity-0")} />
+      <div aria-hidden="true" className={cn("pointer-events-none bg-foreground/5 transition-opacity duration-200 motion-reduce:transition-none", page ? "fixed inset-x-0 bottom-[var(--unsaved-bar-h,0px)] top-18 z-20" : "absolute inset-0 z-20", shown ? "opacity-100" : "opacity-0")} />
       <aside
         ref={asideRef}
         role="region"
@@ -95,7 +95,7 @@ export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asid
         style={{ "--peek-w": `${width}px` } as CSSProperties}
         className={cn(
           "right-0 flex w-full flex-col border-l border-border bg-background shadow-xl transition-transform duration-200 ease-out motion-reduce:transition-none lg:w-[min(var(--peek-w),75vw,100%)]",
-          page ? "fixed bottom-0 top-18 z-20" : "absolute inset-y-0 z-20",
+          page ? "fixed bottom-[var(--unsaved-bar-h,0px)] top-18 z-20" : "absolute inset-y-0 z-20",
           shown ? "translate-x-0" : "translate-x-full",
         )}
       >

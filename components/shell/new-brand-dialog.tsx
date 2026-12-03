@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { createBrand, ProblemError, setActiveContext } from "@/components/context/api";
-import { okToDiscard } from "@/components/context/unsaved";
+import { guardedNavigate, withdrawAgreement } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,9 +47,13 @@ export function NewBrandDialog({ workspaceId, trigger, open: openProp, onOpenCha
   // create a second brand and a second paid research run. Cleared when the dialog closes.
   const created = useRef<string | null>(null);
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || !okToDiscard()) return;
+    if (pending) return;
+    guardedNavigate(() => void create());
+  }
+
+  async function create() {
     setPending(true);
     setError(null);
     try {
@@ -68,6 +72,8 @@ export function NewBrandDialog({ workspaceId, trigger, open: openProp, onOpenCha
       router.push("/context");
       router.refresh();
     } catch (err) {
+      // Still on this page with the editors the person agreed to leave: the bar lists them again.
+      withdrawAgreement();
       if (err instanceof ProblemError && err.status === 422) {
         // ponytail: the 422 detail has no field path; URL messages mention "url"/"website", the rest are about the name.
         // Upgrade path: return zod issue paths from the brands route.
