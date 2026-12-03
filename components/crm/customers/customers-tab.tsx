@@ -36,7 +36,8 @@ const rowOf = (c: CustomerDto): CustomerRow => ({
 /**
  * The Customers tab of /crm (crm.manage): the list (latest activity first, 50 a page, Load more), a search from 2
  * characters, a new customer, and one customer's page beside the list. `?customer=<id>` (a link from a quote) opens
- * that customer. A switch shows the Companies view instead (companies.tsx); the tab's state stays under it.
+ * that customer. A switch shows the Companies view instead (companies.tsx), with New company in place of New customer;
+ * the tab's state stays under it.
  */
 export function CustomersTab({ w, b, access }: { w: string; b: string; access: CrmAccess }) {
   const [rows, setRows] = useState<CustomerRow[] | null>(null);
@@ -47,13 +48,18 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
   const search = useCustomerSearch(w, b, typed);
   const [creating, setCreating] = useState(false);
   const [view, setView] = useState<"customers" | "companies">("customers");
+  const [creatingCompany, setCreatingCompany] = useState(false);
   const { selected, open, closed, ids } = useListSelection({ item: "customer", list: "customers-list", emptyHeadingId: "customers-empty-h" });
 
   const companiesFetch = useCallback(() => crmApi.companies(w, b).then((r) => r.companies), [w, b]);
   const { state: companiesLoad, reload: reloadCompanies } = useLoad(companiesFetch);
   const [added, setAdded] = useState<CompanyDto[]>([]);
+  // Erased here: hidden at once, before the list read afresh comes back without them.
+  const [erased, setErased] = useState<string[]>([]);
   const loadedCompanies = companiesLoad.kind === "ready" ? companiesLoad.data : null;
-  const companies = loadedCompanies ? [...added.filter((c) => !loadedCompanies.some((x) => x.id === c.id)), ...loadedCompanies].sort((x, y) => x.name.localeCompare(y.name)) : null;
+  const companies = loadedCompanies
+    ? [...added.filter((c) => !loadedCompanies.some((x) => x.id === c.id)), ...loadedCompanies].filter((c) => !erased.includes(c.id)).sort((x, y) => x.name.localeCompare(y.name))
+    : null;
   const owners = useOwners(w, b);
 
   const load = () => {
@@ -103,6 +109,12 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
     <Button disabled={creating} onClick={() => setCreating(true)}>
       <Plus aria-hidden="true" />
       New customer
+    </Button>
+  );
+  const newCompany = (
+    <Button disabled={creatingCompany} onClick={() => setCreatingCompany(true)}>
+      <Plus aria-hidden="true" />
+      New company
     </Button>
   );
   const searchBox = (
@@ -155,6 +167,20 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
         failed={companiesLoad.kind === "error" || companiesLoad.kind === "forbidden"}
         onRetry={reloadCompanies}
         owners={owners}
+        admin={access.admin}
+        creating={creatingCompany}
+        onCancelCreate={() => setCreatingCompany(false)}
+        onCreated={(c) => {
+          setAdded((l) => [c, ...l]);
+          setCreatingCompany(false);
+        }}
+        onErased={(id) => {
+          setErased((l) => [...l, id]);
+          setAdded((l) => l.filter((c) => c.id !== id));
+          reloadCompanies();
+          // Its customers stay, without the company.
+          setRows((list) => list && list.map((x) => (x.company?.id === id ? { ...x, company: null } : x)));
+        }}
         onSaved={(c) => {
           reloadCompanies();
           // A renamed company reads right on the customer rows without reading them again.
@@ -253,7 +279,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-prose text-sm text-muted-foreground">The people the business sells to: contact details, the team&rsquo;s notes, and their quotes.</p>
-        {view === "customers" ? newCustomer : null}
+        {view === "customers" ? newCustomer : newCompany}
       </div>
       {viewSwitch}
       {body}

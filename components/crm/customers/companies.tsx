@@ -4,16 +4,17 @@ import { useCallback, useEffect, useState } from "react";
 import { Building2 } from "lucide-react";
 import { CRM_LIMITS, type CompanyDto, type CustomerRow } from "@/shared";
 import { crmApi } from "@/components/crm/api";
+import { ERASE_COMPANY } from "@/components/crm/customers/customer-admin";
 import { OwnerSelect } from "@/components/crm/customers/owner-select";
 import { ownerName, type Owner } from "@/components/crm/customers/people";
 import { ApiError, errorMessage } from "@/components/settings/api";
-import { ListSkeleton } from "@/components/settings/shared";
+import { ConfirmDialog, ListSkeleton } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { ListCard, ListDetail, ListRow, useListSelection } from "@/components/ui/list-detail";
 import { LoadFailed } from "@/components/ui/load-failed";
-import { PageSection } from "@/components/ui/page-section";
+import { focusSectionHeading, PageSection } from "@/components/ui/page-section";
 
 /** A company's editable fields as typed (empty means none). */
 export type CompanyDraft = { name: string; website: string; ownerId: string };
@@ -35,30 +36,36 @@ export const customersLabel = (n: number) => `${n.toLocaleString("en")} ${n === 
 
 /**
  * The Companies view of the Customers tab (crm.manage): the business's companies by name, each with its customer
- * count, and one company beside the list. `companies` null: still loading (`failed`: the read failed).
+ * count, and one company beside the list. `companies` null: still loading (`failed`: the read failed). `creating`: the
+ * New company form (the tab's button) instead of the open company. `admin` (members.manage with crm.manage): Erase on a company.
  */
-export function CompaniesView({ w, b, companies, failed, onRetry, owners, onSaved, onOpenCustomer }: {
+export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin, creating, onCancelCreate, onCreated, onSaved, onErased, onOpenCustomer }: {
   w: string;
   b: string;
   companies: CompanyDto[] | null;
   failed: boolean;
   onRetry(): void;
   owners: readonly Owner[];
+  admin: boolean;
+  creating: boolean;
+  onCancelCreate(): void;
+  onCreated(c: CompanyDto): void;
   onSaved(c: CompanyDto): void;
+  onErased(id: string): void;
   onOpenCustomer(id: string): void;
 }) {
-  const { selected, open, ids } = useListSelection({ item: "company", list: "companies-list", emptyHeadingId: "companies-empty-h" });
+  const { selected, open, closed, ids } = useListSelection({ item: "company", list: "companies-list", emptyHeadingId: "companies-empty-h" });
   const current = companies?.find((c) => c.id === selected) ?? null;
 
   if (failed) return <LoadFailed what="the companies" onRetry={onRetry} />;
   if (!companies) return <ListSkeleton label="Loading companies" rows={3} />;
-  if (!companies.length)
+  if (!companies.length && !creating)
     return (
       <EmptyState
         icon={Building2}
         title="No companies yet"
         headingId={ids.emptyHeading}
-        description="A company groups the customers who buy together, such as a design studio or a trade buyer. Add one from a customer's Company field."
+        description="A company groups the customers who buy together, such as a design studio or a trade buyer. Add one with New company above, or from a customer's Company field."
       />
     );
   return (
@@ -66,7 +73,7 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, onSave
       list={
         <ListCard id={ids.list} title="All companies" description="By name">
           {companies.map((c) => (
-            <ListRow key={c.id} selected={c.id === selected} onSelect={() => open(c.id)} className="flex-col gap-1">
+            <ListRow key={c.id} selected={!creating && c.id === selected} onSelect={() => (onCancelCreate(), open(c.id))} className="flex-col gap-1">
               <span className="w-full truncate font-medium">{c.name}</span>
               <span className="w-full truncate text-xs text-muted-foreground">{[customersLabel(c.customers), ownerName(owners, c.ownerId)].filter(Boolean).join(" · ")}</span>
             </ListRow>
@@ -74,8 +81,25 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, onSave
         </ListCard>
       }
       detail={
-        selected ? (
-          <CompanyPage key={selected} sectionId={ids.item} w={w} b={b} id={selected} name={current?.name ?? null} owners={owners} onSaved={onSaved} onOpenCustomer={onOpenCustomer} />
+        creating ? (
+          <NewCompany w={w} b={b} owners={owners} onCancel={onCancelCreate} onCreated={(c) => (onCreated(c), open(c.id, "always"))} />
+        ) : selected ? (
+          <CompanyPage
+            key={selected}
+            sectionId={ids.item}
+            w={w}
+            b={b}
+            id={selected}
+            name={current?.name ?? null}
+            owners={owners}
+            admin={admin}
+            onSaved={onSaved}
+            onErased={() => {
+              onErased(selected);
+              closed();
+            }}
+            onOpenCustomer={onOpenCustomer}
+          />
         ) : null
       }
       placeholder={<EmptyState variant="card" icon={Building2} title="No company open" description="Pick a company to change its name, website or owner and see its customers." />}
@@ -83,8 +107,94 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, onSave
   );
 }
 
-/** One company (read by id): its fields, saved on the `updatedAt` read (409 `crm.changed` offers a reload), and its customers. */
-function CompanyPage({ sectionId, w, b, id, name, owners, onSaved, onOpenCustomer }: {
+/** A new company: name, website and owner, as on a company's page. */
+function NewCompany({ w, b, owners, onCancel, onCreated }: { w: string; b: string; owners: readonly Owner[]; onCancel(): void; onCreated(c: CompanyDto): void }) {
+  const [draft, setDraft] = useState<CompanyDraft>({ name: "", website: "", ownerId: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The New company button stays, but the form is where the work is now (below the list when stacked).
+  useEffect(() => focusSectionHeading("company-new"), []);
+
+  const problem = websiteProblem(draft.website);
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { company } = await crmApi.createCompany(w, b, companyBody(draft));
+      onCreated(company);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <PageSection id="company-new" title="New company">
+      <form
+        className="@container flex min-w-0 flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!problem && draft.name.trim()) void create();
+        }}
+      >
+        <CompanyInputs draft={draft} onEdit={(p) => setDraft((d) => ({ ...d, ...p }))} owners={owners} problem={problem} idPrefix="company-new" />
+        {error ? (
+          <p className="text-sm text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex gap-2">
+          <Button type="submit" disabled={busy || !!problem || !draft.name.trim()}>
+            {busy ? "Adding…" : "Add company"}
+          </Button>
+          <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </PageSection>
+  );
+}
+
+/** A company's name, website and owner fields, with the website's problem under them. */
+function CompanyInputs({ draft, onEdit, owners, problem, idPrefix }: { draft: CompanyDraft; onEdit(p: Partial<CompanyDraft>): void; owners: readonly Owner[]; problem: string | null; idPrefix: string }) {
+  const problemId = `${idPrefix}-website-problem`;
+  return (
+    <>
+      <div className="grid gap-4 @lg:grid-cols-2">
+        <label className="flex flex-col gap-1.5 text-sm">
+          <span className="text-muted-foreground">Name</span>
+          <Input value={draft.name} onChange={(e) => onEdit({ name: e.target.value })} maxLength={CRM_LIMITS.name} required />
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm">
+          <span className="text-muted-foreground">Website (optional)</span>
+          <Input
+            type="url"
+            value={draft.website}
+            onChange={(e) => onEdit({ website: e.target.value })}
+            maxLength={CRM_LIMITS.website}
+            placeholder="https://"
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? problemId : undefined}
+          />
+        </label>
+        <OwnerSelect value={draft.ownerId} onChange={(ownerId) => onEdit({ ownerId })} owners={owners} />
+      </div>
+      {problem ? (
+        <p id={problemId} className="text-sm text-destructive">
+          {problem}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * One company (read by id): its fields, saved on the `updatedAt` read (409 `crm.changed` offers a reload), its
+ * customers, and for owners and admins Erase (the server checks the same).
+ */
+function CompanyPage({ sectionId, w, b, id, name, owners, admin, onSaved, onErased, onOpenCustomer }: {
   sectionId: string;
   w: string;
   b: string;
@@ -92,7 +202,9 @@ function CompanyPage({ sectionId, w, b, id, name, owners, onSaved, onOpenCustome
   /** The list row's name, for the heading while the company loads. */
   name: string | null;
   owners: readonly Owner[];
+  admin: boolean;
   onSaved(c: CompanyDto): void;
+  onErased(): void;
   onOpenCustomer(id: string): void;
 }) {
   const [company, setCompany] = useState<CompanyDto | null>(null);
@@ -103,6 +215,7 @@ function CompanyPage({ sectionId, w, b, id, name, owners, onSaved, onOpenCustome
   const [base, setBase] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; stale: boolean } | null>(null);
+  const [erasing, setErasing] = useState(false);
 
   const adopt = (c: CompanyDto) => {
     setCompany(c);
@@ -149,30 +262,7 @@ function CompanyPage({ sectionId, w, b, id, name, owners, onSaved, onOpenCustome
             if (!problem && draft.name.trim()) void save();
           }}
         >
-          <div className="grid gap-4 @lg:grid-cols-2">
-            <label className="flex flex-col gap-1.5 text-sm">
-              <span className="text-muted-foreground">Name</span>
-              <Input value={draft.name} onChange={(e) => edit({ name: e.target.value })} maxLength={CRM_LIMITS.name} required />
-            </label>
-            <label className="flex flex-col gap-1.5 text-sm">
-              <span className="text-muted-foreground">Website (optional)</span>
-              <Input
-                type="url"
-                value={draft.website}
-                onChange={(e) => edit({ website: e.target.value })}
-                maxLength={CRM_LIMITS.website}
-                placeholder="https://"
-                aria-invalid={problem ? true : undefined}
-                aria-describedby={problem ? "company-website-problem" : undefined}
-              />
-            </label>
-            <OwnerSelect value={draft.ownerId} onChange={(ownerId) => edit({ ownerId })} owners={owners} />
-          </div>
-          {problem ? (
-            <p id="company-website-problem" className="text-sm text-destructive">
-              {problem}
-            </p>
-          ) : null}
+          <CompanyInputs draft={draft} onEdit={edit} owners={owners} problem={problem} idPrefix="company" />
           {error ? (
             <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
               <span>{error.message}</span>
@@ -188,6 +278,27 @@ function CompanyPage({ sectionId, w, b, id, name, owners, onSaved, onOpenCustome
           </Button>
         </form>
         <CompanyCustomers w={w} b={b} companyId={id} onOpen={onOpenCustomer} />
+        {admin ? (
+          <section aria-labelledby="company-data-h" className="flex flex-col gap-2 rounded-xl border border-border p-3 text-sm">
+            <h3 id="company-data-h" className="text-xs font-medium text-muted-foreground">
+              Its data (owners and admins)
+            </h3>
+            <Button size="sm" variant="outline" className="self-start text-destructive" onClick={() => setErasing(true)}>
+              Erase this company
+            </Button>
+            <ConfirmDialog
+              open={erasing}
+              onOpenChange={setErasing}
+              title={`Erase the company ${company.name}?`}
+              description={ERASE_COMPANY}
+              confirmLabel="Erase the company"
+              onConfirm={async () => {
+                await crmApi.eraseCompany(w, b, id);
+                onErased();
+              }}
+            />
+          </section>
+        ) : null}
       </div>
     );
 
