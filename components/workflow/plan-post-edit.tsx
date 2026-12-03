@@ -124,14 +124,14 @@ function PlanPostEditor({ post, edit, busy, onSave, onClose }: {
           <p className="text-xs text-muted-foreground">This workflow makes brand posts: no products.</p>
         ) : mode === "manual" ? (
           <>
-            <p className="text-xs text-muted-foreground">Only the products you chose for this workflow.</p>
+            <p className="text-xs text-muted-foreground">Only the products you chose for this workflow; each post keeps at least one.</p>
             <ul className="flex flex-col">
               {chosen.map((p) => {
                 const on = picked.some((x) => x.id === p.id);
                 return (
                   <li key={p.id}>
                     <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
-                      <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={on} disabled={!on && full} onChange={() => setPicked(on ? picked.filter((x) => x.id !== p.id) : [...picked, asPicked(p)])} />
+                      <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={on} disabled={(!on && full) || (on && picked.length === 1)} onChange={() => setPicked(on ? picked.filter((x) => x.id !== p.id) : [...picked, asPicked(p)])} />
                       <span className="min-w-0 truncate">{p.name}</span>
                     </label>
                   </li>
