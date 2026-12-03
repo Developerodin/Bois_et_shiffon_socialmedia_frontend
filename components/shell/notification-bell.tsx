@@ -309,6 +309,21 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
     navigate(router, href, pathname);
   };
 
+  // The popover isn't modal, so it keeps Tab itself: past the last control Tab loops to the first, and Shift+Tab from the
+  // first goes back to the bell, so focus never drops onto the page behind. The sheet (modal) traps focus already.
+  const keepTab = (e: KeyboardEvent<HTMLElement>) => {
+    if (narrow || e.key !== "Tab" || !panelRef.current) return;
+    const all = [...panelRef.current.querySelectorAll<HTMLElement>("button:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])")];
+    if (!all.length) return;
+    if (e.shiftKey && document.activeElement === all[0]) {
+      e.preventDefault();
+      bellRef.current?.focus();
+    } else if (!e.shiftKey && document.activeElement === all.at(-1)) {
+      e.preventDefault();
+      all[0].focus();
+    }
+  };
+
   const label = badgeLabel(count);
   const unread = list?.filter((n) => !n.readAt).length ?? 0;
   // A grouped row stands for `count` notices: the header counts notices, like the badge.
@@ -340,6 +355,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
           ref={panelRef}
           aria-describedby={undefined}
           style={narrow ? undefined : place}
+          onKeyDown={keepTab}
           className={cn(
             "z-50 flex flex-col overflow-hidden bg-popover text-popover-foreground outline-none",
             narrow ? "fixed inset-0" : "rounded-2xl border border-border shadow-lg",
@@ -355,8 +371,14 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
                 </span>
               ) : null}
             </Dialog.Title>
-            {unread > 0 ? (
-              <button type="button" onClick={() => void markAll()} className="rounded-md px-2 py-1 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {/* Stays rendered once loaded (aria-disabled when nothing is unread), so focus isn't lost to the page after use. */}
+            {list ? (
+              <button
+                type="button"
+                aria-disabled={unread === 0}
+                onClick={() => unread > 0 && void markAll()}
+                className="rounded-md px-2 py-1 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent"
+              >
                 Mark all as read
               </button>
             ) : null}
