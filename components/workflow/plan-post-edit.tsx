@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { isRunCancelled } from "@/components/languages/languages";
 import { errorMessage, type Connection } from "@/components/settings/api";
@@ -25,13 +25,28 @@ const asPicked = (p: WorkflowProductView): PickedProduct => ({ id: p.id, title: 
 
 /**
  * A planned post's Change and Remove, and its editor once Change is pressed. Remove asks first (ConfirmDialog: Keep or
- * Escape closes it and focus goes back to Remove; a failure shows in it).
+ * Escape closes it and focus goes back to Remove; a failure shows in it; once removed, focus goes to the dialog).
  */
 export function PlanPostControls({ post, edit }: { post: WorkflowPostView; edit: PlanEdit }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLElement | null>(null);
   const open = edit.openId === post.id;
+  // Escape closes only the confirmation. The workflow's own dialog also takes Escape (nested Radix dialogs here both
+  // close on it), so it is caught first, on the window, while the confirmation is open.
+  useEffect(() => {
+    if (!confirming) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      setConfirming(false);
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
+  }, [confirming]);
 
   async function save(change: NonNullable<ReturnType<typeof planPostChange>>) {
     setBusy(true);
@@ -62,7 +77,7 @@ export function PlanPostControls({ post, edit }: { post: WorkflowPostView; edit:
       {!open && (
         <div className="flex flex-wrap gap-1">
           <Button size="sm" variant="ghost" onClick={() => { setError(null); edit.setOpenId(post.id); }} disabled={edit.saving} aria-label={`Change ${post.title}`}>Change</Button>
-          <Button size="sm" variant="ghost" onClick={() => { setError(null); setConfirming(true); }} disabled={edit.saving} aria-label={`Remove ${post.title} from the plan`}>Remove</Button>
+          <Button ref={removeButton} size="sm" variant="ghost" onClick={(e) => { setError(null); dialog.current = e.currentTarget.closest<HTMLElement>('[role="dialog"]'); setConfirming(true); }} disabled={edit.saving} aria-label={`Remove ${post.title} from the plan`}>Remove</Button>
         </div>
       )}
       <ConfirmDialog
@@ -73,6 +88,14 @@ export function PlanPostControls({ post, edit }: { post: WorkflowPostView; edit:
         confirmLabel="Remove"
         cancelLabel="Keep"
         onConfirm={remove}
+        // Opened from code (no Radix trigger): focus goes back to Remove on Keep or Escape, and to the workflow's dialog
+        // once the post is removed (its Remove goes with it; this also runs when the row unmounts with it open).
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          const button = removeButton.current;
+          if (button?.isConnected) button.focus();
+          else dialog.current?.focus();
+        }}
       />
       {open && <PlanPostEditor post={post} edit={edit} busy={busy} onSave={(change) => void save(change)} onClose={() => { setError(null); edit.setOpenId(null); }} />}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
