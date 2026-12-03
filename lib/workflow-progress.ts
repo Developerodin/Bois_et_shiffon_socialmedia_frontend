@@ -125,7 +125,7 @@ export function statusMessage(w: WorkflowView): { title: string; detail: string 
     }
     const n = w.review?.posts.length ?? w.posts[gate === "plan" ? "PLANNED" : "BRIEF_READY"] ?? 0;
     return gate === "plan"
-      ? { title, detail: `${plural(n, "post")} planned. Review the plan before Brief writer starts.` }
+      ? { title, detail: n ? `${plural(n, "post")} planned. Review the plan before Brief writer starts.` : "Every post was removed. Cancel the workflow, or start a new one." }
       : { title, detail: `${plural(n, "brief")} written. Review them before Creator starts.` };
   }
   const { current } = workflowProgress(w);

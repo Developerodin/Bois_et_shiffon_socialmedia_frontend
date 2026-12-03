@@ -1,9 +1,9 @@
 "use client";
 
-import { request } from "@/components/settings/api";
+import { ApiError, request } from "@/components/settings/api";
 import { fetchShared, JOB_INTERVALS, putShared, useJob } from "@/components/workspace/use-job";
 import { isWorking } from "@/lib/workflow";
-import type { ApprovedIdea, PatchWorkflowRequest, StartWorkflowRequest, WorkflowStage, WorkflowView } from "@/shared";
+import type { ApprovedIdea, PatchWorkflowRequest, PlanPostEdit, StartWorkflowRequest, WorkflowStage, WorkflowView } from "@/shared";
 
 /**
  * The content-workflows API (server: app/api/v1/.../content-workflows). `base`: the brand's API path. Reads go through
@@ -33,6 +33,16 @@ async function patch(base: string, id: string, body: PatchWorkflowRequest): Prom
 export const approveIdeas = (base: string, id: string, ideas: ApprovedIdea[]) => patch(base, id, { action: "approve", stage: "ideas", ideas });
 export const approveGate = (base: string, id: string, stage: "plan" | "briefs") => patch(base, id, { action: "approve", stage });
 export const cancelWorkflow = (base: string, id: string) => patch(base, id, { action: "cancel" });
+/** Removes one planned post, or changes its products and/or account, while the plan waits for review (server: editPlannedPost). */
+export async function editPlannedPost(base: string, id: string, edit: PlanPostEdit): Promise<WorkflowView> {
+  try {
+    return await patch(base, id, edit);
+  } catch (e) {
+    // 409: someone approved or cancelled it meanwhile (or removed the post): read it again so the panel moves on.
+    if (e instanceof ApiError && e.status === 409) await fetchShared(workflowUrl(base, id), true).catch(() => undefined);
+    throw e;
+  }
+}
 /** Restarts a failed stage, chain on (server: retryStage); Scout, the Planner and a carried-on Brief writer are charged again. */
 export const retryWorkflow = (base: string, id: string, stage: WorkflowStage) => patch(base, id, { action: "retry", stage });
 
