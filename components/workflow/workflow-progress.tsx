@@ -80,6 +80,24 @@ function useLineChanges(line: Line): Transitions {
 }
 
 /**
+ * The headline and the one it replaced, kept across polls (React's "state from the previous render", as
+ * useLineChanges): `prev` is set only when the text changes, so opening the dialog plays nothing; `done` drops it once
+ * its fade-out ends. Under reduced motion there is no fade (and no animationend to drop it), so `prev` is never kept.
+ */
+function useHeadline(text: string) {
+  const [s, setS] = useState<{ text: string; prev: string | null }>({ text, prev: null });
+  const done = () => setS((x) => (x.prev === null ? x : { ...x, prev: null }));
+  if (s.text !== text) {
+    // Changes come from polls, so only in the browser; the guard keeps a server render safe.
+    const still = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const next = { text, prev: still ? null : s.text };
+    setS(next);
+    return { ...next, done };
+  }
+  return { ...s, done };
+}
+
+/**
  * The five stages in a row (a column on a phone), each with its state in words, joined by connectors that fill as the
  * run moves past. While a stage runs a small light travels along the connector into it. Motion only while `moving`;
  * one-shot changes (a check drawn, a label crossfading) only when the data changed.
@@ -146,6 +164,7 @@ export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; a
   const moving = isWorking(w.status) && isMoving(line);
   const bar = w.status === "FAILED" ? "bg-destructive" : w.status === "NEEDS_ATTENTION" ? "bg-warning" : w.status === "DONE" ? "bg-success" : "bg-primary";
   const chips = destinationChips(w.input.targets, accounts);
+  const head = useHeadline(message.title);
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border p-4">
@@ -155,7 +174,18 @@ export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; a
             <p className="text-xs text-muted-foreground">
               {p.current && p.step ? `Stage ${p.step} of ${p.steps} · ${STAGE_NAME[p.current]}` : w.status === "DONE" ? `All ${p.steps} stages done` : `${p.done} of ${p.steps} stages done`}
             </p>
-            <p role="status" className="text-base font-medium text-pretty">{message.title}</p>
+            {/* A new headline crossfades with the old: the old fades out on top (aria-hidden, out of the flow, so the
+                layout follows the new one) while the new fades in. The live region stays mounted; only its text changes. */}
+            <div className="relative min-w-0">
+              {head.prev !== null && (
+                <p key={head.prev} aria-hidden onAnimationEnd={head.done} className="wf-head-out pointer-events-none absolute inset-x-0 top-0 text-base font-medium text-pretty">
+                  {head.prev}
+                </p>
+              )}
+              <p role="status" className="text-base font-medium text-pretty">
+                <span key={message.title} className={cn("block", head.prev !== null && "wf-pipe-fade")}>{message.title}</span>
+              </p>
+            </div>
             {message.detail && <p className="text-sm text-muted-foreground text-pretty">{message.detail}</p>}
           </div>
         </div>

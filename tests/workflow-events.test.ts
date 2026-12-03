@@ -37,6 +37,10 @@ describe("friendlyLine: each known event in plain words", () => {
     ["Revising the pinterest pin: Oak chair care", "Revising the Pinterest for “Oak chair care”"],
     ["Checking product claims: Oak chair care", "Checking product claims for “Oak chair care”"],
     ["Checking the draft: Oak chair care", "Checking “Oak chair care”"],
+    ["Checking campaigns and priorities", "Checking campaigns and priorities"],
+    ["Reading the chosen products", "Reading the chosen products"],
+    ["Finding free dates on the calendar", "Finding free dates on the calendar"],
+    ["Writing a brief: Oak chair care", "Writing the brief for “Oak chair care”"],
   ])("%s", (message, line) => {
     expect(friendlyLine(message)).toBe(line);
   });
@@ -55,7 +59,20 @@ describe("friendlyLine: each known event in plain words", () => {
       "Skipped (someone changed it while I was writing): Oak chair care",
       "The workflow was cancelled: stopping",
       "Recommend:", // no title
+      "Writing a brief:", // no title
       "",
+    ]) expect(friendlyLine(m), m).toBeNull();
+  });
+
+  it("reads only known channels as one: anything else after 'the' or 'Planned' shows nothing", () => {
+    expect(friendlyLine("Revising the instagram story: Oak chair care")).toBe("Revising the Instagram story for “Oak chair care”");
+    expect(friendlyLine("Writing the youtube video: Oak chair care")).toBe("Writing the YouTube for “Oak chair care”");
+    expect(friendlyLine("Planned x post (no free slot in 30 days): Oak chair care")).toBe("Planned “Oak chair care” for X, no free date in the next 30 days");
+    for (const m of [
+      "Revising the brief: Oak chair care",
+      "Writing the brief: Oak chair care",
+      "Planned brief for 2026-12-03: Oak chair care",
+      "Planned something else (no free slot in 30 days): Oak chair care",
     ]) expect(friendlyLine(m), m).toBeNull();
   });
 
