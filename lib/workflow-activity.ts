@@ -1,6 +1,6 @@
 import type { Intervals } from "@/components/workspace/use-job";
-import { gateOf, isWorking, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
-import type { WorkflowStatus } from "@/shared";
+import { gateOf, isWorking, workflowStatusLabel } from "@/lib/workflow";
+import type { WorkflowStatus, WorkflowView } from "@/shared";
 
 /**
  * The top bar's workflow activity indicator: the pure parts. Works on the content-workflows list rows (live status per
@@ -37,7 +37,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * waiting for approval is never called running. `stage`: the running one's status label, only when exactly one runs
  * (several each have their own; the panel lists them). `animate`: only while something runs.
  */
-export function indicatorLabel(rows: readonly { status: WorkflowStatus }[]): { text: string; short: string; stage: string | null; animate: boolean } | null {
+export function indicatorLabel(rows: readonly { status: WorkflowStatus; posts?: WorkflowView["posts"] }[]): { text: string; short: string; stage: string | null; animate: boolean } | null {
   const running = rows.filter((r) => isWorking(r.status));
   const waiting = rows.filter((r) => gateOf(r.status) !== null).length;
   if (!running.length && !waiting) return null;
@@ -45,7 +45,7 @@ export function indicatorLabel(rows: readonly { status: WorkflowStatus }[]): { t
   return {
     text: parts.join(" · "),
     short: String(running.length + waiting),
-    stage: running.length === 1 ? WORKFLOW_STATUS_LABEL[running[0].status] : null,
+    stage: running.length === 1 ? workflowStatusLabel(running[0]) : null,
     animate: running.length > 0,
   };
 }

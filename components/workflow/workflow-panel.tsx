@@ -23,7 +23,7 @@ import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { dayTime } from "@/lib/time";
 import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
-import { defaultKept, FIRST_ACCOUNT, firstAccountPost, gateOf, noProductNote, postLimit, productsChanged, retryTarget, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
+import { defaultKept, FIRST_ACCOUNT, firstAccountPost, gateOf, noProductNote, postLimit, productsChanged, retryTarget, workflowStatusLabel } from "@/lib/workflow";
 import { closeCopy, doneSummary, STAGE_NAME } from "@/lib/workflow-progress";
 import { MAX_WORKFLOW_IDEAS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStatus, type WorkflowView } from "@/shared";
 
@@ -226,7 +226,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
     <DialogHeader>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <DialogTitle>Create with agents</DialogTitle>
-        {w && <StatusBadge quiet tone={STATUS_TONE[w.status]}>{WORKFLOW_STATUS_LABEL[w.status]}</StatusBadge>}
+        {w && <StatusBadge quiet tone={STATUS_TONE[w.status]}>{workflowStatusLabel(w)}</StatusBadge>}
       </div>
       <DialogDescription>Your agents work stage by stage and stop for your approval after each batch.</DialogDescription>
     </DialogHeader>
