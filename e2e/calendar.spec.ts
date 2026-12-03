@@ -390,7 +390,8 @@ test.describe("owner", () => {
           await pop.getByRole("button", { name: "New post" }).click();
           const create = page.getByRole("dialog", { name: "New product post" });
           await expect(create).toBeVisible();
-          await expect(create.getByLabel("Date and time")).toHaveValue(new RegExp(`^${emptyKey}T[0-9]{2}:00$`));
+          await expect(create.getByLabel("Date", { exact: true })).toHaveValue(new RegExp(`^${emptyKey}$`));
+          await expect(create.getByLabel("Time (24-hour)")).toHaveValue(/^[0-9]{2}:00$/);
           await page.screenshot({ path: path.join(SHOTS, `calendar-${tag}-new-post.png`) });
           await create.getByRole("button", { name: "Cancel" }).click();
           await expect(create).toHaveCount(0);
@@ -420,7 +421,8 @@ test.describe("owner", () => {
           await agenda.getByRole("button", { name: "New post" }).click();
           const create = page.getByRole("dialog", { name: "New product post" });
           await expect(create).toBeVisible();
-          await expect(create.getByLabel("Date and time")).toHaveValue(new RegExp(`^${emptyKey}T[0-9]{2}:00$`));
+          await expect(create.getByLabel("Date", { exact: true })).toHaveValue(new RegExp(`^${emptyKey}$`));
+          await expect(create.getByLabel("Time (24-hour)")).toHaveValue(/^[0-9]{2}:00$/);
           await create.getByRole("button", { name: "Cancel" }).click();
           await expect(create).toHaveCount(0);
           done();

@@ -87,7 +87,8 @@ export function DateTimeField({ id, label, value, onChange, zone, warnings = [],
             onChange={(e) => {
               const t = typedTime(e.target.value);
               setTyped(t && e.target.value.length === 5 ? null : e.target.value);
-              if (!t) return;
+              // Not a time: passed on as typed, so the wall time is invalid and Save/Create stay off (never the last good time).
+              if (!t) return value && onChange(`${value.slice(0, 10)}T${e.target.value}`);
               setPending(t);
               onChange(withTime(value, t));
             }}
@@ -264,7 +265,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
             {history.map((h) => (
               <li key={`${h.at}${h.op}`}>
                 {h.by} {h.op === "move" ? "moved it" : h.op === "clear" ? "cleared the date" : "set the date"}
-                {h.op !== "clear" ? ` from ${h.from ? zonedDayTime(h.from, h.timeZone) : "no date"} to ${zonedDayTime(h.to!, h.timeZone)}` : ` (was ${h.from ? zonedDayTime(h.from, h.timeZone) : "none"})`} ({zoneCity(h.timeZone)} time) · {zonedDayTime(h.at, zone)}
+                {h.op !== "clear" ? ` from ${h.from ? zonedDayTime(h.from, h.timeZone) : "no date"} to ${zonedDayTime(h.to!, h.timeZone)}` : ` (was ${h.from ? zonedDayTime(h.from, h.timeZone) : "none"})`} ({zoneCity(canonicalZone(h.timeZone))} time) · {zonedDayTime(h.at, zone)}
               </li>
             ))}
           </ol>

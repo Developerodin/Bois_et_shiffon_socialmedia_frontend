@@ -91,6 +91,9 @@ describe("the split date and time", () => {
     expect(rowDateProblem("", "Asia/Kolkata", "move", now)).toBe("Pick a date and time.");
     expect(rowDateProblem("", "Asia/Kolkata", "free", now)).toBeNull();
     expect(rowDateProblem("202222-02-22T14:22", "Asia/Kolkata", "free", now)).toBe("Enter a valid date.");
+    // A half-typed time reaches the row as typed: Save stays off rather than keeping the last good time.
+    expect(rowDateProblem("2026-12-09T25:7", "Asia/Kolkata", "free", now)).toBe("Enter a valid date.");
+    expect(rowDateProblem("2026-12-09T", "Asia/Kolkata", "free", now)).toBe("Enter a valid date.");
   });
 });
 
