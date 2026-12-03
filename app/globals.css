@@ -428,6 +428,13 @@ details[open] > :not(summary) {
   from { opacity: 0; transform: translateY(2px); }
   to { opacity: 1; transform: none; }
 }
+/* The headline's crossfade (workflow-progress.tsx): the old one fades out over the new one's .wf-pipe-fade. */
+.wf-head-out {
+  animation: wf-head-out 240ms ease-out forwards;
+}
+@keyframes wf-head-out {
+  to { opacity: 0; }
+}
 .wf-pipe-segment {
   position: absolute;
   top: 0;
@@ -458,7 +465,8 @@ details[open] > :not(summary) {
     transition: none;
   }
   .wf-pipe-flow,
-  .wf-pipe-segment {
+  .wf-pipe-segment,
+  .wf-head-out {
     display: none;
   }
 }
