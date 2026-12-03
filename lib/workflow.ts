@@ -255,3 +255,31 @@ export function productsChanged(original: readonly string[], now: readonly strin
   const is = new Set(now);
   return was.size !== is.size || [...is].some((id) => !was.has(id));
 }
+
+/**
+ * The accounts a planned post can be moved to at the plan's review (server: editPlannedPost): the brand's ACTIVE
+ * accounts of the post's network, plus its current account when that one is broken or gone (named, not offered).
+ * null: the channel is posted by hand (no account to choose), or the role can't read connections (`conns` null).
+ */
+export function accountChoices(conns: readonly Connection[] | null, channel: string, current: string | null): { id: string; label: string; usable: boolean }[] | null {
+  const provider = CHANNEL_PROVIDER[channel];
+  if (!provider || !conns) return null;
+  const out = conns.filter((c) => c.provider === provider && c.status === "ACTIVE").map((c) => ({ id: c.id, label: c.displayName, usable: true }));
+  if (current && !out.some((c) => c.id === current)) {
+    const c = conns.find((x) => x.id === current);
+    out.unshift({ id: current, label: c ? `${c.displayName} (needs reconnecting)` : "An account no longer connected", usable: false });
+  }
+  return out;
+}
+
+/** What a post's Save sends: only what changed (null when nothing did). `connectionId` undefined: the account wasn't offered. */
+export function planPostChange(post: { productIds: readonly string[]; connectionId: string | null }, productIds: readonly string[], connectionId: string | null | undefined): { productIds?: string[]; connectionId?: string | null } | null {
+  const out: { productIds?: string[]; connectionId?: string | null } = {};
+  if (productsChanged(post.productIds, productIds)) out.productIds = [...productIds];
+  if (connectionId !== undefined && connectionId !== post.connectionId) out.connectionId = connectionId;
+  return Object.keys(out).length ? out : null;
+}
+
+/** What a planned post with no product becomes, by the workflow's product mode (catalogue: the Brief writer picks one). */
+export const noProductNote = (mode: WorkflowView["input"]["productMode"]) =>
+  mode === "catalogue" ? "No product: the Brief writer picks one from your catalogue." : "No product: a brand post.";
