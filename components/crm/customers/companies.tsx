@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Building2 } from "lucide-react";
 import { CRM_LIMITS, type CompanyDto, type CustomerRow } from "@/shared";
 import { crmApi } from "@/components/crm/api";
@@ -33,13 +33,20 @@ export function websiteProblem(website: string): string | null {
   return "A website starts with http:// or https://";
 }
 export const customersLabel = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "customer" : "customers"}`;
+/**
+ * The company a `?company=<id>` link opens: only one in the loaded list, so an unknown or another business's id leaves
+ * the list showing instead of a failed read. ponytail: the list holds the first 500 by name (listCompanies); a link to a
+ * later one shows the list too.
+ */
+export const linkedCompany = (companies: readonly CompanyDto[] | null, id: string | null) => (id && companies?.some((c) => c.id === id) ? id : null);
 
 /**
  * The Companies view of the Customers tab (crm.manage): the business's companies by name, each with its customer
  * count, and one company beside the list. `companies` null: still loading (`failed`: the read failed). `creating`: the
- * New company form (the tab's button) instead of the open company. `admin` (members.manage with crm.manage): Erase on a company.
+ * New company form (the tab's button) instead of the open company. `linked`: a `?company=<id>` to open once loaded.
+ * `admin` (members.manage with crm.manage): Erase on a company.
  */
-export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin, creating, onCancelCreate, onCreated, onSaved, onErased, onOpenCustomer }: {
+export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin, creating, linked, onCancelCreate, onCreated, onSaved, onErased, onOpenCustomer }: {
   w: string;
   b: string;
   companies: CompanyDto[] | null;
@@ -48,6 +55,7 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin,
   owners: readonly Owner[];
   admin: boolean;
   creating: boolean;
+  linked: string | null;
   onCancelCreate(): void;
   onCreated(c: CompanyDto): void;
   onSaved(c: CompanyDto): void;
@@ -56,6 +64,15 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin,
 }) {
   const { selected, open, closed, ids } = useListSelection({ item: "company", list: "companies-list", emptyHeadingId: "companies-empty-h" });
   const current = companies?.find((c) => c.id === selected) ?? null;
+
+  // A link from elsewhere (?company=<id>): open it once per link, after the list is in; an unknown id leaves the list.
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linked || !companies || handled.current === linked) return;
+    handled.current = linked;
+    const id = linkedCompany(companies, linked);
+    if (id) open(id, "always");
+  }, [linked, companies, open]);
 
   if (failed) return <LoadFailed what="the companies" onRetry={onRetry} />;
   if (!companies) return <ListSkeleton label="Loading companies" rows={3} />;

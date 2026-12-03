@@ -36,7 +36,7 @@ const rowOf = (c: CustomerDto): CustomerRow => ({
 /**
  * The Customers tab of /crm (crm.manage): the list (latest activity first, 50 a page, Load more), a search from 2
  * characters, a new customer, and one customer's page beside the list. `?customer=<id>` (a link from a quote) opens
- * that customer. A switch shows the Companies view instead (companies.tsx), with New company in place of New customer;
+ * that customer; `?company=<id>` opens that company on the Companies view. A switch shows the Companies view instead (companies.tsx), with New company in place of New customer;
  * the tab's state stays under it.
  */
 export function CustomersTab({ w, b, access }: { w: string; b: string; access: CrmAccess }) {
@@ -88,7 +88,9 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
   const show = (id: string) => (setCreating(false), setView("customers"), open(id, "always"));
 
   // A link from another tab (?customer=<id>): open it once per link, then the list's own clicks decide.
-  const urlCustomer = useSearchParams().get("customer");
+  const params = useSearchParams();
+  const urlCustomer = params.get("customer");
+  const urlCompany = params.get("company");
   const handled = useRef<string | null>(null);
   // After the list is in: the customer's heading has to be on the page to take focus.
   const listed = rows !== null || failed;
@@ -99,6 +101,14 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
     setView("customers");
     open(urlCustomer, "always");
   }, [urlCustomer, listed, open]);
+  // ?company=<id>: the Companies view, once per link; CompaniesView opens the company when it's in the list.
+  const handledCompany = useRef<string | null>(null);
+  useEffect(() => {
+    if (!urlCompany || handledCompany.current === urlCompany) return;
+    handledCompany.current = urlCompany;
+    setCreating(false);
+    setView("companies");
+  }, [urlCompany]);
 
   const results = searchResults(search);
   const searching = results !== null;
@@ -169,6 +179,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
         owners={owners}
         admin={access.admin}
         creating={creatingCompany}
+        linked={urlCompany}
         onCancelCreate={() => setCreatingCompany(false)}
         onCreated={(c) => {
           setAdded((l) => [c, ...l]);

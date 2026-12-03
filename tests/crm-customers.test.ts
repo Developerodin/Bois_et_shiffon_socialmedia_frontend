@@ -6,7 +6,7 @@ import { identityConflict } from "@/components/crm/api";
 import { crmAccess, crmHref } from "@/components/crm/crm-link";
 import { crmTabs, defaultCrmTab } from "@/components/crm/crm-tabs";
 import { CustomerConversations, CustomerQuotes, draftOf, fieldsBody } from "@/components/crm/customers/customer-page";
-import { CompaniesView, companyBody, companyDraft, customersLabel, websiteProblem } from "@/components/crm/customers/companies";
+import { CompaniesView, companyBody, companyDraft, customersLabel, linkedCompany, websiteProblem } from "@/components/crm/customers/companies";
 import { ERASE_COMPANY } from "@/components/crm/customers/customer-admin";
 import { ownerOptions } from "@/components/crm/customers/people";
 import { searchTerm } from "@/components/crm/customers/search";
@@ -143,6 +143,7 @@ describe("a company", () => {
         owners: [],
         admin: false,
         creating,
+        linked: null,
         onCancelCreate() {},
         onCreated() {},
         onSaved() {},
@@ -158,6 +159,14 @@ describe("a company", () => {
     expect(form).toContain("Add company");
     expect(form).not.toContain("No companies yet");
     expect(view([company], true)).toContain("Studio Lin");
+  });
+
+  it("opens from a ?company= link only when it is in the list; else the list shows", () => {
+    expect(crmHref("customers", { company: "co1" })).toBe("/crm?tab=customers&company=co1");
+    expect(linkedCompany([company], "co1")).toBe("co1");
+    expect(linkedCompany([company], "another-business")).toBeNull();
+    expect(linkedCompany([company], null)).toBeNull();
+    expect(linkedCompany(null, "co1")).toBeNull();
   });
 
   it("says plainly what erasing it does to its customers and deals", () => {
