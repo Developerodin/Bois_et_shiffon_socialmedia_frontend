@@ -104,8 +104,8 @@ export type ContentItem = {
   needsAttention?: boolean;
   latest: {
     version: number;
-    /** The approval's fingerprint of this draft: Approve sends it back, so a draft that changed meanwhile is refused. Older servers omit it. */
-    packageHash?: string;
+    /** The approval's fingerprint of this draft: every decision sends it back, so a draft that changed meanwhile is refused. */
+    packageHash: string;
     body: { hook: string; caption: string; hashtags: string[]; slides: string[]; script: string[]; pinTitle: string; altText: string; pinLink?: string; photoKeys?: string[]; youtube?: YouTubeSettings; needsConfirmation?: string[] };
     /** The draft's pictures, signed for an hour; the first is the cover (a studio reel's first scene). */
     photoUrls?: string[];

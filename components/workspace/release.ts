@@ -3,9 +3,9 @@
  * AWAITING_APPROVAL, so any other status publishes alone (a failed publish followed by a re-read only publishes).
  * `noAutoPublish`: the approval must not book a post of its own; the publish call below it does that.
  */
-export function publishCalls(version: number, status: string, body: Record<string, unknown>): Record<string, unknown>[] {
+export function publishCalls(version: number, status: string, body: Record<string, unknown>, packageHash?: string | null): Record<string, unknown>[] {
   const publish = { action: "publish", version, ...body };
-  return status === "AWAITING_APPROVAL" ? [{ action: "decide", version, verdict: "APPROVED", noAutoPublish: true }, publish] : [publish];
+  return status === "AWAITING_APPROVAL" ? [decideCall({ version, packageHash }, "APPROVED", undefined, { noAutoPublish: true }), publish] : [publish];
 }
 
 /**
@@ -145,3 +145,12 @@ export function arrivedSince(pin: ApprovalPin, latest: ApprovalPin): number | nu
 
 /** decide's fields for a pin: its version and, when the server listed one, its packageHash (the server refuses another draft's, "approval.stale"). */
 export const pinFields = (pin: ApprovalPin) => ({ version: pin.version, ...(pin.packageHash ? { packageHash: pin.packageHash } : {}) });
+
+/**
+ * The decide call for a pin: every decision the web makes goes through here, so it always names the pinned version
+ * and, when the post was listed with one (the server lists it for every draft), its packageHash. The server keeps the
+ * hash optional only for the phone, which doesn't send it yet.
+ */
+export function decideCall(pin: ApprovalPin, verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED", note: string | undefined, extra: Record<string, unknown> = {}) {
+  return { action: "decide", verdict, ...(note !== undefined ? { note } : {}), ...extra, ...pinFields(pin) };
+}

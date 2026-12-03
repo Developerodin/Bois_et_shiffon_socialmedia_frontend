@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary } from "@/components/workspace/post-date-field";
-import { addedTooMany, addPhotosEdit, arrivedSince, boardChoice, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, pinFields, publishBlocker, publishCalls, usablePhotos, type ApprovalPin } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, arrivedSince, boardChoice, decideCall, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, type ApprovalPin } from "@/components/workspace/release";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
@@ -135,7 +135,7 @@ export function ReleasePanel({ base, id, status, version, packageHash, editing =
   async function approveAndPublish(body: Record<string, unknown>) {
     let reached = status;
     try {
-      for (const call of publishCalls(version!, status, body)) {
+      for (const call of publishCalls(version!, status, body, packageHash)) {
         await request<Release>(url, { method: "POST", body: JSON.stringify(call) });
         reached = call.action === "decide" ? "APPROVED" : "SCHEDULED";
       }
@@ -174,8 +174,8 @@ export function ReleasePanel({ base, id, status, version, packageHash, editing =
   const allOverridable = issues.every((i) => !i.refuses || i.overridable);
   // A studio reel's approval never books a post of its own (on the first account, at an old time): publishing does that.
   const noAutoPublish = data.requirements.studio ? { noAutoPublish: true } : {};
-  // The form sends the version and packageHash it pinned (in `extra`, over these).
-  const decideProps = { version: version!, packageHash, issues, canOverride, onDecide: (verdict: Decision["verdict"], note: string, extra: object) => act({ action: "decide", version, verdict, note, ...(verdict === "APPROVED" ? noAutoPublish : {}), ...extra }) };
+  // The form sends the version and packageHash it pinned when it opened (decideCall), not the latest.
+  const decideProps = { version: version!, packageHash, issues, canOverride, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? noAutoPublish : {}), ...extra })) };
 
   return (
     <section aria-labelledby="release-h" className={cn("flex flex-col gap-4 rounded-xl border border-border p-4", className)}>
@@ -287,7 +287,7 @@ export function ReleasePanel({ base, id, status, version, packageHash, editing =
  * ownDraft: the server's reason this person can't approve (they wrote the draft): both approve buttons stay off and the
  * reason shows first; changes and reject stay open.
  */
-function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDraft, approved = false, summary, onDecide }: { version: number; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
+function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDraft, approved = false, summary, onDecide }: { version: number; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
   // An issue only a rewrite fixes (a wrong price, a changed or withdrawn offer): the note starts with what to fix.
   // Fixed at mount: a poll that changes the issues mustn't make an untouched note count as unsaved.
   const [startNote] = useState(() => issues.filter((i) => i.refuses && !i.overridable).map((i) => i.message).join("\n"));
@@ -324,8 +324,8 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
     setPending(verdict);
     setError(null);
     try {
-      if (verdict === "OVERRIDE") await onDecide("APPROVED", note, { override: true, ...pinFields(pin) });
-      else await onDecide(verdict, note, { ...(verdict === "CHANGES_REQUESTED" && issues.length ? { switchProducts } : {}), ...pinFields(pin) });
+      if (verdict === "OVERRIDE") await onDecide(pin, "APPROVED", note, { override: true });
+      else await onDecide(pin, verdict, note, verdict === "CHANGES_REQUESTED" && issues.length ? { switchProducts } : {});
       setNote("");
       setSwitchPick(null);
     } catch (e) {

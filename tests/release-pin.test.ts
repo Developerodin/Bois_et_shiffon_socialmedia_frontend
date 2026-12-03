@@ -9,7 +9,9 @@ vi.mock("@/components/workspace/use-job", () => ({
 }));
 
 import { ArrivedBanner, ReleasePanel } from "@/components/workspace/release-panel";
-import { arrivedSince, pinFields } from "@/components/workspace/release";
+import { arrivedSince, decideCall, pinFields, publishCalls } from "@/components/workspace/release";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 /** Approve pinned to the draft shown when the form opened, the "vN arrived" banner, and nothing to sign off while editing. */
 job.data = {
@@ -64,5 +66,25 @@ describe("nothing to approve while editing", () => {
     expect(html).toContain("Finish or cancel your edit to approve.");
     expect(html).not.toContain("Publish now");
     expect(html).not.toContain("Posted it yourself?");
+  });
+});
+
+describe("the web's decide always carries the packageHash", () => {
+  it("every verdict, approve anyway and send-backs included, names the pinned version and hash", () => {
+    const pin = { version: 2, packageHash: "h2" };
+    for (const verdict of ["APPROVED", "CHANGES_REQUESTED", "REJECTED"] as const) {
+      expect(decideCall(pin, verdict, "n")).toMatchObject({ action: "decide", verdict, version: 2, packageHash: "h2" });
+    }
+    // Extra fields can't replace the pin.
+    expect(decideCall(pin, "APPROVED", "why", { override: true, version: 3, packageHash: "x" })).toMatchObject({ override: true, version: 2, packageHash: "h2" });
+  });
+  it("approve-then-publish (the reel page's one press) sends it too", () => {
+    expect(publishCalls(4, "AWAITING_APPROVAL", { connectionId: "c1" }, "h4")[0]).toEqual({ action: "decide", verdict: "APPROVED", noAutoPublish: true, version: 4, packageHash: "h4" });
+  });
+  it("the release panel sends no decide except through decideCall or publishCalls", () => {
+    const src = readFileSync(path.resolve(__dirname, "../components/workspace/release-panel.tsx"), "utf8");
+    expect(src.match(/action: "decide"/g) ?? []).toEqual([]);
+    expect(src).toContain("decideCall(pin,");
+    expect(src).toContain("publishCalls(version!, status, body, packageHash)");
   });
 });
