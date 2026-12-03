@@ -60,6 +60,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  cancelLabel = "Cancel",
   onConfirm,
   onCloseAutoFocus,
 }: {
@@ -68,6 +69,8 @@ export function ConfirmDialog({
   title: string;
   description: string;
   confirmLabel: string;
+  /** The button that closes it without acting. */
+  cancelLabel?: string;
   onConfirm: () => Promise<void>;
   /** Where focus goes when it closes; preventDefault() to place it yourself (a dialog opened from code has no trigger to return to). */
   onCloseAutoFocus?: (event: Event) => void;
@@ -106,7 +109,7 @@ export function ConfirmDialog({
         </p>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
+            {cancelLabel}
           </Button>
           <Button variant="destructive" onClick={run} disabled={busy}>
             {busy ? "Working…" : confirmLabel}

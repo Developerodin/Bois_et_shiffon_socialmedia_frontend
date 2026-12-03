@@ -6,15 +6,16 @@ import { LoaderCircle, Package, X } from "lucide-react";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
 import { thumbUrl } from "@/components/products/api";
 import { price } from "@/components/products/products-board";
-import { errorMessage } from "@/components/settings/api";
+import { errorMessage, type Connection } from "@/components/settings/api";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { approveGate, approveIdeas, cancelWorkflow, retryWorkflow, useWorkflow } from "@/components/workflow/api";
+import { PlanPostControls, type PlanEdit } from "@/components/workflow/plan-post-edit";
 import { WorkflowActivityFeed } from "@/components/workflow/workflow-activity-feed";
 import { WorkflowProgressLoading, WorkflowProgressView } from "@/components/workflow/workflow-progress";
-import { fetchShared } from "@/components/workspace/use-job";
+import { fetchShared, useBrandData } from "@/components/workspace/use-job";
 import { groupBy } from "@/lib/agent-drawer";
 import { calendarHref } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
@@ -22,7 +23,7 @@ import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { dayTime } from "@/lib/time";
 import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
-import { defaultKept, gateOf, postLimit, productsChanged, retryTarget, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
+import { defaultKept, FIRST_ACCOUNT, firstAccountPost, gateOf, noProductNote, postLimit, productsChanged, retryTarget, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
 import { closeCopy, doneSummary, STAGE_NAME } from "@/lib/workflow-progress";
 import { MAX_WORKFLOW_IDEAS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStatus, type WorkflowView } from "@/shared";
 
@@ -33,6 +34,8 @@ const DECISION: Record<WorkflowIdeaView["decision"], { label: string; tone: "goo
 };
 const STOCK: Record<string, string> = { in: "In stock", out: "Out of stock", unconfirmed: "Stock unconfirmed", unknown: "Stock unknown", gone: "No longer in the catalogue" };
 const channelName = (c: string) => CHANNEL_LABEL[c] ?? c;
+// Module-level: useBrandData restarts its polling when `pick` changes.
+const pickConns = (d: { connections: Connection[] }) => d.connections;
 
 /** The header's status pill: restrained, its colour on its dot only. */
 const STATUS_TONE: Record<WorkflowStatus, Tone> = {
@@ -132,10 +135,13 @@ function IdeasReview({ review, limit, kept, setKept, productsOf, setProductsOf, 
   );
 }
 
-/** The plan's or the briefs' posts, by channel: date, account, idea, products, and the brief's main lines once written. */
-function PostsReview({ review, accounts }: { review: WorkflowReview; accounts: Map<string, string> }) {
+/** The plan's or the briefs' posts, by channel: date, account, idea, products, and the brief's main lines once written.
+ * `edit` (the plan, agents.run): each post can be changed or removed before approving. */
+function PostsReview({ review, input, accounts, edit }: { review: WorkflowReview; input: WorkflowView["input"]; accounts: Map<string, string>; edit?: Omit<PlanEdit, "products"> }) {
   const product = new Map(review.products.map((p) => [p.id, p]));
-  if (!review.posts.length) return <p className="text-sm text-muted-foreground">No posts are waiting at this step.</p>;
+  if (!review.posts.length) {
+    return <p className="text-sm text-muted-foreground">{edit ? "Every post was removed from this plan, so there is nothing to approve. Cancel the workflow, or start a new one." : "No posts are waiting at this step."}</p>;
+  }
   return (
     <div className="flex flex-col gap-3">
       {groupBy(review.posts, (p) => p.channel).map((g) => (
@@ -148,7 +154,7 @@ function PostsReview({ review, accounts }: { review: WorkflowReview; accounts: M
                 <p className="text-xs text-muted-foreground">
                   {p.scheduledFor ? dayTime(p.scheduledFor) : "No free day in the next 30 days"}
                   {" · "}
-                  {p.connectionId ? (accounts.get(p.connectionId) ?? "Connected account") : "Draft only or posted by hand"}
+                  {p.connectionId ? (accounts.get(p.connectionId) ?? "Connected account") : firstAccountPost(input, p.channel) ? FIRST_ACCOUNT : "Draft only or posted by hand"}
                   {p.ideaTitle ? ` · Idea: ${p.ideaTitle}` : ""}
                 </p>
                 {review.gate === "briefs" && p.brief && (p.brief.keyMessage || p.brief.cta) && (
@@ -162,8 +168,9 @@ function PostsReview({ review, accounts }: { review: WorkflowReview; accounts: M
                     {p.productIds.map((pid) => <ProductChip key={pid} p={product.get(pid)} />)}
                   </ul>
                 ) : (
-                  <p className="text-xs text-muted-foreground">Brand post: no product.</p>
+                  <p className="text-xs text-muted-foreground">{edit ? noProductNote(edit.w.input.productMode) : "Brand post: no product."}</p>
                 )}
+                {edit && <PlanPostControls post={p} edit={{ ...edit, products: product }} />}
               </li>
             ))}
           </ul>
@@ -195,6 +202,9 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [kept, setKept] = useState<string[] | null>(null);
   const [productsOf, setProductsOf] = useState<Record<string, string[]>>({});
+  // The plan's review: the post whose editor is open, and whether a post's edit is being sent (Approve waits for both).
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [savingPost, setSavingPost] = useState(false);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const confirming = useRef(false);
   const review = w?.review;
@@ -209,6 +219,8 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
   }, [confirmCancel]);
 
   const gate = w ? gateOf(w.status) : null;
+  // A post's account can be changed at the plan: the brand's connections (null when the role can't read them).
+  const conns = useBrandData(base, "connections", pickConns as (d: never) => Connection[], canRun && gate === "plan");
   const close = closeCopy(w?.status ?? "SCOUTING");
   const header = (
     <DialogHeader>
@@ -280,6 +292,13 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
     gate === "ideas" ? "The Planner then turns them into dated posts for your review." : gate === "plan" ? "The Brief writer then writes a brief for each post, for your review." : "The Creator then writes each draft and Quality checks it; each post then waits for your approval.";
   const cancellable = canRun && w.status !== "CANCELLED" && w.status !== "DONE";
   const canApprove = canRun && !!gate && !!review;
+  // Why Approve can't be pressed at the plan yet: a post's change is open or being saved, or every post was removed.
+  const approveWait =
+    gate !== "plan" ? null
+    : savingPost ? "Saving your change…"
+    : editingId && review?.posts.some((p) => p.id === editingId) ? "Save or close the post you are changing first."
+    : review && !review.posts.length ? "Nothing left to approve."
+    : null;
   const canRetry = canRun && !!retry;
   // One black button: Approve or Try again when there is one, else the close button.
   const reviewDrafts = w.status === "DONE" && doneSummary(w).ready > 0;
@@ -315,12 +334,19 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
 
         {gate && !review && <p className="text-sm text-muted-foreground">Loading what to review…</p>}
         {gate === "ideas" && review && <IdeasReview review={review} limit={postLimit(w.input)} kept={kept ?? []} setKept={setKept} productsOf={productsOf} setProductsOf={setProductsOf} canRun={canRun} />}
-        {(gate === "plan" || gate === "briefs") && review && <PostsReview review={review} accounts={accounts} />}
+        {(gate === "plan" || gate === "briefs") && review && (
+          <PostsReview
+            review={review}
+            input={w.input}
+            accounts={accounts}
+            edit={gate === "plan" && canRun ? { base, w, conns: conns.failed ? null : conns.data, openId: editingId, setOpenId: setEditingId, saving: savingPost || busy !== null, setSaving: setSavingPost } : undefined}
+          />
+        )}
 
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {/* Stays in view under a long review: it covers the dialog's bottom padding so nothing scrolls under it. */}
         <div className="sticky -bottom-6 -mx-6 -mb-6 flex flex-col gap-2 border-t border-border bg-card px-6 pt-3 pb-6 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-8">
-          {canApprove && <p className="text-xs text-muted-foreground">{approveNote}</p>}
+          {canApprove && <p className="text-xs text-muted-foreground">{approveWait ?? approveNote}</p>}
           {confirmCancel ? (
             <div className="flex flex-wrap items-center justify-end gap-2">
               <span className="mr-auto text-sm">Cancel the whole workflow? Posts not yet written are cancelled.</span>
@@ -350,7 +376,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
                   </Button>
                 )}
                 {canApprove && review && (
-                  <Button size="sm" onClick={() => void act("approve")} disabled={busy !== null || (gate === "ideas" ? !kept?.length : !review.posts.length)}>
+                  <Button size="sm" onClick={() => void act("approve")} disabled={busy !== null || !!approveWait || (gate === "ideas" ? !kept?.length : !review.posts.length)}>
                     {busy === "approve" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
                     {approveLabel}
                   </Button>

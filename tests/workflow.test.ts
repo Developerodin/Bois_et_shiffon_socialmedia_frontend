@@ -5,6 +5,7 @@ import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChang
 import type { WorkflowStageView, WorkflowView } from "@/shared";
 // Apart from the list above, so branches adding to that list merge cleanly.
 import { presetIdeaIds } from "@/lib/workflow";
+import { accountChoices, firstAccountPost, noProductNote, planPostChange } from "@/lib/workflow";
 
 const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
   ({ id, provider, status, displayName, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z" }) as Connection;
@@ -226,5 +227,44 @@ describe("the past workflows list", () => {
   it("shows the live status the server derives, and the post count when the row has one", () => {
     expect(pastWorkflowRow({ source: "mobile", status: "DONE", input, posts: { AWAITING_APPROVAL: 3 } })).toEqual({ source: "Phone app", status: "Done: posts await approval", scope: "Brand posts · Instagram · 3 planned posts" });
     expect(pastWorkflowRow({ source: "mobile", status: "PLANNING", input }).status).toBe("Planning posts");
+  });
+});
+
+describe("editing a planned post", () => {
+  const conns = [conn("ig1", "INSTAGRAM", "ACTIVE", "@oak"), conn("ig2", "INSTAGRAM", "ACTIVE", "@oak.shop"), conn("ig3", "INSTAGRAM", "ERROR", "@old"), conn("ig4", "INSTAGRAM", "REVOKED"), conn("fb1", "META", "ACTIVE", "Oak Page")];
+
+  it("offers the post's network's active accounts, and names a broken current one without offering it", () => {
+    expect(accountChoices(conns, "INSTAGRAM_POST", "ig1")).toEqual([{ id: "ig1", label: "@oak", usable: true }, { id: "ig2", label: "@oak.shop", usable: true }]);
+    expect(accountChoices(conns, "FACEBOOK_POST", null)).toEqual([{ id: "fb1", label: "Oak Page", usable: true }]);
+    expect(accountChoices(conns, "INSTAGRAM_REEL", "ig3")![0]).toEqual({ id: "ig3", label: "@old (needs reconnecting)", usable: false });
+    expect(accountChoices(conns, "INSTAGRAM_POST", "gone")![0]).toEqual({ id: "gone", label: "An account no longer connected", usable: false });
+  });
+
+  it("offers no choice for a by-hand channel or when the role can't read connections", () => {
+    expect(accountChoices(conns, "LINKEDIN_POST", null)).toBeNull();
+    expect(accountChoices(null, "INSTAGRAM_POST", "ig1")).toBeNull();
+  });
+
+  it("sends only what changed, and nothing when nothing did", () => {
+    const post = { productIds: ["a", "b"], connectionId: "ig1" };
+    expect(planPostChange(post, ["b", "a"], "ig1")).toBeNull();
+    expect(planPostChange(post, ["a"], "ig1")).toEqual({ productIds: ["a"] });
+    expect(planPostChange(post, ["a", "b"], null)).toEqual({ connectionId: null });
+    expect(planPostChange(post, [], "ig2")).toEqual({ productIds: [], connectionId: "ig2" });
+    // The account wasn't offered: it is never sent.
+    expect(planPostChange(post, ["a", "b"], undefined)).toBeNull();
+  });
+
+  it("names a post with no account as the first active account only where its target goes out from it", () => {
+    const input = { targets: [{ channel: "INSTAGRAM_POST", connectionId: null, draftOnly: false }, { channel: "FACEBOOK_POST", connectionId: null, draftOnly: true }, { channel: "INSTAGRAM_REEL", connectionId: "ig1" }] };
+    expect(firstAccountPost(input, "INSTAGRAM_POST")).toBe(true);
+    expect(firstAccountPost(input, "FACEBOOK_POST")).toBe(false);
+    expect(firstAccountPost(input, "INSTAGRAM_REEL")).toBe(false);
+    expect(firstAccountPost({ targets: [{ channel: "INSTAGRAM_POST", connectionId: null }] }, "INSTAGRAM_POST")).toBe(false);
+  });
+
+  it("says what a post with no product becomes", () => {
+    expect(noProductNote("catalogue")).toMatch(/Brief writer picks/);
+    expect(noProductNote("scout")).toMatch(/brand post/);
   });
 });
