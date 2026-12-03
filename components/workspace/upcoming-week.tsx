@@ -26,7 +26,7 @@ const pickWeekPosts = (d: { items: ContentItem[] }): WeekPost[] => {
 const pickUpcoming = (d: UpcomingDto) => d;
 
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-const TIME = (zone: string | undefined) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone: zone });
+const TIME = (zone: string | undefined) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone });
 
 function dayLabel(day: string, today: string) {
   if (day === today) return "Today";

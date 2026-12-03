@@ -19,7 +19,7 @@ import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
 
-const WHEN = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+const WHEN = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** A conversation's heading: its subject, else who it is with. */
 export const conversationTitle = (c: { subject: string | null; customer: { displayName: string } | null }) => c.subject ?? (c.customer ? `Conversation with ${c.customer.displayName}` : "Conversation");
