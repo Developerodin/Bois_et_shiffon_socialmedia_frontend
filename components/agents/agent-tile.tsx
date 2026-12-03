@@ -11,6 +11,7 @@ import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { isRunCancelled } from "@/components/languages/languages";
+import { dayTime } from "@/lib/time";
 
 const STATUS_LABEL: Record<RunStatus, string> = {
   QUEUED: "Queued",
@@ -23,12 +24,7 @@ function formatWhen(iso: string | null): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleString(undefined, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return dayTime(iso);
 }
 
 type Props = {

@@ -2,6 +2,7 @@
 
 import { Activity, CircleCheck, Info, ListTodo, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { NotificationCategory, NotificationDto } from "@/shared";
+import { dayTime } from "@/lib/time";
 import { scopeLine } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { notificationText, workflowNoticeText } from "@/components/shell/notification-bell";
@@ -78,7 +79,7 @@ export function NotificationItem({ n, now, action, onOpen }: { n: NotificationDt
         {text.description ? <span className="line-clamp-2 break-words text-sm text-muted-foreground">{text.description}</span> : null}
         {text.context ? <span className="truncate text-xs text-muted-foreground">{text.context}</span> : null}
         <span className="mt-0.5 flex items-center gap-2 text-xs">
-          <time dateTime={n.createdAt} className="text-muted-foreground">
+          <time dateTime={n.createdAt} title={dayTime(n.createdAt)} className="text-muted-foreground">
             {relativeTime(n.createdAt, now)}
           </time>
           {action ? (

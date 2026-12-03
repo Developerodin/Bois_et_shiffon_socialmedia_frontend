@@ -32,7 +32,7 @@ export function versionChanges(before: QuoteLine[], now: QuoteLine[]): string[] 
   return out;
 }
 
-const WHEN = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const WHEN = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** The quote editor's "Earlier versions": listed on demand, one opened read-only with what changed since. */
 export function QuoteVersions({ w, b, quote }: { w: string; b: string; quote: QuoteDto }) {

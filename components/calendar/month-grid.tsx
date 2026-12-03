@@ -440,8 +440,9 @@ export function MonthGrid<T>({ month, headId, byDay, idOf, selectedId, onOpen, c
 /**
  * One item as a month card: a quiet fill, a hairline border and a thin left edge in its `tone`. Its `form` comes from
  * dayCards, whose steps in calendar-month.ts count on these heights: "stacked2" and "stacked" put `top` small and muted
- * above the title (two lines of title, at most 50 px, or one, 34 px); "line" (28 px) and "compact" (20 px) are one line,
- * `lead` and the title. The title is cut short with an ellipsis; the day's popover lists it in full. It is not a tab
+ * above the title (two lines of title, at most 50 px, or one, 34 px); "line" (28 px) puts `lead` in a 12 px row above a
+ * one-line title, so a busy 1440 px day keeps the title readable (a `lead` beside it left it a letter or two); without a
+ * `lead` it is the title alone. "compact" (20 px) is one line, `lead` and the title. The title is cut short with an ellipsis; the day's popover lists it in full. It is not a tab
  * stop: the day's cell is, and its popover lists the same items for the keyboard. `about` (everything the card cuts
  * short) is its tooltip and accessible name. `selected`: the item open in the side peek, outlined so its day reads at a
  * glance. The content calendar's PostCard and the task calendar's TaskCard are this card. `media` (a picture's link):
@@ -460,6 +461,7 @@ export function CalendarCard({ form, tone, selected, about, onClick, top, lead, 
   media?: string | null;
 }) {
   const stacked = form === "stacked" || form === "stacked2";
+  const twoRow = form === "line" && Boolean(lead);
   const thumb = stacked && media;
   return (
     <button
@@ -472,13 +474,14 @@ export function CalendarCard({ form, tone, selected, about, onClick, top, lead, 
       className={cn(
         "pointer-events-auto relative flex w-full min-w-0 shrink-0 overflow-hidden rounded-md border pl-2.5 pr-1.5 text-left text-xs leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         selected ? "border-foreground bg-accent ring-1 ring-foreground" : "border-border/70 bg-background hover:border-control hover:bg-muted",
-        form === "stacked2" ? "max-h-[50px] min-h-[34px] flex-col justify-center py-0.5" : form === "stacked" ? "h-[34px] flex-col justify-center" : cn("items-center gap-1.5", form === "line" ? "h-7" : "h-5"),
+        form === "stacked2" ? "max-h-[50px] min-h-[34px] flex-col justify-center py-0.5" : form === "stacked" ? "h-[34px] flex-col justify-center" : twoRow ? "h-7 flex-col justify-center" : cn("items-center gap-1.5", form === "line" ? "h-7" : "h-5"),
         thumb && "@min-[140px]/cell:pr-9",
       )}
     >
       <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", TONE_DOT[tone])} />
-      {stacked ? top : lead}
-      <span data-card-title className={cn("min-w-0 font-medium text-foreground", form === "stacked2" ? "line-clamp-2 break-words" : "truncate")}>{title}</span>
+      {stacked ? top : twoRow ? <span className="flex h-3 min-w-0 items-center overflow-hidden text-xs leading-3">{lead}</span> : lead}
+      {/* Two rows in 26 px inside the border: 12 px of lead, a 14 px title line. */}
+      <span data-card-title className={cn("min-w-0 font-medium text-foreground", form === "stacked2" ? "line-clamp-2 break-words" : "truncate", twoRow && "leading-[14px]")}>{title}</span>
       {/* eslint-disable-next-line @next/next/no-img-element -- a signed storage link */}
       {thumb && <img src={thumb} alt="" loading="lazy" className="absolute right-1 top-1/2 hidden size-7 -translate-y-1/2 rounded bg-muted object-cover @min-[140px]/cell:block" />}
     </button>

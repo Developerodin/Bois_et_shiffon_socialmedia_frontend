@@ -52,10 +52,11 @@ export function WorkflowActivity({ base }: { base: string }) {
         </span>
         <span className="line-clamp-2 text-xs text-muted-foreground">{row.scope}</span>
         <span className="text-xs text-muted-foreground">{row.status}</span>
-        <span className="flex w-full items-center gap-2 text-xs">
-          <span className={cn("rounded-full px-2 py-0.5", w.status === "FAILED" ? "bg-destructive/10 text-destructive" : "bg-muted")}>{ACTIVITY_STATE[w.status]}</span>
-          <span className="text-muted-foreground">Started {timeAgo(w.createdAt)}</span>
-          <span className="ml-auto text-primary-strong">View workflow →</span>
+        {/* Each part stays on one line; on a phone the row wraps between them, never inside one. */}
+        <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5", w.status === "FAILED" ? "bg-destructive/10 text-destructive" : "bg-muted")}>{ACTIVITY_STATE[w.status]}</span>
+          <span className="whitespace-nowrap text-muted-foreground">Started {timeAgo(w.createdAt)}</span>
+          <span className="ml-auto whitespace-nowrap text-primary-strong">View workflow →</span>
         </span>
       </DropdownMenuItem>
     );
@@ -64,18 +65,19 @@ export function WorkflowActivity({ base }: { base: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label={label.stage ? `${label.text}: ${label.stage}` : label.text} className={cn(tool, "relative max-w-[22rem] px-2.5")}>
+        <button type="button" aria-label={label.stage ? `${label.text}: ${label.stage}` : label.text} className={cn(tool, "relative max-w-[22rem] px-2.5 max-sm:justify-center")}>
           <span className="relative flex size-5 items-center justify-center">
             <Workflow className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-            {label.animate && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />}
+            {label.animate && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none max-sm:hidden" />}
           </span>
-          {/* Phones: the count only (the row's budget, see TopBar); wider: the words and, from 1280 px, the stage. */}
-          <span aria-hidden="true" className="sm:hidden">{label.short}</span>
+          {/* Phones: the icon with the count as a badge, as the bell's (the row's budget, see TopBar): filled while one
+              runs, outlined while they only wait for approval. Wider: the words and, from 1280 px, the stage. */}
+          <span aria-hidden="true" className={cn("absolute -right-0.5 -top-0.5 min-w-5 rounded-full border px-1 text-center text-xs font-semibold leading-[18px] sm:hidden", label.animate ? "border-primary bg-primary text-primary-foreground" : "border-primary bg-background text-primary-strong")}>{label.short}</span>
           <span aria-hidden="true" className="max-sm:hidden truncate">{label.text}</span>
           {label.stage && <span aria-hidden="true" className="truncate font-normal text-muted-foreground max-xl:hidden">· {label.stage}</span>}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-[min(24rem,calc(100vw-2rem))]">
+      <DropdownMenuContent align="end" collisionPadding={16} className="w-[min(24rem,calc(100vw-2rem))]">
         <DropdownMenuLabel>Active workflows</DropdownMenuLabel>
         <div className="max-h-[60vh] overflow-y-auto">
           {active.map(item)}

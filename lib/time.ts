@@ -1,10 +1,13 @@
-/** "16 Nov, 10:00" in the viewer's locale: a day and a time, for anything that is due. */
-export const dayTime = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/**
+ * "16 Nov, 14:00" in the viewer's locale: a day and a time, for anything that is due. Always 24-hour (h23), as the
+ * calendar's times (calendar-month's shortTime) and the logs are, whatever the locale's own clock.
+ */
+export const dayTime = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-/** "12:04" today, else dayTime ("25 Nov, 12:04"), in the viewer's locale. `now` decides what "today" is. */
+/** "16:04" today, else dayTime ("25 Nov, 16:04"), in the viewer's locale, 24-hour. `now` decides what "today" is. */
 export function clockTime(iso: string, now = Date.now()) {
   const d = new Date(iso);
-  return d.toDateString() === new Date(now).toDateString() ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : dayTime(iso);
+  return d.toDateString() === new Date(now).toDateString() ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : dayTime(iso);
 }
 
 /** Now as a datetime-local value (local time, minutes), for an input's `min` so a past time can't be picked. */
