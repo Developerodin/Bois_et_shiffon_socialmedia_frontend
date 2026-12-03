@@ -4,10 +4,11 @@ import { useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { isRunCancelled } from "@/components/languages/languages";
 import { errorMessage, type Connection } from "@/components/settings/api";
+import { ConfirmDialog } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { editPlannedPost } from "@/components/workflow/api";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
-import { accountChoices, noProductNote, planPostChange } from "@/lib/workflow";
+import { accountChoices, FIRST_ACCOUNT, firstAccountPost, noProductNote, planPostChange } from "@/lib/workflow";
 import { MAX_IDEA_PRODUCTS, type WorkflowPostView, type WorkflowProductView, type WorkflowView } from "@/shared";
 
 /**
@@ -22,23 +23,36 @@ export type PlanEdit = {
 
 const asPicked = (p: WorkflowProductView): PickedProduct => ({ id: p.id, title: p.name, imageUrl: p.imageUrl, sku: p.sku });
 
-/** A planned post's Change and Remove, and its editor once Change is pressed. */
+/**
+ * A planned post's Change and Remove, and its editor once Change is pressed. Remove asks first (ConfirmDialog: Keep or
+ * Escape closes it and focus goes back to Remove; a failure shows in it).
+ */
 export function PlanPostControls({ post, edit }: { post: WorkflowPostView; edit: PlanEdit }) {
-  const [busy, setBusy] = useState<"remove" | "save" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const open = edit.openId === post.id;
 
-  async function send(kind: "remove" | "save", body: Parameters<typeof editPlannedPost>[2]) {
-    setBusy(kind);
+  async function save(change: NonNullable<ReturnType<typeof planPostChange>>) {
+    setBusy(true);
     edit.setSaving(true);
     setError(null);
     try {
-      await editPlannedPost(edit.base, edit.w.id, body);
-      if (kind === "save") edit.setOpenId(null);
+      await editPlannedPost(edit.base, edit.w.id, { action: "change-post", postId: post.id, ...change });
+      edit.setOpenId(null);
     } catch (e) {
-      if (!isRunCancelled(e)) setError(errorMessage(e, kind === "remove" ? "Couldn't remove the post. Try again." : "Couldn't save the change. Try again."));
+      if (!isRunCancelled(e)) setError(errorMessage(e, "Couldn't save the change. Try again."));
     } finally {
-      setBusy(null);
+      setBusy(false);
+      edit.setSaving(false);
+    }
+  }
+  // Thrown errors stay in the confirmation, which shows them.
+  async function remove() {
+    edit.setSaving(true);
+    try {
+      await editPlannedPost(edit.base, edit.w.id, { action: "remove-post", postId: post.id });
+    } finally {
       edit.setSaving(false);
     }
   }
@@ -48,13 +62,19 @@ export function PlanPostControls({ post, edit }: { post: WorkflowPostView; edit:
       {!open && (
         <div className="flex flex-wrap gap-1">
           <Button size="sm" variant="ghost" onClick={() => { setError(null); edit.setOpenId(post.id); }} disabled={edit.saving} aria-label={`Change ${post.title}`}>Change</Button>
-          <Button size="sm" variant="ghost" onClick={() => void send("remove", { action: "remove-post", postId: post.id })} disabled={edit.saving} aria-label={`Remove ${post.title} from the plan`}>
-            {busy === "remove" && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
-            Remove
-          </Button>
+          <Button size="sm" variant="ghost" onClick={() => { setError(null); setConfirming(true); }} disabled={edit.saving} aria-label={`Remove ${post.title} from the plan`}>Remove</Button>
         </div>
       )}
-      {open && <PlanPostEditor post={post} edit={edit} busy={busy === "save"} onSave={(change) => void send("save", { action: "change-post", postId: post.id, ...change })} onClose={() => { setError(null); edit.setOpenId(null); }} />}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Remove this post from the plan?"
+        description={`"${post.title}" won't be written. The rest of the plan stays as it is.`}
+        confirmLabel="Remove"
+        cancelLabel="Keep"
+        onConfirm={remove}
+      />
+      {open && <PlanPostEditor post={post} edit={edit} busy={busy} onSave={(change) => void save(change)} onClose={() => { setError(null); edit.setOpenId(null); }} />}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
     </>
   );
@@ -107,7 +127,9 @@ function PlanPostEditor({ post, edit, busy, onSave, onClose }: {
         {choices ? (
           <select value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:h-11">
             {choices.map((c) => <option key={c.id} value={c.id} disabled={!c.usable}>{c.label}</option>)}
-            <option value="">Draft only: nothing publishes it on its own</option>
+            {/* With no account the post stays a draft, unless its channel's target goes out from the first active account
+                (firstAccountPost: draft only is per target, so this post can't be made draft only on its own there). */}
+            <option value="">{firstAccountPost(edit.w.input, post.channel) ? FIRST_ACCOUNT : "Draft only: nothing publishes it on its own"}</option>
           </select>
         ) : (
           <span className="text-xs text-muted-foreground">
