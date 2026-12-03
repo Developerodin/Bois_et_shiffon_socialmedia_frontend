@@ -280,6 +280,16 @@ export function planPostChange(post: { productIds: readonly string[]; connection
   return Object.keys(out).length ? out : null;
 }
 
+/**
+ * Whether a workflow post with no account goes out from the brand's first active account rather than staying a draft:
+ * its channel's target was bound to no account (draftOnly false: the wizard couldn't read the connections), which
+ * auto-publish reads that way (server: automations.autoPublish). ponytail: draft only is decided per target, not per
+ * post, so on such a channel a single post can't be made draft only; that needs a per-post flag on the server.
+ */
+export const firstAccountPost = (input: Pick<WorkflowView["input"], "targets">, channel: string) => input.targets.find((t) => t.channel === channel)?.draftOnly === false;
+/** The account line of a post with none (see firstAccountPost). */
+export const FIRST_ACCOUNT = "The brand's first active account";
+
 /** What a planned post with no product becomes, by the workflow's product mode (catalogue: the Brief writer picks one). */
 export const noProductNote = (mode: WorkflowView["input"]["productMode"]) =>
   mode === "catalogue" ? "No product: the Brief writer picks one from your catalogue." : "No product: a brand post.";

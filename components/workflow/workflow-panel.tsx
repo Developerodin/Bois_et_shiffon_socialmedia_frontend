@@ -23,7 +23,7 @@ import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { dayTime } from "@/lib/time";
 import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
-import { defaultKept, gateOf, noProductNote, postLimit, productsChanged, retryTarget, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
+import { defaultKept, FIRST_ACCOUNT, firstAccountPost, gateOf, noProductNote, postLimit, productsChanged, retryTarget, WORKFLOW_STATUS_LABEL } from "@/lib/workflow";
 import { closeCopy, doneSummary, STAGE_NAME } from "@/lib/workflow-progress";
 import { MAX_WORKFLOW_IDEAS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStatus, type WorkflowView } from "@/shared";
 
@@ -137,7 +137,7 @@ function IdeasReview({ review, limit, kept, setKept, productsOf, setProductsOf, 
 
 /** The plan's or the briefs' posts, by channel: date, account, idea, products, and the brief's main lines once written.
  * `edit` (the plan, agents.run): each post can be changed or removed before approving. */
-function PostsReview({ review, accounts, edit }: { review: WorkflowReview; accounts: Map<string, string>; edit?: Omit<PlanEdit, "products"> }) {
+function PostsReview({ review, input, accounts, edit }: { review: WorkflowReview; input: WorkflowView["input"]; accounts: Map<string, string>; edit?: Omit<PlanEdit, "products"> }) {
   const product = new Map(review.products.map((p) => [p.id, p]));
   if (!review.posts.length) {
     return <p className="text-sm text-muted-foreground">{edit ? "Every post was removed from this plan, so there is nothing to approve. Cancel the workflow, or start a new one." : "No posts are waiting at this step."}</p>;
@@ -154,7 +154,7 @@ function PostsReview({ review, accounts, edit }: { review: WorkflowReview; accou
                 <p className="text-xs text-muted-foreground">
                   {p.scheduledFor ? dayTime(p.scheduledFor) : "No free day in the next 30 days"}
                   {" · "}
-                  {p.connectionId ? (accounts.get(p.connectionId) ?? "Connected account") : "Draft only or posted by hand"}
+                  {p.connectionId ? (accounts.get(p.connectionId) ?? "Connected account") : firstAccountPost(input, p.channel) ? FIRST_ACCOUNT : "Draft only or posted by hand"}
                   {p.ideaTitle ? ` · Idea: ${p.ideaTitle}` : ""}
                 </p>
                 {review.gate === "briefs" && p.brief && (p.brief.keyMessage || p.brief.cta) && (
@@ -337,6 +337,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
         {(gate === "plan" || gate === "briefs") && review && (
           <PostsReview
             review={review}
+            input={w.input}
             accounts={accounts}
             edit={gate === "plan" && canRun ? { base, w, conns: conns.failed ? null : conns.data, openId: editingId, setOpenId: setEditingId, saving: savingPost || busy !== null, setSaving: setSavingPost } : undefined}
           />

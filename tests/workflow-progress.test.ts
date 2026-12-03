@@ -120,6 +120,7 @@ describe("what the workflow says it is doing", () => {
     expect(statusMessage(wf("REVIEW_IDEAS", ["completed"], { review }))).toEqual({ title: "Waiting for your approval", detail: "57 ideas discovered. Review and shortlist ideas before Planner starts." });
     expect(statusMessage(wf("REVIEW_IDEAS", ["completed"])).detail).toBe("Scout's ideas are ready. Review and shortlist ideas before Planner starts.");
     expect(statusMessage(wf("REVIEW_PLAN", ["completed", "completed"], { posts: { PLANNED: 1 } })).detail).toBe("1 post planned. Review the plan before Brief writer starts.");
+    expect(statusMessage(wf("REVIEW_PLAN", ["completed", "completed"], { posts: { CANCELLED: 2 } })).detail).toBe("Every post was removed. Cancel the workflow, or start a new one.");
     expect(statusMessage(wf("REVIEW_BRIEFS", ["completed", "completed", "completed"], { posts: { BRIEF_READY: 6 } })).detail).toBe("6 briefs written. Review them before Creator starts.");
   });
 

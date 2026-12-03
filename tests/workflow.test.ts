@@ -5,7 +5,7 @@ import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChang
 import type { WorkflowStageView, WorkflowView } from "@/shared";
 // Apart from the list above, so branches adding to that list merge cleanly.
 import { presetIdeaIds } from "@/lib/workflow";
-import { accountChoices, noProductNote, planPostChange } from "@/lib/workflow";
+import { accountChoices, firstAccountPost, noProductNote, planPostChange } from "@/lib/workflow";
 
 const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
   ({ id, provider, status, displayName, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z" }) as Connection;
@@ -253,6 +253,14 @@ describe("editing a planned post", () => {
     expect(planPostChange(post, [], "ig2")).toEqual({ productIds: [], connectionId: "ig2" });
     // The account wasn't offered: it is never sent.
     expect(planPostChange(post, ["a", "b"], undefined)).toBeNull();
+  });
+
+  it("names a post with no account as the first active account only where its target goes out from it", () => {
+    const input = { targets: [{ channel: "INSTAGRAM_POST", connectionId: null, draftOnly: false }, { channel: "FACEBOOK_POST", connectionId: null, draftOnly: true }, { channel: "INSTAGRAM_REEL", connectionId: "ig1" }] };
+    expect(firstAccountPost(input, "INSTAGRAM_POST")).toBe(true);
+    expect(firstAccountPost(input, "FACEBOOK_POST")).toBe(false);
+    expect(firstAccountPost(input, "INSTAGRAM_REEL")).toBe(false);
+    expect(firstAccountPost({ targets: [{ channel: "INSTAGRAM_POST", connectionId: null }] }, "INSTAGRAM_POST")).toBe(false);
   });
 
   it("says what a post with no product becomes", () => {
