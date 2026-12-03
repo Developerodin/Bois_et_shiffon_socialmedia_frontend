@@ -20,6 +20,7 @@ import type { Conns } from "@/components/social/channel-connection";
 import { CHANNEL_PROVIDER, channelCounts } from "@/lib/social-channels";
 import { DraftEditor } from "@/components/workspace/draft-editor";
 import { ReleasePanel } from "@/components/workspace/release-panel";
+import { PostDateRow } from "@/components/workspace/post-date-field";
 import { PeekSlot, usePeekTitle } from "@/components/workspace/peek";
 import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { QualityCheck } from "@/components/workspace/quality-check";
@@ -1356,6 +1357,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
               {item.scheduledFor && <ShowOnCalendar id={item.id} at={item.scheduledFor} />}
             </div>
           </PeekSlot>
+          <PostDateRow base={base} id={item.id} status={item.status} scheduledFor={item.scheduledFor} perms={perms} onChanged={reload} />
           <div>
             {item.opportunity && <p className="text-sm text-muted-foreground">From the idea: {item.opportunity.title}</p>}
             {canAssign ? (

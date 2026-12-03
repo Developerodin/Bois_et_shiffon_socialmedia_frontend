@@ -88,6 +88,14 @@ export function putShared(url: string, d: unknown): void {
   listeners.get(url)?.forEach((fn) => fn(d));
 }
 
+/**
+ * Fetch again, fresh, every URL a panel is showing that starts with `prefix` (e.g. every month the calendar has read
+ * after a post's date changed), so each shows the change now, not on its next poll.
+ */
+export function refetchShared(prefix: string): void {
+  for (const [url, set] of listeners) if (url.startsWith(prefix) && set.size) void fetchShared(url, true).catch(() => undefined);
+}
+
 /** When `url` last got an answer (0: never). */
 export const sharedAt = (url: string): number => fetchedAt.get(url) ?? 0;
 
