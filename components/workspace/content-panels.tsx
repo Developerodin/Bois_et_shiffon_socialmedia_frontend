@@ -285,7 +285,8 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
       ) : ideas.failed ? (
         <p role="status" className="px-4 pt-3 text-xs text-muted-foreground">Couldn&rsquo;t refresh. Showing the last update.</p>
       ) : null}
-      {shown.length === 0 ? (
+      {/* A new filter that failed to load: only its error and Try again, not the previous filter's list under its chips. */}
+      {ideas.failed && ideas.updating ? null : shown.length === 0 ? (
         filtered ? (
           <div className="flex flex-col items-start gap-3 p-4">
             <p className="text-sm text-muted-foreground">No ideas match these filters.</p>
