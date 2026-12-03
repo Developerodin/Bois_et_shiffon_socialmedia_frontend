@@ -932,12 +932,19 @@ function nextStep(i: ContentItem): { text: string; agent?: { key: string; label:
   const step = agentStep(i);
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
+const personOnly = (results: readonly CheckResult[]) => {
+  const blockers = results.filter((r) => r.status === "blocker");
+  return blockers.length > 0 && blockers.every((r) => r.person === true);
+};
 function agentStep(i: ContentItem): { text: string; agent?: { key: string; label: string }; edit?: string } | null {
   const l = i.latest;
   if (i.status === "PLANNED") return { text: "Next: the Brief writer turns this plan into a production brief.", agent: { key: "brief", label: "Write the brief" }, edit: "Skip it and write the draft" };
   if (i.status === "BRIEF_READY") return { text: "Next: write the draft from the brief.", agent: { key: "creator", label: "Write it with the Creator" }, edit: "Write it yourself" };
   if (i.status === "DRAFT_REVIEW" && l?.review?.verdict === "CHANGES_REQUESTED")
     return { text: `The approver asked for changes${l.review.note ? `: \u201c${l.review.note}\u201d` : "."}`, agent: { key: "creator", label: "Rewrite with the Creator" }, edit: "Edit it yourself" };
+  // Blockers only a person can fix (the post's products, its pin's link): the Creator's runs leave those alone.
+  if (i.status === "DRAFT_REVIEW" && l?.check?.overall === "BLOCKER" && personOnly(l.check.results))
+    return { text: "The quality check found problems only a person can fix (listed below): the post's products or its pin's link.", edit: "Fix it yourself" };
   if (i.status === "DRAFT_REVIEW" && l?.check?.overall === "BLOCKER")
     return { text: "The quality check found problems to fix (listed below).", agent: { key: "creator", label: "Fix with the Creator" }, edit: "Fix it yourself" };
   if (i.status === "DRAFT_REVIEW" && l && !l.check) return { text: `Next: the quality check reviews v${l.version} before it goes to the approver.`, agent: { key: "quality", label: "Run the quality check" } };

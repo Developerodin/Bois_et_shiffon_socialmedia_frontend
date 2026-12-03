@@ -87,4 +87,7 @@ describe("the post's status says it needs attention", () => {
     expect(src).toMatch(/item\.needsAttention && item\.status === "DRAFT_REVIEW"[\s\S]{0,80}<NeedsAttention/);
     expect(src).toContain('canRewrite={perms.includes("content.create")}');
   });
+  it("offers no Creator run for blockers only a person can fix (the Creator would skip them)", () => {
+    expect(src).toMatch(/personOnly\(l\.check\.results\)\)\s*return \{ text: "The quality check found problems only a person can fix[^}]*edit: "Fix it yourself" \}/);
+  });
 });
