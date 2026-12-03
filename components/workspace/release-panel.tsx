@@ -230,7 +230,7 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
         )
       ) : status === "AWAITING_APPROVAL" && version !== null ? (
         canApprove ? (
-          <ApproveForm {...decideProps} blocked={qualityBlocked} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data)} />
+          <ApproveForm key={version} {...decideProps} blocked={qualityBlocked} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data)} />
         ) : (
           <p className="text-sm text-muted-foreground">Waiting for a brand approver to sign off draft v{version}.</p>
         )
