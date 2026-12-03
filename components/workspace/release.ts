@@ -46,6 +46,8 @@ export type PublishCheck = {
   /** datetime-local value, "" when none. */
   runAt: string;
   now: Date;
+  /** Pictures added to a draft whose pictures are fixed: they make a new draft, so this one can't publish them. */
+  photosAdded?: boolean;
 };
 
 /** Why Publish is disabled, as a sentence shown under it, or null when it can be pressed. The first reason wins. */
@@ -57,6 +59,7 @@ export function publishBlocker(c: PublishCheck): string | null {
     return "Choose a board.";
   }
   if (c.uploading) return "Wait for the upload to finish.";
+  if (c.photosAdded) return "Save the added pictures first. The new draft needs the quality check and approval before it can publish.";
   if (c.imageCount < c.minImages) return c.minImages > 1 ? `Add at least ${c.minImages} images.` : "Add an image.";
   if (c.imageCount > c.maxImages) return c.maxImages ? `Use at most ${c.maxImages} image${c.maxImages === 1 ? "" : "s"}.` : "Reels take a video link, not images.";
   if (!c.allHttps) return "Image links must start with https://.";
@@ -75,4 +78,24 @@ type Board = { id: string; name: string };
 export function mergeBoards(served: readonly Board[] | null | undefined, made: readonly Board[]): readonly Board[] | null | undefined {
   if (!made.length) return served;
   return [...(served ?? []), ...made.filter((b, i) => !served?.some((x) => x.id === b.id) && made.findIndex((x) => x.id === b.id) === i)];
+}
+
+/**
+ * How many pictures a draft that fixes its pictures (photoKeys) is short of the channel's minimum, or 0. Only then are
+ * pictures added here, and they are saved as a new draft (addPhotosEdit), never posted with this approval.
+ */
+export function photoShortfall(c: { photosFixed: boolean; photoCount: number; minImages: number; maxImages: number }): number {
+  return c.photosFixed && c.maxImages > 0 && c.photoCount < c.minImages ? c.minImages - c.photoCount : 0;
+}
+
+type DraftBody = { hook: string; caption: string; hashtags: string[]; slides: string[]; script: string[]; pinTitle: string; altText: string; photoKeys?: string[] };
+
+/**
+ * The edit call that adds pictures to the latest draft: the same "edit" a person's save sends (a new version, back to
+ * the quality check, the old approval no longer holding), with every field the editor sends kept as it is. The pin
+ * link and YouTube settings are left out, so the server keeps the version's own.
+ */
+export function addPhotosEdit(version: number, body: DraftBody, added: readonly string[]) {
+  const { hook, caption, hashtags, slides, script, pinTitle, altText } = body;
+  return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText, photoKeys: [...new Set([...(body.photoKeys ?? []), ...added])] } };
 }

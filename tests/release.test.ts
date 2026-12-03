@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardChoice, defaultAccount, mergeBoards, publishBlocker, publishCalls, type PublishCheck } from "@/components/workspace/release";
+import { addPhotosEdit, boardChoice, defaultAccount, mergeBoards, photoShortfall, publishBlocker, publishCalls, type PublishCheck } from "@/components/workspace/release";
 
 describe("publishCalls", () => {
   const body = { connectionId: "c1" };
@@ -80,5 +80,30 @@ describe("defaultAccount", () => {
     expect(defaultAccount(accounts, undefined)).toBe("a1");
     expect(defaultAccount(accounts, "gone")).toBe("a1");
     expect(defaultAccount([], "a2")).toBe("");
+  });
+});
+
+describe("adding pictures a fixed draft lacks", () => {
+  const carousel = { photosFixed: true, minImages: 2, maxImages: 10 };
+  it("counts the pictures a carousel draft is short of", () => {
+    expect(photoShortfall({ ...carousel, photoCount: 1 })).toBe(1);
+    expect(photoShortfall({ ...carousel, photoCount: 0 })).toBe(2);
+    expect(photoShortfall({ ...carousel, photoCount: 2 })).toBe(0);
+  });
+  it("offers nothing when the draft doesn't fix its pictures, or the channel takes none", () => {
+    expect(photoShortfall({ ...carousel, photosFixed: false, photoCount: 1 })).toBe(0);
+    expect(photoShortfall({ photosFixed: true, photoCount: 0, minImages: 0, maxImages: 0 })).toBe(0);
+  });
+  it("sends the editor's edit of the same version with the pictures added, each once", () => {
+    const body = { hook: "h", caption: "c", hashtags: ["#a"], slides: ["s"], script: [], pinTitle: "", altText: "alt", photoKeys: ["w/b/1.jpg"], needsConfirmation: ["x"], youtube: {} };
+    expect(addPhotosEdit(3, body, ["w/b/2.jpg", "w/b/1.jpg"])).toEqual({
+      action: "edit", version: 3,
+      body: { hook: "h", caption: "c", hashtags: ["#a"], slides: ["s"], script: [], pinTitle: "", altText: "alt", photoKeys: ["w/b/1.jpg", "w/b/2.jpg"] },
+    });
+  });
+  it("blocks Publish while added pictures wait to be saved as a new draft", () => {
+    const ok: PublishCheck = { needsBoard: false, boards: [], boardId: "", uploading: false, imageCount: 2, minImages: 2, maxImages: 10, allHttps: true, needsLink: false, videoHttps: false, later: false, runAt: "", now: new Date() };
+    expect(publishBlocker({ ...ok, photosAdded: true })).toBe("Save the added pictures first. The new draft needs the quality check and approval before it can publish.");
+    expect(publishBlocker({ ...ok, photosAdded: false })).toBeNull();
   });
 });
