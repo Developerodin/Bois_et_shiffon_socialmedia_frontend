@@ -1,5 +1,5 @@
 import { cleanSelection, platformParams } from "@/lib/platform-filter";
-import { MAX_WORKFLOW_IDEAS } from "@/shared";
+import { IDEAS_PAGE_SIZE, MAX_WORKFLOW_IDEAS } from "@/shared";
 
 /**
  * The Ideas panel's filters: the status (To decide / All) and the platforms. Kept per brand at panel level, outside
@@ -11,7 +11,7 @@ import { MAX_WORKFLOW_IDEAS } from "@/shared";
 export type IdeasStatus = "open" | "all";
 export type IdeasFilter = { status: IdeasStatus; platforms: string[] };
 export const DEFAULT_IDEAS_FILTER: IdeasFilter = { status: "open", platforms: [] };
-export const IDEAS_PAGE_SIZE = 30;
+export { IDEAS_PAGE_SIZE };
 
 const memory = new Map<string, IdeasFilter>();
 const listeners = new Set<() => void>();

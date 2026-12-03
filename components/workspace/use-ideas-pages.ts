@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { request } from "@/components/settings/api";
+import type { IdeaFacets, IdeasPage } from "@/shared";
 import { fetchShared, JOB_INTERVALS, sharedResponse, useJob } from "@/components/workspace/use-job";
 import { DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, ideasFacetsUrl, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, tailAction, writeIdeasFilter, type IdeasFilter, type TailKey } from "@/lib/ideas-filter";
 
-/** GET opportunities' paged answer (server/content/opportunity-list.ts). */
-export type IdeaFacets = { platforms: { key: string; count: number }[]; unassigned: number; shortlisted: number; shortlistedFree?: number; ideas: number };
-export type IdeasPage<T> = { opportunities: T[]; nextCursor: string | null; total?: number; facets?: IdeaFacets };
+/** GET opportunities' paged answer (shared/ideas.ts). */
+export type { IdeaFacets, IdeasPage };
 
 /** The brand's Ideas filter (lib/ideas-filter.ts) and its setter; the default during a server render. */
 export function useIdeasFilter(base: string): [IdeasFilter, (f: IdeasFilter) => void] {
