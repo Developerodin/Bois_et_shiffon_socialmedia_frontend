@@ -10,7 +10,7 @@ import { notificationText, workflowNoticeText } from "@/components/shell/notific
 /** Each category's icon, tint and the words a screen reader hears before the title. Tints use the status tokens. */
 const CATEGORY: Record<NotificationCategory, { icon: LucideIcon; tint: string; label: string }> = {
   success: { icon: CircleCheck, tint: "bg-success/10 text-success-ink", label: "Done" },
-  action: { icon: ListTodo, tint: "bg-accent text-foreground", label: "Action needed" },
+  action: { icon: ListTodo, tint: "bg-warning/15 text-warning-ink", label: "Action needed" },
   error: { icon: TriangleAlert, tint: "bg-destructive/10 text-destructive", label: "Error" },
   info: { icon: Info, tint: "bg-status-info/10 text-status-info", label: "Insight" },
   activity: { icon: Activity, tint: "bg-muted text-muted-foreground", label: "Activity" },
