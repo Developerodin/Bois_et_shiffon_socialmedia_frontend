@@ -26,6 +26,9 @@ export function instantOf(wall: string, zone: string): Date | null {
   return null;
 }
 
-/** "Tue 9 Dec, 10:00" for `iso` in `zone`, 24-hour, in the viewer's language. */
-export const zonedDayTime = (iso: string, zone: string) =>
-  new Date(iso).toLocaleString(undefined, { timeZone: zone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** "Tue 9 Dec, 10:00" for `iso` in `zone`, 24-hour, in the viewer's language; the year too when it isn't this year's. */
+export function zonedDayTime(iso: string, zone: string, now = new Date()) {
+  const year = (d: Date) => d.toLocaleString("en", { timeZone: zone, year: "numeric" });
+  const other = year(new Date(iso)) !== year(now);
+  return new Date(iso).toLocaleString(undefined, { timeZone: zone, weekday: "short", day: "numeric", month: "short", ...(other ? { year: "numeric" } : {}), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
