@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Bell, X } from "lucide-react";
@@ -42,35 +42,34 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const STAGE_NAME: Record<string, string> = { scout: "Scout", planner: "The Planner", brief: "The Brief writer", creator: "The Creator", quality: "Quality check" };
 
 /**
- * A workflow notice in words: a title, a short explanation and the action its link stands for. The numbers are the
+ * A workflow notice in words: a title and a short explanation (the action is the server's). The numbers are the
  * server's, as they were when it happened; a group (one workflow's unread notices) shows its newest.
  */
-export function workflowNoticeText(n: NotificationDto): { title: string; detail: string; action: string } | null {
+export function workflowNoticeText(n: NotificationDto): { title: string; detail: string } | null {
   const w = n.workflow;
   if (!w) return null;
   switch (w.event) {
     case "ideas":
-      return { title: "Ideas ready for review", detail: `${plural(w.count, "new content idea is", "new content ideas are")} ready for review.`, action: "Review ideas" };
+      return { title: "Ideas ready for review", detail: `${plural(w.count, "new content idea is", "new content ideas are")} ready for review.` };
     case "plan":
-      return { title: "Plan ready for review", detail: `${plural(w.count, "post has", "posts have")} been planned across your selected channels.`, action: "Review plan" };
+      return { title: "Plan ready for review", detail: `${plural(w.count, "post has", "posts have")} been planned across your selected channels.` };
     case "briefs":
-      return { title: "Briefs ready for review", detail: `${plural(w.count, "brief is", "briefs are")} ready for review.`, action: "Open briefs" };
+      return { title: "Briefs ready for review", detail: `${plural(w.count, "brief is", "briefs are")} ready for review.` };
     case "drafts":
       return w.count
-        ? { title: "Drafts ready for approval", detail: `${plural(w.count, "draft is", "drafts are")} ready for approval.`, action: "Review drafts" }
-        : { title: "Workflow finished", detail: "No drafts are waiting for approval.", action: "Open workflow" };
+        ? { title: "Drafts ready for approval", detail: `${plural(w.count, "draft is", "drafts are")} ready for approval.` }
+        : { title: "Workflow finished", detail: "No drafts are waiting for approval." };
     case "blocked":
       return {
         title: "Drafts need attention",
         detail: `${plural(w.count, "draft needs", "drafts need")} attention before approval.${w.ready ? ` ${plural(w.ready, "other is", "others are")} ready.` : ""}`,
-        action: "Review issues",
       };
     case "failed":
-      return { title: "Workflow step failed", detail: `${(w.stage && STAGE_NAME[w.stage]) || "A step"} couldn't finish.`, action: "Try again" };
+      return { title: "Workflow step failed", detail: `${(w.stage && STAGE_NAME[w.stage]) || "A step"} couldn't finish.` };
     case "cancelled":
-      return { title: "Workflow cancelled", detail: `${n.actor?.name ?? "Someone"} cancelled it.`, action: "Open workflow" };
+      return { title: "Workflow cancelled", detail: `${n.actor?.name ?? "Someone"} cancelled it.` };
     default:
-      return { title: "Workflow needs attention", detail: "It stopped before finishing. Open it to see what's left.", action: "Open workflow" };
+      return { title: "Workflow needs attention", detail: "It stopped before finishing. Open it to see what's left." };
   }
 }
 
@@ -181,6 +180,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   const pathname = usePathname();
   const narrow = useMediaQuery(NARROW);
   const bellRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [count, setCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<NotificationDto[] | null>(null);
@@ -218,10 +218,11 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
     };
   }, [refresh]);
 
-  // Kept under the bell while open: a resize or a scroll moves the bell.
-  useEffect(() => {
+  // Kept under the bell while open: a resize or a page scroll moves the bell (the panel's own scroll doesn't).
+  useLayoutEffect(() => {
     if (!open || narrow) return;
-    const place = () => {
+    const place = (e?: Event) => {
+      if (e?.target instanceof Node && panelRef.current?.contains(e.target)) return;
       const r = bellRef.current?.getBoundingClientRect();
       if (r) setPlace(popoverPlacement(r, { width: window.innerWidth, height: window.innerHeight }));
     };
@@ -304,8 +305,10 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
 
   const label = badgeLabel(count);
   const unread = list?.filter((n) => !n.readAt).length ?? 0;
+  // A grouped row stands for `count` notices: the header counts notices, like the badge.
+  const unreadNotices = list?.reduce((sum, n) => sum + (n.readAt ? 0 : n.count), 0) ?? 0;
   const shown = filterNotifications(list ?? [], filter);
-  const headerCount = list ? unread : count;
+  const headerCount = list ? unreadNotices : count;
   return (
     <Dialog.Root
       open={open}
@@ -327,9 +330,9 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
       <Dialog.Portal>
         {narrow ? <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay" /> : null}
         <Dialog.Content
+          ref={panelRef}
           aria-describedby={undefined}
           style={narrow ? undefined : place}
-          onOpenAutoFocus={(e) => e.preventDefault()}
           className={cn(
             "z-50 flex flex-col overflow-hidden bg-popover text-popover-foreground outline-none",
             narrow ? "fixed inset-0" : "rounded-2xl border border-border shadow-lg",

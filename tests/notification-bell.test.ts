@@ -74,12 +74,12 @@ describe("taskHref", () => {
     const input = { productMode: "manual" as const, productIds: ["p1", "p2"], targets: [{ channel: "INSTAGRAM_POST", connectionId: null }] };
     const base = { id: "n3", count: 1, brandId: "b2", taskId: null, taskTitle: null, actor: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
     const wf = (event: string, over: object = {}) => ({ ...base, kind: "WORKFLOW", alert: null, workflow: { id: "w 1", event: event as "plan", count: 3, input, ...over } });
-    expect(workflowNoticeText(dto(wf("ideas")))).toEqual({ title: "Ideas ready for review", detail: "3 new content ideas are ready for review.", action: "Review ideas" });
+    expect(workflowNoticeText(dto(wf("ideas")))).toEqual({ title: "Ideas ready for review", detail: "3 new content ideas are ready for review." });
     expect(workflowNoticeText(dto(wf("plan")))!.detail).toBe("3 posts have been planned across your selected channels.");
-    expect(workflowNoticeText(dto(wf("briefs", { count: 1 })))).toEqual({ title: "Briefs ready for review", detail: "1 brief is ready for review.", action: "Open briefs" });
-    expect(workflowNoticeText(dto(wf("drafts")))).toEqual({ title: "Drafts ready for approval", detail: "3 drafts are ready for approval.", action: "Review drafts" });
-    expect(workflowNoticeText(dto(wf("blocked", { count: 2, ready: 1 })))).toEqual({ title: "Drafts need attention", detail: "2 drafts need attention before approval. 1 other is ready.", action: "Review issues" });
-    expect(workflowNoticeText(dto(wf("failed", { count: 0, stage: "creator" })))).toEqual({ title: "Workflow step failed", detail: "The Creator couldn't finish.", action: "Try again" });
+    expect(workflowNoticeText(dto(wf("briefs", { count: 1 })))).toEqual({ title: "Briefs ready for review", detail: "1 brief is ready for review." });
+    expect(workflowNoticeText(dto(wf("drafts")))).toEqual({ title: "Drafts ready for approval", detail: "3 drafts are ready for approval." });
+    expect(workflowNoticeText(dto(wf("blocked", { count: 2, ready: 1 })))).toEqual({ title: "Drafts need attention", detail: "2 drafts need attention before approval. 1 other is ready." });
+    expect(workflowNoticeText(dto(wf("failed", { count: 0, stage: "creator" })))).toEqual({ title: "Workflow step failed", detail: "The Creator couldn't finish." });
     expect(notificationText(dto(wf("plan", { count: 5 })))).toBe("Plan ready for review");
     expect(notificationTarget(dto(wf("plan")))).toBe("/calendar?workflow=w%201");
     expect(workflowNoticeText(dto({ ...base, kind: "TASK_ASSIGNED", alert: null, workflow: null }))).toBeNull();
