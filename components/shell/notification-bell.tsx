@@ -401,7 +401,12 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
                 )}
               >
                 {f === "all" ? "All" : "Unread"}
-                {list ? <span className="ml-1.5 text-xs text-muted-foreground">{f === "all" ? allNotices : unreadNotices}</span> : null}
+                {list ? (
+                  <span className="ml-1.5 text-xs text-muted-foreground">
+                    <span className="sr-only">, </span>
+                    {f === "all" ? allNotices : unreadNotices}
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>
