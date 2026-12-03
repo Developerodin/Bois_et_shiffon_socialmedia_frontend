@@ -227,15 +227,27 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   // Kept under the bell while open: a resize or a page scroll moves the bell (the panel's own scroll doesn't).
   useLayoutEffect(() => {
     if (!open || narrow) return;
+    // One measure per frame, and a state update only when the bell actually moved.
+    let frame = 0;
+    let last = "";
+    const measure = () => {
+      frame = 0;
+      const r = bellRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const key = `${r.bottom},${r.right},${window.innerWidth},${window.innerHeight}`;
+      if (key === last) return;
+      last = key;
+      setPlace(popoverPlacement(r, { width: window.innerWidth, height: window.innerHeight }));
+    };
     const place = (e?: Event) => {
       if (e?.target instanceof Node && panelRef.current?.contains(e.target)) return;
-      const r = bellRef.current?.getBoundingClientRect();
-      if (r) setPlace(popoverPlacement(r, { width: window.innerWidth, height: window.innerHeight }));
+      if (!frame) frame = requestAnimationFrame(measure);
     };
-    place();
+    measure();
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
