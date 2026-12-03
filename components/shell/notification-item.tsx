@@ -68,7 +68,7 @@ export function NotificationItem({ n, now, action, onOpen }: { n: NotificationDt
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-start gap-2">
-          <span className={cn("min-w-0 flex-1 text-sm leading-5", unread ? "font-semibold text-foreground" : "font-medium text-foreground/90")}>
+          <span className={cn("min-w-0 flex-1 break-words text-sm leading-5", unread ? "font-semibold text-foreground" : "font-medium text-foreground/90")}>
             {unread ? <span className="sr-only">Unread. </span> : null}
             <span className="sr-only">{cat.label}: </span>
             {text.title}
@@ -105,10 +105,11 @@ export function dayGroup(iso: string, now: Date): DayGroup {
   return t >= yesterday ? "Yesterday" : "Earlier";
 }
 
-/** The list split into its day groups, in order, each keeping the server's order (unread first, then newest). */
+/** The list split into its day groups, in order, each newest first. */
 export function groupByDay(list: NotificationDto[], now: Date): { day: DayGroup; items: NotificationDto[] }[] {
   const out: Record<DayGroup, NotificationDto[]> = { Today: [], Yesterday: [], Earlier: [] };
-  for (const n of list) out[dayGroup(n.createdAt, now)].push(n);
+  const newest = [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  for (const n of newest) out[dayGroup(n.createdAt, now)].push(n);
   return (["Today", "Yesterday", "Earlier"] as const).filter((d) => out[d].length).map((day) => ({ day, items: out[day] }));
 }
 

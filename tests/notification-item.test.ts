@@ -75,6 +75,9 @@ describe("filters and days", () => {
     expect(dayGroup(new Date(2026, 11, 1, 23, 59).toISOString(), now)).toBe("Earlier");
     expect(groupByDay(list, now).map((g) => [g.day, g.items.map((n) => n.id)])).toEqual([["Today", ["a"]], ["Yesterday", ["b"]], ["Earlier", ["c"]]]);
     expect(groupByDay([], now)).toEqual([]);
+    // Newest first inside a day, read or not.
+    const today = [dto({ id: "old", createdAt: at(3, 8) }), dto({ id: "new", readAt: at(3, 13), createdAt: at(3, 13) })];
+    expect(groupByDay(today, now)[0].items.map((n) => n.id)).toEqual(["new", "old"]);
   });
 
   it("says how long ago in short words", () => {

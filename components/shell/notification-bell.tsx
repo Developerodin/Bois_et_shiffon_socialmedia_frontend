@@ -307,6 +307,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   const unread = list?.filter((n) => !n.readAt).length ?? 0;
   // A grouped row stands for `count` notices: the header counts notices, like the badge.
   const unreadNotices = list?.reduce((sum, n) => sum + (n.readAt ? 0 : n.count), 0) ?? 0;
+  const allNotices = list?.reduce((sum, n) => sum + n.count, 0) ?? 0;
   const shown = filterNotifications(list ?? [], filter);
   const headerCount = list ? unreadNotices : count;
   return (
@@ -372,7 +373,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
                 )}
               >
                 {f === "all" ? "All" : "Unread"}
-                {list ? <span className="ml-1.5 text-xs text-muted-foreground">{f === "all" ? list.length : unread}</span> : null}
+                {list ? <span className="ml-1.5 text-xs text-muted-foreground">{f === "all" ? allNotices : unreadNotices}</span> : null}
               </button>
             ))}
           </div>
