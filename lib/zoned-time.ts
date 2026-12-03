@@ -44,9 +44,15 @@ export function instantOf(wall: string, zone: string): Date | null {
   return c.ok ? c.at : null;
 }
 
+// Browsers can still report a zone by its old name (Chrome: "Asia/Calcutta"): shown by today's.
+const RENAMED: Record<string, string> = { "Asia/Calcutta": "Asia/Kolkata", "Asia/Saigon": "Asia/Ho_Chi_Minh", "Asia/Katmandu": "Asia/Kathmandu", "Asia/Rangoon": "Asia/Yangon", "Europe/Kiev": "Europe/Kyiv" };
+
+/** The zone's current name ("Asia/Calcutta" → "Asia/Kolkata"). */
+export const canonicalZone = (zone: string) => RENAMED[zone] ?? zone;
+
 /** "Asia/Kolkata (UTC+05:30)": the zone and its offset from UTC at `at` (the offset changes with DST). */
 export function zoneLabel(zone: string, at: Date = new Date()): string {
-  return `${zone} (${offsetOf(zone, at)})`;
+  return `${canonicalZone(zone)} (${offsetOf(zone, at)})`;
 }
 
 const offsetOf = (zone: string, at: Date) => {

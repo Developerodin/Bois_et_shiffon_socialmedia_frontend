@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { approvalSummary, dateText, DateTimeField, PAST_DATE_HINT, PostDateRow, rowDateProblem, wallProblem, withDate, withTime } from "@/components/workspace/post-date-field";
+import { approvalSummary, dateText, DateTimeField, PAST_DATE_HINT, PostDateRow, rowDateProblem, typedTime, wallProblem, withDate, withTime } from "@/components/workspace/post-date-field";
 import { postDateText } from "@/components/shell/notification-item";
 import { checkWall, instantOf, savedText, wallIn, wallText, zoneLabel, zoneShort } from "@/lib/zoned-time";
 import type { NotificationDto } from "@/shared";
@@ -54,6 +54,7 @@ describe("zoned wall times", () => {
     expect(zoneLabel("Asia/Kolkata", new Date("2026-12-03T09:00:00Z"))).toBe("Asia/Kolkata (UTC+05:30)");
     expect(zoneLabel("Europe/Paris", new Date("2026-07-03T09:00:00Z"))).toBe("Europe/Paris (UTC+02:00)");
     expect(zoneLabel("UTC", new Date("2026-07-03T09:00:00Z"))).toBe("UTC (UTC+00:00)");
+    expect(zoneLabel("Asia/Calcutta", new Date("2026-12-03T09:00:00Z"))).toBe("Asia/Kolkata (UTC+05:30)");
     expect(wallText("2026-12-03T14:30")).toBe("Thu 3 December 2026, 14:30");
     expect(zoneShort("Asia/Kolkata")).toBe("IST");
     expect(zoneShort("Asia/Tokyo")).toBe("UTC+09:00");
@@ -73,6 +74,14 @@ describe("the split date and time", () => {
     expect(withTime("2026-12-03T14:30", "09:07")).toBe("2026-12-03T09:07");
     expect(withTime("", "09:07")).toBe("");
     expect(withTime("2026-12-03T14:30", "")).toBe("2026-12-03T14:30");
+  });
+  it("a typed 24-hour time, to the minute", () => {
+    expect(typedTime("14:30")).toBe("14:30");
+    expect(typedTime("9:05")).toBe("09:05");
+    expect(typedTime("0905")).toBe("09:05");
+    expect(typedTime("24:00")).toBeNull();
+    expect(typedTime("14:6")).toBeNull();
+    expect(typedTime("2:30 PM")).toBeNull();
   });
   it("Move refuses a past time; a draft's save allows one (it warns)", () => {
     const now = Date.parse("2026-12-03T09:00:00Z");
@@ -105,7 +114,7 @@ describe("DateTimeField", () => {
   it("shows the zone beside the field and each warning", () => {
     const html = renderToStaticMarkup(createElement(DateTimeField, { id: "d", label: "Date and time", value: "2026-12-09T10:00", onChange: () => undefined, zone: "Europe/Paris", warnings: [PAST_DATE_HINT] }));
     expect(html).toContain('type="date"');
-    expect(html).toContain('type="time"');
+    expect(html).toContain('placeholder="HH:mm"');
     expect(html).toContain('max="2100-12-31"');
     expect(html).toContain('min="2000-01-01"');
     expect(html).toContain('value="2026-12-09"');

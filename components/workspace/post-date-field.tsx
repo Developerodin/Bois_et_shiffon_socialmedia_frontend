@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
-import { browserZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, wallIn, wallText, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
+import { browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, wallIn, wallText, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
 import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
 export const PAST_DATE_HINT = "This date has passed. The post won't go out by itself on a past date: schedule it, or pick a new date.";
@@ -20,6 +20,12 @@ export const DEFAULT_TIME = "10:00";
 export const withDate = (value: string, date: string, time = "") => (date ? `${date}T${value.slice(11) || time || DEFAULT_TIME}` : "");
 /** The wall time with its time part set to `time`; unchanged while there is no date or the time is empty. */
 export const withTime = (value: string, time: string) => (value && time ? `${value.slice(0, 10)}T${time}` : value);
+
+/** "HH:mm" (24-hour) for a typed time ("9:05" and "0905" too), or null when it isn't one. */
+export function typedTime(text: string): string | null {
+  const m = /^([01]?\d|2[0-3]):?([0-5]\d)$/.exec(text.trim());
+  return m ? `${m[1]!.padStart(2, "0")}:${m[2]}` : null;
+}
 
 /** Why a wall time in `zone` can't be used as typed, or null: a date that isn't one, or a time the clocks skip. */
 export function wallProblem(wall: string, zone: string): string | null {
@@ -39,6 +45,8 @@ export function DateTimeField({ id, label, value, onChange, zone, warnings = [],
   const timeId = `${dateId}-time`;
   const zoneId = `${dateId}-zone`;
   const [pending, setPending] = useState(DEFAULT_TIME);
+  // The time as typed while it isn't a whole one yet ("14:" on the way to "14:30"); null shows the field's time.
+  const [typed, setTyped] = useState<string | null>(null);
   const date = value.slice(0, 10);
   const time = value ? value.slice(11) : pending;
   const valid = value ? checkWall(value, zone) : null;
@@ -66,19 +74,29 @@ export function DateTimeField({ id, label, value, onChange, zone, warnings = [],
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={timeId} className="text-xs text-muted-foreground">Time (24-hour)</label>
+          {/* Text, not type=time: a native time input follows the computer's 12/24-hour setting, and the app is 24-hour. */}
           <Input
             id={timeId}
-            type="time"
-            value={time}
+            type="text"
+            inputMode="numeric"
+            placeholder="HH:mm"
+            maxLength={5}
+            value={typed ?? time}
             disabled={disabled}
+            aria-invalid={typed !== null && !typedTime(typed)}
             onChange={(e) => {
-              if (e.target.value) setPending(e.target.value);
-              onChange(withTime(value, e.target.value));
+              const t = typedTime(e.target.value);
+              setTyped(t && e.target.value.length === 5 ? null : e.target.value);
+              if (!t) return;
+              setPending(t);
+              onChange(withTime(value, t));
             }}
-            className="h-11 w-fit"
+            onBlur={() => typed !== null && typedTime(typed) && setTyped(null)}
+            className="h-11 w-24"
           />
         </div>
       </div>
+      {typed !== null && !typedTime(typed) && <p className="text-xs text-destructive">Enter the time as HH:mm, 24-hour (14:30).</p>}
       <p id={zoneId} className="font-medium">Time zone: {zoneLabel(zone, valid?.ok ? valid.at : new Date())}</p>
       {valid?.ok && <p data-testid="date-confirm" aria-live="polite" className="text-muted-foreground">{wallText(value)}</p>}
       {warnings.map((w) => (
@@ -104,7 +122,7 @@ type ReleaseDate = { scheduledFor?: string | null; date?: DateState };
 const pickDate = (d: ReleaseDate) => d;
 
 /** "Tue 9 Dec, 10:00 (Paris time)", or "No date". */
-export const dateText = (iso: string | null | undefined, zone: string) => (!iso ? "No date" : storedDateOk(iso) ? `${zonedDayTime(iso, zone)} (${zoneCity(zone)} time)` : "Unreadable date");
+export const dateText = (iso: string | null | undefined, zone: string) => (!iso ? "No date" : storedDateOk(iso) ? `${zonedDayTime(iso, zone)} (${zoneCity(canonicalZone(zone))} time)` : "Unreadable date");
 /** A stored date that is a real instant (a bad one shows as an error, never as a made-up date). */
 const storedDateOk = (iso: string) => !Number.isNaN(Date.parse(iso));
 
