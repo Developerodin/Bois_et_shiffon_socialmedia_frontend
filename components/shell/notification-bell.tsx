@@ -6,7 +6,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Bell, X } from "lucide-react";
 import { notificationMeta, type NotificationDto } from "@/shared";
 import { setActiveContext } from "@/components/context/api";
-import { guardedNavigate } from "@/components/context/unsaved";
+import { guardedNavigate, withdrawAgreement } from "@/components/context/unsaved";
 import { errorMessage } from "@/components/settings/api";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { NotificationItem, filterNotifications, groupByDay, type NotificationFilter } from "@/components/shell/notification-item";
@@ -241,6 +241,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
         try {
           await setActiveContext({ workspaceId, brandId: n.brandId });
         } catch {
+          withdrawAgreement();
           return toast({ title: "Couldn't switch business", detail: "Try again.", tone: "warning" });
         }
         router.push(target);

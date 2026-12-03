@@ -81,11 +81,25 @@ export function UnsavedBarView({
   );
 }
 
-/** The site's "Discard unsaved changes?" dialog, in place of window.confirm. Its answer goes to the store. */
-export function UnsavedDialog({ open, reload, entries }: { open: boolean; reload: boolean; entries: readonly UnsavedEntry[] }) {
+/** What the bar says, for screen readers (the only live text: its buttons aren't announced on every change). */
+export function unsavedAnnouncement(shown: boolean, reload: boolean, error: string | null) {
+  if (!shown) return "";
+  return ["Unsaved changes.", error ?? (reload ? "Reloading now would lose them." : null)].filter(Boolean).join(" ");
+}
+
+/**
+ * The site's "Discard unsaved changes?" dialog, in place of window.confirm. Its answer goes to the store. It opens from
+ * code, so Radix has no trigger to return focus to: `returnFocus` (what had focus when it opened, such as a field in a
+ * product dialog) gets it back, unless it left the page.
+ */
+export function UnsavedDialog({ open, reload, entries, returnFocus = null }: { open: boolean; reload: boolean; entries: readonly UnsavedEntry[]; returnFocus?: Element | null }) {
   return (
     <ConfirmDialog
       open={open}
+      onCloseAutoFocus={(e) => {
+        e.preventDefault();
+        if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus({ preventScroll: true });
+      }}
       onOpenChange={(next) => !next && resolvePrompt("stay")}
       title="Discard unsaved changes?"
       description={unsavedDescription(entries)}
@@ -108,6 +122,9 @@ export function UnsavedHost() {
   const [error, setError] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const shown = entries.length > 0 && !dismissed;
+  // Kept after the prompt clears, for the dialog's close (its focus is put back once it has finished closing).
+  const [returnFocus, setReturnFocus] = useState<Element | null>(null);
+  if (prompt && prompt.returnFocus !== returnFocus) setReturnFocus(prompt.returnFocus);
 
   useEffect(() => attachUnsavedHost((href) => router.push(href)), [router]);
 
@@ -143,7 +160,10 @@ export function UnsavedHost() {
   return (
     <>
       {/* Always mounted, so the live region exists before its text arrives and screen readers announce it. */}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-0 z-40">
+      <p aria-live="polite" className="sr-only">
+        {unsavedAnnouncement(shown, reload, error)}
+      </p>
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40">
         {shown && (
           <div
             ref={barRef}
@@ -164,7 +184,7 @@ export function UnsavedHost() {
           </div>
         )}
       </div>
-      <UnsavedDialog open={!!prompt} reload={!!prompt?.reload} entries={entries} />
+      <UnsavedDialog open={!!prompt} reload={!!prompt?.reload} entries={entries} returnFocus={returnFocus} />
     </>
   );
 }

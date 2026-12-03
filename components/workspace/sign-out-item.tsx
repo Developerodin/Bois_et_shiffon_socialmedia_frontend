@@ -4,7 +4,7 @@ import { useState } from "react";
 import { LogOut } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { guardedNavigate, releaseUnloadGuard, restoreUnloadGuard } from "@/components/context/unsaved";
+import { guardedNavigate, releaseUnloadGuard, restoreUnloadGuard, withdrawAgreement } from "@/components/context/unsaved";
 import { clearAllRecent } from "@/lib/recent";
 
 /**
@@ -20,6 +20,7 @@ const signOutNow = (onStart: () => void, onFail: () => void) =>
     clearAllRecent();
     signOut({ redirectTo: "/login" }).catch(() => {
       restoreUnloadGuard();
+      withdrawAgreement();
       onFail();
     });
   });

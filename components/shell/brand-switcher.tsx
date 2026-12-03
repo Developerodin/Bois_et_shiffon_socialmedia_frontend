@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Plus } from "lucide-react";
 import { setActiveContext } from "@/components/context/api";
 import { dropOpenItem } from "@/lib/workspace-view";
-import { guardedNavigate } from "@/components/context/unsaved";
+import { guardedNavigate, withdrawAgreement } from "@/components/context/unsaved";
 import { finishNavigation, startNavigation } from "@/components/nav/nav-progress";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toast } from "@/components/ui/toast";
@@ -105,6 +105,7 @@ function SidebarSwitcher({ workspaceId, brands, activeBrandId, canCreate }: Omit
                     router.refresh();
                   } catch {
                     finishNavigation();
+                    withdrawAgreement();
                     toast({ title: "Couldn't switch business", detail: "Try again.", tone: "warning" });
                   }
                 });

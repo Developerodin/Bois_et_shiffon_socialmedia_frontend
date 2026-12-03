@@ -14,6 +14,7 @@ import {
   resolvePrompt,
   saveFromBar,
   setUnsaved,
+  withdrawAgreement,
 } from "@/components/context/unsaved";
 
 const confirm = vi.fn(() => false);
@@ -26,8 +27,9 @@ const target = {
   removeEventListener: (type: string, fn: unknown, ...rest: unknown[]) => (listeners.remove(type, fn, ...rest), handlers.delete(type)),
 };
 const body = { style: { pointerEvents: "" } };
+const doc = { ...target, body, activeElement: null as unknown };
 vi.stubGlobal("window", { confirm, location: { reload }, ...target });
-vi.stubGlobal("document", { ...target, body });
+vi.stubGlobal("document", doc);
 // True when closing the tab would warn: dispatches beforeunload through whatever the code attached.
 const guardsAttached = () => {
   const e = { preventDefault: vi.fn() };
@@ -169,6 +171,34 @@ describe("the store behind the bar and the dialog", () => {
     expect(getUnsaved().entries).toEqual([]);
     // Still dirty until it unmounts, so the tab guard holds and a later request asks again.
     expect(okToDiscard(vi.fn())).toBe(false);
+  });
+
+  it("remembers what had focus when the dialog opened", () => {
+    withHost();
+    setUnsaved(a, true);
+    doc.activeElement = { id: "caption" };
+    guardedNavigate(vi.fn());
+    expect(getUnsaved().prompt?.returnFocus).toEqual({ id: "caption" });
+    doc.activeElement = null;
+  });
+
+  it("an agreed action that failed lists the editors again, and Save and Discard follow what the bar shows", async () => {
+    withHost();
+    const save = vi.fn(async () => true);
+    const discard = vi.fn();
+    setUnsaved(a, true, () => ({ save, discard }));
+    guardedNavigate(vi.fn());
+    resolvePrompt("discard");
+    expect(getUnsaved().entries).toEqual([]);
+    // Agreed to leave: the bar shows nothing, so its Save and Discard do nothing either.
+    expect(await saveFromBar()).toBe(false);
+    discardFromBar();
+    expect(save).not.toHaveBeenCalled();
+    expect(discard).not.toHaveBeenCalled();
+    // The switch failed: still here, still dirty.
+    withdrawAgreement();
+    expect(getUnsaved().entries.map((e) => e.owner)).toEqual([a]);
+    expect(await saveFromBar()).toBe(true);
   });
 
   it("Keep editing on the bar hides it until another editor gets dirty", () => {

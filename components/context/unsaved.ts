@@ -19,7 +19,8 @@ export type UnsavedOpts = {
   discard?: () => void;
 };
 export type UnsavedEntry = { owner: symbol; label: string; canSave: boolean; canDiscard: boolean };
-type Prompt = { proceed: () => void; stay?: () => void; reload: boolean };
+/** `returnFocus`: what had focus when the dialog opened, focused again when it closes (Radix can't: it opened from code). */
+type Prompt = { proceed: () => void; stay?: () => void; reload: boolean; returnFocus: Element | null };
 export type UnsavedState = {
   /** The dirty editors the bar shows (those the person already agreed to discard are left out). */
   entries: readonly UnsavedEntry[];
@@ -44,8 +45,10 @@ let push: ((href: string) => void) | null = null;
 const EMPTY: UnsavedState = { entries: [], prompt: null, reload: false, dismissed: false };
 let state: UnsavedState = EMPTY;
 const subscribers = new Set<() => void>();
+/** The dirty editors the person hasn't agreed to discard: what the bar shows, saves and discards. */
+const live = () => [...dirty.values()].filter((d) => !agreed.has(d.entry.owner));
 function update(patch: Partial<UnsavedState>) {
-  const entries = [...dirty.values()].map((d) => d.entry).filter((e) => !agreed.has(e.owner));
+  const entries = live().map((d) => d.entry);
   state = { ...state, ...patch, entries };
   if (dirty.size === 0) state = { ...state, reload: false, dismissed: false };
   for (const s of subscribers) s();
@@ -78,6 +81,18 @@ const runAgreed = (fn: () => void) => {
 };
 
 /**
+ * The action the person agreed to failed (a business switch, sign-out, a new brand): their editors are still open and
+ * dirty, so the bar lists them again.
+ */
+export function withdrawAgreement() {
+  if (agreed.size === 0) return;
+  agreed.clear();
+  update({});
+}
+
+const focused = () => (typeof document === "undefined" ? null : document.activeElement);
+
+/**
  * Runs `proceed` when it's fine to close the editors: at once when nothing is unsaved, otherwise after the person
  * chooses Discard in the site's dialog (`stay` runs if they keep editing). Outside the shell it asks with window.confirm.
  */
@@ -85,7 +100,7 @@ export function guardedNavigate(proceed: () => void, stay?: () => void) {
   if (dirty.size === 0 || agreeing) return proceed();
   if (hosts === 0) return window.confirm(DISCARD) ? runAgreed(proceed) : stay?.();
   // A second request while the dialog is open replaces the first: the latest click is what the person wants now.
-  update({ prompt: { proceed, stay, reload: false } });
+  update({ prompt: { proceed, stay, reload: false, returnFocus: focused() } });
 }
 
 /**
@@ -120,8 +135,11 @@ export function discardAndReload() {
 /** The bar's Keep editing: hides it (and leaves reload mode) until another editor gets dirty or a reload key is pressed. */
 export const keepEditing = () => update({ reload: false, dismissed: true });
 
-/** The editor the bar's Save would save: the only dirty one, when it can save. */
-const onlySaver = () => (dirty.size === 1 ? [...dirty.values()][0].read()?.save : undefined);
+/** The editor the bar's Save would save: the only one it shows, when it can save. */
+const onlySaver = () => {
+  const shown = live();
+  return shown.length === 1 ? shown[0].read()?.save : undefined;
+};
 
 /** The bar's Save, when exactly one dirty editor can save. False when it failed. After a reload key, a good save reloads. */
 export async function saveFromBar(): Promise<boolean> {
@@ -134,7 +152,8 @@ export async function saveFromBar(): Promise<boolean> {
 
 /** The bar's Discard, when every dirty editor can discard: each puts its own fields back (or closes). */
 export function discardFromBar() {
-  const all = [...dirty.values()];
+  const all = live();
+  if (all.length === 0) return;
   if (!all.every((d) => d.read()?.discard)) return;
   for (const d of all) d.read()?.discard?.();
   update({ reload: false });
@@ -164,7 +183,20 @@ const onLink = (e: MouseEvent) => {
   // itself when its view changes, so asking here too would ask twice.
   if (to.pathname === window.location.pathname) return;
   const href = to.pathname + to.search + to.hash;
-  if (!okToDiscard(() => (push ? push(href) : (releaseUnloadGuard(), window.location.assign(href))))) {
+  // After Discard the same link is clicked again (asking is off while the continuation runs), so a Next.js Link keeps
+  // its own replace and scroll. The tab guard is off during that click, in case a plain <a> loads a whole page (the
+  // browser asks before unload synchronously, inside the click), and back on right after for an in-app navigation.
+  // A link gone from the page by then is followed with a plain push.
+  const again = () => {
+    if (!a.isConnected) return push ? push(href) : (releaseUnloadGuard(), window.location.assign(href));
+    releaseUnloadGuard();
+    try {
+      a.click();
+    } finally {
+      restoreUnloadGuard();
+    }
+  };
+  if (!okToDiscard(again)) {
     e.preventDefault();
     e.stopPropagation();
   }
@@ -185,7 +217,7 @@ export function onReloadKey(e: KeyboardEvent) {
   if (dirty.size === 0 || hosts === 0 || !isReloadKey(e)) return;
   e.preventDefault();
   // Radix modals make everything outside them inert by turning pointer events off on <body>.
-  if (document.body?.style.pointerEvents === "none") return update({ prompt: { proceed: () => undefined, reload: true } });
+  if (document.body?.style.pointerEvents === "none") return update({ prompt: { proceed: () => undefined, reload: true, returnFocus: focused() } });
   update({ reload: true, dismissed: false });
 }
 

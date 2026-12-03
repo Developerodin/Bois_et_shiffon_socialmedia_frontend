@@ -21,7 +21,7 @@ vi.mock("@/components/ui/dialog", () => {
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-const { UnsavedBarView, UnsavedDialog, unsavedDescription } = await import("@/components/shell/unsaved-bar");
+const { UnsavedBarView, UnsavedDialog, unsavedAnnouncement, unsavedDescription } = await import("@/components/shell/unsaved-bar");
 
 const entry = (label: string, canSave = true, canDiscard = true): UnsavedEntry => ({ owner: Symbol(label), label, canSave, canDiscard });
 const noop = () => {};
@@ -57,6 +57,14 @@ describe("the unsaved-changes bar", () => {
     expect(buttons(html)).toContain("Saving…");
     expect(html.match(/disabled=""/g)).toHaveLength(3);
     expect(bar([entry("this draft")], false, { error: "Couldn't save. Try again." })).toContain("Couldn&#x27;t save. Try again.");
+  });
+
+  it("has no live region of its own: only the announcement text is live", () => {
+    expect(bar([entry("this draft")])).not.toContain("aria-live");
+    expect(unsavedAnnouncement(false, false, null)).toBe("");
+    expect(unsavedAnnouncement(true, false, null)).toBe("Unsaved changes.");
+    expect(unsavedAnnouncement(true, true, null)).toBe("Unsaved changes. Reloading now would lose them.");
+    expect(unsavedAnnouncement(true, true, "Couldn't save. Try again.")).toBe("Unsaved changes. Couldn't save. Try again.");
   });
 
   it("gives every button a 44 px target on touch screens", () => {

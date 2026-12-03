@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { setActiveContext } from "@/components/context/api";
 import { dropOpenItem } from "@/lib/workspace-view";
 import { toast } from "@/components/ui/toast";
-import { guardedNavigate } from "@/components/context/unsaved";
+import { guardedNavigate, withdrawAgreement } from "@/components/context/unsaved";
 import { finishNavigation, startNavigation } from "@/components/nav/nav-progress";
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
 
@@ -36,6 +36,7 @@ export function WorkspaceItems({
             router.refresh();
           }, () => {
             finishNavigation();
+            withdrawAgreement();
             toast({ title: "Couldn't switch workspace", detail: "Try again.", tone: "warning" });
           });
         })
