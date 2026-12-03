@@ -292,8 +292,13 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
     gate === "ideas" ? "The Planner then turns them into dated posts for your review." : gate === "plan" ? "The Brief writer then writes a brief for each post, for your review." : "The Creator then writes each draft and Quality checks it; each post then waits for your approval.";
   const cancellable = canRun && w.status !== "CANCELLED" && w.status !== "DONE";
   const canApprove = canRun && !!gate && !!review;
-  // Why Approve can't be pressed at the plan yet: a post's change is open or being saved.
-  const approveWait = gate === "plan" ? (savingPost ? "Saving your change…" : editingId && review?.posts.some((p) => p.id === editingId) ? "Save or close the post you are changing first." : null) : null;
+  // Why Approve can't be pressed at the plan yet: a post's change is open or being saved, or every post was removed.
+  const approveWait =
+    gate !== "plan" ? null
+    : savingPost ? "Saving your change…"
+    : editingId && review?.posts.some((p) => p.id === editingId) ? "Save or close the post you are changing first."
+    : review && !review.posts.length ? "Nothing left to approve."
+    : null;
   const canRetry = canRun && !!retry;
   // One black button: Approve or Try again when there is one, else the close button.
   const reviewDrafts = w.status === "DONE" && doneSummary(w).ready > 0;
