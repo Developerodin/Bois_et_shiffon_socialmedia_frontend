@@ -284,6 +284,8 @@ describe("workflowStatusLabel", () => {
   it("words DONE from what came out", () => {
     expect(workflowStatusLabel({ status: "DONE", posts: { AWAITING_APPROVAL: 3, APPROVED: 1 } })).toBe("Done: 3 posts await approval");
     expect(workflowStatusLabel({ status: "DONE", posts: { AWAITING_APPROVAL: 1 } })).toBe("Done: 1 post awaits approval");
+    expect(workflowStatusLabel({ status: "DONE", posts: { AWAITING_APPROVAL: 3, BLOCKED: 2 } })).toBe("Done: 3 posts await approval, 2 blocked");
+    expect(workflowStatusLabel({ status: "DONE", posts: { BLOCKED: 2, APPROVED: 1 } })).toBe("Done: 2 blocked");
     expect(workflowStatusLabel({ status: "DONE", posts: { APPROVED: 2, REJECTED: 1 } })).toBe("Done: no posts await approval");
     expect(workflowStatusLabel({ status: "DONE", posts: { CANCELLED: 3 } })).toBe("Done: no drafts were made");
     expect(workflowStatusLabel({ status: "DONE", posts: {} })).toBe("Done: no drafts were made");
