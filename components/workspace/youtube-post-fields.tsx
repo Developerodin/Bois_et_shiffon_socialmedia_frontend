@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SLOW_MS } from "@/lib/net";
 import { putToSlot } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
-import { YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, type ReelSummary, type YouTubePrivacy, type YouTubeSettings } from "@/shared";
+import { REEL_LIMITS, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, type ReelSummary, type YouTubePrivacy, type YouTubeSettings } from "@/shared";
 
 /** The video a YouTube post uploads, as New post picked it: a Studio reel or a verified video upload. */
 export type YouTubeVideoChoice = { kind: "reel" | "upload"; id: string; title: string; previewUrl: string; short: boolean };
@@ -40,15 +40,23 @@ const UPLOAD_FAILED = "Couldn't upload the video. Try again.";
 /** "2 GB" and "60 minutes", from the server's own limits (shared/content-limits.ts). */
 export const UPLOAD_LIMITS_TEXT = `MP4 or MOV, up to ${YOUTUBE_LIMITS.uploadBytesMax / 1_000_000_000} GB and ${YOUTUBE_LIMITS.uploadSecondsMax / 60} minutes`;
 
+/** A reel's video as Instagram takes it (shared REEL_LIMITS, from Meta's Reel specifications). */
+export const REEL_UPLOAD_TEXT = `MP4 or MOV, up to ${REEL_LIMITS.uploadBytesMax / 1_000_000} MB, ${REEL_LIMITS.secondsMin} seconds to ${REEL_LIMITS.secondsMax / 60} minutes, at most ${REEL_LIMITS.widthMax} pixels wide (1080 × 1920 is best)`;
+const KIND = {
+  youtube: { path: "youtube/uploads", bytesMax: YOUTUBE_LIMITS.uploadBytesMax, tooLarge: "That video is too large (up to 2 GB)." },
+  reel: { path: "reels/uploads", bytesMax: REEL_LIMITS.uploadBytesMax, tooLarge: "That video is too large for a reel (up to 300 MB)." },
+} as const;
+
 /**
  * One clip on the video upload path (server/youtube/uploads.ts): a slot, the browser's PUT straight to storage, then
- * the server's check. Refused files throw with the server's reason. `key`: where the checked clip is kept (a reel's
- * draft names it); an older server omits it. New post's YouTube video and a reel's video both upload this way.
+ * the server's check (`kind`: YouTube's limits, or Instagram's for a reel). Refused files throw with the server's
+ * reason. `key`: where the checked clip is kept (a reel's draft names it). New post's YouTube video and a reel's video
+ * both upload this way.
  */
-export async function uploadClip(base: string, file: File, rightsConfirmed: boolean, onStep: (step: string) => void) {
+export async function uploadClip(base: string, file: File, rightsConfirmed: boolean, onStep: (step: string) => void, kind: keyof typeof KIND = "youtube") {
   if (!CLIP_TYPES.includes(file.type)) throw new ApiError(400, "Choose an MP4 or MOV video.");
-  if (file.size > YOUTUBE_LIMITS.uploadBytesMax) throw new ApiError(400, "That video is too large (up to 2 GB).");
-  const slot = await request<{ uploadId: string; url: string; headers: Record<string, string> }>(`${base}/youtube/uploads`, {
+  if (file.size > KIND[kind].bytesMax) throw new ApiError(400, KIND[kind].tooLarge);
+  const slot = await request<{ uploadId: string; url: string; headers: Record<string, string> }>(`${base}/${KIND[kind].path}`, {
     method: "POST",
     body: JSON.stringify({ contentType: file.type, bytes: file.size, rightsConfirmed }),
   });
@@ -57,7 +65,7 @@ export async function uploadClip(base: string, file: File, rightsConfirmed: bool
   onStep("Checking the video…");
   // The server measures it from its header and copies it on the storage side: quick, but give a large file time.
   const checked = await request<{ status: "VERIFIED"; key?: string; previewUrl: string; short: boolean } | { status: "REJECTED"; reason: string }>(
-    `${base}/youtube/uploads/${encodeURIComponent(slot.uploadId)}`,
+    `${base}/${KIND[kind].path}/${encodeURIComponent(slot.uploadId)}`,
     { method: "POST", timeoutMs: SLOW_MS },
   );
   if (checked.status !== "VERIFIED") throw new ApiError(400, checked.reason);
