@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addedTooMany, addPhotosEdit, draftPictureCount, nonJpeg, boardChoice, defaultAccount, mergeBoards, photoShortfall, publishBlocker, publishCalls, usablePhotos, type PublishCheck } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, draftPictureCount, nonJpeg, boardChoice, defaultAccount, mergeBoards, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type PublishCheck } from "@/components/workspace/release";
 
 describe("publishCalls", () => {
   const body = { connectionId: "c1" };
@@ -35,7 +35,7 @@ describe("boardChoice", () => {
 });
 
 describe("publishBlocker", () => {
-  const ok: PublishCheck = { needsBoard: true, boards: [{}], boardId: "b1", uploading: false, imageCount: 1, minImages: 1, maxImages: 1, allHttps: true, needsLink: false, videoHttps: false, later: false, runAt: "", now: new Date("2026-11-30T12:00:00") };
+  const ok: PublishCheck = { needsBoard: true, boards: [{}], boardId: "b1", uploading: false, imageCount: 1, minImages: 1, maxImages: 1, allHttps: true, later: false, runAt: "", now: new Date("2026-11-30T12:00:00") };
   it("is null when everything is in place", () => expect(publishBlocker(ok)).toBeNull());
   it.each<[Partial<PublishCheck>, string]>([
     [{ boardId: "", boards: undefined }, "Loading boards from Pinterest…"],
@@ -46,9 +46,9 @@ describe("publishBlocker", () => {
     [{ imageCount: 0 }, "Add an image."],
     [{ imageCount: 1, minImages: 2, maxImages: 10 }, "Add at least 2 images."],
     [{ imageCount: 2 }, "Use at most 1 image."],
-    [{ imageCount: 1, minImages: 0, maxImages: 0 }, "Reels take a video link, not images."],
+    [{ imageCount: 1, minImages: 0, maxImages: 0 }, "Reels take a video, not images."],
     [{ allHttps: false }, "Image links must start with https://."],
-    [{ needsLink: true }, "Add a public https video link."],
+    [{ noVideo: true }, "This reel has no video yet. Choose one above: it makes a new draft that needs approval before it can publish."],
     [{ later: true }, "Pick a date and time."],
     [{ later: true, runAt: "2026-11-30T11:59" }, "Pick a time in the future."],
   ])("%j says %s", (change, reason) => expect(publishBlocker({ ...ok, ...change })).toBe(reason));
@@ -101,6 +101,13 @@ describe("adding pictures a fixed draft lacks", () => {
       body: { hook: "h", caption: "c", hashtags: ["#a"], slides: ["s"], script: [], pinTitle: "", altText: "alt", photoKeys: ["w/b/1.jpg", "w/b/2.jpg"] },
     });
   });
+  it("puts a clip on a reel's draft as the same edit, its text kept and its pictures left to the server", () => {
+    const body = { hook: "h", caption: "c", hashtags: ["#a"], slides: [], script: ["one"], pinTitle: "", altText: "", photoKeys: ["w/b/cover.jpg"] };
+    expect(videoEdit(3, body, "w/b/clip.mp4")).toEqual({
+      action: "edit", version: 3,
+      body: { hook: "h", caption: "c", hashtags: ["#a"], slides: [], script: ["one"], pinTitle: "", altText: "", videoKey: "w/b/clip.mp4" },
+    });
+  });
   it("takes the pictures Instagram can't post off a draft the pictures are added to", () => {
     const body = { hook: "h", caption: "c", hashtags: [], slides: [], script: [], pinTitle: "", altText: "", photoKeys: ["w/b/1.png", "w/b/2.png"] };
     expect(addPhotosEdit(3, body, ["w/b/3.jpg", "w/b/4.jpg"], "INSTAGRAM").body.photoKeys).toEqual(["w/b/3.jpg", "w/b/4.jpg"]);
@@ -113,7 +120,7 @@ describe("adding pictures a fixed draft lacks", () => {
     expect(usablePhotos("PINTEREST", photos)).toHaveLength(3);
   });
   it("blocks Publish while added pictures wait to be saved as a new draft", () => {
-    const ok: PublishCheck = { needsBoard: false, boards: [], boardId: "", uploading: false, imageCount: 2, minImages: 2, maxImages: 10, allHttps: true, needsLink: false, videoHttps: false, later: false, runAt: "", now: new Date() };
+    const ok: PublishCheck = { needsBoard: false, boards: [], boardId: "", uploading: false, imageCount: 2, minImages: 2, maxImages: 10, allHttps: true, later: false, runAt: "", now: new Date() };
     expect(publishBlocker({ ...ok, photosAdded: true })).toBe("Save the added pictures first. The new draft needs the quality check and approval before it can publish.");
     expect(publishBlocker({ ...ok, photosAdded: false })).toBeNull();
   });
@@ -121,7 +128,7 @@ describe("adding pictures a fixed draft lacks", () => {
 
 describe("the add-pictures limits", () => {
   it("says how many more a short carousel needs instead of a bare image count", () => {
-    const ok: PublishCheck = { needsBoard: false, boards: [], boardId: "", uploading: false, imageCount: 1, minImages: 2, maxImages: 10, allHttps: true, needsLink: false, videoHttps: false, later: false, runAt: "", now: new Date() };
+    const ok: PublishCheck = { needsBoard: false, boards: [], boardId: "", uploading: false, imageCount: 1, minImages: 2, maxImages: 10, allHttps: true, later: false, runAt: "", now: new Date() };
     expect(publishBlocker({ ...ok, shortBy: 1 })).toBe("This carousel needs 1 more picture. Add them above as a new draft.");
     expect(publishBlocker({ ...ok, shortBy: 2, imageCount: 0 })).toBe("This carousel needs 2 more pictures. Add them above as a new draft.");
     expect(publishBlocker({ ...ok, shortBy: 1, minImages: 1, maxImages: 1, imageCount: 0 })).toBe("This post needs a picture. Add it above as a new draft.");

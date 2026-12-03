@@ -40,8 +40,8 @@ export type PublishCheck = {
   minImages: number;
   maxImages: number;
   allHttps: boolean;
-  needsLink: boolean;
-  videoHttps: boolean;
+  /** A non-Studio reel whose draft names no video: one is added as a new draft (videoEdit), never at publish time. */
+  noVideo?: boolean;
   later: boolean;
   /** datetime-local value, "" when none. */
   runAt: string;
@@ -61,12 +61,12 @@ export function publishBlocker(c: PublishCheck): string | null {
     return "Choose a board.";
   }
   if (c.uploading) return "Wait for the upload to finish.";
+  if (c.noVideo) return "This reel has no video yet. Choose one above: it makes a new draft that needs approval before it can publish.";
   if (c.photosAdded) return "Save the added pictures first. The new draft needs the quality check and approval before it can publish.";
   if (c.shortBy) return c.minImages > 1 ? `This carousel needs ${c.shortBy} more picture${c.shortBy === 1 ? "" : "s"}. Add them above as a new draft.` : "This post needs a picture. Add it above as a new draft.";
   if (c.imageCount < c.minImages) return c.minImages > 1 ? `Add at least ${c.minImages} images.` : "Add an image.";
-  if (c.imageCount > c.maxImages) return c.maxImages ? `Use at most ${c.maxImages} image${c.maxImages === 1 ? "" : "s"}.` : "Reels take a video link, not images.";
+  if (c.imageCount > c.maxImages) return c.maxImages ? `Use at most ${c.maxImages} image${c.maxImages === 1 ? "" : "s"}.` : "Reels take a video, not images.";
   if (!c.allHttps) return "Image links must start with https://.";
-  if (c.needsLink && !c.videoHttps) return "Add a public https video link.";
   if (c.later && !c.runAt) return "Pick a date and time.";
   if (c.later && new Date(c.runAt).getTime() <= c.now.getTime()) return "Pick a time in the future.";
   return null;
@@ -105,6 +105,16 @@ export function addPhotosEdit(version: number, body: DraftBody, added: readonly 
   const { hook, caption, hashtags, slides, script, pinTitle, altText } = body;
   const own = usablePhotos(provider, (body.photoKeys ?? []).map((key) => ({ key }))).map((p) => p.key);
   return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText, photoKeys: [...new Set([...own, ...added])] } };
+}
+
+/**
+ * The edit call that puts a verified clip (its kept key) on a non-Studio reel's latest draft: the same "edit" a
+ * person's save sends, every text field kept, so it makes a new version that goes through Quality and needs approval
+ * again. Pictures, the pin link and YouTube settings are left out: the server keeps the version's own.
+ */
+export function videoEdit(version: number, body: DraftBody, videoKey: string) {
+  const { hook, caption, hashtags, slides, script, pinTitle, altText } = body;
+  return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText, videoKey } };
 }
 
 /** The draft's pictures a channel can post: Instagram takes JPEG only, so a PNG on the draft isn't offered there. */
