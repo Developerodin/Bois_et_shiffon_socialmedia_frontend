@@ -105,7 +105,7 @@ export function NeedsAttention({
     <section aria-labelledby="attention-h" className="flex flex-col gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
       <h2 id="attention-h" className="text-sm font-semibold">Needs attention</h2>
       <p className="text-sm">
-        The Creator rewrote this post twice and the quality check still finds {findings.length === 1 ? "a problem" : "problems"}. It won&rsquo;t try again by itself.
+        The Creator rewrote this post twice and the quality check still finds {findings.length === 1 ? "a problem" : "problems"}. It won&rsquo;t try again by itself.{" "}
         {personOnly(results) ? "Only a person can fix these: a new draft wouldn\u2019t change them." : "Read what to fix, then rewrite it once more or fix it yourself."}
       </p>
       {findings.length > 0 && (

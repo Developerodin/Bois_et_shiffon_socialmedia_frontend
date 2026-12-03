@@ -113,3 +113,9 @@ describe("a rewrite that never lands", () => {
     expect(src).toMatch(/setTimeout\([\s\S]*setStarted\(false\)[\s\S]*Agents feed[\s\S]*REWRITE_WAIT_MS/);
   });
 });
+
+describe("the panel's sentences", () => {
+  it("keeps a space between the two sentences", () => {
+    expect(html()).toContain("by itself. Read what to fix");
+  });
+});
