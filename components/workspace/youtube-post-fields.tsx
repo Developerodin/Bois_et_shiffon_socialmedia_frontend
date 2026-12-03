@@ -41,6 +41,30 @@ const UPLOAD_FAILED = "Couldn't upload the video. Try again.";
 export const UPLOAD_LIMITS_TEXT = `MP4 or MOV, up to ${YOUTUBE_LIMITS.uploadBytesMax / 1_000_000_000} GB and ${YOUTUBE_LIMITS.uploadSecondsMax / 60} minutes`;
 
 /**
+ * One clip on the video upload path (server/youtube/uploads.ts): a slot, the browser's PUT straight to storage, then
+ * the server's check. Refused files throw with the server's reason. `key`: where the checked clip is kept (a reel's
+ * draft names it); an older server omits it. New post's YouTube video and a reel's video both upload this way.
+ */
+export async function uploadClip(base: string, file: File, rightsConfirmed: boolean, onStep: (step: string) => void) {
+  if (!CLIP_TYPES.includes(file.type)) throw new ApiError(400, "Choose an MP4 or MOV video.");
+  if (file.size > YOUTUBE_LIMITS.uploadBytesMax) throw new ApiError(400, "That video is too large (up to 2 GB).");
+  const slot = await request<{ uploadId: string; url: string; headers: Record<string, string> }>(`${base}/youtube/uploads`, {
+    method: "POST",
+    body: JSON.stringify({ contentType: file.type, bytes: file.size, rightsConfirmed }),
+  });
+  onStep("Uploading…");
+  await putToSlot(slot, file, UPLOAD_FAILED);
+  onStep("Checking the video…");
+  // The server measures it from its header and copies it on the storage side: quick, but give a large file time.
+  const checked = await request<{ status: "VERIFIED"; key?: string; previewUrl: string; short: boolean } | { status: "REJECTED"; reason: string }>(
+    `${base}/youtube/uploads/${encodeURIComponent(slot.uploadId)}`,
+    { method: "POST", timeoutMs: SLOW_MS },
+  );
+  if (checked.status !== "VERIFIED") throw new ApiError(400, checked.reason);
+  return { uploadId: slot.uploadId, key: checked.key, previewUrl: checked.previewUrl, short: checked.short };
+}
+
+/**
  * New post's YouTube fields: the video (a Studio reel when Reels is on, or a video uploaded on YouTube's own path: MP4
  * or MOV, up to 2 GB and 60 minutes, sent straight to storage and measured there), then title, description, who can watch it, the
  * made-for-kids answer YouTube requires, and tags. Whether it is a Short follows from the video (vertical or square,
@@ -71,25 +95,11 @@ export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { 
   async function upload(file: File | undefined) {
     if (!file) return;
     setUploadError("");
-    if (!CLIP_TYPES.includes(file.type)) return setUploadError("Choose an MP4 or MOV video.");
-    if (file.size > YOUTUBE_LIMITS.uploadBytesMax) return setUploadError("That video is too large (up to 2 GB).");
     setUploading(true);
     onBusy(true);
     try {
-      const slot = await request<{ uploadId: string; url: string; headers: Record<string, string> }>(`${base}/youtube/uploads`, {
-        method: "POST",
-        body: JSON.stringify({ contentType: file.type, bytes: file.size, rightsConfirmed: rights }),
-      });
-      setProgress("Uploading…");
-      await putToSlot(slot, file, UPLOAD_FAILED);
-      setProgress("Checking the video…");
-      // The server measures it from its header and copies it on the storage side: quick, but give a large file time.
-      const checked = await request<{ status: "VERIFIED"; previewUrl: string; short: boolean } | { status: "REJECTED"; reason: string }>(
-        `${base}/youtube/uploads/${encodeURIComponent(slot.uploadId)}`,
-        { method: "POST", timeoutMs: SLOW_MS },
-      );
-      if (checked.status !== "VERIFIED") throw new ApiError(400, checked.reason);
-      set({ video: { kind: "upload", id: slot.uploadId, title: file.name, previewUrl: checked.previewUrl, short: checked.short } });
+      const up = await uploadClip(base, file, rights, setProgress);
+      set({ video: { kind: "upload", id: up.uploadId, title: file.name, previewUrl: up.previewUrl, short: up.short } });
     } catch (e) {
       setUploadError(errorMessage(e, UPLOAD_FAILED));
     } finally {

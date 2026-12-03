@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, Check, CircleAlert, Download, ExternalLink, ImageUp, Info, Plus, Send, ShieldCheck, Undo2, X } from "lucide-react";
+import { CalendarClock, Check, CircleAlert, Download, ExternalLink, ImageUp, Info, LoaderCircle, Plus, Send, ShieldCheck, Undo2, Upload, X } from "lucide-react";
 import { ApiError, request } from "@/components/settings/api";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary } from "@/components/workspace/post-date-field";
-import { addedTooMany, addPhotosEdit, boardChoice, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, boardChoice, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit } from "@/components/workspace/release";
+import { UPLOAD_LIMITS_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
@@ -59,8 +60,12 @@ type Release = {
   postUrl?: string | null;
   accounts: { id: string; displayName: string }[];
   boards?: Record<string, { id: string; name: string }[] | null>;
-  /** A YouTube post's video (signed for an hour), so the approver watches what goes out; other channels omit it. */
+  /**
+   * A YouTube post's or non-Studio reel's video (signed for an hour), so the approver watches what goes out; other
+   * channels omit it. `hasVideo`: the draft names one (a null link then means it couldn't be shown); older servers omit it.
+   */
   videoUrl?: string | null;
+  hasVideo?: boolean;
   /** A Pinterest Pin's planned board; older servers omit it. */
   plannedBoard?: { id: string; name: string } | null;
   /** The account a workflow planned the post for (the schedule step starts on it); older servers omit it. */
@@ -92,6 +97,8 @@ const notGoingOut = (d: Release) =>
   });
 /** Statuses whose board plan the server no longer changes (its EDITABLE leaves them out). */
 const BOARD_LOCKED = ["SCHEDULED", "PUBLISHED", "REVIEWED", "CANCELLED"];
+/** Statuses a draft can still be edited at (the server's EDITABLE): a reel's video is changed as an edit. */
+const EDITABLE = ["PLANNED", "BRIEF_READY", "DRAFT_REVIEW", "AWAITING_APPROVAL", "APPROVED", "REJECTED", "BLOCKED"];
 const SELECT_CLASS = "h-11 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const CONNECTIONS = "/settings?tab=connections";
 const RECONNECT = "connection.reconnect";
@@ -174,6 +181,10 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
   const allOverridable = issues.every((i) => !i.refuses || i.overridable);
   // A studio reel's approval never books a post of its own (on the first account, at an old time): publishing does that.
   const noAutoPublish = data.requirements.studio ? { noAutoPublish: true } : {};
+  // A non-Studio reel's video is part of its draft: a person who can edit chooses a verified clip, which saves a new
+  // version (videoEdit) that goes through Quality and approval again. Never a link at publish time.
+  const reelVideo = data.requirements.needsVideo && !data.requirements.studio;
+  const chooseVideo = reelVideo && perms.includes("content.create") && draftBody && version !== null && EDITABLE.includes(status) ? (key: string) => act(videoEdit(version, draftBody, key)) : undefined;
   const decideProps = { version: version!, issues, canOverride, onDecide: (verdict: Decision["verdict"], note: string, extra: object) => act({ action: "decide", version, verdict, note, ...(verdict === "APPROVED" ? noAutoPublish : {}), ...extra }) };
 
   return (
@@ -184,10 +195,13 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
       {data.videoUrl !== undefined && (
         data.videoUrl ? (
           <video src={data.videoUrl} controls playsInline preload="metadata" className="max-h-80 w-full rounded-lg border border-border bg-black" aria-label="The video this post uploads" />
+        ) : reelVideo && data.hasVideo === false ? (
+          <p className="text-sm text-muted-foreground">This reel has no video yet.</p>
         ) : (
-          <p className="text-sm text-destructive">This post&rsquo;s video can&rsquo;t be shown. Make the post again from its video.</p>
+          <p className="text-sm text-destructive">{reelVideo ? "This reel’s video can’t be shown. Choose it again below." : "This post’s video can’t be shown. Make the post again from its video."}</p>
         )
       )}
+      {chooseVideo && <ReelVideo base={base} version={version!} hasVideo={data.hasVideo !== false} onChosen={chooseVideo} />}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && !BOARD_LOCKED.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
       {issues.length > 0 && (
         <ul aria-label="Issues" className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm">
@@ -442,15 +456,12 @@ function PlannedBoard({ data, canEdit, onSet }: { data: Release; canEdit: boolea
 /** addPhotos: saves pictures added to a draft too short of them as a new draft (absent: this person can't edit the post). */
 function PublishForm({ base, data, photos = [], counted, addPhotos, version, approving, onPublish }: { base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; approving: boolean; onPublish: (b: Record<string, unknown>) => Promise<void> }) {
   const { requirements: req, accounts } = data;
-  // A studio reel posts its own video: no link to ask for.
-  const needsLink = req.needsVideo && !req.studio;
   const [accountId, setAccountId] = useState(() => defaultAccount(accounts, data.plannedConnectionId));
   // Boards made here, per account, merged into every reload so a poll that predates them doesn't drop them.
   const [made, setMade] = useState<Record<string, { id: string; name: string }[]>>({});
   const served = data.boards?.[accountId];
   const boards = useMemo(() => mergeBoards(served, made[accountId] ?? []), [served, made, accountId]);
   const [boardId, setBoardId] = useState("");
-  const [videoUrl, setVideoUrl] = useState("");
   // Only the approved draft's own pictures go out (the server refuses links and other files): its pictures, as signed
   // previews. Instagram takes JPEG only: a PNG picture on the draft isn't offered (the form says so below).
   const usable = usablePhotos(data.requirements.provider, photos);
@@ -468,9 +479,8 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, app
   const [error, setError] = useState<string | null>(null);
   const name = PROVIDER_NAME[req.provider ?? ""] ?? "this channel";
   const account = accounts.find((a) => a.id === accountId);
-  const video = safeHttpUrl(videoUrl.trim());
-  // A typed video link or a chosen time is lost on leaving.
-  useUnsavedGuard(videoUrl !== "" || (later && runAt !== ""));
+  // A chosen time is lost on leaving.
+  useUnsavedGuard(later && runAt !== "");
 
   // Starts on the planned board when this account lists it, else the first; a plan set or changed while the form is open
   // moves the choice to it once (boardChoice).
@@ -502,7 +512,7 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, app
 
   const missing = publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
-    allHttps: true, needsLink, videoHttps: video?.protocol === "https:", later, runAt, now: new Date(), photosAdded, shortBy: short,
+    allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt, now: new Date(), photosAdded, shortBy: short,
   });
 
   async function go() {
@@ -514,7 +524,6 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, app
         connectionId: accountId,
         ...(req.needsBoard ? { boardId, boardName: boards?.find((b) => b.id === boardId)?.name } : {}),
         ...(uploads.length ? { mediaKeys: uploads.map((u) => u.key) } : {}),
-        ...(needsLink ? { videoUrl: videoUrl.trim() } : {}),
         ...(later ? { runAt: new Date(runAt).toISOString() } : {}),
       });
       setConfirming(false);
@@ -570,12 +579,8 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, app
         </div>
       )}
 
-      {needsLink && (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="pub-video" className="text-sm font-medium">Video link</label>
-          <Input id="pub-video" type="url" inputMode="url" placeholder="https://…/reel.mp4" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} className="h-11" aria-describedby="pub-video-help" />
-          <p id="pub-video-help" className="text-xs text-muted-foreground">A public https link to an MP4 (vertical, 3 to 90 seconds). Instagram downloads it from there.</p>
-        </div>
+      {req.needsVideo && !req.studio && data.hasVideo !== false && (
+        <p className="text-xs text-muted-foreground">Instagram gets the video on the approved draft. To use another video, choose it above: that makes a new draft to approve.</p>
       )}
       {req.provider === "YOUTUBE" && (
         <p className="text-xs text-muted-foreground">YouTube gets the approved video with its title, description, tags and privacy. Large clips take a few minutes to upload.</p>
@@ -624,6 +629,53 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, app
       </div>
       {missing && <p id="publish-why" className="flex items-start gap-2 text-sm text-muted-foreground"><Info aria-hidden className="mt-0.5 size-4 shrink-0" />{missing}</p>}
     </form>
+  );
+}
+
+/**
+ * A non-Studio reel's video: a clip uploaded and checked on the video upload path (uploadClip), then saved on the draft
+ * at once (onChosen: a new version, back through Quality and approval). Only a verified clip of this brand can be
+ * named; there is no link to paste.
+ */
+function ReelVideo({ base, version, hasVideo, onChosen }: { base: string; version: number; hasVideo: boolean; onChosen: (key: string) => Promise<void> }) {
+  const [rights, setRights] = useState(false);
+  const [step, setStep] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  // An upload or a save under way is lost on leaving.
+  useUnsavedGuard(step !== null);
+
+  async function choose(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    setStep("Uploading…");
+    try {
+      const up = await uploadClip(base, file, rights, setStep);
+      if (!up.key) throw new ApiError(0, "The server didn't name the checked video. Reload and try again.");
+      setStep("Saving…");
+      await onChosen(up.key);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setStep(null);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+      <p className="text-sm font-medium">{hasVideo ? "Change the video" : "Choose the reel’s video"}</p>
+      <p className="text-xs text-muted-foreground">{UPLOAD_LIMITS_TEXT}. Saving it makes draft v{version + 1}: it goes through the quality check and needs approval again before it can publish.</p>
+      <label className="flex min-h-11 items-start gap-2 text-sm">
+        <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} disabled={step !== null} className="mt-0.5 size-4 accent-primary" />
+        <span>I have the rights to post this video, its music and anyone in it.</span>
+      </label>
+      <input ref={fileInput} type="file" accept="video/mp4,video/quicktime" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void choose(e.target.files?.[0])} />
+      <Button type="button" variant="outline" className="w-fit" disabled={!rights || step !== null} onClick={() => fileInput.current?.click()}>
+        {step ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Upload aria-hidden />} {step ?? (hasVideo ? "Choose another video" : "Choose a video")}
+      </Button>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </div>
   );
 }
 
