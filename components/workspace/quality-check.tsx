@@ -12,8 +12,8 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
  * A draft's quality check in the post inspector: the overall result, how many checks passed and the warnings and
- * blockers, then each check as a row that opens to its note. Warnings and blockers start open and are tinted; passes
- * start closed. Every check's text stays in the page.
+ * blockers, then each check as a row that opens to its note and, for a problem, its suggested fix (checks from
+ * 2026-12-03 on). Warnings and blockers start open and are tinted; passes start closed. Every check's text stays in the page.
  */
 export function QualityCheck({ check }: { check: { overall: "PASS" | "WARN" | "BLOCKER"; results: readonly CheckResult[] } }) {
   const { results } = check;
@@ -48,6 +48,11 @@ export function QualityCheck({ check }: { check: { overall: "PASS" | "WARN" | "B
                   <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none" />
                 </summary>
                 <p className="pb-2 pl-8 pr-2 text-muted-foreground">{r.note}</p>
+                {r.fix && !pass && (
+                  <p className="-mt-1 pb-2 pl-8 pr-2">
+                    <span className="font-medium">Suggested fix:</span> {r.fix}
+                  </p>
+                )}
               </details>
             </li>
           );
