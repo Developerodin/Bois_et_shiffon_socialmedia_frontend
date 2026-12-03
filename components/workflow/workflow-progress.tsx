@@ -82,13 +82,15 @@ function useLineChanges(line: Line): Transitions {
 /**
  * The headline and the one it replaced, kept across polls (React's "state from the previous render", as
  * useLineChanges): `prev` is set only when the text changes, so opening the dialog plays nothing; `done` drops it once
- * its fade-out ends.
+ * its fade-out ends. Under reduced motion there is no fade (and no animationend to drop it), so `prev` is never kept.
  */
 function useHeadline(text: string) {
   const [s, setS] = useState<{ text: string; prev: string | null }>({ text, prev: null });
   const done = () => setS((x) => (x.prev === null ? x : { ...x, prev: null }));
   if (s.text !== text) {
-    const next = { text, prev: s.text };
+    // Changes come from polls, so only in the browser; the guard keeps a server render safe.
+    const still = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const next = { text, prev: still ? null : s.text };
     setS(next);
     return { ...next, done };
   }
