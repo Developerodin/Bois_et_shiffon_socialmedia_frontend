@@ -1,8 +1,9 @@
 "use client";
 
 import { Activity, CircleCheck, Info, ListTodo, TriangleAlert, type LucideIcon } from "lucide-react";
-import { notificationMeta, type NotificationCategory, type NotificationDto } from "@/shared";
+import { notificationMeta, zoneCity, type NotificationCategory, type NotificationDto } from "@/shared";
 import { dayTime } from "@/lib/time";
+import { zonedDayTime } from "@/lib/zoned-time";
 import { scopeLine } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +42,21 @@ export function workflowNoticeText(n: NotificationDto): { title: string; detail:
   }
 }
 
+/**
+ * A post-date notice in words, in the zone it was set in: "Harsh moved this approved post from Tue 9 Dec, 10:00 to
+ * Fri 12 Dec, 14:00 (Paris time). Approval remains valid." Null when the notice carries no dates (an older row).
+ */
+export function postDateText(n: NotificationDto): string | null {
+  const d = n.postDate;
+  if (!d) return null;
+  const who = n.actor ? n.actor.name : "Someone";
+  const at = (iso: string | null) => (iso ? zonedDayTime(iso, d.timeZone) : "no date");
+  const verb = d.op === "move" ? "moved this scheduled post" : d.op === "clear" ? "removed the date of this approved post" : "moved this approved post";
+  if (d.op === "set" && !d.from) return `${who} set this approved post for ${at(d.to)} (${zoneCity(d.timeZone)} time). Approval remains valid.`;
+  const span = d.op === "clear" ? ` (was ${at(d.from)})` : ` from ${at(d.from)} to ${at(d.to)}`;
+  return `${who} ${verb}${span} (${zoneCity(d.timeZone)} time). Approval remains valid.`;
+}
+
 /** What happened, in words. The task's title shows beside it as text (never as HTML). A group says how many. */
 export function notificationText(n: NotificationDto): string {
   const flow = workflowNoticeText(n);
@@ -65,6 +81,8 @@ export function notificationText(n: NotificationDto): string {
         return `${c} ads alerts`;
       case "SEO_ALERT":
         return `${c} search traffic alerts`;
+      case "POST_DATE":
+        return `${c} approved posts changed date`;
       default:
         return `${c} task updates`;
     }
@@ -88,6 +106,8 @@ export function notificationText(n: NotificationDto): string {
     case "SEO_ALERT":
       // Server text too ("3 pages losing search traffic, e.g. /a"), shown as text.
       return n.alert?.text ?? "Pages losing search traffic";
+    case "POST_DATE":
+      return postDateText(n) ?? `${who} changed an approved post's date`;
     default:
       return "A task changed";
   }
@@ -115,6 +135,7 @@ export function itemText(n: NotificationDto): { title: string; description: stri
   if ((n.kind === "AD_ALERT" || n.kind === "SEO_ALERT") && n.count === 1) {
     return { title: n.kind === "AD_ALERT" ? "Ads alert" : "Search traffic alert", description: n.alert?.text ?? null, context: null };
   }
+  if (n.kind === "POST_DATE" && n.count === 1) return { title: notificationText(n), description: n.postDate?.title || null, context: null };
   return { title: notificationText(n), description: n.count === 1 ? n.taskTitle : null, context: null };
 }
 

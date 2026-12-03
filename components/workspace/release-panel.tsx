@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
+import { approvalSummary } from "@/components/workspace/post-date-field";
 import { addedTooMany, addPhotosEdit, boardChoice, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos } from "@/components/workspace/release";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
@@ -68,6 +69,10 @@ type Release = {
   attempts: Attempt[];
   productIssues: ProductIssue[];
   campaign: Campaign | null;
+  /** The planned date's zone (null: the browser's); older servers omit it. */
+  date?: { timeZone: string | null };
+  /** Where an approval sends it: the channel and the account auto-publish would use; older servers omit it. */
+  goesOut?: { channel: string; account: string | null };
 };
 
 const PROVIDER_NAME: Record<string, string> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
@@ -207,7 +212,7 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
         )
       ) : status === "AWAITING_APPROVAL" && version !== null ? (
         canApprove ? (
-          <ApproveForm {...decideProps} blocked={qualityBlocked} ownDraft={data.approveRefusal ?? null} />
+          <ApproveForm {...decideProps} blocked={qualityBlocked} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data)} />
         ) : (
           <p className="text-sm text-muted-foreground">Waiting for a brand approver to sign off draft v{version}.</p>
         )
@@ -275,7 +280,7 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
  * ownDraft: the server's reason this person can't approve (they wrote the draft): both approve buttons stay off and the
  * reason shows first; changes and reject stay open.
  */
-function ApproveForm({ version, blocked, issues, canOverride, ownDraft, approved = false, onDecide }: { version: number; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; onDecide: (v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
+function ApproveForm({ version, blocked, issues, canOverride, ownDraft, approved = false, summary, onDecide }: { version: number; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
   // An issue only a rewrite fixes (a wrong price, a changed or withdrawn offer): the note starts with what to fix.
   // Fixed at mount: a poll that changes the issues mustn't make an untouched note count as unsaved.
   const [startNote] = useState(() => issues.filter((i) => i.refuses && !i.overridable).map((i) => i.message).join("\n"));
@@ -327,6 +332,7 @@ function ApproveForm({ version, blocked, issues, canOverride, ownDraft, approved
           <span>{ownDraft}.</span>
         </p>
       )}
+      {!ownDraft && summary && <p data-testid="approval-summary" className="text-sm font-medium">{summary}</p>}
       {/* Someone who can't approve isn't signing anything off. */}
       {!ownDraft && (
         <p className="flex items-start gap-2 text-sm">

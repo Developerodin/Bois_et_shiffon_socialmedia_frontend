@@ -14,6 +14,8 @@ import { composeChoices, isWrittenChannel, postedByHand } from "@/lib/new-post";
 import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem, type YouTubeDraft } from "@/components/workspace/youtube-post-fields";
 import { workspaceIdOf } from "@/lib/plan-credits";
 import { nowLocalInput } from "@/lib/time";
+import { browserZone, instantOf } from "@/lib/zoned-time";
+import { DateTimeField } from "@/components/workspace/post-date-field";
 import { cn } from "@/lib/utils";
 import { CAPTION_LIMITS, CONTENT_GOALS, CONTENT_GOAL_LABELS, captionMaxFor, writtenPostProblem, type ContentGoal, type LibraryPhoto } from "@/shared";
 
@@ -25,8 +27,8 @@ const DIRECTION_MAX = 500;
  * limits, shared with the server) and it goes to the check. YouTube: the person picks a video (a Studio reel or an uploaded
  * clip) and writes its title and description; it goes to the check too. A Reel or a story points to where those are made.
  * With `open`/`onOpenChange` (the top bar's quick create) the caller opens it and no "New post" button shows.
- * `at` (a datetime-local value; the calendar's empty day) adds a date and time field set to it, and the post is made on
- * that date; cleared, or without `at`, the post is made undated as before.
+ * The optional date and time field always shows (in the browser's zone, as the Schedule field): `at` (a datetime-local
+ * value; the calendar's empty day) fills it; empty, the post is made undated (No date).
  * `filter`: the calendar's channel filter (a channel or a group); the dialog offers that channel's choices and starts on
  * the first. Without it, every channel. `reelsOn`: the Reels pages are on, so a Reel links to them.
  */
@@ -81,7 +83,10 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const textMax = captionMaxFor(choice.channel);
   // The server's own check (shared/content-limits.ts): what still stops the post, said under the form.
   const yt = choice.kind === "youtube";
-  const problem = yt ? (uploading ? "Uploading the clip…" : youtubeDraftProblem(youtube)) : written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: photo ? 1 : 0 }) : photo ? null : "Choose a photo to draft the post.";
+  // A new post's date is from now on (the server refuses a past one); empty is fine (No date).
+  const whenAt = when ? instantOf(when, browserZone()) : null;
+  const dateProblem = when && !(whenAt && whenAt.getTime() > Date.now()) ? "Pick a date and time from now on, or leave it empty." : null;
+  const problem = (yt ? (uploading ? "Uploading the clip…" : youtubeDraftProblem(youtube)) : written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: photo ? 1 : 0 }) : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
   const creates = choice.kind === "ai" || choice.kind === "written" || yt;
 
   function change(next: boolean) {
@@ -94,7 +99,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     if (!creates || problem || busy) return;
     setBusy(true);
     setError("");
-    const scheduledFor = at && when ? { scheduledFor: new Date(when).toISOString() } : {};
+    const scheduledFor = whenAt ? { scheduledFor: whenAt.toISOString() } : {};
     const body = yt
       ? { ...youtubeBody(youtube), ...scheduledFor, requestId }
       : written
@@ -241,11 +246,11 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 {imageField}
               </>
             )}
-            {creates && at !== undefined && (
-              <label className="flex flex-col gap-1.5 text-sm font-medium">
-                Date and time
-                <Input type="datetime-local" value={when} min={nowLocalInput()} onChange={(e) => setWhen(e.target.value)} className="h-11 w-fit" />
-              </label>
+            {creates && (
+              <div className="flex flex-col gap-1">
+                <DateTimeField label="Date and time (optional)" value={when} min={nowLocalInput()} onChange={setWhen} zone={browserZone()} />
+                <p className="text-xs text-muted-foreground">{when ? "You can change it later on the post." : "Empty: the post goes to No date. You can set a date later."}</p>
+              </div>
             )}
             {creates && problem && <p id="new-post-problem" className="text-xs text-muted-foreground">{problem}</p>}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
