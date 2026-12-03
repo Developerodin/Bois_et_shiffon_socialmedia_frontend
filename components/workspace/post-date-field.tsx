@@ -5,7 +5,7 @@ import { CalendarClock, CircleAlert, LoaderCircle } from "lucide-react";
 import { errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { fetchShared, JOB_INTERVALS, putShared, refetchShared, useJob } from "@/components/workspace/use-job";
+import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
 import { browserZone, instantOf, wallIn, zonedDayTime } from "@/lib/zoned-time";
 import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
@@ -81,7 +81,8 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged }
         method: "POST",
         body: JSON.stringify({ action: "set-date", from: current ?? null, scheduledFor: to, requestId: id, timeZone: browserZone() }),
       });
-      putShared(url, res);
+      // A fresh read, not this reply: the post's GET also carries boards and story frames that set-date doesn't return.
+      await fetchShared(url, true).catch(() => undefined);
       setWarnings(res.dateChange?.warnings ?? []);
       setEditing(false);
       onChanged();
