@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { addPhotosEdit, boardChoice, defaultAccount, mergeBoards, photoShortfall, publishBlocker, publishCalls, usablePhotos } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, boardChoice, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos } from "@/components/workspace/release";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
@@ -159,7 +159,9 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
   const canPublish = perms.includes("publish.execute");
   // Adding pictures is an edit (content.create, as the server checks): a new draft that needs Quality and approval again.
   const addPhotos = perms.includes("content.create") && draftBody && version !== null ? (added: string[]) => act(addPhotosEdit(version, draftBody, added)) : undefined;
-  const short = photoShortfall({ photosFixed, photoCount: usablePhotos(data.requirements.provider, photos ?? []).length, minImages: data.requirements.minImages, maxImages: data.requirements.maxImages });
+  // Counted from the draft's keys (a preview that failed to sign still counts); without them, from the previews.
+  const counted = draftPictureCount(data.requirements.provider, draftBody?.photoKeys ?? (photos ?? []).map((p) => p.key));
+  const short = photoShortfall({ photosFixed, photoCount: counted.usable, minImages: data.requirements.minImages, maxImages: data.requirements.maxImages });
   // "Approve anyway" past a product issue vouches for product data too (rules.approve).
   const canOverride = canApprove && perms.includes("rules.approve");
   const issues = ["AWAITING_APPROVAL", "APPROVED", "SCHEDULED"].includes(status) ? data.productIssues : [];
@@ -197,7 +199,7 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
       {approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
         // A blocking check: the page says why above, and there is no form.
         qualityBlocked ? null : (status === "APPROVED" || canApprove) && canPublish ? (
-          <PublishForm base={base} data={data} photos={photos} photosFixed={photosFixed} addPhotos={addPhotos} version={version} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} />
+          <PublishForm base={base} data={data} photos={photos} photosFixed={photosFixed} counted={counted} addPhotos={addPhotos} version={version} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {canPublish ? "Your role can't approve reels, so it can't publish this one." : "Your role can't publish reels. Someone who can publish will post it."}
@@ -224,7 +226,7 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
       ) : status === "APPROVED" && data.approvalValid && data.requirements.frames ? (
         canPublish ? (
           <>
-            <PublishForm base={base} data={data} photos={photos} photosFixed={photosFixed} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} />
+            <PublishForm base={base} data={data} photos={photos} photosFixed={photosFixed} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} />
             <StoryByHand base={base} id={id} data={data} canDownload={perms.includes("content.download")} onAct={act} />
           </>
         ) : (
@@ -238,14 +240,14 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
       ) : status === "APPROVED" && data.approvalValid ? (
         canPublish ? (
           <>
-            <PublishForm base={base} data={data} photos={photos} photosFixed={photosFixed} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} />
+            <PublishForm base={base} data={data} photos={photos} photosFixed={photosFixed} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} />
             <PostedByHand studio={!!data.requirements.studio} onAct={act} />
           </>
         ) : (
           <>
             <p className="text-sm text-muted-foreground">Approved. Someone who can publish will post it.</p>
             {/* An editor who can't publish can still add the pictures a short carousel lacks. */}
-            {short > 0 && version !== null && <AddPictures base={base} requirements={data.requirements} have={usablePhotos(data.requirements.provider, photos ?? []).length} version={version} addPhotos={addPhotos} />}
+            {short > 0 && version !== null && <AddPictures base={base} requirements={data.requirements} counted={counted} version={version} addPhotos={addPhotos} />}
           </>
         )
       ) : status === "APPROVED" ? (
@@ -432,7 +434,7 @@ function PlannedBoard({ data, canEdit, onSet }: { data: Release; canEdit: boolea
 
 /** approving: the press approves draft v`version` first (approveFirst). */
 /** addPhotos: saves pictures added to a draft too short of them as a new draft (absent: this person can't edit the post). */
-function PublishForm({ base, data, photos = [], photosFixed = false, addPhotos, version, approving, onPublish }: { base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; photosFixed?: boolean; addPhotos?: (added: string[]) => Promise<void>; version: number; approving: boolean; onPublish: (b: Record<string, unknown>) => Promise<void> }) {
+function PublishForm({ base, data, photos = [], photosFixed = false, counted, addPhotos, version, approving, onPublish }: { base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; photosFixed?: boolean; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; approving: boolean; onPublish: (b: Record<string, unknown>) => Promise<void> }) {
   const { requirements: req, accounts } = data;
   // A studio reel posts its own video: no link to ask for.
   const needsLink = req.needsVideo && !req.studio;
@@ -454,7 +456,7 @@ function PublishForm({ base, data, photos = [], photosFixed = false, addPhotos, 
   const [uploads, setUploads] = useState<{ key: string; previewUrl: string }[]>(() => usable.slice(0, data.requirements.maxImages));
   const added = uploads.some((u) => !photos.some((p) => p.key === u.key));
   // Pictures a fixed draft lacks are added in AddPictures, saved as a new draft, never posted with this approval.
-  const short = photoShortfall({ photosFixed, photoCount: usable.length, minImages: req.minImages, maxImages: req.maxImages });
+  const short = photoShortfall({ photosFixed, photoCount: counted.usable, minImages: req.minImages, maxImages: req.maxImages });
   const [photosAdded, setPhotosAdded] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -503,7 +505,7 @@ function PublishForm({ base, data, photos = [], photosFixed = false, addPhotos, 
 
   const missing = publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading, imageCount, minImages: req.minImages, maxImages: req.maxImages,
-    allHttps, needsLink, videoHttps: video?.protocol === "https:", later, runAt, now: new Date(), photosAdded,
+    allHttps, needsLink, videoHttps: video?.protocol === "https:", later, runAt, now: new Date(), photosAdded, shortBy: short,
   });
 
   async function upload(files: FileList | null) {
@@ -511,7 +513,7 @@ function PublishForm({ base, data, photos = [], photosFixed = false, addPhotos, 
     setUploading(true);
     setError(null);
     try {
-      await uploadMedia(base, files, (u) => setUploads((prev) => [...prev, u]));
+      await uploadMedia(base, Array.from(files), (u) => setUploads((prev) => [...prev, u]), req.provider);
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -626,16 +628,19 @@ function PublishForm({ base, data, photos = [], photosFixed = false, addPhotos, 
               <li key={u.key} className="relative">
                 {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed link */}
                 <img src={u.previewUrl} alt={`Image ${i + 1}`} className="size-16 rounded-md border border-border object-cover" />
+                {/* The approved draft's pictures go out as they are: nothing to take off. */}
+                {!photosFixed && (
                 <button type="button" onClick={() => setUploads((prev) => prev.filter((x) => x.key !== u.key))} aria-label={`Remove image ${i + 1}`} className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full border border-border bg-background text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <X aria-hidden className="size-3.5" />
                 </button>
+                )}
               </li>
             ))}
           </ul>
         )}
         {skippedPng > 0 && <p className="text-xs text-muted-foreground">{skippedPng === 1 ? "A PNG picture on this post isn't offered" : `${skippedPng} PNG pictures on this post aren't offered`}: Instagram only takes JPEG. {photosFixed ? "Edit the post to use a JPEG photo." : "Edit the post to use a JPEG photo, or paste a link."}</p>}
         {photosFixed && short > 0 ? (
-          <AddPictures base={base} requirements={req} have={usable.length} version={version} addPhotos={addPhotos} onPending={setPhotosAdded} />
+          <AddPictures base={base} requirements={req} counted={counted} version={version} addPhotos={addPhotos} onPending={setPhotosAdded} />
         ) : photosFixed ? (
           <p className="text-xs text-muted-foreground">This post publishes the pictures on its approved draft. To use another picture, edit the post first.</p>
         ) : (
@@ -674,8 +679,9 @@ function PublishForm({ base, data, photos = [], photosFixed = false, addPhotos, 
 }
 
 /** Uploads files to the brand's private storage one by one, handing each stored picture on as it lands. */
-async function uploadMedia(base: string, files: FileList, onOne: (u: { key: string; previewUrl: string }) => void) {
-  for (const file of Array.from(files)) {
+async function uploadMedia(base: string, files: readonly File[], onOne: (u: { key: string; previewUrl: string }) => void, provider?: string | null) {
+  if (nonJpeg(provider, files)) throw new Error("Instagram only accepts JPEG photos. Choose .jpg files.");
+  for (const file of files) {
     const body = new FormData();
     body.append("file", file);
     onOne(await request<{ key: string; previewUrl: string }>(`${base}/media`, { method: "POST", body, headers: {} }));
@@ -687,7 +693,7 @@ async function uploadMedia(base: string, files: FileList, onOne: (u: { key: stri
  * same edit a person's save sends), which goes through Quality and needs approval again; never posted with this
  * approval. addPhotos absent: this person can't edit the post. onPending: added pictures wait to be saved.
  */
-function AddPictures({ base, requirements: req, have, version, addPhotos, onPending }: { base: string; requirements: Release["requirements"]; have: number; version: number; addPhotos?: (added: string[]) => Promise<void>; onPending?: (pending: boolean) => void }) {
+function AddPictures({ base, requirements: req, counted, version, addPhotos, onPending }: { base: string; requirements: Release["requirements"]; counted: { all: number; usable: number }; version: number; addPhotos?: (added: string[]) => Promise<void>; onPending?: (pending: boolean) => void }) {
   const many = req.maxImages > 1;
   const [added, setAdded] = useState<{ key: string; previewUrl: string }[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -703,7 +709,11 @@ function AddPictures({ base, requirements: req, have, version, addPhotos, onPend
     setUploading(true);
     setError(null);
     try {
-      await uploadMedia(base, files, (u) => setAdded((prev) => [...prev, u]));
+      // Only as many as the channel takes with the draft's own pictures; the rest isn't uploaded.
+      const room = Math.max(0, req.maxImages - counted.all - added.length);
+      const picked = Array.from(files);
+      await uploadMedia(base, picked.slice(0, room), (u) => setAdded((prev) => [...prev, u]), req.provider);
+      if (picked.length > room) setError(`This channel takes at most ${req.maxImages} pictures; only ${room} more fit.`);
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -713,10 +723,14 @@ function AddPictures({ base, requirements: req, have, version, addPhotos, onPend
   }
   async function save() {
     if (!addPhotos) return;
+    const tooMany = addedTooMany(req.maxImages, counted.all, added.length);
+    if (tooMany) return setError(tooMany);
     setSaving(true);
     setError(null);
     try {
       await addPhotos(added.map((u) => u.key));
+      // Saved: nothing waits any more, so leaving the page doesn't ask.
+      setAdded([]);
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -726,7 +740,7 @@ function AddPictures({ base, requirements: req, have, version, addPhotos, onPend
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-      <p className="text-sm">{many ? `This carousel needs at least ${req.minImages} pictures; the approved draft has ${have}.` : "This post needs a picture; the approved draft has none."}</p>
+      <p className="text-sm">{many ? `This carousel needs at least ${req.minImages} pictures; the approved draft has ${counted.usable} usable.` : "This post needs a picture; the approved draft has none."}</p>
       {addPhotos ? (
         <>
           <p className="text-xs text-muted-foreground">Add {req.provider === "INSTAGRAM" ? "JPG" : "JPG or PNG"} pictures (up to 4 MB each). Saving them makes draft v{version + 1}: it goes through the quality check and needs approval again before it can publish.</p>
@@ -745,7 +759,7 @@ function AddPictures({ base, requirements: req, have, version, addPhotos, onPend
           )}
           <input ref={fileInput} type="file" accept={req.provider === "INSTAGRAM" ? "image/jpeg" : "image/jpeg,image/png"} multiple={many} className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void upload(e.target.files)} />
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" disabled={uploading || saving || have + added.length >= req.maxImages} onClick={() => fileInput.current?.click()}>
+            <Button type="button" variant="outline" disabled={uploading || saving || counted.all + added.length >= req.maxImages} onClick={() => fileInput.current?.click()}>
               <ImageUp aria-hidden /> {uploading ? "Uploading…" : "Add pictures"}
             </Button>
             {added.length > 0 && (

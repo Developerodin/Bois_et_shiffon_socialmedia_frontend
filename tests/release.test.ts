@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addPhotosEdit, boardChoice, defaultAccount, mergeBoards, photoShortfall, publishBlocker, publishCalls, usablePhotos, type PublishCheck } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, draftPictureCount, nonJpeg, boardChoice, defaultAccount, mergeBoards, photoShortfall, publishBlocker, publishCalls, usablePhotos, type PublishCheck } from "@/components/workspace/release";
 
 describe("publishCalls", () => {
   const body = { connectionId: "c1" };
@@ -110,5 +110,27 @@ describe("adding pictures a fixed draft lacks", () => {
     const ok: PublishCheck = { needsBoard: false, boards: [], boardId: "", uploading: false, imageCount: 2, minImages: 2, maxImages: 10, allHttps: true, needsLink: false, videoHttps: false, later: false, runAt: "", now: new Date() };
     expect(publishBlocker({ ...ok, photosAdded: true })).toBe("Save the added pictures first. The new draft needs the quality check and approval before it can publish.");
     expect(publishBlocker({ ...ok, photosAdded: false })).toBeNull();
+  });
+});
+
+describe("the add-pictures limits", () => {
+  it("says how many more a short carousel needs instead of a bare image count", () => {
+    const ok: PublishCheck = { needsBoard: false, boards: [], boardId: "", uploading: false, imageCount: 1, minImages: 2, maxImages: 10, allHttps: true, needsLink: false, videoHttps: false, later: false, runAt: "", now: new Date() };
+    expect(publishBlocker({ ...ok, shortBy: 1 })).toBe("This carousel needs 1 more picture. Add them above as a new draft.");
+    expect(publishBlocker({ ...ok, shortBy: 2, imageCount: 0 })).toBe("This carousel needs 2 more pictures. Add them above as a new draft.");
+    expect(publishBlocker({ ...ok, shortBy: 1, minImages: 1, maxImages: 1, imageCount: 0 })).toBe("This post needs a picture. Add it above as a new draft.");
+  });
+  it("counts the draft's keys, not its signed previews", () => {
+    expect(draftPictureCount("INSTAGRAM", ["a.jpg", "b.png"])).toEqual({ all: 2, usable: 1 });
+    expect(draftPictureCount("PINTEREST", ["a.jpg", "b.png"])).toEqual({ all: 2, usable: 2 });
+  });
+  it("refuses more added pictures than fit with the draft's own", () => {
+    expect(addedTooMany(10, 9, 1)).toBeNull();
+    expect(addedTooMany(10, 9, 3)).toBe("This channel takes at most 10 pictures and the draft has 9: remove 2.");
+  });
+  it("refuses non-JPEG files for Instagram only", () => {
+    expect(nonJpeg("INSTAGRAM", [{ type: "image/jpeg" }, { type: "image/png" }])).toBe(true);
+    expect(nonJpeg("INSTAGRAM", [{ type: "image/jpeg" }])).toBe(false);
+    expect(nonJpeg("PINTEREST", [{ type: "image/png" }])).toBe(false);
   });
 });

@@ -48,6 +48,8 @@ export type PublishCheck = {
   now: Date;
   /** Pictures added to a draft whose pictures are fixed: they make a new draft, so this one can't publish them. */
   photosAdded?: boolean;
+  /** Pictures a draft that fixes its pictures lacks (photoShortfall): they can only come as a new draft. */
+  shortBy?: number;
 };
 
 /** Why Publish is disabled, as a sentence shown under it, or null when it can be pressed. The first reason wins. */
@@ -60,6 +62,7 @@ export function publishBlocker(c: PublishCheck): string | null {
   }
   if (c.uploading) return "Wait for the upload to finish.";
   if (c.photosAdded) return "Save the added pictures first. The new draft needs the quality check and approval before it can publish.";
+  if (c.shortBy) return c.minImages > 1 ? `This carousel needs ${c.shortBy} more picture${c.shortBy === 1 ? "" : "s"}. Add them above as a new draft.` : "This post needs a picture. Add it above as a new draft.";
   if (c.imageCount < c.minImages) return c.minImages > 1 ? `Add at least ${c.minImages} images.` : "Add an image.";
   if (c.imageCount > c.maxImages) return c.maxImages ? `Use at most ${c.maxImages} image${c.maxImages === 1 ? "" : "s"}.` : "Reels take a video link, not images.";
   if (!c.allHttps) return "Image links must start with https://.";
@@ -93,7 +96,8 @@ type DraftBody = { hook: string; caption: string; hashtags: string[]; slides: st
 /**
  * The edit call that adds pictures to the latest draft: the same "edit" a person's save sends (a new version, back to
  * the quality check, the old approval no longer holding), with every field the editor sends kept as it is. The pin
- * link and YouTube settings are left out, so the server keeps the version's own.
+ * link and YouTube settings are left out, so the server keeps the version's own; the text is unchanged, so the
+ * server keeps the Creator's claims to confirm too (saveDraft drops them only when the text changes).
  */
 export function addPhotosEdit(version: number, body: DraftBody, added: readonly string[]) {
   const { hook, caption, hashtags, slides, script, pinTitle, altText } = body;
@@ -103,4 +107,23 @@ export function addPhotosEdit(version: number, body: DraftBody, added: readonly 
 /** The draft's pictures a channel can post: Instagram takes JPEG only, so a PNG on the draft isn't offered there. */
 export function usablePhotos<P extends { key: string }>(provider: string | null | undefined, photos: readonly P[]): readonly P[] {
   return provider === "INSTAGRAM" ? photos.filter((p) => /\.jpe?g$/i.test(p.key)) : photos;
+}
+
+/**
+ * The draft's own picture keys counted for the shortfall: all of them (the cap on what can be added) and those this
+ * channel can post. Counted from the keys, not the signed previews, so a preview that failed to sign isn't "has 0".
+ */
+export function draftPictureCount(provider: string | null | undefined, keys: readonly string[]): { all: number; usable: number } {
+  return { all: keys.length, usable: usablePhotos(provider, keys.map((key) => ({ key }))).length };
+}
+
+/** Why the added pictures can't be saved yet (more than the channel takes with the draft's own), or null. */
+export function addedTooMany(maxImages: number, draftCount: number, added: number): string | null {
+  const room = Math.max(0, maxImages - draftCount);
+  return added > room ? `This channel takes at most ${maxImages} pictures and the draft has ${draftCount}: remove ${added - room}.` : null;
+}
+
+/** Files Instagram can't take (it accepts JPEG only), refused before anything uploads. */
+export function nonJpeg(provider: string | null | undefined, files: readonly { type: string }[]): boolean {
+  return provider === "INSTAGRAM" && files.some((f) => f.type !== "image/jpeg");
 }
