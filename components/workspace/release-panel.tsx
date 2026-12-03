@@ -163,7 +163,7 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
   const canApprove = perms.includes("content.approve");
   const canPublish = perms.includes("publish.execute");
   // Adding pictures is an edit (content.create, as the server checks): a new draft that needs Quality and approval again.
-  const addPhotos = perms.includes("content.create") && draftBody && version !== null ? (added: string[]) => act(addPhotosEdit(version, draftBody, added)) : undefined;
+  const addPhotos = perms.includes("content.create") && draftBody && version !== null ? (added: string[]) => act(addPhotosEdit(version, draftBody, added, data.requirements.provider)) : undefined;
   // Counted from the draft's keys (a preview that failed to sign still counts); without them, from the previews.
   const counted = draftPictureCount(data.requirements.provider, draftBody?.photoKeys ?? (photos ?? []).map((p) => p.key));
   const short = photoShortfall({ photoCount: counted.usable, minImages: data.requirements.minImages, maxImages: data.requirements.maxImages });
@@ -658,8 +658,9 @@ function AddPictures({ base, requirements: req, counted, version, addPhotos, onP
     setUploading(true);
     setError(null);
     try {
-      // Only as many as the channel takes with the draft's own pictures; the rest isn't uploaded.
-      const room = Math.max(0, req.maxImages - counted.all - added.length);
+      // Only as many as the channel takes with the draft's own usable pictures (the others come off: addPhotosEdit); the
+      // rest isn't uploaded.
+      const room = Math.max(0, req.maxImages - counted.usable - added.length);
       const picked = Array.from(files);
       await uploadMedia(base, picked.slice(0, room), (u) => setAdded((prev) => [...prev, u]), req.provider);
       if (picked.length > room) setError(`This channel takes at most ${req.maxImages} pictures; only ${room} more fit.`);
@@ -672,7 +673,7 @@ function AddPictures({ base, requirements: req, counted, version, addPhotos, onP
   }
   async function save() {
     if (!addPhotos) return;
-    const tooMany = addedTooMany(req.maxImages, counted.all, added.length);
+    const tooMany = addedTooMany(req.maxImages, counted.usable, added.length);
     if (tooMany) return setError(tooMany);
     setSaving(true);
     setError(null);
@@ -692,7 +693,7 @@ function AddPictures({ base, requirements: req, counted, version, addPhotos, onP
       <p className="text-sm">{many ? `This carousel needs at least ${req.minImages} pictures; the approved draft has ${counted.usable} usable.` : "This post needs a picture; the approved draft has none."}</p>
       {addPhotos ? (
         <>
-          <p className="text-xs text-muted-foreground">Add {req.provider === "INSTAGRAM" ? "JPG" : "JPG or PNG"} pictures (up to 4 MB each). Saving them makes draft v{version + 1}: it goes through the quality check and needs approval again before it can publish.</p>
+          <p className="text-xs text-muted-foreground">Add {req.provider === "INSTAGRAM" ? "JPG" : "JPG or PNG"} pictures (up to 4 MB each). Saving them makes draft v{version + 1}: it goes through the quality check and needs approval again before it can publish.{counted.all > counted.usable ? " The draft's pictures this channel can't post come off it." : ""}</p>
           {added.length > 0 && (
             <ul className="flex flex-wrap gap-2" aria-label="Pictures to add">
               {added.map((u, i) => (
@@ -708,7 +709,7 @@ function AddPictures({ base, requirements: req, counted, version, addPhotos, onP
           )}
           <input ref={fileInput} type="file" accept={req.provider === "INSTAGRAM" ? "image/jpeg" : "image/jpeg,image/png"} multiple={many} className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void upload(e.target.files)} />
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" disabled={uploading || saving || counted.all + added.length >= req.maxImages} onClick={() => fileInput.current?.click()}>
+            <Button type="button" variant="outline" disabled={uploading || saving || counted.usable + added.length >= req.maxImages} onClick={() => fileInput.current?.click()}>
               <ImageUp aria-hidden /> {uploading ? "Uploading…" : "Add pictures"}
             </Button>
             {added.length > 0 && (

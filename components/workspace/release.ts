@@ -98,10 +98,13 @@ type DraftBody = { hook: string; caption: string; hashtags: string[]; slides: st
  * the quality check, the old approval no longer holding), with every field the editor sends kept as it is. The pin
  * link and YouTube settings are left out, so the server keeps the version's own; the text is unchanged, so the
  * server keeps the Creator's claims to confirm too (saveDraft drops them only when the text changes).
+ * With `provider`, the draft's pictures that channel can't post come off (Instagram: the non-JPEGs): the room to add is
+ * counted from the usable ones, and the server takes at most 10 keys on a draft.
  */
-export function addPhotosEdit(version: number, body: DraftBody, added: readonly string[]) {
+export function addPhotosEdit(version: number, body: DraftBody, added: readonly string[], provider?: string | null) {
   const { hook, caption, hashtags, slides, script, pinTitle, altText } = body;
-  return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText, photoKeys: [...new Set([...(body.photoKeys ?? []), ...added])] } };
+  const own = usablePhotos(provider, (body.photoKeys ?? []).map((key) => ({ key }))).map((p) => p.key);
+  return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText, photoKeys: [...new Set([...own, ...added])] } };
 }
 
 /** The draft's pictures a channel can post: Instagram takes JPEG only, so a PNG on the draft isn't offered there. */
