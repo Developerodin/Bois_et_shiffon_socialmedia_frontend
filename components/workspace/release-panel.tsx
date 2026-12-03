@@ -47,6 +47,8 @@ type ProductIssue = { productId?: string; campaignId?: string; kind: "availabili
 type Campaign = { kind: "offer" | "campaign" | "priority"; name: string; offer: string | null; discountPercent: number | null; code: string | null; starts: string; ends: string | null; timeZone: string; withdrawn: boolean };
 type Release = {
   latestVersion: number | null;
+  /** The latest draft's packageHash: decide's pin when the parent lists none (the reel page). Older servers omit it. */
+  latestPackageHash?: string | null;
   approvalValid: boolean;
   /** Why this person can't approve the latest draft (they wrote it and someone else can approve), or null. Older servers omit it. */
   approveRefusal?: string | null;
@@ -103,7 +105,7 @@ const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * Approve the exact draft shown above, then publish or schedule it, with a full history. `approveFirst`: one press
  * approves a version awaiting approval and then publishes it (the reel page; the phone does the same).
  */
-export function ReleasePanel({ base, id, status, version, packageHash, editing = false, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes. */ editing?: boolean; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1]; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
+export function ReleasePanel({ base, id, status, version, packageHash: listedHash, editing = false, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes. */ editing?: boolean; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1]; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
   const url = `${base}/content/${encodeURIComponent(id)}`;
   const { data, failed: loadError, slow, reload } = useJob(url, { pick: asRelease, done: notGoingOut, intervals: JOB_INTERVALS.publishing, capMs: 600_000 });
   // The hook's own mount poll is the first fetch; only a real change of status or version needs a fresh one.
@@ -160,6 +162,8 @@ export function ReleasePanel({ base, id, status, version, packageHash, editing =
       </section>
     );
   }
+  // The hash every decide sends: the parent's listed one, else this release state's when it is for the same version.
+  const packageHash = listedHash ?? (data.latestVersion === version ? data.latestPackageHash : undefined);
   const canApprove = perms.includes("content.approve");
   const canPublish = perms.includes("publish.execute");
   // Adding pictures is an edit (content.create, as the server checks): a new draft that needs Quality and approval again.
@@ -337,11 +341,6 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
 
   return (
     <div className="flex flex-col gap-3">
-      {arrived !== null && <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => {
-        setPin({ version, packageHash });
-        setError(null);
-        document.getElementById("draft-h")?.scrollIntoView({ block: "start", behavior: "smooth" });
-      }} />}
       {ownDraft && (
         <p id="own-draft" className="flex items-start gap-2 text-sm">
           <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -379,6 +378,12 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
       {/* In a peek, the actions sit in its sticky footer, always in view; their state and the note stay here. */}
       <PeekSlot to="footer">
       <div className="flex flex-col gap-2">
+      {/* Beside the disabled Approve, so it is in view on a phone too (the footer stays on screen). */}
+      {arrived !== null && <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => {
+        setPin({ version, packageHash });
+        setError(null);
+        document.getElementById("draft-h")?.scrollIntoView({ block: "start", behavior: "smooth" });
+      }} />}
       <div className="flex flex-wrap gap-1.5">
         {/* With "Approve anyway" on offer, the plain approve (which would be refused) steps aside. */}
         {!approved && !overrideShown && (
