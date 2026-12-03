@@ -1,6 +1,6 @@
 // Client-side contract for the quotes and CRM APIs (app/api/v1/.../brands/[brandId]/{quotes,crm}). Keep in sync with the routes.
 import { ApiError, request } from "@/components/settings/api";
-import type { CompanyDto, ConversationDto, ConversationRow, CustomerDto, CustomerNoteDto, CustomerRow, DealCloseReason, DealDto, DealStage, DraftOrderWritePreview, FollowUpCounts, FollowUpFilter, MessageMedium, PipelineDto, InvoiceEmailInput, InvoiceWritePreview, QuoteDiscount, QuoteDto, QuoteLineInput, QuoteShopifyAction, QuoteVersionDto, ShopifyWritePreview } from "@/shared";
+import type { CompanyDto, ConversationDto, ConversationPage, ConversationRow, CustomerDto, CustomerNoteDto, CustomerRow, DealCloseReason, DealDto, DealStage, DraftOrderWritePreview, FollowUpCounts, FollowUpFilter, MessageMedium, PipelineDto, InvoiceEmailInput, InvoiceWritePreview, QuoteDiscount, QuoteDto, QuoteLineInput, QuoteShopifyAction, QuoteVersionDto, ShopifyWritePreview } from "@/shared";
 
 /** What the editor sends. Totals never: the server works them out and answers with the quote. */
 export type QuoteBody = {
@@ -134,6 +134,9 @@ export const crmApi = {
     request<{ conversations: ConversationRow[]; nextCursor: string | null }>(`${crm(w, b)}/follow-ups?${new URLSearchParams({ filter, ...(cursor ? { cursor } : {}) }).toString()}`),
   followUpCounts: (w: string, b: string) => followUpCountsAt(brand(w, b)),
   conversation: (w: string, b: string, id: string) => request<{ conversation: ConversationDto }>(conversation(w, b, id)),
+  /** Conversations, latest first, 50 a page (inbox.read): a customer's and/or by subject (`q`, from 2 characters). Not audited, unlike reading the customer. */
+  conversations: (w: string, b: string, filter: { customerId?: string; q?: string; cursor?: string | null }) =>
+    request<ConversationPage>(`${crm(w, b)}/conversations?${new URLSearchParams(Object.entries(filter).filter((e): e is [string, string] => !!e[1])).toString()}`),
   /** Logs a message that happened elsewhere: nothing is sent. 400 `crm.messageDate` for a future or too old `sentAt`. */
   logMessage: (w: string, b: string, id: string, body: LoggedMessage) => request<{ conversation: ConversationDto }>(`${conversation(w, b, id)}/messages`, json("POST", body)),
   /** 409 `crm.changed` when stale; `customerId` needs crm.manage; an owner must hold inbox.read (400 `crm.owner`). */
