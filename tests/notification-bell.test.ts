@@ -1,7 +1,12 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BellBadge, badgeLabel, groupView, notificationTarget, notificationText, workflowNoticeText } from "@/components/shell/notification-bell";
+import { BellBadge, badgeLabel, notificationTarget } from "@/components/shell/notification-bell";
+import { notificationText, workflowNoticeText } from "@/components/shell/notification-item";
+import { notificationMeta, type NotificationDto } from "@/shared";
+
+/** A notice as the list endpoint sends it: its category and action from the shared mapping. */
+const dto = (n: Omit<NotificationDto, "category" | "action">): NotificationDto => ({ ...n, ...notificationMeta(n) });
 import { taskHref } from "@/lib/workspace-view";
 
 describe("notification bell", () => {
@@ -16,17 +21,14 @@ describe("notification bell", () => {
 
   it("says what happened as plain words", () => {
     const n = { id: "n1", count: 1, brandId: "b1", taskId: "t1", taskTitle: "<b>Fix</b>", actor: { id: "u1", name: "Ana", gone: false, client: false }, alert: null, workflow: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
-    expect(notificationText({ ...n, kind: "TASK_ASSIGNED" })).toBe("Ana assigned you a task");
-    expect(notificationText({ ...n, kind: "REVIEW_REQUESTED" })).toBe("Ana asked you to review a task");
-    expect(notificationText({ ...n, kind: "TASK_OVERDUE" })).toBe("A task of yours is overdue");
-    expect(notificationText({ ...n, kind: "TASK_RECHECK", actor: null })).toBe("Time to recheck a task");
-    expect(notificationText({ ...n, kind: "TASK_APPROVED" })).toBe("Ana approved your task");
-    expect(notificationText({ ...n, kind: "TASK_CHANGES_REQUESTED" })).toBe("Ana asked for changes to your task");
-    expect(notificationText({ ...n, kind: "TASK_OVERDUE", count: 3 })).toBe("3 of your tasks are overdue");
-    expect(notificationText({ ...n, kind: "REVIEW_REQUESTED", count: 2 })).toBe("2 tasks waiting for your review");
-    expect(groupView("REVIEW_REQUESTED")).toBe("approvals");
-    expect(groupView("TASK_OVERDUE")).toBe("overdue");
-    expect(groupView("TASK_ASSIGNED")).toBe("mine");
+    expect(notificationText(dto({ ...n, kind: "TASK_ASSIGNED" }))).toBe("Ana assigned you a task");
+    expect(notificationText(dto({ ...n, kind: "REVIEW_REQUESTED" }))).toBe("Ana asked you to review a task");
+    expect(notificationText(dto({ ...n, kind: "TASK_OVERDUE" }))).toBe("A task of yours is overdue");
+    expect(notificationText(dto({ ...n, kind: "TASK_RECHECK", actor: null }))).toBe("Time to recheck a task");
+    expect(notificationText(dto({ ...n, kind: "TASK_APPROVED" }))).toBe("Ana approved your task");
+    expect(notificationText(dto({ ...n, kind: "TASK_CHANGES_REQUESTED" }))).toBe("Ana asked for changes to your task");
+    expect(notificationText(dto({ ...n, kind: "TASK_OVERDUE", count: 3 }))).toBe("3 of your tasks are overdue");
+    expect(notificationText(dto({ ...n, kind: "REVIEW_REQUESTED", count: 2 }))).toBe("2 tasks waiting for your review");
   });
 
   const alert = { id: "n2", kind: "AD_ALERT", count: 1, brandId: "b2", taskId: null, taskTitle: null, actor: null, workflow: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
@@ -34,30 +36,30 @@ describe("notification bell", () => {
   it("an ads alert reads as its server text, as text: markup stays literal", () => {
     const text = '<img src=x onerror=alert(1)> Campaign "Spring" spent 46.10 EUR';
     const n = { ...alert, alert: { kind: "NO_PURCHASES" as const, text } };
-    expect(notificationText(n)).toBe(text);
-    expect(notificationText({ ...n, alert: null })).toBe("Ads alert");
-    expect(notificationText({ ...n, count: 3 })).toBe("3 ads alerts");
+    expect(notificationText(dto(n))).toBe(text);
+    expect(notificationText(dto({ ...n, alert: null }))).toBe("Ads alert");
+    expect(notificationText(dto({ ...n, count: 3 }))).toBe("3 ads alerts");
     // React escapes it like any text child.
-    expect(renderToStaticMarkup(createElement("span", null, notificationText(n)))).toContain("&lt;img");
+    expect(renderToStaticMarkup(createElement("span", null, notificationText(dto(n))))).toContain("&lt;img");
   });
 
   it("a search traffic alert opens its page's history, or the Search tab, only with the data flag", () => {
     const seo = { ...alert, kind: "SEO_ALERT", alert: { kind: "CLICKS_DOWN" as const, text: "2 pages losing search traffic, e.g. /a", seoUrl: "https://shop.test/a b" } };
-    expect(notificationText(seo)).toBe("2 pages losing search traffic, e.g. /a");
-    expect(notificationText({ ...seo, count: 3 })).toBe("3 search traffic alerts");
-    expect(notificationTarget(seo)).toBeNull();
-    expect(notificationTarget(seo, { data: true })).toBe("/performance/url?u=https%3A%2F%2Fshop.test%2Fa%20b");
-    expect(notificationTarget({ ...seo, count: 2 }, { data: true })).toBe("/performance?tab=search");
-    expect(notificationTarget({ ...seo, alert: { kind: "SITE_DOWN", text: "x" } }, { data: true })).toBe("/performance?tab=search");
+    expect(notificationText(dto(seo))).toBe("2 pages losing search traffic, e.g. /a");
+    expect(notificationText(dto({ ...seo, count: 3 }))).toBe("3 search traffic alerts");
+    expect(notificationTarget(dto(seo))).toBeNull();
+    expect(notificationTarget(dto(seo), { data: true })).toBe("/performance/url?u=https%3A%2F%2Fshop.test%2Fa%20b");
+    expect(notificationTarget(dto({ ...seo, count: 2 }), { data: true })).toBe("/performance?tab=search");
+    expect(notificationTarget(dto({ ...seo, alert: { kind: "SITE_DOWN", text: "x" } }), { data: true })).toBe("/performance?tab=search");
   });
 
   it("an ads alert opens the Ads tab, one or a group, with no task; a task notice its task or list", () => {
-    expect(notificationTarget({ ...alert, alert: { kind: "SPEND_UP", text: "x" } })).toBe("/performance?tab=ads");
-    expect(notificationTarget({ ...alert, count: 2, alert: null })).toBe("/performance?tab=ads");
+    expect(notificationTarget(dto({ ...alert, alert: { kind: "SPEND_UP", text: "x" } }))).toBe("/performance?tab=ads");
+    expect(notificationTarget(dto({ ...alert, count: 2, alert: null }))).toBe("/performance?tab=ads");
     const task = { ...alert, kind: "TASK_ASSIGNED", taskId: "t 1", alert: null };
-    expect(notificationTarget(task)).toBe("/tasks?task=t%201");
-    expect(notificationTarget({ ...task, count: 2 })).toBe("/tasks?view=mine");
-    expect(notificationTarget({ ...task, taskId: null })).toBeNull();
+    expect(notificationTarget(dto(task))).toBe("/tasks?task=t%201");
+    expect(notificationTarget(dto({ ...task, count: 2 }))).toBe("/tasks?view=mine");
+    expect(notificationTarget(dto({ ...task, taskId: null }))).toBeNull();
   });
 });
 
@@ -73,14 +75,21 @@ describe("taskHref", () => {
     const input = { productMode: "manual" as const, productIds: ["p1", "p2"], targets: [{ channel: "INSTAGRAM_POST", connectionId: null }] };
     const base = { id: "n3", count: 1, brandId: "b2", taskId: null, taskTitle: null, actor: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
     const wf = (event: string, over: object = {}) => ({ ...base, kind: "WORKFLOW", alert: null, workflow: { id: "w 1", event: event as "plan", count: 3, input, ...over } });
-    expect(workflowNoticeText(wf("ideas"))).toEqual({ title: "Ideas ready for review", detail: "3 new content ideas are ready for review.", action: "Review ideas" });
-    expect(workflowNoticeText(wf("plan"))!.detail).toBe("3 posts have been planned across your selected channels.");
-    expect(workflowNoticeText(wf("briefs", { count: 1 }))).toEqual({ title: "Briefs ready for review", detail: "1 brief is ready for review.", action: "Open briefs" });
-    expect(workflowNoticeText(wf("drafts"))).toEqual({ title: "Drafts ready for approval", detail: "3 drafts are ready for approval.", action: "Review drafts" });
-    expect(workflowNoticeText(wf("blocked", { count: 2, ready: 1 }))).toEqual({ title: "Drafts need attention", detail: "2 drafts need attention before approval. 1 other is ready.", action: "Review issues" });
-    expect(workflowNoticeText(wf("failed", { count: 0, stage: "creator" }))).toEqual({ title: "Workflow step failed", detail: "The Creator couldn't finish.", action: "Try again" });
-    expect(notificationText(wf("plan", { count: 5 }))).toBe("Plan ready for review");
-    expect(notificationTarget(wf("plan"))).toBe("/calendar?workflow=w%201");
-    expect(workflowNoticeText({ ...base, kind: "TASK_ASSIGNED", alert: null, workflow: null })).toBeNull();
+    expect(workflowNoticeText(dto(wf("ideas")))).toEqual({ title: "Ideas ready for review", detail: "3 new content ideas are ready for review." });
+    expect(workflowNoticeText(dto(wf("plan")))!.detail).toBe("3 posts have been planned across your selected channels.");
+    expect(workflowNoticeText(dto(wf("briefs", { count: 1 })))).toEqual({ title: "Briefs ready for review", detail: "1 brief is ready for review." });
+    expect(workflowNoticeText(dto(wf("drafts")))).toEqual({ title: "Drafts ready for approval", detail: "3 drafts are ready for approval." });
+    expect(workflowNoticeText(dto(wf("blocked", { count: 2, ready: 1 })))).toEqual({ title: "Drafts need attention", detail: "2 drafts need attention before approval. 1 other is ready." });
+    expect(workflowNoticeText(dto(wf("failed", { count: 0, stage: "creator" })))).toEqual({ title: "Workflow step failed", detail: "The Creator couldn't finish." });
+    expect(notificationText(dto(wf("plan", { count: 5 })))).toBe("Plan ready for review");
+    expect(notificationTarget(dto(wf("plan")))).toBe("/calendar?workflow=w%201");
+    expect(workflowNoticeText(dto({ ...base, kind: "TASK_ASSIGNED", alert: null, workflow: null }))).toBeNull();
+  });
+});
+
+describe("deploy skew", () => {
+  it("a notice from a server that sends no action still opens its place", () => {
+    const old = { id: "n9", kind: "TASK_ASSIGNED", count: 1, brandId: "b", taskId: "t 1", taskTitle: null, actor: null, alert: null, workflow: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" } as unknown as NotificationDto;
+    expect(notificationTarget(old)).toBe("/tasks?task=t%201");
   });
 });
