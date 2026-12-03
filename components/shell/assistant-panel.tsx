@@ -101,7 +101,8 @@ export function AssistantPanel(p: Props) {
         ref={ref}
         tabIndex={-1}
         aria-label="Bois & Chiffons"
-        role={docked && !expanded ? undefined : "dialog"}
+        // A dialog only while it floats over the page: closed, it is off-screen and inert, and docked it is a column.
+        role={shown && (expanded || !docked) ? "dialog" : undefined}
         onKeyDown={(e) => {
           if (e.key === "Tab" && (expanded || !docked) && ref.current) {
             const items = [...ref.current.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => el.offsetParent !== null);
