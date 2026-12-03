@@ -297,7 +297,8 @@ export type Connection = {
 export const authApi = {
   invitation: (token: string) =>
     request<PublicInvitation>(`/api/v1/auth/invitations/${encodeURIComponent(token)}`),
-  accept: (body: { token: string; name?: string; password?: string }) =>
+  sendCode: (token: string) => request<{ ok: true }>("/api/v1/auth/invitations/code", json("POST", { token })),
+  accept: (body: { token: string; name?: string; password?: string; code?: string }) =>
     request<{ ok: true }>("/api/v1/auth/invitations/accept", json("POST", body)),
   forgot: (email: string) => request<{ ok: true; emailConfigured?: false }>("/api/v1/auth/password/forgot", json("POST", { email })),
   reset: (token: string, password: string) =>
