@@ -32,6 +32,12 @@ type Attempt = {
   /** A story attempt: how many frames it has and which are out (0-based `i`). */
   frames?: number;
   progress?: { i: number; state: "publishing" | "published" | "not-posted" }[];
+  /**
+   * Why it was refused, when the reason is outside the post (server REFUSAL): "connection.reconnect" (Meta refused the
+   * account for the app; it needs reconnecting), "pinterest.trialAccess" (the Pinterest app is on Trial access); a
+   * story's own codes too. `error` then says it in plain words. Older servers omit it.
+   */
+  code?: string | null;
 };
 type Decision = { id: string; verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"; note: string | null; by: string; byClient?: boolean; at: string; current: boolean; version: number | null; override: string[] | null };
 /** A gate issue: a linked product (availability, price) or the post's offer. `overridable`: "Approve anyway" can cover it. */
@@ -82,6 +88,9 @@ const notGoingOut = (d: Release) =>
 /** Statuses whose board plan the server no longer changes (its EDITABLE leaves them out). */
 const BOARD_LOCKED = ["SCHEDULED", "PUBLISHED", "REVIEWED", "CANCELLED"];
 const SELECT_CLASS = "h-11 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const CONNECTIONS = "/settings?tab=connections";
+const RECONNECT = "connection.reconnect";
+const PINTEREST_TRIAL = "pinterest.trialAccess";
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -468,13 +477,18 @@ function PublishForm({ base, data, photos = [], photosFixed = false, version, ap
     return <p className="text-sm text-muted-foreground">This format can&rsquo;t be published from here yet. Post it in the app using the approved text above.</p>;
   }
   if (!accounts.length) {
+    // The last try took the account out (Meta refused it for the app): say that, not "connect one".
+    const reconnect = data.attempts[0]?.code === RECONNECT;
     return (
       <p className="text-sm">
-        {approving ? `Connect an account for ${name} to publish it.` : `Approved. Connect an account for ${name} to publish it.`}{" "}
-        <Link href="/settings?tab=connections" className="font-medium underline underline-offset-2">Open Connections</Link>
+        {reconnect ? `${approving ? "" : "Approved. "}The ${name} account needs reconnecting before this can publish.` : approving ? `Connect an account for ${name} to publish it.` : `Approved. Connect an account for ${name} to publish it.`}{" "}
+        <Link href={CONNECTIONS} className="font-medium underline underline-offset-2">{reconnect ? "Reconnect" : "Open Connections"}</Link>
       </p>
     );
   }
+  // The last try hit Pinterest's Trial access: another goes the same way until the app has Standard access. The form
+  // stays usable (nothing here learns when that changes); it says why first.
+  const trial = req.provider === "PINTEREST" && data.attempts[0]?.code === PINTEREST_TRIAL ? data.attempts[0].error : null;
 
   const missing = publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading, imageCount, minImages: req.minImages, maxImages: req.maxImages,
@@ -631,6 +645,7 @@ function PublishForm({ base, data, photos = [], photosFixed = false, version, ap
       </fieldset>
 
       {error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{error}</p>}
+      {trial && <p className="flex items-start gap-2 text-sm"><Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />The last try didn&rsquo;t go out: {trial}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={pending || Boolean(missing)} aria-describedby={missing ? "publish-why" : undefined}>
           {later ? <CalendarClock aria-hidden /> : <Send aria-hidden />}
@@ -927,6 +942,10 @@ function History({ data, canPublish, onSettle, onAct }: { data: Release; canPubl
                 <span className="text-muted-foreground">{a.progress.filter((f) => f.state === "published").length} of {a.frames} frames posted</span>
               )}
               {a.error && a.status !== "PUBLISHED" && <span className="text-muted-foreground">{a.error}</span>}
+              {/* The latest try only: an older one's account may have been reconnected since. */}
+              {a.code === RECONNECT && a.id === data.attempts[0]?.id && (
+                <Link href={CONNECTIONS} className="w-fit font-medium underline underline-offset-2">Reconnect</Link>
+              )}
               {overdue && <span className="text-muted-foreground">Overdue: waiting for the job runner to post it.</span>}
               {!canPublish && a.status === "PENDING_VERIFY" && <span className="text-muted-foreground">Waiting for someone who can publish to confirm whether it posted.</span>}
               {canPublish && a.status === "SCHEDULED" && (
