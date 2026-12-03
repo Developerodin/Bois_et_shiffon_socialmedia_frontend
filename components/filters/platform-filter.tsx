@@ -47,14 +47,20 @@ export function PlatformFilter({
   const [place, setPlace] = useState<CSSProperties | null>(null);
   useLayoutEffect(() => {
     if (!open) return setPlace(null);
-    const update = () => {
+    const place = () => {
       const r = btn.current?.getBoundingClientRect();
       if (r) setPlace(popoverPlacement(r, window.innerWidth, window.innerHeight));
     };
-    update();
+    // Scroll and resize fire many times a frame: place once per frame.
+    let frame = 0;
+    const update = () => {
+      if (!frame) frame = requestAnimationFrame(() => ((frame = 0), place()));
+    };
+    place();
     window.addEventListener("scroll", update, true);
     window.addEventListener("resize", update);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("scroll", update, true);
       window.removeEventListener("resize", update);
     };
@@ -97,10 +103,13 @@ export function PlatformFilter({
     if (next === null) return;
     e.preventDefault();
     setActive(next);
-    if (next >= 0) document.getElementById(`${id}-o${next}`)?.scrollIntoView({ block: "nearest" });
+    if (next >= 0) document.getElementById(optionId(shown[next].value))?.scrollIntoView({ block: "nearest" });
   };
 
   const listId = `${id}-list`;
+  // By option value, not position: the id stays with its option as the search narrows the list.
+  const optionId = (value: string) => `${id}-o-${value}`;
+  const visible = triggerLabel(selected, label);
   return (
     <div className={cn("shrink-0", className)}>
       <button
@@ -109,14 +118,21 @@ export function PlatformFilter({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? `${id}-pop` : undefined}
-        aria-label={on ? `${label}: ${selected.map(platformLabel).join(", ")}` : `${label}: all`}
+        // The name holds the visible words ("Platforms: Instagram +2", for voice control); the full list is its description.
+        aria-label={on ? `${label}: ${visible}` : `${label}: all`}
+        aria-describedby={selected.length > 1 ? `${id}-chosen` : undefined}
         onClick={() => (open ? close(false) : setOpen(true))}
         className={cn(
           "inline-flex h-8 min-w-0 max-w-56 items-center gap-1.5 rounded-full border bg-card pl-3 pr-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted pointer-coarse:h-11 pointer-coarse:text-sm",
           on ? "border-control text-foreground ring-1 ring-inset ring-control" : "border-input text-muted-foreground",
         )}
       >
-        <span className="min-w-0 flex-1 truncate text-left">{triggerLabel(selected, label)}</span>
+        <span className="min-w-0 flex-1 truncate text-left">{visible}</span>
+        {selected.length > 1 && (
+          <span id={`${id}-chosen`} className="sr-only">
+            {selected.map(platformLabel).join(", ")}
+          </span>
+        )}
         <ChevronDown aria-hidden className="size-3.5 shrink-0 opacity-70" />
       </button>
       {open && place && createPortal(
@@ -156,7 +172,7 @@ export function PlatformFilter({
               aria-expanded="true"
               aria-controls={listId}
               aria-autocomplete="list"
-              aria-activedescendant={active >= 0 && shown[active] ? `${id}-o${active}` : undefined}
+              aria-activedescendant={active >= 0 && shown[active] ? optionId(shown[active].value) : undefined}
               aria-label={`Search ${label.toLowerCase()}`}
               placeholder={`Search ${label.toLowerCase()}`}
               value={query}
@@ -171,7 +187,7 @@ export function PlatformFilter({
               return (
                 <li
                   key={o.value}
-                  id={`${id}-o${i}`}
+                  id={optionId(o.value)}
                   role="option"
                   aria-selected={picked}
                   // Keeps focus in the search box (the combobox), as the keyboard path does.

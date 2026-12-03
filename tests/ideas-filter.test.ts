@@ -65,7 +65,9 @@ describe("PlatformFilter and PlatformChips", () => {
     expect(all).toContain('aria-expanded="false"');
     expect(all).not.toContain('role="listbox"');
     const two = renderToStaticMarkup(createElement(PlatformFilter, { options, selected: ["instagram", "unassigned"], onChange: () => {} }));
-    expect(two).toContain('aria-label="Platforms: Instagram, Unassigned"');
+    expect(two).toContain('aria-label="Platforms: Instagram +1"');
+    expect(two).toMatch(/aria-describedby="[^"]+"/);
+    expect(two).toContain("Instagram, Unassigned");
     expect(two).toContain("Instagram +1");
   });
 
