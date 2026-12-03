@@ -104,6 +104,8 @@ export type ContentItem = {
   needsAttention?: boolean;
   latest: {
     version: number;
+    /** The approval's fingerprint of this draft: Approve sends it back, so a draft that changed meanwhile is refused. Older servers omit it. */
+    packageHash?: string;
     body: { hook: string; caption: string; hashtags: string[]; slides: string[]; script: string[]; pinTitle: string; altText: string; pinLink?: string; photoKeys?: string[]; youtube?: YouTubeSettings; needsConfirmation?: string[] };
     /** The draft's pictures, signed for an hour; the first is the cover (a studio reel's first scene). */
     photoUrls?: string[];
@@ -1513,7 +1515,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           </section>
           )}
 
-          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} />
+          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} />
         </div>
       )}
     </div>

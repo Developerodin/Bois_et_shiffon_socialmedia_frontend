@@ -130,3 +130,18 @@ export function addedTooMany(maxImages: number, draftCount: number, added: numbe
 export function nonJpeg(provider: string | null | undefined, files: readonly { type: string }[]): boolean {
   return provider === "INSTAGRAM" && files.some((f) => f.type !== "image/jpeg");
 }
+
+/** The draft ApproveForm pinned when it mounted (or at the last "Show vN"): every decision is sent for it, not the latest. */
+export type ApprovalPin = { version: number; packageHash?: string | null };
+
+/**
+ * The version that arrived after the pin while the form stayed open (a poll can skip the DRAFT_REVIEW step that would
+ * otherwise close it), or null. Approve stays off until the person shows it and so re-pins.
+ */
+export function arrivedSince(pin: ApprovalPin, latest: ApprovalPin): number | null {
+  const changed = latest.version !== pin.version || (!!pin.packageHash && !!latest.packageHash && latest.packageHash !== pin.packageHash);
+  return changed ? latest.version : null;
+}
+
+/** decide's fields for a pin: its version and, when the server listed one, its packageHash (the server refuses another draft's, "approval.stale"). */
+export const pinFields = (pin: ApprovalPin) => ({ version: pin.version, ...(pin.packageHash ? { packageHash: pin.packageHash } : {}) });
