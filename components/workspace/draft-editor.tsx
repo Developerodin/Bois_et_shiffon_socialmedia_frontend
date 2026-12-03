@@ -76,9 +76,20 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
   // Hashtags are added under the caption when it posts (server/services/publishing.ts postText), so they count too.
   const tagText = body.hashtags.map((h) => `#${h.replace(/^#*/, "")}`).join(" ");
   const postLength = caption.trim().length + (tagText ? tagText.length + 2 : 0);
-  const { youtube: _startYouTube, ...startText } = start;
   const ytDirty = !!youtube && JSON.stringify(youtube) !== JSON.stringify({ title: yt?.title ?? "", privacy: yt?.privacy ?? "public", ...(yt?.madeForKids === undefined ? {} : { madeForKids: yt.madeForKids }), tags: yt?.tags ?? [] });
-  const dirty = ytDirty || JSON.stringify(body) !== JSON.stringify({ ...EMPTY, ...(ch === "PINTEREST_PIN" ? { pinLink: "" } : {}), ...startText, hashtags: start.hashtags ?? [], slides: start.slides ?? [], script: start.script ?? [] });
+  // Only the fields this form edits, read back the way the form reads them: the saved draft also holds pictures,
+  // products and claims to confirm, which this form doesn't edit and which must not make an untouched draft "unsaved".
+  const startBody: Body = {
+    hook: start.hook ?? "",
+    caption: start.caption ?? "",
+    hashtags: (start.hashtags ?? []).join(" ").split(/[\s,]+/).filter(Boolean),
+    slides: lines((start.slides ?? []).join("\n")),
+    script: lines((start.script ?? []).join("\n")),
+    pinTitle: start.pinTitle ?? "",
+    altText: start.altText ?? "",
+    ...(ch === "PINTEREST_PIN" ? { pinLink: (start.pinLink ?? "").trim() } : {}),
+  };
+  const dirty = ytDirty || JSON.stringify(body) !== JSON.stringify(startBody);
 
   // Leaving the page with unsaved text asks first.
   useUnsavedGuard(dirty);
