@@ -1,19 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronLeft, ChevronRight, ImageOff, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageOff, Pencil, Plus, Trash2 } from "lucide-react";
 import { errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { useUnsavedGuard } from "@/components/context/unsaved";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { AddPictures, type Release } from "@/components/workspace/release-panel";
-import { addPhotosEdit, draftPictureCount, EDITABLE, photoShortfall, removePhotoEdit } from "@/components/workspace/release";
+import { addPhotosEdit, altTextEdit, draftPictureCount, EDITABLE, photoShortfall, removePhotoEdit } from "@/components/workspace/release";
 import { useStableSignedUrl } from "@/components/workspace/post-thumb";
 import { fetchShared } from "@/components/workspace/use-job";
 import { pictureChips, previewPictures, slideNotes } from "@/components/workspace/post-review/review-state";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
 import { cn } from "@/lib/utils";
-import { CHANNEL_IMAGES } from "@/shared";
+import { CHANNEL_IMAGES, CHANNEL_SPEC, type SpecChannel } from "@/shared";
 
 /** What a format's preview shows (owner's per-format matrix, plan §7). */
 export type PreviewKind = "pictures" | "video" | "none";
@@ -27,8 +29,6 @@ export function previewKind(item: Pick<ContentItem, "channel" | "studio">): Prev
   return (CHANNEL_IMAGES as Record<string, readonly [number, number]>)[item.channel]?.[1] ? "pictures" : "none";
 }
 
-/** Which channels post the alt text, and how. */
-const ALT_SENT: Record<string, string> = { INSTAGRAM: "sent, one for every picture", THREADS: "sent", PINTEREST: "sent" };
 
 
 /**
@@ -58,9 +58,18 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
   // refused as stale), and for people who can edit.
   const canChange = perms.includes("content.create") && EDITABLE.includes(item.status) && !item.studio;
   const short = photoShortfall({ photoCount: counted.usable, minImages: min, maxImages: max });
+  // Room for more: people who can edit add pictures up to the channel's most, not only when the draft is short (owner,
+  // 2026-12-04). Counted from the usable ones, as addPhotosEdit counts them (Instagram's non-JPEGs come off).
+  const room = canChange && max > 0 && counted.usable < max;
   const url = `${base}/content/${encodeURIComponent(item.id)}`;
   async function act(body: object) {
     await request(url, { method: "POST", body: JSON.stringify(body) });
+    // The control that saved may go with the new version (the Add form at the channel's most): focus stays in the
+    // Preview instead of falling to the page's start.
+    requestAnimationFrame(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body || !el.isConnected) document.getElementById("preview-h")?.focus({ preventScroll: true });
+    });
     // The post view every panel shares (the release panel's), then the list the drawer reads.
     await fetchShared(url, true).catch(() => undefined);
     onChanged();
@@ -86,7 +95,7 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
           slides={item.channel === "INSTAGRAM_CAROUSEL" ? (b?.slides ?? []) : []}
           failed={failed}
           onFailed={(key) => setFailed((f) => new Set(f).add(key))}
-          showAdd={short > 0 && canChange && !editing}
+          showAdd={room && !editing}
           version={version}
           // Sent against the version the confirm box was opened on (MediaStage closes it when a newer one arrives).
           remove={canChange && b ? (key, at) => act(removePhotoEdit(at, b, key)) : undefined}
@@ -94,13 +103,18 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
           nextVersion={(version ?? 0) + 1}
         />
       )}
-      {b?.altText && kind === "pictures" && (
-        <p className="text-xs text-muted-foreground">
-          Alt text ({provider && ALT_SENT[provider] ? ALT_SENT[provider] : "not sent to this channel"}): {b.altText}
-        </p>
+      {kind === "pictures" && b && (
+        <AltText
+          channel={item.channel}
+          text={b.altText ?? ""}
+          // Saved against the version the field was opened on: a newer one meanwhile is refused (409), the text kept.
+          save={canChange && !editing && version !== null ? (alt, at) => act(altTextEdit(at, b, alt)) : undefined}
+          version={version}
+          editing={editing}
+        />
       )}
       {!ready && <p role="status" className="text-sm text-destructive">Every picture has to show before this draft can be approved.</p>}
-      {kind === "pictures" && short > 0 && release && version !== null && (
+      {kind === "pictures" && (short > 0 || room) && release && version !== null && (
         <div id="add-pictures">
           {editing ? (
             <p className="text-sm text-muted-foreground">Save or cancel your edit first: adding pictures saves a new draft.</p>
@@ -111,6 +125,7 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
               counted={counted}
               version={version}
               approved={item.status === "APPROVED"}
+              intro={short > 0 ? undefined : `Add more pictures: ${item.status === "APPROVED" ? "the approved draft" : "this draft"} has ${counted.usable} of the ${max} this channel posts.`}
               addPhotos={canChange && b ? (added) => act(addPhotosEdit(version, b, added, provider)) : undefined}
             />
           )}
@@ -325,4 +340,99 @@ function VideoStage({ release, reel }: { release?: Release; reel: boolean }) {
   if (release.videoUrl) return <video src={release.videoUrl} controls playsInline preload="metadata" className="max-h-80 w-full rounded-lg border border-border bg-black" aria-label="The video this post uploads" />;
   if (reel && release.hasVideo === false) return <p className="text-sm text-muted-foreground">No approved video: this reel has no video yet. Choose one under Approval and publishing.</p>;
   return <p className="text-sm text-destructive">{reel ? "This reel’s video can’t be shown. Choose it again under Approval and publishing." : "This post’s video can’t be shown. Make the post again from its video."}</p>;
+}
+
+/**
+ * The draft's alt text in the Preview: shown where the channel sends it (CHANNEL_SPEC altText: per post, or one value
+ * for every carousel picture), hidden where it doesn't. People who can edit add, change or clear it here; saving makes
+ * a new version (Quality and a fresh approval), through the same edit as every other save. The channel's limit
+ * (CHANNEL_SPEC fields.altText, Pinterest 500) is checked before sending, as the server checks it.
+ */
+export function AltText({ channel, text, save, version, editing }: { channel: string; text: string; save?: (alt: string, version: number) => Promise<void>; version: number | null; editing: boolean }) {
+  const spec = CHANNEL_SPEC[channel as SpecChannel];
+  const [open, setOpen] = useState<{ version: number } | null>(null);
+  const [value, setValue] = useState(text);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const dirty = !!open && value.trim() !== text.trim();
+  useUnsavedGuard(dirty, { label: "the alt text", save: () => submit(), discard: () => close() });
+  useEffect(() => {
+    if (open) fieldRef.current?.focus();
+  }, [open]);
+  if (!spec || spec.altText === "none") return null;
+  const max = spec.fields.altText;
+  const how = spec.altText === "sentOnce" ? "sent, one for every picture" : "sent";
+  function close() {
+    setOpen(null);
+    setError(null);
+    requestAnimationFrame(() => (editRef.current ?? document.getElementById("preview-h"))?.focus({ preventScroll: true }));
+  }
+  async function submit(): Promise<boolean> {
+    if (!save || !open) return false;
+    if (max && value.trim().length > max) {
+      setError(`Alt text takes at most ${max} characters here.`);
+      return false;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      await save(value.trim(), open.version);
+      close();
+      return true;
+    } catch (e) {
+      setError(errorMessage(e));
+      return false;
+    } finally {
+      setPending(false);
+    }
+  }
+  if (open) {
+    return (
+      <form
+        className="flex flex-col gap-2 rounded-lg border border-border p-3"
+        aria-label="Edit alt text"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <span className="flex justify-between gap-2">
+          <label htmlFor="alt-edit" className="text-sm font-medium">Alt text <span className="font-normal text-muted-foreground">({how})</span></label>
+          {max && <span className={cn("text-xs tabular-nums", value.trim().length > max ? "text-destructive" : "text-muted-foreground")}>{value.trim().length}/{max}</span>}
+        </span>
+        <Textarea id="alt-edit" ref={fieldRef} value={value} onChange={(e) => setValue(e.target.value)} rows={3} placeholder="Describe the picture for people who can't see it" />
+        <p className="text-xs text-muted-foreground">Saving makes draft v{open.version + 1}: it goes through the quality check and needs approval again.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" className="min-h-11" disabled={pending || !dirty}>{pending ? "Saving…" : value.trim() ? "Save alt text" : "Save without alt text"}</Button>
+          {value && <Button type="button" variant="ghost" className="min-h-11" disabled={pending} onClick={() => { setValue(""); fieldRef.current?.focus(); }}>Clear</Button>}
+          <Button type="button" variant="ghost" className="min-h-11" disabled={pending} onClick={close}>Cancel</Button>
+        </div>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      </form>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="min-w-0 text-xs text-muted-foreground">
+        {text ? <>Alt text ({how}): {text}</> : <>No alt text ({how} when added).</>}
+      </p>
+      {save && !editing && version !== null && (
+        <Button
+          ref={editRef}
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="min-h-11"
+          onClick={() => {
+            setValue(text);
+            setOpen({ version });
+          }}
+        >
+          <Pencil aria-hidden /> {text ? "Edit alt text" : "Add alt text"}
+        </Button>
+      )}
+    </div>
+  );
 }

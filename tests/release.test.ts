@@ -150,3 +150,12 @@ describe("the add-pictures limits", () => {
     expect(nonJpeg("PINTEREST", [{ type: "image/png" }])).toBe(false);
   });
 });
+
+describe("altTextEdit", () => {
+  it("sends every text field with the new alt text, and no pictures (the server keeps them)", async () => {
+    const { altTextEdit } = await import("@/components/workspace/release");
+    const body = { hook: "h", caption: "c", hashtags: ["#a"], slides: ["s"], script: [], pinTitle: "", altText: "old", photoKeys: ["k1"] };
+    expect(altTextEdit(3, body, "new")).toEqual({ action: "edit", version: 3, body: { hook: "h", caption: "c", hashtags: ["#a"], slides: ["s"], script: [], pinTitle: "", altText: "new" } });
+    expect(altTextEdit(3, body, "").body.altText).toBe("");
+  });
+});

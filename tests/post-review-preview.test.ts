@@ -66,7 +66,7 @@ describe("the preview's pictures", () => {
     expect(html).not.toContain('src="https://s/1"');
     expect(html).toContain("Every picture has to show before this draft can be approved.");
   });
-  it("offers the dashed + and Add pictures only when short and allowed; Remove only to editors", () => {
+  it("offers the dashed + and Add pictures to editors while there is room; Remove only to editors", () => {
     const short = item([key(1)], ["https://s/1"]);
     expect(preview(short)).toContain('aria-label="Add pictures"');
     expect(preview(short)).toContain("this draft has 1 usable");
@@ -80,8 +80,40 @@ describe("the preview's pictures", () => {
     const editing = preview(short, ["content.create"], true);
     expect(editing).not.toContain("Remove picture 1");
     expect(editing).toContain("Save or cancel your edit first");
-    // Enough pictures: no "+".
-    expect(preview(item([key(1), key(2)], ["https://s/1", "https://s/2"]))).not.toContain('aria-label="Add pictures"');
+    // Enough for the minimum but under the channel's most (owner, 2026-12-04): editors still add, worded as room.
+    const enough = preview(item([key(1), key(2)], ["https://s/1", "https://s/2"]));
+    expect(enough).toContain('aria-label="Add pictures"');
+    expect(enough).toContain("Add more pictures: this draft has 2 of the 10 this channel posts.");
+    // A viewer of a draft that isn't short sees no add form at all.
+    expect(preview(item([key(1), key(2)], ["https://s/1", "https://s/2"]), ["content.approve"])).not.toContain("add pictures");
+    // At the channel's most: no "+" and no form.
+    const full = preview(item(Array.from({ length: 10 }, (_, n) => key(n + 1)), Array.from({ length: 10 }, (_, n) => `https://s/${n + 1}`)));
+    expect(full).not.toContain('aria-label="Add pictures"');
+    expect(full).not.toContain('id="add-pictures"');
+    // A one-picture channel at one picture: full.
+    expect(preview(item([key(1)], ["https://s/1"], { channel: "FACEBOOK_POST" }))).not.toContain('id="add-pictures"');
+    // Facebook with none: room for one, though not short.
+    expect(preview(item([], [], { channel: "FACEBOOK_POST" }))).toContain("Add more pictures: this draft has 0 of the 1 this channel posts.");
+  });
+
+  it("alt text: shown where the channel sends it, editable by editors, hidden where it isn't sent", () => {
+    const car = preview(item([key(1), key(2)], ["https://s/1", "https://s/2"]));
+    expect(car).toContain("Alt text (sent, one for every picture): A TV unit");
+    expect(car).toContain("Edit alt text");
+    const viewer = preview(item([key(1), key(2)], ["https://s/1", "https://s/2"]), ["content.approve"]);
+    expect(viewer).toContain("Alt text (sent, one for every picture): A TV unit");
+    expect(viewer).not.toContain("Edit alt text");
+    // Not while the draft editor is open (its save would be stale).
+    expect(preview(item([key(1), key(2)], ["https://s/1", "https://s/2"]), ["content.create"], true)).not.toContain("Edit alt text");
+    // None yet: "Add alt text".
+    const none = item([key(1)], ["https://s/1"], { channel: "INSTAGRAM_POST" });
+    (none.latest!.body as { altText: string }).altText = "";
+    expect(preview(none)).toContain("No alt text (sent when added).");
+    expect(preview(none)).toContain("Add alt text");
+    // Facebook sends none: no field.
+    const fb = preview(item([key(1)], ["https://s/1"], { channel: "FACEBOOK_POST" }));
+    expect(fb).not.toContain("alt text");
+    expect(fb).not.toContain("Alt text");
   });
   it("says so when the draft has no pictures", () => {
     expect(preview(item([], []))).toContain("No pictures on this draft yet.");
