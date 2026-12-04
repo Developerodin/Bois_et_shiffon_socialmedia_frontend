@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useId, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { X } from "lucide-react";
+import { Maximize2, X } from "lucide-react";
 import { SHELL_STROKE } from "@/components/shell/icon";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -141,8 +141,12 @@ export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asid
           </div>
           <div className="flex items-start gap-3 sm:row-span-2">
             {fullPageHref && (
-              <Button variant="ghost" size="sm" asChild>
-                <Link href={fullPageHref}>Open full page</Link>
+              // Phones: an icon only, so the title keeps the room.
+              <Button variant="ghost" size="sm" asChild className="max-sm:size-8 max-sm:px-0 max-sm:pointer-coarse:size-11">
+                <Link href={fullPageHref}>
+                  <span className="max-sm:sr-only">Open full page</span>
+                  <Maximize2 className="sm:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+                </Link>
               </Button>
             )}
             <button
