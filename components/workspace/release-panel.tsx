@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary, DateTimeField, rowDateProblem, wallProblem } from "@/components/workspace/post-date-field";
 import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PREFILL, PlannedNotBooked, plannedNotBooked, sameMinute, type DateChanged } from "@/components/workspace/publish-date";
-import { useBrandTimes } from "@/components/shell/brand-zone";
+import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { addedTooMany, addPhotosEdit, EDITABLE, afterShow, arrivedSince, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
@@ -20,7 +20,7 @@ import { goToSection } from "@/components/workspace/post-review/checks-section";
 import type { Readiness } from "@/components/workspace/post-review/review-state";
 import type { ProductCardData } from "@/components/workspace/post-review/product-cards";
 import { downloadFile } from "@/lib/download";
-import { instantOf, wallIn } from "@/lib/zoned-time";
+import { instantOf, usableZone, wallIn } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/settings/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
@@ -122,6 +122,17 @@ const SELECT_CLASS = "h-11 rounded-md border border-input bg-background px-3 tex
 const CONNECTIONS = "/settings?tab=connections";
 const RECONNECT = "connection.reconnect";
 const PINTEREST_TRIAL = "pinterest.trialAccess";
+/**
+ * The brand's zone for everything in this panel: the post view's (polled, so a zone changed in Settings shows here at
+ * once), else the time-zone read (review L2), as PostDateRow decides it. `ready`: dates can be typed and shown in it (a
+ * zone this browser can't format is not).
+ */
+export function panelZone(data: Pick<Release, "date"> | null, times: BrandTimes): { zone: string; ready: boolean } {
+  const sent = data?.date?.timeZone ?? null;
+  const usable = sent ? usableZone(sent) : null;
+  return { zone: usable ?? times.zone ?? times.viewer, ready: sent ? !!usable : times.zone !== undefined && !times.failed };
+}
+
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
 /**
@@ -219,7 +230,8 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   // An approval also sends the planned date it was shown (seenScheduledFor): changed since, the server refuses it (409
   // approval.dateChanged) and the form explains, with Override for people with content.approveDateChange. Dates there
   // read in the brand's zone, the viewer's own beside it.
-  const dateCheck = { zone: times.zone ?? times.viewer, viewer: times.viewer, canOverride: perms.includes("content.approveDateChange"), reload: async () => { await reload(); onChanged(); } };
+  const pz = panelZone(data, times);
+  const dateCheck = { zone: pz.zone, viewer: times.viewer, canOverride: perms.includes("content.approveDateChange"), reload: async () => { await reload(); onChanged(); } };
   const decideProps = { version: version!, packageHash, issues, canOverride, carriedVideo: carried, removals, unseen: mediaReady ? null : "Every picture has to show before you approve: see Preview.", dateCheck, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null } : {}), ...extra })) };
 
   return (
@@ -250,7 +262,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           ))}
         </ul>
       )}
-      {times.zone !== undefined && plannedNotBooked(status, data) && <PlannedNotBooked scheduledFor={data.scheduledFor!} zone={times.zone} viewer={times.viewer} canPublish={canPublish} />}
+      {pz.ready && plannedNotBooked(status, data) && <PlannedNotBooked scheduledFor={data.scheduledFor!} zone={pz.zone} viewer={times.viewer} canPublish={canPublish} />}
       {/* While the draft is being edited, nothing here signs off or sends the version under it (no form, no footer actions). */}
       {/* The reel page passes approveFirst; the Overview doesn't. First after editing, so the form keeps its state across the approval. */}
       {editing ? (
@@ -623,8 +635,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   const many = req.maxImages > 1;
   // A wall time in the brand's zone (DateTimeField), sent as the instant it names there.
   const times = useBrandTimes(base);
-  const zone = times.zone ?? times.viewer;
-  const zoneReady = times.zone !== undefined && !times.failed;
+  const { zone, ready: zoneReady } = panelZone(data, times);
   // One date: the time starts on the planned date while it is still ahead, with Schedule chosen. Another time changes
   // the planned date (the server records it and tells the approver). Set once, when the brand's zone is first known
   // (at mount when it is cached, else when it arrives): before that the planned date can't be written as a wall time
@@ -1070,8 +1081,7 @@ function StoryByHand({ base, id, data, canDownload, onAct }: { base: string; id:
   // A wall time in the brand's zone (DateTimeField); empty is now.
   const [at, setAt] = useState("");
   const times = useBrandTimes(base);
-  const zone = times.zone ?? times.viewer;
-  const zoneReady = times.zone !== undefined && !times.failed;
+  const { zone, ready: zoneReady } = panelZone(data, times);
   const atAt = at && zoneReady ? instantOf(at, zone) : null;
   const atProblem = !at ? null : !zoneReady ? "Reading the business's time zone…" : atAt ? null : wallProblem(at, zone);
   const [link, setLink] = useState("");
