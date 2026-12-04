@@ -296,3 +296,21 @@ describe("workflowStatusLabel", () => {
     expect(pastWorkflowRow({ source: "web-chain", status: "DONE", input: { requestId: "r", source: "web-chain", targets: [], productMode: "catalogue" }, posts: { AWAITING_APPROVAL: 2 } }).status).toBe("Done: 2 posts await approval");
   });
 });
+
+import { campaignChoices } from "@/lib/workflow";
+describe("campaignChoices", () => {
+  const now = new Date("2026-12-04T10:00:00Z");
+  const list = [
+    { id: "std", name: "Always on", endsAt: null },
+    { id: "live", name: "Winter sale", endsAt: "2026-12-20T00:00:00Z" },
+    { id: "gone", name: "Black Friday", endsAt: "2026-11-30T00:00:00Z" },
+  ];
+  it("offers the campaigns not ended yet, in the list's order", () => {
+    expect(campaignChoices(list, undefined, now).map((c) => c.id)).toEqual(["std", "live"]);
+  });
+  it("keeps the calendar's preset campaign even when ended or unread", () => {
+    expect(campaignChoices(list, { id: "gone", name: "Black Friday" }, now).map((c) => c.id)).toEqual(["gone", "std", "live"]);
+    expect(campaignChoices(null, { id: "x", name: "X" }, now)).toEqual([{ id: "x", name: "X" }]);
+    expect(campaignChoices(list, { id: "live", name: "Winter sale" }, now).map((c) => c.id)).toEqual(["std", "live"]);
+  });
+});

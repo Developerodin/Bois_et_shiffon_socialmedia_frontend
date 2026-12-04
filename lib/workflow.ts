@@ -327,3 +327,13 @@ export const FIRST_ACCOUNT = "The brand's first active account";
 /** What a planned post with no product becomes, by the workflow's product mode (catalogue: the Brief writer picks one). */
 export const noProductNote = (mode: WorkflowView["input"]["productMode"]) =>
   mode === "catalogue" ? "No product: the Brief writer picks one from your catalogue." : "No product: a brand post.";
+
+/**
+ * The campaigns the wizard's campaign picker offers: those not ended yet (standing priorities, live, upcoming), in the
+ * list's order, plus the calendar's preset campaign when the list lacks it (ended, or the list couldn't be read), so a
+ * preset is never silently lost. The server checks the id against the brand either way.
+ */
+export function campaignChoices(campaigns: readonly { id: string; name: string; endsAt: string | null }[] | null | undefined, preset: { id: string; name: string } | undefined, now = new Date()): { id: string; name: string }[] {
+  const open = (campaigns ?? []).filter((c) => c.endsAt === null || new Date(c.endsAt) > now).map((c) => ({ id: c.id, name: c.name }));
+  return preset && !open.some((c) => c.id === preset.id) ? [preset, ...open] : open;
+}
