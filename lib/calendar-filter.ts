@@ -1,5 +1,7 @@
 import { POST_STAGES, postStage, type PostStage } from "@/lib/agent-workflow";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
+import { addDays } from "@/lib/data-api";
+import { zoneDay } from "@/lib/zoned-time";
 import { CHANNEL_GROUPS, channelsOf, inNextWeek, isBlocked, isChannelGroup, isOverdue, MAX_FILTER_PRODUCTS, STATUS_GROUPS } from "@/shared";
 
 // The channel groups (meta, instagram) live in shared/ so the calendar export takes the same values.
@@ -42,8 +44,14 @@ export function channelOptions(present: readonly string[], current?: string): st
   return current && !out.includes(current) ? [...out, current] : out;
 }
 
-export function isThisWeek(i: Pick<CalendarItem, "status" | "scheduledFor">, now: Date): boolean {
-  return inNextWeek(i.scheduledFor, now) && !PUBLISHED.includes(i.status);
+/**
+ * "Next 7 days": not yet published, from now to the end of the 7th day. With `zone` (the brand's) whole days, today and
+ * the 6 after it there, so a day is never cut in half (N1: on 11 Dec a 10:00 post showed and an 11:00 one didn't).
+ * Without it, 7 × 24 h from now, as before.
+ */
+export function isThisWeek(i: Pick<CalendarItem, "status" | "scheduledFor">, now: Date, zone?: string): boolean {
+  if (PUBLISHED.includes(i.status) || !inNextWeek(i.scheduledFor, now)) return false;
+  return !zone || zoneDay(new Date(i.scheduledFor!), zone) <= addDays(zoneDay(now, zone), 6);
 }
 
 /** The owner line, matching the Unassigned filter: no owner is "Unassigned"; an owner the server sent no name for is still someone. */
@@ -51,7 +59,7 @@ export function ownerLabel(owner: CalendarItem["owner"]): string {
   return owner == null ? "Unassigned" : owner.name || "A team member";
 }
 
-export function filterItems<T extends CalendarItem>(items: T[], f: CalendarFilter, me: string | null, now: Date): T[] {
+export function filterItems<T extends CalendarItem>(items: T[], f: CalendarFilter, me: string | null, now: Date, zone?: string): T[] {
   return items.filter(
     (i) =>
       (!f.channel || channelsOf(f.channel).includes(i.channel)) &&
@@ -61,7 +69,7 @@ export function filterItems<T extends CalendarItem>(items: T[], f: CalendarFilte
       (f.owner !== "none" || i.owner == null) &&
       (f.need !== "overdue" || isOverdue(i, now)) &&
       (f.need !== "blocked" || isBlocked(i)) &&
-      (f.need !== "week" || isThisWeek(i, now)) &&
+      (f.need !== "week" || isThisWeek(i, now, zone)) &&
       (!f.product?.length || (i.productIds ?? []).some((p) => f.product!.includes(p))) &&
       (!f.stage || postStage(i) === f.stage),
   );

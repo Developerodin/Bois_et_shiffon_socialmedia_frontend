@@ -447,7 +447,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const byProduct = useBrandData(base, productQuery ?? "content", pickFiltered as (d: never) => FilteredAnswer, !!productQuery);
   const served = productQuery ? byProduct.data : null;
   const rows = served ? served.items : data;
-  const shown = useMemo(() => (rows ? filterItems(rows, localFilter(filter, served), me, new Date()) : null), [rows, served, filter, me]);
+  const shown = useMemo(() => (rows ? filterItems(rows, localFilter(filter, served), me, new Date(), zone) : null), [rows, served, filter, me, zone]);
   // The filter's products by name: picked in this visit, else as the server named them (after a reload of the page).
   const [known, setKnown] = useState<ReadonlyMap<string, PickedProduct>>(new Map());
   const [productOpen, setProductOpen] = useState(false);
@@ -962,7 +962,7 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
     pick: pickRange as (d: never) => RangeAnswer,
     intervals: past ? JOB_INTERVALS.preview : JOB_INTERVALS.always,
   });
-  const byDay = useMemo(() => groupByDay(data ? filterItems(data.items, localFilter(filter, data), me, new Date()) : [], zone), [data, filter, me, zone]);
+  const byDay = useMemo(() => groupByDay(data ? filterItems(data.items, localFilter(filter, data), me, new Date(), zone) : [], zone), [data, filter, me, zone]);
   // Reported only when what the filters and a channel's counts read changes (a post, its channel, campaign or status,
   // or the month), not on every poll.
   const itemsKey = data ? `${from}|${data.items.map((i) => `${i.id}:${i.channel}:${i.campaign?.id ?? i.campaignId ?? ""}:${i.status}`).join()}` : null;
