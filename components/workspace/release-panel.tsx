@@ -248,7 +248,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         )
       )}
       {carried && data.videoUrl && <p className="text-sm">The rewrite kept the earlier draft&rsquo;s video. Keep it when you approve, or choose a new video.</p>}
-      {chooseVideo && <ReelVideo base={base} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing || altEditing} onChosen={chooseVideo} />}
+      {chooseVideo && <ReelVideo base={base} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && !BOARD_LOCKED.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
       {issues.length > 0 && (
         <ul aria-label="Issues" className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm">
@@ -278,7 +278,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
             </p>
           )}
           {/* Hidden, not unmounted: the forms keep what was typed and come back as they were when the alt text closes. */}
-          <div hidden={altEditing} inert={altEditing} className={altEditing ? undefined : "contents"} data-alt-editing={altEditing || undefined}>
+          <div hidden={altEditing} inert={altEditing} className={altEditing ? undefined : "contents"}>
       {approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
         // A blocking check: the page says why above, and there is no form.
         qualityBlocked ? null : (status === "APPROVED" || canApprove) && canPublish ? (
@@ -842,7 +842,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
  * at once (onChosen: a new version, back through Quality and approval). Only a verified clip of this brand can be
  * named; there is no link to paste.
  */
-function ReelVideo({ base, version, hasVideo, carried, editing, onChosen }: { base: string; version: number; hasVideo: boolean; carried: boolean; editing: boolean; onChosen: (key: string) => Promise<void> }) {
+function ReelVideo({ base, version, hasVideo, carried, editing, onChosen }: { base: string; version: number; hasVideo: boolean; carried: boolean; /** Which editor is open, if any: choosing a video waits for it. */ editing: "draft" | "alt" | null; onChosen: (key: string) => Promise<void> }) {
   const [rights, setRights] = useState(false);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -876,12 +876,12 @@ function ReelVideo({ base, version, hasVideo, carried, editing, onChosen }: { ba
         <span>I have the rights to post this video, its music and anyone in it.</span>
       </label>
       <input ref={fileInput} type="file" accept="video/mp4,video/quicktime" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void choose(e.target.files?.[0])} />
-      <Button type="button" variant="outline" className="w-fit" disabled={!rights || step !== null || editing} aria-describedby={editing ? "reel-video-editing" : undefined} onClick={() => fileInput.current?.click()}>
+      <Button type="button" variant="outline" className="w-fit" disabled={!rights || step !== null || editing !== null} aria-describedby={editing ? "reel-video-editing" : undefined} onClick={() => fileInput.current?.click()}>
         {step ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Upload aria-hidden />} {carried ? "Choose a new video" : hasVideo ? "Choose another video" : "Choose a video"}
       </Button>
       {/* Read out as it moves on: uploading, checking, saving. */}
       <p role="status" aria-live="polite" className="text-xs text-muted-foreground empty:hidden">{step ?? ""}</p>
-      {editing && <p id="reel-video-editing" className="text-xs text-muted-foreground">Save or cancel your edit to the draft first: choosing a video saves a new draft.</p>}
+      {editing && <p id="reel-video-editing" className="text-xs text-muted-foreground">{editing === "alt" ? "Save or cancel your alt text first" : "Save or cancel your edit to the draft first"}: choosing a video saves a new draft.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   );

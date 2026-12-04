@@ -282,7 +282,8 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   const label = badgeLabel(count);
   const unread = list?.filter((n) => !n.readAt).length ?? 0;
   // A grouped row stands for `count` notices: the header counts notices, like the badge. A workflow's row is one
-  // line whatever it holds (its "started" and later news), and the badge counts it once (server countUnread).
+  // line whatever it holds (its "started" and later news), and the badge counts it once. The same grouping lives in
+  // the server's listNotifications (the groups) and countUnread (the badge): change the three together.
   const unreadNotices = list?.reduce((sum, n) => sum + (n.readAt ? 0 : noticesIn(n)), 0) ?? 0;
   const allNotices = list?.reduce((sum, n) => sum + noticesIn(n), 0) ?? 0;
   const shown = filterNotifications(list ?? [], filter);

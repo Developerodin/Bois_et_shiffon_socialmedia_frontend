@@ -22,6 +22,7 @@ import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
 import { AddDateButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { ReviewHeader } from "@/components/workspace/post-review/review-header";
+import { EDITABLE } from "@/components/workspace/release";
 import { ChecksSection } from "@/components/workspace/post-review/checks-section";
 import { BriefSection, type Brief } from "@/components/workspace/post-review/brief-section";
 import { DraftSection } from "@/components/workspace/post-review/draft-section";
@@ -1124,7 +1125,7 @@ function agentStep(i: ContentItem): { text: string; agent?: { key: string; label
   return null;
 }
 
-function NextStep({ base, item, perms, onEdit, altEditing = false }: { base: string; item: ContentItem; perms: string[]; onEdit: () => void; /** The alt text is open: no Edit until it closes (one editor at a time). */ altEditing?: boolean }) {
+function NextStep({ base, item, perms, onEdit, editPaused = false }: { base: string; item: ContentItem; perms: string[]; onEdit: () => void; /** Another editor (the draft editor or the alt text) is open: no Edit until it closes. */ editPaused?: boolean }) {
   const step = nextStep(item);
   // The agent we started, until the post moves on (status, version or check changes).
   const at = `${item.status}:${item.latest?.version ?? 0}:${item.latest?.check ? 1 : 0}`;
@@ -1187,7 +1188,7 @@ function NextStep({ base, item, perms, onEdit, altEditing = false }: { base: str
               <Sparkles aria-hidden /> {pending ? "Starting…" : withPrice(step.agent.label, price)}
             </Button>
           )}
-          {step.edit && canEdit && !altEditing && (
+          {step.edit && canEdit && !editPaused && (
             <Button size="sm" variant={step.agent && canRun ? "outline" : "default"} onClick={onEdit}>
               <Pencil aria-hidden /> {step.edit}
             </Button>
@@ -1417,15 +1418,17 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
   useEffect(() => setEditing(false), [id]);
   // The Preview's alt text field is open: Approve is hidden until it is saved or cancelled, as while editing the draft.
   const [altEditing, setAltEditing] = useState(false);
-  // The version this person's last save in Preview was made against (ReleasePanel ownSaveFrom).
-  const [ownSave, setOwnSave] = useState<number | null>(null);
-  useEffect(() => setOwnSave(null), [id]);
+  // One editor at a time: while the draft editor or the alt text is open, the other Edit buttons wait.
+  const editPaused = editing || altEditing;
+  // This person's last save in Preview: the post and the version it was made against (ReleasePanel ownSaveFrom). Kept
+  // with the post's id, since the Overview's side peek reuses this view for another post without remounting it.
+  const [ownSave, setOwnSave] = useState<{ id: string; from: number } | null>(null);
   // Every picture of the draft under review rendered in Preview: Approve waits for it (an approver signs off what they saw).
   const [mediaReady, setMediaReady] = useState(true);
   // The timeline loads on its own (PostTimeline) and shows nothing when it can't: the strip lists it once it shows.
   const [timelineShown, setTimelineShown] = useState(false);
-  const locked = item?.status === "SCHEDULED" || item?.status === "PUBLISHED" || item?.status === "REVIEWED";
-  const canEdit = perms.includes("content.create") && !locked && !item?.studio;
+  // The server's allow list (EDITABLE), as the full page's editorRefusal: a cancelled post isn't offered Edit.
+  const canEdit = perms.includes("content.create") && !!item && EDITABLE.includes(item.status) && !item.studio;
   // Who can own a post, read once when the person may reassign (a plain fetch: the 6 s poll must not carry it).
   const canAssign = perms.includes("content.create");
   const [owners, setOwners] = useState<{ id: string; name: string | null }[]>([]);
@@ -1545,16 +1548,16 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
               results={item.latest.check.results}
               canRewrite={perms.includes("content.create")}
               canEdit={perms.includes("content.create") && item.channel !== "INSTAGRAM_STORY"}
-              editPaused={altEditing}
+              editPaused={editPaused}
               onEdit={() => setEditing(true)}
               onChanged={reload}
             />
           ) : (
-            <NextStep base={base} item={item} perms={perms} onEdit={() => setEditing(true)} altEditing={altEditing} />
+            <NextStep base={base} item={item} perms={perms} onEdit={() => setEditing(true)} editPaused={editPaused} />
           )}
 
           {/* The review in order: what goes out (preview, then its text), the brief, the checks, then approval and publishing. */}
-          <PreviewSection base={base} item={item} release={release ?? undefined} perms={perms} editing={editing} onChanged={reload} onMediaReady={setMediaReady} onAltEditing={setAltEditing} onOwnSave={setOwnSave} />
+          <PreviewSection base={base} item={item} release={release ?? undefined} perms={perms} editing={editing} onChanged={reload} onMediaReady={setMediaReady} onAltEditing={setAltEditing} onOwnSave={(from) => setOwnSave({ id: item.id, from })} />
 
           {item.channel === "INSTAGRAM_STORY" ? (
             <StoryFrames base={base} item={item} />
@@ -1576,9 +1579,9 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
 
           <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} />
 
-          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editing && !altEditing} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} />
+          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} />
 
-          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
+          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
 
           {/* Last, after the approvals and posting tries: the post's steps from idea to published and the agents' runs. */}
           <PostTimeline base={base} itemId={item.id} refreshKey={`${item.status}:${item.latest?.version ?? 0}:${item.latest?.check?.overall ?? ""}`} onShown={setTimelineShown} />

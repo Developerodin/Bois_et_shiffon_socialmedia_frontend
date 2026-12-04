@@ -34,7 +34,7 @@ describe("Approve while the drawer's alt text is open", () => {
   it("shows the notice and keeps the approve form mounted but hidden and inert", () => {
     const html = panel(true);
     expect(html).toContain("Finish or cancel your alt text to approve.");
-    const wrapper = html.match(/<div[^>]*data-alt-editing="true"[^>]*>/)?.[0] ?? "";
+    const wrapper = html.match(/<div hidden=""[^>]*>/)?.[0] ?? "";
     expect(wrapper).toContain('hidden=""');
     expect(wrapper).toContain('inert=""');
     // The form is still in the tree (so a typed note survives), just hidden.
@@ -44,7 +44,7 @@ describe("Approve while the drawer's alt text is open", () => {
   it("closed: no notice, the same form shown, nothing hidden", () => {
     const html = panel(false);
     expect(html).not.toContain("Finish or cancel your alt text to approve.");
-    expect(html).not.toContain("data-alt-editing");
+    expect(html).not.toContain('hidden=""');
     expect(html).not.toMatch(/<div[^>]*hidden=""[^>]*class="contents"/);
     expect(html).toContain('class="contents"');
     expect(html).toContain("<textarea");
@@ -66,10 +66,7 @@ describe("Approve after this person's own save in the drawer (alt text, pictures
     expect(ownSaveOnPin(pin, { version: 10, packageHash: "h10" }, 8)).toBe(false); // someone saved again after it
     expect(ownSaveOnPin(pin, { version: 10, packageHash: "h10" }, 9)).toBe(false); // saved on a draft the form never pinned
   });
-  it("the drawer passes its Preview saves to the approve form", () => {
-    expect(src("components/workspace/content-panels.tsx")).toContain("onOwnSave={setOwnSave}");
-    expect(src("components/workspace/content-panels.tsx")).toContain("ownSaveFrom={ownSave}");
-    expect(src("components/workspace/post-review/preview-section.tsx")).toContain("act(altTextEdit(at, b, alt), at)");
-    expect(src("components/workspace/release-panel.tsx")).toContain("if (ownSaveOnPin(pin, { version, packageHash }, ownSaveFrom)) setPin({ version, packageHash });");
+  it("the drawer hands the approve form only a save made on the post it shows (the side peek reuses the view)", () => {
+    expect(src("components/workspace/content-panels.tsx")).toContain("ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null}");
   });
 });

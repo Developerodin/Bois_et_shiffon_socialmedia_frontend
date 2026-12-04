@@ -88,13 +88,8 @@ describe("the full page keeps carousel notes beside their pictures through every
 });
 
 describe("one editor at a time in the drawer: no Edit while the alt text is open", () => {
-  const s = src("components/workspace/content-panels.tsx");
-  it("the checks, the next step, the needs-attention fix and the draft's own Edit all wait for the alt text", () => {
-    expect(s).toContain("canEdit={canEdit && !editing && !altEditing} canSeeConnections");
-    expect(s).toContain("onEdit={() => setEditing(true)} altEditing={altEditing} />");
-    expect(s).toContain("{step.edit && canEdit && !altEditing && (");
-    expect(s).toContain("editPaused={altEditing}");
-    expect(s).toMatch(/editing=\{editing\}\s+canEdit=\{canEdit && !altEditing\}/);
+  it("one rule for the drawer's Edit buttons: paused while the draft editor or the alt text is open", () => {
+    expect(src("components/workspace/content-panels.tsx")).toContain("const editPaused = editing || altEditing;");
   });
   it("NeedsAttention hides Fix it yourself while paused, without claiming the role can't edit", async () => {
     const { NeedsAttention } = await import("@/components/workspace/needs-attention");

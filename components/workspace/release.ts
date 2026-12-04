@@ -177,6 +177,9 @@ export type ApprovalPin = { version: number; packageHash?: string | null };
  * The newer version is this person's own save from the drawer (alt text, pictures) made right on top of the pinned
  * draft (`ownSaveFrom`, the version it was saved against): the approve form moves its pin to it, as it would show it
  * anyway, instead of asking them to look at their own change. A version anyone else saved still waits for Show.
+ * On purpose it skips afterShow: nothing new to read, so the typed note and choices stay as they are.
+ * Depends on the server: every edit path refuses a stale base version (saveDraft's 409), so the version right after
+ * the one this person saved against is theirs.
  */
 export const ownSaveOnPin = (pin: ApprovalPin, latest: ApprovalPin, ownSaveFrom: number | null | undefined) =>
   ownSaveFrom != null && pin.version === ownSaveFrom && latest.version === ownSaveFrom + 1;
