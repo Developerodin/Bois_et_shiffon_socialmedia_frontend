@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, ChevronDown, ChevronRight, Compass, FileText, LineChart, LoaderCircle, PenLine, ShieldCheck, type LucideIcon } from "lucide-react";
@@ -15,7 +15,7 @@ import { startWorkflow, useCurrentWorkflowId, useWorkflow, useWorkflowList } fro
 import { PastWorkflowsDialog } from "@/components/workflow/past-workflows";
 import { WorkflowDialog } from "@/components/workflow/workflow-panel";
 import { fetchShared, JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { ANALYST_STAGE, CHAIN_AGENTS, CHAIN_STAGES, FLAG_LABEL, nextAction, STAGE_LABEL, stageFlag, stageState, workflowCounts, type NextAction, type StageFlag, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
+import { ANALYST_STAGE, CHAIN_AGENTS, CHAIN_STAGES, FLAG_LABEL, nextAction, overallState, STAGE_LABEL, stageFlag, stageState, workflowCounts, type NextAction, type OverallTone, type StageFlag, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
 import { calendarHref } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { timeAgo } from "@/lib/time";
@@ -38,6 +38,7 @@ const idle = (agents: AgentSummary[]) => !busy(agents);
 const once = () => true;
 const DOT: Record<StageState, string> = { idle: "bg-muted-foreground/40", queued: "bg-primary/40", running: "bg-primary", completed: "bg-success", failed: "bg-destructive" };
 const FLAG_DOT: Record<NonNullable<StageFlag>, string> = { waiting: "bg-warning", attention: "bg-destructive" };
+const TONE_DOT: Record<OverallTone, string> = { running: DOT.running, waiting: FLAG_DOT.waiting, attention: FLAG_DOT.attention, failed: DOT.failed, done: DOT.completed, idle: DOT.idle };
 const ICON: Record<string, LucideIcon> = { scout: Compass, planner: CalendarDays, brief: FileText, creator: PenLine, quality: ShieldCheck, analyst: LineChart };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -144,6 +145,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const [starting, setStarting] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const bodyId = useId();
   // Where this placement remembers open/closed: a default-collapsed one (Month) keeps its own choice.
   const collapsedKey = defaultCollapsed ? `${COLLAPSED_KEY}.compact` : COLLAPSED_KEY;
   const workflowId = useCurrentWorkflowId(base, !canRead);
@@ -218,20 +220,18 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const runOf = (key: string) => agents.find((a) => a.key === key)?.lastRun;
   const counts = workflowCounts(ideas, posts);
   const next = nextAction(counts, agents.some((a) => CHAIN_AGENTS.includes(a.key) && going(a.lastRun)));
-  const failed = CHAIN_STAGES.some((s) => stageState(runOf(s.key)) === "failed");
-  const overall: { dot: string; label: string } | null = running
-    ? { dot: DOT.running, label: "Agents at work" }
-    : gate
-      ? { dot: FLAG_DOT.waiting, label: "Waiting for you" }
-    : failed
-      ? { dot: DOT.failed, label: "An agent's last run failed" }
-      : !next
-        ? null
-        : next.kind === "blocked" || next.kind === "approvals"
-          ? { dot: FLAG_DOT.attention, label: "Needs attention" }
-          : next.kind === "create"
-            ? { dot: DOT.idle, label: "Nothing waiting" }
-            : { dot: FLAG_DOT.waiting, label: "Waiting for you" };
+  const goingStage = [...CHAIN_STAGES, ANALYST_STAGE].find((st) => going(runOf(st.key)));
+  const failedStage = CHAIN_STAGES.find((st) => stageState(runOf(st.key)) === "failed");
+  const failedRun = failedStage && runOf(failedStage.key);
+  const overall = overallState({
+    running: goingStage?.label ?? null,
+    gate: !!gate,
+    workflow: workflow ? { status: workflow.status, createdAt: workflow.createdAt } : null,
+    failed: failedStage ? { label: failedStage.label, at: failedRun?.finishedAt ?? failedRun?.startedAt ?? null } : null,
+    next,
+  });
+  // The collapsed header's one line: the gate, else the next step (none when nothing waits).
+  const nextLine = gate ? gateTitle(gate) : next && next.kind !== "create" ? nextTitle(next) : null;
 
   const action = (n: NextAction): ReactNode => {
     switch (n.kind) {
@@ -271,23 +271,35 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
 
   return (
     <section aria-label="Content workflow" className={cn("@container/wf min-w-0 rounded-xl border border-border bg-card", className)}>
-      <button type="button" onClick={toggle} aria-expanded={!collapsed} className={cn("flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-muted/50", focusRing)}>
-        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-          <span className="text-sm font-medium">Content workflow</span>
-          <span className="text-xs text-muted-foreground">5 production agents · 1 learning agent</span>
+      {/* The whole header toggles. The next step shows here only while collapsed: open, the banner says it. */}
+      <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className={cn("flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-muted/50", focusRing)}>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <span className="text-sm font-medium">Content workflow</span>
+            <span className="text-xs text-muted-foreground">5 production agents · 1 learning agent</span>
+          </span>
+          {collapsed && nextLine && <span className="truncate text-xs text-muted-foreground">Next: {nextLine}</span>}
         </span>
         {overall && (
-          <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <span aria-hidden className={cn("size-2 rounded-full", overall.dot)} />
-            <span className="hidden @min-[24rem]/wf:inline">{overall.label}</span>
+          <span className="flex min-w-0 shrink items-center gap-1.5 text-xs text-muted-foreground">
+            <span aria-hidden className={cn("size-2 shrink-0 rounded-full", TONE_DOT[overall.tone])} />
+            <span className="hidden truncate @min-[24rem]/wf:inline">{overall.label}</span>
           </span>
         )}
-        {collapsed ? <ChevronRight aria-hidden className="size-4 shrink-0" /> : <ChevronDown aria-hidden className="size-4 shrink-0" />}
+        <ChevronDown aria-hidden className={cn("size-4 shrink-0 transition-transform duration-[180ms] ease-out motion-reduce:transition-none", !collapsed && "rotate-180")} />
       </button>
-      {collapsed ? (
-        (gate || next) && <p className="-mt-1 truncate px-3 pb-2 text-xs text-muted-foreground">Next: {gate ? gateTitle(gate) : nextTitle(next!)}</p>
-      ) : (
-        <div className="flex flex-col gap-3 border-t border-border p-3">
+      {/* Height animates as grid rows 0fr → 1fr (the calendar below reflows, never animated); the body stays mounted so
+          polling never remounts it, and is inert while closed so nothing in it takes focus. */}
+      <div
+        id={bodyId}
+        inert={collapsed}
+        className={cn(
+          "grid transition-[grid-template-rows] motion-reduce:transition-none",
+          collapsed ? "grid-rows-[0fr] duration-200 ease-in" : "grid-rows-[1fr] duration-[240ms] ease-out",
+        )}
+      >
+        <div className="min-h-0 overflow-clip">
+        <div className={cn("flex flex-col gap-3 border-t border-border p-3 transition-[opacity,translate] motion-reduce:translate-y-0 motion-reduce:transition-none", collapsed ? "-translate-y-1.5 opacity-0 duration-200 ease-in" : "translate-y-0 opacity-100 duration-[240ms] ease-out")}>
           {workflow ? (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <span className="text-muted-foreground">Current workflow</span>
@@ -413,7 +425,8 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
             )}
           </div>
         </div>
-      )}
+        </div>
+      </div>
       {pastOpen && (
         <PastWorkflowsDialog
           base={base}

@@ -215,3 +215,34 @@ export function stageHint(p: StagedPost): string | null {
   if (s === "planned" || s === "brief") return p.studio || p.workflowId ? null : s === "planned" ? "Waiting for a brief" : "Waiting for a draft";
   return s === "check" && !p.latest?.check ? "Waiting for the quality check" : null;
 }
+
+/** The workflow card's overall state: its dot's tone and its words. */
+export type OverallTone = "running" | "waiting" | "attention" | "failed" | "done" | "idle";
+export type Overall = { tone: OverallTone; label: string };
+
+/**
+ * The card's overall state, from the current data only. A failed agent run is the card's state only when it belongs to
+ * the current workflow: the workflow itself stopped (FAILED, NEEDS_ATTENTION), or the run finished after the workflow
+ * started. An old failure with no current workflow, or one from before it, never turns the card red: the stage's own
+ * card still says Failed. Order: running, a gate waiting for approval, a current failure, the person's next step.
+ * `running`: the stage name of an agent queued or running (any of the six), else null.
+ */
+export function overallState(i: {
+  running: string | null;
+  gate: boolean;
+  workflow: { status: string; createdAt: string } | null;
+  failed: { label: string; at: string | null } | null;
+  next: NextAction | null;
+}): Overall | null {
+  if (i.running) return { tone: "running", label: `Workflow running · ${i.running} is working` };
+  if (i.gate) return { tone: "waiting", label: "Waiting for approval" };
+  const stopped = i.workflow && (i.workflow.status === "FAILED" || i.workflow.status === "NEEDS_ATTENTION");
+  const current = !!i.workflow && !!i.failed?.at && new Date(i.failed.at).getTime() >= new Date(i.workflow.createdAt).getTime();
+  if (i.failed && (stopped || current)) return { tone: "failed", label: `${i.failed.label} failed` };
+  if (stopped) return { tone: "attention", label: "Needs your attention" };
+  if (!i.next) return null;
+  if (i.next.kind === "blocked" || i.next.kind === "approvals") return { tone: "attention", label: "Needs your attention" };
+  if (i.next.kind === "working") return { tone: "running", label: "Workflow running" };
+  if (i.next.kind === "create") return i.workflow?.status === "DONE" ? { tone: "done", label: "All stages completed" } : { tone: "idle", label: "Nothing waiting" };
+  return { tone: "waiting", label: "Waiting for you" };
+}
