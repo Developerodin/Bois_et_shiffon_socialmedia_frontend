@@ -51,8 +51,8 @@ describe("the preview's pictures", () => {
     expect(html).toContain('id="preview-h"');
     expect(html).toContain("1 / 2");
     expect(html).toContain('src="https://s/1"');
-    expect(html.match(/role="tab"/g)).toHaveLength(2);
-    expect(html).toContain('aria-selected="true" aria-label="Picture 1"');
+    expect(html.match(/aria-label="Picture \d"/g)).toHaveLength(2);
+    expect(html).toContain('aria-current="true" aria-label="Picture 1"');
     expect(html).toContain("Slide 1 note (not posted): </span>Measure the wall");
     expect(html).toContain("Slide notes without a picture");
     expect(html).toContain("Slide 3: </span>Extra tip");
@@ -99,9 +99,9 @@ describe("which formats get which preview", () => {
 });
 
 describe("removing a picture", () => {
-  it("sends the draft's pictures in order minus that one, through the same edit as adding", () => {
+  it("sends the draft's pictures in order minus that one (by key), through the same edit as adding", () => {
     const body = { hook: "h", caption: "c", hashtags: [], slides: [], script: [], pinTitle: "", altText: "a", photoKeys: [key(1), key(2), key(3)] };
-    expect(removePhotoEdit(2, body, 1)).toEqual({ action: "edit", version: 2, body: { hook: "h", caption: "c", hashtags: [], slides: [], script: [], pinTitle: "", altText: "a", photoKeys: [key(1), key(3)] } });
+    expect(removePhotoEdit(2, body, key(2))).toEqual({ action: "edit", version: 2, body: { hook: "h", caption: "c", hashtags: [], slides: [], script: [], pinTitle: "", altText: "a", photoKeys: [key(1), key(3)] } });
   });
 });
 

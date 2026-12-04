@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight, ImageOff, Plus, Trash2 } from "lucide-react";
 import { ApiError, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
@@ -88,7 +88,9 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
           failed={failed}
           onFailed={(key) => setFailed((f) => new Set(f).add(key))}
           showAdd={short > 0 && canChange && !editing}
-          remove={canChange && version !== null && b ? (index) => act(removePhotoEdit(version, b, index)) : undefined}
+          version={version}
+          // Sent against the version the confirm box was opened on (MediaStage closes it when a newer one arrives).
+          remove={canChange && b ? (key, at) => act(removePhotoEdit(at, b, key)) : undefined}
           editing={editing}
           nextVersion={(version ?? 0) + 1}
         />
@@ -133,7 +135,7 @@ function StablePicture({ url, alt, className, eager, onError }: { url: string; a
  * step. Full originals: the active one loads first, the thumbnails lazily. ponytail: server-side thumbnails if
  * carousels get heavy (10 originals of up to 4 MB).
  */
-function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, showAdd, remove, editing, nextVersion }: {
+function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, showAdd, remove, editing, nextVersion, version }: {
   pictures: { key: string; url: string | null }[];
   provider: string | null;
   maxImages: number;
@@ -141,18 +143,32 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
   failed: ReadonlySet<string>;
   onFailed: (key: string) => void;
   showAdd: boolean;
-  remove?: (index: number) => Promise<void>;
+  /** Takes picture `key` off draft `version` (the one the confirm box was opened on). */
+  remove?: (key: string, version: number) => Promise<void>;
   editing: boolean;
   nextVersion: number;
+  version: number | null;
 }) {
   const [active, setActive] = useState(0);
   const [zoom, setZoom] = useState(false);
-  const [confirm, setConfirm] = useState<number | null>(null);
+  // The picture the confirm box asks about, pinned when it opens: its position (for the words), key and draft version.
+  const [confirm, setConfirm] = useState<{ index: number; key: string; version: number } | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const total = pictures.length;
   const at = Math.min(active, Math.max(0, total - 1));
-  useEffect(() => setConfirm(null), [total]);
+  // A new version (another person's save, the Creator's rewrite) closes the box: what it asked about may have moved.
+  useEffect(() => setConfirm(null), [version, total]);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const trashRefs = useRef(new Map<string, HTMLButtonElement>());
+  const confirmKey = confirm?.key;
+  // The box takes focus when it opens (Keep it, the safe choice) and gives it back to its trash button when it closes.
+  useEffect(() => {
+    if (!confirmKey) return;
+    const trash = trashRefs.current;
+    keepRef.current?.focus();
+    return () => trash.get(confirmKey)?.focus();
+  }, [confirmKey]);
   const notes = slideNotes(slides, total);
   if (!total) {
     return (
@@ -171,12 +187,12 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
   };
   const p = pictures[at]!;
   const shown = p.url && !failed.has(p.key);
-  async function doRemove(index: number) {
-    if (!remove) return;
+  async function doRemove(c: { key: string; version: number }) {
+    if (!remove || c.version !== version) return;
     setPending(true);
     setError(null);
     try {
-      await remove(index);
+      await remove(c.key, c.version);
       setConfirm(null);
       setActive((a) => Math.max(0, Math.min(a, total - 2)));
     } catch (e) {
@@ -214,13 +230,12 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
         )}
         {notes.paired[at] && <p className="text-sm"><span className="text-muted-foreground">Slide {at + 1} note (not posted): </span>{notes.paired[at]}</p>}
       </div>
-      <div role="tablist" aria-label="Pictures" className="flex flex-wrap gap-2">
+      <ul aria-label="Pictures" className="flex flex-wrap gap-2">
         {pictures.map((q, n) => (
-          <div key={q.key} className="relative">
+          <li key={q.key} className="relative">
             <button
               type="button"
-              role="tab"
-              aria-selected={n === at}
+              aria-current={n === at ? "true" : undefined}
               aria-label={`Picture ${n + 1}`}
               onClick={() => setActive(n)}
               className={cn("grid size-14 place-items-center overflow-hidden rounded-md border bg-muted text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", n === at ? "border-foreground ring-1 ring-foreground" : "border-border")}
@@ -228,20 +243,30 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
               {q.url && !failed.has(q.key) ? <StablePicture url={q.url} alt="" onError={() => onFailed(q.key)} className="size-14 object-cover" /> : n + 1}
             </button>
             {remove && !editing && (
-              <button type="button" onClick={() => setConfirm(n)} aria-label={`Remove picture ${n + 1}`} className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full border border-border bg-background text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              // 24 px to look at, 44 px to touch: the ::before reaches 10 px past each edge.
+              <button
+                type="button"
+                ref={(el) => {
+                  if (el) trashRefs.current.set(q.key, el);
+                  else trashRefs.current.delete(q.key);
+                }}
+                onClick={() => version !== null && setConfirm({ index: n, key: q.key, version })}
+                aria-label={`Remove picture ${n + 1}`}
+                className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full border border-border bg-background text-muted-foreground before:absolute before:-inset-2.5 before:content-[''] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 <Trash2 aria-hidden className="size-3.5" />
               </button>
             )}
-          </div>
+          </li>
         ))}
-        {showAdd && <AddTile />}
-      </div>
+        {showAdd && <li><AddTile /></li>}
+      </ul>
       {confirm !== null && (
         <div role="alertdialog" aria-labelledby="remove-confirm" className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm">
-          <p id="remove-confirm">Remove picture {confirm + 1}? Saving makes draft v{nextVersion}: it goes through the quality check and needs approval again. The removal is noted in the post&rsquo;s history.</p>
+          <p id="remove-confirm">Remove picture {confirm.index + 1}? Saving makes draft v{nextVersion}: it goes through the quality check and needs approval again. The removal is noted in the post&rsquo;s history.</p>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="destructive" disabled={pending} onClick={() => void doRemove(confirm)}>{pending ? "Removing…" : `Remove picture ${confirm + 1}`}</Button>
-            <Button size="sm" variant="ghost" disabled={pending} onClick={() => setConfirm(null)}>Keep it</Button>
+            <Button size="sm" variant="destructive" disabled={pending} onClick={() => void doRemove(confirm)}>{pending ? "Removing…" : `Remove picture ${confirm.index + 1}`}</Button>
+            <Button ref={keepRef} size="sm" variant="ghost" disabled={pending} onClick={() => setConfirm(null)}>Keep it</Button>
           </div>
         </div>
       )}
