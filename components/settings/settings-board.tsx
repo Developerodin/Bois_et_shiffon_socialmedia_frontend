@@ -12,11 +12,12 @@ import { LanguagesTab } from "@/components/settings/languages-tab";
 import { MembersTab } from "@/components/settings/members-tab";
 import { ProjectAccessTab } from "@/components/settings/project-access-tab";
 import { RolesTab } from "@/components/settings/roles-tab";
+import { TimeZoneTab } from "@/components/settings/time-zone-tab";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { CONNECTIONS_READ } from "@/shared";
 import { cn } from "@/lib/utils";
 
-type TabKey = "project" | "members" | "roles" | "invitations" | "connections" | "languages";
+type TabKey = "project" | "members" | "roles" | "invitations" | "connections" | "languages" | "timezone";
 
 /** `needs`: one key, or any one of several. */
 const TABS: { key: TabKey; label: string; needs: string | readonly string[] }[] = [
@@ -26,6 +27,7 @@ const TABS: { key: TabKey; label: string; needs: string | readonly string[] }[] 
   { key: "invitations", label: "Invitations", needs: "invitations.manage" },
   { key: "connections", label: "Connections", needs: CONNECTIONS_READ },
   { key: "languages", label: "Languages", needs: "brand.read" },
+  { key: "timezone", label: "Time zone", needs: "brand.read" },
 ];
 
 type Props = {
@@ -54,9 +56,9 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
   // Members and workspace invitations take workspace roles; project roles are picked in Project access.
   const roleList = roles.state.kind === "ready" ? roles.state.data.filter((r) => r.scope === "WORKSPACE") : [];
 
-  // Project access, Connections and Languages are per brand, so they only show with a brand selected.
+  // Project access, Connections, Languages and Time zone are per brand, so they only show with a brand selected.
   const visible = can
-    ? TABS.filter((t) => (typeof t.needs === "string" ? can.has(t.needs) : t.needs.some((k) => can.has(k))) && ((t.key !== "connections" && t.key !== "project" && t.key !== "languages") || brandId))
+    ? TABS.filter((t) => (typeof t.needs === "string" ? can.has(t.needs) : t.needs.some((k) => can.has(k))) && (!["connections", "project", "languages", "timezone"].includes(t.key) || brandId))
     : [];
   // The tab lives in the URL (replace, not push) so a reload or a shared link lands on the same one, and a link to
   // another ?tab= (the sidebar's agents) switches it on this page too. Next syncs useSearchParams from native history.
@@ -148,6 +150,8 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
             <InvitationsTab workspaceId={workspaceId} roles={roleList} />
           ) : current.key === "languages" ? (
             <LanguagesTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit")} />
+          ) : current.key === "timezone" ? (
+            <TimeZoneTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("commercial.manage")} />
           ) : (
             <ConnectionsTab
               workspaceId={workspaceId}
@@ -165,7 +169,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5">
       <PageHeader title="Settings">
-        Who works on this project and the workspace, what each role can do, who is waiting to join, which accounts this project has connected, and which languages its agents write in.
+        Who works on this project and the workspace, what each role can do, who is waiting to join, which accounts this project has connected, which languages its agents write in, and its time zone.
       </PageHeader>
       {body}
     </div>

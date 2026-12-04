@@ -107,10 +107,9 @@ export type CampaignBody = Pick<Campaign, "name" | "productIds" | "categories" |
 const campaigns = (w: string, b: string) => `/api/v1/workspaces/${encodeURIComponent(w)}/brands/${encodeURIComponent(b)}/campaigns`;
 export const campaignsApi = {
   /** `timeZone` null: not set yet (the first save asks for it). */
-  list: (w: string, b: string) => request<{ timeZone: string | null; campaigns: Campaign[] }>(campaigns(w, b)),
+  list: (w: string, b: string) => request<{ timeZone?: string | null; timeZoneSet?: boolean; campaigns: Campaign[] }>(campaigns(w, b)),
   create: (w: string, b: string, body: CampaignBody) => request<{ campaign: Campaign }>(campaigns(w, b), json("POST", body)),
   update: (w: string, b: string, id: string, body: CampaignBody) => request<{ campaign: Campaign }>(`${campaigns(w, b)}/${encodeURIComponent(id)}`, json("PATCH", body)),
   /** Withdraw (archive); returns the posts it holds. */
   withdraw: (w: string, b: string, id: string) => request<{ campaign: Campaign }>(`${campaigns(w, b)}/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  setTimeZone: (w: string, b: string, timeZone: string) => request<{ timeZone: string }>(`${campaigns(w, b)}/time-zone`, json("PUT", { timeZone })),
 };
