@@ -8,7 +8,8 @@ import { OPEN_STATUSES, STATUS_GROUPS } from "@/shared";
 /** The next planned post on a channel, as GET content/summary sends it. */
 export type NextPost = { id: string; title: string; scheduledFor: string; status: string };
 /** One channel's line of GET content/summary. */
-export type ChannelSummary = { channel: string; awaiting: number; next: NextPost | null };
+/** `disconnected`: future open posts that can't go out because the channel isn't connected (absent from older servers). */
+export type ChannelSummary = { channel: string; awaiting: number; next: NextPost | null; disconnected?: number };
 
 /**
  * The connection each channel publishes through; null: no publishing API, posted by hand. Mirrors the server's
@@ -56,6 +57,11 @@ export type SocialRow = (typeof SOCIAL_ROWS)[number];
 
 /** A channel filter's short name for a heading: a row's name ("Meta", "Instagram"), else the channel's label. */
 export const channelName = (filter: string): string => SOCIAL_ROWS.find((r) => r.filter === filter)?.label ?? channelLabel(filter);
+
+/** A row's future posts that can't go out because its channel isn't connected, summed over its channels (owner answer 6). */
+export function rowDisconnected(summary: readonly ChannelSummary[], filter: string): number {
+  return summary.filter((s) => channelsOf(filter).includes(s.channel)).reduce((n, l) => n + (l.disconnected ?? 0), 0);
+}
 
 /** A row's posts awaiting approval (summed over its channels) and its earliest next post. */
 export function rowSummary(summary: readonly ChannelSummary[], filter: string): { awaiting: number; next: NextPost | null } {

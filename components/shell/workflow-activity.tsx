@@ -12,7 +12,7 @@ import { useJob } from "@/components/workspace/use-job";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { pastWorkflowRow } from "@/lib/workflow";
-import { ACTIVITY_STATE, activityIntervals, indicatorLabel, splitActivity, workflowHref } from "@/lib/workflow-activity";
+import { ACTIVITY_STATE, activityIntervals, indicatorLabel, rowStage, splitActivity, workflowHref } from "@/lib/workflow-activity";
 import { navigate, samePage } from "@/lib/workspace-view";
 
 // Module-level: useJob restarts its polling when it changes.
@@ -23,8 +23,8 @@ const GONE = [403, 404] as const;
  * The top bar's workflow activity (brand picked, agents.read): shown while a workflow runs or waits for approval, with
  * a panel of the active ones first, then recent ones. A view of the content-workflows list only (the same URL the
  * workflow card reads, on the shared cache: one request). Polls every 5 s while an agent works, else every minute.
- * ponytail: the row shows the status-level stage (the list carries no per-stage runs), "created" as its time, and the
- * scope line for products and destinations; the agent name and "Stage n of m" need stages on the list (server).
+ * Each row: the agent at work and "Stage n of m" (rowStage, from the list's stages; the status label from a server that
+ * sends none), "created" as its time, and the scope line for products and destinations.
  */
 export function WorkflowActivity({ base }: { base: string }) {
   const router = useRouter();
@@ -48,13 +48,14 @@ export function WorkflowActivity({ base }: { base: string }) {
 
   const item = (w: WorkflowListRow) => {
     const row = pastWorkflowRow(w);
+    const stage = rowStage(w);
     return (
       <DropdownMenuItem key={w.id} onSelect={() => open(w.id)} className="flex flex-col items-start gap-0.5 py-2">
         <span className="text-sm font-medium">
           {row.source} · {fmt(w.createdAt, "date")}
         </span>
         <span className="line-clamp-2 text-xs text-muted-foreground">{row.scope}</span>
-        <span className="text-xs text-muted-foreground">{row.status}</span>
+        <span className="text-xs text-muted-foreground">{stage ?? row.status}</span>
         {/* Each part stays on one line; on a phone the row wraps between them, never inside one. */}
         <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5", w.status === "FAILED" ? "bg-destructive/10 text-destructive" : "bg-muted")}>{ACTIVITY_STATE[w.status]}</span>

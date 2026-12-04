@@ -37,6 +37,7 @@ import { channelSlug, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publ
 import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
+import { PostTimeline } from "@/components/workflow/post-timeline";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime, zoneMonth } from "@/lib/calendar-month";
 import { shortDay, yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { useBrandTimes, useBrandZone } from "@/components/shell/brand-zone";
@@ -1557,6 +1558,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           )}
 
           <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} />
+          <PostTimeline base={base} itemId={item.id} refreshKey={`${item.status}:${item.latest?.version ?? 0}:${item.latest?.check?.overall ?? ""}`} />
         </div>
       )}
     </div>

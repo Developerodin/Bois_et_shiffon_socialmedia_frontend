@@ -1,5 +1,6 @@
 import type { Intervals } from "@/components/workspace/use-job";
 import { gateOf, isWorking, workflowStatusLabel } from "@/lib/workflow";
+import { STAGE_NAME, workflowProgress } from "@/lib/workflow-progress";
 import type { WorkflowStatus, WorkflowView } from "@/shared";
 
 /**
@@ -58,3 +59,14 @@ export const activityIntervals = (rows: readonly { status: WorkflowStatus }[] | 
 
 /** Where "View workflow" goes: Stream B opens the dialog from ?workflow=<id> on /calendar and /social. */
 export const workflowHref = (pathname: string, id: string) => `${pathname === "/social" ? "/social" : "/calendar"}?workflow=${encodeURIComponent(id)}`;
+
+/**
+ * A list row's agent and its place: "Stage 2 of 4 · Brief writer" (at work, waiting for you or stopped there), as the
+ * workflow dialog counts it (workflowProgress). null when nothing is current (done, cancelled) or the row has no stages
+ * (a server from before the list sent them).
+ */
+export function rowStage(w: Pick<WorkflowView, "id" | "status" | "source" | "createdAt" | "input"> & { posts?: WorkflowView["posts"]; stages?: WorkflowView["stages"] }): string | null {
+  if (!w.stages) return null;
+  const p = workflowProgress({ ...w, posts: w.posts ?? {}, stages: w.stages });
+  return p.current && p.step ? `Stage ${p.step} of ${p.steps} · ${STAGE_NAME[p.current]}` : null;
+}

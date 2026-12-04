@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next-auth/react", () => ({ signIn: vi.fn(), getProviders: vi.fn(), getSession: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
-import { loginMessage } from "@/components/auth/login-form";
+import { loginMessage, offerSignOut, redirectErrorMessage } from "@/components/auth/login-form";
+import { checkInviteCode } from "@/components/auth/auth-card";
 
 describe("loginMessage", () => {
   it("maps a rate-limited credentials failure", () => {
@@ -22,5 +23,50 @@ describe("loginMessage", () => {
   });
   it("returns null when there is no error", () => {
     expect(loginMessage({ error: null })).toBeNull();
+  });
+});
+
+describe("redirectErrorMessage (?error= from Auth.js)", () => {
+  it("a refused Google link (Auth.js reports Configuration) says to sign out of the other account, not a wrong password", () => {
+    const m = redirectErrorMessage("Configuration");
+    expect(m).toMatch(/sign out/i);
+    expect(m).not.toBe("Email or password is incorrect.");
+  });
+  it("an unknown error is a generic retry, never a wrong password", () => {
+    expect(redirectErrorMessage("MissingCSRF")).toBe("Sign-in didn't complete. Try again.");
+  });
+  it("known errors keep their message", () => {
+    expect(redirectErrorMessage("disabled")).toBe("This account is disabled. Ask a workspace owner to restore it.");
+  });
+  it("no error, no message", () => {
+    expect(redirectErrorMessage(undefined)).toBeNull();
+  });
+  it("names inherited from Object.prototype are unknown errors, not messages", () => {
+    for (const e of ["hasOwnProperty", "constructor", "__proto__", "toString"]) {
+      expect(redirectErrorMessage(e)).toBe("Sign-in didn't complete. Try again.");
+    }
+  });
+});
+
+describe("offerSignOut", () => {
+  it("offers to sign out when a sign-in error comes back while this browser still has a session", () => {
+    expect(offerSignOut("Configuration", { user: { email: "other@example.com" } })).toBe(true);
+  });
+  it("not without a session (nothing to sign out of) or without an error (the form moves on instead)", () => {
+    expect(offerSignOut("Configuration", null)).toBe(false);
+    expect(offerSignOut("Configuration", {})).toBe(false);
+    expect(offerSignOut(undefined, { user: { email: "me@example.com" } })).toBe(false);
+  });
+});
+
+describe("checkInviteCode", () => {
+  it("asks for the code when it's empty", () => {
+    expect(checkInviteCode("  ")).toBe("Enter the code we emailed to you.");
+  });
+  it("refuses anything but 6 digits before it reaches the server", () => {
+    for (const c of ["12345", "1234567", "12a456"]) expect(checkInviteCode(c)).toBe("Enter the 6-digit code from the email.");
+  });
+  it("accepts 6 digits, spaces around them ignored", () => {
+    expect(checkInviteCode(" 123456 ")).toBeNull();
   });
 });

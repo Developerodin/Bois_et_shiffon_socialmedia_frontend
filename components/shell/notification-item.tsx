@@ -62,6 +62,16 @@ export function postDateText(n: NotificationDto, viewer?: string): string | null
   return `${who} ${verb}${span} ${zone}. Approval remains valid.`;
 }
 
+const NETWORK_NAME: Record<string, string> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
+
+/** A disconnected-channel notice in words: "3 planned Instagram posts can't go out: Instagram isn't connected". */
+export function disconnectedText(n: NotificationDto): string {
+  const d = n.disconnected;
+  if (!d) return "Planned posts can't go out: a channel isn't connected";
+  const name = NETWORK_NAME[d.provider] ?? d.provider;
+  return `${d.count === 1 ? "1 planned post" : `${d.count} planned posts`} on ${name} can't go out: ${name} isn't connected`;
+}
+
 /** What happened, in words. The task's title shows beside it as text (never as HTML). A group says how many. `viewer`: see postDateText. */
 export function notificationText(n: NotificationDto, viewer?: string): string {
   const flow = workflowNoticeText(n);
@@ -88,6 +98,10 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
         return `${c} search traffic alerts`;
       case "POST_DATE":
         return `${c} approved posts changed date`;
+      case "PUBLISH_PROBLEM":
+        return `${c} approved posts couldn't be scheduled automatically`;
+      case "CHANNEL_DISCONNECTED":
+        return `${c} channels need connecting for planned posts`;
       default:
         return `${c} task updates`;
     }
@@ -113,6 +127,11 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
       return n.alert?.text ?? "Pages losing search traffic";
     case "POST_DATE":
       return postDateText(n, viewer) ?? `${who} changed an approved post's date`;
+    case "PUBLISH_PROBLEM":
+      // The server's refusal (a PublishingError message), shown as text.
+      return n.publishProblem?.message ? `Auto-publish couldn't schedule this post: ${n.publishProblem.message.replace(/\.?$/, ".")}` : "Auto-publish couldn't schedule an approved post.";
+    case "CHANNEL_DISCONNECTED":
+      return disconnectedText(n);
     default:
       return "A task changed";
   }
@@ -141,6 +160,7 @@ export function itemText(n: NotificationDto, viewer?: string): { title: string; 
     return { title: n.kind === "AD_ALERT" ? "Ads alert" : "Search traffic alert", description: n.alert?.text ?? null, context: null };
   }
   if (n.kind === "POST_DATE" && n.count === 1) return { title: notificationText(n, viewer), description: n.postDate?.title || null, context: null };
+  if (n.kind === "PUBLISH_PROBLEM" && n.count === 1) return { title: notificationText(n), description: n.publishProblem?.title || null, context: null };
   return { title: notificationText(n), description: n.count === 1 ? n.taskTitle : null, context: null };
 }
 

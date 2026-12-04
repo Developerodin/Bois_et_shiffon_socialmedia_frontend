@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ACTIVITY_INTERVALS, ACTIVITY_STATE, activityIntervals, indicatorLabel, splitActivity, workflowHref } from "@/lib/workflow-activity";
-import type { WorkflowStatus } from "@/shared";
+import { ACTIVITY_INTERVALS, ACTIVITY_STATE, activityIntervals, indicatorLabel, rowStage, splitActivity, workflowHref } from "@/lib/workflow-activity";
+import type { WorkflowStageView, WorkflowStatus, WorkflowView } from "@/shared";
 
 const r = (status: WorkflowStatus, id: string = status) => ({ id, status });
 
@@ -56,5 +56,28 @@ describe("indicatorLabel's stage", () => {
   it("names what a lone running workflow does, from its post counts", () => {
     expect(indicatorLabel([{ status: "RUNNING", posts: { PLANNED: 3 } }])?.stage).toBe("Writing briefs");
     expect(indicatorLabel([{ status: "RUNNING", posts: { BRIEF_READY: 3 } }])?.stage).toBe("Writing drafts");
+  });
+});
+
+describe("a list row's agent and stage", () => {
+  const row = (status: WorkflowView["status"], states: WorkflowStageView["state"][], stages = true) => ({
+    id: "w1",
+    status,
+    source: "web-wizard" as const,
+    createdAt: "2026-11-30T00:00:00Z",
+    input: { requestId: "r", source: "web-wizard" as const, start: "planner" as const, targets: [{ channel: "INSTAGRAM_POST" as const, connectionId: "ig" }], productMode: "none" as const },
+    posts: {},
+    ...(stages ? { stages: (["scout", "planner", "brief", "creator", "quality"] as const).map((stage, i) => ({ stage, state: states[i] ?? ("idle" as const), runId: null })) } : {}),
+  });
+
+  it("names the agent at work and its place among the stages the workflow runs", () => {
+    expect(rowStage(row("PLANNING", ["idle", "running"]))).toBe("Stage 1 of 4 · Planner");
+    expect(rowStage(row("REVIEW_PLAN", ["idle", "completed"]))).toBe("Stage 2 of 4 · Brief writer");
+  });
+
+  it("says nothing when done, cancelled, or the server sends no stages (older server)", () => {
+    expect(rowStage(row("DONE", ["idle", "completed", "completed", "completed", "completed"]))).toBeNull();
+    expect(rowStage(row("CANCELLED", ["idle", "running"]))).toBeNull();
+    expect(rowStage(row("PLANNING", ["idle", "running"], false))).toBeNull();
   });
 });

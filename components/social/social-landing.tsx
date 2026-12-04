@@ -21,7 +21,7 @@ import type { ContentItem } from "@/components/workspace/content-panels";
 import { calendarHref } from "@/lib/calendar-filter";
 import { analyticsHref } from "@/lib/channel-analytics";
 import { channelIcon, channelLabel, STATUS_LABEL, type ChannelIcon } from "@/lib/post-labels";
-import { attentionPosts, connectionState, landingCounts, providersOf, rowSummary, SOCIAL_ROWS, type ChannelSummary, type SocialRow } from "@/lib/social-channels";
+import { attentionPosts, connectionState, landingCounts, providersOf, rowDisconnected, rowSummary, SOCIAL_ROWS, type ChannelSummary, type SocialRow } from "@/lib/social-channels";
 import { agentsPlan } from "@/lib/workflow";
 import { namesItem, navigate, peekKey, viewToSearch, type View, type WorkflowPeekView } from "@/lib/workspace-view";
 import { zonedDayTime } from "@/lib/zoned-time";
@@ -187,6 +187,7 @@ function RowName({ icon: Icon, label, blurb, href }: { icon: ChannelIcon; label:
 /** `onCreate`: Create posts with AI on this row's channel (agents.run, and only rows the agents plan). */
 function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: SocialRow; summary: ChannelSummary[]; conns: Conns; times: BrandTimes; canManage: boolean; onCreate?: () => void }) {
   const { awaiting, next } = rowSummary(summary, row.filter);
+  const cut = rowDisconnected(summary, row.filter);
   const providers = providersOf(row.filter);
   const state = conns && typeof conns === "object" ? connectionState(providers, conns.list, conns.names) : null;
   // Connect while any of its connections isn't working; Manage once all are. Only for people who manage connections.
@@ -210,6 +211,12 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
         {action && action !== "Manage" && (
           <Link href={CONNECTIONS} aria-label={`${action} ${row.label}`} className={ACTION}>
             {action}
+          </Link>
+        )}
+        {/* Owner answer 6: future posts planned here can't go out until the channel is connected; they stay drafts. */}
+        {cut > 0 && (
+          <Link href={calendarHref({ channel: row.filter })} aria-label={`${row.label}: ${cut} planned ${cut === 1 ? "post" : "posts"} can't go out, the channel isn't connected`} className={`${ROW_LINK} rounded-full`}>
+            <StatusBadge tone="warn">{cut} planned, not connected</StatusBadge>
           </Link>
         )}
         {onCreate && (
