@@ -42,9 +42,13 @@ export const reelsApi = {
   /** Make video / Try again. Never sends `again`: the server answers a running render instead of charging twice, and refuses (409 render.alreadyDone) a version that already has a video. */
   render: (w: string, b: string, id: string, version: number) =>
     request<{ render: { id: string; step: RenderStep; attempt: number } }>(reelUrl(w, b, id), { method: "POST", body: JSON.stringify({ action: "render", version }) }),
-  /** The route's `send` action: approves a version awaiting approval, else returns the signed links. Approve calls it for the first, Download only for the second (see reel-actions.ts). */
-  send: (w: string, b: string, id: string, version: number) =>
-    request<{ videoUrl: string; downloadUrl: string }>(reelUrl(w, b, id), { method: "POST", body: JSON.stringify({ action: "send", version, how: "download" }) }),
+  /**
+   * The route's `send` action: approves a version awaiting approval, else returns the signed links. Approve calls it for the first, Download only for the second (see reel-actions.ts).
+   * `seenScheduledFor`: the reel's planned date as this page read it (null: none). The server refuses an approval
+   * without it (409 approval.dateUnknown) and one whose date changed since (409 approval.dateChanged).
+   */
+  send: (w: string, b: string, id: string, version: number, seenScheduledFor: string | null) =>
+    request<{ videoUrl: string; downloadUrl: string }>(reelUrl(w, b, id), { method: "POST", body: JSON.stringify({ action: "send", version, how: "download", seenScheduledFor }) }),
   /** Starts the checks again when they never landed ("none": nothing to check). */
   recheck: (w: string, b: string, id: string) =>
     request<{ status: "started" | "checking" | "none" }>(reelUrl(w, b, id), { method: "POST", body: JSON.stringify({ action: "recheck" }) }),

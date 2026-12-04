@@ -164,7 +164,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
     if (held) throw new ApiError(409, held, "approval.stale");
     let reached = status;
     try {
-      for (const call of publishCalls(pin.version, status, body, pin.packageHash)) {
+      for (const call of publishCalls(pin.version, status, body, pin.packageHash, data?.scheduledFor ?? null)) {
         await request<Release>(url, { method: "POST", body: JSON.stringify(call) });
         reached = call.action === "decide" ? "APPROVED" : "SCHEDULED";
       }

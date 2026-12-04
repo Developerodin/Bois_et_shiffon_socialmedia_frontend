@@ -79,13 +79,21 @@ describe("the web's decide always carries the packageHash", () => {
     expect(decideCall(pin, "APPROVED", "why", { override: true, version: 3, packageHash: "x" })).toMatchObject({ override: true, version: 2, packageHash: "h2" });
   });
   it("approve-then-publish (the reel page's one press) sends it too", () => {
-    expect(publishCalls(4, "AWAITING_APPROVAL", { connectionId: "c1" }, "h4")[0]).toEqual({ action: "decide", verdict: "APPROVED", noAutoPublish: true, version: 4, packageHash: "h4" });
+    expect(publishCalls(4, "AWAITING_APPROVAL", { connectionId: "c1" }, "h4", null)[0]).toEqual({ action: "decide", verdict: "APPROVED", noAutoPublish: true, seenScheduledFor: null, version: 4, packageHash: "h4" });
   });
   it("the release panel sends no decide except through decideCall or publishCalls", () => {
     const src = readFileSync(path.resolve(__dirname, "../components/workspace/release-panel.tsx"), "utf8");
     expect(src.match(/action: "decide"/g) ?? []).toEqual([]);
     expect(src).toContain("decideCall(pin,");
-    expect(src).toContain("publishCalls(pin.version, status, body, pin.packageHash)");
+    expect(src).toContain("publishCalls(pin.version, status, body, pin.packageHash, data?.scheduledFor ?? null)");
+    // Every approval the panel sends carries the date it showed (the server's token).
+    expect(src).toContain('verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null }');
+  });
+  it("the reel page's Approve and Download send the date the page read (reelsApi.send's token)", () => {
+    const src = readFileSync(path.resolve(__dirname, "../components/reels/review-step.tsx"), "utf8");
+    const calls = src.match(/reelsApi\.send\([^)]*\)/g) ?? [];
+    expect(calls).toHaveLength(2);
+    for (const c of calls) expect(c).toMatch(/\.item\.scheduledFor\)$/);
   });
 });
 
