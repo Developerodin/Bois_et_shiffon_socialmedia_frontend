@@ -160,6 +160,21 @@ export function arrivedSince(pin: ApprovalPin, latest: ApprovalPin): number | nu
  */
 export const keepsVideo = (keptFor: ApprovalPin | null, pin: ApprovalPin) => keptFor !== null && arrivedSince(keptFor, pin) === null;
 
+/** The note an approver starts with: what only a rewrite fixes (a wrong price, a changed or withdrawn offer). */
+export const issueNote = (issues: readonly { refuses: boolean; overridable: boolean; message: string }[]) =>
+  issues.filter((i) => i.refuses && !i.overridable).map((i) => i.message).join("\n");
+
+/**
+ * ApproveForm's state once "Show vN" pins the newly shown draft: nothing said of the old draft carries over. The
+ * note restarts from the new draft's issues (and the unsaved check compares against that), "Suggest another product"
+ * goes back to its default, "Keep this video" is cleared, and an armed "Confirm: reject" is disarmed so one click
+ * can't reject a draft the person only just saw.
+ */
+export function afterShow(issues: readonly { refuses: boolean; overridable: boolean; message: string }[]) {
+  const startNote = issueNote(issues);
+  return { startNote, note: startNote, switchPick: null, keptFor: null, confirmReject: false };
+}
+
 /** decide's fields for a pin: its version and, when the server listed one, its packageHash (the server refuses another draft's, "approval.stale"). */
 export const pinFields = (pin: ApprovalPin) => ({ version: pin.version, ...(pin.packageHash ? { packageHash: pin.packageHash } : {}) });
 

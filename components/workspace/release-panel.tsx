@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary } from "@/components/workspace/post-date-field";
-import { addedTooMany, addPhotosEdit, arrivedSince, boardChoice, decideCall, heldFor, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, afterShow, arrivedSince, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
@@ -315,8 +315,8 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
  */
 function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDraft, approved = false, summary, carriedVideo = false, onDecide }: { version: number; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The latest version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
   // An issue only a rewrite fixes (a wrong price, a changed or withdrawn offer): the note starts with what to fix.
-  // Fixed at mount: a poll that changes the issues mustn't make an untouched note count as unsaved.
-  const [startNote] = useState(() => issues.filter((i) => i.refuses && !i.overridable).map((i) => i.message).join("\n"));
+  // Fixed at mount (and at "Show vN"): a poll that changes the issues mustn't make an untouched note count as unsaved.
+  const [startNote, setStartNote] = useState(() => issueNote(issues));
   // The draft this form signs off: the one shown when it opened. A newer one arriving while it stays open (a poll that
   // skipped DRAFT_REVIEW) is announced, and Approve stays off until the person shows it, which pins it instead.
   const [pin, setPin] = useState<ApprovalPin>(() => ({ version, packageHash }));
@@ -415,8 +415,13 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
       {/* Beside the disabled Approve, so it is in view on a phone too (the footer stays on screen). */}
       <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => {
         setPin({ version, packageHash });
-        // "Keep this video" was said of the pinned draft's video: the newly shown draft needs its own say.
-        setKeptFor(null);
+        // What was said of the pinned draft (note, product choice, "Keep this video", an armed reject) doesn't carry over.
+        const shown = afterShow(issues);
+        setStartNote(shown.startNote);
+        setNote(shown.note);
+        setSwitchPick(shown.switchPick);
+        setKeptFor(shown.keptFor);
+        setConfirmReject(shown.confirmReject);
         setError(null);
         showDraft();
       }} />

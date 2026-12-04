@@ -9,7 +9,7 @@ vi.mock("@/components/workspace/use-job", () => ({
 }));
 
 import { ArrivedBanner, ReleasePanel } from "@/components/workspace/release-panel";
-import { arrivedSince, decideCall, heldFor, keepsVideo, pinFields, publishCalls } from "@/components/workspace/release";
+import { afterShow, arrivedSince, decideCall, heldFor, keepsVideo, pinFields, publishCalls } from "@/components/workspace/release";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -117,7 +117,30 @@ describe("Keep this video never carries over to another draft", () => {
     const src = readFileSync(path.resolve(__dirname, "../components/workspace/release-panel.tsx"), "utf8");
     // key={version} would remount the form on a new version, re-pinning it so the "vN arrived" banner never shows.
     expect(src).not.toMatch(/<ApproveForm key=/);
-    expect(src).toMatch(/onShow=\{\(\) => \{\s*setPin\(\{ version, packageHash \}\);[^}]*setKeptFor\(null\);/);
+    expect(src).toMatch(/onShow=\{\(\) => \{\s*setPin\(\{ version, packageHash \}\);[^}]*afterShow\(issues\);[^}]*setKeptFor\(shown\.keptFor\);/);
     expect(src).toContain("const keepVideo = keepsVideo(keptFor, pin);");
+  });
+});
+
+describe("Show vN starts the newly shown draft afresh", () => {
+  const issue = (message: string, refuses: boolean, overridable: boolean) => ({ message, refuses, overridable });
+  it("disarms reject, clears the product choice and the video tick", () => {
+    const s = afterShow([]);
+    expect(s.confirmReject).toBe(false);
+    expect(s.switchPick).toBeNull();
+    expect(s.keptFor).toBeNull();
+    expect(s.note).toBe("");
+    expect(s.startNote).toBe("");
+  });
+  it("prefills the note from the new draft's issues only a rewrite fixes, and the unsaved check compares against it", () => {
+    const s = afterShow([issue("Price is now 40", true, false), issue("Out of stock", true, true), issue("Offer ends soon", false, false), issue("Offer withdrawn", true, false)]);
+    expect(s.startNote).toBe("Price is now 40\nOffer withdrawn");
+    expect(s.note).toBe(s.startNote);
+  });
+  it("wires every reset into Show vN", () => {
+    const src = readFileSync(path.resolve(__dirname, "../components/workspace/release-panel.tsx"), "utf8");
+    for (const set of ["setStartNote(shown.startNote)", "setNote(shown.note)", "setSwitchPick(shown.switchPick)", "setKeptFor(shown.keptFor)", "setConfirmReject(shown.confirmReject)"]) {
+      expect(src).toMatch(new RegExp(`onShow=\\{\\(\\) => \\{\\s*setPin\\(\\{ version, packageHash \\}\\);[^}]*${set.replace(/[().]/g, "\\$&")};`));
+    }
   });
 });
