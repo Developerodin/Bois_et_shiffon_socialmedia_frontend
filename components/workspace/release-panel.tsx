@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary } from "@/components/workspace/post-date-field";
-import { addedTooMany, addPhotosEdit, afterShow, arrivedSince, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, EDITABLE, afterShow, arrivedSince, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
 import type { Readiness } from "@/components/workspace/post-review/review-state";
@@ -85,7 +85,12 @@ export type Release = {
   goesOut?: { channel: string; account: string | null };
   /** Whether it could go out now, and every reason it can't (the server's words); older servers omit it. */
   readiness?: Readiness;
+  /** Pictures people took off the draft (who, which, from which version to which), newest first; older servers omit it. */
+  photoRemovals?: PhotoRemoval[];
 };
+type PhotoRemoval = { by: string; pictures: number[]; from: number | null; to: number | null; at: string };
+/** "Asha took picture 2 off (v1 → v2)". */
+const removalText = (r: PhotoRemoval) => `${r.by} took ${r.pictures.length === 1 ? `picture ${r.pictures[0]}` : `pictures ${r.pictures.join(", ")}`} off${r.from && r.to ? ` (v${r.from} → v${r.to})` : ""}`;
 
 const PROVIDER_NAME: Record<string, string> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
 const CAMPAIGN_KIND = { offer: "Offer", campaign: "Campaign", priority: "Priority" } as const;
@@ -104,8 +109,6 @@ const notGoingOut = (d: Release) =>
   });
 /** Statuses whose board plan the server no longer changes (its EDITABLE leaves them out). */
 const BOARD_LOCKED = ["SCHEDULED", "PUBLISHED", "REVIEWED", "CANCELLED"];
-/** Statuses a draft can still be edited at (the server's EDITABLE): a reel's video is changed as an edit. */
-const EDITABLE = ["PLANNED", "BRIEF_READY", "DRAFT_REVIEW", "AWAITING_APPROVAL", "APPROVED", "REJECTED", "BLOCKED"];
 const SELECT_CLASS = "h-11 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const CONNECTIONS = "/settings?tab=connections";
 const RECONNECT = "connection.reconnect";
@@ -117,7 +120,7 @@ const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * Approve the exact draft shown above, then publish or schedule it, with a full history. `approveFirst`: one press
  * approves a version awaiting approval and then publishes it (the reel page; the phone does the same).
  */
-export function ReleasePanel({ base, id, status, version, packageHash: listedHash, editing = false, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes, and choosing a video (which would save over it) waits. */ editing?: boolean; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1]; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
+export function ReleasePanel({ base, id, status, version, packageHash: listedHash, editing = false, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, previewOwnsMedia = false, mediaReady = true, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes, and choosing a video (which would save over it) waits. */ editing?: boolean; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1];  /** The post drawer: its Preview shows the pictures and video and adds pictures, so this panel doesn't repeat them. */ previewOwnsMedia?: boolean; /** Every picture of the draft under review rendered (the drawer's Preview): Approve waits until it has. */ mediaReady?: boolean; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
   const url = `${base}/content/${encodeURIComponent(id)}`;
   const { data, failed: loadError, slow, reload } = useJob(url, { pick: asRelease, done: notGoingOut, intervals: JOB_INTERVALS.publishing, capMs: 600_000 });
   // The hook's own mount poll is the first fetch; only a real change of status or version needs a fresh one.
@@ -200,14 +203,16 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const chooseVideo = reelVideo && perms.includes("content.create") && draftBody && version !== null && EDITABLE.includes(status) ? (key: string) => act(videoEdit(version, draftBody, key)) : undefined;
   const carried = reelVideo && !!data.videoCarried;
   // The form sends the version and packageHash it pinned when it opened (decideCall), not the latest.
-  const decideProps = { version: version!, packageHash, issues, canOverride, carriedVideo: carried, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? noAutoPublish : {}), ...extra })) };
+  // Pictures taken off this version on its way here: the approval says so (owner, 2026-12-03).
+  const removals = (data.photoRemovals ?? []).filter((r) => r.to === version);
+  const decideProps = { version: version!, packageHash, issues, canOverride, carriedVideo: carried, removals, unseen: mediaReady ? null : "Every picture has to show before you approve: see Preview.", onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? noAutoPublish : {}), ...extra })) };
 
   return (
     <section aria-labelledby="release-h" className={cn("flex flex-col gap-4 rounded-xl border border-border p-4", className)}>
       <h2 id="release-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">Approval and publishing</h2>
       {data.campaign && <p className="text-sm">{campaignLine(data.campaign)}</p>}
       {pinLink && <p className="break-all text-sm"><span className="text-muted-foreground">This pin leads to</span> {pinLink}</p>}
-      {data.videoUrl !== undefined && (
+      {data.videoUrl !== undefined && !previewOwnsMedia && (
         data.videoUrl ? (
           <video src={data.videoUrl} controls playsInline preload="metadata" className="max-h-80 w-full rounded-lg border border-border bg-black" aria-label="The video this post uploads" />
         ) : reelVideo && data.hasVideo === false ? (
@@ -240,7 +245,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
         // A blocking check: the page says why above, and there is no form.
         qualityBlocked ? null : (status === "APPROVED" || canApprove) && canPublish ? (
-          <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} packageHash={packageHash} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} />
+          <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} packageHash={packageHash} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} previewOwnsMedia={previewOwnsMedia} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {canPublish ? "Your role can't approve reels, so it can't publish this one." : "Your role can't publish reels. Someone who can publish will post it."}
@@ -267,7 +272,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "APPROVED" && data.approvalValid && data.requirements.frames ? (
         canPublish ? (
           <>
-            <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} />
+            <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} />
             <StoryByHand base={base} id={id} data={data} canDownload={perms.includes("content.download")} onAct={act} />
           </>
         ) : (
@@ -281,14 +286,14 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "APPROVED" && data.approvalValid ? (
         canPublish ? (
           <>
-            <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} />
+            <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} />
             <PostedByHand studio={!!data.requirements.studio} onAct={act} />
           </>
         ) : (
           <>
             <p className="text-sm text-muted-foreground">Approved. Someone who can publish will post it.</p>
             {/* An editor who can't publish can still add the pictures a short carousel lacks. */}
-            {short > 0 && version !== null && <AddPictures base={base} requirements={data.requirements} counted={counted} version={version} addPhotos={addPhotos} />}
+            {short > 0 && version !== null && !previewOwnsMedia && <AddPictures base={base} requirements={data.requirements} counted={counted} version={version} addPhotos={addPhotos} />}
           </>
         )
       ) : status === "APPROVED" ? (
@@ -305,7 +310,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           Posted by hand <ExternalLink aria-hidden className="size-3.5" />
         </a>
       )}
-      <History data={data} canPublish={canPublish} onSettle={(attemptId, action, link) => act({ action, attemptId, ...(link ? { url: link } : {}) })} onAct={act} />
+      <History data={data} removals={data.photoRemovals ?? []} canPublish={canPublish} onSettle={(attemptId, action, link) => act({ action, attemptId, ...(link ? { url: link } : {}) })} onAct={act} />
       {slow && <p className="text-sm text-muted-foreground">Still not confirmed. Check the account to see whether it posted.</p>}
     </section>
   );
@@ -316,7 +321,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
  * ownDraft: the server's reason this person can't approve (they wrote the draft): both approve buttons stay off and the
  * reason shows first; changes and reject stay open.
  */
-function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDraft, approved = false, summary, carriedVideo = false, onDecide }: { version: number; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The latest version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
+function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDraft, approved = false, summary, carriedVideo = false, removals = [], unseen = null, onDecide }: { /** Pictures taken off on the way to this version (photoRemovals). */ removals?: PhotoRemoval[]; /** Why the draft can't be approved yet: a picture of it didn't render. */ unseen?: string | null; version: number; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The latest version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
   // An issue only a rewrite fixes (a wrong price, a changed or withdrawn offer): the note starts with what to fix.
   // Fixed at mount (and at "Show vN"): a poll that changes the issues mustn't make an untouched note count as unsaved.
   const [startNote, setStartNote] = useState(() => issueNote(issues));
@@ -379,6 +384,11 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
         </p>
       )}
       {!ownDraft && arrived === null && summary && <p data-testid="approval-summary" className="text-sm font-medium">{summary}</p>}
+      {removals.length > 0 && (
+        <ul aria-label="Pictures removed" className="flex flex-col gap-1 text-sm">
+          {removals.map((r) => <li key={r.at} className="flex items-start gap-2"><Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{removalText(r)}.</li>)}
+        </ul>
+      )}
       {/* Someone who can't approve isn't signing anything off. */}
       {!ownDraft && arrived === null && (
         <p className="flex items-start gap-2 text-sm">
@@ -431,12 +441,12 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
       <div className="flex flex-wrap gap-1.5">
         {/* With "Approve anyway" on offer, the plain approve (which would be refused) steps aside. */}
         {!approved && !overrideShown && (
-          <Button onClick={() => run("APPROVED")} disabled={pending !== null || blocked || refused || !!ownDraft || !videoOpen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : blocked || refused || !videoOpen ? "approve-why" : undefined}>
+          <Button onClick={() => run("APPROVED")} disabled={pending !== null || blocked || refused || !!ownDraft || !videoOpen || !!unseen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : blocked || refused || !videoOpen || unseen ? "approve-why" : undefined}>
             <Check aria-hidden /> {pending === "APPROVED" ? "Approving…" : `Approve v${pin.version}`}
           </Button>
         )}
         {overrideShown && (
-          <Button onClick={() => run("OVERRIDE")} disabled={pending !== null || blocked || !!ownDraft || !videoOpen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : "override-why"}>
+          <Button onClick={() => run("OVERRIDE")} disabled={pending !== null || blocked || !!ownDraft || !videoOpen || !!unseen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : "override-why"}>
             <Check aria-hidden /> {pending === "OVERRIDE" ? "Approving…" : "Approve anyway"}
           </Button>
         )}
@@ -455,8 +465,8 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
           </Button>
         )}
       </div>
-      {!approved && !overrideShown && !ownDraft && (blocked || refused || !videoOpen) && (
-        <p id="approve-why" className="text-xs text-muted-foreground">{blocked ? "Fix the quality blockers first." : refused ? "An issue stops this post." : "Tick “Keep this video”, or choose a new video above."}</p>
+      {!approved && !overrideShown && !ownDraft && (blocked || refused || !videoOpen || unseen) && (
+        <p id="approve-why" className="text-xs text-muted-foreground">{blocked ? "Fix the quality blockers first." : refused ? "An issue stops this post." : unseen ? unseen : "Tick “Keep this video”, or choose a new video above."}</p>
       )}
       {overrideShown && <p id="override-why" className="text-xs text-muted-foreground">Approves with the issue; your note is recorded.</p>}
       </div>
@@ -539,7 +549,7 @@ function PlannedBoard({ data, canEdit, onSet }: { data: Release; canEdit: boolea
 
 /** approving: the press approves draft v`version` first (approveFirst). */
 /** addPhotos: saves pictures added to a draft too short of them as a new draft (absent: this person can't edit the post). */
-function PublishForm({ base, data, photos = [], counted, addPhotos, version, packageHash, approving, onPublish }: { base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
+function PublishForm({ base, data, photos = [], counted, addPhotos, version, packageHash, approving, onPublish, previewOwnsMedia = false }: { /** The drawer's Preview shows and fixes the pictures; this form only points there. */ previewOwnsMedia?: boolean; base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
   // Approve-first (the reel page): the draft this one press approves is the one shown when the form opened. A newer one
   // arriving meanwhile is announced, and Publish stays off until the person shows it. Plain publishing needs no pin:
   // the server publishes only the approved draft.
@@ -555,9 +565,11 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
   const [boardId, setBoardId] = useState("");
   // Only the approved draft's own pictures go out (the server refuses links and other files): its pictures, as signed
   // previews. Instagram takes JPEG only: a PNG picture on the draft isn't offered (the form says so below).
+  // Every one, in order: a picture the channel can't take (a PNG on Instagram, one past its limit) isn't dropped
+  // silently; Publish stays off and says why, and the picture comes off as a new draft.
   const usable = usablePhotos(data.requirements.provider, photos);
-  const skippedPng = photos.length - usable.length;
-  const uploads = usable.slice(0, req.maxImages);
+  const pngs = photos.length - usable.length;
+  const uploads = photos;
   // Pictures the draft lacks are added in AddPictures, saved as a new draft, never posted with this approval.
   const short = photoShortfall({ photoCount: counted.usable, minImages: req.minImages, maxImages: req.maxImages });
   const [photosAdded, setPhotosAdded] = useState(false);
@@ -601,7 +613,7 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
   // stays usable (nothing here learns when that changes); it says why first.
   const trial = req.provider === "PINTEREST" && data.attempts[0]?.code === PINTEREST_TRIAL ? data.attempts[0].error : null;
 
-  const missing = publishBlocker({
+  const missing = pngs > 0 ? `Instagram only takes JPEG: ${pngs === 1 ? "a picture on this draft is a PNG" : `${pngs} pictures on this draft are PNGs`}. Remove ${pngs === 1 ? "it" : "them"}${previewOwnsMedia ? " in Preview" : " by editing the post"}: that makes a new draft to approve.` : publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
     allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt, now: new Date(), photosAdded, shortBy: short,
   });
@@ -691,8 +703,9 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
             ))}
           </ul>
         )}
-        {skippedPng > 0 && <p className="text-xs text-muted-foreground">{skippedPng === 1 ? "A PNG picture on this post isn't offered" : `${skippedPng} PNG pictures on this post aren't offered`}: Instagram only takes JPEG. Edit the post to use a JPEG photo.</p>}
-        {short > 0 ? (
+        {short > 0 && previewOwnsMedia ? (
+          <p className="text-xs text-muted-foreground">Fix the pictures in Preview: adding them makes a new draft to approve.</p>
+        ) : short > 0 ? (
           <AddPictures base={base} requirements={req} counted={counted} version={version} addPhotos={addPhotos} onPending={setPhotosAdded} />
         ) : (
           <p className="text-xs text-muted-foreground">This post publishes the pictures on its approved draft. To use another picture, edit the post first.</p>
@@ -789,7 +802,7 @@ async function uploadMedia(base: string, files: readonly File[], onOne: (u: { ke
  * same edit a person's save sends), which goes through Quality and needs approval again; never posted with this
  * approval. addPhotos absent: this person can't edit the post. onPending: added pictures wait to be saved.
  */
-function AddPictures({ base, requirements: req, counted, version, addPhotos, onPending }: { base: string; requirements: Release["requirements"]; counted: { all: number; usable: number }; version: number; addPhotos?: (added: string[]) => Promise<void>; onPending?: (pending: boolean) => void }) {
+export function AddPictures({ base, requirements: req, counted, version, addPhotos, onPending, approved = true }: { /** The draft is the approved one (the wording says "the approved draft"); otherwise "this draft". */ approved?: boolean; base: string; requirements: Release["requirements"]; counted: { all: number; usable: number }; version: number; addPhotos?: (added: string[]) => Promise<void>; onPending?: (pending: boolean) => void }) {
   const many = req.maxImages > 1;
   const [added, setAdded] = useState<{ key: string; previewUrl: string }[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -837,7 +850,7 @@ function AddPictures({ base, requirements: req, counted, version, addPhotos, onP
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-      <p className="text-sm">{many ? `This carousel needs at least ${req.minImages} pictures; the approved draft has ${counted.usable} usable.` : "This post needs a picture; the approved draft has none."}</p>
+      <p className="text-sm">{many ? `This carousel needs at least ${req.minImages} pictures; ${approved ? "the approved draft" : "this draft"} has ${counted.usable} usable.` : `This post needs a picture; ${approved ? "the approved draft" : "this draft"} has none.`}</p>
       {addPhotos ? (
         <>
           <p className="text-xs text-muted-foreground">Add {req.provider === "INSTAGRAM" ? "JPG" : "JPG or PNG"} pictures (up to 4 MB each). Saving them makes draft v{version + 1}: it goes through the quality check and needs approval again before it can publish.{counted.all > counted.usable ? " The draft's pictures this channel can't post come off it." : ""}</p>
@@ -1081,7 +1094,7 @@ const ATTEMPT: Record<Attempt["status"], string> = {
 };
 const VERDICT: Record<Decision["verdict"], string> = { APPROVED: "approved", CHANGES_REQUESTED: "asked for changes to", REJECTED: "rejected" };
 
-function History({ data, canPublish, onSettle, onAct }: { data: Release; canPublish: boolean; onSettle: (attemptId: string, action: "cancel" | "posted" | "not-posted", link?: string) => Promise<void>; onAct: (body: Record<string, unknown>) => Promise<void> }) {
+function History({ data, removals, canPublish, onSettle, onAct }: { removals: PhotoRemoval[]; data: Release; canPublish: boolean; onSettle: (attemptId: string, action: "cancel" | "posted" | "not-posted", link?: string) => Promise<void>; onAct: (body: Record<string, unknown>) => Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [link, setLink] = useState("");
@@ -1091,6 +1104,7 @@ function History({ data, canPublish, onSettle, onAct }: { data: Release; canPubl
   const rows = [
     ...data.decisions.map((d) => ({ at: d.at, key: d.id, d, a: null as Attempt | null })),
     ...data.attempts.map((a) => ({ at: a.publishedAt ?? a.runAt, key: a.id, d: null as Decision | null, a })),
+    ...removals.map((r) => ({ at: r.at, key: `removed:${r.at}`, d: null as Decision | null, a: null as Attempt | null, r })),
   ].sort((x, y) => +new Date(y.at) - +new Date(x.at));
   if (!rows.length) return null;
 
@@ -1127,7 +1141,17 @@ function History({ data, canPublish, onSettle, onAct }: { data: Release; canPubl
       <h3 id="history-h" className="text-xs font-semibold text-muted-foreground">History</h3>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       <ol className="mt-2 flex flex-col divide-y divide-border">
-        {rows.map(({ key, d, a }) => {
+        {rows.map((row) => {
+          const { key, d, a } = row;
+          const r = "r" in row ? row.r : undefined;
+          if (r) {
+            return (
+              <li key={key} className="py-2.5 text-sm">
+                {removalText(r)}
+                <span className="text-muted-foreground"> · {dayTime(r.at)}</span>
+              </li>
+            );
+          }
           const overdue = a?.status === "SCHEDULED" && new Date(a.runAt).getTime() < Date.now();
           return d ? (
             <li key={key} className="flex flex-col gap-0.5 py-2.5 text-sm">

@@ -44,3 +44,31 @@ export function readinessPill(status: string, r: Readiness | undefined): { text:
   if (r.ready) return { text: "Ready to publish", tone: "good" };
   return r.blockers.some((b) => b.code !== "approval") ? { text: "Publishing blocked", tone: "bad" } : null;
 }
+
+/**
+ * The draft's pictures for the preview, in the order of its keys: each key with its signed link, or null where it
+ * couldn't be shown. The server signs only this brand's keys, so when the lists differ in length the pairs can't be
+ * trusted and every picture shows as not shown (never a link beside the wrong picture).
+ */
+export function previewPictures(keys: readonly string[] | undefined, urls: readonly string[] | undefined): { key: string; url: string | null }[] {
+  const k = keys ?? [];
+  const u = urls ?? [];
+  return k.map((key, n) => ({ key, url: k.length === u.length ? (u[n] ?? null) : null }));
+}
+
+/** A carousel's slide notes paired with its pictures by position (nothing in the data links them), and the notes left over. */
+export function slideNotes(slides: readonly string[], pictures: number): { paired: (string | null)[]; extra: { n: number; text: string }[] } {
+  return {
+    paired: Array.from({ length: pictures }, (_, n) => slides[n]?.trim() || null),
+    extra: slides.slice(pictures).flatMap((text, i) => (text.trim() ? [{ n: pictures + i + 1, text }] : [])),
+  };
+}
+
+/** A picture's chips: the cover, a PNG Instagram won't post, one past the channel's limit. */
+export function pictureChips(key: string, index: number, total: number, provider: string | null, maxImages: number): string[] {
+  return [
+    ...(index === 0 && total > 1 ? ["Cover"] : []),
+    ...(provider === "INSTAGRAM" && !/\.jpe?g$/i.test(key) ? ["PNG: Instagram won't post it"] : []),
+    ...(index >= maxImages ? [`Over the ${maxImages}-picture limit`] : []),
+  ];
+}

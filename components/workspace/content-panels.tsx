@@ -27,6 +27,7 @@ import { BriefSection, type Brief } from "@/components/workspace/post-review/bri
 import { DraftSection } from "@/components/workspace/post-review/draft-section";
 import type { ReviewSection } from "@/components/workspace/post-review/section-strip";
 import { readinessPill } from "@/components/workspace/post-review/review-state";
+import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
 
 const asRelease = (d: Release) => d;
 import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
@@ -1304,6 +1305,8 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
   }, [found, onLoaded]);
   const [editing, setEditing] = useState(false);
   useEffect(() => setEditing(false), [id]);
+  // Every picture of the draft under review rendered in Preview: Approve waits for it (an approver signs off what they saw).
+  const [mediaReady, setMediaReady] = useState(true);
   const locked = item?.status === "SCHEDULED" || item?.status === "PUBLISHED" || item?.status === "REVIEWED";
   const canEdit = perms.includes("content.create") && !locked && !item?.studio;
   // Who can own a post, read once when the person may reassign (a plain fetch: the 6 s poll must not carry it).
@@ -1334,9 +1337,10 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
   const readyPill = item ? readinessPill(item.status, release?.readiness) : null;
   const sections: ReviewSection[] = item
     ? [
-        ...(item.latest?.check || release ? [{ id: "checks-h", label: "Checks" }] : []),
-        { id: "brief-h", label: "Brief" },
+        ...(previewKind(item) !== "none" ? [{ id: "preview-h", label: "Preview" }] : []),
         { id: item.channel === "INSTAGRAM_STORY" ? "story-h" : "draft-h", label: "Content" },
+        { id: "brief-h", label: "Brief" },
+        ...(item.latest?.check || release ? [{ id: "checks-h", label: "Checks" }] : []),
         { id: "release-h", label: "Publish" },
         ...(release && (release.decisions.length || release.attempts.length) ? [{ id: "history-h", label: "History" }] : []),
       ]
@@ -1430,10 +1434,8 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
             <NextStep base={base} item={item} perms={perms} onEdit={() => setEditing(true)} />
           )}
 
-          {/* The review first: the check's summary, then the brief, the draft and the approval. */}
-          <ChecksSection item={item} release={release ?? undefined} canEdit={canEdit && !editing} onEdit={() => setEditing(true)} />
-
-          <BriefSection brief={brief} />
+          {/* The review in order: what goes out (preview, then its text), the brief, the checks, then approval and publishing. */}
+          <PreviewSection base={base} item={item} release={release ?? undefined} perms={perms} editing={editing} onChanged={reload} onMediaReady={setMediaReady} />
 
           {item.channel === "INSTAGRAM_STORY" ? (
             <StoryFrames base={base} item={item} />
@@ -1452,7 +1454,11 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
             />
           )}
 
-          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} />
+          <BriefSection brief={brief} />
+
+          <ChecksSection item={item} release={release ?? undefined} canEdit={canEdit && !editing} onEdit={() => setEditing(true)} />
+
+          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
         </div>
       )}
     </div>
