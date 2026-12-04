@@ -1347,6 +1347,8 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
   }, [found, onLoaded]);
   const [editing, setEditing] = useState(false);
   useEffect(() => setEditing(false), [id]);
+  // The Preview's alt text field is open: Approve is hidden until it is saved or cancelled, as while editing the draft.
+  const [altEditing, setAltEditing] = useState(false);
   // Every picture of the draft under review rendered in Preview: Approve waits for it (an approver signs off what they saw).
   const [mediaReady, setMediaReady] = useState(true);
   // The timeline loads on its own (PostTimeline) and shows nothing when it can't: the strip lists it once it shows.
@@ -1480,7 +1482,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           )}
 
           {/* The review in order: what goes out (preview, then its text), the brief, the checks, then approval and publishing. */}
-          <PreviewSection base={base} item={item} release={release ?? undefined} perms={perms} editing={editing} onChanged={reload} onMediaReady={setMediaReady} />
+          <PreviewSection base={base} item={item} release={release ?? undefined} perms={perms} editing={editing} onChanged={reload} onMediaReady={setMediaReady} onAltEditing={setAltEditing} />
 
           {item.channel === "INSTAGRAM_STORY" ? (
             <StoryFrames base={base} item={item} />
@@ -1504,7 +1506,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
 
           <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editing} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} />
 
-          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
+          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing || altEditing} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
 
           {/* Last, after the approvals and posting tries: the post's steps from idea to published and the agents' runs. */}
           <PostTimeline base={base} itemId={item.id} refreshKey={`${item.status}:${item.latest?.version ?? 0}:${item.latest?.check?.overall ?? ""}`} onShown={setTimelineShown} />

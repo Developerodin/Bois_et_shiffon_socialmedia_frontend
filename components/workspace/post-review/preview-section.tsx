@@ -38,8 +38,9 @@ export function previewKind(item: Pick<ContentItem, "channel" | "studio">): Prev
  * goes through Quality and approval again.
  * `onMediaReady`: whether every picture of the version under review rendered; Approve stays off until it has.
  * `release`: the post view (requirements, the video); `editing`: the draft editor is open (Add and Remove wait).
+ * `onAltEditing`: whether the alt text field is open; the drawer hides Approve meanwhile (owner, 2026-12-04).
  */
-export function PreviewSection({ base, item, release, perms, editing, onChanged, onMediaReady }: { base: string; item: ContentItem; release?: Release; perms: readonly string[]; editing: boolean; onChanged: () => void; onMediaReady: (ready: boolean) => void }) {
+export function PreviewSection({ base, item, release, perms, editing, onChanged, onMediaReady, onAltEditing }: { base: string; item: ContentItem; release?: Release; perms: readonly string[]; editing: boolean; onChanged: () => void; onMediaReady: (ready: boolean) => void; onAltEditing?: (open: boolean) => void }) {
   const kind = previewKind(item);
   const b = item.latest?.body;
   const pictures = useMemo(() => previewPictures(b?.photoKeys, item.latest?.photoUrls), [b?.photoKeys, item.latest?.photoUrls]);
@@ -111,6 +112,7 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
           save={canChange && !editing && version !== null ? (alt, at) => act(altTextEdit(at, b, alt)) : undefined}
           version={version}
           editing={editing}
+          onOpenChange={onAltEditing}
         />
       )}
       {!ready && <p role="status" className="text-sm text-destructive">Every picture has to show before this draft can be approved.</p>}
@@ -347,8 +349,9 @@ function VideoStage({ release, reel }: { release?: Release; reel: boolean }) {
  * for every carousel picture), hidden where it doesn't. People who can edit add, change or clear it here; saving makes
  * a new version (Quality and a fresh approval), through the same edit as every other save. The channel's limit
  * (CHANNEL_SPEC fields.altText, Pinterest 500) is checked before sending, as the server checks it.
+ * `onOpenChange`: told true when the field opens and false when it closes (saved, cancelled, or the field goes away).
  */
-export function AltText({ channel, text, save, version, editing }: { channel: string; text: string; save?: (alt: string, version: number) => Promise<void>; version: number | null; editing: boolean }) {
+export function AltText({ channel, text, save, version, editing, onOpenChange }: { channel: string; text: string; save?: (alt: string, version: number) => Promise<void>; version: number | null; editing: boolean; onOpenChange?: (open: boolean) => void }) {
   const spec = CHANNEL_SPEC[channel as SpecChannel];
   const [open, setOpen] = useState<{ version: number } | null>(null);
   const [value, setValue] = useState(text);
@@ -356,11 +359,24 @@ export function AltText({ channel, text, save, version, editing }: { channel: st
   const [error, setError] = useState<string | null>(null);
   const editRef = useRef<HTMLButtonElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const dirty = !!open && value.trim() !== text.trim();
   useUnsavedGuard(dirty, { label: "the alt text", save: () => submit(), discard: () => close() });
   useEffect(() => {
-    if (open) fieldRef.current?.focus();
+    if (!open) return;
+    fieldRef.current?.focus();
+    // The whole form, Save included, in view on a phone: focus alone scrolls only the field into view. A frame later,
+    // once the drawer's footer has emptied (Approve hides while this is open) and the body has its room.
+    const f = requestAnimationFrame(() => formRef.current?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(f);
   }, [open]);
+  // The cleanup tells the caller it closed, also when the Preview unmounts with the field open.
+  const isOpen = !!open;
+  useEffect(() => {
+    if (!isOpen) return;
+    onOpenChange?.(true);
+    return () => onOpenChange?.(false);
+  }, [isOpen, onOpenChange]);
   if (!spec || spec.altText === "none") return null;
   const max = spec.fields.altText;
   const how = spec.altText === "sentOnce" ? "sent, one for every picture" : "sent";
@@ -391,7 +407,8 @@ export function AltText({ channel, text, save, version, editing }: { channel: st
   if (open) {
     return (
       <form
-        className="flex flex-col gap-2 rounded-lg border border-border p-3"
+        ref={formRef}
+        className="flex scroll-mb-4 flex-col gap-2 rounded-lg border border-border p-3"
         aria-label="Edit alt text"
         onSubmit={(e) => {
           e.preventDefault();
