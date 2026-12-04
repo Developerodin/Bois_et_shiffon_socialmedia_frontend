@@ -29,6 +29,9 @@ export function badgeLabel(count: number): string | null {
   return count >= CAP ? "99+" : String(count);
 }
 
+/** How many notices a bell row counts for: its group's count, except a workflow's row, which is one line of news. */
+export const noticesIn = (n: Pick<NotificationDto, "kind" | "count">) => (n.kind === "WORKFLOW" ? 1 : n.count);
+
 export function BellBadge({ count }: { count: number }) {
   const label = badgeLabel(count);
   if (!label) return null;
@@ -278,9 +281,10 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
 
   const label = badgeLabel(count);
   const unread = list?.filter((n) => !n.readAt).length ?? 0;
-  // A grouped row stands for `count` notices: the header counts notices, like the badge.
-  const unreadNotices = list?.reduce((sum, n) => sum + (n.readAt ? 0 : n.count), 0) ?? 0;
-  const allNotices = list?.reduce((sum, n) => sum + n.count, 0) ?? 0;
+  // A grouped row stands for `count` notices: the header counts notices, like the badge. A workflow's row is one
+  // line whatever it holds (its "started" and later news), and the badge counts it once (server countUnread).
+  const unreadNotices = list?.reduce((sum, n) => sum + (n.readAt ? 0 : noticesIn(n)), 0) ?? 0;
+  const allNotices = list?.reduce((sum, n) => sum + noticesIn(n), 0) ?? 0;
   const shown = filterNotifications(list ?? [], filter);
   const headerCount = list ? unreadNotices : count;
   return (

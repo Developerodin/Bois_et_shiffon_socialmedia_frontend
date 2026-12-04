@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BellBadge, badgeLabel, notificationTarget } from "@/components/shell/notification-bell";
+import { BellBadge, badgeLabel, noticesIn, notificationTarget } from "@/components/shell/notification-bell";
 import { notificationText, workflowNoticeText } from "@/components/shell/notification-item";
 import { notificationMeta, type NotificationDto } from "@/shared";
 
@@ -110,5 +110,13 @@ describe("deploy skew", () => {
   it("a notice from a server that sends no action still opens its place", () => {
     const old = { id: "n9", kind: "TASK_ASSIGNED", count: 1, brandId: "b", taskId: "t 1", taskTitle: null, actor: null, alert: null, workflow: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" } as unknown as NotificationDto;
     expect(notificationTarget(old)).toBe("/tasks?task=t%201");
+  });
+});
+
+describe("the bell's header counts lines the way the badge does", () => {
+  it("a workflow's row counts once, whatever it holds; other groups count their notices", () => {
+    expect(noticesIn({ kind: "WORKFLOW", count: 2 })).toBe(1);
+    expect(noticesIn({ kind: "TASK_ASSIGNED", count: 3 })).toBe(3);
+    expect(noticesIn({ kind: "TASK_ASSIGNED", count: 1 })).toBe(1);
   });
 });
