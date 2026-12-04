@@ -1191,7 +1191,7 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
   const link = body?.link ? safeHttpUrl(body.link) : null;
   return (
     <section aria-label="Story frames" className="border-t border-border pt-5">
-      <h2 id="story-h" data-review className="text-sm font-semibold">
+      <h2 id="story-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">
         Story {item.latest ? `v${item.latest.version}` : ""}
         {item.latest?.byPerson && <span className="ml-2 font-normal text-muted-foreground">edited by a person</span>}
       </h2>
@@ -1389,7 +1389,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
         { id: "brief-h", label: "Brief" },
         ...(item.latest?.check || release ? [{ id: "checks-h", label: "Checks" }] : []),
         { id: "release-h", label: "Publish" },
-        ...(release && (release.decisions.length || release.attempts.length) ? [{ id: "history-h", label: "History" }] : []),
+        ...(release && (release.decisions.length || release.attempts.length || release.photoRemovals?.length) ? [{ id: "history-h", label: "History" }] : []),
       ]
     : [];
   usePeekTitle(item?.title);
