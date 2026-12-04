@@ -1316,7 +1316,7 @@ export function StageQueue({ base, agentKey, exclude, onOpenPost, title = "Still
   );
 }
 
-export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; onLoaded?: () => void }) {
+export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; /** Told the post once it is found (listed or read by id): a studio reel opened by link gets its Open full page. */ onLoaded?: (item: ContentItem) => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
   // The header's day in the brand's zone, as the calendar and the Date and time row show it.
@@ -1343,7 +1343,9 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
   const item = listed ?? (outside?.id === id ? outside : undefined);
   const found = !!item;
   useEffect(() => {
-    if (found) onLoaded?.();
+    if (item) onLoaded?.(item);
+    // Once per post found, not on every poll of the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found, onLoaded]);
   const [editing, setEditing] = useState(false);
   useEffect(() => setEditing(false), [id]);
