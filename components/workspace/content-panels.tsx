@@ -104,6 +104,8 @@ export type ContentItem = {
   needsAttention?: boolean;
   latest: {
     version: number;
+    /** The approval's fingerprint of this draft: every decision sends it back, so a draft that changed meanwhile is refused. */
+    packageHash: string;
     body: { hook: string; caption: string; hashtags: string[]; slides: string[]; script: string[]; pinTitle: string; altText: string; pinLink?: string; photoKeys?: string[]; youtube?: YouTubeSettings; needsConfirmation?: string[] };
     /** The draft's pictures, signed for an hour; the first is the cover (a studio reel's first scene). */
     photoUrls?: string[];
@@ -1464,7 +1466,8 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           ) : (
           <section aria-labelledby="draft-h" className="border-t border-border pt-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 id="draft-h" className="text-sm font-semibold">
+              {/* Focusable for "Show vN" (release panel), which moves focus here. */}
+              <h2 id="draft-h" tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">
                 {editing ? "Edit draft" : `Draft ${item.latest ? `v${item.latest.version}` : ""}`}
                 {!editing && item.latest?.byPerson && <span className="ml-2 font-normal text-muted-foreground">edited by a person</span>}
               </h2>
@@ -1513,7 +1516,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           </section>
           )}
 
-          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" editing={editing} base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} />
+          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} />
         </div>
       )}
     </div>

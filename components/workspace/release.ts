@@ -3,9 +3,9 @@
  * AWAITING_APPROVAL, so any other status publishes alone (a failed publish followed by a re-read only publishes).
  * `noAutoPublish`: the approval must not book a post of its own; the publish call below it does that.
  */
-export function publishCalls(version: number, status: string, body: Record<string, unknown>): Record<string, unknown>[] {
+export function publishCalls(version: number, status: string, body: Record<string, unknown>, packageHash?: string | null): Record<string, unknown>[] {
   const publish = { action: "publish", version, ...body };
-  return status === "AWAITING_APPROVAL" ? [{ action: "decide", version, verdict: "APPROVED", noAutoPublish: true }, publish] : [publish];
+  return status === "AWAITING_APPROVAL" ? [decideCall({ version, packageHash }, "APPROVED", undefined, { noAutoPublish: true }), publish] : [publish];
 }
 
 /**
@@ -139,4 +139,59 @@ export function addedTooMany(maxImages: number, draftCount: number, added: numbe
 /** Files Instagram can't take (it accepts JPEG only), refused before anything uploads. */
 export function nonJpeg(provider: string | null | undefined, files: readonly { type: string }[]): boolean {
   return provider === "INSTAGRAM" && files.some((f) => f.type !== "image/jpeg");
+}
+
+/** The draft ApproveForm pinned when it mounted (or at the last "Show vN"): every decision is sent for it, not the latest. */
+export type ApprovalPin = { version: number; packageHash?: string | null };
+
+/**
+ * The version that arrived after the pin while the form stayed open (a poll can skip the DRAFT_REVIEW step that would
+ * otherwise close it), or null. Approve stays off until the person shows it and so re-pins.
+ */
+export function arrivedSince(pin: ApprovalPin, latest: ApprovalPin): number | null {
+  const changed = latest.version !== pin.version || (!!pin.packageHash && !!latest.packageHash && latest.packageHash !== pin.packageHash);
+  return changed ? latest.version : null;
+}
+
+/**
+ * Whether "Keep this video" holds for the pinned draft: only when it was ticked for that same draft (`keptFor`). The
+ * approve form stays mounted when a newer version arrives (so its "vN arrived" banner can show), so a tick given for
+ * one draft's video must never count for another's.
+ */
+export const keepsVideo = (keptFor: ApprovalPin | null, pin: ApprovalPin) => keptFor !== null && arrivedSince(keptFor, pin) === null;
+
+/** The note an approver starts with: what only a rewrite fixes (a wrong price, a changed or withdrawn offer). */
+export const issueNote = (issues: readonly { refuses: boolean; overridable: boolean; message: string }[]) =>
+  issues.filter((i) => i.refuses && !i.overridable).map((i) => i.message).join("\n");
+
+/**
+ * ApproveForm's state once "Show vN" pins the newly shown draft: nothing said of the old draft carries over. The
+ * note restarts from the new draft's issues (and the unsaved check compares against that), "Suggest another product"
+ * goes back to its default, "Keep this video" is cleared, and an armed "Confirm: reject" is disarmed so one click
+ * can't reject a draft the person only just saw.
+ */
+export function afterShow(issues: readonly { refuses: boolean; overridable: boolean; message: string }[]) {
+  const startNote = issueNote(issues);
+  return { startNote, note: startNote, switchPick: null, keptFor: null, confirmReject: false };
+}
+
+/** decide's fields for a pin: its version and, when the server listed one, its packageHash (the server refuses another draft's, "approval.stale"). */
+export const pinFields = (pin: ApprovalPin) => ({ version: pin.version, ...(pin.packageHash ? { packageHash: pin.packageHash } : {}) });
+
+/**
+ * The decide call for a pin: every decision the web makes goes through here, so it always names the pinned version
+ * and, when the post was listed with one (the server lists it for every draft), its packageHash. The server keeps the
+ * hash optional only for the phone, which doesn't send it yet.
+ */
+export function decideCall(pin: ApprovalPin, verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED", note: string | undefined, extra: Record<string, unknown> = {}) {
+  return { action: "decide", verdict, ...(note !== undefined ? { note } : {}), ...extra, ...pinFields(pin) };
+}
+
+/**
+ * Why a decision on `pin` must wait (a newer draft arrived after the form opened), or null. Approve-then-publish checks
+ * it again when pressed, so a press racing the poll can't send the old draft's approval.
+ */
+export function heldFor(pin: ApprovalPin, latest: ApprovalPin): string | null {
+  const arrived = arrivedSince(pin, latest);
+  return arrived === null ? null : `v${arrived} arrived while you were reviewing v${pin.version}. Show it, then publish.`;
 }

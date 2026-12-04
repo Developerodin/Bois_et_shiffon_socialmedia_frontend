@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary } from "@/components/workspace/post-date-field";
-import { addedTooMany, addPhotosEdit, boardChoice, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, afterShow, arrivedSince, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
@@ -48,6 +48,8 @@ type ProductIssue = { productId?: string; campaignId?: string; kind: "availabili
 type Campaign = { kind: "offer" | "campaign" | "priority"; name: string; offer: string | null; discountPercent: number | null; code: string | null; starts: string; ends: string | null; timeZone: string; withdrawn: boolean };
 type Release = {
   latestVersion: number | null;
+  /** The latest draft's packageHash: decide's pin when the parent lists none (the reel page). Older servers omit it. */
+  latestPackageHash?: string | null;
   approvalValid: boolean;
   /** Why this person can't approve the latest draft (they wrote it and someone else can approve), or null. Older servers omit it. */
   approveRefusal?: string | null;
@@ -112,7 +114,7 @@ const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * Approve the exact draft shown above, then publish or schedule it, with a full history. `approveFirst`: one press
  * approves a version awaiting approval and then publishes it (the reel page; the phone does the same).
  */
-export function ReleasePanel({ base, id, status, version, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, editing = false, className }: { base: string; /** The draft editor is open: choosing a video would save over it, so it waits. */ editing?: boolean; id: string; status: string; version: number | null; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1]; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
+export function ReleasePanel({ base, id, status, version, packageHash: listedHash, editing = false, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes, and choosing a video (which would save over it) waits. */ editing?: boolean; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1]; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
   const url = `${base}/content/${encodeURIComponent(id)}`;
   const { data, failed: loadError, slow, reload } = useJob(url, { pick: asRelease, done: notGoingOut, intervals: JOB_INTERVALS.publishing, capMs: 600_000 });
   // The hook's own mount poll is the first fetch; only a real change of status or version needs a fresh one.
@@ -141,10 +143,14 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
 
   // Approve (when awaiting approval) then publish, in order. One read of each afterwards, also after an error; the
   // status this leaves is noted first, so the status effect above doesn't read the release again for it.
-  async function approveAndPublish(body: Record<string, unknown>) {
+  // `pin`: the draft the form showed when it opened. A newer one that arrived since holds the call (heldFor): the person
+  // shows it first, as with Approve.
+  async function approveAndPublish(body: Record<string, unknown>, pin: ApprovalPin) {
+    const held = heldFor(pin, { version: version!, packageHash });
+    if (held) throw new ApiError(409, held, "approval.stale");
     let reached = status;
     try {
-      for (const call of publishCalls(version!, status, body)) {
+      for (const call of publishCalls(pin.version, status, body, pin.packageHash)) {
         await request<Release>(url, { method: "POST", body: JSON.stringify(call) });
         reached = call.action === "decide" ? "APPROVED" : "SCHEDULED";
       }
@@ -169,6 +175,8 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
       </section>
     );
   }
+  // The hash every decide sends: the parent's listed one, else this release state's when it is for the same version.
+  const packageHash = listedHash ?? (data.latestVersion === version ? data.latestPackageHash : undefined);
   const canApprove = perms.includes("content.approve");
   const canPublish = perms.includes("publish.execute");
   // Adding pictures is an edit (content.create, as the server checks): a new draft that needs Quality and approval again.
@@ -188,7 +196,8 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
   const reelVideo = data.requirements.needsVideo && !data.requirements.studio;
   const chooseVideo = reelVideo && perms.includes("content.create") && draftBody && version !== null && EDITABLE.includes(status) ? (key: string) => act(videoEdit(version, draftBody, key)) : undefined;
   const carried = reelVideo && !!data.videoCarried;
-  const decideProps = { version: version!, issues, canOverride, carriedVideo: carried, onDecide: (verdict: Decision["verdict"], note: string, extra: object) => act({ action: "decide", version, verdict, note, ...(verdict === "APPROVED" ? noAutoPublish : {}), ...extra }) };
+  // The form sends the version and packageHash it pinned when it opened (decideCall), not the latest.
+  const decideProps = { version: version!, packageHash, issues, canOverride, carriedVideo: carried, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? noAutoPublish : {}), ...extra })) };
 
   return (
     <section aria-labelledby="release-h" className={cn("flex flex-col gap-4 rounded-xl border border-border p-4", className)}>
@@ -218,11 +227,17 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
           ))}
         </ul>
       )}
-      {/* The reel page passes approveFirst; the Overview doesn't. First in the chain, so the form keeps its state across the approval. */}
-      {approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
+      {/* While the draft is being edited, nothing here signs off or sends the version under it (no form, no footer actions). */}
+      {/* The reel page passes approveFirst; the Overview doesn't. First after editing, so the form keeps its state across the approval. */}
+      {editing ? (
+        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+          Finish or cancel your edit to approve.
+        </p>
+      ) : approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
         // A blocking check: the page says why above, and there is no form.
         qualityBlocked ? null : (status === "APPROVED" || canApprove) && canPublish ? (
-          <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} />
+          <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} packageHash={packageHash} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {canPublish ? "Your role can't approve reels, so it can't publish this one." : "Your role can't publish reels. Someone who can publish will post it."}
@@ -230,7 +245,7 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
         )
       ) : status === "AWAITING_APPROVAL" && version !== null ? (
         canApprove ? (
-          <ApproveForm key={version} {...decideProps} blocked={qualityBlocked} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data)} />
+          <ApproveForm {...decideProps} blocked={qualityBlocked} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data)} />
         ) : (
           <p className="text-sm text-muted-foreground">Waiting for a brand approver to sign off draft v{version}.</p>
         )
@@ -298,10 +313,14 @@ export function ReleasePanel({ base, id, status, version, qualityBlocked, perms,
  * ownDraft: the server's reason this person can't approve (they wrote the draft): both approve buttons stay off and the
  * reason shows first; changes and reject stay open.
  */
-function ApproveForm({ version, blocked, issues, canOverride, ownDraft, approved = false, summary, carriedVideo = false, onDecide }: { version: number; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
+function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDraft, approved = false, summary, carriedVideo = false, onDecide }: { version: number; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The latest version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
   // An issue only a rewrite fixes (a wrong price, a changed or withdrawn offer): the note starts with what to fix.
-  // Fixed at mount: a poll that changes the issues mustn't make an untouched note count as unsaved.
-  const [startNote] = useState(() => issues.filter((i) => i.refuses && !i.overridable).map((i) => i.message).join("\n"));
+  // Fixed at mount (and at "Show vN"): a poll that changes the issues mustn't make an untouched note count as unsaved.
+  const [startNote, setStartNote] = useState(() => issueNote(issues));
+  // The draft this form signs off: the one shown when it opened. A newer one arriving while it stays open (a poll that
+  // skipped DRAFT_REVIEW) is announced, and Approve stays off until the person shows it, which pins it instead.
+  const [pin, setPin] = useState<ApprovalPin>(() => ({ version, packageHash }));
+  const arrived = arrivedSince(pin, { version, packageHash });
   const [note, setNote] = useState(startNote);
   const [pending, setPending] = useState<Decision["verdict"] | "OVERRIDE" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -318,9 +337,12 @@ function ApproveForm({ version, blocked, issues, canOverride, ownDraft, approved
   // "Suggest another product" starts ticked when a product is unavailable; null = not touched yet.
   const [switchPick, setSwitchPick] = useState<boolean | null>(null);
   const switchProducts = switchPick ?? unavailable;
-  const [keepVideo, setKeepVideo] = useState(false);
+  // "Keep this video" is ticked for the pinned draft only: showing a newer one clears it, and a tick never counts for a
+  // draft other than the one it was given for (keepsVideo).
+  const [keptFor, setKeptFor] = useState<ApprovalPin | null>(null);
+  const keepVideo = keepsVideo(keptFor, pin);
   const videoOpen = !carriedVideo || keepVideo;
-  const keep = carriedVideo ? { keepVideo: true } : {};
+  const keep = carriedVideo && keepVideo ? { keepVideo: true } : {};
 
   async function run(verdict: Decision["verdict"] | "OVERRIDE") {
     if (verdict !== "APPROVED" && !note.trim()) {
@@ -334,8 +356,8 @@ function ApproveForm({ version, blocked, issues, canOverride, ownDraft, approved
     setPending(verdict);
     setError(null);
     try {
-      if (verdict === "OVERRIDE") await onDecide("APPROVED", note, { override: true, ...keep });
-      else await onDecide(verdict, note, verdict === "CHANGES_REQUESTED" && issues.length ? { switchProducts } : verdict === "APPROVED" ? keep : {});
+      if (verdict === "OVERRIDE") await onDecide(pin, "APPROVED", note, { override: true, ...keep });
+      else await onDecide(pin, verdict, note, verdict === "CHANGES_REQUESTED" && issues.length ? { switchProducts } : verdict === "APPROVED" ? keep : {});
       setNote("");
       setSwitchPick(null);
     } catch (e) {
@@ -353,13 +375,13 @@ function ApproveForm({ version, blocked, issues, canOverride, ownDraft, approved
           <span>{ownDraft}.</span>
         </p>
       )}
-      {!ownDraft && summary && <p data-testid="approval-summary" className="text-sm font-medium">{summary}</p>}
+      {!ownDraft && arrived === null && summary && <p data-testid="approval-summary" className="text-sm font-medium">{summary}</p>}
       {/* Someone who can't approve isn't signing anything off. */}
-      {!ownDraft && (
+      {!ownDraft && arrived === null && (
         <p className="flex items-start gap-2 text-sm">
           <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
           <span>
-            You&rsquo;re signing off <span className="font-medium">draft v{version} exactly as shown above</span>. If anyone edits it later, the new version needs its own approval.
+            You&rsquo;re signing off <span className="font-medium">draft v{pin.version} exactly as shown above</span>. If anyone edits it later, the new version needs its own approval.
           </span>
         </p>
       )}
@@ -373,7 +395,7 @@ function ApproveForm({ version, blocked, issues, canOverride, ownDraft, approved
       </div>
       {carriedVideo && (
         <label className="flex min-h-11 w-fit items-center gap-2 text-sm">
-          <input type="checkbox" checked={keepVideo} onChange={(e) => setKeepVideo(e.target.checked)} className="size-4 accent-primary" />
+          <input type="checkbox" checked={keepVideo} onChange={(e) => setKeptFor(e.target.checked ? pin : null)} className="size-4 accent-primary" />
           Keep this video with the rewritten draft
         </label>
       )}
@@ -390,23 +412,37 @@ function ApproveForm({ version, blocked, issues, canOverride, ownDraft, approved
       {/* In a peek, the actions sit in its sticky footer, always in view; their state and the note stay here. */}
       <PeekSlot to="footer">
       <div className="flex flex-col gap-2">
+      {/* Beside the disabled Approve, so it is in view on a phone too (the footer stays on screen). */}
+      <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => {
+        setPin({ version, packageHash });
+        // What was said of the pinned draft (note, product choice, "Keep this video", an armed reject) doesn't carry over.
+        const shown = afterShow(issues);
+        setStartNote(shown.startNote);
+        setNote(shown.note);
+        setSwitchPick(shown.switchPick);
+        setKeptFor(shown.keptFor);
+        setConfirmReject(shown.confirmReject);
+        setError(null);
+        showDraft();
+      }} />
       <div className="flex flex-wrap gap-1.5">
         {/* With "Approve anyway" on offer, the plain approve (which would be refused) steps aside. */}
         {!approved && !overrideShown && (
-          <Button onClick={() => run("APPROVED")} disabled={pending !== null || blocked || refused || !!ownDraft || !videoOpen} aria-describedby={ownDraft ? "own-draft" : blocked || refused || !videoOpen ? "approve-why" : undefined}>
-            <Check aria-hidden /> {pending === "APPROVED" ? "Approving…" : `Approve v${version}`}
+          <Button onClick={() => run("APPROVED")} disabled={pending !== null || blocked || refused || !!ownDraft || !videoOpen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : blocked || refused || !videoOpen ? "approve-why" : undefined}>
+            <Check aria-hidden /> {pending === "APPROVED" ? "Approving…" : `Approve v${pin.version}`}
           </Button>
         )}
         {overrideShown && (
-          <Button onClick={() => run("OVERRIDE")} disabled={pending !== null || blocked || !!ownDraft || !videoOpen} aria-describedby={ownDraft ? "own-draft" : "override-why"}>
+          <Button onClick={() => run("OVERRIDE")} disabled={pending !== null || blocked || !!ownDraft || !videoOpen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : "override-why"}>
             <Check aria-hidden /> {pending === "OVERRIDE" ? "Approving…" : "Approve anyway"}
           </Button>
         )}
-        <Button variant="outline" onClick={() => run("CHANGES_REQUESTED")} disabled={pending !== null}>
+        {/* Sending back or rejecting the pinned draft once a newer one arrived would only be refused: off until it is shown. */}
+        <Button variant="outline" onClick={() => run("CHANGES_REQUESTED")} disabled={pending !== null || arrived !== null} aria-describedby={arrived !== null ? "arrived" : undefined}>
           <Undo2 aria-hidden /> {pending === "CHANGES_REQUESTED" ? "Sending…" : issues.length ? "Ask for changes" : "Request changes"}
         </Button>
         {!approved && (
-          <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => run("REJECTED")} disabled={pending !== null}>
+          <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => run("REJECTED")} disabled={pending !== null || arrived !== null} aria-describedby={arrived !== null ? "arrived" : undefined}>
             <X aria-hidden /> {pending === "REJECTED" ? "Rejecting…" : confirmReject ? "Confirm: reject this post" : "Reject"}
           </Button>
         )}
@@ -424,6 +460,39 @@ function ApproveForm({ version, blocked, issues, canOverride, ownDraft, approved
       </PeekSlot>
     </div>
   );
+}
+
+/**
+ * "v3 arrived while you were reviewing": the decision stays off until the person shows the new draft (and so pins it).
+ * The live region is always mounted (empty while nothing arrived) so screen readers announce the text when it appears;
+ * it is visually hidden and out of the layout (no gap in the form), and the visible box repeats it for sighted people.
+ */
+export function ArrivedBanner({ arrived, pinned, onShow }: { arrived: number | null; pinned: number; onShow: () => void }) {
+  const text = arrived === null ? "" : `v${arrived} arrived while you were reviewing v${pinned}. Look at it before you decide.`;
+  return (
+    <>
+      <p id="arrived" role="status" aria-live="polite" className="sr-only">{text}</p>
+      {arrived !== null && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted p-3 text-sm">
+          <CircleAlert aria-hidden className="size-4 shrink-0 text-primary" />
+          <span aria-hidden className="min-w-0 flex-1">
+            <span className="font-medium">v{arrived} arrived while you were reviewing</span> v{pinned}. Look at it before you decide.
+          </span>
+          <Button size="sm" variant="outline" onClick={onShow}>Show v{arrived}</Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * "Show vN": brings the draft into view and moves focus there, so keyboard and screen-reader users land on what they
+ * now review: the post's draft heading, or the reel page's preview (both focusable with tabIndex -1).
+ */
+function showDraft() {
+  const target = document.getElementById("draft-h") ?? document.getElementById("reel-preview");
+  target?.scrollIntoView({ block: "start", behavior: "smooth" });
+  target?.focus({ preventScroll: true });
 }
 
 /**
@@ -467,7 +536,13 @@ function PlannedBoard({ data, canEdit, onSet }: { data: Release; canEdit: boolea
 
 /** approving: the press approves draft v`version` first (approveFirst). */
 /** addPhotos: saves pictures added to a draft too short of them as a new draft (absent: this person can't edit the post). */
-function PublishForm({ base, data, photos = [], counted, addPhotos, version, approving, onPublish }: { base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; approving: boolean; onPublish: (b: Record<string, unknown>) => Promise<void> }) {
+function PublishForm({ base, data, photos = [], counted, addPhotos, version, packageHash, approving, onPublish }: { base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
+  // Approve-first (the reel page): the draft this one press approves is the one shown when the form opened. A newer one
+  // arriving meanwhile is announced, and Publish stays off until the person shows it. Plain publishing needs no pin:
+  // the server publishes only the approved draft.
+  const [pin, setPin] = useState<ApprovalPin>(() => ({ version, packageHash }));
+  const arrived = approving ? arrivedSince(pin, { version, packageHash }) : null;
+  const sent = approving ? pin : { version, packageHash };
   const { requirements: req, accounts } = data;
   const [accountId, setAccountId] = useState(() => defaultAccount(accounts, data.plannedConnectionId));
   // Boards made here, per account, merged into every reload so a poll that predates them doesn't drop them.
@@ -538,7 +613,7 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, app
         ...(req.needsBoard ? { boardId, boardName: boards?.find((b) => b.id === boardId)?.name } : {}),
         ...(uploads.length ? { mediaKeys: uploads.map((u) => u.key) } : {}),
         ...(later ? { runAt: new Date(runAt).toISOString() } : {}),
-      });
+      }, sent);
       setConfirming(false);
     } catch (e) {
       setError(errText(e));
@@ -550,7 +625,8 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, app
 
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void go(); }} onChange={() => setConfirming(false)}>
-      <p className="text-sm text-muted-foreground">{approving ? `Publishing approves draft v${version} first.` : `Draft v${version} is approved. Choose where and when it goes out.`}</p>
+      {approving && <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => { setPin({ version, packageHash }); setError(null); showDraft(); }} />}
+      {arrived === null && <p className="text-sm text-muted-foreground">{approving ? `Publishing approves draft v${pin.version} first.` : `Draft v${version} is approved. Choose where and when it goes out.`}</p>}
       {accounts.length > 1 ? (
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{name} account</legend>
@@ -634,7 +710,7 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, app
       {error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{error}</p>}
       {trial && <p className="flex items-start gap-2 text-sm"><Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />The last try didn&rsquo;t go out: {trial}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={pending || Boolean(missing)} aria-describedby={missing ? "publish-why" : undefined}>
+        <Button type="submit" disabled={pending || Boolean(missing) || arrived !== null} aria-describedby={arrived !== null ? "arrived" : missing ? "publish-why" : undefined}>
           {later ? <CalendarClock aria-hidden /> : <Send aria-hidden />}
           {pending ? (later ? "Scheduling…" : "Publishing…") : confirming ? (later ? `Confirm: schedule for ${account?.displayName}` : `Confirm: post to ${account?.displayName} now`) : later ? "Schedule" : "Publish now"}
         </Button>

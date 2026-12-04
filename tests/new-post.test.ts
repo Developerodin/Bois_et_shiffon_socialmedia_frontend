@@ -44,7 +44,7 @@ describe("the dialog's checks are the server's (shared/content-limits.ts)", () =
 });
 
 describe("draftPhotos: publishing starts with the draft's own pictures", () => {
-  const latest = (photoKeys: string[] | undefined, photoUrls: string[] | undefined) => ({ latest: { version: 1, body: { hook: "", caption: "c", hashtags: [], slides: [], script: [], pinTitle: "", altText: "", photoKeys }, photoUrls, byPerson: true, check: null, review: null } });
+  const latest = (photoKeys: string[] | undefined, photoUrls: string[] | undefined) => ({ latest: { version: 1, packageHash: "h1", body: { hook: "", caption: "c", hashtags: [], slides: [], script: [], pinTitle: "", altText: "", photoKeys }, photoUrls, byPerson: true, check: null, review: null } });
   it("pairs each key with its signed link", () => {
     expect(draftPhotos(latest(["w/b/a.jpg"], ["https://s/a"]))).toEqual([{ key: "w/b/a.jpg", previewUrl: "https://s/a" }]);
   });
