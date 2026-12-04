@@ -27,6 +27,17 @@ function BriefRows({ rows, questions }: { rows: readonly (readonly [string, stri
 }
 
 /**
+ * The brief's open rows. The Products row names the brief's products, or says none were named; when the post's draft
+ * links products (the cards above, the source of a post's products since PR-5) the row is left out, so it never says
+ * "None named" under the post's own product cards (N2).
+ */
+export function briefRows(brief: Brief, hasCards: boolean): [string, string | undefined][] {
+  const rows: [string, string | undefined][] = [["Goal", brief.goal], ["Audience", brief.audience], ["Message", brief.keyMessage]];
+  if (!hasCards) rows.push(["Products", brief.products?.length ? brief.products.join(", ") : "None named (team to choose)"]);
+  return rows;
+}
+
+/**
  * The post's products (cards from the post view, when it has arrived) and its brief: goal, audience, message and products
  * open; ask, visual and questions under "More". `issues`: the product gate's, shown on their card.
  */
@@ -37,7 +48,7 @@ export function BriefSection({ brief, products = [], issues }: { brief: Brief; p
       {products.length > 0 && <div className="mt-3"><ProductCards products={products} issues={issues} /></div>}
       {brief.keyMessage ? (
         <>
-          <BriefRows rows={[["Goal", brief.goal], ["Audience", brief.audience], ["Message", brief.keyMessage], ["Products", brief.products?.length ? brief.products.join(", ") : "None named (team to choose)"]]} />
+          <BriefRows rows={briefRows(brief, products.length > 0)} />
           {/* The rest of the brief, one click away; nothing is dropped. */}
           {Boolean(brief.cta || brief.visual || brief.questions?.length) && (
             <details className="mt-3 text-sm">
