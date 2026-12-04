@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LoaderCircle, Package, X } from "lucide-react";
-import { stockLabel, thumbUrl, type Product, type ProductPage } from "@/components/products/api";
+import { LoaderCircle, X } from "lucide-react";
+import { Thumb } from "@/components/products/thumb";
+import { stockLabel, type Product, type ProductPage } from "@/components/products/api";
 import { price } from "@/components/products/products-board";
 import { errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
@@ -11,16 +12,6 @@ import { productName } from "@/shared";
 
 const PAGE = 20;
 const DEBOUNCE_MS = 300;
-
-function Thumb({ url }: { url: string | null }) {
-  return url ? (
-    <img src={thumbUrl(url, 64)} alt="" loading="lazy" className="size-8 shrink-0 rounded-md bg-muted object-cover" />
-  ) : (
-    <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-      <Package className="size-4" />
-    </span>
-  );
-}
 
 /**
  * Chooses catalogue products for a workflow: searched and paged on the server (GET products?page&q&limit, title and

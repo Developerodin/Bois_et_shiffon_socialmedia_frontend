@@ -80,3 +80,14 @@ export function qualityCounts(posts: readonly Post[]) {
     toCheck: c.toCheck ?? 0,
   };
 }
+
+const DAY = 24 * 60 * 60 * 1000;
+/** When Scout first found an idea, as an age that needs no time zone: "found today", "found 3 d ago", "found 5 wk ago". */
+export function foundAgo(createdAt: string, now: number): string | null {
+  const at = Date.parse(createdAt);
+  if (!Number.isFinite(at)) return null;
+  const days = Math.max(0, Math.floor((now - at) / DAY));
+  if (days === 0) return "found today";
+  if (days < 14) return `found ${days} d ago`;
+  return `found ${Math.floor(days / 7)} wk ago`;
+}
