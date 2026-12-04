@@ -40,7 +40,7 @@ export function previewKind(item: Pick<ContentItem, "channel" | "studio">): Prev
  * `release`: the post view (requirements, the video); `editing`: the draft editor is open (Add and Remove wait).
  * `onAltEditing`: whether the alt text field is open; the drawer hides Approve meanwhile (owner, 2026-12-04).
  */
-export function PreviewSection({ base, item, release, perms, editing, onChanged, onMediaReady, onAltEditing }: { base: string; item: ContentItem; release?: Release; perms: readonly string[]; editing: boolean; onChanged: () => void; onMediaReady: (ready: boolean) => void; onAltEditing?: (open: boolean) => void }) {
+export function PreviewSection({ base, item, release, perms, editing, onChanged, onMediaReady, onAltEditing, onOwnSave }: { base: string; item: ContentItem; release?: Release; perms: readonly string[]; editing: boolean; onChanged: () => void; onMediaReady: (ready: boolean) => void; onAltEditing?: (open: boolean) => void; /** A save made here, by the version it was made against (the release panel re-pins Approve to it). */ onOwnSave?: (from: number) => void }) {
   const kind = previewKind(item);
   const b = item.latest?.body;
   const pictures = useMemo(() => previewPictures(b?.photoKeys, item.latest?.photoUrls), [b?.photoKeys, item.latest?.photoUrls]);
@@ -63,8 +63,9 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
   // 2026-12-04). Counted from the usable ones, as addPhotosEdit counts them (Instagram's non-JPEGs come off).
   const room = canChange && max > 0 && counted.usable < max;
   const url = `${base}/content/${encodeURIComponent(item.id)}`;
-  async function act(body: object) {
+  async function act(body: object, from: number) {
     await request(url, { method: "POST", body: JSON.stringify(body) });
+    onOwnSave?.(from);
     // The control that saved may go with the new version (the Add form at the channel's most): focus stays in the
     // Preview instead of falling to the page's start.
     requestAnimationFrame(() => {
@@ -99,7 +100,7 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
           showAdd={room && !editing}
           version={version}
           // Sent against the version the confirm box was opened on (MediaStage closes it when a newer one arrives).
-          remove={canChange && b ? (key, at) => act(removePhotoEdit(at, b, key)) : undefined}
+          remove={canChange && b ? (key, at) => act(removePhotoEdit(at, b, key), at) : undefined}
           editing={editing}
           nextVersion={(version ?? 0) + 1}
         />
@@ -109,7 +110,7 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
           channel={item.channel}
           text={b.altText ?? ""}
           // Saved against the version the field was opened on: a newer one meanwhile is refused (409), the text kept.
-          save={canChange && !editing && version !== null ? (alt, at) => act(altTextEdit(at, b, alt)) : undefined}
+          save={canChange && !editing && version !== null ? (alt, at) => act(altTextEdit(at, b, alt), at) : undefined}
           version={version}
           editing={editing}
           onOpenChange={onAltEditing}
@@ -128,7 +129,7 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
               version={version}
               approved={item.status === "APPROVED"}
               intro={short > 0 ? undefined : `Add more pictures: ${item.status === "APPROVED" ? "the approved draft" : "this draft"} has ${counted.usable} of the ${max} this channel posts.`}
-              addPhotos={canChange && b ? (added) => act(addPhotosEdit(version, b, added, provider)) : undefined}
+              addPhotos={canChange && b ? (added) => act(addPhotosEdit(version, b, added, provider), version) : undefined}
             />
           )}
         </div>

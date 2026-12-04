@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -9,6 +11,8 @@ vi.mock("@/components/workspace/use-job", () => ({
 }));
 
 import { ReleasePanel } from "@/components/workspace/release-panel";
+
+const src = (f: string) => readFileSync(path.resolve(__dirname, "..", f), "utf8");
 
 /**
  * While the drawer's alt text is open, Approve is hidden (owner decision) but the approve and publish forms stay
@@ -44,5 +48,28 @@ describe("Approve while the drawer's alt text is open", () => {
     expect(html).not.toMatch(/<div[^>]*hidden=""[^>]*class="contents"/);
     expect(html).toContain('class="contents"');
     expect(html).toContain("<textarea");
+  });
+});
+
+describe("Approve after this person's own save in the drawer (alt text, pictures)", () => {
+  it("moves the pin to the version their save made on top of the pinned draft", async () => {
+    const { ownSaveOnPin, arrivedSince } = await import("@/components/workspace/release");
+    const pin = { version: 8, packageHash: "h8" };
+    const latest = { version: 9, packageHash: "h9" };
+    expect(arrivedSince(pin, latest)).toBe(9);
+    expect(ownSaveOnPin(pin, latest, 8)).toBe(true);
+  });
+  it("keeps the safety rule for anyone else's version", async () => {
+    const { ownSaveOnPin } = await import("@/components/workspace/release");
+    const pin = { version: 8, packageHash: "h8" };
+    expect(ownSaveOnPin(pin, { version: 9, packageHash: "h9" }, null)).toBe(false); // no own save
+    expect(ownSaveOnPin(pin, { version: 10, packageHash: "h10" }, 8)).toBe(false); // someone saved again after it
+    expect(ownSaveOnPin(pin, { version: 10, packageHash: "h10" }, 9)).toBe(false); // saved on a draft the form never pinned
+  });
+  it("the drawer passes its Preview saves to the approve form", () => {
+    expect(src("components/workspace/content-panels.tsx")).toContain("onOwnSave={setOwnSave}");
+    expect(src("components/workspace/content-panels.tsx")).toContain("ownSaveFrom={ownSave}");
+    expect(src("components/workspace/post-review/preview-section.tsx")).toContain("act(altTextEdit(at, b, alt), at)");
+    expect(src("components/workspace/release-panel.tsx")).toContain("if (ownSaveOnPin(pin, { version, packageHash }, ownSaveFrom)) setPin({ version, packageHash });");
   });
 });

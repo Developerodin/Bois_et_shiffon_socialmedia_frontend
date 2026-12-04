@@ -174,6 +174,14 @@ export const EDITABLE = ["PLANNED", "BRIEF_READY", "DRAFT_REVIEW", "AWAITING_APP
 export type ApprovalPin = { version: number; packageHash?: string | null };
 
 /**
+ * The newer version is this person's own save from the drawer (alt text, pictures) made right on top of the pinned
+ * draft (`ownSaveFrom`, the version it was saved against): the approve form moves its pin to it, as it would show it
+ * anyway, instead of asking them to look at their own change. A version anyone else saved still waits for Show.
+ */
+export const ownSaveOnPin = (pin: ApprovalPin, latest: ApprovalPin, ownSaveFrom: number | null | undefined) =>
+  ownSaveFrom != null && pin.version === ownSaveFrom && latest.version === ownSaveFrom + 1;
+
+/**
  * The version that arrived after the pin while the form stayed open (a poll can skip the DRAFT_REVIEW step that would
  * otherwise close it), or null. Approve stays off until the person shows it and so re-pins.
  */
