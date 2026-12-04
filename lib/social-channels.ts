@@ -5,6 +5,12 @@ import { connectionBadge, type Tone } from "@/lib/status";
 import { zoneDay } from "@/lib/zoned-time";
 import { OPEN_STATUSES, STATUS_GROUPS } from "@/shared";
 
+/** The Settings tab where channels are connected and reconnected. */
+export const CONNECTIONS_PAGE = "/settings?tab=connections";
+
+/** A connection's provider as people name it ("on Facebook", "Instagram needs reconnecting"). */
+export const PROVIDER_NAME: Readonly<Record<string, string>> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
+
 /** The next planned post on a channel, as GET content/summary sends it. */
 export type NextPost = { id: string; title: string; scheduledFor: string; status: string };
 /** One channel's line of GET content/summary. */

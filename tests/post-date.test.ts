@@ -113,7 +113,7 @@ describe("the split date and time", () => {
 describe("the approver's line", () => {
   it("names the version, date, zone, channel and account", () => {
     const s = approvalSummary(2, { scheduledFor: "2026-12-09T09:00:00Z", date: { timeZone: "Europe/Paris" }, goesOut: { channel: "Instagram", account: "@boisetchiffons" } });
-    expect(s).toMatch(/^You're approving v2 to go out .*9.*Dec.*10:00 \(Paris time\) on Instagram @boisetchiffons\.$/);
+    expect(s).toMatch(/^You're approving v2 to go out .*9.*Dec.*10:00 Paris time on Instagram @boisetchiffons\.$/);
   });
   it("says when there is no date yet, and leaves out an account it doesn't know", () => {
     expect(approvalSummary(1, { scheduledFor: null, date: { timeZone: "Europe/Paris" }, goesOut: { channel: "Facebook", account: null } })).toBe("You're approving v1 with no date yet on Facebook.");
@@ -207,7 +207,7 @@ describe("PostDateRow", () => {
     it("once read, the brand's zone is the row's", () => {
       view.data = { date: { mode: "free", refusal: null, timeZone: "Asia/Kolkata", history: [] } };
       const html = row("DRAFT_REVIEW", ["content.create"], "2026-12-09T18:45:00Z");
-      expect(html).toContain("00:15 (Kolkata time)");
+      expect(html).toContain("00:15 Kolkata time");
       expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Change</);
     });
   });
@@ -222,14 +222,14 @@ describe("the post-date notice", () => {
   const n = (postDate: NotificationDto["postDate"]) => ({ id: "n1", kind: "POST_DATE", count: 1, brandId: "b", taskId: null, taskTitle: null, actor: { id: "u", name: "Harsh", gone: false, client: false }, alert: null, workflow: null, postDate, category: "activity", action: null, readAt: null, createdAt: "2026-12-03T10:00:00Z" }) as NotificationDto;
   it("says who moved it, from when to when, in the zone it was set in, and that the approval holds", () => {
     const text = postDateText(n({ itemId: "p", title: "Oak", op: "move", from: "2026-12-09T09:00:00Z", to: "2026-12-12T13:00:00Z", timeZone: "Europe/Paris" }))!;
-    expect(text).toMatch(/^Harsh moved this scheduled post from .*9 Dec.*10:00 to .*12 Dec.*14:00 \(Paris time\)\. Approval remains valid\.$/);
+    expect(text).toMatch(/^Harsh moved this scheduled post from .*9 Dec.*10:00 to .*12 Dec.*14:00 Paris time\. Approval remains valid\.$/);
   });
   it("adds the viewer's time of the new date when their clock differs", () => {
     const move = n({ itemId: "p", title: "Oak", op: "move", from: "2026-12-09T09:00:00Z", to: "2026-12-12T13:00:00Z", timeZone: "Europe/Paris" });
-    expect(postDateText(move, "Asia/Kolkata")).toMatch(/12 Dec.*14:00 \(Paris time; 18:30 your time\)\. Approval remains valid\.$/);
-    expect(postDateText(move, "Europe/Berlin")).toMatch(/14:00 \(Paris time\)\. Approval remains valid\.$/);
+    expect(postDateText(move, "Asia/Kolkata")).toMatch(/12 Dec.*14:00 Paris time \(18:30 your time\)\. Approval remains valid\.$/);
+    expect(postDateText(move, "Europe/Berlin")).toMatch(/14:00 Paris time\. Approval remains valid\.$/);
     const clear = n({ itemId: "p", title: "Oak", op: "clear", from: "2026-12-09T09:00:00Z", to: null, timeZone: "Europe/Paris" });
-    expect(postDateText(clear, "Asia/Kolkata")).toMatch(/\(Paris time; 14:30 your time\)\./);
+    expect(postDateText(clear, "Asia/Kolkata")).toMatch(/Paris time \(14:30 your time\)\./);
   });
   it("an older row with no dates falls back", () => {
     expect(postDateText(n(null))).toBeNull();

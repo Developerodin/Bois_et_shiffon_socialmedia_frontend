@@ -18,7 +18,7 @@ import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { ChannelCalendarHeader } from "@/components/social/channel-calendar-header";
 import type { Conns } from "@/components/social/channel-connection";
 import { CHANNEL_PROVIDER, channelCounts } from "@/lib/social-channels";
-import { ReleasePanel, type Release } from "@/components/workspace/release-panel";
+import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
 import { AddDateButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { ReviewHeader } from "@/components/workspace/post-review/review-header";
@@ -28,8 +28,6 @@ import { DraftSection } from "@/components/workspace/post-review/draft-section";
 import type { ReviewSection } from "@/components/workspace/post-review/section-strip";
 import { pictureState, readinessPill } from "@/components/workspace/post-review/review-state";
 import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
-
-const asRelease = (d: Release) => d;
 import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";

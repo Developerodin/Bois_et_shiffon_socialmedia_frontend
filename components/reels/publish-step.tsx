@@ -6,11 +6,11 @@ import type { ReelDetail } from "@/shared";
 import { connectionsUrl, type Connection } from "@/components/settings/api";
 import { ReleasePanel } from "@/components/workspace/release-panel";
 import { JOB_INTERVALS, fetchShared, useJob } from "@/components/workspace/use-job";
+import { CONNECTIONS_PAGE } from "@/lib/social-channels";
 import { brandUrl } from "./api";
 import { awaitingChecks, instagramState, reelHref, sendBlock } from "./reel";
 
 const LINK = "rounded-full font-medium underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const CONNECTIONS = "/settings?tab=connections";
 const STOP_ON = [403, 404] as const;
 const pickConnections = (d: never) => (d as { connections: Connection[] }).connections;
 const once = () => true;
@@ -69,7 +69,7 @@ export const PublishStep = memo(function PublishStep({ workspaceId, brandId, det
       ) : null}
       {ig?.state === "expired" ? (
         <p className="text-sm">
-          Instagram needs reconnecting. <Link href={CONNECTIONS} className={LINK}>Reconnect</Link>
+          Instagram needs reconnecting. <Link href={CONNECTIONS_PAGE} className={LINK}>Reconnect</Link>
         </p>
       ) : null}
       <ReleasePanel

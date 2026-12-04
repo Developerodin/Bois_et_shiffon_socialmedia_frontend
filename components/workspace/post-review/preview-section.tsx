@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight, ImageOff, Plus, Trash2 } from "lucide-react";
-import { ApiError, request } from "@/components/settings/api";
+import { errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ContentItem } from "@/components/workspace/content-panels";
@@ -30,7 +30,6 @@ export function previewKind(item: Pick<ContentItem, "channel" | "studio">): Prev
 /** Which channels post the alt text, and how. */
 const ALT_SENT: Record<string, string> = { INSTAGRAM: "sent, one for every picture", THREADS: "sent", PINTEREST: "sent" };
 
-const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
 /**
  * The drawer's Preview: the draft under review as it will look, before anything else. Pictures in the order of the
@@ -205,7 +204,7 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
       setConfirm(null);
       setActive((a) => Math.max(0, Math.min(a, total - 2)));
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }

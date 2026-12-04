@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
-import { useBrandZone } from "@/components/shell/brand-zone";
+import { READ_ONCE, STOP_GONE, useBrandZone } from "@/components/shell/brand-zone";
 import { bothTimes, browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, usableZone, wallIn, wallText, yourTime, yourTimeHint, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
 import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
@@ -130,23 +130,21 @@ export function rowDateProblem(wall: string, zone: string, mode: "free" | "move"
 type DateState = { mode: "free" | "move" | "final"; refusal: string | null; timeZone: string | null; history: PostDateChange[] };
 type ReleaseDate = { scheduledFor?: string | null; date?: DateState };
 const pickDate = (d: ReleaseDate) => d;
-// A post that is gone or hidden won't answer differently on the next poll.
-const STOP = [403, 404] as const;
-// Read once when no panel has yet (the release panel polls the same URL): the row needs the brand's zone before it edits.
-const readOnce = () => true;
+// Read once when no panel has yet (READ_ONCE; the release panel polls the same URL): the row needs the brand's zone
+// before it edits. A post that is gone or hidden stops (STOP_GONE).
 
-/**
- * "Tue 9 Dec, 10:00 (Paris time)", and the viewer's own time when `viewer` is given and its clock differs ("Tue 9 Dec,
- * 10:00 (Paris time; 04:00 your time)"), or "No date".
- */
 /** A zone a date change was made in, as this browser can format it (UTC when it can't: an old browser, a dropped name). */
 const hz = (zone: string) => usableZone(zone) ?? "UTC";
 
+/**
+ * "Tue 9 Dec, 10:00 Paris time", and the viewer's own time when `viewer` is given and its clock differs ("Tue 9 Dec,
+ * 10:00 Paris time (04:00 your time)": the same "(… your time)" as bothTimes), or "No date".
+ */
 export function dateText(iso: string | null | undefined, zone: string, viewer?: string) {
   if (!iso) return "No date";
   if (!storedDateOk(iso)) return "Unreadable date";
   const yours = viewer ? yourTime(iso, { brand: zone, viewer }) : null;
-  return `${zonedDayTime(iso, zone)} (${zoneCity(canonicalZone(zone))} time${yours ? `; ${yours}` : ""})`;
+  return `${zonedDayTime(iso, zone)} ${zoneCity(canonicalZone(zone))} time${yours ? ` (${yours})` : ""}`;
 }
 /** A stored date that is a real instant (a bad one shows as an error, never as a made-up date). */
 const storedDateOk = (iso: string) => !Number.isNaN(Date.parse(iso));
@@ -162,7 +160,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   // `onDone`: the row is the body of the Add date dialog (AddDateButton): it opens on the form and closes the dialog when saved or cancelled.
   const inDialog = onDone !== undefined;
   const url = `${base}/content/${encodeURIComponent(id)}`;
-  const { data, failed, reload } = useJob(url, { pick: pickDate as (d: never) => ReleaseDate, intervals: JOB_INTERVALS.publishing, done: readOnce, stopOn: STOP });
+  const { data, failed, reload } = useJob(url, { pick: pickDate as (d: never) => ReleaseDate, intervals: JOB_INTERVALS.publishing, done: READ_ONCE, stopOn: STOP_GONE });
   // The zone the server judges the date in: the post view's (the brand's, UTC when unset), else (an older server's null)
   // the brand's from useBrandZone. Until one is known a time typed or saved would be read in the wrong zone, so
   // Change, Set date, Move and Save wait for it.

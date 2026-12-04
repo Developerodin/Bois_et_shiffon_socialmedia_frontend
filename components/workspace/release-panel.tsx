@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarClock, Check, CircleAlert, Download, ExternalLink, ImageUp, Info, LoaderCircle, Plus, Send, ShieldCheck, Undo2, Upload, X } from "lucide-react";
-import { ApiError, request } from "@/components/settings/api";
+import { ApiError, errorMessage, request } from "@/components/settings/api";
+import { CONNECTIONS_PAGE, PROVIDER_NAME } from "@/lib/social-channels";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -101,7 +102,6 @@ type PhotoRemoval = { by: string; pictures: number[]; from: number | null; to: n
 /** "Asha took picture 2 off (v1 → v2)". */
 const removalText = (r: PhotoRemoval) => `${r.by} took ${r.pictures.length === 1 ? `picture ${r.pictures[0]}` : `pictures ${r.pictures.join(", ")}`} off${r.from && r.to ? ` (v${r.from} → v${r.to})` : ""}`;
 
-const PROVIDER_NAME: Record<string, string> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
 const CAMPAIGN_KIND = { offer: "Offer", campaign: "Campaign", priority: "Priority" } as const;
 /** "Offer: Black Friday · -20 % · 2026-11-27 08:00 – 2026-11-30 20:00 (Paris)" or "Priority: Oak dining". */
 function campaignLine(c: Campaign) {
@@ -109,7 +109,8 @@ function campaignLine(c: Campaign) {
   if (c.withdrawn) return `${head} (withdrawn)`;
   return [head, c.discountPercent ? `-${c.discountPercent} %` : null, c.code, c.ends ? `${c.starts} – ${c.ends} (${zoneCity(c.timeZone)})` : null].filter(Boolean).join(" · ");
 }
-const asRelease = (d: Release) => d;
+/** The post view as the release panel reads it (useJob's pick; the drawer shares the same read). */
+export const asRelease = (d: Release) => d;
 /** Follow a post that is going out right now (due within a minute, or up to 10 minutes overdue) until it is out. */
 const notGoingOut = (d: Release) =>
   !d.attempts.some((a) => {
@@ -119,7 +120,6 @@ const notGoingOut = (d: Release) =>
 /** Statuses whose board plan the server no longer changes (its EDITABLE leaves them out). */
 const BOARD_LOCKED = ["SCHEDULED", "PUBLISHED", "REVIEWED", "CANCELLED"];
 const SELECT_CLASS = "h-11 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const CONNECTIONS = "/settings?tab=connections";
 const RECONNECT = "connection.reconnect";
 const PINTEREST_TRIAL = "pinterest.trialAccess";
 /**
@@ -133,7 +133,6 @@ export function panelZone(data: Pick<Release, "date"> | null, times: BrandTimes)
   return { zone: usable ?? times.zone ?? times.viewer, ready: sent ? !!usable : times.zone !== undefined && !times.failed };
 }
 
-const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
 /**
  * Approve the exact draft shown above, then publish or schedule it, with a full history. `approveFirst`: one press
@@ -404,7 +403,7 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
     } catch (e) {
       const changed = dateChangedOf(e);
       if (changed && dateCheck) return setDateChanged({ change: changed, extra: verdict === "OVERRIDE" ? { override: true, ...keep } : keep });
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(null);
     }
@@ -583,7 +582,7 @@ function PlannedBoard({ data, canEdit, onSet }: { data: Release; canEdit: boolea
     try {
       await onSet(id ? (listed.find((b) => b.id === id) ?? null) : null);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }
@@ -681,7 +680,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
     return (
       <p className="text-sm">
         {reconnect ? `${approving ? "" : "Approved. "}The ${name} account needs reconnecting before this can publish.` : approving ? `Connect an account for ${name} to publish it.` : `Approved. Connect an account for ${name} to publish it.`}{" "}
-        <Link href={CONNECTIONS} className="font-medium underline underline-offset-2">{reconnect ? "Reconnect" : "Open Connections"}</Link>
+        <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">{reconnect ? "Reconnect" : "Open Connections"}</Link>
       </p>
     );
   }
@@ -710,7 +709,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
       }, sent);
       setConfirming(false);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
       setConfirming(false);
     } finally {
       setPending(false);
@@ -846,7 +845,7 @@ function ReelVideo({ base, version, hasVideo, carried, editing, onChosen }: { ba
       setStep("Saving…");
       await onChosen(up.key);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setStep(null);
       if (fileInput.current) fileInput.current.value = "";
@@ -911,7 +910,7 @@ export function AddPictures({ base, requirements: req, counted, version, addPhot
       await uploadMedia(base, picked.slice(0, room), (u) => setAdded((prev) => [...prev, u]), req.provider);
       if (picked.length > room) setError(`This channel takes at most ${req.maxImages} pictures; only ${room} more fit.`);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setUploading(false);
       if (fileInput.current) fileInput.current.value = "";
@@ -928,7 +927,7 @@ export function AddPictures({ base, requirements: req, counted, version, addPhot
       // Saved: nothing waits any more, so leaving the page doesn't ask.
       setAdded([]);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -1006,7 +1005,7 @@ function NewBoard({ url, onMade }: { url: string; onMade: (b: { id: string; name
       onMade(await request<{ id: string; name: string }>(url, { method: "POST", body: JSON.stringify({ name: name.trim(), privacy: secret ? "SECRET" : "PUBLIC" }) }));
       close();
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }
@@ -1062,7 +1061,7 @@ function DownloadFrames({ base, id }: { base: string; id: string }) {
     try {
       await downloadStoryFrames(base, id);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }
@@ -1095,7 +1094,7 @@ function StoryByHand({ base, id, data, canDownload, onAct }: { base: string; id:
     try {
       await fn();
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(null);
     }
@@ -1150,7 +1149,7 @@ function PostedByHand({ studio, onAct }: { studio: boolean; onAct: (body: Record
     try {
       await onAct({ action: "postedByHand", ...(link.trim() ? { url: link.trim() } : {}) });
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }
@@ -1202,7 +1201,7 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
     try {
       await onSettle(id, action, action === "posted" ? link.trim() : undefined);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(null);
     }
@@ -1217,7 +1216,7 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
       setExpiredOk(null);
     } catch (e) {
       if (e instanceof ApiError && e.code === "story.expiredConfirm") setExpiredOk(String(body.attemptId));
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(null);
     }
@@ -1271,7 +1270,7 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
               {a.error && a.status !== "PUBLISHED" && <span className="text-muted-foreground">{a.error}</span>}
               {/* The latest try only: an older one's account may have been reconnected since. */}
               {a.code === RECONNECT && a.id === data.attempts[0]?.id && (
-                <Link href={CONNECTIONS} className="w-fit font-medium underline underline-offset-2">Reconnect</Link>
+                <Link href={CONNECTIONS_PAGE} className="w-fit font-medium underline underline-offset-2">Reconnect</Link>
               )}
               {overdue && <span className="text-muted-foreground">Overdue: waiting for the job runner to post it.</span>}
               {!canPublish && a.status === "PENDING_VERIFY" && <span className="text-muted-foreground">Waiting for someone who can publish to confirm whether it posted.</span>}

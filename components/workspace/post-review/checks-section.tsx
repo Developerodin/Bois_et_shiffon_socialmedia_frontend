@@ -7,8 +7,8 @@ import { QualityCheck } from "@/components/workspace/quality-check";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { approvalPill, type Readiness, type ReadinessAction, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
 import { useBrandTimes } from "@/components/shell/brand-zone";
+import { CONNECTIONS_PAGE } from "@/lib/social-channels";
 
-const CONNECTIONS = "/settings?tab=connections";
 
 /**
  * Scrolls the drawer to a section and moves focus there (its heading, focusable with tabIndex -1), smoothly unless the
@@ -31,7 +31,7 @@ function BlockerAction({ action, canEdit, onEdit }: { action: ReadinessAction; c
   );
   switch (action) {
     case "connect":
-      return <Button size="sm" variant="outline" asChild><Link href={CONNECTIONS}>Open Connections</Link></Button>;
+      return <Button size="sm" variant="outline" asChild><Link href={CONNECTIONS_PAGE}>Open Connections</Link></Button>;
     case "addPicture":
       return canEdit ? go("preview-h", "Add picture") : null;
     case "removePicture":

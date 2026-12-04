@@ -177,7 +177,7 @@ describe("the panel", () => {
     // 09:00Z is 10:00 in Paris (winter) and 14:30 in the viewer's Kolkata.
     expect(html).toContain('value="10:00"');
     expect(html).not.toContain('value="14:30"');
-    expect(html).toMatch(/Planned for [^<]*10:00 \(Paris time; 14:30 your time\)/);
+    expect(html).toMatch(/Planned for [^<]*10:00 Paris time \(14:30 your time\)/);
     expect(html).toContain("14:30 your time");
     expect(html).not.toContain("This changes the planned date");
   });
