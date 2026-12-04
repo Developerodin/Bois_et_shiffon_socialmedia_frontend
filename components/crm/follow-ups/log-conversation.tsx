@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { CRM_LIMITS, type ConversationDto } from "@/shared";
 import { crmApi } from "@/components/crm/api";
-import { messageBody, MessageFields, newMessageDraft } from "@/components/crm/follow-ups/log-message";
+import { messageBody, MessageFields, useMessageDraft } from "@/components/crm/follow-ups/log-message";
 import { errorMessage } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { brandBase } from "@/lib/tasks-api";
 
 /**
  * "Log a conversation" on a customer's page (inbox.read and crm.manage): its first message, and an optional subject.
@@ -15,14 +17,15 @@ import { Input } from "@/components/ui/input";
 export function LogConversation({ w, b, customerId, onLogged }: { w: string; b: string; customerId: string; onLogged(c: ConversationDto): void }) {
   const [open, setOpen] = useState(false);
   const [subject, setSubject] = useState("");
-  const [draft, setDraft] = useState(newMessageDraft);
+  const times = useBrandTimes(brandBase(w, b));
+  const { draft, edit, reset } = useMessageDraft(times.zone);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const message = messageBody(draft);
+  const message = messageBody(draft, times.zone);
 
   if (!open)
     return (
-      <Button size="sm" variant="outline" className="self-start" onClick={() => (setDraft(newMessageDraft()), setOpen(true))}>
+      <Button size="sm" variant="outline" className="self-start" onClick={() => (reset(), setOpen(true))}>
         Log a conversation
       </Button>
     );
@@ -39,7 +42,7 @@ export function LogConversation({ w, b, customerId, onLogged }: { w: string; b: 
           onLogged(conversation);
           setOpen(false);
           setSubject("");
-          setDraft(newMessageDraft());
+          reset();
         } catch (err) {
           setError(errorMessage(err));
         } finally {
@@ -51,7 +54,7 @@ export function LogConversation({ w, b, customerId, onLogged }: { w: string; b: 
         <span className="text-muted-foreground">Subject (optional)</span>
         <Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={CRM_LIMITS.subject} autoFocus />
       </label>
-      <MessageFields idPrefix="log-conversation" draft={draft} onEdit={(p) => setDraft((d) => ({ ...d, ...p }))} />
+      <MessageFields idPrefix="log-conversation" draft={draft} onEdit={edit} times={times} />
       {error ? (
         <p className="text-sm text-destructive" role="alert">
           {error}

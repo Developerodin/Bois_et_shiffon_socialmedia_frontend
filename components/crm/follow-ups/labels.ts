@@ -20,16 +20,3 @@ export function followUpChips(counts: FollowUpCounts | null): { filter: FollowUp
     { filter: "closed", label: "Closed", count: null },
   ];
 }
-
-/** "YYYY-MM-DDTHH:mm" in the viewer's time, for a datetime-local input (the logged message's default: now). */
-export function localDateTime(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
-/** A datetime-local value as the ISO instant the server takes, or null when it isn't a full date and time. */
-export function sentAtOf(local: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(local)) return null;
-  const d = new Date(local);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-}

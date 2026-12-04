@@ -9,17 +9,17 @@ import { OwnerSelect } from "@/components/crm/customers/owner-select";
 import type { Owner } from "@/components/crm/customers/people";
 import { ConversationAi } from "@/components/crm/follow-ups/conversation-ai";
 import { CHANNEL_LABEL, FOLLOW_UP_STATE_LABEL, MEDIUM_LABEL, stateTone } from "@/components/crm/follow-ups/labels";
-import { messageBody, MessageFields, newMessageDraft } from "@/components/crm/follow-ups/log-message";
+import { messageBody, MessageFields, useMessageDraft } from "@/components/crm/follow-ups/log-message";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
-
-const WHEN = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** A conversation's heading: its subject, else who it is with. */
 export const conversationTitle = (c: { subject: string | null; customer: { displayName: string } | null }) => c.subject ?? (c.customer ? `Conversation with ${c.customer.displayName}` : "Conversation");
@@ -55,7 +55,8 @@ export function ConversationView({ sectionId, w, b, id, name, owners, canManage,
   };
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ message: string; stale: boolean } | null>(null);
-  const [draft, setDraft] = useState(newMessageDraft);
+  const times = useBrandTimes(brandBase(w, b));
+  const { draft, edit, reset } = useMessageDraft(times.zone);
   const [moving, setMoving] = useState(false);
 
   /**
@@ -101,7 +102,7 @@ export function ConversationView({ sectionId, w, b, id, name, owners, canManage,
   if (failed) body = <LoadFailed what="this conversation" message={failed} onRetry={load} />;
   else if (!c) body = <ListSkeleton label="Loading the conversation" rows={2} />;
   else {
-    const message = messageBody(draft);
+    const message = messageBody(draft, times.zone);
     body = (
       <div className="@container flex min-w-0 flex-col gap-5">
         <div className="flex flex-wrap gap-2">
@@ -189,10 +190,10 @@ export function ConversationView({ sectionId, w, b, id, name, owners, canManage,
             className="flex flex-col gap-3"
             onSubmit={(e) => {
               e.preventDefault();
-              if (message) void run("log", () => crmApi.logMessage(w, b, id, message), () => setDraft(newMessageDraft()));
+              if (message) void run("log", () => crmApi.logMessage(w, b, id, message), reset);
             }}
           >
-            <MessageFields idPrefix="conversation-log" draft={draft} onEdit={(p) => setDraft((d) => ({ ...d, ...p }))} />
+            <MessageFields idPrefix="conversation-log" draft={draft} onEdit={edit} times={times} />
             <Button type="submit" size="sm" variant="outline" className="self-start" disabled={!!busy || !message}>
               {busy === "log" ? "Logging…" : "Log the message"}
             </Button>
@@ -208,7 +209,7 @@ export function ConversationView({ sectionId, w, b, id, name, owners, canManage,
                 <li key={m.id} className={cn("flex flex-col gap-1 rounded-xl border px-3 py-2", m.fromCustomer ? "border-border" : "border-border bg-muted/50")}>
                   <span className="text-xs text-muted-foreground">
                     {m.fromCustomer ? "The customer" : "Us"}
-                    {m.medium ? ` · ${MEDIUM_LABEL[m.medium]}` : ""} · <time dateTime={m.sentAt}>{WHEN.format(new Date(m.sentAt))}</time>
+                    {m.medium ? ` · ${MEDIUM_LABEL[m.medium]}` : ""} · <time dateTime={m.sentAt}>{times.fmt(m.sentAt, "full")}</time>
                   </span>
                   <p className="whitespace-pre-wrap break-words">{m.text}</p>
                 </li>

@@ -9,14 +9,16 @@ import { ownerName, useOwners } from "@/components/crm/customers/people";
 import { ConversationView, conversationTitle } from "@/components/crm/follow-ups/conversation-view";
 import { FOLLOW_UP_STATE_LABEL, followUpChips, stateTone } from "@/components/crm/follow-ups/labels";
 import { ListSkeleton } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListCard, ListDetail, ListRow, useListSelection } from "@/components/ui/list-detail";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { brandBase } from "@/lib/tasks-api";
+import { zonedDayTime } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
 
-const WHEN = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /**
  * The Follow-ups tab of /crm (inbox.read): the queue by filter (100 a page, Load more) with counts on the chips, and
@@ -24,6 +26,7 @@ const WHEN = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short"
  * `?c=<id>` (a follow-up task's link, a customer's conversation) opens that conversation.
  */
 export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: string; canManage: boolean; canDraft: boolean }) {
+  const times = useBrandTimes(brandBase(w, b));
   const [filter, setFilter] = useState<FollowUpFilter>("open");
   const [rows, setRows] = useState<ConversationRow[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
@@ -129,7 +132,8 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
           <ListRow key={r.id} selected={r.id === selected} onSelect={() => open(r.id)} className="flex-col gap-1">
             <span className="flex w-full items-center justify-between gap-2">
               <span className="min-w-0 truncate font-medium">{r.customer?.displayName ?? conversationTitle(r)}</span>
-              <time dateTime={r.lastMessageAt} className="shrink-0 text-xs text-muted-foreground">{WHEN.format(new Date(r.lastMessageAt))}</time>
+              {/* The row has room for the brand's time only: the viewer's own is its tooltip. */}
+              <time dateTime={r.lastMessageAt} title={times.yours(r.lastMessageAt) ?? undefined} className="shrink-0 text-xs text-muted-foreground">{zonedDayTime(r.lastMessageAt, times.zones.brand)}</time>
             </span>
             <span className="flex w-full flex-wrap items-center gap-1.5">
               <StatusBadge tone={stateTone(r.state)}>{FOLLOW_UP_STATE_LABEL[r.state]}</StatusBadge>
