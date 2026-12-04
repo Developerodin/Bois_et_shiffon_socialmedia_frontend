@@ -32,6 +32,14 @@ describe("bothTimes", () => {
     expect(bothTimes("2026-12-03T04:30:00Z", z(KOL, KOL), "clock", { locale: L, now })).toBe("3 Dec, 10:00");
     expect(bothTimes("2026-12-04T04:30:00Z", z(KOL, NY), "clock", { locale: L, now })).toBe("10:00 (3 Dec, 23:30 your time)");
   });
+  it("24-hour in any locale: 14:30, never 02:30 PM", () => {
+    const now = new Date("2026-12-04T09:00:00Z");
+    for (const style of ["time", "dayTime", "full", "clock"] as const) {
+      const text = bothTimes("2026-12-04T09:00:00Z", z(KOL, NY), style, { locale: "en-US", now });
+      expect(text).toMatch(/14:30/);
+      expect(text).not.toMatch(/AM|PM/i);
+    }
+  });
   it("date: the brand's day only, never a second one", () => {
     expect(bothTimes("2026-12-04T21:30:00Z", z(KOL, NY), "date", { locale: L })).toBe("5 Dec 2026");
   });

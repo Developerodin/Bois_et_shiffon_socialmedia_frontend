@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CalendarDays, Flag, Globe } from "lucide-react";
 import { ListSkeleton } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
+import { BrandZoneNotice } from "@/components/shell/brand-zone-notice";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { useTasksChanged } from "@/components/tasks/task-list";
 import { useBrandData, type ContentItem } from "@/components/workspace/content-panels";
@@ -96,6 +97,7 @@ export function UpcomingWeek({ base, withTasks, onOpen }: { base: string; withTa
           Open calendar
         </Link>
       </div>
+      <BrandZoneNotice base={base} className="mt-1" />
       {rows.length > 0 ? (
         <ul className="mt-4 divide-y divide-border rounded-xl border border-border">
           {rows.map((r) => (

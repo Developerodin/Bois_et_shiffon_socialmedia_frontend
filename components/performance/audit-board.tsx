@@ -12,7 +12,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { ListSkeleton, LoadError, formatDate, useLoad } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { cn } from "@/lib/utils";
-import type { Zones } from "@/lib/zoned-time";
+import { zoneDay, type Zones } from "@/lib/zoned-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { navFor } from "@/lib/nav";
 import { urlHistoryHref } from "@/lib/seo-links";
@@ -222,7 +222,7 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
         report ? (
           <>
             {findingTaskUrl && report.findings.length ? <MakeAllTasks key={report.id} url={`${reportsUrl}/${encodeURIComponent(report.id)}/tasks`} kind={report.kind} onStale={onStale} onMade={onStale} /> : null}
-            <ExportCsvButton url={exportUrl} label="Export to Excel" filename={`${id}-findings-${new Date().toLocaleDateString("en-CA")}.xlsx`} />
+            <ExportCsvButton url={exportUrl} label="Export to Excel" filename={`${id}-findings-${zoneDay(new Date(), zones.brand)}.xlsx`} />
           </>
         ) : undefined
       }
