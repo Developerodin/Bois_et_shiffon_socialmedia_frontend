@@ -4,11 +4,12 @@ import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Workflow } from "lucide-react";
 import { guardedNavigate } from "@/components/context/unsaved";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { WorkflowListRow } from "@/components/workflow/api";
 import { useJob } from "@/components/workspace/use-job";
-import { dayDate, timeAgo } from "@/lib/time";
+import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { pastWorkflowRow } from "@/lib/workflow";
 import { ACTIVITY_STATE, activityIntervals, indicatorLabel, splitActivity, workflowHref } from "@/lib/workflow-activity";
@@ -31,6 +32,7 @@ export function WorkflowActivity({ base }: { base: string }) {
   const url = `${base}/content-workflows`;
   const [intervals, setIntervals] = useState(() => activityIntervals(null));
   const rows = useJob(url, { pick: pickList as (d: never) => WorkflowListRow[], intervals, stopOn: GONE }).data;
+  const { fmt } = useBrandTimes(base);
   const next = activityIntervals(rows);
   if (next !== intervals) setIntervals(next);
   const label = rows ? indicatorLabel(rows) : null;
@@ -49,7 +51,7 @@ export function WorkflowActivity({ base }: { base: string }) {
     return (
       <DropdownMenuItem key={w.id} onSelect={() => open(w.id)} className="flex flex-col items-start gap-0.5 py-2">
         <span className="text-sm font-medium">
-          {row.source} · {dayDate(w.createdAt)}
+          {row.source} · {fmt(w.createdAt, "date")}
         </span>
         <span className="line-clamp-2 text-xs text-muted-foreground">{row.scope}</span>
         <span className="text-xs text-muted-foreground">{row.status}</span>

@@ -13,6 +13,7 @@ import { DrawerSection, runItems, Stat } from "@/components/agents/drawer/shared
 import type { DrawerData, DrawerOutputsProps } from "@/components/agents/drawer/types";
 import { useRunEvents } from "@/components/agents/run-events";
 import { useRunAgent } from "@/components/agents/use-run-agent";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useBrandData, type ContentItem } from "@/components/workspace/content-panels";
@@ -24,7 +25,7 @@ import { nothingToDo } from "@/lib/agent-runs";
 import { STAGE_LABEL, stageState, workflowCounts, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
 import { withPrice } from "@/lib/plan-credits";
 import type { Tone } from "@/lib/status";
-import { clockTime, timeAgo } from "@/lib/time";
+import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 type Tab = "overview" | "outputs" | "activity";
@@ -193,6 +194,7 @@ function OutputsTab({ d, contract }: { d: DrawerData; contract: DrawerOutputsPro
 /** Overview: the last execution, the agent's own numbers, its current workload and the next step. */
 function OverviewTab({ d, contract, running }: { d: DrawerData; contract: DrawerOutputsProps; running: boolean }) {
   const last = d.agent?.lastRun;
+  const { fmt } = useBrandTimes(d.base);
   const idle = nothingToDo(d.agent ?? undefined);
   const counts = d.posts ? workflowCounts(null, d.posts) : null;
   const rows = WORKLOAD[d.agentKey] ?? [];
@@ -203,7 +205,7 @@ function OverviewTab({ d, contract, running }: { d: DrawerData; contract: Drawer
           <>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               <Stat label="State" value={idle ? "Nothing to do" : STAGE_LABEL[stageState(last)]} />
-              <Stat label={last.finishedAt ? "Finished" : "Started"} value={last.finishedAt ? clockTime(last.finishedAt) : last.startedAt ? clockTime(last.startedAt) : "Waiting to start"} />
+              <Stat label={last.finishedAt ? "Finished" : "Started"} value={last.finishedAt ? fmt(last.finishedAt, "clock") : last.startedAt ? fmt(last.startedAt, "clock") : "Waiting to start"} />
             </dl>
             {last.status === "FAILED" && last.error && <p className={cn("text-sm", idle ? "text-muted-foreground" : "text-destructive")}>{readable(last.error)}</p>}
           </>

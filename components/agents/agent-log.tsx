@@ -4,25 +4,28 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { fetchEvents, type AgentEvent, type AgentEventLevel } from "@/components/agents/api";
 import { ServiceUnavailable } from "@/components/agents/service-unavailable";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { readable } from "@/lib/agent-message";
+import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
+import { yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
 
 const POLL_MS = 3000;
 const PAGE_SIZE = 100;
 // Keep the DOM bounded; older lines drop off the top. Full history stays in AgentEvent.
 const MAX_LINES = 500;
 
-function formatTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "--:--:--";
+/** The line's time in the brand's zone, to the second (no room for the viewer's: that is the title). */
+function formatTime(d: Date, zone: string): string {
   const time = d.toLocaleTimeString(undefined, {
+    timeZone: zone,
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
     hour12: false,
   });
-  // A line from another day says which.
-  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${time}`;
+  // A line from another (brand) day says which.
+  return zoneDay(d, zone) === zoneDay(new Date(), zone) ? time : `${d.toLocaleDateString(undefined, { timeZone: zone, day: "numeric", month: "short" })} ${time}`;
 }
 
 type Props = {
@@ -33,6 +36,7 @@ type Props = {
 };
 
 export function AgentLog({ workspaceId, brandId, compact = false }: Props) {
+  const { zones } = useBrandTimes(brandBase(workspaceId, brandId));
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [status, setStatus] = useState<"connecting" | "live" | "error">("connecting");
   const cursorRef = useRef<string | null>(null);
@@ -140,7 +144,7 @@ export function AgentLog({ workspaceId, brandId, compact = false }: Props) {
           ) : (
             <ol>
               {events.map((e) => (
-                <AgentEventRow key={e.id} event={e} />
+                <AgentEventRow key={e.id} event={e} zones={zones} />
               ))}
             </ol>
           )}
@@ -155,13 +159,15 @@ export function AgentLog({ workspaceId, brandId, compact = false }: Props) {
 
 /**
  * One line of the log: time, level, agent, message. All text is plain (a message may come from crawled pages);
- * `href` (only from a known entity type) makes the entity a link.
+ * `href` (only from a known entity type) makes the entity a link. The time is the brand's, the viewer's in its title.
  */
-export function AgentEventRow({ event: e, href }: { event: AgentEvent; href?: string }) {
+export function AgentEventRow({ event: e, href, zones }: { event: AgentEvent; href?: string; zones: Zones }) {
+  const d = new Date(e.createdAt);
+  const valid = !Number.isNaN(d.getTime());
   return (
     <li className="log-line-in grid grid-cols-[auto_auto_1fr] gap-x-3">
-      <time dateTime={e.createdAt} className="text-white/50 tabular-nums">
-        {formatTime(e.createdAt)}
+      <time dateTime={e.createdAt} className="text-white/50 tabular-nums" title={valid ? (yourTime(e.createdAt, zones) ?? undefined) : undefined}>
+        {valid ? formatTime(d, zones.brand) : "--:--:--"}
       </time>
       <span className={cn("w-16 font-semibold", LOG_LEVEL_ON_DARK[e.level])}>{e.level}</span>
       <span className="min-w-0 break-words">

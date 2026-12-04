@@ -6,13 +6,13 @@ import { AgentEventRow } from "@/components/agents/agent-log";
 import type { AgentEvent, AgentEventLevel } from "@/components/agents/api";
 import { DrawerSection, OpenPost } from "@/components/agents/drawer/shared";
 import type { DrawerData } from "@/components/agents/drawer/types";
+import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { ListSkeleton } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { readable } from "@/lib/agent-message";
 import { levelCounts, logText, milestones } from "@/lib/agent-drawer";
 import { nothingToDo } from "@/lib/agent-runs";
-import { clockTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 const LEVELS: readonly AgentEventLevel[] = ["INFO", "SUCCESS", "WARN", "ERROR"];
@@ -29,6 +29,7 @@ const RUN_EVENT_CAP = 200;
  * server change (a per-agent run list) before they can be listed here.
  */
 export function ActivityTab({ d }: { d: DrawerData }) {
+  const { fmt, zones } = useBrandTimes(d.base);
   const last = d.agent?.lastRun;
   if (!last) return <p className="text-sm text-muted-foreground">No runs yet, so nothing to show.</p>;
   const events = d.run.events;
@@ -38,8 +39,8 @@ export function ActivityTab({ d }: { d: DrawerData }) {
       <DrawerSection id="activity-h" title="Latest run" scope="Earlier runs aren't listed here yet">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <StatusBadge tone={idle ? "muted" : RUN_TONE[last.status]}>{idle ? "Nothing to do" : RUN_LABEL[last.status]}</StatusBadge>
-          {last.startedAt && <span className="text-muted-foreground">Started {clockTime(last.startedAt)}</span>}
-          {last.finishedAt && <span className="text-muted-foreground">· Finished {clockTime(last.finishedAt)}</span>}
+          {last.startedAt && <span className="text-muted-foreground">Started {fmt(last.startedAt, "clock")}</span>}
+          {last.finishedAt && <span className="text-muted-foreground">· Finished {fmt(last.finishedAt, "clock")}</span>}
         </div>
         {last.status === "FAILED" && last.error && <p className={cn("text-sm", idle ? "text-muted-foreground" : "text-destructive")}>{readable(last.error)}</p>}
         {d.run.failed && !events ? (
@@ -47,15 +48,15 @@ export function ActivityTab({ d }: { d: DrawerData }) {
         ) : !events ? (
           <ListSkeleton label="Loading its run" rows={2} />
         ) : (
-          <Timeline events={events} onOpenPost={d.onOpenPost} />
+          <Timeline events={events} onOpenPost={d.onOpenPost} fmt={fmt} />
         )}
       </DrawerSection>
-      {events && events.length > 0 && <AdvancedLog events={events} />}
+      {events && events.length > 0 && <AdvancedLog events={events} zones={zones} />}
     </>
   );
 }
 
-function Timeline({ events, onOpenPost }: { events: AgentEvent[]; onOpenPost: (id: string) => void }) {
+function Timeline({ events, onOpenPost, fmt }: { events: AgentEvent[]; onOpenPost: (id: string) => void; fmt: BrandTimes["fmt"] }) {
   if (!events.length) return <p className="text-sm text-muted-foreground">Nothing was logged for this run.</p>;
   const marks = milestones(events);
   if (!marks.length) return <p className="text-sm text-muted-foreground">{events.length} steps logged, all routine. The full log is below.</p>;
@@ -65,7 +66,7 @@ function Timeline({ events, onOpenPost }: { events: AgentEvent[]; onOpenPost: (i
         <li key={e.id} className="relative">
           <span aria-hidden="true" className={cn("absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-background", e.level === "ERROR" ? "bg-destructive" : e.level === "WARN" ? "bg-warning" : "bg-success")} />
           <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-            <time dateTime={e.createdAt}>{clockTime(e.createdAt)}</time>
+            <time dateTime={e.createdAt}>{fmt(e.createdAt, "clock")}</time>
             <span>{LEVEL_LABEL[e.level]}</span>
           </div>
           <div className="flex items-start justify-between gap-3">
@@ -79,7 +80,7 @@ function Timeline({ events, onOpenPost }: { events: AgentEvent[]; onOpenPost: (i
 }
 
 /** The run's full log, collapsed by default: level filters, Copy (what the filters show), the terminal lines. */
-function AdvancedLog({ events }: { events: AgentEvent[] }) {
+function AdvancedLog({ events, zones }: { events: AgentEvent[]; zones: BrandTimes["zones"] }) {
   const [open, setOpen] = useState(false);
   const [levels, setLevels] = useState<ReadonlySet<AgentEventLevel>>(() => new Set(LEVELS));
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
@@ -126,7 +127,7 @@ function AdvancedLog({ events }: { events: AgentEvent[] }) {
             {shown.length ? (
               <ol>
                 {shown.map((e) => (
-                  <AgentEventRow key={e.id} event={e} />
+                  <AgentEventRow key={e.id} event={e} zones={zones} />
                 ))}
               </ol>
             ) : (
