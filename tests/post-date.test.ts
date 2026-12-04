@@ -1,6 +1,14 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The post view PostDateRow reads (the brand's zone and the date rules): answered ({}: the rules follow the status) unless
+// a test says it hasn't been yet (null).
+const view = vi.hoisted(() => ({ data: {} as unknown }));
+vi.mock("@/components/workspace/use-job", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/workspace/use-job")>()),
+  useJob: () => ({ data: view.data, failed: false, slow: false, status: null, reload: async () => {} }),
+}));
 import { approvalSummary, dateText, DateTimeField, PAST_DATE_HINT, PostDateRow, rowDateProblem, typedTime, wallProblem, withDate, withTime } from "@/components/workspace/post-date-field";
 import { postDateText } from "@/components/shell/notification-item";
 import { checkWall, instantOf, savedText, wallIn, wallText, zoneLabel, zoneShort } from "@/lib/zoned-time";
@@ -174,6 +182,29 @@ describe("PostDateRow", () => {
   });
   it("an unreadable stored date shows an error, not a date", () => {
     expect(row("DRAFT_REVIEW", ["content.create"], "garbage")).toContain("Unreadable date");
+  });
+  describe("before the post view (and so the brand's zone) is read", () => {
+    afterEach(() => {
+      view.data = {};
+    });
+    it("Change waits: a time would be read in the browser's zone", () => {
+      view.data = null;
+      const html = row("DRAFT_REVIEW", ["content.create"]);
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Change</);
+      // Clear needs no zone.
+      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Clear</);
+    });
+    it("the Add date form's Save waits too", () => {
+      view.data = null;
+      const html = renderToStaticMarkup(createElement(PostDateRow, { base: "/api/v1/workspaces/w/brands/b", id: "p1", status: "PLANNED", scheduledFor: null, perms: ["content.create"], onChanged: () => undefined, onDone: () => undefined }));
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save</);
+    });
+    it("once read, the brand's zone is the row's", () => {
+      view.data = { date: { mode: "free", refusal: null, timeZone: "Asia/Kolkata", history: [] } };
+      const html = row("DRAFT_REVIEW", ["content.create"], "2026-12-09T18:45:00Z");
+      expect(html).toContain("00:15 (Kolkata time)");
+      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Change</);
+    });
   });
   it("a published post: read-only, with no buttons", () => {
     const html = row("PUBLISHED", ["content.create", "publish.execute"]);

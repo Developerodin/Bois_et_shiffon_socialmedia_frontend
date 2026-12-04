@@ -12,12 +12,13 @@ import { SectionStrip, type ReviewSection } from "@/components/workspace/post-re
  * In the peek's sticky header, under the title: the channel, the account it goes out on and when, then where it stands
  * (its status, and whether the latest draft's approval holds), then a link to its day (`dateAction`), left-aligned on
  * its own line so nothing floats or changes row with the panel's width, and the section strip.
- * `when`: the post's day as the caller words it ("no date" without one); `statusLabel`: its status in words.
+ * `when`: the post's day as the caller words it ("no date" without one; null while the brand's zone is read, so no day
+ * shows in the wrong zone first); `statusLabel`: its status in words.
  * `release`: the post view (the release read), shared with the release panel; until it arrives the account and the
  * approval pill are left out, which only shortens the line.
  * `extra`: more pills (publishing readiness).
  */
-export function ReviewHeader({ item, when, statusLabel, dateAction, release, sections = [], extra }: { item: ContentItem; when: string; statusLabel: string; dateAction: ReactNode; release?: ReleaseSummary; sections?: readonly ReviewSection[]; extra?: ReactNode }) {
+export function ReviewHeader({ item, when, statusLabel, dateAction, release, sections = [], extra }: { item: ContentItem; when: string | null; statusLabel: string; dateAction: ReactNode; release?: ReleaseSummary; sections?: readonly ReviewSection[]; extra?: ReactNode }) {
   const account = goesOutAccount(release);
   const approval = approvalPill(item.status, release);
   return (
@@ -25,7 +26,8 @@ export function ReviewHeader({ item, when, statusLabel, dateAction, release, sec
       <div className="flex flex-col items-start gap-1.5 text-xs">
         <p className="text-muted-foreground">
           {CHANNEL_LABEL[item.channel]}
-          {account ? ` · ${account}` : ""} · {when}
+          {account ? ` · ${account}` : ""}
+          {when ? ` · ${when}` : ""}
           {item.latest ? ` · draft v${item.latest.version}` : ""}
         </p>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
