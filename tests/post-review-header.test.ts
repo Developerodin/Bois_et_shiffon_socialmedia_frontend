@@ -53,6 +53,11 @@ describe("the section strip", () => {
     expect(html.match(/<button/g)).toHaveLength(2);
     expect(html).toMatch(/aria-current="true"[^>]*>Brief</);
   });
+  it("wraps onto another row instead of scrolling sideways", () => {
+    const html = renderToStaticMarkup(createElement(SectionStrip, { sections: [{ id: "brief-h", label: "Brief" }, { id: "draft-h", label: "Content" }] }));
+    expect(html).not.toContain("overflow-x");
+    expect(html).toContain("flex-wrap");
+  });
   it("is left out with a single section", () => {
     expect(renderToStaticMarkup(createElement(SectionStrip, { sections: [{ id: "a", label: "A" }] }))).toBe("");
   });

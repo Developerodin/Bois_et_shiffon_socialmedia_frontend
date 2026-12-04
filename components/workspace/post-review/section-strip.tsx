@@ -9,6 +9,8 @@ export type ReviewSection = { id: string; label: string };
  * The drawer's section strip, in its sticky header: one button per section that scrolls the drawer to it. Buttons, not
  * #hash links: the URL carries the drawer's own state (?post=). The active one follows the scroll through one
  * IntersectionObserver on the peek's scroller (the topmost section in view). `sections`: only those on this post.
+ * Never scrolls sideways: the buttons wrap onto another row when they don't fit, tighter and smaller on phones (still 44px
+ * tall on touch screens).
  */
 export function SectionStrip({ sections, refresh = "" }: { sections: readonly ReviewSection[]; /** Changes when sections render later (the post view arrived), so they are observed too. */ refresh?: string }) {
   const [active, setActive] = useState<string | null>(sections[0]?.id ?? null);
@@ -55,8 +57,8 @@ export function SectionStrip({ sections, refresh = "" }: { sections: readonly Re
 
   if (sections.length < 2) return null;
   return (
-    <nav aria-label="Sections" className="-mx-1 w-full overflow-x-auto">
-      <ul className="flex gap-1">
+    <nav aria-label="Sections" className="-mx-1 w-full">
+      <ul className="flex flex-wrap gap-1 max-sm:gap-0">
         {sections.map((s) => (
           <li key={s.id}>
             <button
@@ -64,7 +66,7 @@ export function SectionStrip({ sections, refresh = "" }: { sections: readonly Re
               onClick={() => go(s.id)}
               aria-current={active === s.id ? "true" : undefined}
               className={cn(
-                "h-11 whitespace-nowrap rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "h-11 whitespace-nowrap rounded-md px-2.5 text-xs font-medium max-sm:h-9 max-sm:px-1.5 max-sm:text-[11px] max-sm:pointer-coarse:h-11 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 active === s.id && "bg-muted text-foreground",
               )}
             >
