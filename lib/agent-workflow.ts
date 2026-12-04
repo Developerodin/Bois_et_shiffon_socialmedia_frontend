@@ -112,16 +112,16 @@ export function stageQueue<P extends Post>(key: string, posts: readonly P[]): { 
 }
 
 /** A stage's workload state, apart from its last run: the person must act (Waiting for input, Needs attention) or not. */
-export type StageFlag = "waiting" | "attention" | null;
-export const FLAG_LABEL = { waiting: "Waiting for input", attention: "Needs attention" } as const;
+export type StageFlag = "waiting" | "approval" | "attention" | null;
+export const FLAG_LABEL = { waiting: "Waiting for input", approval: "Waiting for approval", attention: "Needs attention" } as const;
 
 /**
  * Planner waits for you while Scout's ideas are new and none is shortlisted; Quality needs attention while a draft is
- * blocked or a post awaits approval. Unknown counts flag nothing.
+ * blocked (a blocking issue wins), else waits for approval while a post awaits it. Unknown counts flag nothing.
  */
 export function stageFlag(key: string, c: WorkflowCounts): StageFlag {
   if (key === "planner") return c.newIdeas && c.shortlisted === 0 ? "waiting" : null;
-  if (key === "quality") return c.blocked || c.awaitingApproval ? "attention" : null;
+  if (key === "quality") return c.blocked ? "attention" : c.awaitingApproval ? "approval" : null;
   return null;
 }
 

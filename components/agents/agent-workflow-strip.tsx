@@ -20,7 +20,7 @@ import { calendarHref } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { GATE_NOUN, gateOf, newRequestId, retryTarget, scopeLine, workflowStatusLabel } from "@/lib/workflow";
+import { GATE_NOUN, gateOf, newRequestId, retryTarget, scopeLine, WORKFLOW_SOURCE_LABEL, workflowStatusLabel } from "@/lib/workflow";
 import { linkedWorkflow, withoutLinkedWorkflow } from "@/lib/workflow-progress";
 import { navigate } from "@/lib/workspace-view";
 import { MAX_WORKFLOW_POSTS } from "@/shared";
@@ -37,27 +37,28 @@ const busy = (agents: AgentSummary[]) => agents.some((a) => SHOWN.has(a.key) && 
 const idle = (agents: AgentSummary[]) => !busy(agents);
 const once = () => true;
 const DOT: Record<StageState, string> = { idle: "bg-muted-foreground/40", queued: "bg-primary/40", running: "bg-primary", completed: "bg-success", failed: "bg-destructive" };
-const FLAG_DOT: Record<NonNullable<StageFlag>, string> = { waiting: "bg-warning", attention: "bg-destructive" };
+const FLAG_DOT: Record<NonNullable<StageFlag>, string> = { waiting: "bg-warning", approval: "bg-warning", attention: "bg-destructive" };
 const TONE_DOT: Record<OverallTone, string> = { running: DOT.running, waiting: FLAG_DOT.waiting, attention: FLAG_DOT.attention, failed: DOT.failed, done: DOT.completed, idle: DOT.idle };
 const ICON: Record<string, LucideIcon> = { scout: Compass, planner: CalendarDays, brief: FileText, creator: PenLine, quality: ShieldCheck, analyst: LineChart };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /** A stage's queue count, its label, an extra line and its next step, from the current queues. */
-function stageWork(key: string, c: WorkflowCounts): { count: number | null; label: string; extra?: string; next: string } {
+function stageWork(key: string, c: WorkflowCounts): { count: number | null; label: string; short: string; extra?: string; next: string } {
   switch (key) {
     case "scout":
-      return { count: c.newIdeas, label: "new ideas to review", next: c.newIdeas ? "Review ideas" : "Find ideas" };
+      return { count: c.newIdeas, label: "new ideas to review", short: "new ideas", next: c.newIdeas ? "Review ideas" : "Find ideas" };
     case "planner":
-      return { count: c.shortlisted, label: "ideas shortlisted", next: c.shortlisted ? "Plan selected ideas" : c.newIdeas ? "Shortlist ideas first" : "Waits for ideas" };
+      return { count: c.shortlisted, label: "ideas shortlisted", short: "shortlisted", next: c.shortlisted ? "Plan selected ideas" : c.newIdeas ? "Shortlist ideas first" : "Waits for ideas" };
     case "brief":
-      return { count: c.toBrief, label: "posts waiting for a brief", next: c.toBrief ? "Write briefs" : "Nothing waiting" };
+      return { count: c.toBrief, label: "posts waiting for a brief", short: "to brief", next: c.toBrief ? "Write briefs" : "Nothing waiting" };
     case "creator":
-      return { count: c.toDraft, label: "posts waiting for a draft", next: c.toDraft ? "Write drafts" : "Nothing waiting" };
+      return { count: c.toDraft, label: "posts waiting for a draft", short: "to draft", next: c.toDraft ? "Write drafts" : "Nothing waiting" };
     default:
       return {
         count: c.toCheck,
         label: "drafts to check",
+        short: "to check",
         extra: c.blocked === null ? undefined : `${c.blocked} blocked · ${c.awaitingApproval} awaiting approval`,
         next: c.blocked ? "Review blocked drafts" : c.toCheck ? "Check drafts" : c.awaitingApproval ? "Review approvals" : "Nothing waiting",
       };
@@ -267,7 +268,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
     <>
       <LineChart aria-hidden className="size-3.5 shrink-0 text-primary-strong" />
       <span className="font-medium">{ANALYST_STAGE.label}</span>
-      <span className="text-muted-foreground">· Learning</span>
+      <span className="hidden text-muted-foreground @min-[34rem]/wf:inline">· Learning</span>
     </>
   );
 
@@ -280,7 +281,18 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
             <span className="text-sm font-medium">Content workflow</span>
             <span className="text-xs text-muted-foreground">5 production agents · 1 learning agent</span>
           </span>
-          {collapsed && nextLine && <span className="truncate text-xs text-muted-foreground">Next: {nextLine}</span>}
+          {/* Fades in once the body has closed (its 200 ms), and out as it opens: never two next lines at once. */}
+          {nextLine && (
+            <span
+              aria-hidden={!collapsed}
+              className={cn(
+                "grid transition-[grid-template-rows,opacity] motion-reduce:transition-none motion-reduce:delay-0",
+                collapsed ? "grid-rows-[1fr] opacity-100 delay-200 duration-200 ease-out" : "grid-rows-[0fr] opacity-0 duration-150 ease-in",
+              )}
+            >
+              <span className="min-h-0 truncate overflow-clip text-xs text-muted-foreground">Next: {nextLine}</span>
+            </span>
+          )}
         </span>
         {overall && (
           <span className="flex min-w-0 shrink items-center gap-1.5 text-xs text-muted-foreground">
@@ -304,9 +316,18 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
         <div className={cn("flex flex-col gap-3 border-t border-border p-3 transition-[opacity,translate] motion-reduce:translate-y-0 motion-reduce:transition-none", collapsed ? "-translate-y-1.5 opacity-0 duration-200 ease-in" : "translate-y-0 opacity-100 duration-[240ms] ease-out")}>
           {workflow ? (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-              <span className="text-muted-foreground">Current workflow</span>
-              <span className="min-w-0 flex-1 basis-48 truncate font-medium" title={scopeLine(workflow)}>{scopeLine(workflow)}</span>
-              <span className="text-muted-foreground">{workflowStatusLabel(workflow)}</span>
+              {/* What the workflow stored: where it started, products · channels · planned posts, its status and the posts
+                  it has awaiting approval (a DONE status already words them). */}
+              <span className="min-w-0 flex-1 basis-56">
+                <span className="text-muted-foreground">Current workflow: </span>
+                <span className="font-medium">{WORKFLOW_SOURCE_LABEL[workflow.source] ?? workflow.source}</span>
+                <span className="text-muted-foreground"> · {timeAgo(workflow.createdAt)}</span>
+                <span className="block truncate" title={scopeLine(workflow)}>{scopeLine(workflow)}</span>
+              </span>
+              <span className="text-muted-foreground">
+                {workflowStatusLabel(workflow)}
+                {workflow.status !== "DONE" && (workflow.posts.AWAITING_APPROVAL ?? 0) > 0 && ` · ${workflow.posts.AWAITING_APPROVAL} awaiting approval`}
+              </span>
               {!gate && (
                 <Button size="sm" variant="ghost" onClick={() => setWorkflowOpen(true)}>Open</Button>
               )}
@@ -323,7 +344,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">Next action</p>
                 <p className="text-sm font-medium">{gateTitle(gate)}</p>
-                <p className="text-xs text-muted-foreground">The agents wait for your approval of the whole batch before the next one starts.</p>
+                <p className="hidden text-xs text-muted-foreground @min-[34rem]/wf:block">The agents wait for your approval of the whole batch before the next one starts.</p>
               </div>
               <div className="shrink-0">
                 <Button size="sm" onClick={() => setWorkflowOpen(true)}>Review {GATE_NOUN[gate]}</Button>
@@ -334,15 +355,15 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">Next action</p>
                 <p className="text-sm font-medium">{nextTitle(next)}</p>
-                <p className="text-xs text-muted-foreground">{next.kind === "chain" && !next.toBrief ? CHAIN_REVIEW_NOTE : NEXT_NOTE[next.kind]}</p>
+                <p className="hidden text-xs text-muted-foreground @min-[34rem]/wf:block">{next.kind === "chain" && !next.toBrief ? CHAIN_REVIEW_NOTE : NEXT_NOTE[next.kind]}</p>
               </div>
               <div className="shrink-0">{action(next)}</div>
             </div>
           )}
           {runError && <p role="alert" className="text-xs text-destructive">{runError}</p>}
-          {/* One row on a wide container, 3 + 2 at medium, a vertical list on narrow. Each connector lives in its stage's
-              item, so it can never wrap onto a line of its own. */}
-          <ol className="grid grid-cols-1 gap-2 @min-[34rem]/wf:grid-cols-3 @min-[34rem]/wf:gap-3 @min-[48rem]/wf:grid-cols-5 @min-[48rem]/wf:gap-4">
+          {/* One row on a wide container, 3 + 2 at medium, one line per stage on narrow (number, name, state, count; the
+              rest is in the card's name and its peek). Each connector lives in its stage's item, so it never wraps alone. */}
+          <ol className="grid grid-cols-1 gap-1.5 @min-[34rem]/wf:grid-cols-3 @min-[34rem]/wf:gap-3 @min-[48rem]/wf:grid-cols-5 @min-[48rem]/wf:gap-4">
             {CHAIN_STAGES.map((s, i) => {
               const run = runOf(s.key);
               const { state, past } = stageNow(run, wfStage(s.key));
@@ -351,43 +372,45 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               const shownFlag = flag && (state === "idle" || state === "completed") ? flag : null;
               const work = stageWork(s.key, counts);
               const Icon = ICON[s.key];
+              // "14 d", not "14 d ago": the line has to fit a fifth of a 1440 window.
+              const when = timeAgo(run?.finishedAt ?? run?.startedAt)?.replace(/ ago$/, "");
               // In this page's peek when it has one (Scout: its ideas), else the agent on the Overview.
               const openHere = s.key === "scout" ? onOpenIdeas : onOpenAgent && (() => onOpenAgent(s.key));
               const card = {
                 "aria-label": `${s.label}: ${shownFlag ? FLAG_LABEL[shownFlag] : STAGE_LABEL[state]}, last run ${STAGE_LABEL[past ?? state].toLowerCase()}. ${work.count ?? "unknown"} ${work.label}. Next: ${work.next}`,
-                className: cn("flex h-full w-full min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-background p-2.5 text-left text-xs hover:border-foreground/25 hover:bg-muted/40", focusRing),
+                className: cn("flex h-full w-full min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-2 text-left text-xs hover:border-foreground/25 hover:bg-muted/40 @min-[34rem]/wf:flex-col @min-[34rem]/wf:items-stretch @min-[34rem]/wf:gap-1.5 @min-[34rem]/wf:p-2.5", focusRing),
               };
               const body = (
                 <>
-                  <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5 @min-[34rem]/wf:flex-none">
                     <span className="text-muted-foreground tabular-nums">{String(i + 1).padStart(2, "0")}</span>
                     <Icon aria-hidden className="size-3.5 shrink-0 text-primary-strong" />
                     <span className="truncate font-medium text-foreground">{s.label}</span>
                   </span>
-                  <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                  <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground @min-[34rem]/wf:min-w-0 @min-[34rem]/wf:shrink">
                     <Dot state={state} flag={shownFlag} />
-                    <span className="truncate">{shownFlag ? FLAG_LABEL[shownFlag] : STAGE_LABEL[state]}</span>
+                    <span className="@min-[34rem]/wf:truncate">{shownFlag ? FLAG_LABEL[shownFlag] : STAGE_LABEL[state]}</span>
                   </span>
-                  {/* The run state stays visible apart from the workload flag. */}
+                  {/* The run state stays visible apart from the workload flag; short so it never truncates. */}
                   {(shownFlag || past) && (
-                    <span className="truncate text-muted-foreground">
-                      Last run: {STAGE_LABEL[past ?? state].toLowerCase()}
-                      {past && timeAgo(run?.finishedAt ?? run?.startedAt) && ` · ${timeAgo(run?.finishedAt ?? run?.startedAt)}`}
+                    <span className="hidden text-muted-foreground @min-[34rem]/wf:block">
+                      Last: {STAGE_LABEL[past ?? state].toLowerCase()}
+                      {past && when && ` · ${when}`}
                     </span>
                   )}
-                  <span className="flex min-w-0 items-baseline gap-1.5">
-                    <span className="text-lg leading-tight font-semibold tabular-nums text-foreground">{work.count ?? "–"}</span>
-                    <span className="min-w-0 text-muted-foreground">{work.label}</span>
+                  <span className="flex shrink-0 items-baseline gap-1 @min-[34rem]/wf:min-w-0 @min-[34rem]/wf:shrink @min-[34rem]/wf:gap-1.5">
+                    <span className="font-semibold tabular-nums text-foreground @min-[34rem]/wf:text-lg @min-[34rem]/wf:leading-tight">{work.count ?? "–"}</span>
+                    <span className="text-muted-foreground @min-[34rem]/wf:hidden">{work.short}</span>
+                    <span className="hidden min-w-0 text-muted-foreground @min-[34rem]/wf:inline">{work.label}</span>
                   </span>
-                  {work.extra && <span className="text-muted-foreground">{work.extra}</span>}
-                  <span className="mt-auto text-muted-foreground">Next: <span className="text-foreground">{work.next}</span></span>
+                  {work.extra && <span className="hidden text-muted-foreground @min-[34rem]/wf:block">{work.extra}</span>}
+                  <span className="mt-auto hidden text-muted-foreground @min-[34rem]/wf:block">Next: <span className="text-foreground">{work.next}</span></span>
                 </>
               );
               return (
                 <li key={s.key} className="relative min-w-0">
                   {i > 0 && (
                     <>
-                      <span aria-hidden className="absolute -top-2 left-5 h-2 w-px bg-border @min-[34rem]/wf:hidden" />
                       <span aria-hidden className="absolute top-1/2 -left-4 hidden w-4 -translate-y-1/2 justify-center text-muted-foreground @min-[48rem]/wf:flex">
                         <ChevronRight className="size-3.5" />
                       </span>
@@ -406,9 +429,9 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               );
             })}
           </ol>
-          <p className="text-xs text-muted-foreground">Counts are what waits now across all your ideas and posts, not the output of one run.</p>
+          <p className="hidden text-xs text-muted-foreground @min-[34rem]/wf:block">Counts are what waits now across all your ideas and posts, not the output of one run.</p>
           {/* The Analyst learns from results; it is not a step of the chain and never blocks it. */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-border p-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-border px-2.5 py-1.5 text-xs @min-[34rem]/wf:py-2.5">
             {onOpenAgent ? (
               <button type="button" onClick={() => onOpenAgent(ANALYST_STAGE.key)} className={analystClass}>
                 {analystName}
@@ -423,9 +446,9 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               {STAGE_LABEL[analystState]}
               {analystWhen && ` · ${analystWhen}`}
             </span>
-            <span className="min-w-0 flex-1 basis-48 text-muted-foreground">Learns from your published posts&apos; results. Outside the chain.</span>
+            <span className="hidden min-w-0 flex-1 basis-48 text-muted-foreground @min-[34rem]/wf:inline">Learns from your published posts&apos; results. Outside the chain.</span>
             {canRun && (
-              <Button size="sm" variant="outline" onClick={() => void start(ANALYST_STAGE.key)} disabled={starting !== null || going(analystRun)}>
+              <Button size="sm" variant="outline" className="ml-auto" onClick={() => void start(ANALYST_STAGE.key)} disabled={starting !== null || going(analystRun)}>
                 {(starting === ANALYST_STAGE.key || going(analystRun)) && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
                 {withPrice("Run analysis", price.analyst)}
               </Button>
