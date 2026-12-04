@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { safeHttpUrl, WEBSITE_CHANGE_KINDS, type TaskDetailDto, type TaskPersonDto } from "@/shared";
 import { errorMessage } from "@/components/settings/api";
 import { selectClass } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -104,6 +105,7 @@ export function WebsiteFacts({ task }: { task: TaskDetailDto }) {
  */
 export function WebsiteChecks(p: { base: string; task: TaskDetailDto; people: TaskPersonDto[] | null; canEditPhotos: boolean; onChanged: (t: TaskDetailDto) => void }) {
   const { base, task } = p;
+  const { fmt } = useBrandTimes(base);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const checker = task.checkedLiveById ? (task.checkedLiveById === task.owner?.id ? task.owner : p.people?.find((x) => x.id === task.checkedLiveById)) : null;
@@ -129,7 +131,7 @@ export function WebsiteChecks(p: { base: string; task: TaskDetailDto; people: Ta
           {task.checkedLiveAt ? (
             <>
               Checked on live site{checker ? ` by ${checker.gone ? "someone no longer on this business" : checker.name}` : ""} on{" "}
-              {new Date(task.checkedLiveAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+              {fmt(task.checkedLiveAt, "date")}
             </>
           ) : (
             <span className="text-muted-foreground">Not checked on the live site yet.</span>

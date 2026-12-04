@@ -140,6 +140,8 @@ function DayPopover({ label, count, noun, open, at, cell, onClose, onExited, new
 
 export type MonthGridProps<T> = {
   month: { y: number; m: number };
+  /** Today's day key in the calendar's zone (the brand's for posts); the browser's when not given. */
+  today?: string;
   /** The id of the month's heading (in the caller's toolbar), which names the grid. */
   headId: string;
   /** The items by day key (YYYY-MM-DD), already filtered; keys outside the grid are ignored. */
@@ -186,7 +188,7 @@ export type MonthGridProps<T> = {
  * and the narrow width measured on, so it stays `relative flex flex-1 flex-col`.
  * ponytail: no drag to reschedule, no week view.
  */
-export function MonthGrid<T>({ month, headId, byDay, idOf, selectedId, onOpen, card, dayList, summary, tone, noun, emptyMonth, newItem, dayAction, gate, top, notes, footer, loaded }: MonthGridProps<T>) {
+export function MonthGrid<T>({ month, today: todayKey, headId, byDay, idOf, selectedId, onOpen, card, dayList, summary, tone, noun, emptyMonth, newItem, dayAction, gate, top, notes, footer, loaded }: MonthGridProps<T>) {
   // The day whose popover shows (its key) and where; `open` is false while it closes.
   const [pop, setPop] = useState<{ key: string; open: boolean; at: PopoverAt } | null>(null);
   // The day last focused: it holds the grid's one tab stop.
@@ -196,7 +198,7 @@ export function MonthGrid<T>({ month, headId, byDay, idOf, selectedId, onOpen, c
   const grid = useMemo(() => monthGrid(month.y, month.m), [month]);
   // Another month closes the open day.
   useEffect(() => setPop(null), [month]);
-  const today = dayKey(new Date());
+  const today = todayKey ?? dayKey(new Date());
   const agendaId = useId();
   const wrap = useRef<HTMLDivElement>(null);
   // Whether the panel is under AGENDA_BELOW px: the same width the @min-[640px]/cal classes test (this box fills the panel).
@@ -489,19 +491,22 @@ export function CalendarCard({ form, tone, selected, about, onClick, top, lead, 
 }
 
 /** One row of a day's list (the popover's and the narrow agenda's): `meta` muted at the left, `status` at the right, the title below. */
-export function DayRow({ onClick, meta, status, title }: { onClick: () => void; meta: ReactNode; status: ReactNode; title: string }) {
+export function DayRow({ onClick, meta, status, title, thumb }: { onClick: () => void; meta: ReactNode; status: ReactNode; title: string; /** The post's picture (cover or first frame), beside the row. */ thumb?: ReactNode }) {
   return (
     <li>
       <button
         type="button"
         onClick={onClick}
-        className="flex w-full flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11"
+        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11"
       >
-        <span className="flex items-center justify-between gap-2 text-xs">
-          <span className="min-w-0 text-muted-foreground">{meta}</span>
-          {status}
+        {thumb}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex items-center justify-between gap-2 text-xs">
+            <span className="min-w-0 text-muted-foreground">{meta}</span>
+            {status}
+          </span>
+          <span className="text-sm">{title}</span>
         </span>
-        <span className="text-sm">{title}</span>
       </button>
     </li>
   );

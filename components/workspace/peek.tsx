@@ -27,8 +27,6 @@ type Props = {
    * absolute peek would scroll away with the page.
    */
   placement?: "board" | "page";
-  /** A fixed width (px) on wide screens instead of the draggable one (the calendar's post inspector). */
-  fixedWidth?: number;
   children: ReactNode;
 };
 
@@ -57,7 +55,7 @@ export function usePeekTitle(title: string | undefined) {
 // ponytail: not Sheet. Sheet is a modal Radix dialog fixed to the viewport (focus trap, scrim that eats clicks); the peek
 // sits inside the Overview, next to the assistant, and leaves the board usable behind it.
 /** A side peek over the right of the Overview (the open post, document, agent, competitor or task), or of a tasks page. */
-export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asideRef, placement = "board", fixedWidth, children }: Props) {
+export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asideRef, placement = "board", children }: Props) {
   const titleId = useId();
   // Mounted off-screen, then slid in: the style is read first so the browser has a start for the transition.
   const [entered, setEntered] = useState(false);
@@ -67,8 +65,7 @@ export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asid
     return () => cancelAnimationFrame(f);
   }, [asideRef]);
   const shown = open && entered;
-  const { width: dragged, max, resize } = usePeekWidth();
-  const width = fixedWidth ?? dragged;
+  const { width, max, resize } = usePeekWidth();
   const [header, setHeader] = useState<HTMLElement | null>(null);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
   const [loadedTitle, setTitle] = useState<string | null>(null);
@@ -122,7 +119,7 @@ export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asid
           onDoubleClick={() => resize(PEEK_WIDTH)}
           className={cn(
             "absolute inset-y-0 left-0 z-20 w-3 -translate-x-1/2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-4 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:rounded-full after:bg-transparent after:transition-colors after:content-[''] hover:after:bg-primary focus-visible:after:bg-primary",
-            fixedWidth ? "hidden" : "hidden lg:block",
+            "hidden lg:block",
           )}
         />
         {/* The header and the footer stay put; only the body between them scrolls. */}

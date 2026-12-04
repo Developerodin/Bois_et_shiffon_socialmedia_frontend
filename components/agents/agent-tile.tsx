@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Play } from "lucide-react";
 import { startRun, type AgentSummary, type RunStatus } from "@/components/agents/api";
 import { errorMessage } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,7 +12,7 @@ import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { isRunCancelled } from "@/components/languages/languages";
-import { dayTime } from "@/lib/time";
+import { brandBase } from "@/lib/tasks-api";
 
 const STATUS_LABEL: Record<RunStatus, string> = {
   QUEUED: "Queued",
@@ -20,11 +21,11 @@ const STATUS_LABEL: Record<RunStatus, string> = {
   FAILED: "Failed",
 };
 
-function formatWhen(iso: string | null): string | null {
+function formatWhen(iso: string | null, fmt: (iso: string) => string): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return dayTime(iso);
+  return fmt(iso);
 }
 
 type Props = {
@@ -38,11 +39,12 @@ export function AgentTile({ agent, workspaceId, brandId, onRunStarted }: Props) 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const price = useRunPrice(workspaceId, agent.key);
+  const { fmt } = useBrandTimes(brandBase(workspaceId, brandId));
   const label = pending ? "Starting…" : withPrice("Run now", price);
 
   const status = agent.lastRun?.status ?? null;
   const active = status === "QUEUED" || status === "RUNNING";
-  const when = formatWhen(agent.lastRun?.finishedAt ?? agent.lastRun?.startedAt ?? null);
+  const when = formatWhen(agent.lastRun?.finishedAt ?? agent.lastRun?.startedAt ?? null, fmt);
 
   async function runNow() {
     setPending(true);

@@ -11,6 +11,7 @@ import {
 import { DocStateBadge } from "@/components/context/doc-state";
 import { brandBase, translateDoc, TranslateToggle } from "@/components/languages/languages";
 import { Markdown } from "@/components/context/markdown";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,17 +29,6 @@ type Props = {
   canEdit?: boolean;
   canConfirm?: boolean;
 };
-
-function formatDate(iso: string) {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? iso
-    : date.toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-        hourCycle: "h23",
-      });
-}
 
 function errorMessage(err: unknown, action: "save" | "confirm") {
   if (err instanceof ProblemError) {
@@ -70,6 +60,9 @@ export function DocPane({
   canConfirm: mayConfirm = true,
 }: Props) {
   const { latest } = entry;
+  const { fmt } = useBrandTimes(brandBase(workspaceId, brandId));
+  // A malformed time would throw in the zone formatter: show it as sent.
+  const savedAt = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : fmt(iso, "full"));
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   // The version the edit started from (as DraftEditor does): a newer one saved meanwhile must hit the 409, not be
@@ -189,7 +182,7 @@ export function DocPane({
                     ? "Research agent"
                     : "Edited by your team"}
                 </span>
-                <span>{formatDate(latest.createdAt)}</span>
+                <span>{savedAt(latest.createdAt)}</span>
               </>
             ) : null}
           </div>

@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiError, errorMessage } from "@/components/settings/api";
+import { bothTimes, type Zones } from "@/lib/zoned-time";
 
 export const selectClass =
   "h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
@@ -120,11 +121,9 @@ export function ConfirmDialog({
   );
 }
 
-export function formatDate(iso: string) {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? "—"
-    : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+/** The brand's day of `iso` ("4 Dec 2026"); `zones` from useBrandTimes (null base there: the viewer's day). */
+export function formatDate(iso: string, zones: Zones) {
+  return Number.isNaN(Date.parse(iso)) ? "—" : bothTimes(iso, zones, "date");
 }
 
 export type Load<T> =

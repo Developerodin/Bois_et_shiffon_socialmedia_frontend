@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
-import { browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, wallIn, wallText, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
+import { useBrandZone } from "@/components/shell/brand-zone";
+import { bothTimes, browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, usableZone, wallIn, wallText, yourTime, yourTimeHint, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
 import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
 export const PAST_DATE_HINT = "This date has passed. The post won't go out by itself on a past date: schedule it, or pick a new date.";
@@ -38,8 +39,9 @@ export function wallProblem(wall: string, zone: string): string | null {
  * separate time input, the date read back in words when it is valid, and the zone with its offset. `value` is the wall time
  * in `zone` ("YYYY-MM-DDTHH:mm", "" = no date); changing the date keeps the time and changing the time keeps the date.
  * A time picked before any date is held here and used when a date is picked. `min`: a wall time, its date bounds the date.
+ * Under a valid time, what it is on the viewer's own clock when that reads differently ("= 14:30 your time").
  */
-export function DateTimeField({ id, label, value, onChange, zone, warnings = [], min, disabled }: { id?: string; label: string; value: string; onChange: (wall: string) => void; zone: string; warnings?: readonly string[]; min?: string; disabled?: boolean }) {
+export function DateTimeField({ id, label, value, onChange, zone, viewer, warnings = [], min, disabled }: { id?: string; label: string; value: string; onChange: (wall: string) => void; zone: string; /** The viewer's zone, for the "your time" hint; their browser's when not given. */ viewer?: string; warnings?: readonly string[]; min?: string; disabled?: boolean }) {
   const own = useId();
   const dateId = id ?? own;
   const timeId = `${dateId}-time`;
@@ -50,6 +52,8 @@ export function DateTimeField({ id, label, value, onChange, zone, warnings = [],
   const date = value.slice(0, 10);
   const time = value ? value.slice(11) : pending;
   const valid = value ? checkWall(value, zone) : null;
+  // "= 14:30 your time" when the viewer's own clock reads differently (owner, 2026-12-04).
+  const hint = valid?.ok ? yourTimeHint(valid.at.toISOString(), { brand: zone, viewer: viewer ?? browserZone() }) : null;
   const minDate = min && min.slice(0, 10) > `${MIN_YEAR}-01-01` ? min.slice(0, 10) : `${MIN_YEAR}-01-01`;
   return (
     <fieldset className="flex min-w-0 flex-col gap-1.5 text-sm" aria-describedby={zoneId}>
@@ -99,7 +103,12 @@ export function DateTimeField({ id, label, value, onChange, zone, warnings = [],
       </div>
       {typed !== null && !typedTime(typed) && <p className="text-xs text-destructive">Enter the time as HH:mm, 24-hour (14:30).</p>}
       <p id={zoneId} className="font-medium">Time zone: {zoneLabel(zone, valid?.ok ? valid.at : new Date())}</p>
-      {valid?.ok && <p data-testid="date-confirm" aria-live="polite" className="text-muted-foreground">{wallText(value)}</p>}
+      {valid?.ok && (
+        <p data-testid="date-confirm" aria-live="polite" className="text-muted-foreground">
+          {wallText(value)}
+          {hint ? <span className="block text-xs">{hint}</span> : null}
+        </p>
+      )}
       {warnings.map((w) => (
         <p key={w} role="status" className="flex items-start gap-1.5 text-xs text-warning-ink">
           <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
@@ -121,14 +130,30 @@ export function rowDateProblem(wall: string, zone: string, mode: "free" | "move"
 type DateState = { mode: "free" | "move" | "final"; refusal: string | null; timeZone: string | null; history: PostDateChange[] };
 type ReleaseDate = { scheduledFor?: string | null; date?: DateState };
 const pickDate = (d: ReleaseDate) => d;
+// A post that is gone or hidden won't answer differently on the next poll.
+const STOP = [403, 404] as const;
+// Read once when no panel has yet (the release panel polls the same URL): the row needs the brand's zone before it edits.
+const readOnce = () => true;
 
-/** "Tue 9 Dec, 10:00 (Paris time)", or "No date". */
-export const dateText = (iso: string | null | undefined, zone: string) => (!iso ? "No date" : storedDateOk(iso) ? `${zonedDayTime(iso, zone)} (${zoneCity(canonicalZone(zone))} time)` : "Unreadable date");
+/**
+ * "Tue 9 Dec, 10:00 (Paris time)", and the viewer's own time when `viewer` is given and its clock differs ("Tue 9 Dec,
+ * 10:00 (Paris time; 04:00 your time)"), or "No date".
+ */
+/** A zone a date change was made in, as this browser can format it (UTC when it can't: an old browser, a dropped name). */
+const hz = (zone: string) => usableZone(zone) ?? "UTC";
+
+export function dateText(iso: string | null | undefined, zone: string, viewer?: string) {
+  if (!iso) return "No date";
+  if (!storedDateOk(iso)) return "Unreadable date";
+  const yours = viewer ? yourTime(iso, { brand: zone, viewer }) : null;
+  return `${zonedDayTime(iso, zone)} (${zoneCity(canonicalZone(zone))} time${yours ? `; ${yours}` : ""})`;
+}
 /** A stored date that is a real instant (a bad one shows as an error, never as a made-up date). */
 const storedDateOk = (iso: string) => !Number.isNaN(Date.parse(iso));
 
 /**
- * The post panel's "Date and time" row: the planned date in the brand's zone (the browser's when the brand has none)
+ * The post panel's "Date and time" row: the planned date in the brand's zone (UTC when the brand has none), the viewer's
+ * own time beside it
  * with Change and Clear before the post is booked, Move once it is scheduled, read-only once it is final, and the
  * reason when this person can't change it. It reads the post view the release panel polls (same URL, no extra polling)
  * and saves through the one set-date action; the answer refreshes that view, the post list and every calendar month read.
@@ -137,8 +162,17 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   // `onDone`: the row is the body of the Add date dialog (AddDateButton): it opens on the form and closes the dialog when saved or cancelled.
   const inDialog = onDone !== undefined;
   const url = `${base}/content/${encodeURIComponent(id)}`;
-  const { data } = useJob(url, { pick: pickDate as (d: never) => ReleaseDate, intervals: JOB_INTERVALS.publishing, off: true });
-  const zone = data?.date?.timeZone || browserZone();
+  const { data, failed, reload } = useJob(url, { pick: pickDate as (d: never) => ReleaseDate, intervals: JOB_INTERVALS.publishing, done: readOnce, stopOn: STOP });
+  // The zone the server judges the date in: the post view's (the brand's, UTC when unset), else (an older server's null)
+  // the brand's from useBrandZone. Until one is known a time typed or saved would be read in the wrong zone, so
+  // Change, Set date, Move and Save wait for it.
+  const bz = useBrandZone(base);
+  // A zone this browser can't format (usableZone) leaves the date read-only: typed in any other zone it would be wrong.
+  const sentZone = data?.date?.timeZone ?? null;
+  const viewZone = sentZone ? usableZone(sentZone) : null;
+  const zoneFailed = !sentZone && bz.failed;
+  const zone = viewZone ?? bz.zone ?? "UTC";
+  const zoneKnown = data !== null && (sentZone ? !!viewZone : bz.zone !== undefined && !bz.failed);
   // The row's own status and date follow the list (the parent's), the server's rules follow the post view.
   const mode = data?.date?.mode ?? postDateMode(status);
   const refusal = data?.date ? data.date.refusal : postDateRefusal(status, new Set(perms));
@@ -178,12 +212,14 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
     try {
       const res = await request<ReleaseDate & { dateChange?: { warnings: PostDateWarning[] } }>(url, {
         method: "POST",
-        body: JSON.stringify({ action: "set-date", from: current ?? null, scheduledFor: to, requestId: id, timeZone: browserZone() }),
+        // timeZone: the brand's effective zone, for an older server that otherwise falls back to the one sent.
+        body: JSON.stringify({ action: "set-date", from: current ?? null, scheduledFor: to, requestId: id, timeZone: zone }),
       });
       // A fresh read, not this reply: the post's GET also carries boards and story frames that set-date doesn't return.
       await fetchShared(url, true).catch(() => undefined);
       setWarnings(res.dateChange?.warnings ?? []);
-      setSaved(to ? `Saved · ${savedText(to, zone)}` : "Date cleared");
+      const yours = to ? yourTime(to, { brand: zone, viewer: bz.viewer }) : null;
+      setSaved(to ? `Saved · ${savedText(to, zone)}${yours ? ` (${yours})` : ""}` : "Date cleared");
       setEditing(false);
       onChanged();
       onDone?.();
@@ -211,11 +247,11 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
         <p className="flex min-w-0 items-center gap-2 text-sm">
           <CalendarClock aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span className="font-medium">Date and time</span>
-          <span data-testid="post-date-value" className={unreadable ? "text-destructive" : current ? "text-foreground" : "text-muted-foreground"}>{dateText(current, zone)}</span>
+          <span data-testid="post-date-value" className={unreadable ? "text-destructive" : current ? "text-foreground" : "text-muted-foreground"}>{dateText(current, zone, bz.viewer)}</span>
         </p>
         {!editing && mode !== "final" && (
           <div className="flex gap-1.5">
-            <Button type="button" variant="outline" size="sm" disabled={!!refusal} aria-describedby={refusal ? reasonId : undefined} onClick={open}>
+            <Button type="button" variant="outline" size="sm" disabled={!!refusal || !zoneKnown} aria-describedby={refusal ? reasonId : undefined} onClick={open}>
               {mode === "move" ? "Move" : current ? "Change" : "Set date"}
             </Button>
             {mode === "free" && current && (
@@ -227,19 +263,25 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
         )}
       </div>}
       {refusal && <p id={reasonId} className="mt-1 text-xs text-muted-foreground">{refusal}</p>}
+      {(zoneFailed || (failed && data === null)) && (
+        <p role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-xs text-destructive">
+          {zoneFailed ? "Couldn't read the business's time zone, so the date can't be changed yet." : "Couldn't read this post's date rules, so the date can't be changed yet."}
+          <Button type="button" variant="outline" size="sm" className="h-7" onClick={() => (zoneFailed ? bz.retry() : void reload())}>Retry</Button>
+        </p>
+      )}
       {editing && (
         <form
           className={inDialog ? "flex flex-col gap-3" : "mt-3 flex flex-col gap-3"}
           onSubmit={(e) => {
             e.preventDefault();
-            if (!problem && picked) void save(picked.toISOString(), requestId);
+            if (!problem && picked && zoneKnown) void save(picked.toISOString(), requestId);
           }}
         >
-          <DateTimeField label="New date (not saved yet)" value={wall} onChange={setWall} zone={zone} warnings={mode === "free" && past ? [PAST_DATE_HINT] : []} />
+          <DateTimeField label="New date (not saved yet)" value={wall} onChange={setWall} zone={zone} viewer={bz.viewer} warnings={mode === "free" && past ? [PAST_DATE_HINT] : []} />
           {mode === "move" && <p className="text-xs text-muted-foreground">The booking moves as one: it stays at its current time until the new one is confirmed. The approval stays valid.</p>}
           {problem && wall && <p className="text-xs text-destructive">{problem}</p>}
           <div className="flex gap-1.5">
-            <Button type="submit" size="sm" disabled={busy || !!problem || !picked}>
+            <Button type="submit" size="sm" disabled={busy || !!problem || !picked || !zoneKnown}>
               {busy && <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />}
               {mode === "move" ? "Move" : "Save"}
             </Button>
@@ -265,7 +307,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
             {history.map((h) => (
               <li key={`${h.at}${h.op}`}>
                 {h.by} {h.op === "move" ? "moved it" : h.op === "clear" ? "cleared the date" : "set the date"}
-                {h.op !== "clear" ? ` from ${h.from ? zonedDayTime(h.from, h.timeZone) : "no date"} to ${zonedDayTime(h.to!, h.timeZone)}` : ` (was ${h.from ? zonedDayTime(h.from, h.timeZone) : "none"})`} ({zoneCity(canonicalZone(h.timeZone))} time) · {zonedDayTime(h.at, zone)}
+                {h.op !== "clear" ? ` from ${h.from ? zonedDayTime(h.from, hz(h.timeZone)) : "no date"} to ${zonedDayTime(h.to!, hz(h.timeZone))}` : ` (was ${h.from ? zonedDayTime(h.from, hz(h.timeZone)) : "none"})`} ({usableZone(h.timeZone) ? `${zoneCity(canonicalZone(h.timeZone))} time` : "UTC"}) · {bothTimes(h.at, { brand: zone, viewer: bz.viewer }, "full")}
               </li>
             ))}
           </ol>
@@ -276,12 +318,13 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
 }
 
 /**
- * The approver's line: "You're approving v2 to go out Tue 9 Dec, 10:00 (Paris time) on Instagram @account", or "with no
- * date yet" when undated. Older servers send no channel: the line then names the date only.
+ * The approver's line: "You're approving v2 to go out Tue 9 Dec, 10:00 (Paris time) on Instagram @account" (with the
+ * viewer's own time when `viewer` is given and differs), or "with no date yet" when undated. Older servers send no channel: the line then names the date only.
  */
-export function approvalSummary(version: number, d: { scheduledFor?: string | null; date?: { timeZone: string | null }; goesOut?: { channel: string; account: string | null } }): string {
-  const zone = d.date?.timeZone || browserZone();
-  const when = d.scheduledFor ? `to go out ${dateText(d.scheduledFor, zone)}` : "with no date yet";
+export function approvalSummary(version: number, d: { scheduledFor?: string | null; date?: { timeZone?: string | null }; goesOut?: { channel: string; account: string | null } }, viewer?: string): string {
+  // UTC when the brand has none, as the server judges it (or when this browser can't format its zone).
+  const zone = (d.date?.timeZone && usableZone(d.date.timeZone)) || "UTC";
+  const when = d.scheduledFor ? `to go out ${dateText(d.scheduledFor, zone, viewer)}` : "with no date yet";
   const where = d.goesOut ? ` on ${d.goesOut.channel}${d.goesOut.account ? ` ${d.goesOut.account}` : ""}` : "";
   return `You're approving v${version} ${when}${where}.`;
 }

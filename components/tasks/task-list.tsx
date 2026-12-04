@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { ListTodo } from "lucide-react";
 import type { PostRow, TaskDto, TaskPersonDto } from "@/shared";
 import { errorMessage } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -64,6 +65,7 @@ export function TaskList(props: { base: string; view: TaskListView; area: AreaPa
 function Pages({ base, query, empty, assign }: { base: string; query: string; empty?: string; assign?: Assign }) {
   const url = `${base}/${query}`;
   const { data, failed, reload } = useJob(url, { pick: pickPage, intervals: JOB_INTERVALS.tasks });
+  const { zones } = useBrandTimes(base);
   // Pages after the first, loaded on request; a reload drops them (the first page is fresh, they may not be).
   const [more, setMore] = useState<TaskDto[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
@@ -268,7 +270,7 @@ function Pages({ base, query, empty, assign }: { base: string; query: string; em
           </thead>
           <tbody>
             {posts.map((p) => (
-              <PostTableRow key={`post-${p.id}`} post={p} withTick={!!assign} />
+              <PostTableRow key={`post-${p.id}`} post={p} withTick={!!assign} zone={zones.brand} />
             ))}
             {tasks.map((t) => (
               <tr key={t.id} className="border-b border-border last:border-0 hover:bg-muted/50">
@@ -346,8 +348,8 @@ function Pages({ base, query, empty, assign }: { base: string; query: string; em
   );
 }
 
-/** A post of yours that needs action: tagged "Post", it opens in the Overview's post peek. */
-function PostTableRow({ post, withTick }: { post: PostRow; withTick: boolean }) {
+/** A post of yours that needs action: tagged "Post", it opens in the Overview's post peek. Its day is the one in `zone` (the brand's). */
+function PostTableRow({ post, withTick, zone }: { post: PostRow; withTick: boolean; zone: string }) {
   return (
     <tr className="border-b border-border hover:bg-muted/50">
       {withTick ? <td className={td} /> : null}
@@ -363,7 +365,7 @@ function PostTableRow({ post, withTick }: { post: PostRow; withTick: boolean }) 
       <td className={`${td} text-muted-foreground`}>Content</td>
       <td className={`${td} text-muted-foreground`}>You</td>
       <td className={`${td} whitespace-nowrap text-muted-foreground`}>
-        {post.scheduledFor ? new Date(post.scheduledFor).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "No date"}
+        {post.scheduledFor ? new Date(post.scheduledFor).toLocaleDateString(undefined, { timeZone: zone, day: "numeric", month: "short" }) : "No date"}
       </td>
       <td className={`${td} text-muted-foreground`}>None</td>
       <td className={td}>

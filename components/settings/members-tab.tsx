@@ -23,6 +23,7 @@ import {
   selectClass,
   useLoad,
 } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 
 const STATUS: Record<MemberStatus, { label: string }> = {
   ACTIVE: { label: "Active" },
@@ -38,6 +39,8 @@ type Props = {
 };
 
 export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
+  // Members belong to the workspace, not a brand: their dates are the viewer's days.
+  const { zones } = useBrandTimes(null);
   const fetcher = useCallback(
     () => settingsApi.members(workspaceId).then((d) => ({ members: d.members ?? [], me: d.me })),
     [workspaceId],
@@ -168,7 +171,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
                     <StatusBadge status={m.status}>{STATUS[m.status].label}</StatusBadge>
                   </td>
                   <td className="px-5 py-4">{roleControl(m)}</td>
-                  <td className="px-5 py-4 text-muted-foreground">{formatDate(m.joinedAt)}</td>
+                  <td className="px-5 py-4 text-muted-foreground">{formatDate(m.joinedAt, zones)}</td>
                   <td className="px-5 py-4 text-right">{removeControl(m)}</td>
                 </tr>
               ))}
@@ -191,7 +194,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
                 <div className="flex-1">{roleControl(m)}</div>
                 {removeControl(m)}
               </div>
-              <p className="text-xs text-muted-foreground">Joined {formatDate(m.joinedAt)}</p>
+              <p className="text-xs text-muted-foreground">Joined {formatDate(m.joinedAt, zones)}</p>
             </li>
           ))}
         </ul>

@@ -27,6 +27,7 @@ import {
   startResearch,
   type ContextDocsResponse,
 } from "@/components/context/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { keepPolling, settleCheck, type CheckState } from "@/components/welcome/reading-state";
@@ -35,6 +36,7 @@ import { brandNameFromWebsite, normalizeWebsite } from "@/shared";
 import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
 import { plainSummary } from "@/lib/plain-summary";
 import { clock } from "@/lib/time";
+import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { isRunCancelled } from "@/components/languages/languages";
 
@@ -283,6 +285,7 @@ function ReadingRoom({
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
   const retryPrice = useRunPrice(workspaceId, "research");
+  const { zones, yours } = useBrandTimes(brandBase(workspaceId, brandId));
   const [checks, setChecks] = useState<Record<string, CheckState>>({ seo: "waiting", geo: "waiting" });
   // Polls in a row where the brand's research run wasn't this one, and polls in a row that failed.
   const [misses, setMisses] = useState(0);
@@ -490,8 +493,9 @@ function ReadingRoom({
             )}
             {feed.map((e, i) => (
               <li key={e.id} className="log-line-in flex gap-3">
-                <time className="w-16 shrink-0 font-mono text-xs leading-6 tabular-nums text-muted-foreground" dateTime={e.createdAt}>
-                  {new Date(e.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                {/* The brand's clock, to the second; no room for the viewer's beside it, so it is the tooltip. */}
+                <time className="w-16 shrink-0 font-mono text-xs leading-6 tabular-nums text-muted-foreground" dateTime={e.createdAt} title={yours(e.createdAt) ?? undefined}>
+                  {new Date(e.createdAt).toLocaleTimeString([], { timeZone: zones.brand, hour: "2-digit", minute: "2-digit", second: "2-digit" })}
                 </time>
                 <span className="mt-0.5 h-5 w-14 shrink-0 rounded-md bg-muted text-center font-mono text-[11px] leading-5 text-muted-foreground">
                   {AGENT_TAG[e.agentKey] ?? e.agentKey}

@@ -21,6 +21,18 @@ export function publishPrefill(scheduledFor: string | null | undefined, zone: st
   return Number.isNaN(at.getTime()) || at.getTime() <= now ? "" : wallIn(at, zone);
 }
 
+/** The publish form's first time, set once: `done` once the brand's zone was known; `wall` the prefill ("" = none). */
+export type Prefill = { done: boolean; wall: string };
+export const NO_PREFILL: Prefill = { done: false, wall: "" };
+
+/**
+ * The next prefill state for a render: unchanged once set, or while the zone isn't known yet (`zone` null; the planned
+ * date can't be written as a wall time in a zone not yet read); else set from the planned date in that zone.
+ */
+export function nextPrefill(p: Prefill, zone: string | null, scheduledFor: string | null | undefined, now = Date.now()): Prefill {
+  return p.done || zone === null ? p : { done: true, wall: publishPrefill(scheduledFor, zone, now) };
+}
+
 /**
  * "Planned, not booked": approved with its approval holding, a planned date still ahead, and nothing booked to send it
  * (a story due to be posted by hand is planned that way on purpose).
@@ -31,12 +43,12 @@ export function plannedNotBooked(status: string, d: { approvalValid?: boolean; s
   return at > now && !d.attempts.some((a) => a.status === "SCHEDULED");
 }
 
-export function PlannedNotBooked({ scheduledFor, zone, canPublish }: { scheduledFor: string; zone: string; canPublish: boolean }) {
+export function PlannedNotBooked({ scheduledFor, zone, viewer, canPublish }: { scheduledFor: string; /** The brand's zone; the viewer's own time shows beside it when its clock differs. */ zone: string; viewer?: string; canPublish: boolean }) {
   return (
     <p data-testid="planned-not-booked" className="flex items-start gap-2 text-sm">
       <CalendarClock aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <span>
-        Planned for {dateText(scheduledFor, zone)}, not booked yet: {canPublish ? "schedule it below so it goes out then." : "someone who can publish needs to schedule it."}
+        Planned for {dateText(scheduledFor, zone, viewer)}, not booked yet: {canPublish ? "schedule it below so it goes out then." : "someone who can publish needs to schedule it."}
       </span>
     </p>
   );
@@ -58,9 +70,11 @@ export function dateChangedOf(e: unknown): DateChanged | null {
  * The refusal as a dialog: what changed, and the two ways on. Reload shows the new date to approve as usual; Override
  * (only for people with content.approveDateChange) approves now for the new date, which the server records.
  */
-export function DateChangedDialog({ change, zone, canOverride, onClose, onReload, onOverride }: {
+export function DateChangedDialog({ change, zone, viewer, canOverride, onClose, onReload, onOverride }: {
   change: DateChanged | null;
+  /** The brand's zone; the viewer's own time shows beside it when its clock differs. */
   zone: string;
+  viewer?: string;
   canOverride: boolean;
   onClose: () => void;
   onReload: () => Promise<void>;
@@ -90,13 +104,13 @@ export function DateChangedDialog({ change, zone, canOverride, onClose, onReload
         {change && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             <dt className="text-muted-foreground">You saw</dt>
-            <dd>{dateText(change.seen, zone)}</dd>
+            <dd>{dateText(change.seen, zone, viewer)}</dd>
             <dt className="text-muted-foreground">It is now</dt>
-            <dd className="font-medium">{dateText(change.now, zone)}</dd>
+            <dd className="font-medium">{dateText(change.now, zone, viewer)}</dd>
             {change.by && (
               <>
                 <dt className="text-muted-foreground">Changed by</dt>
-                <dd>{change.by}{change.at ? `, ${dateText(change.at, zone)}` : ""}</dd>
+                <dd>{change.by}{change.at ? `, ${dateText(change.at, zone, viewer)}` : ""}</dd>
               </>
             )}
           </dl>

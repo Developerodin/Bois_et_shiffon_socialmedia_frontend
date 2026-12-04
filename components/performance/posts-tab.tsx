@@ -5,6 +5,7 @@ import { BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { request } from "@/components/settings/api";
+import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageSection } from "@/components/ui/page-section";
@@ -12,7 +13,6 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { brandApi, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { DATA_SOURCE_SLUGS, type DataSourceDto, type PostInsightDto, type PostInsightsDto, type PostMetricsDto } from "@/shared";
-import { dayDate } from "@/lib/time";
 
 // ---- the tab ------------------------------------------------------------------------------------------------------
 
@@ -58,6 +58,7 @@ export function PostsTab({ workspaceId, brandId, range, source, onSourceChanged 
   useReloadOnFocus(reload, state);
   useReloadWhenSynced([source], reload);
   const [shown, setShown] = useState(PAGE);
+  const { fmt } = useBrandTimes(base);
 
   if (state.kind === "loading") return <ListSkeleton label="Loading post results" />;
   if (state.kind === "forbidden") return <EmptyState icon={BarChart3} title="You can't see post results" description="Ask a workspace owner for access." />;
@@ -82,7 +83,7 @@ export function PostsTab({ workspaceId, brandId, range, source, onSourceChanged 
       description="Each post's latest numbers, highest reach first."
       className="flex flex-col gap-3"
     >
-      {source ? <SyncedAt source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.POST_METRICS}/sync`} onChanged={onSourceChanged} /> : null}
+      {source ? <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.POST_METRICS}/sync`} onChanged={onSourceChanged} /> : null}
       {posts.length ? (
         <div className="-mx-5 overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -105,7 +106,7 @@ export function PostsTab({ workspaceId, brandId, range, source, onSourceChanged 
                       {p.final ? <StatusBadge tone="muted">Final</StatusBadge> : null}
                     </p>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{dayDate(p.publishedAt)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{fmt(p.publishedAt, "date")}</td>
                   {COLUMNS.map((c) => (
                     <td key={c.key} className="px-3 py-2.5 text-right tabular-nums">{count(p.metrics?.[c.key])}</td>
                   ))}
@@ -122,7 +123,7 @@ export function PostsTab({ workspaceId, brandId, range, source, onSourceChanged 
       ) : (
         <p className="text-sm text-muted-foreground">No posts were published in these dates.</p>
       )}
-      {stories.length ? <StoriesTable stories={stories} /> : null}
+      {stories.length ? <StoriesTable stories={stories} fmt={fmt} /> : null}
       <p className="text-xs text-muted-foreground">
         A dash means the channel doesn&rsquo;t report that number. Older Facebook photo posts have no results. Instagram stories are
         read once, 20 hours after their first frame, before they disappear: frames posted later, or posted by hand, have no numbers.
@@ -132,7 +133,7 @@ export function PostsTab({ workspaceId, brandId, range, source, onSourceChanged 
 }
 
 /** Instagram stories in the range, each with its one read. */
-function StoriesTable({ stories }: { stories: PostInsightDto[] }) {
+function StoriesTable({ stories, fmt }: { stories: PostInsightDto[]; fmt: BrandTimes["fmt"] }) {
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-medium">Stories</h3>
@@ -154,7 +155,7 @@ function StoriesTable({ stories }: { stories: PostInsightDto[] }) {
                   <p className="truncate font-medium">{p.title || "Untitled story"}</p>
                   {!p.metrics ? <p className="text-xs text-muted-foreground">Read 20 hours after it went out</p> : null}
                 </td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{dayDate(p.publishedAt)}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{fmt(p.publishedAt, "date")}</td>
                 {STORY_COLUMNS.map((c) => (
                   <td key={c.key} className="px-3 py-2.5 text-right tabular-nums">{count(p.metrics?.[c.key])}</td>
                 ))}

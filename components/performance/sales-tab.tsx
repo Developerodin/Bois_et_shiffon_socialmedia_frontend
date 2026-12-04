@@ -55,7 +55,7 @@ function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; 
       className="flex flex-col gap-4"
       description={
         <div className="flex flex-col gap-1">
-          <SyncedAt source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SHOPIFY_ORDERS}/sync`} onChanged={onSourceChanged} />
+          <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SHOPIFY_ORDERS}/sync`} onChanged={onSourceChanged} />
           <p className="text-xs text-muted-foreground">
             {source.label ? `${source.label} · ` : ""}Days in the brand&apos;s time zone. Test and cancelled orders left out; amounts below the headline include VAT where the shop&apos;s prices do.
           </p>

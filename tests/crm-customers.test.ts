@@ -83,13 +83,16 @@ describe("a customer's page", () => {
   });
 
   it("says who sees conversations when the role can't", () => {
-    expect(html(createElement(CustomerConversations, { conversations: null }))).toContain("Conversations are visible to the inbox team");
+    expect(html(createElement(CustomerConversations, { conversations: null, zones: { brand: "UTC", viewer: "UTC" } }))).toContain("Conversations are visible to the inbox team");
     const c: ConversationRow = {
       id: "v1", channel: "LOGGED", subject: "Sofa delivery", customer: null, ownerId: null, nextAction: null, nextActionDue: null,
       lastMessageAt: "2026-11-20T10:00:00Z", lastFromCustomer: true, waitingSince: null, closedAt: null, updatedAt: "2026-11-20T10:00:00Z", state: "NEEDS_REPLY", overdue: true,
     };
-    const out = html(createElement(CustomerConversations, { conversations: [c] }));
+    const out = html(createElement(CustomerConversations, { conversations: [c], zones: { brand: "UTC", viewer: "UTC" } }));
     expect(out).toContain("Sofa delivery");
+    expect(out).toContain("20 Nov 2026");
+    // The brand's day, not UTC's: 10:00 UTC on 20 Nov is already 21 Nov at UTC+14.
+    expect(html(createElement(CustomerConversations, { conversations: [c], zones: { brand: "Pacific/Kiritimati", viewer: "UTC" } }))).toContain("21 Nov 2026");
     expect(out).toContain("Needs reply");
     expect(out).toContain("Overdue");
     expect(out).not.toContain("visible to the inbox team");

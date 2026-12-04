@@ -5,16 +5,18 @@ import { CRM_LIMITS, type CustomerDto } from "@/shared";
 import { crmApi } from "@/components/crm/api";
 import { ownerName, type Owner } from "@/components/crm/customers/people";
 import { errorMessage } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { brandBase } from "@/lib/tasks-api";
 
-const WHEN = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /**
  * The team's notes on a customer, newest first. Append-only: a person can delete their own note in its first 24 hours
  * (`deletable`). A note changes the customer's activity, so the page reads the customer again after each change.
  */
 export function Notes({ w, b, customer, owners, onChanged }: { w: string; b: string; customer: CustomerDto; owners: readonly Owner[]; onChanged(): void }) {
+  const { fmt } = useBrandTimes(brandBase(w, b));
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export function Notes({ w, b, customer, owners, onChanged }: { w: string; b: str
             <li key={n.id} className="flex flex-col gap-1 rounded-xl border border-border px-3 py-2">
               <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>
-                  {n.mine ? "You" : (ownerName(owners, n.authorId) ?? "Someone")} · <time dateTime={n.createdAt}>{WHEN.format(new Date(n.createdAt))}</time>
+                  {n.mine ? "You" : (ownerName(owners, n.authorId) ?? "Someone")} · <time dateTime={n.createdAt}>{fmt(n.createdAt, "full")}</time>
                 </span>
                 {n.deletable ? (
                   <Button

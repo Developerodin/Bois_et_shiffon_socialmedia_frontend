@@ -182,7 +182,7 @@ function SearchNumbers({ base, range, source, onSourceChanged, onChangeSite }: {
 
   const header = (
     <div className="flex flex-col gap-1">
-      <SyncedAt source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SEARCH_CONSOLE}/sync`} onChanged={onSourceChanged} />
+      <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SEARCH_CONSOLE}/sync`} onChanged={onSourceChanged} />
       <p className="text-xs text-muted-foreground">
         {source.label ? `${source.label} · ` : ""}
         {source.reportsInZone ? "Google's days (Pacific time). " : ""}

@@ -5,17 +5,19 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { TaskDto } from "@/shared";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { useTaskHref, useTasksChanged } from "@/components/tasks/task-list";
 import { AREA_LABEL, ownerLabel, STATUS_LABEL, TASK_LEGEND, taskTone, tasksQuery, type AreaParam, type SourceParam, type TaskListView } from "@/components/tasks/task-views";
-import { dayKey, groupByDay, monthGrid, type CardForm, type Noun } from "@/lib/calendar-month";
+import { dayKey, groupByDay, monthGrid, zoneMonth, type CardForm, type Noun } from "@/lib/calendar-month";
 import type { TaskPage } from "@/lib/tasks-api";
 import { TONE_DOT } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { navigate } from "@/lib/workspace-view";
+import { zoneDay } from "@/lib/zoned-time";
 
 const TASK_NOUN: Noun = ["task", "tasks"];
 const pickPage = (d: TaskPage) => d;
@@ -34,8 +36,13 @@ export function TaskCalendar({ base, view, area, source }: { base: string; view:
   const pathname = usePathname();
   const taskHref = useTaskHref();
   const selectedId = useSearchParams().get("task");
-  const [month, setMonth] = useState(() => ({ y: new Date().getFullYear(), m: new Date().getMonth() }));
-  const showMonth = (y: number, m: number) => setMonth({ y: new Date(y, m, 1).getFullYear(), m: new Date(y, m, 1).getMonth() });
+  // Today is the brand's (the viewer's while its zone is read): the month shown follows it until one is picked.
+  const { zones } = useBrandTimes(base);
+  const [picked, setPicked] = useState<{ y: number; m: number } | null>(null);
+  // Memoised: MonthGrid closes its day popover when `month` changes identity.
+  const month = useMemo(() => picked ?? zoneMonth(new Date(), zones.brand), [picked, zones.brand]);
+  const today = zoneDay(new Date(), zones.brand);
+  const showMonth = (y: number, m: number) => setPicked({ y: new Date(y, m, 1).getFullYear(), m: new Date(y, m, 1).getMonth() });
   const headId = useId();
   const grid = useMemo(() => monthGrid(month.y, month.m), [month]);
   const query = tasksQuery({ view, area, source, dueFrom: dayKey(grid[0]), dueTo: dayKey(grid[grid.length - 1]) });
@@ -56,12 +63,13 @@ export function TaskCalendar({ base, view, area, source }: { base: string; view:
         <Button size="sm" variant="ghost" className="w-8 px-0 pointer-coarse:w-11" aria-label="Next month" onClick={() => showMonth(month.y, month.m + 1)}>
           <ChevronRight aria-hidden className="size-4" />
         </Button>
-        <Button size="sm" variant="outline" onClick={() => showMonth(new Date().getFullYear(), new Date().getMonth())}>
+        <Button size="sm" variant="outline" onClick={() => setPicked(zoneMonth(new Date(), zones.brand))}>
           Today
         </Button>
       </div>
       <MonthGrid
         month={month}
+        today={today}
         headId={headId}
         byDay={byDay}
         idOf={taskId}

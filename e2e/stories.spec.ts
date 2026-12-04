@@ -68,9 +68,11 @@ test("an approved story is posted by hand: due on Today, zip, I posted it", asyn
   const id = approved.itemId;
   await page.goto(`/?post=${id}`);
   const panel = page.getByRole("region", { name: "Approval and publishing" });
-  // An hour ago (local time), so it is due at once.
-  const past = new Date(Date.now() - 3600_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-  await panel.getByLabel("Post by hand at").fill(past, { timeout: 90_000 });
+  // An hour ago, so it is due at once. Typed in the brand's zone: the seeded brand has none, so UTC.
+  const past = new Date(Date.now() - 3600_000).toISOString();
+  const byHandAt = panel.getByRole("group", { name: /Post by hand at/ });
+  await byHandAt.getByLabel("Date").fill(past.slice(0, 10), { timeout: 90_000 });
+  await byHandAt.getByLabel("Time (24-hour)").fill(past.slice(11, 16));
   await panel.getByRole("button", { name: "Post by hand" }).click();
   await expect(panel.getByText(/Post by hand · /)).toBeVisible({ timeout: 30_000 });
 

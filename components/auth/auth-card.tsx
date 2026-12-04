@@ -44,6 +44,14 @@ export function checkPasswords(password: string, confirm: string) {
   return null;
 }
 
+/** The invite code step: an error message, or null for 6 digits (the server refuses anything else). */
+export function checkInviteCode(code: string) {
+  const c = code.trim();
+  if (!c) return "Enter the code we emailed to you.";
+  if (!/^\d{6}$/.test(c)) return "Enter the 6-digit code from the email.";
+  return null;
+}
+
 export function PasswordFields({
   password,
   confirm,

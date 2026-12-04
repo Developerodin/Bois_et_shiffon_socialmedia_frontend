@@ -6,6 +6,7 @@ import type { AgentSummary } from "@/components/agents/api";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { translateIdeas, type TranslatedIdea } from "@/components/languages/languages";
 import { errorMessage, request } from "@/components/settings/api";
+import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
@@ -13,7 +14,6 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { CHANNEL_LABEL, LoadGate, pickPostByIdea, useBrandData, type Opportunity } from "@/components/workspace/content-panels";
 import { filterIdeas, ideaCounts, ideaNoun, planLabel, selectable, type IdeaFilter } from "@/components/agents/drawer/drawer-lists";
 import { STAGE_LABEL, stageState } from "@/lib/agent-workflow";
-import { dayTime } from "@/lib/time";
 import { MAX_WORKFLOW_IDEAS, safeHttpUrl } from "@/shared";
 
 export type DrawerOutputsProps = { base: string; workspaceId: string; brandId: string; perms: string[]; agent: AgentSummary | null; onOpenPost: (id: string) => void; onRan: () => void };
@@ -46,14 +46,14 @@ function Stat({ label, value }: { label: string; value: number }) {
 }
 
 /** The agent's last run, apart from the ideas' state. Nothing when the agent isn't known. */
-function LastRun({ agent }: { agent: AgentSummary | null }) {
+function LastRun({ agent, fmt }: { agent: AgentSummary | null; fmt: BrandTimes["fmt"] }) {
   if (!agent) return null;
   const run = agent.lastRun;
   const at = run?.finishedAt ?? run?.startedAt;
   return (
     <p className="text-xs text-muted-foreground">
       Last run: {STAGE_LABEL[stageState(run)]}
-      {at ? ` · ${dayTime(at)}` : run ? "" : " · never run"}
+      {at ? ` · ${fmt(at)}` : run ? "" : " · never run"}
     </p>
   );
 }
@@ -61,6 +61,7 @@ function LastRun({ agent }: { agent: AgentSummary | null }) {
 /** Scout's Overview: what its ideas list holds now (counts over the ideas the server returns), then its last run. */
 export function ScoutOverview({ base, agent }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
+  const { fmt } = useBrandTimes(base);
   const c = useMemo(() => (data ? ideaCounts(data) : null), [data]);
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -88,7 +89,7 @@ export function ScoutOverview({ base, agent }: DrawerOutputsProps) {
           </section>
         )}
       </LoadGate>
-      <LastRun agent={agent} />
+      <LastRun agent={agent} fmt={fmt} />
     </div>
   );
 }

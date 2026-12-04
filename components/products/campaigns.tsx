@@ -10,7 +10,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { campaignsApi, thumbUrl, type Campaign, type CampaignBody, type CampaignKind, type Product } from "@/components/products/api";
 import { errorMessage } from "@/components/settings/api";
 import { ConfirmDialog, ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
-import { byExternalId, groupKey, offerPercents, productName, REMOVED_PRODUCT_NAME, zoneCity } from "@/shared";
+import { saveBrandZone } from "@/components/shell/brand-zone";
+import { ZoneSelect } from "@/components/shell/zone-picker";
+import { brandZoneOf, browserZone, canonicalZone } from "@/lib/zoned-time";
+import { zoneName as zoneLabel } from "@/lib/zone-options";
+import { byExternalId, groupKey, offerPercents, productName, REMOVED_PRODUCT_NAME } from "@/shared";
 
 const KIND_LABEL: Record<CampaignKind, string> = { priority: "Standing priority", campaign: "Campaign", offer: "Offer" };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -43,7 +47,11 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
   if (state.kind === "loading") return <ListSkeleton label="Loading campaigns" />;
   if (state.kind === "forbidden") return null;
   if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
-  const { timeZone } = state.data;
+  // null until the brand sets a zone (the first save asks for it); the server reads unset as UTC (brandZoneOf).
+  const zoneRead = brandZoneOf(state.data);
+  // By today's name (the server may keep the runtime's older one), so the zone lists find it.
+  const timeZone = zoneRead.set ? canonicalZone(zoneRead.zone) : null;
+  const base = `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/brands/${encodeURIComponent(brandId)}`;
   const now = Date.now();
   const ended = (c: Campaign) => c.endsAt !== null && new Date(c.endsAt).getTime() <= now;
   const list = [
@@ -105,7 +113,7 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
           categories={categories}
           onClose={() => setEditing(null)}
           onSave={async (body, zone) => {
-            if (zone) await campaignsApi.setTimeZone(workspaceId, brandId, zone);
+            if (zone) await saveBrandZone(base, zone);
             const { campaign } = editing === "new" ? await campaignsApi.create(workspaceId, brandId, body) : await campaignsApi.update(workspaceId, brandId, editing.id, body);
             setEditing(null);
             held(campaign, "saved");
@@ -118,7 +126,7 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
           current={timeZone}
           onClose={() => setZoneOpen(false)}
           onSave={async (zone) => {
-            await campaignsApi.setTimeZone(workspaceId, brandId, zone);
+            await saveBrandZone(base, zone);
             setZoneOpen(false);
             reload();
           }}
@@ -137,34 +145,6 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
         }}
       />
     </>
-  );
-}
-
-const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-/** "Europe/Paris" → "Paris (Central European Time)"; the city alone when Intl has no name for the zone. */
-function zoneLabel(timeZone: string) {
-  const city = zoneCity(timeZone);
-  let name: string | undefined;
-  try {
-    name = new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "longGeneric" }).formatToParts(Date.now()).find((p) => p.type === "timeZoneName")?.value;
-  } catch {
-    // An id this browser doesn't know: the city is still readable.
-  }
-  return name && name !== city ? `${city} (${name})` : city;
-}
-
-/** Every zone the browser knows, by readable name; the current one kept even when it's an alias ("Asia/Calcutta"). */
-function ZoneSelect({ value, onChange, label }: { value: string; onChange: (zone: string) => void; label?: string }) {
-  const [zones] = useState(() =>
-    [...new Set([value, ...Intl.supportedValuesOf("timeZone")])].map((id) => ({ id, label: zoneLabel(id) })).sort((a, b) => a.label.localeCompare(b.label)),
-  );
-  return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} required className={selectClass}>
-      {zones.map((z) => (
-        <option key={z.id} value={z.id}>{z.label}</option>
-      ))}
-    </select>
   );
 }
 
@@ -199,7 +179,7 @@ function CampaignDialog({
   const [offer, setOffer] = useState(campaign?.offer ?? "");
   const [percent, setPercent] = useState(campaign?.discountPercent ? String(campaign.discountPercent) : "");
   const [code, setCode] = useState(campaign?.code ?? "");
-  const [zone, setZone] = useState(timeZone ? null : browserZone());
+  const [zone, setZone] = useState(timeZone ? null : canonicalZone(browserZone()));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Closing with typed changes asks first; the guard also covers in-app links and the tab.

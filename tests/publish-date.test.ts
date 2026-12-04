@@ -1,12 +1,15 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const job = vi.hoisted(() => ({ data: null as unknown }));
+// The post view, and the brand's zone (GET .../time-zone; undefined: not read yet).
+const job = vi.hoisted(() => ({ data: null as unknown, zone: undefined as unknown }));
 vi.mock("@/components/workspace/use-job", () => ({
-  JOB_INTERVALS: { publishing: [1000] },
-  useJob: () => ({ data: job.data, failed: false, slow: false, reload: async () => {} }),
+  JOB_INTERVALS: { publishing: [1000], tasks: [1000] },
+  useJob: (url: string) => ({ data: url.endsWith("/time-zone") ? job.zone : job.data, failed: false, slow: false, reload: async () => {} }),
 }));
+// The viewer's browser is in Kolkata whatever machine runs this; the brand's zone is set per test.
+vi.mock("@/lib/zoned-time", async (orig) => ({ ...(await orig<object>()), browserZone: () => "Asia/Kolkata" }));
 
 // Radix renders an open dialog in a portal, which static markup doesn't produce: render its parts in place, open or not.
 vi.mock("@/components/ui/dialog", async () => {
@@ -18,7 +21,7 @@ vi.mock("@/components/ui/dialog", async () => {
 
 import { ApiError } from "@/components/settings/api";
 import { ReleasePanel } from "@/components/workspace/release-panel";
-import { DateChangedDialog, dateChangedOf, plannedNotBooked, publishPrefill } from "@/components/workspace/publish-date";
+import { DateChangedDialog, dateChangedOf, nextPrefill, NO_PREFILL, plannedNotBooked, publishPrefill } from "@/components/workspace/publish-date";
 
 /**
  * One date (PR-7): the publish form starts on the planned date in the brand's zone, "Planned, not booked" on an approved
@@ -37,6 +40,23 @@ describe("publishPrefill", () => {
     expect(publishPrefill(null, "Asia/Kolkata", NOW)).toBe("");
     expect(publishPrefill("2026-12-01T09:00:00.000Z", "Asia/Kolkata", NOW)).toBe("");
     expect(publishPrefill("nope", "Asia/Kolkata", NOW)).toBe("");
+  });
+});
+
+describe("the prefill is set once, when the brand's zone is first known", () => {
+  const planned = "2026-12-09T09:00:00.000Z";
+  it("waits while the zone is read, then takes the planned date in the brand's zone (not the browser's), then holds", () => {
+    // Render 1: the zone isn't read yet. Render 2: Paris arrives (the browser is in Kolkata). Render 3: a later answer.
+    const pending = nextPrefill(NO_PREFILL, null, planned, NOW);
+    expect(pending).toEqual(NO_PREFILL);
+    const ready = nextPrefill(pending, "Europe/Paris", planned, NOW);
+    expect(ready).toEqual({ done: true, wall: "2026-12-09T10:00" });
+    expect(nextPrefill(ready, "Asia/Kolkata", planned, NOW)).toBe(ready);
+  });
+  it("a past or missing planned date is set as none, and stays none", () => {
+    const none = nextPrefill(NO_PREFILL, "Europe/Paris", "2026-12-01T09:00:00.000Z", NOW);
+    expect(none).toEqual({ done: true, wall: "" });
+    expect(nextPrefill(none, "Europe/Paris", planned, NOW)).toBe(none);
   });
 });
 
@@ -111,6 +131,11 @@ describe("the panel", () => {
   const ahead = new Date(Date.now() + 5 * DAY);
   ahead.setUTCHours(9, 0, 0, 0);
 
+  const KOLKATA = { timeZone: "Asia/Kolkata", timeZoneSet: true };
+  beforeEach(() => {
+    job.zone = KOLKATA;
+  });
+
   it("an approved post planned ahead: Planned, not booked, and the publish form starts on Schedule at that date in the brand's zone", () => {
     job.data = release({ scheduledFor: ahead.toISOString() });
     const html = panel("APPROVED");
@@ -122,6 +147,27 @@ describe("the panel", () => {
     expect(html).toContain('value="14:30"');
     expect(html).toMatch(/value="later"[^>]*checked|checked=""[^>]*value="later"/);
     expect(html).not.toContain("This changes the planned date");
+  });
+
+  it("a brand zone other than the browser's: the prefill and the Planned line are in the brand's zone, the viewer's time beside", () => {
+    job.zone = { timeZone: "Europe/Paris", timeZoneSet: true };
+    job.data = release({ scheduledFor: ahead.toISOString() });
+    const html = panel("APPROVED");
+    // 09:00Z is 10:00 in Paris (winter) and 14:30 in the viewer's Kolkata.
+    expect(html).toContain('value="10:00"');
+    expect(html).not.toContain('value="14:30"');
+    expect(html).toMatch(/Planned for [^<]*10:00 \(Paris time; 14:30 your time\)/);
+    expect(html).toContain("14:30 your time");
+    expect(html).not.toContain("This changes the planned date");
+  });
+
+  it("the zone not read yet: no prefill, the form starts on Now and no Planned line in a guessed zone", () => {
+    job.zone = undefined;
+    job.data = release({ scheduledFor: ahead.toISOString() });
+    const html = panel("APPROVED");
+    expect(html).not.toContain('id="publish-at"');
+    expect(html).toMatch(/checked=""[^>]*value="now"|value="now"[^>]*checked/);
+    expect(html).not.toContain("planned-not-booked");
   });
 
   it("someone who can't publish is told who schedules it", () => {
