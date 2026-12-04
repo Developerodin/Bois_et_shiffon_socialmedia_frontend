@@ -11,6 +11,7 @@ import { Toaster } from "@/components/ui/toast";
 import { UnsavedHost } from "@/components/shell/unsaved-bar";
 import { MainArea } from "@/components/workspace/main-area";
 import { featuresOn } from "@/lib/features";
+import { FeaturesProvider } from "@/components/shell/features";
 import { getShell } from "@/lib/server-fetch";
 
 /** The Refined workspace frame: sidebar | top bar over (the page | the Bois & Chiffons panel). */
@@ -68,7 +69,9 @@ export default async function ShellLayout({ children }: { children: React.ReactN
           {/* The top bar spans the page and the Bois & Chiffons column, so its controls sit at the window's right edge. */}
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
-              <MainArea>{children}</MainArea>
+              <MainArea>
+                <FeaturesProvider features={sidebarProps.features}>{children}</FeaturesProvider>
+              </MainArea>
             </div>
             {/* A platform-only account has no workspace, so no conversation to hold. */}
             {/* Suspense: the panel reads the calendar's ?cf_channel= (useSearchParams), as the sidebar reads ?panel=. */}

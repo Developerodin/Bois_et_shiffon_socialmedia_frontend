@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AgentSummary } from "@/components/agents/api";
 import { IdeaCard } from "@/components/agents/drawer/idea-card";
+import { LegacyIdeaCard } from "@/components/agents/drawer/legacy-idea-card";
+import { useFeatureOn } from "@/components/shell/features";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { translateIdeas, type TranslatedIdea } from "@/components/languages/languages";
 import { errorMessage, request } from "@/components/settings/api";
@@ -113,6 +115,9 @@ export function RunWatch({ base, runId, onFailed, onDone }: { base: string; runI
 export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
   const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>).data;
+  // Flag `scout-ideas`: the compact cards (plan 2026-12-04-scout-ideas.md); off, the cards as before.
+  const compact = useFeatureOn("scout-ideas");
+  const Card = compact ? IdeaCard : LegacyIdeaCard;
   const canDecide = perms.includes("content.create");
   const canPlan = perms.includes("agents.run");
   const canRead = perms.includes("agents.read");
@@ -194,9 +199,9 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
           {shown.length === 0 ? (
             <p className="px-4 py-6 text-sm text-muted-foreground">{EMPTY[filter]}</p>
           ) : (
-            <ul className="flex flex-col gap-2 px-4 pb-4">
+            <ul className={compact ? "flex flex-col gap-2 px-4 pb-4" : "divide-y divide-border border-t border-border"}>
               {shown.map((o) => (
-                <IdeaCard
+                <Card
                   key={o.id}
                   o={o}
                   t={shownTranslated.has(o.id) ? translations.get(o.id) : undefined}
