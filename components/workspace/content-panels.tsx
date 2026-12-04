@@ -35,6 +35,8 @@ import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
+import { IdeaCard } from "@/components/agents/drawer/idea-card";
+import { useFeatureOn } from "@/components/shell/features";
 import { agentsOfferedOn } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -217,6 +219,8 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   }, [translateOn, shownIds, base]);
   const translated = translateOn ? translations : null;
   const canDecide = perms.includes("content.create");
+  // Flag `scout-ideas`: the drawer's compact IdeaCard here too (one idea card), else the cards as before.
+  const compact = useFeatureOn("scout-ideas");
   // The idea being updated and the status it is moving to, so its button can say so.
   const [deciding, setDeciding] = useState<{ id: string; status: Opportunity["status"] } | null>(null);
   const scoutPrice = useRunPrice(workspaceIdOf(base), "scout");
@@ -320,6 +324,31 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
         )
       ) : (
         <>
+          {compact ? (
+            <ul aria-busy={ideas.updating} className={cn("flex flex-col gap-2 p-4 transition-opacity motion-reduce:transition-none", ideas.updating && "opacity-60")}>
+              {shown.map((o) => (
+                <IdeaCard
+                  key={o.id}
+                  o={o}
+                  t={translated?.get(o.id)}
+                  canSelect={false}
+                  selected={false}
+                  onToggle={() => {}}
+                  canDecide={canDecide}
+                  // Translate is the panel's one toggle above, not a menu per card.
+                  canRead={false}
+                  deciding={deciding ? `${deciding.id}:${deciding.status}` : null}
+                  onSet={(status) => void set(o.id, status)}
+                  translating={false}
+                  onTranslate={() => {}}
+                  onShowOriginal={() => {}}
+                  postId={o.status === "PLANNED" && onOpenPost ? postByIdea?.get(o.id) : undefined}
+                  onOpenPost={(id) => onOpenPost?.(id)}
+                  onOpenPosts={onOpenPosts}
+                />
+              ))}
+            </ul>
+          ) : (
           <ul aria-busy={ideas.updating} className={cn("divide-y divide-border transition-opacity motion-reduce:transition-none", ideas.updating && "opacity-60")}>
             {shown.map((o) => (
               <li key={o.id} className="flex flex-col gap-2 px-4 py-3.5">
@@ -385,6 +414,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
               </li>
             ))}
           </ul>
+          )}
           {ideas.hasMore && (
             <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
               <span className="tabular-nums">Showing {shown.length} of {total}</span>

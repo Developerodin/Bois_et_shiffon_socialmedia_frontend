@@ -32,13 +32,15 @@ export type IdeaCardProps = {
   onShowOriginal: () => void;
   postId?: string;
   onOpenPost: (id: string) => void;
+  /** A planned idea whose post isn't known here: "See them on the calendar" instead of a note. */
+  onOpenPosts?: () => void;
 };
 
 /**
  * One idea, compact: signals, timing and age, title, three lines, its product, platforms and the decision buttons.
  * Details opens the rest: the whole summary, why Scout suggests it, each product's reason, sources and Scout's advice.
  */
-export function IdeaCard({ o, t, canSelect, selected, onToggle, canDecide, canRead, deciding, onSet, translating, onTranslate, onShowOriginal, postId, onOpenPost }: IdeaCardProps) {
+export function IdeaCard({ o, t, canSelect, selected, onToggle, canDecide, canRead, deciding, onSet, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts }: IdeaCardProps) {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
   const title = t?.title ?? o.title;
@@ -155,6 +157,8 @@ export function IdeaCard({ o, t, canSelect, selected, onToggle, canDecide, canRe
           {o.status === "PLANNED" ? (
             postId ? (
               <Button size="sm" onClick={() => onOpenPost(postId)}>Open post</Button>
+            ) : onOpenPosts ? (
+              <Button size="sm" variant="secondary" onClick={onOpenPosts}>See them on the calendar</Button>
             ) : (
               <span className="text-xs text-muted-foreground">Planned: its posts are on the calendar.</span>
             )
