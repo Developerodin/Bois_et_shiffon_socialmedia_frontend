@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, ChevronDown, ChevronRight, Compass, FileText, LineChart, LoaderCircle, PenLine, ShieldCheck, type LucideIcon } from "lucide-react";
@@ -15,12 +15,13 @@ import { startWorkflow, useCurrentWorkflowId, useWorkflow, useWorkflowList } fro
 import { PastWorkflowsDialog } from "@/components/workflow/past-workflows";
 import { WorkflowDialog } from "@/components/workflow/workflow-panel";
 import { fetchShared, JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { ANALYST_STAGE, CHAIN_AGENTS, CHAIN_STAGES, FLAG_LABEL, nextAction, overallState, STAGE_LABEL, stageFlag, stageNow, stageState, workflowCounts, type NextAction, type OverallTone, type StageFlag, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
+import { ANALYST_STAGE, CHAIN_AGENTS, CHAIN_STAGES, FLAG_LABEL, nextAction, STAGE_LABEL, stageFlag, stageState, workflowCounts, type NextAction, type StageFlag, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
 import { calendarHref } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { GATE_NOUN, gateOf, newRequestId, retryTarget, scopeLine, WORKFLOW_SOURCE_LABEL, workflowStatusLabel } from "@/lib/workflow";
+import { GATE_NOUN, gateOf, newRequestId, scopeLine, WORKFLOW_SOURCE_LABEL, workflowStatusLabel } from "@/lib/workflow";
+import { failedStage, overallState, stageNow, workflowDisplays, type OverallTone } from "@/lib/workflow-card";
 import { linkedWorkflow, withoutLinkedWorkflow } from "@/lib/workflow-progress";
 import { navigate } from "@/lib/workspace-view";
 import { MAX_WORKFLOW_POSTS } from "@/shared";
@@ -42,6 +43,14 @@ const TONE_DOT: Record<OverallTone, string> = { running: DOT.running, waiting: F
 const ICON: Record<string, LucideIcon> = { scout: Compass, planner: CalendarDays, brief: FileText, creator: PenLine, quality: ShieldCheck, analyst: LineChart };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+// Shown only on a container wide enough for the full cards (a phone gets one line per stage).
+const wideBlock = "hidden @min-[34rem]/wf:block";
+const wideInline = "hidden @min-[34rem]/wf:inline";
+// The accordion's timings: open 240 ms ease-out, close 200 ms ease-in. The collapsed Next line fades in after the
+// close (its delay is the close's duration), so the two never show at once.
+const OPEN_MOTION = "duration-[240ms] ease-out";
+const CLOSE_MOTION = "duration-200 ease-in";
+const AFTER_CLOSE = "delay-200";
 
 /** A stage's queue count, its label, an extra line and its next step, from the current queues. */
 function stageWork(key: string, c: WorkflowCounts): { count: number | null; label: string; short: string; extra?: string; next: string } {
@@ -146,6 +155,8 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const [starting, setStarting] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  // No transitions until the stored open/closed state is applied: the card never animates from the default to it.
+  const [ready, setReady] = useState(false);
   const bodyId = useId();
   // Where this placement remembers open/closed: a default-collapsed one (Month) keeps its own choice.
   const collapsedKey = defaultCollapsed ? `${COLLAPSED_KEY}.compact` : COLLAPSED_KEY;
@@ -172,7 +183,22 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
       // storage blocked: the placement's default
       setCollapsed(defaultCollapsed);
     }
+    // Two frames: the stored state's render has painted before transitions switch on.
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => setReady(true));
+    });
+    return () => cancelAnimationFrame(id);
   }, [collapsedKey, defaultCollapsed]);
+  // A workflow step finishing moves posts and ideas: read both lists again when the current workflow's status changes
+  // (not on its first read), so the next step and "All stages completed" never rest on counts from before it.
+  const wfStatus = workflow?.status;
+  const seenStatus = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const before = seenStatus.current;
+    seenStatus.current = wfStatus;
+    if (!canRead || !wfStatus || !before || before === wfStatus) return;
+    void Promise.all([fetchShared(`${base}/content`, true), fetchShared(`${base}/opportunities`, true)]).catch(() => undefined);
+  }, [wfStatus, base, canRead]);
   const toggle = () => {
     setCollapsed((c) => {
       try {
@@ -221,21 +247,13 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const runOf = (key: string) => agents.find((a) => a.key === key)?.lastRun;
   const counts = workflowCounts(ideas, posts);
   const next = nextAction(counts, agents.some((a) => CHAIN_AGENTS.includes(a.key) && going(a.lastRun)));
-  // The current workflow's own stages: what its cards show, and the only failure the header names.
-  const wfStage = (key: string) => workflow?.stages?.find((st) => st.stage === key);
-  // A chain agent going, from its last run or the workflow's own stage (the agents list may not carry a workflow's run).
-  const goingStage = CHAIN_STAGES.find((st) => going(runOf(st.key)) || ["queued", "running"].includes(wfStage(st.key)?.state ?? ""));
-  const retry = workflow ? retryTarget(workflow) : null;
-  const failedKey = retry?.stage ?? workflow?.stages?.find((st) => st.state === "failed")?.stage;
-  const overall = overallState({
-    running: goingStage?.label ?? null,
-    gate: !!gate,
-    workflow: workflow ? { status: workflow.status } : null,
-    failed: CHAIN_STAGES.find((st) => st.key === failedKey)?.label ?? null,
-    next,
-  });
-  // The collapsed header's one line: the gate, else the next step (none when nothing waits).
-  const nextLine = gate ? gateTitle(gate) : next && next.kind !== "create" ? nextTitle(next) : null;
+  // The workflow still loading: its stages and status aren't known yet, so the cards and header say nothing for it.
+  const wfLoading = workflowId === undefined || (!!workflowId && !workflow);
+  const shown = workflowDisplays(workflow ?? null);
+  const failed = failedStage(workflow ?? null);
+  const overall = wfLoading ? null : overallState({ workflow: workflow ?? null, lastRun: runOf, next });
+  // The collapsed header's one line: the gate, a failed workflow step, else the next step (none when nothing waits).
+  const nextLine = gate ? gateTitle(gate) : failed ? `${failed} failed` : next && next.kind !== "create" ? nextTitle(next) : null;
 
   const action = (n: NextAction): ReactNode => {
     switch (n.kind) {
@@ -269,31 +287,24 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
     <>
       <LineChart aria-hidden className="size-3.5 shrink-0 text-primary-strong" />
       <span className="font-medium">{ANALYST_STAGE.label}</span>
-      <span className="hidden text-muted-foreground @min-[34rem]/wf:inline">· Learning</span>
+      <span className={cn(wideInline, "text-muted-foreground")}>· Learning</span>
     </>
   );
 
   return (
     <section aria-label="Content workflow" className={cn("@container/wf min-w-0 rounded-xl border border-border bg-card", className)}>
       {/* The whole header toggles. The next step shows here only while collapsed: open, the banner says it. Its focus
-          ring is a soft inset one, not the dark outline, as the owner asked for this header. */}
-      <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/30">
+          ring is the design system's ring, inset so it stays inside the card's border. */}
+      <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className={cn("flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-muted/50 focus-visible:ring-inset", focusRing)}>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <span className="text-sm font-medium">Content workflow</span>
             <span className="text-xs text-muted-foreground">5 production agents · 1 learning agent</span>
           </span>
-          {/* Fades in once the body has closed (its 200 ms), and out as it opens: never two next lines at once. */}
-          {nextLine && (
-            <span
-              aria-hidden={!collapsed}
-              className={cn(
-                "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] motion-reduce:transition-none motion-reduce:delay-0",
-                collapsed ? "grid-rows-[1fr] opacity-100 delay-200 duration-200 ease-out" : "grid-rows-[0fr] opacity-0 duration-150 ease-in",
-              )}
-            >
-              <span className="min-h-0 truncate overflow-clip text-xs text-muted-foreground">Next: {nextLine}</span>
-            </span>
+          {/* Only while collapsed. Its line takes its space at once (no second height animation) and its text fades in
+              after the body has closed (AFTER_CLOSE): never two next lines at once. */}
+          {collapsed && nextLine && (
+            <span className={cn("truncate text-xs text-muted-foreground", ready && cn("transition-opacity starting:opacity-0 motion-reduce:transition-none", CLOSE_MOTION, AFTER_CLOSE))}>Next: {nextLine}</span>
           )}
         </span>
         {overall && (
@@ -302,7 +313,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
             <span className="sr-only truncate @min-[24rem]/wf:not-sr-only">{overall.label}</span>
           </span>
         )}
-        <ChevronDown aria-hidden className={cn("size-4 shrink-0 transition-transform duration-[180ms] ease-out motion-reduce:transition-none", !collapsed && "rotate-180")} />
+        <ChevronDown aria-hidden className={cn("size-4 shrink-0", ready && "transition-transform duration-[180ms] ease-out motion-reduce:transition-none", !collapsed && "rotate-180")} />
       </button>
       {/* Height animates as grid rows 0fr → 1fr (the calendar below reflows, never animated); the body stays mounted so
           polling never remounts it, and is inert while closed so nothing in it takes focus. */}
@@ -310,12 +321,13 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
         id={bodyId}
         inert={collapsed}
         className={cn(
-          "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] motion-reduce:transition-none",
-          collapsed ? "grid-rows-[0fr] duration-200 ease-in" : "grid-rows-[1fr] duration-[240ms] ease-out",
+          "grid grid-cols-[minmax(0,1fr)]",
+          ready && "transition-[grid-template-rows] motion-reduce:transition-none",
+          collapsed ? cn("grid-rows-[0fr]", CLOSE_MOTION) : cn("grid-rows-[1fr]", OPEN_MOTION),
         )}
       >
         <div className="min-h-0 overflow-clip">
-        <div className={cn("flex flex-col gap-3 border-t border-border p-3 transition-[opacity,translate] motion-reduce:translate-y-0 motion-reduce:transition-none", collapsed ? "-translate-y-1.5 opacity-0 duration-200 ease-in" : "translate-y-0 opacity-100 duration-[240ms] ease-out")}>
+        <div className={cn("flex flex-col gap-3 border-t border-border p-3 motion-reduce:translate-y-0", ready && "transition-[opacity,translate] motion-reduce:transition-none", collapsed ? cn("-translate-y-1.5 opacity-0", CLOSE_MOTION) : cn("translate-y-0 opacity-100", OPEN_MOTION))}>
           {workflow ? (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               {/* What the workflow stored: where it started, products · channels · planned posts, its status and the posts
@@ -328,9 +340,11 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               </span>
               <span className="text-muted-foreground">
                 {workflowStatusLabel(workflow)}
+                {/* The workflow's own posts awaiting approval; a DONE status already words them. */}
                 {workflow.status !== "DONE" && (workflow.posts.AWAITING_APPROVAL ?? 0) > 0 && ` · ${workflow.posts.AWAITING_APPROVAL} awaiting approval`}
               </span>
-              {!gate && (
+              {/* At a gate or a failed step the banner opens it. */}
+              {!gate && !failed && (
                 <Button size="sm" variant="ghost" onClick={() => setWorkflowOpen(true)}>Open</Button>
               )}
               {hasPast && <Button size="sm" variant="ghost" onClick={() => setPastOpen(true)}>Past workflows</Button>}
@@ -346,10 +360,21 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">Next action</p>
                 <p className="text-sm font-medium">{gateTitle(gate)}</p>
-                <p className="hidden text-xs text-muted-foreground @min-[34rem]/wf:block">The agents wait for your approval of the whole batch before the next one starts.</p>
+                <p className={cn(wideBlock, "text-xs text-muted-foreground")}>The agents wait for your approval of the whole batch before the next one starts.</p>
               </div>
               <div className="shrink-0">
                 <Button size="sm" onClick={() => setWorkflowOpen(true)}>Review {GATE_NOUN[gate]}</Button>
+              </div>
+            </div>
+          ) : failed ? (
+            <div role="status" className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 @min-[34rem]/wf:flex-row @min-[34rem]/wf:items-center">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-muted-foreground">Next action</p>
+                <p className="text-sm font-medium">{failed} failed</p>
+                <p className={cn(wideBlock, "text-xs text-muted-foreground")}>The workflow stopped at this step. Open it to see why and try again.</p>
+              </div>
+              <div className="shrink-0">
+                <Button size="sm" onClick={() => setWorkflowOpen(true)}>Open workflow</Button>
               </div>
             </div>
           ) : next && (
@@ -357,7 +382,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">Next action</p>
                 <p className="text-sm font-medium">{nextTitle(next)}</p>
-                <p className="hidden text-xs text-muted-foreground @min-[34rem]/wf:block">{next.kind === "chain" && !next.toBrief ? CHAIN_REVIEW_NOTE : NEXT_NOTE[next.kind]}</p>
+                <p className={cn(wideBlock, "text-xs text-muted-foreground")}>{next.kind === "chain" && !next.toBrief ? CHAIN_REVIEW_NOTE : NEXT_NOTE[next.kind]}</p>
               </div>
               <div className="shrink-0">{action(next)}</div>
             </div>
@@ -368,18 +393,20 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
           <ol className="grid grid-cols-1 gap-1.5 @min-[34rem]/wf:grid-cols-3 @min-[34rem]/wf:gap-3 @min-[48rem]/wf:grid-cols-5 @min-[48rem]/wf:gap-4">
             {CHAIN_STAGES.map((s, i) => {
               const run = runOf(s.key);
-              const { state, past } = stageNow(run, wfStage(s.key));
+              const { state, flag: wfFlag, past } = stageNow(run, shown?.[s.key]);
               const flag = stageFlag(s.key, counts);
-              // A run going or failed says more than the workload; otherwise the workload's flag replaces Idle/Completed.
-              const shownFlag = flag && (state === "idle" || state === "completed") ? flag : null;
+              // The workflow's own flag first; else a run going or failed says more than the workload, whose flag
+              // otherwise replaces Idle/Completed.
+              const shownFlag = wfFlag ?? (flag && (state === "idle" || state === "completed") ? flag : null);
+              const stateLabel = wfLoading ? "Loading" : shownFlag ? FLAG_LABEL[shownFlag] : STAGE_LABEL[state];
               const work = stageWork(s.key, counts);
               const Icon = ICON[s.key];
               // "14 d", not "14 d ago": the line has to fit a fifth of a 1440 window.
-              const when = timeAgo(run?.finishedAt ?? run?.startedAt)?.replace(/ ago$/, "");
+              const when = timeAgo(run?.finishedAt ?? run?.startedAt, undefined, { short: true });
               // In this page's peek when it has one (Scout: its ideas), else the agent on the Overview.
               const openHere = s.key === "scout" ? onOpenIdeas : onOpenAgent && (() => onOpenAgent(s.key));
               const card = {
-                "aria-label": `${s.label}: ${shownFlag ? FLAG_LABEL[shownFlag] : STAGE_LABEL[state]}, last run ${STAGE_LABEL[past ?? state].toLowerCase()}. ${work.count ?? "unknown"} ${work.label}. Next: ${work.next}`,
+                "aria-label": `${s.label}: now ${stateLabel.toLowerCase()}${past ? `, last run ${STAGE_LABEL[past].toLowerCase()}${when ? ` ${when} ago` : ""}` : ""}. ${work.count ?? "unknown"} ${work.label}. Next: ${work.next}`,
                 className: cn("flex h-full w-full min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-2 text-left text-xs hover:border-foreground/25 hover:bg-muted/40 @min-[34rem]/wf:flex-col @min-[34rem]/wf:items-stretch @min-[34rem]/wf:gap-1.5 @min-[34rem]/wf:p-2.5", focusRing),
               };
               const body = (
@@ -390,33 +417,31 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
                     <span className="truncate font-medium text-foreground">{s.label}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground @min-[34rem]/wf:min-w-0 @min-[34rem]/wf:shrink">
-                    <Dot state={state} flag={shownFlag} />
-                    <span>{shownFlag ? FLAG_LABEL[shownFlag] : STAGE_LABEL[state]}</span>
+                    <Dot state={wfLoading ? "idle" : state} flag={wfLoading ? null : shownFlag} />
+                    <span>{stateLabel}</span>
                   </span>
-                  {/* The run state stays visible apart from the workload flag; short so it never truncates. */}
-                  {(shownFlag || past) && (
-                    <span className="hidden text-muted-foreground @min-[34rem]/wf:block">
-                      Last: {STAGE_LABEL[past ?? state].toLowerCase()}
-                      {past && when && ` · ${when}`}
+                  {/* History: the agent's finished run beside a stage the workflow hasn't run; short so it never truncates. */}
+                  {past && !wfLoading && (
+                    <span className={cn(wideBlock, "text-muted-foreground")}>
+                      Last: {STAGE_LABEL[past].toLowerCase()}
+                      {when && ` · ${when}`}
                     </span>
                   )}
                   <span className="flex shrink-0 items-baseline gap-1 @min-[34rem]/wf:min-w-0 @min-[34rem]/wf:shrink @min-[34rem]/wf:gap-1.5">
                     <span className="font-semibold tabular-nums text-foreground @min-[34rem]/wf:text-lg @min-[34rem]/wf:leading-tight">{work.count ?? "–"}</span>
                     <span className="text-muted-foreground @min-[34rem]/wf:hidden">{work.short}</span>
-                    <span className="hidden min-w-0 text-muted-foreground @min-[34rem]/wf:inline">{work.label}</span>
+                    <span className={cn(wideInline, "min-w-0 text-muted-foreground")}>{work.label}</span>
                   </span>
-                  {work.extra && <span className="hidden text-muted-foreground @min-[34rem]/wf:block">{work.extra}</span>}
-                  <span className="mt-auto hidden text-muted-foreground @min-[34rem]/wf:block">Next: <span className="text-foreground">{work.next}</span></span>
+                  {work.extra && <span className={cn(wideBlock, "text-muted-foreground")}>{work.extra}</span>}
+                  <span className={cn(wideBlock, "mt-auto text-muted-foreground")}>Next: <span className="text-foreground">{work.next}</span></span>
                 </>
               );
               return (
                 <li key={s.key} className="relative min-w-0">
                   {i > 0 && (
-                    <>
-                      <span aria-hidden className="absolute top-1/2 -left-4 hidden w-4 -translate-y-1/2 justify-center text-muted-foreground @min-[48rem]/wf:flex">
-                        <ChevronRight className="size-3.5" />
-                      </span>
-                    </>
+                    <span aria-hidden className="absolute top-1/2 -left-4 hidden w-4 -translate-y-1/2 justify-center text-muted-foreground @min-[48rem]/wf:flex">
+                      <ChevronRight className="size-3.5" />
+                    </span>
                   )}
                   {openHere ? (
                     <button type="button" onClick={openHere} {...card}>
@@ -431,7 +456,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               );
             })}
           </ol>
-          <p className="hidden text-xs text-muted-foreground @min-[34rem]/wf:block">Counts are what waits now across all your ideas and posts, not the output of one run.</p>
+          <p className={cn(wideBlock, "text-xs text-muted-foreground")}>Counts are what waits now across all your ideas and posts, not the output of one run.</p>
           {/* The Analyst learns from results; it is not a step of the chain and never blocks it. */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-border px-2.5 py-1.5 text-xs @min-[34rem]/wf:py-2.5">
             {onOpenAgent ? (
@@ -448,7 +473,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               {STAGE_LABEL[analystState]}
               {analystWhen && ` · ${analystWhen}`}
             </span>
-            <span className="hidden min-w-0 flex-1 basis-48 text-muted-foreground @min-[34rem]/wf:inline">Learns from your published posts&apos; results. Outside the chain.</span>
+            <span className={cn(wideInline, "min-w-0 flex-1 basis-48 text-muted-foreground")}>Learns from your published posts&apos; results. Outside the chain.</span>
             {canRun && (
               <Button size="sm" variant="outline" className="ml-auto" onClick={() => void start(ANALYST_STAGE.key)} disabled={starting !== null || going(analystRun)}>
                 {(starting === ANALYST_STAGE.key || going(analystRun)) && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}

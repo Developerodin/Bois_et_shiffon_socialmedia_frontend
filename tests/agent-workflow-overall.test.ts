@@ -1,37 +1,60 @@
 import { describe, expect, it } from "vitest";
-import { nextAction, overallState, stageNow, workflowCounts } from "@/lib/agent-workflow";
+import { nextAction, workflowCounts } from "@/lib/agent-workflow";
+import { failedStage, failureIsCurrent, overallState, stageNow } from "@/lib/workflow-card";
+import { WORKFLOW_STAGES, type WorkflowStageView, type WorkflowStatus, type WorkflowView } from "@/shared";
 
-const base = { running: null, gate: false, workflow: null, failed: null, next: { kind: "create" } as const };
-const wf = (status: string) => ({ status });
+type S = WorkflowStageView["state"];
+/** A workflow started at the Planner (Scout skipped), its stages' latest run states, its posts by status. */
+const wf = (status: WorkflowStatus, states: Partial<Record<(typeof WORKFLOW_STAGES)[number], S>> = {}, posts: Record<string, number> = {}): WorkflowView => ({
+  id: "w1",
+  status,
+  source: "web-wizard",
+  createdAt: "2026-12-04T10:00:00Z",
+  input: { requestId: "r", source: "web-wizard", targets: [], productMode: "catalogue" },
+  stages: WORKFLOW_STAGES.map((stage) => ({ stage, state: states[stage] ?? "idle", runId: null })),
+  posts,
+});
+const none = () => undefined;
+const base = { workflow: null, lastRun: none, next: { kind: "create" } as const };
 
 describe("the workflow card's overall state", () => {
   it("is nothing waiting with no workflow and no work, and unknown while the lists aren't read", () => {
     expect(overallState(base)).toEqual({ tone: "idle", label: "Nothing waiting" });
     expect(overallState({ ...base, next: null })).toBeNull();
   });
-  it("says which chain agent runs while one is queued or running, before anything else", () => {
-    expect(overallState({ ...base, running: "Creator", gate: true, failed: "Quality", workflow: wf("RUNNING") })).toEqual({ tone: "running", label: "Workflow running · Creator is working" });
+  it("says the workflow is running while it works; which stage is the summary's wording", () => {
+    expect(overallState({ ...base, workflow: wf("RUNNING", { planner: "completed", brief: "completed", creator: "running" }) })).toEqual({ tone: "running", label: "Workflow running" });
   });
-  it("waits for approval at a gate, and for posts awaiting approval", () => {
-    expect(overallState({ ...base, gate: true, workflow: wf("REVIEW_PLAN") })).toEqual({ tone: "waiting", label: "Waiting for approval" });
+  it("names a plain run outside a workflow without 'workflow', and never the Analyst", () => {
+    const lastRun = (k: string) => (k === "planner" ? { status: "RUNNING" } : undefined);
+    expect(overallState({ ...base, lastRun })).toEqual({ tone: "running", label: "Planner is working" });
+    expect(overallState({ ...base, lastRun: (k: string) => (k === "analyst" ? { status: "RUNNING" } : undefined) })?.tone).toBe("idle");
+  });
+  it("lets a gate win over a plain run", () => {
+    const lastRun = (k: string) => (k === "planner" ? { status: "RUNNING" } : undefined);
+    expect(overallState({ ...base, lastRun, workflow: wf("REVIEW_PLAN", { planner: "completed" }) })).toEqual({ tone: "waiting", label: "Waiting for approval" });
+  });
+  it("names the step a stopped workflow failed at", () => {
+    const w = wf("NEEDS_ATTENTION", { planner: "completed", brief: "completed", creator: "failed" }, { BRIEF_READY: 4 });
+    expect(overallState({ ...base, workflow: w })).toEqual({ tone: "failed", label: "Creator failed" });
+    expect(failedStage(w)).toBe("Creator");
+  });
+  it("never shows a stale failure: a DONE workflow, or a step a later one moved past, is not failed", () => {
+    const done = wf("DONE", { planner: "completed", brief: "failed", creator: "completed", quality: "completed" });
+    expect(failedStage(done)).toBeNull();
+    expect(overallState({ ...base, workflow: done })).toEqual({ tone: "done", label: "All stages completed" });
+    const stopped = wf("NEEDS_ATTENTION", { planner: "completed", brief: "failed", creator: "completed", quality: "completed" }, { DRAFT_REVIEW: 1 });
+    expect(failedStage(stopped)).toBeNull();
+    expect(overallState({ ...base, workflow: stopped })).toEqual({ tone: "attention", label: "Needs attention" });
+  });
+  it("never shows an agent's old failed run with no current workflow", () => {
+    const lastRun = (k: string) => (k === "quality" ? { status: "FAILED" } : undefined);
+    expect(overallState({ ...base, lastRun })).toEqual({ tone: "idle", label: "Nothing waiting" });
+  });
+  it("needs attention for blocked drafts, and waits for posts awaiting approval", () => {
+    expect(overallState({ ...base, next: { kind: "blocked", count: 5 } })).toEqual({ tone: "attention", label: "Needs attention" });
     expect(overallState({ ...base, next: { kind: "approvals", count: 2 } })).toEqual({ tone: "waiting", label: "Waiting for approval" });
-  });
-  it("names a stage that failed in the current workflow", () => {
-    expect(overallState({ ...base, workflow: wf("FAILED"), failed: "Creator" })).toEqual({ tone: "failed", label: "Creator failed" });
-  });
-  it("never shows an old failure as the current state: only the current workflow's stages name one", () => {
-    // An agent's old failed run is not passed as `failed`: no current workflow, or one that finished since.
-    expect(overallState({ ...base })).toEqual({ tone: "idle", label: "Nothing waiting" });
-    expect(overallState({ ...base, workflow: wf("DONE") })).toEqual({ tone: "done", label: "All stages completed" });
-  });
-  it("needs attention for a stopped workflow with no failed stage, and for blocked drafts", () => {
-    expect(overallState({ ...base, workflow: wf("NEEDS_ATTENTION") })).toEqual({ tone: "attention", label: "Needs your attention" });
-    expect(overallState({ ...base, next: { kind: "blocked", count: 5 } })).toEqual({ tone: "attention", label: "Needs your attention" });
-  });
-  it("reads posts being worked on as running, and ideas to review or plan as waiting for you", () => {
-    expect(overallState({ ...base, next: { kind: "working", count: 3 } })).toEqual({ tone: "running", label: "Workflow running" });
     expect(overallState({ ...base, next: { kind: "review-ideas", count: 4 } })).toEqual({ tone: "waiting", label: "Waiting for you" });
-    expect(overallState({ ...base, next: { kind: "plan", count: 1 } })?.tone).toBe("waiting");
   });
   it("follows the derived next step across several workflows' posts: a workflow's posts don't count as waiting for the chain", () => {
     const posts = [
@@ -41,31 +64,37 @@ describe("the workflow card's overall state", () => {
     ];
     const next = nextAction(workflowCounts([], posts), false);
     expect(next).toEqual({ kind: "approvals", count: 1 });
-    expect(overallState({ ...base, workflow: wf("DONE"), next })?.label).toBe("Waiting for approval");
+    expect(overallState({ ...base, workflow: wf("DONE", { planner: "completed" }), next })?.label).toBe("Waiting for approval");
   });
 });
 
 describe("a stage card's state now", () => {
   it("shows a queued or running run whatever started it", () => {
-    expect(stageNow({ status: "RUNNING" }, undefined)).toEqual({ state: "running", past: null });
-    expect(stageNow({ status: "QUEUED" }, { state: "completed" })).toEqual({ state: "queued", past: null });
+    expect(stageNow({ status: "RUNNING" }, undefined)).toEqual({ state: "running", flag: null, past: null });
+    expect(stageNow({ status: "QUEUED" }, "done")).toEqual({ state: "queued", flag: null, past: null });
   });
-  it("takes the current workflow's own stage state", () => {
-    expect(stageNow({ status: "FAILED" }, { state: "failed" })).toEqual({ state: "failed", past: null });
-    expect(stageNow({ status: "SUCCEEDED" }, { state: "completed" })).toEqual({ state: "completed", past: null });
-    expect(stageNow(null, { state: "nothing-to-do" })).toEqual({ state: "idle", past: null });
+  it("takes the stage from the workflow's timeline, with no history line", () => {
+    expect(stageNow({ status: "SUCCEEDED" }, "failed")).toEqual({ state: "failed", flag: null, past: null });
+    expect(stageNow({ status: "FAILED" }, "done")).toEqual({ state: "completed", flag: null, past: null });
+    expect(stageNow({ status: "SUCCEEDED" }, "running")).toEqual({ state: "running", flag: null, past: null });
+    expect(stageNow(null, "waiting")).toEqual({ state: "idle", flag: "approval", past: null });
+    expect(stageNow(null, "attention")).toEqual({ state: "idle", flag: "attention", past: null });
   });
-  it("keeps an old run outside the current workflow as history, never the card's state", () => {
-    expect(stageNow({ status: "FAILED" }, undefined)).toEqual({ state: "idle", past: "failed" });
-    expect(stageNow({ status: "SUCCEEDED" }, undefined)).toEqual({ state: "idle", past: "completed" });
-    expect(stageNow({ status: "FAILED" }, { state: "idle" })).toEqual({ state: "idle", past: "failed" });
-    expect(stageNow(null, undefined)).toEqual({ state: "idle", past: null });
+  it("keeps an old run beside a stage the workflow hasn't run as history, never the card's state", () => {
+    expect(stageNow({ status: "FAILED" }, undefined)).toEqual({ state: "idle", flag: null, past: "failed" });
+    expect(stageNow({ status: "SUCCEEDED" }, "pending")).toEqual({ state: "idle", flag: null, past: "completed" });
+    expect(stageNow({ status: "FAILED" }, "skipped")).toEqual({ state: "idle", flag: null, past: "failed" });
+    expect(stageNow(null, undefined)).toEqual({ state: "idle", flag: null, past: null });
   });
 });
 
-describe("a stage going in the current workflow", () => {
-  it("shows it running with no history line, even when the agent's last run is older", () => {
-    expect(stageNow({ status: "SUCCEEDED" }, { state: "running" })).toEqual({ state: "running", past: null });
-    expect(stageNow({ status: "SUCCEEDED" }, { state: "failed" })).toEqual({ state: "failed", past: null });
+describe("an agent's failed last run in the drawer", () => {
+  it("is current only when the current workflow's timeline shows its stage failed", () => {
+    const w = wf("NEEDS_ATTENTION", { planner: "completed", brief: "completed", creator: "failed" }, { BRIEF_READY: 2 });
+    expect(failureIsCurrent("creator", w)).toBe(true);
+    expect(failureIsCurrent("brief", w)).toBe(false);
+    expect(failureIsCurrent("creator", null)).toBe(false);
+    expect(failureIsCurrent("analyst", w)).toBe(false);
+    expect(failureIsCurrent("brief", wf("DONE", { planner: "completed", brief: "failed", creator: "completed" }))).toBe(false);
   });
 });
