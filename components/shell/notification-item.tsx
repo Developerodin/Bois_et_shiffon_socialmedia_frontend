@@ -83,6 +83,8 @@ export function notificationText(n: NotificationDto): string {
         return `${c} search traffic alerts`;
       case "POST_DATE":
         return `${c} approved posts changed date`;
+      case "PUBLISH_PROBLEM":
+        return `${c} approved posts couldn't be scheduled automatically`;
       default:
         return `${c} task updates`;
     }
@@ -108,6 +110,9 @@ export function notificationText(n: NotificationDto): string {
       return n.alert?.text ?? "Pages losing search traffic";
     case "POST_DATE":
       return postDateText(n) ?? `${who} changed an approved post's date`;
+    case "PUBLISH_PROBLEM":
+      // The server's refusal (a PublishingError message), shown as text.
+      return n.publishProblem?.message ? `Auto-publish couldn't schedule this post: ${n.publishProblem.message.replace(/\.?$/, ".")}` : "Auto-publish couldn't schedule an approved post.";
     default:
       return "A task changed";
   }
@@ -136,6 +141,7 @@ export function itemText(n: NotificationDto): { title: string; description: stri
     return { title: n.kind === "AD_ALERT" ? "Ads alert" : "Search traffic alert", description: n.alert?.text ?? null, context: null };
   }
   if (n.kind === "POST_DATE" && n.count === 1) return { title: notificationText(n), description: n.postDate?.title || null, context: null };
+  if (n.kind === "PUBLISH_PROBLEM" && n.count === 1) return { title: notificationText(n), description: n.publishProblem?.title || null, context: null };
   return { title: notificationText(n), description: n.count === 1 ? n.taskTitle : null, context: null };
 }
 
