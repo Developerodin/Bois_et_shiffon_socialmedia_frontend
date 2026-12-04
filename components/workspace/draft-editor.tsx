@@ -19,6 +19,16 @@ import { MediaManager, picturesProblem, pictureSpec, notesAfter, type PictureOp 
 type Body = NonNullable<ContentItem["latest"]>["body"];
 const EMPTY: Body = { hook: "", caption: "", hashtags: [], slides: [], script: [], pinTitle: "", altText: "" };
 const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
+/**
+ * The slide notes as sent, as the server stores them (cleanSlides): a carousel's notes pair with its pictures by
+ * position, so a blank note between others keeps its place and only trailing blanks go; elsewhere blank lines go.
+ */
+export function slideLines(s: string, channel: string): string[] {
+  if (channel !== "INSTAGRAM_CAROUSEL") return lines(s);
+  const list = s.split("\n").map((l) => l.trim());
+  while (list.length && !list[list.length - 1]) list.pop();
+  return list;
+}
 
 /**
  * Edit the draft by hand. Saving makes a new version that goes back to the Quality check;
@@ -68,9 +78,6 @@ export function linkedProducts(item: Pick<ContentItem, "productIds" | "products"
   return ids.map((id) => ({ id, title: named.find((p) => p.id === id)?.name ?? "Linked product", imageUrl: null, sku: null }));
 }
 
-/** `list` with "" added up to `n` entries. */
-/** A blank line with a written one after it. */
-export const interiorBlank = (list: readonly string[]) => list.some((l, n) => !l.trim() && list.slice(n + 1).some((x) => x.trim()));
 
 /** The hashtags as they post: each with one "#", as the counter counts them. */
 const asTags = (tags: string[]) => tags.map((h) => `#${h.replace(/^#*/, "")}`);
@@ -124,7 +131,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
     hook,
     caption,
     hashtags: hashtags.split(/[\s,]+/).filter(Boolean),
-    slides: lines(slides),
+    slides: slideLines(slides, ch),
     script: lines(script),
     pinTitle,
     altText,
@@ -142,7 +149,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
     hook: start.hook ?? "",
     caption: start.caption ?? "",
     hashtags: (start.hashtags ?? []).join(" ").split(/[\s,]+/).filter(Boolean),
-    slides: lines((start.slides ?? []).join("\n")),
+    slides: slideLines((start.slides ?? []).join("\n"), ch),
     script: lines((start.script ?? []).join("\n")),
     pinTitle: start.pinTitle ?? "",
     altText: start.altText ?? "",
@@ -177,10 +184,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       setError(`Instagram allows ${tagLimit.max} hashtags at most.`);
       return false;
     }
-    // Blank notes are dropped when saving (here and on the server), which would shift every later note onto the wrong
-    // picture once the pictures change: say so rather than save them misplaced.
-    const notesProblem = editsPictures && picturesDirty && interiorBlank(slides.split("\n")) ? "A slide note is empty between others: write it or delete the empty line, so each note stays with its picture." : null;
-    const pictureProblem = editsPictures ? (picturesProblem(ch, photoKeys, hadKeys) ?? notesProblem) : null;
+    const pictureProblem = editsPictures ? picturesProblem(ch, photoKeys, hadKeys) : null;
     if (pictureProblem) {
       setError(pictureProblem);
       return false;

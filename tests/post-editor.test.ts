@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/components/settings/api";
-import { DraftEditor, interiorBlank, linkedProducts, pageSaveError, POST_PRODUCTS_MAX } from "@/components/workspace/draft-editor";
+import { DraftEditor, linkedProducts, slideLines, pageSaveError, POST_PRODUCTS_MAX } from "@/components/workspace/draft-editor";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import { moveItem, picturesProblem, slidesAfter } from "@/components/workspace/post-editor/media-manager";
 import { editorRefusal, offersFullEditor, postDrawerHref, postEditorHref } from "@/components/workspace/post-editor/editor-access";
@@ -143,10 +143,10 @@ describe("the full page's products", () => {
 });
 
 describe("review fixes", () => {
-  it("finds an empty note between written ones (it would shift later notes when saved)", () => {
-    expect(interiorBlank(["A", "", "C"])).toBe(true);
-    expect(interiorBlank(["A", "B", ""])).toBe(false);
-    expect(interiorBlank(["A", "B"])).toBe(false);
+  it("a carousel's notes keep a blank one between others (a caption-only save doesn't shift Tip 2 onto picture 2)", () => {
+    expect(slideLines("Cover\n\nTip 2", "INSTAGRAM_CAROUSEL")).toEqual(["Cover", "", "Tip 2"]);
+    expect(slideLines(" Cover \n\nTip 2\n \n", "INSTAGRAM_CAROUSEL")).toEqual(["Cover", "", "Tip 2"]);
+    expect(slideLines("Cover\n\nTip 2", "INSTAGRAM_POST")).toEqual(["Cover", "Tip 2"]);
   });
   it("starts products from the latest draft's own list, as the server compares", () => {
     expect(linkedProducts({ productIds: ["a", "b"], latest: { body: { productIds: ["b"] } } }).map((p) => p.id)).toEqual(["b"]);
