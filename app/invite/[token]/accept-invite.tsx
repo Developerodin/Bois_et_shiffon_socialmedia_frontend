@@ -19,6 +19,9 @@ export function AcceptInvite({ token }: { token: string }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [code, setCode] = useState("");
+  const [sending, setSending] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,6 +93,20 @@ export function AcceptInvite({ token }: { token: string }) {
 
   const { invite } = state;
 
+  async function sendCode() {
+    setSending(true);
+    setError(null);
+    try {
+      await authApi.sendCode(token);
+      setCodeSent(true);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) setState({ kind: "invalid" });
+      else setError(errorMessage(err, "Couldn't send the code. Try again."));
+    } finally {
+      setSending(false);
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!invite.existingAccount) {
@@ -98,12 +115,16 @@ export function AcceptInvite({ token }: { token: string }) {
         setError(problem);
         return;
       }
+      if (!code.trim()) {
+        setError("Enter the code we emailed to you.");
+        return;
+      }
     }
     setBusy(true);
     setError(null);
     try {
       await authApi.accept(
-        invite.existingAccount ? { token } : { token, name: name.trim() || undefined, password },
+        invite.existingAccount ? { token } : { token, name: name.trim() || undefined, password, code: code.trim() },
       );
       setState({ kind: "done" });
     } catch (err) {
@@ -147,6 +168,30 @@ export function AcceptInvite({ token }: { token: string }) {
               onPassword={setPassword}
               onConfirm={setConfirm}
             />
+            {/* The server needs proof this is the invited inbox before it sets a password. */}
+            <div className="space-y-1.5 text-sm">
+              <label htmlFor="invite-code" className="text-muted-foreground">
+                Code from your email
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  id="invite-code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  className="h-11"
+                />
+                <Button type="button" variant="outline" className="h-11 shrink-0" disabled={sending} onClick={sendCode}>
+                  {sending ? "Sending…" : codeSent ? "Send again" : "Email me a code"}
+                </Button>
+              </div>
+              {codeSent ? (
+                <p role="status" className="text-muted-foreground">
+                  We sent a code to {invite.email}. It expires in 10 minutes.
+                </p>
+              ) : null}
+            </div>
           </>
         )}
         <p aria-live="polite" className="text-sm text-destructive empty:hidden">
