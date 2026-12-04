@@ -74,8 +74,10 @@ export function ProductPicker<P extends PickedProduct>({ base, value, onChange, 
   const full = value.length >= max;
   const toggle = (p: P | Product) => onChange(chosen.has(p.id) ? value.filter((x) => x.id !== p.id) : full ? value : [...value, p]);
 
+  // On touch (pointer-coarse) the chips' Remove and the search box are 44px targets; the chip wraps and its name
+  // truncates, so a phone at 320px never scrolls sideways. A mouse keeps the compact look.
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       {value.length > 0 && (
         <ul aria-label="Chosen products" className="flex flex-wrap gap-1.5">
           {value.map((p) => (
@@ -83,14 +85,14 @@ export function ProductPicker<P extends PickedProduct>({ base, value, onChange, 
               <Thumb url={p.imageUrl} />
               <span className="min-w-0 truncate">{productName(p.title)}</span>
               {p.sku && <span className="shrink-0 text-muted-foreground">{p.sku}</span>}
-              <button type="button" onClick={() => toggle(p)} aria-label={`Remove ${productName(p.title)}`} className="flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <button type="button" onClick={() => toggle(p)} aria-label={`Remove ${productName(p.title)}`} className="flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11">
                 <X aria-hidden className="size-3.5" />
               </button>
             </li>
           ))}
         </ul>
       )}
-      <Input type="search" aria-label="Search products by name or SKU" placeholder="Search by name or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
+      <Input type="search" className="pointer-coarse:min-h-11" aria-label="Search products by name or SKU" placeholder="Search by name or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
       <p className="text-xs text-muted-foreground" aria-live="polite">
         {value.length}/{max} chosen{full ? ` (${fullNote})` : ""}
         {total !== null && !loading ? ` · ${total} ${query ? (total === 1 ? "match" : "matches") : "in your catalogue"}` : ""}
