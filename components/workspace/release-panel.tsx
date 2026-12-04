@@ -604,10 +604,11 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
   // stays usable (nothing here learns when that changes); it says why first.
   const trial = req.provider === "PINTEREST" && data.attempts[0]?.code === PINTEREST_TRIAL ? data.attempts[0].error : null;
 
-  const missing = publishBlocker({
+  // The zone and a typed time that isn't one come first: publishBlocker would only say "Pick a date and time."
+  const missing = (later && !zoneReady ? (times.failed ? "Couldn't read the business's time zone. Reload to schedule, or publish now." : "Reading the business's time zone…") : later && runAt && !runAtAt ? wallProblem(runAt, zone) : null) ?? publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
     allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt: runAtAt ? runAtAt.toISOString() : "", now: new Date(), photosAdded, shortBy: short,
-  }) ?? (later && !zoneReady ? (times.failed ? "Couldn't read the business's time zone. Reload to schedule, or publish now." : "Reading the business's time zone…") : later && runAt && !runAtAt ? wallProblem(runAt, zone) : null);
+  });
 
   async function go() {
     if (!confirming) return setConfirming(true);
