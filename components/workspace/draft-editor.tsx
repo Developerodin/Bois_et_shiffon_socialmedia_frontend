@@ -12,6 +12,8 @@ import { captionMaxFor, CHANNEL_SPEC, hashtagLimitFor, postText, type SpecChanne
 import { MadeForKids, PRIVACY_LABEL, tagList } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import type { Posted } from "@/components/workspace/post-review/draft-section";
+import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
+import { brandBase } from "@/lib/tasks-api";
 import { MediaManager, picturesProblem, pictureSpec, slidesAfter, type PictureOp } from "@/components/workspace/post-editor/media-manager";
 
 type Body = NonNullable<ContentItem["latest"]>["body"];
@@ -51,6 +53,19 @@ type EditorProps = {
   library?: { workspaceId: string; brandId: string };
 };
 
+/**
+ * The most products a person links to a post when changing them (owner, 2026-12-03); the server's MAX_EDIT_PRODUCTS
+ * (services/publishing.ts) refuses past it. Kept here as a number: moving it into shared/ is a server change.
+ */
+export const POST_PRODUCTS_MAX = 10;
+
+/** The post's linked products as the picker's chips: named from the list read, by id alone when an older server sent no names. */
+export function linkedProducts(item: Pick<ContentItem, "productIds" | "products">): PickedProduct[] {
+  const named = item.products ?? [];
+  const ids = item.productIds ?? named.map((p) => p.id);
+  return ids.map((id) => ({ id, title: named.find((p) => p.id === id)?.name ?? "Linked product", imageUrl: null, sku: null }));
+}
+
 /** The hashtags as they post: each with one "#", as the counter counts them. */
 const asTags = (tags: string[]) => tags.map((h) => `#${h.replace(/^#*/, "")}`);
 
@@ -71,6 +86,10 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const hadKeys = start.photoKeys ?? [];
   const [photoKeys, setPhotoKeys] = useState<string[]>(hadKeys);
   const editsPictures = !!library && !!pictureSpec(item.channel);
+  // The full page's linked products (ProductPicker on the brand's catalogue), sent as productIds only when changed.
+  const hadProducts = linkedProducts(item);
+  const [products, setProducts] = useState<PickedProduct[]>(hadProducts);
+  const productsDirty = !!library && (products.length !== hadProducts.length || products.some((p) => !hadProducts.some((h) => h.id === p.id)));
   const changePictures = (keys: string[], op: PictureOp) => {
     setPhotoKeys(keys);
     // A carousel's slide notes pair with its pictures by position: they move and go with them.
@@ -123,7 +142,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   // Saved: no longer unsaved while the full page moves on (the drawer's editor unmounts instead).
   const [saved, setSaved] = useState(false);
   const picturesDirty = editsPictures && JSON.stringify(photoKeys) !== JSON.stringify(hadKeys);
-  const dirty = !saved && (ytDirty || picturesDirty || JSON.stringify(body) !== JSON.stringify(startBody));
+  const dirty = !saved && (ytDirty || picturesDirty || productsDirty || JSON.stringify(body) !== JSON.stringify(startBody));
 
   // Leaving the page with unsaved text asks first; the unsaved-changes bar can save it or close the editor.
   useUnsavedGuard(dirty, { label: "this draft", save: submit, discard: onCancel });
@@ -160,7 +179,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       // A draft that names no pictures yet (the first one written here, or an older one) names none from now on: only
       // the approved version's pictures can be published, and pictures are added to it as a new draft.
       const pictures = editsPictures ? { photoKeys } : item.latest?.body.photoKeys === undefined ? { photoKeys: [] } : {};
-      await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, body: { ...body, ...pictures, ...(youtube ? { youtube } : {}) } }) });
+      await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, body: { ...body, ...pictures, ...(productsDirty ? { productIds: products.map((p) => p.id) } : {}), ...(youtube ? { youtube } : {}) } }) });
       setSaved(true);
       onSaved();
       return true;
@@ -192,6 +211,12 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       )}
       {editsPictures && library && (
         <MediaManager channel={ch} keys={photoKeys} previews={Object.fromEntries(hadKeys.map((k, n) => [k, item.latest?.photoUrls?.[n] ?? ""]).filter(([, u]) => u))} onChange={changePictures} workspaceId={library.workspaceId} brandId={library.brandId} />
+      )}
+      {library && (
+        <section aria-labelledby="ed-products-h" className="flex flex-col gap-2">
+          <h2 id="ed-products-h" className="text-sm font-medium">Products <span className="font-normal text-muted-foreground">(from your catalogue)</span></h2>
+          <ProductPicker base={brandBase(library.workspaceId, library.brandId)} value={products} onChange={(next) => setProducts(next.map((p) => ({ id: p.id, title: p.title, imageUrl: p.imageUrl, sku: p.sku })))} max={POST_PRODUCTS_MAX} fullNote="the most one post links" />
+        </section>
       )}
       {ch === "PINTEREST_PIN" && (
         <div className={field}>

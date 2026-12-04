@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/components/settings/api";
-import { DraftEditor, pageSaveError } from "@/components/workspace/draft-editor";
+import { DraftEditor, linkedProducts, pageSaveError, POST_PRODUCTS_MAX } from "@/components/workspace/draft-editor";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import { moveItem, picturesProblem, slidesAfter } from "@/components/workspace/post-editor/media-manager";
 import { editorRefusal, offersFullEditor, postDrawerHref, postEditorHref } from "@/components/workspace/post-editor/editor-access";
@@ -116,5 +116,25 @@ describe("the full page's pictures (MediaManager)", () => {
     // A picture past the last note moves without touching the notes.
     expect(slidesAfter(["A"], { kind: "move", from: 2, to: 1 })).toEqual(["A"]);
     expect(slidesAfter(["A"], { kind: "add" })).toEqual(["A"]);
+  });
+});
+
+describe("the full page's products", () => {
+  it("shows the catalogue picker with the post's linked products as chips, up to 10", () => {
+    const html = page({ ...post("FACEBOOK_POST"), productIds: ["p1", "p2"], products: [{ id: "p1", name: "Oak table" }, { id: "p2", name: "Oak chair" }] } as unknown as ContentItem);
+    expect(html).toContain("Products <span");
+    expect(html).toContain("Oak table");
+    expect(html).toContain("Oak chair");
+    expect(html).toContain("2/10 chosen");
+    expect(POST_PRODUCTS_MAX).toBe(10);
+  });
+  it("names linked products from the list, by id when an older server sent no names", () => {
+    expect(linkedProducts({ productIds: ["a", "b"], products: [{ id: "a", name: "Oak" }] }).map((p) => p.title)).toEqual(["Oak", "Linked product"]);
+    expect(linkedProducts({ products: [{ id: "a", name: "Oak" }] }).map((p) => p.id)).toEqual(["a"]);
+    expect(linkedProducts({})).toEqual([]);
+  });
+  it("the drawer's form has no product picker", () => {
+    const html = renderToStaticMarkup(createElement(DraftEditor, { url: "/b", item: post("FACEBOOK_POST"), onSaved: () => {}, onCancel: () => {} }));
+    expect(html).not.toContain("chosen");
   });
 });
