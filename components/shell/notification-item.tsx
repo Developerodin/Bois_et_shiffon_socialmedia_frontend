@@ -19,6 +19,8 @@ export function workflowNoticeText(n: NotificationDto): { title: string; detail:
   const w = n.workflow;
   if (!w) return null;
   switch (w.event) {
+    case "started":
+      return { title: "Workflow started", detail: `${n.actor?.name ?? "Someone"} started creating posts with agents. You'll hear when there's something to review.` };
     case "ideas":
       return { title: "Ideas ready for review", detail: `${plural(w.count, "new content idea is", "new content ideas are")} ready for review.` };
     case "plan":
