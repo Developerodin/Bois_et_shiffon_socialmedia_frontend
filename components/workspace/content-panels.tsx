@@ -18,13 +18,16 @@ import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { ChannelCalendarHeader } from "@/components/social/channel-calendar-header";
 import type { Conns } from "@/components/social/channel-connection";
 import { CHANNEL_PROVIDER, channelCounts } from "@/lib/social-channels";
-import { ReleasePanel } from "@/components/workspace/release-panel";
+import { ReleasePanel, type Release } from "@/components/workspace/release-panel";
 import { AddDateButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { ReviewHeader } from "@/components/workspace/post-review/review-header";
 import { ChecksSection } from "@/components/workspace/post-review/checks-section";
 import { BriefSection, type Brief } from "@/components/workspace/post-review/brief-section";
 import { DraftSection } from "@/components/workspace/post-review/draft-section";
+import type { ReviewSection } from "@/components/workspace/post-review/section-strip";
+
+const asRelease = (d: Release) => d;
 import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
@@ -1141,7 +1144,7 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
   const link = body?.link ? safeHttpUrl(body.link) : null;
   return (
     <section aria-label="Story frames" className="border-t border-border pt-5">
-      <h2 className="text-sm font-semibold">
+      <h2 id="story-h" data-review className="text-sm font-semibold">
         Story {item.latest ? `v${item.latest.version}` : ""}
         {item.latest?.byPerson && <span className="ml-2 font-normal text-muted-foreground">edited by a person</span>}
       </h2>
@@ -1325,6 +1328,17 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
       .finally(() => setAssigning(false));
   };
   const brief = (item?.brief ?? {}) as Brief;
+  // The post view the release panel polls (it stays the one poller, mounted while editing too): the header reads it.
+  const { data: release } = useJob(`${base}/content/${encodeURIComponent(id)}`, { pick: asRelease, intervals: JOB_INTERVALS.publishing, off: true });
+  const sections: ReviewSection[] = item
+    ? [
+        ...(item.latest?.check ? [{ id: "qc-h", label: "Checks" }] : []),
+        { id: "brief-h", label: "Brief" },
+        { id: item.channel === "INSTAGRAM_STORY" ? "story-h" : "draft-h", label: "Content" },
+        { id: "release-h", label: "Publish" },
+        ...(release && (release.decisions.length || release.attempts.length) ? [{ id: "history-h", label: "History" }] : []),
+      ]
+    : [];
   usePeekTitle(item?.title);
 
   return (
@@ -1344,11 +1358,13 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           <div className="min-h-48 p-6"><ListSkeleton label="Loading post" rows={3} /></div>
         )
       ) : (
-        <div className="flex flex-col gap-5 px-5 py-5">
+        <div className="post-review flex flex-col gap-5 px-5 py-5">
           <ReviewHeader
             item={item}
             when={item.scheduledFor ? day(item.scheduledFor) : "no date"}
             statusLabel={statusText(item)}
+            release={release ?? undefined}
+            sections={sections}
             dateAction={item.scheduledFor ? <ShowOnCalendar id={item.id} at={item.scheduledFor} /> : <AddDateButton base={base} id={item.id} title={item.title} status={item.status} perms={perms} onChanged={reload} />}
           />
           <PostDateRow base={base} id={item.id} status={item.status} scheduledFor={item.scheduledFor} perms={perms} onChanged={reload} />

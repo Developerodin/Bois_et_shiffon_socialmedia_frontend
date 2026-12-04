@@ -3,27 +3,38 @@
 import type { ReactNode } from "react";
 import { PeekSlot } from "@/components/workspace/peek";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
-import { TONE_CLASS, toneOf } from "@/lib/status";
-import { cn } from "@/lib/utils";
+import { StatusBadge } from "@/components/ui/status-badge";
 import type { ContentItem } from "@/components/workspace/content-panels";
+import { approvalPill, goesOutAccount, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
+import { SectionStrip, type ReviewSection } from "@/components/workspace/post-review/section-strip";
 
 /**
- * In the peek's sticky header, under the title: where and when it goes out, and where it stands; then a link to its day
- * (`dateAction`), left-aligned on its own line so nothing floats or changes row with the panel's width. `when`: the
- * post's day as the caller words it ("no date" without one); `statusLabel`: its status in words.
+ * In the peek's sticky header, under the title: the channel, the account it goes out on and when, then where it stands
+ * (its status, and whether the latest draft's approval holds), then a link to its day (`dateAction`), left-aligned on
+ * its own line so nothing floats or changes row with the panel's width, and the section strip.
+ * `when`: the post's day as the caller words it ("no date" without one); `statusLabel`: its status in words.
+ * `release`: the post view (the release read), shared with the release panel; until it arrives the account and the
+ * approval pill are left out, which only shortens the line.
+ * `extra`: more pills (publishing readiness).
  */
-export function ReviewHeader({ item, when, statusLabel, dateAction }: { item: ContentItem; when: string; statusLabel: string; dateAction: ReactNode }) {
+export function ReviewHeader({ item, when, statusLabel, dateAction, release, sections = [], extra }: { item: ContentItem; when: string; statusLabel: string; dateAction: ReactNode; release?: ReleaseSummary; sections?: readonly ReviewSection[]; extra?: ReactNode }) {
+  const account = goesOutAccount(release);
+  const approval = approvalPill(item.status, release);
   return (
     <PeekSlot to="header">
       <div className="flex flex-col items-start gap-1.5 text-xs">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-          <span>
-            {CHANNEL_LABEL[item.channel]} · {when}
-            {item.latest ? ` · draft v${item.latest.version}` : ""}
-          </span>
-          <span className={cn("rounded-full border px-2 py-0.5 font-medium", TONE_CLASS[toneOf(item.publishIssue ?? item.status)])}>{statusLabel}</span>
+        <p className="text-muted-foreground">
+          {CHANNEL_LABEL[item.channel]}
+          {account ? ` · ${account}` : ""} · {when}
+          {item.latest ? ` · draft v${item.latest.version}` : ""}
+        </p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <StatusBadge status={item.publishIssue ?? item.status} className="px-2">{statusLabel}</StatusBadge>
+          {approval && <StatusBadge tone={approval.tone} className="px-2">{approval.text}</StatusBadge>}
+          {extra}
         </div>
         {dateAction}
+        <SectionStrip sections={sections} />
       </div>
     </PeekSlot>
   );

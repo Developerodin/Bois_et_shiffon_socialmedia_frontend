@@ -46,7 +46,7 @@ type Decision = { id: string; verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJEC
 type ProductIssue = { productId?: string; campaignId?: string; kind: "availability" | "price" | "offer"; message: string; refuses: boolean; overridable: boolean };
 /** The post's campaign; times are brand wall-clock strings, `ends` null for a standing priority. */
 type Campaign = { kind: "offer" | "campaign" | "priority"; name: string; offer: string | null; discountPercent: number | null; code: string | null; starts: string; ends: string | null; timeZone: string; withdrawn: boolean };
-type Release = {
+export type Release = {
   latestVersion: number | null;
   /** The latest draft's packageHash: decide's pin when the parent lists none (the reel page). Older servers omit it. */
   latestPackageHash?: string | null;
@@ -201,7 +201,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
 
   return (
     <section aria-labelledby="release-h" className={cn("flex flex-col gap-4 rounded-xl border border-border p-4", className)}>
-      <h2 id="release-h" className="text-sm font-semibold">Approval and publishing</h2>
+      <h2 id="release-h" data-review className="text-sm font-semibold">Approval and publishing</h2>
       {data.campaign && <p className="text-sm">{campaignLine(data.campaign)}</p>}
       {pinLink && <p className="break-all text-sm"><span className="text-muted-foreground">This pin leads to</span> {pinLink}</p>}
       {data.videoUrl !== undefined && (
@@ -1121,7 +1121,7 @@ function History({ data, canPublish, onSettle, onAct }: { data: Release; canPubl
 
   return (
     <div className="border-t border-border pt-4">
-      <h3 className="text-xs font-semibold text-muted-foreground">History</h3>
+      <h3 id="history-h" className="text-xs font-semibold text-muted-foreground">History</h3>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       <ol className="mt-2 flex flex-col divide-y divide-border">
         {rows.map(({ key, d, a }) => {

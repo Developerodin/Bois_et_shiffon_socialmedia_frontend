@@ -483,3 +483,12 @@ details[open] > :not(summary) {
 @media (prefers-reduced-motion: reduce) {
   .feed-in { animation: none; }
 }
+
+/* The post review drawer numbers its sections (01 Checks, 02 Brief, …) in the order they appear on the post. */
+.post-review { counter-reset: review; }
+.post-review h2[data-review]::before {
+  counter-increment: review;
+  content: counter(review, decimal-leading-zero) "\00a0\00a0";
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
