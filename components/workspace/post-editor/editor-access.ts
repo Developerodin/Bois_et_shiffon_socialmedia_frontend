@@ -1,0 +1,36 @@
+import type { ContentItem } from "@/components/workspace/content-panels";
+
+/** Statuses whose draft is fixed: the drawer's rule (ContentView `locked`). */
+const LOCKED = ["SCHEDULED", "PUBLISHED", "REVIEWED"];
+
+/** The full-page editor's address for a post; the drawer's Open full page leads here when the flag is on. */
+export const postEditorHref = (id: string) => `/calendar/${encodeURIComponent(id)}/edit`;
+
+/** The drawer's address for a post: where the editor returns after saving or cancelling. */
+export const postDrawerHref = (id: string) => `/calendar?post=${encodeURIComponent(id)}`;
+
+export type EditorRefusal = "permission" | "story" | "studio" | "locked" | null;
+
+/**
+ * Why this post can't be edited on the full page, or null when it can. The page checks this itself (a link can be
+ * opened by anyone), with the drawer's rule: content.create, not locked, not a story (edited on the phone) or a reel
+ * made in Reels (edited there). The server's `edit` action checks again.
+ */
+export function editorRefusal(item: Pick<ContentItem, "channel" | "status" | "studio">, perms: readonly string[]): EditorRefusal {
+  if (!perms.includes("content.create")) return "permission";
+  if (item.channel === "INSTAGRAM_STORY") return "story";
+  if (item.studio) return "studio";
+  if (LOCKED.includes(item.status)) return "locked";
+  return null;
+}
+
+/** Whether the drawer offers the full page for a post (the flag on and the editor would take it). */
+export const offersFullEditor = (item: Pick<ContentItem, "channel" | "status" | "studio"> | undefined, perms: readonly string[], on: boolean) =>
+  on && !!item && editorRefusal(item, perms) === null;
+
+export const REFUSAL_TEXT: Record<Exclude<EditorRefusal, null>, string> = {
+  permission: "Your role can't edit posts for this business. Ask a workspace admin for access.",
+  story: "Stories are edited on the phone.",
+  studio: "This reel was made in Reels. Change its plan, video and caption there.",
+  locked: "This post is scheduled or already out, so its draft can't change here.",
+};

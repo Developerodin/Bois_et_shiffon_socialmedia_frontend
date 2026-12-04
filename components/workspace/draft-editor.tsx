@@ -1,16 +1,17 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
-import { errorMessage, request } from "@/components/settings/api";
+import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { captionMaxFor, hashtagLimitFor, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
+import { captionMaxFor, hashtagLimitFor, postText, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
 import { MadeForKids, PRIVACY_LABEL, tagList } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
+import type { Posted } from "@/components/workspace/post-review/draft-section";
 
 type Body = NonNullable<ContentItem["latest"]>["body"];
 const EMPTY: Body = { hook: "", caption: "", hashtags: [], slides: [], script: [], pinTitle: "", altText: "" };
@@ -20,7 +21,7 @@ const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
  * Edit the draft by hand. Saving makes a new version that goes back to the Quality check;
  * any approval of the old version stops holding, and the editor can't approve their own version.
  */
-export function DraftEditor(props: { url: string; item: ContentItem; onSaved: () => void; onCancel: () => void }) {
+export function DraftEditor(props: EditorProps) {
   // A story's frames are made on the phone; the web shows them read-only.
   if (props.item.channel === "INSTAGRAM_STORY") {
     return (
@@ -33,7 +34,24 @@ export function DraftEditor(props: { url: string; item: ContentItem; onSaved: ()
   return <TextDraftEditor {...props} />;
 }
 
-function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: ContentItem; onSaved: () => void; onCancel: () => void }) {
+type EditorProps = {
+  url: string;
+  item: ContentItem;
+  onSaved: () => void;
+  onCancel: () => void;
+  /**
+   * The full-page editor (/calendar/<post>/edit): the fields beside `preview`, the Save row sticky at the bottom with
+   * what saving means, and a 409 says the text stays. Without it, the drawer's form as before.
+   */
+  page?: boolean;
+  /** The post as it would go out with the text typed so far (postText, the publisher's own join), shown beside the fields. */
+  preview?: (posted: Posted) => ReactNode;
+};
+
+/** The hashtags as they post: each with one "#", as the counter counts them. */
+const asTags = (tags: string[]) => tags.map((h) => `#${h.replace(/^#*/, "")}`);
+
+function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview }: EditorProps) {
   const start = item.latest?.body ?? EMPTY;
   // The version this edit is based on, fixed when the editor opens: the item prop refreshes every few
   // seconds, and sending the fresh version would silently overwrite someone else's newer save.
@@ -90,10 +108,17 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
     altText: start.altText ?? "",
     ...(ch === "PINTEREST_PIN" ? { pinLink: (start.pinLink ?? "").trim() } : {}),
   };
-  const dirty = ytDirty || JSON.stringify(body) !== JSON.stringify(startBody);
+  // Saved: no longer unsaved while the full page moves on (the drawer's editor unmounts instead).
+  const [saved, setSaved] = useState(false);
+  const dirty = !saved && (ytDirty || JSON.stringify(body) !== JSON.stringify(startBody));
 
   // Leaving the page with unsaved text asks first; the unsaved-changes bar can save it or close the editor.
   useUnsavedGuard(dirty, { label: "this draft", save: submit, discard: onCancel });
+  // The publisher's text (shared postText) for the preview, with the hashtags as the counter above counts them.
+  const posted: Posted = {
+    text: postText({ ...start, caption, hashtags: asTags(body.hashtags) }),
+    ...(ch === "PINTEREST_PIN" ? { title: pinTitle.trim() || start.hook?.trim() || item.title, link: pinLink.trim() || null } : {}),
+  };
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -118,10 +143,11 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
       // the approved version's pictures can be published, and pictures are added to it as a new draft.
       const pictures = item.latest?.body.photoKeys === undefined ? { photoKeys: [] } : {};
       await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, body: { ...body, ...pictures, ...(youtube ? { youtube } : {}) } }) });
+      setSaved(true);
       onSaved();
       return true;
     } catch (err) {
-      setError(errorMessage(err));
+      setError(page ? pageSaveError(err) : errorMessage(err));
       return false;
     } finally {
       setPending(false);
@@ -137,8 +163,10 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
   );
 
   return (
-    <form onSubmit={save} className="mt-3 flex flex-col gap-4" aria-label="Edit draft">
-      {(item.status === "AWAITING_APPROVAL" || item.status === "APPROVED") && (
+    <form onSubmit={save} className={cn("flex flex-col gap-4", !page && "mt-3")} aria-label="Edit draft">
+      <div className={cn(page && "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start")}>
+      <div className="flex min-w-0 flex-col gap-4">
+      {!page && (item.status === "AWAITING_APPROVAL" || item.status === "APPROVED") && (
         <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
           <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
           Saving makes v{baseVersion + 1}. It goes back to the quality check and needs a fresh approval.
@@ -209,25 +237,36 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
           <Textarea id="ed-alt" value={altText} onChange={(e) => setAltText(e.target.value)} rows={2} />
         </div>
       )}
+      </div>
+      {preview && <div className="min-w-0 lg:sticky lg:top-4">{preview(posted)}</div>}
+      </div>
       {error && (
         <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
           <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
           {error}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={pending || !dirty}>{pending ? "Saving…" : `Save as v${baseVersion + 1}`}</Button>
+      <div className={cn("flex flex-wrap items-center gap-2", page && "sticky bottom-0 z-10 -mx-4 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6")}>
+        <Button type="submit" className={cn(page && "min-h-11")} disabled={pending || !dirty}>{pending ? "Saving…" : `Save as v${baseVersion + 1}`}</Button>
         <Button
           type="button"
           variant="ghost"
+          className={cn(page && "min-h-11")}
           disabled={pending}
           onClick={() => (dirty && !discarding ? setDiscarding(true) : onCancel())}
         >
           {discarding ? "Discard changes" : "Cancel"}
         </Button>
         {discarding && <span className="text-xs text-muted-foreground">Click again to throw away your edits.</span>}
+        {page && !discarding && <span className="text-xs text-muted-foreground">Saving makes v{baseVersion + 1}: it needs the Quality check and a fresh approval.</span>}
       </div>
       <p className="text-xs text-muted-foreground">Someone else with approval rights signs off your version.</p>
     </form>
   );
+}
+
+/** A save that failed on the full page. A 409 (someone saved a newer version first) says the typed text is still here. */
+export function pageSaveError(err: unknown): string {
+  const msg = errorMessage(err);
+  return err instanceof ApiError && err.status === 409 ? `${msg} Your text is still here: copy what you need, then reload to start from the newer version.` : msg;
 }

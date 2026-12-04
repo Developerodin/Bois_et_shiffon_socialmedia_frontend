@@ -47,7 +47,7 @@ export default async function CalendarPage() {
       {/* No visible header: the calendar's own toolbar starts the page (owner). The breadcrumb names it; screen readers still get a heading. */}
       <h1 className="sr-only">Content calendar</h1>
       {/* Remount on brand switch so the calendar, its filters' options and the peek reset cleanly. */}
-      <CalendarBoard key={shell.activeBrandId} workspaceId={shell.activeWorkspaceId} brandId={shell.activeBrandId} perms={shell.brandPermissions} userId={shell.user.id} reelsOn={featureOn("reels", shell.activeWorkspaceId)} />
+      <CalendarBoard key={shell.activeBrandId} workspaceId={shell.activeWorkspaceId} brandId={shell.activeBrandId} perms={shell.brandPermissions} userId={shell.user.id} reelsOn={featureOn("reels", shell.activeWorkspaceId)} editorOn={featureOn("posteditor", shell.activeWorkspaceId)} />
     </div>
   );
 }
