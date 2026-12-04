@@ -8,9 +8,26 @@ import { modernZoneName, RENAMED_ZONES } from "@/shared";
  */
 export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+/**
+ * One Intl.DateTimeFormat per locale and options (zone included), reused: building one costs ~60 µs and a calendar card
+ * formats about six times per render (review L1). Formatting with it gives what toLocale*String gives for the same
+ * options. The keys are a few zones × a few styles; the map is emptied past 500 as a guard.
+ */
+export function formatter(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale ?? ""}|${JSON.stringify(options)}`;
+  let f = formatters.get(key);
+  if (!f) {
+    if (formatters.size >= 500) formatters.clear();
+    f = new Intl.DateTimeFormat(locale, options);
+    formatters.set(key, f);
+  }
+  return f;
+}
+
 /** `instant` as "YYYY-MM-DDTHH:mm" in `zone`. */
 export function wallIn(instant: Date, zone: string): string {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(instant);
+  const parts = formatter("en-GB", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(instant);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }
@@ -137,16 +154,16 @@ const H23 = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
 function inZone(at: Date, zone: string, style: TimeStyle, { locale, now = new Date() }: FormatOpts): string {
   switch (style) {
     case "time":
-      return at.toLocaleTimeString(locale, { timeZone: zone, ...H23 });
+      return formatter(locale, { timeZone: zone, ...H23 }).format(at);
     case "dayTime":
-      return at.toLocaleString(locale, { timeZone: zone, day: "numeric", month: "short", ...H23 });
+      return formatter(locale, { timeZone: zone, day: "numeric", month: "short", ...H23 }).format(at);
     case "clock":
       return inZone(at, zone, zoneDay(at, zone) === zoneDay(now, zone) ? "time" : "dayTime", { locale, now });
     case "date":
-      return at.toLocaleDateString(locale, { timeZone: zone, day: "numeric", month: "short", year: "numeric" });
+      return formatter(locale, { timeZone: zone, day: "numeric", month: "short", year: "numeric" }).format(at);
     case "full": {
       const other = zoneDay(at, zone).slice(0, 4) !== zoneDay(now, zone).slice(0, 4);
-      return at.toLocaleString(locale, { timeZone: zone, weekday: "short", day: "numeric", month: "short", ...(other ? { year: "numeric" } : {}), ...H23 });
+      return formatter(locale, { timeZone: zone, weekday: "short", day: "numeric", month: "short", ...(other ? { year: "numeric" } : {}), ...H23 }).format(at);
     }
   }
 }
