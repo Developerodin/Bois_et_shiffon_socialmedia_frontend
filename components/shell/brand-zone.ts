@@ -4,12 +4,13 @@ import { useCallback, useMemo } from "react";
 import { request } from "@/components/settings/api";
 import { JOB_INTERVALS, putShared, refetchShared, useJob } from "@/components/workspace/use-job";
 import { bothTimes, brandZoneOf, browserZone, yourTime, yourTimeHint, type TimeStyle, type Zones } from "@/lib/zoned-time";
+import type { BrandZoneDto } from "@/shared";
 
 /**
- * The server's answer for the brand's zone (GET/PUT .../time-zone, shared/brand-zone.ts on the server). Declared here
- * until the web's shared/ copy is synced with it; an older server's campaigns read sends only `timeZone` (null = unset).
+ * The server's answer for the brand's zone (GET/PUT .../time-zone: BrandZoneDto). Read loosely: an older server's
+ * campaigns read sends only `timeZone` (null = unset).
  */
-type BrandZoneAnswer = { timeZone?: string | null; timeZoneSet?: boolean };
+type BrandZoneAnswer = Partial<Omit<BrandZoneDto, "timeZone">> & { timeZone?: string | null };
 
 export type BrandZone = {
   /** The brand's zone; undefined while it is read. UTC when the brand never set one (`set` false). */
