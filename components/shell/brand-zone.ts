@@ -78,13 +78,19 @@ export type BrandTimes = BrandZone & {
 };
 
 /**
- * Formatters bound to the brand's zone and the viewer's. While the zone is read (or when it can't be), times show in
- * the viewer's zone alone, as they did before; the calendar and the date inputs wait for it instead.
+ * Formatters bound to the brand's zone and the viewer's. While the zone is read, times show in the viewer's zone alone,
+ * as they did before; when it can't be read, the same, marked "your time". The calendar and the date inputs wait for
+ * it (or show Retry) instead.
  */
 export function useBrandTimes(base: string | null): BrandTimes {
   const bz = useBrandZone(base);
   const zones = useMemo<Zones>(() => ({ brand: bz.zone ?? bz.viewer, viewer: bz.viewer }), [bz.zone, bz.viewer]);
-  const fmt = useCallback((iso: string, style: TimeStyle = "dayTime") => bothTimes(iso, zones, style), [zones]);
+  // A failed read shows the viewer's clock, said so, never passed off as the brand's.
+  const failed = bz.failed;
+  const fmt = useCallback((iso: string, style: TimeStyle = "dayTime") => {
+    const text = bothTimes(iso, zones, style);
+    return failed && style !== "date" ? `${text} your time` : text;
+  }, [zones, failed]);
   const yours = useCallback((iso: string) => yourTime(iso, zones), [zones]);
   const hint = useCallback((iso: string) => yourTimeHint(iso, zones), [zones]);
   return useMemo(() => ({ ...bz, fmt, yours, hint, zones }), [bz, fmt, yours, hint, zones]);
