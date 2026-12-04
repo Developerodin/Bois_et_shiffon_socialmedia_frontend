@@ -1455,7 +1455,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
             />
           )}
 
-          <BriefSection brief={brief} />
+          <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} />
 
           <ChecksSection item={item} release={release ?? undefined} canEdit={canEdit && !editing} onEdit={() => setEditing(true)} />
 

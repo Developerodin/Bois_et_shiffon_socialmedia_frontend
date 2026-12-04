@@ -14,6 +14,7 @@ import { addedTooMany, addPhotosEdit, EDITABLE, afterShow, arrivedSince, boardCh
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
 import type { Readiness } from "@/components/workspace/post-review/review-state";
+import type { ProductCardData } from "@/components/workspace/post-review/product-cards";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -89,6 +90,8 @@ export type Release = {
   photoRemovals?: PhotoRemoval[];
   /** The text as the publisher sends it (a Pin: with its title and link); null without a draft; older servers omit it. */
   posted?: { text: string; title?: string; link?: string | null } | null;
+  /** The draft's products for the drawer's cards (up to 10); older servers omit it. */
+  products?: ProductCardData[];
 };
 type PhotoRemoval = { by: string; pictures: number[]; from: number | null; to: number | null; at: string };
 /** "Asha took picture 2 off (v1 → v2)". */

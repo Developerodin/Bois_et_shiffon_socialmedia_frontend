@@ -1,5 +1,7 @@
 "use client";
 
+import { ProductCards, type ProductCardData } from "@/components/workspace/post-review/product-cards";
+
 /** The brief fields the post view reads (the workflow's Brief writer, or "written by hand" in New post). */
 export type Brief = { goal?: string; audience?: string; keyMessage?: string; products?: string[]; cta?: string; visual?: string; questions?: string[]; angle?: string; written?: boolean };
 
@@ -24,11 +26,15 @@ function BriefRows({ rows, questions }: { rows: readonly (readonly [string, stri
   );
 }
 
-/** The post's brief in the review drawer: goal, audience, message and products open; ask, visual and questions under "More". */
-export function BriefSection({ brief }: { brief: Brief }) {
+/**
+ * The post's products (cards from the post view, when it has arrived) and its brief: goal, audience, message and products
+ * open; ask, visual and questions under "More". `issues`: the product gate's, shown on their card.
+ */
+export function BriefSection({ brief, products = [], issues }: { brief: Brief; products?: readonly ProductCardData[]; issues?: readonly { productId?: string; message: string; refuses: boolean }[] }) {
   return (
     <section aria-labelledby="brief-h" className="border-t border-border pt-5">
-      <h2 id="brief-h" data-review className="text-sm font-semibold">Brief</h2>
+      <h2 id="brief-h" data-review className="text-sm font-semibold">{products.length ? "Product and brief" : "Brief"}</h2>
+      {products.length > 0 && <div className="mt-3"><ProductCards products={products} issues={issues} /></div>}
       {brief.keyMessage ? (
         <>
           <BriefRows rows={[["Goal", brief.goal], ["Audience", brief.audience], ["Message", brief.keyMessage], ["Products", brief.products?.length ? brief.products.join(", ") : "None named (team to choose)"]]} />
