@@ -14,6 +14,9 @@ export function SectionStrip({ sections, refresh = "" }: { sections: readonly Re
   const [active, setActive] = useState<string | null>(sections[0]?.id ?? null);
   const key = sections.map((s) => s.id).join(" ");
   const visible = useRef(new Set<string>());
+  // While a click's scroll runs, the clicked section stays current: the headings it passes would otherwise take over,
+  // and a last section too short to reach the top band would never become current at all.
+  const lockedUntil = useRef(0);
   useEffect(() => {
     const targets = sections.map((s) => document.getElementById(s.id)).filter((e): e is HTMLElement => e !== null);
     const root = targets[0]?.closest<HTMLElement>("[data-peek-body]") ?? null;
@@ -27,7 +30,7 @@ export function SectionStrip({ sections, refresh = "" }: { sections: readonly Re
           else seen.delete(e.target.id);
         }
         const first = sections.find((s) => seen.has(s.id));
-        if (first) setActive(first.id);
+        if (first && Date.now() >= lockedUntil.current) setActive(first.id);
       },
       // The top band of the scroller: a heading counts once it reaches the upper part, under the sticky header.
       { root, rootMargin: "0px 0px -60% 0px" },
@@ -42,6 +45,10 @@ export function SectionStrip({ sections, refresh = "" }: { sections: readonly Re
     const el = document.getElementById(id);
     if (!el) return;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    // Held until the scroll ends (scrollend), or 1.5 s where scrollend isn't fired or nothing scrolls.
+    lockedUntil.current = Date.now() + 1500;
+    const root = el.closest<HTMLElement>("[data-peek-body]");
+    root?.addEventListener("scrollend", () => (lockedUntil.current = Date.now() + 100), { once: true });
     el.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
     setActive(id);
   };
