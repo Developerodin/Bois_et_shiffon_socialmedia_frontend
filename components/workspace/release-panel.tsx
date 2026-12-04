@@ -274,7 +274,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         )
       ) : status === "APPROVED" && data.approvalValid && refused ? (
         canApprove ? (
-          <ApproveForm {...decideProps} blocked={false} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version!, data)} approved />
+          <ApproveForm {...decideProps} blocked={false} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version!, data, times.viewer)} approved />
         ) : (
           <p className="text-sm text-muted-foreground">An issue stops this post. An approver needs to look at it.</p>
         )
