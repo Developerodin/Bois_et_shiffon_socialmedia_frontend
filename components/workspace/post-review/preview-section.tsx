@@ -238,7 +238,7 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
         )}
         {notes.paired[at] && <p className="text-sm"><span className="text-muted-foreground">Slide {at + 1} note (not posted): </span>{notes.paired[at]}</p>}
       </div>
-      <ul aria-label="Pictures" className="flex flex-wrap gap-2">
+      <ul aria-label="Pictures" className="flex flex-wrap gap-4">
         {pictures.map((q, n) => (
           <li key={q.key} className="relative">
             <button
@@ -251,7 +251,9 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
               {q.url && !failed.has(q.key) ? <StablePicture url={q.url} alt="" onError={() => onFailed(q.key)} className="size-14 object-cover" /> : n + 1}
             </button>
             {remove && !editing && (
-              // 24 px to look at, 44 px to touch: the ::before reaches 10 px past each edge.
+              // 24 px to look at, 44 px to touch: the ::before reaches 10 px past each edge. Set 4 px out from the corner,
+              // the touch area ends 14 px past the thumbnail, inside the list's 16 px gap: a tap on the next picture
+              // (or the row below) never lands on this one's Remove (review L4).
               <button
                 type="button"
                 ref={(el) => {
@@ -260,7 +262,7 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
                 }}
                 onClick={() => version !== null && setConfirm({ index: n, key: q.key, version })}
                 aria-label={`Remove picture ${n + 1}`}
-                className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full border border-border bg-background text-muted-foreground before:absolute before:-inset-2.5 before:content-[''] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-border bg-background text-muted-foreground before:absolute before:-inset-2.5 before:content-[''] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Trash2 aria-hidden className="size-3.5" />
               </button>

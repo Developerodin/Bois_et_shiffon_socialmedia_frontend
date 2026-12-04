@@ -61,3 +61,13 @@ describe("the drawer's focus wiring", () => {
     expect(s).toMatch(/await remove\(c\.key, c\.version\);\s+removed\.current = true;/);
   });
 });
+
+describe("the remove button's touch area (review L4)", () => {
+  it("sits 4 px out from the corner with a 16 px gap, so its 44 px area ends before the next picture", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("components/workspace/post-review/preview-section.tsx", "utf8");
+    expect(src).toContain('<ul aria-label="Pictures" className="flex flex-wrap gap-4">');
+    expect(src).toContain('className="absolute -right-1 -top-1 grid size-6');
+    expect(src).toContain("before:-inset-2.5");
+  });
+});
