@@ -9,7 +9,7 @@ import { bothTimes, brandZoneOf, browserZone, yourTime, yourTimeHint, type TimeS
  * The server's answer for the brand's zone (GET/PUT .../time-zone, shared/brand-zone.ts on the server). Declared here
  * until the web's shared/ copy is synced with it; an older server's campaigns read sends only `timeZone` (null = unset).
  */
-type BrandZoneAnswer = { timeZone: string | null; timeZoneSet?: boolean };
+type BrandZoneAnswer = { timeZone?: string | null; timeZoneSet?: boolean };
 
 export type BrandZone = {
   /** The brand's zone; undefined while it is read. UTC when the brand never set one (`set` false). */
@@ -20,10 +20,18 @@ export type BrandZone = {
   known: boolean;
   /** The viewer's own zone (their browser's). */
   viewer: string;
+  /**
+   * The read failed (not "forbidden"): the calendar and the date inputs show it with Retry rather than guess; passive
+   * time text shows the viewer's zone alone meanwhile.
+   */
+  failed: boolean;
+  /** Read again (after `failed`). */
+  retry: () => void;
 };
 
 const zoneUrl = (base: string) => `${base}/time-zone`;
-const pick = (d: BrandZoneAnswer) => d;
+// An object, never the bare zone: useJob's done() sees a cached answer even for an unset (null) zone, so it stops.
+const pick = (d: BrandZoneAnswer): BrandZoneAnswer => ({ timeZone: d.timeZone ?? null, timeZoneSet: d.timeZoneSet });
 // One read per brand per page load: every panel shares it (useJob's per-URL cache); a save puts the new answer in it.
 const readOnce = () => true;
 // A forbidden or missing read won't answer differently on a retry.
@@ -43,13 +51,19 @@ export function useBrandZone(base: string | null): BrandZone {
   const old = !!base && own.failed && own.status === 404;
   const viaCampaigns = useJob(base ? `${base}/campaigns` : "", { pick: pick as (d: never) => BrandZoneAnswer, done: readOnce, intervals: JOB_INTERVALS.tasks, stopOn: STOP, off: !old });
   const answer = own.data ?? (old ? viaCampaigns.data : null);
-  const failed = old ? viaCampaigns.failed : own.failed;
+  const job = old ? viaCampaigns : own;
+  const failed = job.failed;
+  // Forbidden (a role without brand.read): nothing to retry, times show in the viewer's zone.
+  const forbidden = failed && job.status === 403;
+  const reload = job.reload;
+  const retry = useCallback(() => void reload(), [reload]);
   return useMemo(() => {
-    if (!base || (!answer && failed)) return { zone: viewer, set: true, known: false, viewer };
-    if (!answer) return { zone: undefined, set: true, known: false, viewer };
+    if (!base || (!answer && forbidden)) return { zone: viewer, set: true, known: false, viewer, failed: false, retry };
+    if (!answer && failed) return { zone: viewer, set: true, known: false, viewer, failed: true, retry };
+    if (!answer) return { zone: undefined, set: true, known: false, viewer, failed: false, retry };
     const { zone, set } = brandZoneOf(answer);
-    return { zone, set, known: true, viewer };
-  }, [base, answer, failed, viewer]);
+    return { zone, set, known: true, viewer, failed: false, retry };
+  }, [base, answer, failed, forbidden, viewer, retry]);
 }
 
 export type BrandTimes = BrandZone & {

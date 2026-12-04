@@ -184,7 +184,7 @@ const knownZone = (zone: string) => {
  * `timeZone`, null when never set). Unset reads as UTC, as the server judges brand days then, with `set` false so the
  * apps can offer the setting. A zone this browser can't use reads as UTC too.
  */
-export function brandZoneOf(r: { timeZone: string | null; timeZoneSet?: boolean }): { zone: string; set: boolean } {
+export function brandZoneOf(r: { timeZone?: string | null; timeZoneSet?: boolean }): { zone: string; set: boolean } {
   const set = r.timeZoneSet ?? r.timeZone != null;
   return set && r.timeZone && knownZone(r.timeZone) ? { zone: r.timeZone, set: true } : { zone: "UTC", set: false };
 }

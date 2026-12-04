@@ -57,6 +57,8 @@ describe("brandZoneOf: one reading of the server's answer", () => {
     // An older server: null means never set.
     expect(brandZoneOf({ timeZone: null })).toEqual({ zone: "UTC", set: false });
     expect(brandZoneOf({ timeZone: KOL })).toEqual({ zone: KOL, set: true });
+    // No timeZone key at all: unset.
+    expect(brandZoneOf({})).toEqual({ zone: "UTC", set: false });
   });
   it("a zone the browser doesn't know reads as UTC, unset", () => {
     expect(brandZoneOf({ timeZone: "Mars/Olympus", timeZoneSet: true })).toEqual({ zone: "UTC", set: false });
