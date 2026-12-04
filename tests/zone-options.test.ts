@@ -6,9 +6,10 @@ describe("zone options", () => {
     expect(zoneName("Europe/Paris")).toBe("Paris (Central European Time)");
     expect(zoneName("America/New_York")).toBe("New York (Eastern Time)");
   });
-  it("keeps the current zone even when it is an old alias, sorted by name", () => {
+  it("offers a zone saved by its old name under today's, once, sorted by name", () => {
     const all = zoneOptions("Asia/Calcutta");
-    expect(all.some((z) => z.id === "Asia/Calcutta")).toBe(true);
+    expect(all.filter((z) => z.id === "Asia/Kolkata")).toHaveLength(1);
+    expect(all.some((z) => z.id === "Asia/Calcutta")).toBe(false);
     expect(all.map((z) => z.label)).toEqual([...all.map((z) => z.label)].sort((a, b) => a.localeCompare(b)));
   });
   it("finds by city, region or long name, ignoring case and spaces vs underscores", () => {

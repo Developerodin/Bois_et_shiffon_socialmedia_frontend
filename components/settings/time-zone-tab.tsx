@@ -26,7 +26,8 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
   if (bz.failed) return <LoadError message="Couldn't read the business's time zone." onRetry={bz.retry} />;
   if (bz.zone === undefined) return <ListSkeleton label="Loading the time zone" rows={1} />;
   // Unset: the picker starts on the viewer's own zone, the likeliest pick.
-  const current = bz.known && bz.set ? bz.zone : null;
+  // Today's name: the server may store the runtime's older spelling (Asia/Calcutta for Asia/Kolkata), the same zone.
+  const current = bz.known && bz.set ? canonicalZone(bz.zone) : null;
   const shown = choice ?? current ?? canonicalZone(bz.viewer);
   const changed = shown !== current;
 

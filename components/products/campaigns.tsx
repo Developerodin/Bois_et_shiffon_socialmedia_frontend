@@ -49,7 +49,8 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
   if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
   // null until the brand sets a zone (the first save asks for it); the server reads unset as UTC (brandZoneOf).
   const zoneRead = brandZoneOf(state.data);
-  const timeZone = zoneRead.set ? zoneRead.zone : null;
+  // By today's name (the server may keep the runtime's older one), so the zone lists find it.
+  const timeZone = zoneRead.set ? canonicalZone(zoneRead.zone) : null;
   const base = `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/brands/${encodeURIComponent(brandId)}`;
   const now = Date.now();
   const ended = (c: Campaign) => c.endsAt !== null && new Date(c.endsAt).getTime() <= now;

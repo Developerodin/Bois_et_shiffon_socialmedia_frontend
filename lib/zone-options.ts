@@ -17,10 +17,10 @@ export type ZoneOption = { id: string; label: string };
 
 /**
  * Every zone the browser knows, by readable name and today's id (browsers still list "Asia/Calcutta": offered as
- * "Asia/Kolkata"); `current` kept even when it's an old alias, so the picker shows what is saved.
+ * "Asia/Kolkata"); `current` is offered by its today's name too, so a zone saved as "Asia/Calcutta" is the one picked.
  */
 export const zoneOptions = (current: string): ZoneOption[] =>
-  [...new Set([current, ...Intl.supportedValuesOf("timeZone").map(canonicalZone)])].map((id) => ({ id, label: zoneName(id) })).sort((a, b) => a.label.localeCompare(b.label));
+  [...new Set([canonicalZone(current), ...Intl.supportedValuesOf("timeZone").map(canonicalZone)])].map((id) => ({ id, label: zoneName(id) })).sort((a, b) => a.label.localeCompare(b.label));
 
 /** The options whose id or name holds `query` (case and "_" vs space ignored); all of them for a blank query. */
 export function findZones(all: ZoneOption[], query: string): ZoneOption[] {
