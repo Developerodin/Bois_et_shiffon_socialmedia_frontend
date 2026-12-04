@@ -26,7 +26,7 @@ import { ChecksSection } from "@/components/workspace/post-review/checks-section
 import { BriefSection, type Brief } from "@/components/workspace/post-review/brief-section";
 import { DraftSection } from "@/components/workspace/post-review/draft-section";
 import type { ReviewSection } from "@/components/workspace/post-review/section-strip";
-import { readinessPill } from "@/components/workspace/post-review/review-state";
+import { pictureState, readinessPill } from "@/components/workspace/post-review/review-state";
 import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
 
 const asRelease = (d: Release) => d;
@@ -894,14 +894,16 @@ function DayPosts({ posts, accounts, onPick }: { posts: ContentItem[]; accounts:
     <ul className="flex flex-col">
       {posts.map((i) => {
         const time = i.scheduledFor ? shortTime(i.scheduledFor) : null;
+        const details = postCardDetails(i, accounts);
         return (
           <DayRow
             key={i.id}
             onClick={() => onPick(i.id)}
+            thumb={details.thumb ? <PostThumb url={details.thumb} className="size-10 shrink-0 rounded bg-muted object-cover" /> : <span aria-hidden className="size-10 shrink-0 rounded bg-muted" />}
             meta={
               <>
                 {time && <span className="tabular-nums">{time} &middot; </span>}
-                {[CHANNEL_LABEL[i.channel] ?? i.channel, productLabel(i.products), stageHint(i), postCardLine({ ...postCardDetails(i, accounts), format: null })].filter(Boolean).join(" · ")}
+                {[CHANNEL_LABEL[i.channel] ?? i.channel, productLabel(i.products), stageHint(i), postCardLine({ ...details, format: null }), pictureState(i.channel, CHANNEL_PROVIDER[i.channel] ?? null, i.latest?.body.photoKeys)].filter(Boolean).join(" · ")}
               </>
             }
             status={<StatusBadge quiet status={i.publishIssue ?? i.status}>{statusText(i)}</StatusBadge>}
