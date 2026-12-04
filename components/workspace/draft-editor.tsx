@@ -60,11 +60,18 @@ type EditorProps = {
 export const POST_PRODUCTS_MAX = 10;
 
 /** The post's linked products as the picker's chips: named from the list read, by id alone when an older server sent no names. */
-export function linkedProducts(item: Pick<ContentItem, "productIds" | "products">): PickedProduct[] {
+export function linkedProducts(item: Pick<ContentItem, "productIds" | "products"> & { latest?: { body: object } | null }): PickedProduct[] {
   const named = item.products ?? [];
-  const ids = item.productIds ?? named.map((p) => p.id);
+  // The latest draft's own list first: the server compares a change against it (saveDraft's linkedIds).
+  const own = (item.latest?.body as { productIds?: string[] } | undefined)?.productIds;
+  const ids = own ?? item.productIds ?? named.map((p) => p.id);
   return ids.map((id) => ({ id, title: named.find((p) => p.id === id)?.name ?? "Linked product", imageUrl: null, sku: null }));
 }
+
+/** `list` with "" added up to `n` entries. */
+const padTo = (list: string[], n: number) => (list.length >= n ? list : [...list, ...Array<string>(n - list.length).fill("")]);
+/** A blank line with a written one after it. */
+export const interiorBlank = (list: readonly string[]) => list.some((l, n) => !l.trim() && list.slice(n + 1).some((x) => x.trim()));
 
 /** The hashtags as they post: each with one "#", as the counter counts them. */
 const asTags = (tags: string[]) => tags.map((h) => `#${h.replace(/^#*/, "")}`);
@@ -90,10 +97,17 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const hadProducts = linkedProducts(item);
   const [products, setProducts] = useState<PickedProduct[]>(hadProducts);
   const productsDirty = !!library && (products.length !== hadProducts.length || products.some((p) => !hadProducts.some((h) => h.id === p.id)));
+  // A picture was moved: from then on this form keeps the carousel's notes beside their pictures itself.
+  const [moved, setMoved] = useState(false);
   const changePictures = (keys: string[], op: PictureOp) => {
     setPhotoKeys(keys);
-    // A carousel's slide notes pair with its pictures by position: they move and go with them.
-    if (item.channel === "INSTAGRAM_CAROUSEL" && op.kind !== "add") setSlides((s) => slidesAfter(s.split("\n"), op).join("\n"));
+    if (item.channel !== "INSTAGRAM_CAROUSEL" || op.kind === "add") return;
+    // A carousel's slide notes pair with their pictures by position. A removal alone is left to the server, which drops
+    // the removed picture's note from the stored notes, blank ones included (saveDraft); after a move, the notes typed
+    // here no longer match the stored ones, so they move and go with their pictures here (padded to the pictures first,
+    // so a picture past the last note takes its place along).
+    if (op.kind === "move") setMoved(true);
+    if (op.kind === "move" || moved) setSlides((s) => slidesAfter(padTo(s.split("\n"), photoKeys.length), op).join("\n").replace(/(\n)+$/, ""));
   };
   // A YouTube post's settings; its video and Short flag aren't edited here (the server keeps them).
   const yt = start.youtube;
@@ -168,7 +182,10 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       setError(`Instagram allows ${tagLimit.max} hashtags at most.`);
       return false;
     }
-    const pictureProblem = editsPictures ? picturesProblem(ch, photoKeys, hadKeys) : null;
+    // Blank notes are dropped when saving (here and on the server), which would shift every later note onto the wrong
+    // picture once the form keeps the notes itself: say so rather than save them misplaced.
+    const notesProblem = editsPictures && moved && interiorBlank(slides.split("\n")) ? "A slide note is empty between others: write it or delete the empty line, so each note stays with its picture." : null;
+    const pictureProblem = editsPictures ? (picturesProblem(ch, photoKeys, hadKeys) ?? notesProblem) : null;
     if (pictureProblem) {
       setError(pictureProblem);
       return false;

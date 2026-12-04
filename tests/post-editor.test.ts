@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/components/settings/api";
-import { DraftEditor, linkedProducts, pageSaveError, POST_PRODUCTS_MAX } from "@/components/workspace/draft-editor";
+import { DraftEditor, interiorBlank, linkedProducts, pageSaveError, POST_PRODUCTS_MAX } from "@/components/workspace/draft-editor";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import { moveItem, picturesProblem, slidesAfter } from "@/components/workspace/post-editor/media-manager";
 import { editorRefusal, offersFullEditor, postDrawerHref, postEditorHref } from "@/components/workspace/post-editor/editor-access";
@@ -136,5 +136,17 @@ describe("the full page's products", () => {
   it("the drawer's form has no product picker", () => {
     const html = renderToStaticMarkup(createElement(DraftEditor, { url: "/b", item: post("FACEBOOK_POST"), onSaved: () => {}, onCancel: () => {} }));
     expect(html).not.toContain("chosen");
+  });
+});
+
+describe("review fixes", () => {
+  it("finds an empty note between written ones (it would shift later notes when saved)", () => {
+    expect(interiorBlank(["A", "", "C"])).toBe(true);
+    expect(interiorBlank(["A", "B", ""])).toBe(false);
+    expect(interiorBlank(["A", "B"])).toBe(false);
+  });
+  it("starts products from the latest draft's own list, as the server compares", () => {
+    expect(linkedProducts({ productIds: ["a", "b"], latest: { body: { productIds: ["b"] } } }).map((p) => p.id)).toEqual(["b"]);
+    expect(linkedProducts({ productIds: ["a"], latest: { body: {} } }).map((p) => p.id)).toEqual(["a"]);
   });
 });
