@@ -8,7 +8,7 @@ import { AGENDA_BELOW, CELL_FLOOR, dayCards, dayCellLabel, dayKey, gridStep, ite
 import { cn } from "@/lib/utils";
 
 /** The gap (px) between day cells and between weeks. */
-const CELL_GAP = 5;
+const CELL_GAP = 4;
 // A day cell's size before its first measurement (three one-line cards); ResizeObserver replaces it at once.
 const CELL_SIZE = { h: 94, w: 0 };
 
@@ -257,7 +257,7 @@ export function MonthGrid<T>({ month, today: todayKey, headId, byDay, idOf, sele
   const agendaItems = byDay.get(agendaKey) ?? [];
   const many = noun[1].charAt(0).toUpperCase() + noun[1].slice(1);
   return (
-    <div ref={wrap} className="relative flex flex-1 flex-col gap-2 px-4 pt-2 pb-2 @max-[640px]/cal:px-1">
+    <div ref={wrap} className="relative flex flex-1 flex-col gap-1.5 px-4 pt-2 pb-1.5 @max-[640px]/cal:px-1">
       {top}
       {gate(
         <>
@@ -265,7 +265,7 @@ export function MonthGrid<T>({ month, today: todayKey, headId, byDay, idOf, sele
           {notes}
           <div role="table" aria-labelledby={headId} className={cn("flex flex-col gap-1.5 text-xs", !narrow && "flex-1")}>
             <div role="rowgroup">
-              <div role="row" className="grid grid-cols-7 gap-[5px] @max-[640px]/cal:gap-x-0">
+              <div role="row" className="grid grid-cols-7 gap-1 @max-[640px]/cal:gap-x-0">
                 {grid.slice(0, 7).map((d) => (
                   <div key={d.getDay()} role="columnheader" className="px-1.5 text-left text-xs font-semibold uppercase leading-4 tracking-wide text-foreground/70 @max-[640px]/cal:px-0 @max-[640px]/cal:text-center">
                     <abbr title={d.toLocaleDateString(undefined, { weekday: "long" })} className="no-underline">
@@ -296,7 +296,7 @@ export function MonthGrid<T>({ month, today: todayKey, headId, byDay, idOf, sele
               }}
             >
               {weeks.map((week) => (
-                <div key={dayKey(week[0])} role="row" className="grid min-h-0 grid-cols-7 gap-[5px] @max-[640px]/cal:gap-x-0">
+                <div key={dayKey(week[0])} role="row" className="grid min-h-0 grid-cols-7 gap-1 @max-[640px]/cal:gap-x-0">
                   {week.map((d) => {
                     const k = dayKey(d);
                     const items = byDay.get(k) ?? [];

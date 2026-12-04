@@ -996,23 +996,27 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
           {children}
         </LoadGate>
       )}
-      // One line above the grid, so the weeks keep the height: the undated posts behind a "No date" button (its list
-      // opens over the grid) and what each colour means, in words.
+      // The undated posts behind one "No date" button above the grid (its list opens over the grid), so the weeks keep the height.
       top={
-        // The legend wraps beside the button, never under it, so a narrow panel gives it two lines at most.
-        <div className="flex items-center gap-x-4 text-xs text-muted-foreground @max-[640px]/cal:px-1">
-          {undated.length > 0 && <UndatedPosts posts={undated} accounts={accounts} onOpen={onOpen} selectedId={selectedId} zones={zones} />}
-          <ul aria-label="Status colours" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
-            {LEGEND.map(([tone, label]) => (
-              <li key={label} className="flex items-center gap-1.5">
-                <span aria-hidden className={cn("size-2 shrink-0 rounded-full", TONE_DOT[tone])} />
-                {label}
-              </li>
-            ))}
-          </ul>
-        </div>
+        undated.length > 0 && (
+          <div className="flex text-xs @max-[640px]/cal:px-1">
+            <UndatedPosts posts={undated} accounts={accounts} onOpen={onOpen} selectedId={selectedId} zones={zones} />
+          </div>
+        )
       }
       notes={data?.truncated && <p className="text-xs text-muted-foreground">Showing the first 500 posts of this range</p>}
+      footer={
+        // What each colour means, in words: a dot and its label. Tight gaps keep it to one line from a 640 px panel
+        // (1280 x 720 with the assistant docked), so a six-week month there still fits without scrolling.
+        <ul aria-label="Status colours" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-1 text-xs text-muted-foreground @max-[640px]/cal:px-2">
+          {LEGEND.map(([tone, label]) => (
+            <li key={label} className="flex items-center gap-1">
+              <span aria-hidden className={cn("size-2 shrink-0 rounded-full", TONE_DOT[tone])} />
+              {label}
+            </li>
+          ))}
+        </ul>
+      }
     />
   );
 }
@@ -1049,7 +1053,7 @@ function UndatedPosts({ posts, accounts, onOpen, selectedId, zones }: { posts: C
         aria-controls={id}
         aria-current={selected ? "true" : undefined}
         onClick={() => setOpen((o) => !o)}
-        className={cn("h-6 gap-1 px-1.5 text-xs font-medium text-foreground", selected && "bg-accent ring-1 ring-foreground")}
+        className={cn("h-5 gap-1 px-1.5 text-xs font-medium text-foreground", selected && "bg-accent ring-1 ring-foreground")}
       >
         No date &middot; {posts.length}
         <ChevronDown aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
