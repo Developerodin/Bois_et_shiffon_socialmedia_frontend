@@ -4,10 +4,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CloudOff, RefreshCw } from "lucide-react";
 import type { Connection, Provider } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { useChannelConnections, type Conns } from "@/components/social/channel-connection";
 import { Button } from "@/components/ui/button";
 import { CHANNELS, channelById, fmt, panelState, previousPeriod, RANGES, seriesOf, type Channel, type ConnState, type PanelState, type Range, type ReadChannel } from "@/lib/analytics-channels";
-import { clockTime } from "@/lib/time";
 import type { ChannelAnalyticsDto } from "@/shared";
 import { AnalyticsChartCard } from "./analytics-chart-card";
 import { AnalyticsMetricCard, AnalyticsMetricGrid, AnalyticsMetricGridSkeleton } from "./analytics-metric-card";
@@ -49,6 +49,7 @@ function headerStatus(channel: Channel, conn: ConnState, s: PanelState): HeaderS
  */
 export function AnalyticsView({ base, workspaceId, brandId, canSeeConnections, account, days: startDays }: { base: string; workspaceId: string; brandId: string; canSeeConnections: boolean; account: string; days: number }) {
   const conns = useChannelConnections(workspaceId, brandId, canSeeConnections);
+  const times = useBrandTimes(base);
   const [id, setId] = useState(() => (channelById(account) ? account : "instagram"));
   const [days, setDays] = useState<Range>(() => (RANGES as readonly number[]).includes(startDays) ? (startDays as Range) : 28);
   // The address follows the choice (shareable, reload-safe) without a navigation.
@@ -87,7 +88,7 @@ export function AnalyticsView({ base, workspaceId, brandId, canSeeConnections, a
             label={channel.label}
             identity={channel.kind === "manual" ? "Published by hand" : data?.account?.name ?? conn.name ?? " "}
             status={headerStatus(channel, conn.state, state)}
-            freshness={data && channel.kind === "read" ? `Updated ${clockTime(data.readAt)} from ${channel.source}` : null}
+            freshness={data && channel.kind === "read" ? `Updated ${times.fmt(data.readAt, "clock")} from ${channel.source}` : null}
             controls={showRange ? <DateRangeSelector value={days} onChange={setDays} /> : null}
             calendar={channel.calendar}
           />

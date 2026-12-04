@@ -4,13 +4,26 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Clock, LoaderCircle, RefreshCw } from "lucide-react";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { type DataSourceDto, type DataSyncResult, type DataSyncRun } from "@/shared";
-import { clockTime, timeAgo } from "@/lib/time";
+import { timeAgo } from "@/lib/time";
+import { bothTimes, yourTime, type Zones } from "@/lib/zoned-time";
 
-/** "12:04 – 12:06", or only the end when the start isn't recorded (runs from before it was). */
-function runSpan(startedAt: string | null | undefined, at: string, now: number) {
-  return startedAt ? `${clockTime(startedAt, now)} – ${clockTime(at, now)}` : `ended ${clockTime(at, now)}`;
+/** A time in the brand's zone, the viewer's beside it when it differs: "12:04 (07:34 your time)". */
+const clockIn = (iso: string, zones: Zones, now: number) => bothTimes(iso, zones, "clock", { now: new Date(now) });
+
+/**
+ * "12:04 – 12:06 (07:34 – 07:36 your time)", or only the end when the start isn't recorded (runs from before it was).
+ * One bracket for the span, so the two ends don't each carry one.
+ */
+function runSpan(startedAt: string | null | undefined, at: string, zones: Zones, now: number) {
+  if (!startedAt) return `ended ${clockIn(at, zones, now)}`;
+  const brand = (iso: string) => clockIn(iso, { brand: zones.brand, viewer: zones.brand }, now);
+  const from = yourTime(startedAt, zones, { now: new Date(now) });
+  const to = yourTime(at, zones, { now: new Date(now) });
+  const yours = from && to ? ` (${from.replace(/ your time$/, "")} – ${to})` : "";
+  return `${brand(startedAt)} – ${brand(at)}${yours}`;
 }
 
 /** A queued run due within this long reads "starts in a moment" rather than a time. */
@@ -18,18 +31,19 @@ const SOON_MS = 30_000;
 
 /**
  * What SyncedAt says, as text: the state's kind and its line, and in the idle state the last run's span
- * ("last sync 12:04 – 12:06"; null before any run ended). Pure, so it can be checked without rendering.
+ * ("last sync 12:04 – 12:06"; null before any run ended). Times are the brand's (`zones`), the viewer's beside them.
+ * Pure, so it can be checked without rendering.
  */
-export function syncStatus(run: DataSyncRun, last: DataSyncResult | null, now = Date.now()): { kind: "running" | "queued" | "idle"; text: string; lastSync: string | null } {
-  if (run?.state === "running") return { kind: "running", text: `Syncing…${run.since ? ` started ${clockTime(run.since, now)}` : ""}`, lastSync: null };
+export function syncStatus(run: DataSyncRun, last: DataSyncResult | null, zones: Zones, now = Date.now()): { kind: "running" | "queued" | "idle"; text: string; lastSync: string | null } {
+  if (run?.state === "running") return { kind: "running", text: `Syncing…${run.since ? ` started ${clockIn(run.since, zones, now)}` : ""}`, lastSync: null };
   if (run?.state === "queued") {
     const soon = !run.since || Date.parse(run.since) <= now + SOON_MS;
-    return { kind: "queued", text: `Sync queued, ${soon ? "starts in a moment" : `starts ${clockTime(run.since!, now)}`}`, lastSync: null };
+    return { kind: "queued", text: `Sync queued, ${soon ? "starts in a moment" : `starts ${clockIn(run.since!, zones, now)}`}`, lastSync: null };
   }
   return {
     kind: "idle",
     text: last?.okAt ? `Updated ${timeAgo(last.okAt, now)}` : "Not synced yet",
-    lastSync: last?.at ? `last sync ${runSpan(last.startedAt, last.at, now)}` : null,
+    lastSync: last?.at ? `last sync ${runSpan(last.startedAt, last.at, zones, now)}` : null,
   };
 }
 
@@ -73,9 +87,11 @@ export function useReloadWhenSynced(sources: (DataSourceDto | undefined)[], relo
  * is announced here and the tab reloads its numbers (useReloadWhenSynced). Sync now queues a job (POST …/sync):
  * `queued: false` = synced in the last 5 minutes or already queued; 429 = 3 presses this hour (the server says so).
  * `name` tells several sources of one kind apart (two ad accounts). The reason's text is the server's fixed one
- * (`lastResult.error`, shared DATA_SYNC_ERRORS); `reason` only picks the tone and the Connections link.
+ * (`lastResult.error`, shared DATA_SYNC_ERRORS); `reason` only picks the tone and the Connections link. `base`: the
+ * brand's API path, for its time zone.
  */
-export function SyncedAt({ source, syncUrl, name, onChanged }: { source: DataSourceDto; syncUrl: string; name?: string; onChanged: () => void }) {
+export function SyncedAt({ base, source, syncUrl, name, onChanged }: { base: string; source: DataSourceDto; syncUrl: string; name?: string; onChanged: () => void }) {
+  const { zones } = useBrandTimes(base);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
   const last = source.lastResult;
@@ -108,7 +124,7 @@ export function SyncedAt({ source, syncUrl, name, onChanged }: { source: DataSou
   };
 
   const label = name ? `${name}: ` : "";
-  const shown = syncStatus(run, last);
+  const shown = syncStatus(run, last, zones);
   const status =
     shown.kind === "idle" ? (
       <span className="text-muted-foreground">

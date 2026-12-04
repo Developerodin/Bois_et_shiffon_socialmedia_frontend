@@ -25,6 +25,8 @@ import {
   formatDate,
   useLoad,
 } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
+import { brandBase } from "@/lib/tasks-api";
 
 const PURPOSE: Record<Provider, string> = {
   META: "Publish to your Facebook Pages and read Page insights.",
@@ -51,6 +53,7 @@ type Props = {
 
 export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAds = false }: Props) {
   const fetcher = useCallback(() => settingsApi.connections(workspaceId, brandId), [workspaceId, brandId]);
+  const { zones } = useBrandTimes(brandBase(workspaceId, brandId));
   const { state, reload } = useLoad(fetcher);
   const router = useRouter();
   const [busy, setBusy] = useState<Provider | null>(null);
@@ -176,7 +179,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                     <span className="truncate text-sm">{c.displayName}</span>
                     {c.via === "mcp" ? <span className="text-xs text-muted-foreground">Shopify MCP · products only</span> : null}
                     <span className="text-xs text-muted-foreground">
-                      {fresh.has(c.displayName) && c.status === "ACTIVE" ? "just now" : `since ${formatDate(c.connectedAt)}`}
+                      {fresh.has(c.displayName) && c.status === "ACTIVE" ? "just now" : `since ${formatDate(c.connectedAt, zones)}`}
                     </span>
                   </div>
                   {c.status !== "ACTIVE" && (

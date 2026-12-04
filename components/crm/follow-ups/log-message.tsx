@@ -1,27 +1,49 @@
 "use client";
 
+import { useCallback, useState } from "react";
 import { CRM_LIMITS, MESSAGE_MEDIA, type MessageMedium } from "@/shared";
 import type { LoggedMessage } from "@/components/crm/api";
-import { localDateTime, MEDIUM_LABEL, sentAtOf } from "@/components/crm/follow-ups/labels";
+import { MEDIUM_LABEL } from "@/components/crm/follow-ups/labels";
+import type { BrandTimes } from "@/components/shell/brand-zone";
 import { selectClass } from "@/components/settings/shared";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { checkWall, instantOf, wallIn, zoneShort } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
 
-/** A message being logged, as typed. */
+/** A message being logged, as typed. `when`: a wall time ("YYYY-MM-DDTHH:mm") in the brand's zone. */
 export type MessageDraft = { fromCustomer: boolean; medium: MessageMedium; when: string; text: string };
-export const newMessageDraft = (now = new Date()): MessageDraft => ({ fromCustomer: true, medium: "EMAIL", when: localDateTime(now), text: "" });
-/** The draft as sent, or null while the text or the date is missing. */
-export function messageBody(d: MessageDraft): LoggedMessage | null {
-  const sentAt = sentAtOf(d.when);
-  return sentAt && d.text.trim() ? { fromCustomer: d.fromCustomer, medium: d.medium, text: d.text.trim(), sentAt } : null;
+/** Now in the brand's `zone`; no time while the zone is unknown (one made in another zone would be read wrong later). */
+export const newMessageDraft = (zone: string | undefined, now = new Date()): MessageDraft => ({ fromCustomer: true, medium: "EMAIL", when: zone ? wallIn(now, zone) : "", text: "" });
+/** The draft as sent, or null while the text, the date or the brand's zone is missing, or the time is one the zone skips. */
+export function messageBody(d: MessageDraft, zone: string | undefined): LoggedMessage | null {
+  const at = zone ? instantOf(d.when, zone) : null;
+  return at && d.text.trim() ? { fromCustomer: d.fromCustomer, medium: d.medium, text: d.text.trim(), sentAt: at.toISOString() } : null;
+}
+
+/**
+ * A message draft: the edits over newMessageDraft, so a "when" not yet touched follows the brand's zone once it is read
+ * instead of keeping a time made before it. `reset` starts afresh.
+ */
+export function useMessageDraft(zone: string | undefined) {
+  const [edits, setEdits] = useState<Partial<MessageDraft>>({});
+  const draft = { ...newMessageDraft(zone), ...edits };
+  const edit = useCallback((p: Partial<MessageDraft>) => setEdits((e) => ({ ...e, ...p })), []);
+  const reset = useCallback(() => setEdits({}), []);
+  return { draft, edit, reset };
 }
 
 /** The line every log form shows: logging records what happened elsewhere and sends nothing. */
 export const NOTHING_SENT = "This only records what was said elsewhere. Nothing is sent to the customer.";
 
-/** Who wrote, how, when and what: the fields of a logged message (inside the caller's form). */
-export function MessageFields({ idPrefix, draft, onEdit }: { idPrefix: string; draft: MessageDraft; onEdit(patch: Partial<MessageDraft>): void }) {
+/**
+ * Who wrote, how, when and what: the fields of a logged message (inside the caller's form). "When" is typed in the brand's
+ * zone (`times`), labelled with it, with the viewer's own time under it when their clock differs; it waits for the zone.
+ */
+export function MessageFields({ idPrefix, draft, onEdit, times }: { idPrefix: string; draft: MessageDraft; onEdit(patch: Partial<MessageDraft>): void; times: BrandTimes }) {
+  const { zone } = times;
+  const check = zone && draft.when ? checkWall(draft.when, zone) : null;
+  const yours = check?.ok ? times.hint(check.at.toISOString()) : null;
   return (
     <div className="flex flex-col gap-3">
       <fieldset className="flex flex-wrap items-center gap-4 text-sm">
@@ -47,8 +69,10 @@ export function MessageFields({ idPrefix, draft, onEdit }: { idPrefix: string; d
           </select>
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
-          <span className="text-muted-foreground">When</span>
-          <Input type="datetime-local" value={draft.when} max={localDateTime(new Date())} onChange={(e) => onEdit({ when: e.target.value })} required />
+          <span className="text-muted-foreground">When{zone ? ` (${zoneShort(zone, check?.ok ? check.at : new Date())})` : ""}</span>
+          <Input type="datetime-local" value={draft.when} max={zone ? wallIn(new Date(), zone) : undefined} disabled={!zone} onChange={(e) => onEdit({ when: e.target.value })} required />
+          {yours ? <span className="text-xs text-muted-foreground">{yours}</span> : null}
+          {check && !check.ok && check.reason === "gap" ? <span className="text-xs text-destructive">The clocks skip this time there. Pick another.</span> : null}
         </label>
       </div>
       <label className="flex flex-col gap-1.5 text-sm">

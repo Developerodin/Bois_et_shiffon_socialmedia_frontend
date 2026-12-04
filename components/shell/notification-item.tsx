@@ -2,8 +2,8 @@
 
 import { Activity, CircleCheck, Info, ListTodo, TriangleAlert, type LucideIcon } from "lucide-react";
 import { notificationMeta, zoneCity, type NotificationCategory, type NotificationDto } from "@/shared";
-import { dayTime } from "@/lib/time";
-import { zonedDayTime } from "@/lib/zoned-time";
+import { groupByDay as byKey } from "@/lib/calendar-month";
+import { bothTimes, canonicalZone, dayStart, usableZone, yourTime, zonedDayTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { scopeLine } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 
@@ -44,17 +44,25 @@ export function workflowNoticeText(n: NotificationDto): { title: string; detail:
 
 /**
  * A post-date notice in words, in the zone it was set in: "Harsh moved this approved post from Tue 9 Dec, 10:00 to
- * Fri 12 Dec, 14:00 (Paris time). Approval remains valid." Null when the notice carries no dates (an older row).
+ * Fri 12 Dec, 14:00 (Paris time). Approval remains valid." With `viewer` (their browser's zone), the new date in their
+ * time too when their clock differs: "(Paris time; 18:30 your time)". Null when the notice carries no dates (an older row).
  */
-export function postDateText(n: NotificationDto): string | null {
+export function postDateText(n: NotificationDto, viewer?: string): string | null {
   const d = n.postDate;
   if (!d) return null;
   const who = n.actor ? n.actor.name : "Someone";
-  const at = (iso: string | null) => (iso ? zonedDayTime(iso, d.timeZone) : "no date");
+  // A zone this browser can't format (an old browser, a dropped name) reads as UTC, and is named so.
+  const tz = usableZone(d.timeZone);
+  const brand = tz ?? "UTC";
+  const at = (iso: string | null) => (iso ? zonedDayTime(iso, brand) : "no date");
   const verb = d.op === "move" ? "moved this scheduled post" : d.op === "clear" ? "removed the date of this approved post" : "moved this approved post";
-  if (d.op === "set" && !d.from) return `${who} set this approved post for ${at(d.to)} (${zoneCity(d.timeZone)} time). Approval remains valid.`;
+  // One "your time", for the date that matters now (the new one; the old one when it was removed): two would crowd it.
+  const key = d.to ?? d.from;
+  const yours = viewer && key ? yourTime(key, { brand, viewer }) : null;
+  const zone = `(${tz ? `${zoneCity(canonicalZone(d.timeZone))} time` : "UTC"}${yours ? `; ${yours}` : ""})`;
+  if (d.op === "set" && !d.from) return `${who} set this approved post for ${at(d.to)} ${zone}. Approval remains valid.`;
   const span = d.op === "clear" ? ` (was ${at(d.from)})` : ` from ${at(d.from)} to ${at(d.to)}`;
-  return `${who} ${verb}${span} (${zoneCity(d.timeZone)} time). Approval remains valid.`;
+  return `${who} ${verb}${span} ${zone}. Approval remains valid.`;
 }
 
 const NETWORK_NAME: Record<string, string> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
@@ -67,8 +75,8 @@ export function disconnectedText(n: NotificationDto): string {
   return `${d.count === 1 ? "1 planned post" : `${d.count} planned posts`} on ${name} can't go out: ${name} isn't connected`;
 }
 
-/** What happened, in words. The task's title shows beside it as text (never as HTML). A group says how many. */
-export function notificationText(n: NotificationDto): string {
+/** What happened, in words. The task's title shows beside it as text (never as HTML). A group says how many. `viewer`: see postDateText. */
+export function notificationText(n: NotificationDto, viewer?: string): string {
   const flow = workflowNoticeText(n);
   if (flow) return flow.title;
   const who = n.actor ? n.actor.name : "Someone";
@@ -121,7 +129,7 @@ export function notificationText(n: NotificationDto): string {
       // Server text too ("3 pages losing search traffic, e.g. /a"), shown as text.
       return n.alert?.text ?? "Pages losing search traffic";
     case "POST_DATE":
-      return postDateText(n) ?? `${who} changed an approved post's date`;
+      return postDateText(n, viewer) ?? `${who} changed an approved post's date`;
     case "PUBLISH_PROBLEM":
       // The server's refusal (a PublishingError message), shown as text.
       return n.publishProblem?.message ? `Auto-publish couldn't schedule this post: ${n.publishProblem.message.replace(/\.?$/, ".")}` : "Auto-publish couldn't schedule an approved post.";
@@ -143,9 +151,9 @@ const CATEGORY: Record<NotificationCategory, { icon: LucideIcon; tint: string; l
 
 /**
  * A notice's lines: a short title, the one-or-two-line description and an optional context line (a workflow's
- * products and channels). Alerts keep their server text as the description under a plain title.
+ * products and channels). Alerts keep their server text as the description under a plain title. `viewer`: see postDateText.
  */
-export function itemText(n: NotificationDto): { title: string; description: string | null; context: string | null } {
+export function itemText(n: NotificationDto, viewer?: string): { title: string; description: string | null; context: string | null } {
   const flow = workflowNoticeText(n);
   if (flow) {
     const context = n.workflow ? scopeLine({ input: n.workflow.input as Parameters<typeof scopeLine>[0]["input"] }) : null;
@@ -154,31 +162,32 @@ export function itemText(n: NotificationDto): { title: string; description: stri
   if ((n.kind === "AD_ALERT" || n.kind === "SEO_ALERT") && n.count === 1) {
     return { title: n.kind === "AD_ALERT" ? "Ads alert" : "Search traffic alert", description: n.alert?.text ?? null, context: null };
   }
-  if (n.kind === "POST_DATE" && n.count === 1) return { title: notificationText(n), description: n.postDate?.title || null, context: null };
+  if (n.kind === "POST_DATE" && n.count === 1) return { title: notificationText(n, viewer), description: n.postDate?.title || null, context: null };
   if (n.kind === "PUBLISH_PROBLEM" && n.count === 1) return { title: notificationText(n), description: n.publishProblem?.title || null, context: null };
   return { title: notificationText(n), description: n.count === 1 ? n.taskTitle : null, context: null };
 }
 
-/** "Just now", "5m ago", "3h ago", "2d ago", then a short date: in the viewer's own time. */
-export function relativeTime(iso: string, now: Date): string {
+/** "Just now", "5m ago", "3h ago", "2d ago", then a short date: the day it was in `zone` (the brand's; the viewer's when not given). */
+export function relativeTime(iso: string, now: Date, zone?: string): string {
   const s = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 1000));
   if (s < 60) return "Just now";
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   if (s < 7 * 86400) return `${Math.floor(s / 86400)}d ago`;
-  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return new Date(iso).toLocaleDateString(undefined, { timeZone: zone, day: "numeric", month: "short" });
 }
 
 /**
  * One notice in the bell: the category icon, the title (stronger when unread, with "Unread" for screen readers and an
  * ink dot), the description clamped to two lines, the context line, when it happened, and its one action. The whole
- * row is one button: opening it marks it read and goes to the action's place.
+ * row is one button: opening it marks it read and goes to the action's place. `zones`: the active brand's and the
+ * viewer's; the full time is the tooltip, the brand's first.
  */
-export function NotificationItem({ n, now, action, onOpen }: { n: NotificationDto; now: Date; action: NotificationDto["action"]; onOpen: (n: NotificationDto) => void }) {
+export function NotificationItem({ n, now, zones, action, onOpen }: { n: NotificationDto; now: Date; zones: Zones; action: NotificationDto["action"]; onOpen: (n: NotificationDto) => void }) {
   const cat = CATEGORY[n.category ?? notificationMeta(n).category] ?? CATEGORY.activity;
   const Icon = cat.icon;
   const unread = !n.readAt;
-  const text = itemText(n);
+  const text = itemText(n, zones.viewer);
   return (
     <button
       type="button"
@@ -206,8 +215,8 @@ export function NotificationItem({ n, now, action, onOpen }: { n: NotificationDt
         {text.description ? <span className="line-clamp-2 break-words text-sm text-muted-foreground">{text.description}</span> : null}
         {text.context ? <span className="truncate text-xs text-muted-foreground">{text.context}</span> : null}
         <span className="mt-0.5 flex items-center gap-2 text-xs">
-          <time dateTime={n.createdAt} title={dayTime(n.createdAt)} className="text-muted-foreground">
-            {relativeTime(n.createdAt, now)}
+          <time dateTime={n.createdAt} title={bothTimes(n.createdAt, zones, "dayTime")} className="text-muted-foreground">
+            {relativeTime(n.createdAt, now, zones.brand)}
           </time>
           {action ? (
             <>
@@ -222,23 +231,22 @@ export function NotificationItem({ n, now, action, onOpen }: { n: NotificationDt
 }
 
 export type DayGroup = "Today" | "Yesterday" | "Earlier";
-const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
-/** Today, Yesterday or Earlier, by the viewer's local calendar day. */
-export function dayGroup(iso: string, now: Date): DayGroup {
-  const t = new Date(iso).getTime();
-  const today = dayStart(now);
-  if (t >= today) return "Today";
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
-  return t >= yesterday ? "Yesterday" : "Earlier";
+/** Today, Yesterday or Earlier, by the calendar day in `zone` (the brand's). */
+export function dayGroup(iso: string, now: Date, zone: string): DayGroup {
+  const day = zoneDay(new Date(iso), zone);
+  const today = zoneDay(now, zone);
+  if (day >= today) return "Today";
+  // The day before today there: the one holding the instant just before today's start (DST-safe, unlike -24h).
+  const yesterday = zoneDay(new Date(dayStart(today, zone).getTime() - 1), zone);
+  return day >= yesterday ? "Yesterday" : "Earlier";
 }
 
-/** The list split into its day groups, in order, each newest first. */
-export function groupByDay(list: NotificationDto[], now: Date): { day: DayGroup; items: NotificationDto[] }[] {
-  const out: Record<DayGroup, NotificationDto[]> = { Today: [], Yesterday: [], Earlier: [] };
+/** The list split into its day groups (days in `zone`, the brand's), in order, each newest first. */
+export function groupByDay(list: NotificationDto[], now: Date, zone: string): { day: DayGroup; items: NotificationDto[] }[] {
   const newest = [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  for (const n of newest) out[dayGroup(n.createdAt, now)].push(n);
-  return (["Today", "Yesterday", "Earlier"] as const).filter((d) => out[d].length).map((day) => ({ day, items: out[day] }));
+  const out = byKey(newest, (n) => dayGroup(n.createdAt, now, zone));
+  return (["Today", "Yesterday", "Earlier"] as const).flatMap((day) => (out.has(day) ? [{ day, items: out.get(day)! }] : []));
 }
 
 export type NotificationFilter = "all" | "unread";

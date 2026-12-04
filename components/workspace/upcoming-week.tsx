@@ -4,6 +4,8 @@ import { useCallback, useMemo } from "react";
 import Link from "next/link";
 import { CalendarDays, Flag, Globe } from "lucide-react";
 import { ListSkeleton } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
+import { BrandZoneNotice } from "@/components/shell/brand-zone-notice";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { useTasksChanged } from "@/components/tasks/task-list";
 import { useBrandData, type ContentItem } from "@/components/workspace/content-panels";
@@ -26,7 +28,6 @@ const pickWeekPosts = (d: { items: ContentItem[] }): WeekPost[] => {
 const pickUpcoming = (d: UpcomingDto) => d;
 
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-const TIME = (zone: string | undefined) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone });
 
 function dayLabel(day: string, today: string) {
   if (day === today) return "Today";
@@ -39,7 +40,7 @@ const ICON = { post: CalendarDays, website: Globe, milestone: Flag } as const;
  * The Overview's Next 7 days: posts from the content list Home already polls, and (flag `tasks` with tasks.read,
  * `withTasks`) website tasks due and project milestones from GET upcoming, polled every minute and after a task change.
  * Each row opens its record: a post or task in the peek, a milestone on its project page. A part that fails shows Retry
- * under the rows that did load.
+ * under the rows that did load. Days are the brand's; a post's time is the brand's, the viewer's beside it.
  */
 export function UpcomingWeek({ base, withTasks, onOpen }: { base: string; withTasks: boolean; onOpen: (v: View) => void }) {
   const posts = useBrandData(base, "content", pickWeekPosts as (d: never) => WeekPost[]);
@@ -48,16 +49,16 @@ export function UpcomingWeek({ base, withTasks, onOpen }: { base: string; withTa
   // A task changed here: read again (only when this person reads tasks). Coming back to the tab is useJob's own refetch.
   useTasksChanged(useCallback(() => void (withTasks && reloadUpcoming()), [withTasks, reloadUpcoming]));
 
+  const { zone, fmt } = useBrandTimes(base);
   const route = withTasks ? upcoming.data : null;
-  const merged = useMemo(() => mergeUpcoming(posts.data ?? [], route), [posts.data, route]);
-  // With tasks on, rows wait for the route too: its zone puts posts on the brand's days, so nothing moves once it lands.
-  const loading = (posts.data == null && !posts.failed) || (withTasks && upcoming.data == null && !upcoming.failed);
+  const merged = useMemo(() => mergeUpcoming(posts.data ?? [], route, zone ?? "UTC"), [posts.data, route, zone]);
+  // Rows wait for the brand's zone (it puts posts on the brand's days) and, with tasks on, the route: nothing moves once they land.
+  const loading = !zone || (posts.data == null && !posts.failed) || (withTasks && upcoming.data == null && !upcoming.failed);
   const rows = loading ? [] : merged.rows;
   const more = loading ? { post: 0, website: 0, milestone: 0 } : merged.more;
   // A part that failed with nothing to show: never say "nothing scheduled", only what did load and Retry.
   const partFailed = (posts.data == null && posts.failed) || (withTasks && upcoming.data == null && upcoming.failed);
-  const today = route?.from ?? zoneToday(undefined);
-  const time = TIME(route?.timeZone);
+  const today = zoneToday(zone);
 
   const links = [
     more.post > 0 && { href: `/calendar?${filterToSearch({ need: "week" })}`, text: `${more.post} more ${more.post === 1 ? "post" : "posts"}` },
@@ -80,7 +81,7 @@ export function UpcomingWeek({ base, withTasks, onOpen }: { base: string; withTa
         </span>
         <span className="text-xs tabular-nums text-muted-foreground">
           {dayLabel(r.day, today)}
-          {r.kind === "post" ? ` · ${time.format(new Date(r.at))}` : ""}
+          {r.kind === "post" ? ` · ${fmt(r.at, "time")}` : ""}
         </span>
       </>
     );
@@ -96,6 +97,7 @@ export function UpcomingWeek({ base, withTasks, onOpen }: { base: string; withTa
           Open calendar
         </Link>
       </div>
+      <BrandZoneNotice base={base} className="mt-1" />
       {rows.length > 0 ? (
         <ul className="mt-4 divide-y divide-border rounded-xl border border-border">
           {rows.map((r) => (

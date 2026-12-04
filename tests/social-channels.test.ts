@@ -159,12 +159,12 @@ describe("channelCounts", () => {
     post("PINTEREST_PIN", "SCHEDULED", "2026-11-15T12:00:00Z"),
   ];
   it("counts a group's channels in the calendar's status groups (Published includes Reviewed)", () => {
-    expect(channelCounts(items, "meta")).toEqual({ scheduled: 1, awaiting: 2, published: 2 });
-    expect(channelCounts(items, "instagram")).toEqual({ scheduled: 1, awaiting: 2, published: 0 });
-    expect(channelCounts(items, "PINTEREST_PIN")).toEqual({ scheduled: 1, awaiting: 0, published: 0 });
+    expect(channelCounts(items, "meta", undefined, "UTC")).toEqual({ scheduled: 1, awaiting: 2, published: 2 });
+    expect(channelCounts(items, "instagram", undefined, "UTC")).toEqual({ scheduled: 1, awaiting: 2, published: 0 });
+    expect(channelCounts(items, "PINTEREST_PIN", undefined, "UTC")).toEqual({ scheduled: 1, awaiting: 0, published: 0 });
   });
   it("with a month, only posts dated in it", () => {
-    expect(channelCounts(items, "meta", { y: 2026, m: 10 })).toEqual({ scheduled: 1, awaiting: 1, published: 1 });
+    expect(channelCounts(items, "meta", { y: 2026, m: 10 }, "UTC")).toEqual({ scheduled: 1, awaiting: 1, published: 1 });
   });
 });
 

@@ -5,6 +5,7 @@ import { ChevronRight, Sparkles } from "lucide-react";
 import type { AgentSummary } from "@/components/agents/api";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
 import { errorMessage, request } from "@/components/settings/api";
+import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { CHANNEL_LABEL, LoadGate, useBrandData, type ContentItem } from "@/components/workspace/content-panels";
@@ -13,7 +14,6 @@ import { RunWatch } from "@/components/agents/drawer/scout-outputs";
 import { qualityCounts, qualityGroups } from "@/components/agents/drawer/drawer-lists";
 import { STAGE_LABEL, stageState } from "@/lib/agent-workflow";
 import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
-import { dayTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 export type DrawerOutputsProps = { base: string; workspaceId: string; brandId: string; perms: string[]; agent: AgentSummary | null; onOpenPost: (id: string) => void; onRan: () => void };
@@ -42,6 +42,7 @@ const products = (i: ContentItem): string[] => {
 export function QualityOverview({ base, agent }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "content", pickPosts as (d: never) => ContentItem[]);
   const c = useMemo(() => (data ? qualityCounts(data) : null), [data]);
+  const { fmt } = useBrandTimes(base);
   const run = agent?.lastRun;
   const at = run?.finishedAt ?? run?.startedAt;
   return (
@@ -76,7 +77,7 @@ export function QualityOverview({ base, agent }: DrawerOutputsProps) {
           <h3 id="quality-run-h" className="text-sm font-semibold">Agent</h3>
           <p className="text-xs text-muted-foreground">
             Last run: {STAGE_LABEL[stageState(run)]}
-            {at ? ` · ${dayTime(at)}` : run ? "" : " · never run"}
+            {at ? ` · ${fmt(at)}` : run ? "" : " · never run"}
             {run?.status === "FAILED" && run.error && !run.nothingToDo ? ` · ${run.error}` : ""}
           </p>
         </section>
@@ -86,14 +87,14 @@ export function QualityOverview({ base, agent }: DrawerOutputsProps) {
 }
 
 /** One post's row: title, channel, date, version; `children` under it; Open post and the check details on the right. */
-function PostRow({ item, open, onToggle, onOpenPost, children, actions }: { item: ContentItem; open: boolean; onToggle: () => void; onOpenPost: (id: string) => void; children?: ReactNode; actions?: ReactNode }) {
+function PostRow({ item, open, onToggle, onOpenPost, fmt, children, actions }: { item: ContentItem; open: boolean; onToggle: () => void; onOpenPost: (id: string) => void; fmt: BrandTimes["fmt"]; children?: ReactNode; actions?: ReactNode }) {
   const names = products(item);
   return (
     <li className="flex flex-col gap-2 px-4 py-3">
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="break-words text-sm font-medium">{item.title}</p>
         <p className="text-xs text-muted-foreground">
-          {CHANNEL_LABEL[item.channel] ?? item.channel} · {item.scheduledFor ? dayTime(item.scheduledFor) : "No date"}
+          {CHANNEL_LABEL[item.channel] ?? item.channel} · {item.scheduledFor ? fmt(item.scheduledFor) : "No date"}
           {item.latest ? ` · v${item.latest.version}` : ""}
           {names.length ? ` · ${names.join(", ")}` : ""}
         </p>
@@ -156,6 +157,7 @@ function Section({ id, title, count, note, children }: { id: string; title: stri
  */
 export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "content", pickPosts as (d: never) => ContentItem[]);
+  const { fmt } = useBrandTimes(base);
   const groups = useMemo(() => (data ? qualityGroups(data) : null), [data]);
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -216,6 +218,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
                   open={open === p.id}
                   onToggle={() => toggle(p.id)}
                   onOpenPost={onOpenPost}
+                  fmt={fmt}
                   actions={
                     // A YouTube post is never the Creator's (server creator.ts): it is fixed by editing it.
                     canRun && p.channel !== "YOUTUBE_VIDEO" ? (
@@ -242,7 +245,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
         {groups && groups.passed.length > 0 && (
           <Section id="q-passed-h" title="Passed, awaiting approval" count={groups.passed.length}>
             {passed.map((p) => (
-              <PostRow key={p.id} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost} />
+              <PostRow key={p.id} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost} fmt={fmt} />
             ))}
             {groups.passed.length > COLLAPSED && (
               <li className="px-4 py-2">
@@ -256,7 +259,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
         {groups && groups.warnings.length > 0 && (
           <Section id="q-warn-h" title="Passed with notes" count={groups.warnings.length} note="Awaiting approval; worth a look before you approve.">
             {groups.warnings.map((p) => (
-              <PostRow key={p.id} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost}>
+              <PostRow key={p.id} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost} fmt={fmt}>
                 <Findings item={p} level="warn" />
               </PostRow>
             ))}

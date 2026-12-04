@@ -7,6 +7,7 @@ import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/langu
 import { thumbUrl } from "@/components/products/api";
 import { price } from "@/components/products/products-board";
 import { errorMessage, type Connection } from "@/components/settings/api";
+import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,7 +21,6 @@ import { groupBy } from "@/lib/agent-drawer";
 import { calendarHref } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
-import { dayTime } from "@/lib/time";
 import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { defaultKept, FIRST_ACCOUNT, firstAccountPost, gateOf, noProductNote, postLimit, productsChanged, retryTarget, workflowStatusLabel } from "@/lib/workflow";
@@ -137,7 +137,7 @@ function IdeasReview({ review, limit, kept, setKept, productsOf, setProductsOf, 
 
 /** The plan's or the briefs' posts, by channel: date, account, idea, products, and the brief's main lines once written.
  * `edit` (the plan, agents.run): each post can be changed or removed before approving. */
-function PostsReview({ review, input, accounts, edit }: { review: WorkflowReview; input: WorkflowView["input"]; accounts: Map<string, string>; edit?: Omit<PlanEdit, "products"> }) {
+function PostsReview({ review, input, accounts, fmt, edit }: { review: WorkflowReview; input: WorkflowView["input"]; accounts: Map<string, string>; fmt: BrandTimes["fmt"]; edit?: Omit<PlanEdit, "products"> }) {
   const product = new Map(review.products.map((p) => [p.id, p]));
   if (!review.posts.length) {
     return <p className="text-sm text-muted-foreground">{edit ? "Every post was removed from this plan, so there is nothing to approve. Cancel the workflow, or start a new one." : "No posts are waiting at this step."}</p>;
@@ -152,7 +152,7 @@ function PostsReview({ review, input, accounts, edit }: { review: WorkflowReview
               <li key={p.id} className="flex flex-col gap-1 px-3 py-2.5">
                 <p className="text-sm">{p.title}</p>
                 <p className="text-xs text-muted-foreground">
-                  {p.scheduledFor ? dayTime(p.scheduledFor) : "No free day in the next 30 days"}
+                  {p.scheduledFor ? fmt(p.scheduledFor) : "No free day in the next 30 days"}
                   {" · "}
                   {p.connectionId ? (accounts.get(p.connectionId) ?? "Connected account") : firstAccountPost(input, p.channel) ? FIRST_ACCOUNT : "Draft only or posted by hand"}
                   {p.ideaTitle ? ` · Idea: ${p.ideaTitle}` : ""}
@@ -193,6 +193,7 @@ function PostsReview({ review, input, accounts, edit }: { review: WorkflowReview
  */
 export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, focusClose }: { base: string; workflowId: string; canRun: boolean; accounts: Map<string, string>; onClose: () => void; focusClose?: boolean }) {
   const { data: w, failed, reload } = useWorkflow(base, workflowId);
+  const { fmt } = useBrandTimes(base);
   const workspaceId = workspaceIdOf(base);
   const planPrice = useRunPrice(canRun ? workspaceId : null, "planner");
   const retry = w ? retryTarget(w) : null;
@@ -339,6 +340,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
             review={review}
             input={w.input}
             accounts={accounts}
+            fmt={fmt}
             edit={gate === "plan" && canRun ? { base, w, conns: conns.failed ? null : conns.data, openId: editingId, setOpenId: setEditingId, saving: savingPost || busy !== null, setSaving: setSavingPost } : undefined}
           />
         )}

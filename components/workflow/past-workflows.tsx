@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { reloadWorkflowList, useWorkflowList } from "@/components/workflow/api";
 import { pastWorkflowRow } from "@/lib/workflow";
-import { dayDate } from "@/lib/time";
 
 /**
  * The brand's latest workflows (20 at most, newest first) in a compact list: when it started, where from, its
@@ -14,6 +14,7 @@ import { dayDate } from "@/lib/time";
  */
 export function PastWorkflowsDialog({ base, open, onOpenChange, onPick }: { base: string; open: boolean; onOpenChange: (open: boolean) => void; onPick: (id: string) => void }) {
   const list = useWorkflowList(base, !open);
+  const { fmt } = useBrandTimes(base);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -46,7 +47,7 @@ export function PastWorkflowsDialog({ base, open, onOpenChange, onPick }: { base
                   >
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                        <span className="font-medium">{dayDate(w.createdAt)}</span>
+                        <span className="font-medium">{fmt(w.createdAt, "date")}</span>
                         <span className="text-muted-foreground">{row.source}</span>
                         <span className="text-muted-foreground">· {row.status}</span>
                       </span>

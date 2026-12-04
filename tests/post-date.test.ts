@@ -9,6 +9,11 @@ vi.mock("@/components/workspace/use-job", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/workspace/use-job")>()),
   useJob: () => ({ data: view.data, failed: false, slow: false, status: null, reload: async () => {} }),
 }));
+// The viewer's zone, pinned so a render reads the same on any machine: Kolkata, as the brand's in the row tests.
+vi.mock("@/lib/zoned-time", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/zoned-time")>()),
+  browserZone: () => "Asia/Kolkata",
+}));
 import { approvalSummary, dateText, DateTimeField, PAST_DATE_HINT, PostDateRow, rowDateProblem, typedTime, wallProblem, withDate, withTime } from "@/components/workspace/post-date-field";
 import { postDateText } from "@/components/shell/notification-item";
 import { checkWall, instantOf, savedText, wallIn, wallText, zoneLabel, zoneShort } from "@/lib/zoned-time";
@@ -218,6 +223,13 @@ describe("the post-date notice", () => {
   it("says who moved it, from when to when, in the zone it was set in, and that the approval holds", () => {
     const text = postDateText(n({ itemId: "p", title: "Oak", op: "move", from: "2026-12-09T09:00:00Z", to: "2026-12-12T13:00:00Z", timeZone: "Europe/Paris" }))!;
     expect(text).toMatch(/^Harsh moved this scheduled post from .*9 Dec.*10:00 to .*12 Dec.*14:00 \(Paris time\)\. Approval remains valid\.$/);
+  });
+  it("adds the viewer's time of the new date when their clock differs", () => {
+    const move = n({ itemId: "p", title: "Oak", op: "move", from: "2026-12-09T09:00:00Z", to: "2026-12-12T13:00:00Z", timeZone: "Europe/Paris" });
+    expect(postDateText(move, "Asia/Kolkata")).toMatch(/12 Dec.*14:00 \(Paris time; 18:30 your time\)\. Approval remains valid\.$/);
+    expect(postDateText(move, "Europe/Berlin")).toMatch(/14:00 \(Paris time\)\. Approval remains valid\.$/);
+    const clear = n({ itemId: "p", title: "Oak", op: "clear", from: "2026-12-09T09:00:00Z", to: null, timeZone: "Europe/Paris" });
+    expect(postDateText(clear, "Asia/Kolkata")).toMatch(/\(Paris time; 14:30 your time\)\./);
   });
   it("an older row with no dates falls back", () => {
     expect(postDateText(n(null))).toBeNull();

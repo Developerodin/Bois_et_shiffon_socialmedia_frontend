@@ -3,16 +3,18 @@
 import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { request } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { agentRunLine, timelineSteps, type PostTimeline as Timeline } from "@/lib/post-timeline";
-import { dayTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 /**
  * A post's timeline in the post view: its steps from idea to published, each with its date when a row records it, the
  * next step muted, and apart from them the agents' runs on it (for people who read the agent log). Reloads when the
  * post's status or latest version changes (`refreshKey`). A failed load shows nothing: the rest of the view still works.
+ * Dates in the brand's zone, the viewer's beside them when it differs.
  */
 export function PostTimeline({ base, itemId, refreshKey }: { base: string; itemId: string; refreshKey: string }) {
+  const times = useBrandTimes(base);
   const [data, setData] = useState<Timeline | null>(null);
   useEffect(() => {
     let live = true;
@@ -40,7 +42,7 @@ export function PostTimeline({ base, itemId, refreshKey }: { base: string; itemI
               {!s.next && <Check className="size-3" />}
             </span>
             <span>{s.next ? `Next: ${s.label}` : s.label}</span>
-            {s.at && <span className="ml-auto text-xs text-muted-foreground">{dayTime(s.at)}</span>}
+            {s.at && <span className="ml-auto text-xs text-muted-foreground">{times.fmt(s.at)}</span>}
           </li>
         ))}
       </ol>
@@ -55,7 +57,7 @@ export function PostTimeline({ base, itemId, refreshKey }: { base: string; itemI
                   <span className="flex items-center gap-2">
                     <span className="font-medium">{line.name}</span>
                     <span className={cn("rounded-full px-2 py-0.5 text-xs", a.status === "FAILED" ? "bg-destructive/10 text-destructive" : "bg-muted")}>{line.state}</span>
-                    <span className="ml-auto text-xs text-muted-foreground">{dayTime(a.lastAt)}</span>
+                    <span className="ml-auto text-xs text-muted-foreground">{times.fmt(a.lastAt)}</span>
                   </span>
                   <span className="text-xs text-muted-foreground">{a.message}</span>
                 </li>

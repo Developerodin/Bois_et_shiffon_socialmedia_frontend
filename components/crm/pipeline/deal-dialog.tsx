@@ -12,14 +12,15 @@ import { QUOTE_STATUS_LABEL } from "@/components/crm/quotes/quotes-board";
 import { conversationLink, DEAL_TITLE_HINT, dealHints, dealValueProblem } from "@/components/crm/pipeline/labels";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { ListSkeleton, selectClass, useLoad } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 
-const SHORT_DATE = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 /** A conversation in the deal's picker: its subject, else its channel. */
 const conversationName = (c: Pick<ConversationRow, "subject" | "channel">) => c.subject ?? CHANNEL_LABEL[c.channel];
 
@@ -237,6 +238,7 @@ export function DealDialog({ w, b, deal, companies, owners, defaultCurrency, can
 function ConversationChoices({ w, b, customerId, current, onPick }: { w: string; b: string; customerId: string; current: string; onPick(c: ConversationRow): void }) {
   const fetcher = useCallback(() => crmApi.conversations(w, b, { customerId }).then((r) => r.conversations), [w, b, customerId]);
   const { state, reload } = useLoad(fetcher);
+  const { fmt } = useBrandTimes(brandBase(w, b));
   if (state.kind === "loading") return <ListSkeleton label="Loading the customer's conversations" rows={1} />;
   if (state.kind !== "ready") return <LoadFailed what="the customer's conversations" message={state.kind === "error" ? state.message : undefined} onRetry={reload} />;
   if (!state.data.length) return <p className="text-xs text-muted-foreground">This customer has no conversations yet. Log one from their page on the Customers tab.</p>;
@@ -253,7 +255,7 @@ function ConversationChoices({ w, b, customerId, current, onPick }: { w: string;
             <span className="min-w-0 truncate">{conversationName(c)}</span>
             <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
               <StatusBadge tone={stateTone(c.state)}>{FOLLOW_UP_STATE_LABEL[c.state]}</StatusBadge>
-              <time dateTime={c.lastMessageAt}>{SHORT_DATE.format(new Date(c.lastMessageAt))}</time>
+              <time dateTime={c.lastMessageAt}>{fmt(c.lastMessageAt, "date")}</time>
             </span>
           </button>
         </li>

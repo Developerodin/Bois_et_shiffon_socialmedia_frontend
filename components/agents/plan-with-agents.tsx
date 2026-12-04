@@ -5,6 +5,7 @@ import { ChevronLeft, LoaderCircle, Sparkles, X } from "lucide-react";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
 import type { Product } from "@/components/products/api";
 import { errorMessage, type Connection } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import type { Conns } from "@/components/social/channel-connection";
 import { Button } from "@/components/ui/button";
@@ -16,11 +17,13 @@ import { ProductPicker } from "@/components/workflow/product-picker";
 import { WorkflowPanel } from "@/components/workflow/workflow-panel";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { useBrandData } from "@/components/workspace/use-job";
+import { addDays } from "@/lib/data-api";
 import { creditsText, loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { PLAN_IDEAS_PATHS, planIdeas } from "@/lib/ideas-filter";
 import { destinationsFor, LARGE_BATCH, newRequestId, plannableIdeas, preselectDestinations, presetIdeaIds, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
 import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
 import { cn } from "@/lib/utils";
+import { zoneDay } from "@/lib/zoned-time";
 
 // Module-level: useBrandData restarts its polling when `pick` changes.
 const pickIdeas = (d: { opportunities: Opportunity[] }) => d.opportunities;
@@ -114,6 +117,10 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const workspaceId = workspaceIdOf(base);
   const scoutPrice = useRunPrice(canRun ? workspaceId : null, "scout");
   const planPrice = useRunPrice(canRun ? workspaceId : null, "planner");
+  // The brand's tomorrow: the Planner starts a plan at its first day's brand-local midnight (server planner.ts). The
+  // server checks the day against UTC's today..+60 days, which the brand's tomorrow never falls before.
+  const { zones } = useBrandTimes(base);
+  const first = addDays(zoneDay(new Date(), zones.brand), 1);
 
   const destinations = useMemo(() => (list === undefined ? null : destinationsFor(list, hand)), [list, hand]);
   // Ticked once the destinations are known (the filter's networks), then the person's.
@@ -136,14 +143,15 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
     setProducts([]);
     setIdeaSource(presetIdeas?.length ? "mine" : null);
     setIdeaIds(presetIdeas?.length ? [...presetIdeas] : null);
-    setFrom(presetStartDay(date));
+    // A calendar day the brand can still plan for (presetStartDay checks the server's UTC bounds), else its tomorrow.
+    setFrom(date && date >= first && presetStartDay(date) === date ? date : first);
     setCampaignOn(true);
     setPerDestination(2);
     setBigOk(false);
     setRequestId(newRequestId());
     setError(null);
     setWorkflowId(null);
-  }, [presetIdeas, date]);
+  }, [presetIdeas, date, first]);
   const change = useCallback(
     (o: boolean) => {
       if (busy) return;
@@ -270,7 +278,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
       <div className="flex flex-col gap-4">
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="text-muted-foreground">First day of the plan</span>
-          <Input type="date" value={from} min={utcDayFromNow(1)} max={utcDayFromNow(MAX_WORKFLOW_START_DAYS)} onChange={(e) => setFrom(e.target.value)} required />
+          <Input type="date" value={from} min={first} max={utcDayFromNow(MAX_WORKFLOW_START_DAYS)} onChange={(e) => setFrom(e.target.value)} required />
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="text-muted-foreground">Posts for each destination, at most</span>

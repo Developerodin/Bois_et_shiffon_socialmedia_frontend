@@ -1,6 +1,7 @@
 "use client";
 
 import { Coins } from "lucide-react";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { useCredits, usePlan } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
@@ -13,8 +14,10 @@ export const CREDITS_POPOVER_ID = "credits-popover";
 /**
  * The workspace's balance in the top bar; its native popover (light dismiss and Escape for free) says what the credits are.
  * `className` goes on the chip only: hiding it keeps the popover, so the More menu can still open (and focus) it.
+ * `base`: the open brand's API path, whose day the renewal date is shown in (null: the viewer's).
  */
-export function CreditsChip({ workspaceId, className }: { workspaceId: string; className?: string }) {
+export function CreditsChip({ workspaceId, base, className }: { workspaceId: string; base: string | null; className?: string }) {
+  const { fmt } = useBrandTimes(base);
   const { credits, failed, reload } = useCredits(workspaceId);
   const { plan, unlimited } = usePlan(workspaceId);
   const label = creditsLabel(credits, unlimited);
@@ -32,7 +35,7 @@ export function CreditsChip({ workspaceId, className }: { workspaceId: string; c
           {unlimited
             ? "Unlimited (test workspace)"
             : plan
-              ? `${plan.id} plan, renews ${new Date(plan.renewsAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
+              ? `${plan.id} plan, renews ${fmt(plan.renewsAt, "date")}`
               : "No plan yet. Plans aren't on sale yet."}
         </p>
         {failed && (

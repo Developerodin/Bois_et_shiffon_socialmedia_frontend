@@ -12,6 +12,7 @@ import { ClashNotice, type Clash } from "@/components/crm/customers/identities";
 import { useOwners, type Owner } from "@/components/crm/customers/people";
 import { searchResults, useCustomerSearch } from "@/components/crm/customers/search";
 import { errorMessage } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { ListSkeleton, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -19,9 +20,9 @@ import { Input } from "@/components/ui/input";
 import { ListCard, ListDetail, ListRow, useListSelection } from "@/components/ui/list-detail";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { focusSectionHeading, PageSection } from "@/components/ui/page-section";
+import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 
-const SHORT_DATE = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 const rowOf = (c: CustomerDto): CustomerRow => ({
   id: c.id,
   displayName: c.displayName,
@@ -40,6 +41,7 @@ const rowOf = (c: CustomerDto): CustomerRow => ({
  * the tab's state stays under it.
  */
 export function CustomersTab({ w, b, access }: { w: string; b: string; access: CrmAccess }) {
+  const { fmt } = useBrandTimes(brandBase(w, b));
   const [rows, setRows] = useState<CustomerRow[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -230,7 +232,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
                 <span className="w-full truncate font-medium">{c.displayName}</span>
                 <span className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span className="min-w-0 truncate">{[c.role, c.company?.name].filter(Boolean).join(" · ") || "No company"}</span>
-                  <time dateTime={c.lastActivityAt} className="shrink-0">{SHORT_DATE.format(new Date(c.lastActivityAt))}</time>
+                  <time dateTime={c.lastActivityAt} className="shrink-0">{fmt(c.lastActivityAt, "date")}</time>
                 </span>
                 {c.nextAction ? (
                   <span className="w-full truncate text-xs">

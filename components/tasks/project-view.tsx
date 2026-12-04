@@ -5,6 +5,7 @@ import Link from "next/link";
 import { SearchX } from "lucide-react";
 import type { PostRow, WorkProjectDetailDto } from "@/shared";
 import { ListSkeleton } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
@@ -38,6 +39,7 @@ export function ProjectView({ workspaceId, brandId, projectId, perms, userId }: 
   const { data: project, failed, status, reload } = useJob(url, { pick: pickProject, intervals: JOB_INTERVALS.tasks, stopOn: STOP_ON });
   const refresh = useCallback(() => void reload(), [reload]);
   useTasksChanged(refresh);
+  const { zones } = useBrandTimes(base);
   const [view, setView] = useState<(typeof TASK_VIEWS)[number]["value"]>("open");
   const canManage = perms.includes("tasks.manage");
   const crumbs = [{ href: "/projects", label: navFor("/projects").title }];
@@ -80,14 +82,14 @@ export function ProjectView({ workspaceId, brandId, projectId, perms, userId }: 
         </section>
         <Milestones base={base} projectId={project.id} milestones={project.milestones} canEdit={canManage} onChanged={refresh} />
       </div>
-      {project.campaign ? <CampaignPosts name={project.campaign.name} posts={project.posts} /> : null}
+      {project.campaign ? <CampaignPosts name={project.campaign.name} posts={project.posts} zone={zones.brand} /> : null}
       <TaskPeek base={base} perms={perms} userId={userId} recentKey={recentKey(workspaceId, brandId, userId)} />
     </div>
   );
 }
 
-/** The linked campaign's posts in the calendar window (up to 50); each opens in the Overview's post peek. */
-function CampaignPosts({ name, posts }: { name: string; posts: PostRow[] }) {
+/** The linked campaign's posts in the calendar window (up to 50), each on its day in `zone` (the brand's); each opens in the Overview's post peek. */
+function CampaignPosts({ name, posts, zone }: { name: string; posts: PostRow[]; zone: string }) {
   return (
     <section aria-labelledby="project-posts" className="flex flex-col gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-sm">
       <h2 id="project-posts" className="text-base font-medium">
@@ -102,7 +104,7 @@ function CampaignPosts({ name, posts }: { name: string; posts: PostRow[] }) {
               </Link>
               <span className="text-xs text-muted-foreground">{CHANNEL_LABEL[p.channel] ?? p.channel}</span>
               <span className="text-xs text-muted-foreground">
-                {p.scheduledFor ? new Date(p.scheduledFor).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "No date"}
+                {p.scheduledFor ? new Date(p.scheduledFor).toLocaleDateString(undefined, { timeZone: zone, day: "numeric", month: "short" }) : "No date"}
               </span>
               <StatusBadge status={p.status}>{POST_STATUS_LABEL[p.status] ?? p.status}</StatusBadge>
             </li>

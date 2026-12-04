@@ -17,13 +17,12 @@ export const UPCOMING_ROWS = 8;
 
 /**
  * The rows in date order, at most `limit`, and how many of each kind are left out (`more`). Every row sorts on a
- * brand-local day: tasks and milestones by their due day, a post by its time turned into a day in the brand's zone (the
- * route's `timeZone`). Posts keep the calendar's "Next 7 days" window (7 × 24 h from now), so the last one can sit on
- * an eighth brand day, as it does on the calendar the section links to. Without the route (tasks off), posts are keyed
- * in the browser's zone, which only orders them. Ties: posts by time, then post, website, milestone, then title.
+ * brand-local day: tasks and milestones by their due day, a post by its time turned into a day in `zone` (the brand's,
+ * with or without the route). Posts keep the calendar's "Next 7 days" window (7 × 24 h from now), so the last one can
+ * sit on an eighth brand day, as it does on the calendar the section links to. Ties: posts by time, then post, website,
+ * milestone, then title.
  */
-export function mergeUpcoming(posts: WeekPost[], upcoming: Pick<UpcomingDto, "timeZone" | "website" | "milestones"> | null, limit = UPCOMING_ROWS) {
-  const zone = upcoming?.timeZone;
+export function mergeUpcoming(posts: WeekPost[], upcoming: Pick<UpcomingDto, "website" | "milestones"> | null, zone: string, limit = UPCOMING_ROWS) {
   const rows: UpcomingRow[] = [];
   for (const p of posts) {
     const day = zoneToday(zone, new Date(p.scheduledFor));
