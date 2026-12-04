@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { SEARCH_MAX as MAX, SEARCH_MIN as MIN, type SearchResultDto, type SearchResultsDto } from "@/shared";
-import { okToDiscard } from "@/components/context/unsaved";
+import { guardedNavigate } from "@/components/context/unsaved";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -108,9 +108,12 @@ export function SearchBox({ base }: { base: string }) {
   const go = (r: SearchResultDto) => {
     const href = resultHref(r, pathname, window.location.search);
     // Leaving this page: ask about unsaved work here (a page's own peek asks itself when its URL changes).
-    if (!samePage(href, pathname) && !okToDiscard()) return;
-    change(false);
-    navigate(router, href, pathname);
+    const go = () => {
+      change(false);
+      navigate(router, href, pathname);
+    };
+    if (samePage(href, pathname)) go();
+    else guardedNavigate(go);
   };
 
   const groups = state.kind === "done" ? groupResults(state.results) : [];

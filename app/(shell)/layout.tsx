@@ -8,6 +8,7 @@ import { PaywallDialog } from "@/components/shell/paywall-dialog";
 import { MobileNav, Sidebar } from "@/components/shell/sidebar";
 import { TopBar } from "@/components/shell/top-bar";
 import { Toaster } from "@/components/ui/toast";
+import { UnsavedHost } from "@/components/shell/unsaved-bar";
 import { MainArea } from "@/components/workspace/main-area";
 import { featuresOn } from "@/lib/features";
 import { getShell } from "@/lib/server-fetch";
@@ -34,8 +35,9 @@ export default async function ShellLayout({ children }: { children: React.ReactN
     user: { ...shell.user, roleLabel: shell.roleLabel },
   };
 
+  // The bottom padding is the unsaved-changes bar's height while it shows, so nothing on the page sits under it.
   return (
-    <div className="flex h-dvh bg-background text-foreground">
+    <div className="flex h-dvh bg-background pb-[var(--unsaved-bar-h,0px)] text-foreground">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-2xl focus:bg-card focus:px-4 focus:py-3 focus:shadow-lg focus:ring-2 focus:ring-ring">Skip to content</a>
       {/* Suspense: the sidebar reads ?panel= (useSearchParams), which would otherwise stop pages prerendering. */}
       <Suspense fallback={<div className="hidden h-full w-[232px] shrink-0 bg-card xl:block" />}>
@@ -83,6 +85,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
         <AgentWatcher key={shell.activeBrandId} workspaceId={workspaceId} brandId={shell.activeBrandId} />
       ) : null}
       <Toaster />
+      <UnsavedHost />
       <PageViewTracker workspaceId={workspaceId} brandId={shell.activeBrandId} />
       <PaywallDialog workspaceId={workspaceId} />
       <LanguageDialog />

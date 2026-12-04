@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
-import { okToDiscard } from "@/components/context/unsaved";
+import { guardedNavigate } from "@/components/context/unsaved";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { NewTaskDialog } from "@/components/tasks/new-task-dialog";
 import { NoteToTasksDialog } from "@/components/tasks/note-to-tasks-dialog";
@@ -50,8 +50,9 @@ export function QuickCreate({ base, perms, userId, reelsOn = false }: { base: st
   const dialog = (k: Kind) => ({ open: which === k, onOpenChange: (o: boolean) => setWhich(o ? k : null) });
   // The new item opens where it lives; leaving this page asks about unsaved work here first.
   const go = (href: string) => {
-    if (!samePage(href, pathname) && !okToDiscard()) return;
-    navigate(router, href, pathname);
+    const go = () => navigate(router, href, pathname);
+    if (samePage(href, pathname)) go();
+    else guardedNavigate(go);
   };
 
   return (

@@ -9,7 +9,7 @@ describe("products and campaigns dialogs", () => {
     for (const f of ["components/products/products-board.tsx", "components/products/campaigns.tsx"]) {
       const s = read(f);
       expect(s).toContain("useUnsavedGuard(");
-      expect(s).toContain("okToDiscard()");
+      expect(s).toContain("guardedNavigate(onClose)");
     }
   });
 });

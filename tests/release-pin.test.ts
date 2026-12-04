@@ -9,7 +9,7 @@ vi.mock("@/components/workspace/use-job", () => ({
 }));
 
 import { ArrivedBanner, ReleasePanel } from "@/components/workspace/release-panel";
-import { arrivedSince, decideCall, heldFor, pinFields, publishCalls } from "@/components/workspace/release";
+import { arrivedSince, decideCall, heldFor, keepsVideo, pinFields, publishCalls } from "@/components/workspace/release";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -101,5 +101,23 @@ describe("approve-then-publish (the reel page) is held when a newer draft arrive
     expect(quiet).not.toContain("Show v");
     const loud = renderToStaticMarkup(createElement(ArrivedBanner, { arrived: 5, pinned: 4, onShow: () => {} }));
     expect(loud).toMatch(/role="status"[^>]*>v5 arrived while you were reviewing v4/);
+  });
+});
+
+describe("Keep this video never carries over to another draft", () => {
+  it("holds only for the draft it was ticked for", () => {
+    const v2 = { version: 2, packageHash: "h2" };
+    expect(keepsVideo(null, v2)).toBe(false);
+    expect(keepsVideo(v2, v2)).toBe(true);
+    // A newer draft, or the same number with another hash: the tick given for v2 doesn't count.
+    expect(keepsVideo(v2, { version: 3, packageHash: "h3" })).toBe(false);
+    expect(keepsVideo(v2, { version: 2, packageHash: "other" })).toBe(false);
+  });
+  it("the approve form stays mounted across versions, and Show vN clears the tick", () => {
+    const src = readFileSync(path.resolve(__dirname, "../components/workspace/release-panel.tsx"), "utf8");
+    // key={version} would remount the form on a new version, re-pinning it so the "vN arrived" banner never shows.
+    expect(src).not.toMatch(/<ApproveForm key=/);
+    expect(src).toMatch(/onShow=\{\(\) => \{\s*setPin\(\{ version, packageHash \}\);[^}]*setKeptFor\(null\);/);
+    expect(src).toContain("const keepVideo = keepsVideo(keptFor, pin);");
   });
 });

@@ -11,7 +11,7 @@ import {
 import { DocStateBadge } from "@/components/context/doc-state";
 import { brandBase, translateDoc, TranslateToggle } from "@/components/languages/languages";
 import { Markdown } from "@/components/context/markdown";
-import { okToDiscard, useUnsavedGuard } from "@/components/context/unsaved";
+import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { safeHttpUrl } from "@/shared";
@@ -92,8 +92,8 @@ export function DocPane({
   }, [conflict, newest, base.version]);
 
   // Unsaved text: closing or reloading the tab asks first, and so does anything in the app that would close the
-  // editor (okToDiscard).
-  useUnsavedGuard(dirty);
+  // editor (guardedNavigate). The unsaved-changes bar saves or cancels this edit.
+  useUnsavedGuard(dirty, { label: "this document", save: onSave, discard: () => setEditing(false) });
 
   function startEdit() {
     setDraft(latest?.markdown ?? "");
@@ -104,11 +104,11 @@ export function DocPane({
   }
 
   function cancelEdit() {
-    if (!okToDiscard()) return;
-    setEditing(false);
+    guardedNavigate(() => setEditing(false));
   }
 
-  async function onSave() {
+  /** False when the save failed (the pane shows why); the unsaved-changes bar reads it. */
+  async function onSave(): Promise<boolean> {
     setBusy("save");
     setError(null);
     try {
@@ -118,12 +118,14 @@ export function DocPane({
       });
       onChanged({ ...entry, latest: doc });
       setEditing(false);
+      return true;
     } catch (err) {
       setError(errorMessage(err, "save"));
       if (err instanceof ProblemError && err.status === 409) {
         setConflict(true);
         onStale();
       }
+      return false;
     } finally {
       setBusy(null);
     }

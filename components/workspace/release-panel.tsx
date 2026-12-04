@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, Check, CircleAlert, Download, ExternalLink, ImageUp, Info, Plus, Send, ShieldCheck, Undo2, X } from "lucide-react";
+import { CalendarClock, Check, CircleAlert, Download, ExternalLink, ImageUp, Info, LoaderCircle, Plus, Send, ShieldCheck, Undo2, Upload, X } from "lucide-react";
 import { ApiError, request } from "@/components/settings/api";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary } from "@/components/workspace/post-date-field";
-import { addedTooMany, addPhotosEdit, arrivedSince, boardChoice, decideCall, heldFor, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, type ApprovalPin } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, arrivedSince, boardChoice, decideCall, heldFor, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
+import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
@@ -61,8 +62,14 @@ type Release = {
   postUrl?: string | null;
   accounts: { id: string; displayName: string }[];
   boards?: Record<string, { id: string; name: string }[] | null>;
-  /** A YouTube post's video (signed for an hour), so the approver watches what goes out; other channels omit it. */
+  /**
+   * A YouTube post's or non-Studio reel's video (signed for an hour), so the approver watches what goes out; other
+   * channels omit it. `hasVideo`: the draft names one (a null link then means it couldn't be shown); older servers omit it.
+   */
   videoUrl?: string | null;
+  hasVideo?: boolean;
+  /** A rewrite kept the earlier draft's video: approving asks to keep it (keepVideo) or a new one is chosen. */
+  videoCarried?: boolean;
   /** A Pinterest Pin's planned board; older servers omit it. */
   plannedBoard?: { id: string; name: string } | null;
   /** The account a workflow planned the post for (the schedule step starts on it); older servers omit it. */
@@ -94,6 +101,8 @@ const notGoingOut = (d: Release) =>
   });
 /** Statuses whose board plan the server no longer changes (its EDITABLE leaves them out). */
 const BOARD_LOCKED = ["SCHEDULED", "PUBLISHED", "REVIEWED", "CANCELLED"];
+/** Statuses a draft can still be edited at (the server's EDITABLE): a reel's video is changed as an edit. */
+const EDITABLE = ["PLANNED", "BRIEF_READY", "DRAFT_REVIEW", "AWAITING_APPROVAL", "APPROVED", "REJECTED", "BLOCKED"];
 const SELECT_CLASS = "h-11 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const CONNECTIONS = "/settings?tab=connections";
 const RECONNECT = "connection.reconnect";
@@ -105,7 +114,7 @@ const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * Approve the exact draft shown above, then publish or schedule it, with a full history. `approveFirst`: one press
  * approves a version awaiting approval and then publishes it (the reel page; the phone does the same).
  */
-export function ReleasePanel({ base, id, status, version, packageHash: listedHash, editing = false, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes. */ editing?: boolean; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1]; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
+export function ReleasePanel({ base, id, status, version, packageHash: listedHash, editing = false, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes, and choosing a video (which would save over it) waits. */ editing?: boolean; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1]; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
   const url = `${base}/content/${encodeURIComponent(id)}`;
   const { data, failed: loadError, slow, reload } = useJob(url, { pick: asRelease, done: notGoingOut, intervals: JOB_INTERVALS.publishing, capMs: 600_000 });
   // The hook's own mount poll is the first fetch; only a real change of status or version needs a fresh one.
@@ -182,8 +191,13 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const allOverridable = issues.every((i) => !i.refuses || i.overridable);
   // A studio reel's approval never books a post of its own (on the first account, at an old time): publishing does that.
   const noAutoPublish = data.requirements.studio ? { noAutoPublish: true } : {};
+  // A non-Studio reel's video is part of its draft: a person who can edit chooses a verified clip, which saves a new
+  // version (videoEdit) that goes through Quality and approval again. Never a link at publish time.
+  const reelVideo = data.requirements.needsVideo && !data.requirements.studio;
+  const chooseVideo = reelVideo && perms.includes("content.create") && draftBody && version !== null && EDITABLE.includes(status) ? (key: string) => act(videoEdit(version, draftBody, key)) : undefined;
+  const carried = reelVideo && !!data.videoCarried;
   // The form sends the version and packageHash it pinned when it opened (decideCall), not the latest.
-  const decideProps = { version: version!, packageHash, issues, canOverride, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? noAutoPublish : {}), ...extra })) };
+  const decideProps = { version: version!, packageHash, issues, canOverride, carriedVideo: carried, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? noAutoPublish : {}), ...extra })) };
 
   return (
     <section aria-labelledby="release-h" className={cn("flex flex-col gap-4 rounded-xl border border-border p-4", className)}>
@@ -193,10 +207,14 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       {data.videoUrl !== undefined && (
         data.videoUrl ? (
           <video src={data.videoUrl} controls playsInline preload="metadata" className="max-h-80 w-full rounded-lg border border-border bg-black" aria-label="The video this post uploads" />
+        ) : reelVideo && data.hasVideo === false ? (
+          <p className="text-sm text-muted-foreground">This reel has no video yet.</p>
         ) : (
-          <p className="text-sm text-destructive">This post&rsquo;s video can&rsquo;t be shown. Make the post again from its video.</p>
+          <p className="text-sm text-destructive">{reelVideo ? "This reel’s video can’t be shown. Choose it again below." : "This post’s video can’t be shown. Make the post again from its video."}</p>
         )
       )}
+      {carried && data.videoUrl && <p className="text-sm">The rewrite kept the earlier draft&rsquo;s video. Keep it when you approve, or choose a new video.</p>}
+      {chooseVideo && <ReelVideo base={base} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing} onChosen={chooseVideo} />}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && !BOARD_LOCKED.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
       {issues.length > 0 && (
         <ul aria-label="Issues" className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm">
@@ -295,7 +313,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
  * ownDraft: the server's reason this person can't approve (they wrote the draft): both approve buttons stay off and the
  * reason shows first; changes and reject stay open.
  */
-function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDraft, approved = false, summary, onDecide }: { version: number; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
+function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDraft, approved = false, summary, carriedVideo = false, onDecide }: { version: number; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The latest version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
   // An issue only a rewrite fixes (a wrong price, a changed or withdrawn offer): the note starts with what to fix.
   // Fixed at mount: a poll that changes the issues mustn't make an untouched note count as unsaved.
   const [startNote] = useState(() => issues.filter((i) => i.refuses && !i.overridable).map((i) => i.message).join("\n"));
@@ -319,6 +337,12 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
   // "Suggest another product" starts ticked when a product is unavailable; null = not touched yet.
   const [switchPick, setSwitchPick] = useState<boolean | null>(null);
   const switchProducts = switchPick ?? unavailable;
+  // "Keep this video" is ticked for the pinned draft only: showing a newer one clears it, and a tick never counts for a
+  // draft other than the one it was given for (keepsVideo).
+  const [keptFor, setKeptFor] = useState<ApprovalPin | null>(null);
+  const keepVideo = keepsVideo(keptFor, pin);
+  const videoOpen = !carriedVideo || keepVideo;
+  const keep = carriedVideo && keepVideo ? { keepVideo: true } : {};
 
   async function run(verdict: Decision["verdict"] | "OVERRIDE") {
     if (verdict !== "APPROVED" && !note.trim()) {
@@ -332,8 +356,8 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
     setPending(verdict);
     setError(null);
     try {
-      if (verdict === "OVERRIDE") await onDecide(pin, "APPROVED", note, { override: true });
-      else await onDecide(pin, verdict, note, verdict === "CHANGES_REQUESTED" && issues.length ? { switchProducts } : {});
+      if (verdict === "OVERRIDE") await onDecide(pin, "APPROVED", note, { override: true, ...keep });
+      else await onDecide(pin, verdict, note, verdict === "CHANGES_REQUESTED" && issues.length ? { switchProducts } : verdict === "APPROVED" ? keep : {});
       setNote("");
       setSwitchPick(null);
     } catch (e) {
@@ -369,6 +393,12 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
         <Textarea id="approval-note" ref={noteRef} value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={overrideShown ? 500 : 2000} aria-invalid={Boolean(error)} aria-describedby={error ? "approval-note-help approval-error" : "approval-note-help"} />
         {error && <p id="approval-error" role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
+      {carriedVideo && (
+        <label className="flex min-h-11 w-fit items-center gap-2 text-sm">
+          <input type="checkbox" checked={keepVideo} onChange={(e) => setKeptFor(e.target.checked ? pin : null)} className="size-4 accent-primary" />
+          Keep this video with the rewritten draft
+        </label>
+      )}
       {issues.some((i) => i.kind !== "offer") && (
         <div className="flex flex-col gap-1">
           <label className="flex min-h-11 w-fit items-center gap-2 text-sm">
@@ -385,18 +415,20 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
       {/* Beside the disabled Approve, so it is in view on a phone too (the footer stays on screen). */}
       <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => {
         setPin({ version, packageHash });
+        // "Keep this video" was said of the pinned draft's video: the newly shown draft needs its own say.
+        setKeptFor(null);
         setError(null);
         showDraft();
       }} />
       <div className="flex flex-wrap gap-1.5">
         {/* With "Approve anyway" on offer, the plain approve (which would be refused) steps aside. */}
         {!approved && !overrideShown && (
-          <Button onClick={() => run("APPROVED")} disabled={pending !== null || blocked || refused || !!ownDraft || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : blocked || refused ? "approve-why" : undefined}>
+          <Button onClick={() => run("APPROVED")} disabled={pending !== null || blocked || refused || !!ownDraft || !videoOpen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : blocked || refused || !videoOpen ? "approve-why" : undefined}>
             <Check aria-hidden /> {pending === "APPROVED" ? "Approving…" : `Approve v${pin.version}`}
           </Button>
         )}
         {overrideShown && (
-          <Button onClick={() => run("OVERRIDE")} disabled={pending !== null || blocked || !!ownDraft || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : "override-why"}>
+          <Button onClick={() => run("OVERRIDE")} disabled={pending !== null || blocked || !!ownDraft || !videoOpen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : "override-why"}>
             <Check aria-hidden /> {pending === "OVERRIDE" ? "Approving…" : "Approve anyway"}
           </Button>
         )}
@@ -415,8 +447,8 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
           </Button>
         )}
       </div>
-      {!approved && !overrideShown && !ownDraft && (blocked || refused) && (
-        <p id="approve-why" className="text-xs text-muted-foreground">{blocked ? "Fix the quality blockers first." : "An issue stops this post."}</p>
+      {!approved && !overrideShown && !ownDraft && (blocked || refused || !videoOpen) && (
+        <p id="approve-why" className="text-xs text-muted-foreground">{blocked ? "Fix the quality blockers first." : refused ? "An issue stops this post." : "Tick “Keep this video”, or choose a new video above."}</p>
       )}
       {overrideShown && <p id="override-why" className="text-xs text-muted-foreground">Approves with the issue; your note is recorded.</p>}
       </div>
@@ -507,15 +539,12 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
   const arrived = approving ? arrivedSince(pin, { version, packageHash }) : null;
   const sent = approving ? pin : { version, packageHash };
   const { requirements: req, accounts } = data;
-  // A studio reel posts its own video: no link to ask for.
-  const needsLink = req.needsVideo && !req.studio;
   const [accountId, setAccountId] = useState(() => defaultAccount(accounts, data.plannedConnectionId));
   // Boards made here, per account, merged into every reload so a poll that predates them doesn't drop them.
   const [made, setMade] = useState<Record<string, { id: string; name: string }[]>>({});
   const served = data.boards?.[accountId];
   const boards = useMemo(() => mergeBoards(served, made[accountId] ?? []), [served, made, accountId]);
   const [boardId, setBoardId] = useState("");
-  const [videoUrl, setVideoUrl] = useState("");
   // Only the approved draft's own pictures go out (the server refuses links and other files): its pictures, as signed
   // previews. Instagram takes JPEG only: a PNG picture on the draft isn't offered (the form says so below).
   const usable = usablePhotos(data.requirements.provider, photos);
@@ -533,9 +562,8 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
   const [error, setError] = useState<string | null>(null);
   const name = PROVIDER_NAME[req.provider ?? ""] ?? "this channel";
   const account = accounts.find((a) => a.id === accountId);
-  const video = safeHttpUrl(videoUrl.trim());
-  // A typed video link or a chosen time is lost on leaving.
-  useUnsavedGuard(videoUrl !== "" || (later && runAt !== ""));
+  // A chosen time is lost on leaving.
+  useUnsavedGuard(later && runAt !== "");
 
   // Starts on the planned board when this account lists it, else the first; a plan set or changed while the form is open
   // moves the choice to it once (boardChoice).
@@ -567,7 +595,7 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
 
   const missing = publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
-    allHttps: true, needsLink, videoHttps: video?.protocol === "https:", later, runAt, now: new Date(), photosAdded, shortBy: short,
+    allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt, now: new Date(), photosAdded, shortBy: short,
   });
 
   async function go() {
@@ -579,7 +607,6 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
         connectionId: accountId,
         ...(req.needsBoard ? { boardId, boardName: boards?.find((b) => b.id === boardId)?.name } : {}),
         ...(uploads.length ? { mediaKeys: uploads.map((u) => u.key) } : {}),
-        ...(needsLink ? { videoUrl: videoUrl.trim() } : {}),
         ...(later ? { runAt: new Date(runAt).toISOString() } : {}),
       }, sent);
       setConfirming(false);
@@ -636,12 +663,8 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
         </div>
       )}
 
-      {needsLink && (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="pub-video" className="text-sm font-medium">Video link</label>
-          <Input id="pub-video" type="url" inputMode="url" placeholder="https://…/reel.mp4" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} className="h-11" aria-describedby="pub-video-help" />
-          <p id="pub-video-help" className="text-xs text-muted-foreground">A public https link to an MP4 (vertical, 3 to 90 seconds). Instagram downloads it from there.</p>
-        </div>
+      {req.needsVideo && !req.studio && data.hasVideo !== false && (
+        <p className="text-xs text-muted-foreground">Instagram gets the video on the approved draft. To use another video, choose it above: that makes a new draft to approve.</p>
       )}
       {req.provider === "YOUTUBE" && (
         <p className="text-xs text-muted-foreground">YouTube gets the approved video with its title, description, tags and privacy. Large clips take a few minutes to upload.</p>
@@ -690,6 +713,56 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
       </div>
       {missing && <p id="publish-why" className="flex items-start gap-2 text-sm text-muted-foreground"><Info aria-hidden className="mt-0.5 size-4 shrink-0" />{missing}</p>}
     </form>
+  );
+}
+
+/**
+ * A non-Studio reel's video: a clip uploaded and checked on the video upload path (uploadClip), then saved on the draft
+ * at once (onChosen: a new version, back through Quality and approval). Only a verified clip of this brand can be
+ * named; there is no link to paste.
+ */
+function ReelVideo({ base, version, hasVideo, carried, editing, onChosen }: { base: string; version: number; hasVideo: boolean; carried: boolean; editing: boolean; onChosen: (key: string) => Promise<void> }) {
+  const [rights, setRights] = useState(false);
+  const [step, setStep] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  // An upload or a save under way is lost on leaving.
+  useUnsavedGuard(step !== null);
+
+  async function choose(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    setStep("Uploading…");
+    try {
+      const up = await uploadClip(base, file, rights, setStep, "reel");
+      if (!up.key) throw new ApiError(0, "The server didn't name the checked video. Reload and try again.");
+      setStep("Saving…");
+      await onChosen(up.key);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setStep(null);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+      <p className="text-sm font-medium">{carried ? "Or choose a new video" : hasVideo ? "Change the video" : "Choose the reel’s video"}</p>
+      <p className="text-xs text-muted-foreground">{REEL_UPLOAD_TEXT}. Saving it makes draft v{version + 1}: it goes through the quality check and needs approval again before it can publish.</p>
+      <label className="flex min-h-11 items-start gap-2 text-sm">
+        <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} disabled={step !== null} className="mt-0.5 size-4 accent-primary" />
+        <span>I have the rights to post this video, its music and anyone in it.</span>
+      </label>
+      <input ref={fileInput} type="file" accept="video/mp4,video/quicktime" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void choose(e.target.files?.[0])} />
+      <Button type="button" variant="outline" className="w-fit" disabled={!rights || step !== null || editing} aria-describedby={editing ? "reel-video-editing" : undefined} onClick={() => fileInput.current?.click()}>
+        {step ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Upload aria-hidden />} {carried ? "Choose a new video" : hasVideo ? "Choose another video" : "Choose a video"}
+      </Button>
+      {/* Read out as it moves on: uploading, checking, saving. */}
+      <p role="status" aria-live="polite" className="text-xs text-muted-foreground empty:hidden">{step ?? ""}</p>
+      {editing && <p id="reel-video-editing" className="text-xs text-muted-foreground">Save or cancel your edit to the draft first: choosing a video saves a new draft.</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </div>
   );
 }
 
