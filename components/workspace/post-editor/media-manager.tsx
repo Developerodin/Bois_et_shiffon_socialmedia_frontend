@@ -1,0 +1,121 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from "lucide-react";
+import { LibraryPicker } from "@/components/library/library-picker";
+import { Button } from "@/components/ui/button";
+import { CHANNEL_SPEC, type SpecChannel } from "@/shared";
+
+/** A change to the pictures, so the editor can move a carousel's slide notes with their pictures (they pair by position). */
+export type PictureOp = { kind: "move"; from: number; to: number } | { kind: "remove"; at: number } | { kind: "add" };
+
+/** The channel's pictures as CHANNEL_SPEC says it posts them, or null when it posts none (reels, stories, YouTube). */
+export function pictureSpec(channel: string) {
+  const m = CHANNEL_SPEC[channel as SpecChannel]?.media;
+  return m && m.kind === "pictures" ? m : null;
+}
+
+const isJpeg = (key: string) => /\.jpe?g$/i.test(key);
+
+/**
+ * Why these pictures can't be saved, checked before sending as the server checks them (saveDraft): no more than the
+ * channel posts when one is added, and Instagram's added pictures JPEG only. Fewer than the minimum still saves (a
+ * draft can be completed later), and the manager says so. `had`: the keys of the version being edited.
+ */
+export function picturesProblem(channel: string, keys: readonly string[], had: readonly string[]): string | null {
+  const spec = pictureSpec(channel);
+  if (!spec) return null;
+  const added = keys.filter((k) => !had.includes(k));
+  if (added.length && keys.length > spec.max) return `This channel posts ${spec.max} picture${spec.max === 1 ? "" : "s"} at most. Remove one before adding another.`;
+  if (!spec.types.includes("png") && added.some((k) => !isJpeg(k))) return "Instagram only accepts JPEG photos. Choose a .jpg instead.";
+  return null;
+}
+
+/** `list` with the item at `from` moved to `to`. */
+export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
+  if (to < 0 || to >= list.length || from === to) return [...list];
+  const next = [...list];
+  const [it] = next.splice(from, 1);
+  next.splice(to, 0, it!);
+  return next;
+}
+
+/** A carousel's slide notes after a picture change: a moved picture takes its note along, a removed one takes it off. */
+export function slidesAfter(slides: readonly string[], op: PictureOp): string[] {
+  if (op.kind === "move") return op.from < slides.length && op.to < slides.length ? moveItem(slides, op.from, op.to) : [...slides];
+  if (op.kind === "remove") return slides.filter((_, n) => n !== op.at);
+  return [...slides];
+}
+
+/**
+ * The draft's pictures on the full-page editor: add from the brand's library, remove, and reorder with up and down
+ * buttons (the first is the cover). Changes stay in the form until Save, which sends the ordered photoKeys with the
+ * text as one new version (Quality and a fresh approval again).
+ */
+export function MediaManager({ channel, keys, previews, onChange, workspaceId, brandId }: { channel: string; keys: string[]; /** Signed links of the version's own pictures, by key; added ones get the library's. */ previews: Record<string, string>; onChange: (keys: string[], op: PictureOp) => void; workspaceId: string; brandId: string }) {
+  const spec = pictureSpec(channel);
+  const [picking, setPicking] = useState(false);
+  const [added, setAdded] = useState<Record<string, string>>({});
+  if (!spec) return null;
+  const full = keys.length >= spec.max;
+  const url = (k: string) => added[k] ?? previews[k];
+  return (
+    <section aria-labelledby="ed-media-h" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="ed-media-h" className="text-sm font-medium">
+          Pictures <span className="font-normal text-muted-foreground">({keys.length} of {spec.max}{spec.min > 1 ? `, at least ${spec.min}` : ""})</span>
+        </h2>
+        <Button type="button" variant="outline" className="min-h-11" disabled={full} onClick={() => setPicking(true)}>
+          <ImagePlus aria-hidden /> Add from library
+        </Button>
+      </div>
+      {keys.length < spec.min && (
+        <p className="text-xs text-destructive">This channel needs at least {spec.min} picture{spec.min === 1 ? "" : "s"} before it can be scheduled.</p>
+      )}
+      {full && <p className="text-xs text-muted-foreground">Remove a picture to add another: this channel posts {spec.max} at most.</p>}
+      {keys.length > 0 && (
+        <ol className="flex flex-col gap-2" aria-label="Pictures, in posting order">
+          {keys.map((k, n) => {
+            const name = `picture ${n + 1}`;
+            return (
+              <li key={k} className="flex min-w-0 items-center gap-2 rounded-lg border border-border p-2">
+                {url(k) ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- a signed storage link
+                  <img src={url(k)} alt={`Picture ${n + 1}`} className="size-14 shrink-0 rounded-md object-cover" />
+                ) : (
+                  <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-md bg-muted text-xs text-muted-foreground">{n + 1}</span>
+                )}
+                <span className="min-w-0 flex-1 truncate text-sm">
+                  {n === 0 ? "Cover" : `Picture ${n + 1}`}
+                  {!spec.types.includes("png") && !isJpeg(k) && <span className="block text-xs text-destructive">Not a JPEG: this channel can&rsquo;t post it.</span>}
+                </span>
+                <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" disabled={n === 0} aria-label={`Move ${name} up`} onClick={() => onChange(moveItem(keys, n, n - 1), { kind: "move", from: n, to: n - 1 })}>
+                  <ArrowUp aria-hidden />
+                </Button>
+                <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" disabled={n === keys.length - 1} aria-label={`Move ${name} down`} onClick={() => onChange(moveItem(keys, n, n + 1), { kind: "move", from: n, to: n + 1 })}>
+                  <ArrowDown aria-hidden />
+                </Button>
+                <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" aria-label={`Remove ${name}`} onClick={() => onChange(keys.filter((_, i) => i !== n), { kind: "remove", at: n })}>
+                  <Trash2 aria-hidden />
+                </Button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <LibraryPicker
+        workspaceId={workspaceId}
+        brandId={brandId}
+        open={picking}
+        onOpenChange={setPicking}
+        canUpload
+        title="Add a picture"
+        onUse={(photo) => {
+          if (keys.includes(photo.key)) return;
+          setAdded((a) => ({ ...a, [photo.key]: photo.url }));
+          onChange([...keys, photo.key], { kind: "add" });
+        }}
+      />
+    </section>
+  );
+}

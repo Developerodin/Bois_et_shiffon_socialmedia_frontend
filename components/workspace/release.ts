@@ -118,6 +118,16 @@ export function removePhotoEdit(version: number, body: DraftBody, key: string) {
   return photosEdit(version, body, (body.photoKeys ?? []).filter((k) => k !== key));
 }
 
+/**
+ * The edit call that sets the draft's alt text (the drawer's alt-text field): the same "edit" a person's save sends, every
+ * other text field kept, so it makes a new version that goes through Quality and needs approval again. "" clears it.
+ * Pictures, the pin link and YouTube settings are left out: the server keeps the version's own.
+ */
+export function altTextEdit(version: number, body: DraftBody, altText: string) {
+  const { hook, caption, hashtags, slides, script, pinTitle } = body;
+  return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText } };
+}
+
 function photosEdit(version: number, body: DraftBody, photoKeys: string[]) {
   const { hook, caption, hashtags, slides, script, pinTitle, altText } = body;
   return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText, photoKeys } };

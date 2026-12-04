@@ -8,6 +8,7 @@ import { useChannelConnections } from "@/components/social/channel-connection";
 import { Card } from "@/components/ui/card";
 import { ContentPanel, ContentView } from "@/components/workspace/content-panels";
 import { cachedPost, knownName } from "@/components/workspace/known-name";
+import { offersFullEditor, postEditorHref } from "@/components/workspace/post-editor/editor-access";
 import { Peek } from "@/components/workspace/peek";
 import { useGuardedPeekParam } from "@/components/workspace/use-guarded-peek-param";
 import { usePeek, type PeekItem } from "@/components/workspace/use-peek";
@@ -31,7 +32,7 @@ const CALENDAR_BESIDE_MIN = 720;
  * A post's draft and release forms can hold unsaved edits, so, as in TaskPeek, changing or closing the post asks first.
  * The calendar's filters live in the URL (cf_ params) so a filtered view can be shared or refreshed.
  */
-export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn }: { workspaceId: string; brandId: string; perms: string[]; userId: string; reelsOn: boolean }) {
+export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, editorOn = false }: { workspaceId: string; brandId: string; perms: string[]; userId: string; reelsOn: boolean; /** Flag `posteditor`: an editable post's Open full page leads to its full-page editor. */ editorOn?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const query = useSearchParams().toString();
@@ -73,7 +74,7 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn }: 
   const [studioId, setStudioId] = useState<string | null>(null);
   const studio = !!shownId && (post?.studio || studioId === shownId);
   const item: PeekItem | null = view
-    ? { view, title: peekTitle(view, knownName(view, { docs: null, agents: null, base })), crumb: peekCrumb(view), fullPageHref: studio && reelsOn ? reelHref(shownId!, brandId) : undefined }
+    ? { view, title: peekTitle(view, knownName(view, { docs: null, agents: null, base })), crumb: peekCrumb(view), fullPageHref: studio && reelsOn ? reelHref(shownId!, brandId) : offersFullEditor(post, perms, editorOn) ? postEditorHref(shownId!) : undefined }
     : params.has("post")
       ? null
       : wf.item;

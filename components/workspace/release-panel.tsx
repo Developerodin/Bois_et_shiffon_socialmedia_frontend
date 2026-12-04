@@ -887,7 +887,7 @@ async function uploadMedia(base: string, files: readonly File[], onOne: (u: { ke
  * same edit a person's save sends), which goes through Quality and needs approval again; never posted with this
  * approval. addPhotos absent: this person can't edit the post. onPending: added pictures wait to be saved.
  */
-export function AddPictures({ base, requirements: req, counted, version, addPhotos, onPending, approved = true }: { /** The draft is the approved one (the wording says "the approved draft"); otherwise "this draft". */ approved?: boolean; base: string; requirements: Release["requirements"]; counted: { all: number; usable: number }; version: number; addPhotos?: (added: string[]) => Promise<void>; onPending?: (pending: boolean) => void }) {
+export function AddPictures({ base, requirements: req, counted, version, addPhotos, onPending, approved = true, intro }: { /** The draft is the approved one (the wording says "the approved draft"); otherwise "this draft". */ approved?: boolean; /** The opening line when the draft isn't short (the drawer adds pictures up to the channel's most). */ intro?: string; base: string; requirements: Release["requirements"]; counted: { all: number; usable: number }; version: number; addPhotos?: (added: string[]) => Promise<void>; onPending?: (pending: boolean) => void }) {
   const many = req.maxImages > 1;
   const [added, setAdded] = useState<{ key: string; previewUrl: string }[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -935,7 +935,7 @@ export function AddPictures({ base, requirements: req, counted, version, addPhot
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-      <p className="text-sm">{many ? `This carousel needs at least ${req.minImages} pictures; ${approved ? "the approved draft" : "this draft"} has ${counted.usable} usable.` : `This post needs a picture; ${approved ? "the approved draft" : "this draft"} has none.`}</p>
+      <p className="text-sm">{intro ?? (many ? `This carousel needs at least ${req.minImages} pictures; ${approved ? "the approved draft" : "this draft"} has ${counted.usable} usable.` : `This post needs a picture; ${approved ? "the approved draft" : "this draft"} has none.`)}</p>
       {addPhotos ? (
         <>
           <p className="text-xs text-muted-foreground">Add {req.provider === "INSTAGRAM" ? "JPG" : "JPG or PNG"} pictures (up to 4 MB each). Saving them makes draft v{version + 1}: it goes through the quality check and needs approval again before it can publish.{counted.all > counted.usable ? " The draft's pictures this channel can't post come off it." : ""}</p>
