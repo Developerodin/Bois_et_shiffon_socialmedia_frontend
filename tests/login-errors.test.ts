@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next-auth/react", () => ({ signIn: vi.fn(), getProviders: vi.fn(), getSession: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
-import { loginMessage, redirectErrorMessage } from "@/components/auth/login-form";
+import { loginMessage, offerSignOut, redirectErrorMessage } from "@/components/auth/login-form";
 import { checkInviteCode } from "@/components/auth/auth-card";
 
 describe("loginMessage", () => {
@@ -40,6 +40,22 @@ describe("redirectErrorMessage (?error= from Auth.js)", () => {
   });
   it("no error, no message", () => {
     expect(redirectErrorMessage(undefined)).toBeNull();
+  });
+  it("names inherited from Object.prototype are unknown errors, not messages", () => {
+    for (const e of ["hasOwnProperty", "constructor", "__proto__", "toString"]) {
+      expect(redirectErrorMessage(e)).toBe("Sign-in didn't complete. Try again.");
+    }
+  });
+});
+
+describe("offerSignOut", () => {
+  it("offers to sign out when a sign-in error comes back while this browser still has a session", () => {
+    expect(offerSignOut("Configuration", { user: { email: "other@example.com" } })).toBe(true);
+  });
+  it("not without a session (nothing to sign out of) or without an error (the form moves on instead)", () => {
+    expect(offerSignOut("Configuration", null)).toBe(false);
+    expect(offerSignOut("Configuration", {})).toBe(false);
+    expect(offerSignOut(undefined, { user: { email: "me@example.com" } })).toBe(false);
   });
 });
 

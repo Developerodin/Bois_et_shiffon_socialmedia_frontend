@@ -8,6 +8,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
+import { SignOutButton } from "@/components/workspace/sign-out-item";
 import { clearAllRecent } from "@/lib/recent";
 
 const ERRORS: Record<string, string> = {
@@ -24,10 +25,21 @@ const ERRORS: Record<string, string> = {
   Configuration: "Google sign-in couldn't finish. If this browser is signed in to another account, sign out of it first, then try again. If it keeps happening, ask an admin.",
 };
 
-/** The message for ?error= on the way back from Auth.js. Unknown values get a plain retry, never "wrong password". */
+/**
+ * The message for ?error= on the way back from Auth.js. Unknown values get a plain retry, never "wrong password".
+ * Own keys only: ?error=constructor or __proto__ must not pick up Object.prototype's members (they crash the page).
+ */
 export function redirectErrorMessage(error: string | undefined): string | null {
   if (!error) return null;
-  return ERRORS[error] ?? "Sign-in didn't complete. Try again.";
+  return Object.hasOwn(ERRORS, error) ? ERRORS[error]! : "Sign-in didn't complete. Try again.";
+}
+
+/**
+ * Offer "Sign out" when Auth.js sent back an error while this browser still has a session: a refused Google link
+ * leaves the other account signed in, and the message tells people to sign out of it first.
+ */
+export function offerSignOut(error: string | undefined, session: { user?: unknown } | null): boolean {
+  return Boolean(error && session?.user);
 }
 
 /** Entrance stagger for the n-th part of the form (with the .rise-in class). */
@@ -56,6 +68,8 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
   // ?error= comes back from Google or Auth.js.
   const [message, setMessage] = useState<string | null>(redirectErrorMessage(error));
   const [google, setGoogle] = useState(false);
+  // The account this browser is still signed in to, when an error came back (see offerSignOut).
+  const [signedInAs, setSignedInAs] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -65,7 +79,13 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
     // Already signed in: go where they were headed. Not after an "expired" bounce, so a half-valid session can't loop,
     // and not with an error to read (a refused Google link leaves the other account signed in). Still asked with an
     // error: asking is what clears a session cookie that has ended, so the retry isn't refused the same way.
-    if (!expired) void getSession().then((s) => live && !error && s?.user && router.replace(next), () => {});
+    if (!expired) {
+      void getSession().then((s) => {
+        if (!live) return;
+        if (offerSignOut(error, s)) setSignedInAs(s?.user?.email ?? "another account");
+        else if (!error && s?.user) router.replace(next);
+      }, () => {});
+    }
     return () => {
       live = false;
     };
@@ -163,6 +183,12 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
         {message ? (
           <p role="alert" className="rise-in text-sm text-destructive">
             {message}
+          </p>
+        ) : null}
+        {signedInAs ? (
+          <p className="text-sm text-muted-foreground">
+            This browser is signed in as {signedInAs}.{" "}
+            <SignOutButton className="rounded-sm text-link underline underline-offset-4 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
           </p>
         ) : null}
         <Button type="submit" disabled={pending} aria-busy={pending} className={`h-11 w-full ${buttonMotion}`}>
