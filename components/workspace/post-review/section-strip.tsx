@@ -7,6 +7,22 @@ import { goToSection } from "@/components/workspace/post-review/checks-section";
 export type ReviewSection = { id: string; label: string };
 
 /**
+ * Which section is current, from the headings' tops (in order) and the scroller's top band [top, bandBottom): the
+ * topmost heading in the band, else the last heading above it (the section the person is in the middle of), else the
+ * first. Read from positions, not from which headings the observer last saw enter: after a big jump (reduced motion, a
+ * long section) no heading may be in the band, and a heading that crossed it between frames is never reported.
+ */
+export function activeSection(tops: readonly number[], top: number, bandBottom: number): number {
+  const inBand = tops.findIndex((t) => t >= top && t < bandBottom);
+  if (inBand !== -1) return inBand;
+  let above = -1;
+  tops.forEach((t, i) => {
+    if (t < top) above = i;
+  });
+  return Math.max(0, above);
+}
+
+/**
  * The drawer's section strip, in its sticky header: one button per section that scrolls the drawer to it and moves
  * keyboard focus to the section's heading (goToSection), so the next Tab goes into that section. Buttons, not
  * #hash links: the URL carries the drawer's own state (?post=). The active one follows the scroll through one
@@ -17,7 +33,6 @@ export type ReviewSection = { id: string; label: string };
 export function SectionStrip({ sections, refresh = "" }: { sections: readonly ReviewSection[]; /** Changes when sections render later (the post view arrived), so they are observed too. */ refresh?: string }) {
   const [active, setActive] = useState<string | null>(sections[0]?.id ?? null);
   const key = sections.map((s) => s.id).join(" ");
-  const visible = useRef(new Set<string>());
   // While a click's scroll runs, the clicked section stays current: the headings it passes would otherwise take over,
   // and a last section too short to reach the top band would never become current at all.
   const lockedUntil = useRef(0);
@@ -25,22 +40,28 @@ export function SectionStrip({ sections, refresh = "" }: { sections: readonly Re
     const targets = sections.map((s) => document.getElementById(s.id)).filter((e): e is HTMLElement => e !== null);
     const root = targets[0]?.closest<HTMLElement>("[data-peek-body]") ?? null;
     if (!targets.length || typeof IntersectionObserver === "undefined") return;
-    const seen = visible.current;
-    seen.clear();
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) seen.add(e.target.id);
-          else seen.delete(e.target.id);
-        }
-        const first = sections.find((s) => seen.has(s.id));
-        if (first && Date.now() >= lockedUntil.current) setActive(first.id);
-      },
-      // The top band of the scroller: a heading counts once it reaches the upper part, under the sticky header.
-      { root, rootMargin: "0px 0px -60% 0px" },
-    );
+    // The top band of the scroller: a heading counts once it reaches the upper part (40%), under the sticky header.
+    const update = () => {
+      if (Date.now() < lockedUntil.current) return;
+      const box = root?.getBoundingClientRect() ?? { top: 0, height: window.innerHeight };
+      const i = activeSection(targets.map((t) => t.getBoundingClientRect().top), box.top, box.top + box.height * 0.4);
+      setActive(targets[i]!.id);
+    };
+    // The observer says when a heading crosses the band; a scroll that crosses none (deep inside a long section) is
+    // caught by the scroll listener, once a frame.
+    const io = new IntersectionObserver(update, { root, rootMargin: "0px 0px -60% 0px" });
     for (const t of targets) io.observe(t);
-    return () => io.disconnect();
+    let frame = 0;
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(() => ((frame = 0), update()));
+    };
+    const scroller: HTMLElement | Window = root ?? window;
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      io.disconnect();
+      scroller.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
     // `key` stands for the list: a new array with the same sections mustn't re-observe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, refresh]);
