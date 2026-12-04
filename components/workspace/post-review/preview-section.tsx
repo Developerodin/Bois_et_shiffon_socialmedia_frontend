@@ -263,7 +263,7 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
       </ul>
       {confirm !== null && (
         <div role="alertdialog" aria-labelledby="remove-confirm" className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm">
-          <p id="remove-confirm">Remove picture {confirm.index + 1}? Saving makes draft v{nextVersion}: it goes through the quality check and needs approval again. The removal is noted in the post&rsquo;s history.</p>
+          <p id="remove-confirm">Remove picture {confirm.index + 1}{notes.paired[confirm.index] ? " and its slide note" : ""}? Saving makes draft v{nextVersion}: it goes through the quality check and needs approval again. The removal is noted in the post&rsquo;s history.</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="destructive" disabled={pending} onClick={() => void doRemove(confirm)}>{pending ? "Removing…" : `Remove picture ${confirm.index + 1}`}</Button>
             <Button ref={keepRef} size="sm" variant="ghost" disabled={pending} onClick={() => setConfirm(null)}>Keep it</Button>
