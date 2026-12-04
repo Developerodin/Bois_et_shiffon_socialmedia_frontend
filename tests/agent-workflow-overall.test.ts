@@ -62,3 +62,10 @@ describe("a stage card's state now", () => {
     expect(stageNow(null, undefined)).toEqual({ state: "idle", past: null });
   });
 });
+
+describe("a stage going in the current workflow", () => {
+  it("shows it running with no history line, even when the agent's last run is older", () => {
+    expect(stageNow({ status: "SUCCEEDED" }, { state: "running" })).toEqual({ state: "running", past: null });
+    expect(stageNow({ status: "SUCCEEDED" }, { state: "failed" })).toEqual({ state: "failed", past: null });
+  });
+});

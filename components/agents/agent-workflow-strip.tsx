@@ -221,9 +221,10 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const runOf = (key: string) => agents.find((a) => a.key === key)?.lastRun;
   const counts = workflowCounts(ideas, posts);
   const next = nextAction(counts, agents.some((a) => CHAIN_AGENTS.includes(a.key) && going(a.lastRun)));
-  const goingStage = CHAIN_STAGES.find((st) => going(runOf(st.key)));
   // The current workflow's own stages: what its cards show, and the only failure the header names.
   const wfStage = (key: string) => workflow?.stages?.find((st) => st.stage === key);
+  // A chain agent going, from its last run or the workflow's own stage (the agents list may not carry a workflow's run).
+  const goingStage = CHAIN_STAGES.find((st) => going(runOf(st.key)) || ["queued", "running"].includes(wfStage(st.key)?.state ?? ""));
   const retry = workflow ? retryTarget(workflow) : null;
   const failedKey = retry?.stage ?? workflow?.stages?.find((st) => st.state === "failed")?.stage;
   const overall = overallState({
@@ -274,8 +275,9 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
 
   return (
     <section aria-label="Content workflow" className={cn("@container/wf min-w-0 rounded-xl border border-border bg-card", className)}>
-      {/* The whole header toggles. The next step shows here only while collapsed: open, the banner says it. */}
-      <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className={cn("flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-muted/50", focusRing)}>
+      {/* The whole header toggles. The next step shows here only while collapsed: open, the banner says it. Its focus
+          ring is a soft inset one, not the dark outline, as the owner asked for this header. */}
+      <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/30">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <span className="text-sm font-medium">Content workflow</span>
@@ -286,7 +288,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
             <span
               aria-hidden={!collapsed}
               className={cn(
-                "grid transition-[grid-template-rows,opacity] motion-reduce:transition-none motion-reduce:delay-0",
+                "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] motion-reduce:transition-none motion-reduce:delay-0",
                 collapsed ? "grid-rows-[1fr] opacity-100 delay-200 duration-200 ease-out" : "grid-rows-[0fr] opacity-0 duration-150 ease-in",
               )}
             >
@@ -308,7 +310,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
         id={bodyId}
         inert={collapsed}
         className={cn(
-          "grid transition-[grid-template-rows] motion-reduce:transition-none",
+          "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] motion-reduce:transition-none",
           collapsed ? "grid-rows-[0fr] duration-200 ease-in" : "grid-rows-[1fr] duration-[240ms] ease-out",
         )}
       >
@@ -389,7 +391,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground @min-[34rem]/wf:min-w-0 @min-[34rem]/wf:shrink">
                     <Dot state={state} flag={shownFlag} />
-                    <span className="@min-[34rem]/wf:truncate">{shownFlag ? FLAG_LABEL[shownFlag] : STAGE_LABEL[state]}</span>
+                    <span>{shownFlag ? FLAG_LABEL[shownFlag] : STAGE_LABEL[state]}</span>
                   </span>
                   {/* The run state stays visible apart from the workload flag; short so it never truncates. */}
                   {(shownFlag || past) && (

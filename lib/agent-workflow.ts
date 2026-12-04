@@ -243,12 +243,13 @@ export function overallState(i: { running: string | null; gate: boolean; workflo
 /**
  * A stage card's state now: a run queued or running is current whatever started it; otherwise the stage's state in the
  * current workflow (its own stages), else Idle. A finished last run that isn't part of the current workflow is history:
- * `past` carries it for a secondary "Last run" line, never as the card's state.
+ * `past` carries it for a secondary "Last" line beside a stage the workflow hasn't run, never as the card's state.
  */
 export function stageNow(lastRun: { status: string; nothingToDo?: boolean } | null | undefined, inWorkflow: { state: string } | undefined): { state: StageState; past: StageState | null } {
   const run = stageState(lastRun);
   if (run === "queued" || run === "running") return { state: run, past: null };
   const wf: StageState | null = !inWorkflow ? null : inWorkflow.state === "nothing-to-do" ? "idle" : (inWorkflow.state as StageState);
   const state = wf ?? "idle";
-  return { state, past: run !== "idle" && run !== state ? run : null };
+  // History only beside a stage the workflow hasn't run (the agents list may not carry the workflow's own runs).
+  return { state, past: (wf === null || wf === "idle") && run !== "idle" && run !== state ? run : null };
 }
