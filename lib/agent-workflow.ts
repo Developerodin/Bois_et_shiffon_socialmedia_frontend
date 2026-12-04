@@ -221,28 +221,34 @@ export type OverallTone = "running" | "waiting" | "attention" | "failed" | "done
 export type Overall = { tone: OverallTone; label: string };
 
 /**
- * The card's overall state, from the current data only. A failed agent run is the card's state only when it belongs to
- * the current workflow: the workflow itself stopped (FAILED, NEEDS_ATTENTION), or the run finished after the workflow
- * started. An old failure with no current workflow, or one from before it, never turns the card red: the stage's own
- * card still says Failed. Order: running, a gate waiting for approval, a current failure, the person's next step.
- * `running`: the stage name of an agent queued or running (any of the six), else null.
+ * The card's overall state, from the current data only, in this order: a chain agent queued or running (`running`: its
+ * name; the Analyst is outside the chain), the current workflow waiting at a gate, a stage of the current workflow that
+ * failed (`failed`: its name, from the workflow's own stages, never an agent's last run: an old unrelated failure never
+ * turns the card red), a stopped workflow, then the person's next step. Posts awaiting approval wait; blocked drafts need
+ * attention.
  */
-export function overallState(i: {
-  running: string | null;
-  gate: boolean;
-  workflow: { status: string; createdAt: string } | null;
-  failed: { label: string; at: string | null } | null;
-  next: NextAction | null;
-}): Overall | null {
+export function overallState(i: { running: string | null; gate: boolean; workflow: { status: string } | null; failed: string | null; next: NextAction | null }): Overall | null {
   if (i.running) return { tone: "running", label: `Workflow running · ${i.running} is working` };
   if (i.gate) return { tone: "waiting", label: "Waiting for approval" };
-  const stopped = i.workflow && (i.workflow.status === "FAILED" || i.workflow.status === "NEEDS_ATTENTION");
-  const current = !!i.workflow && !!i.failed?.at && new Date(i.failed.at).getTime() >= new Date(i.workflow.createdAt).getTime();
-  if (i.failed && (stopped || current)) return { tone: "failed", label: `${i.failed.label} failed` };
-  if (stopped) return { tone: "attention", label: "Needs your attention" };
+  if (i.failed) return { tone: "failed", label: `${i.failed} failed` };
+  if (i.workflow?.status === "FAILED" || i.workflow?.status === "NEEDS_ATTENTION") return { tone: "attention", label: "Needs your attention" };
   if (!i.next) return null;
-  if (i.next.kind === "blocked" || i.next.kind === "approvals") return { tone: "attention", label: "Needs your attention" };
+  if (i.next.kind === "blocked") return { tone: "attention", label: "Needs your attention" };
+  if (i.next.kind === "approvals") return { tone: "waiting", label: "Waiting for approval" };
   if (i.next.kind === "working") return { tone: "running", label: "Workflow running" };
   if (i.next.kind === "create") return i.workflow?.status === "DONE" ? { tone: "done", label: "All stages completed" } : { tone: "idle", label: "Nothing waiting" };
   return { tone: "waiting", label: "Waiting for you" };
+}
+
+/**
+ * A stage card's state now: a run queued or running is current whatever started it; otherwise the stage's state in the
+ * current workflow (its own stages), else Idle. A finished last run that isn't part of the current workflow is history:
+ * `past` carries it for a secondary "Last run" line, never as the card's state.
+ */
+export function stageNow(lastRun: { status: string; nothingToDo?: boolean } | null | undefined, inWorkflow: { state: string } | undefined): { state: StageState; past: StageState | null } {
+  const run = stageState(lastRun);
+  if (run === "queued" || run === "running") return { state: run, past: null };
+  const wf: StageState | null = !inWorkflow ? null : inWorkflow.state === "nothing-to-do" ? "idle" : (inWorkflow.state as StageState);
+  const state = wf ?? "idle";
+  return { state, past: run !== "idle" && run !== state ? run : null };
 }

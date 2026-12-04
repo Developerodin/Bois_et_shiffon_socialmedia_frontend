@@ -15,12 +15,12 @@ import { startWorkflow, useCurrentWorkflowId, useWorkflow, useWorkflowList } fro
 import { PastWorkflowsDialog } from "@/components/workflow/past-workflows";
 import { WorkflowDialog } from "@/components/workflow/workflow-panel";
 import { fetchShared, JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { ANALYST_STAGE, CHAIN_AGENTS, CHAIN_STAGES, FLAG_LABEL, nextAction, overallState, STAGE_LABEL, stageFlag, stageState, workflowCounts, type NextAction, type OverallTone, type StageFlag, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
+import { ANALYST_STAGE, CHAIN_AGENTS, CHAIN_STAGES, FLAG_LABEL, nextAction, overallState, STAGE_LABEL, stageFlag, stageNow, stageState, workflowCounts, type NextAction, type OverallTone, type StageFlag, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
 import { calendarHref } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { GATE_NOUN, gateOf, newRequestId, scopeLine, workflowStatusLabel } from "@/lib/workflow";
+import { GATE_NOUN, gateOf, newRequestId, retryTarget, scopeLine, workflowStatusLabel } from "@/lib/workflow";
 import { linkedWorkflow, withoutLinkedWorkflow } from "@/lib/workflow-progress";
 import { navigate } from "@/lib/workspace-view";
 import { MAX_WORKFLOW_POSTS } from "@/shared";
@@ -220,14 +220,16 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const runOf = (key: string) => agents.find((a) => a.key === key)?.lastRun;
   const counts = workflowCounts(ideas, posts);
   const next = nextAction(counts, agents.some((a) => CHAIN_AGENTS.includes(a.key) && going(a.lastRun)));
-  const goingStage = [...CHAIN_STAGES, ANALYST_STAGE].find((st) => going(runOf(st.key)));
-  const failedStage = CHAIN_STAGES.find((st) => stageState(runOf(st.key)) === "failed");
-  const failedRun = failedStage && runOf(failedStage.key);
+  const goingStage = CHAIN_STAGES.find((st) => going(runOf(st.key)));
+  // The current workflow's own stages: what its cards show, and the only failure the header names.
+  const wfStage = (key: string) => workflow?.stages?.find((st) => st.stage === key);
+  const retry = workflow ? retryTarget(workflow) : null;
+  const failedKey = retry?.stage ?? workflow?.stages?.find((st) => st.state === "failed")?.stage;
   const overall = overallState({
     running: goingStage?.label ?? null,
     gate: !!gate,
-    workflow: workflow ? { status: workflow.status, createdAt: workflow.createdAt } : null,
-    failed: failedStage ? { label: failedStage.label, at: failedRun?.finishedAt ?? failedRun?.startedAt ?? null } : null,
+    workflow: workflow ? { status: workflow.status } : null,
+    failed: CHAIN_STAGES.find((st) => st.key === failedKey)?.label ?? null,
     next,
   });
   // The collapsed header's one line: the gate, else the next step (none when nothing waits).
@@ -283,7 +285,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
         {overall && (
           <span className="flex min-w-0 shrink items-center gap-1.5 text-xs text-muted-foreground">
             <span aria-hidden className={cn("size-2 shrink-0 rounded-full", TONE_DOT[overall.tone])} />
-            <span className="hidden truncate @min-[24rem]/wf:inline">{overall.label}</span>
+            <span className="sr-only truncate @min-[24rem]/wf:not-sr-only">{overall.label}</span>
           </span>
         )}
         <ChevronDown aria-hidden className={cn("size-4 shrink-0 transition-transform duration-[180ms] ease-out motion-reduce:transition-none", !collapsed && "rotate-180")} />
@@ -340,10 +342,10 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
           {runError && <p role="alert" className="text-xs text-destructive">{runError}</p>}
           {/* One row on a wide container, 3 + 2 at medium, a vertical list on narrow. Each connector lives in its stage's
               item, so it can never wrap onto a line of its own. */}
-          <ol className="grid grid-cols-1 gap-2 @min-[34rem]/wf:grid-cols-3 @min-[34rem]/wf:gap-3 @min-[56rem]/wf:grid-cols-5 @min-[56rem]/wf:gap-4">
+          <ol className="grid grid-cols-1 gap-2 @min-[34rem]/wf:grid-cols-3 @min-[34rem]/wf:gap-3 @min-[48rem]/wf:grid-cols-5 @min-[48rem]/wf:gap-4">
             {CHAIN_STAGES.map((s, i) => {
               const run = runOf(s.key);
-              const state = stageState(run);
+              const { state, past } = stageNow(run, wfStage(s.key));
               const flag = stageFlag(s.key, counts);
               // A run going or failed says more than the workload; otherwise the workload's flag replaces Idle/Completed.
               const shownFlag = flag && (state === "idle" || state === "completed") ? flag : null;
@@ -352,7 +354,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               // In this page's peek when it has one (Scout: its ideas), else the agent on the Overview.
               const openHere = s.key === "scout" ? onOpenIdeas : onOpenAgent && (() => onOpenAgent(s.key));
               const card = {
-                "aria-label": `${s.label}: ${shownFlag ? FLAG_LABEL[shownFlag] : STAGE_LABEL[state]}, last run ${STAGE_LABEL[state].toLowerCase()}. ${work.count ?? "unknown"} ${work.label}. Next: ${work.next}`,
+                "aria-label": `${s.label}: ${shownFlag ? FLAG_LABEL[shownFlag] : STAGE_LABEL[state]}, last run ${STAGE_LABEL[past ?? state].toLowerCase()}. ${work.count ?? "unknown"} ${work.label}. Next: ${work.next}`,
                 className: cn("flex h-full w-full min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-background p-2.5 text-left text-xs hover:border-foreground/25 hover:bg-muted/40", focusRing),
               };
               const body = (
@@ -367,7 +369,12 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
                     <span className="truncate">{shownFlag ? FLAG_LABEL[shownFlag] : STAGE_LABEL[state]}</span>
                   </span>
                   {/* The run state stays visible apart from the workload flag. */}
-                  {shownFlag && <span className="truncate text-muted-foreground">Last run: {STAGE_LABEL[state].toLowerCase()}</span>}
+                  {(shownFlag || past) && (
+                    <span className="truncate text-muted-foreground">
+                      Last run: {STAGE_LABEL[past ?? state].toLowerCase()}
+                      {past && timeAgo(run?.finishedAt ?? run?.startedAt) && ` · ${timeAgo(run?.finishedAt ?? run?.startedAt)}`}
+                    </span>
+                  )}
                   <span className="flex min-w-0 items-baseline gap-1.5">
                     <span className="text-lg leading-tight font-semibold tabular-nums text-foreground">{work.count ?? "–"}</span>
                     <span className="min-w-0 text-muted-foreground">{work.label}</span>
@@ -381,7 +388,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
                   {i > 0 && (
                     <>
                       <span aria-hidden className="absolute -top-2 left-5 h-2 w-px bg-border @min-[34rem]/wf:hidden" />
-                      <span aria-hidden className="absolute top-1/2 -left-4 hidden w-4 -translate-y-1/2 justify-center text-muted-foreground @min-[56rem]/wf:flex">
+                      <span aria-hidden className="absolute top-1/2 -left-4 hidden w-4 -translate-y-1/2 justify-center text-muted-foreground @min-[48rem]/wf:flex">
                         <ChevronRight className="size-3.5" />
                       </span>
                     </>
