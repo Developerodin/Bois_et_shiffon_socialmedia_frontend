@@ -217,7 +217,8 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   );
 
   return (
-    <form onSubmit={save} className={cn("flex flex-col gap-4", !page && "mt-3")} aria-label="Edit draft">
+    // On the full page a focused field (the alt text last of all on a phone) scrolls clear of the sticky Save row.
+    <form onSubmit={save} className={cn("flex flex-col gap-4", !page && "mt-3", page && "[&_textarea]:scroll-mb-32 [&_input:not([type=checkbox])]:scroll-mb-32")} aria-label="Edit draft">
       <div className={cn(page && "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start")}>
       <div className="flex min-w-0 flex-col gap-4">
       {!page && (item.status === "AWAITING_APPROVAL" || item.status === "APPROVED") && (
