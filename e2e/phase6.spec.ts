@@ -47,6 +47,14 @@ const tab = (page: Page, name: "List" | "Month") => page.getByRole("tablist", { 
 const strip = (page: Page) => page.getByRole("region", { name: "Content workflow" }).getByRole("button").first();
 const monthLabel = (page: Page) => page.getByRole("heading", { level: 2, name: /^[A-Z][a-z]+ \d{4}$/ });
 const days = (page: Page) => page.locator("button[data-day]");
+/** A filter's select (its name starts `name`): in the toolbar on a wide List, else in the Filters popover (opened here if shut). */
+async function showFilter(page: Page, name: RegExp) {
+  const select = page.getByRole("button", { name });
+  if (await select.isVisible()) return select;
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await expect(select).toBeVisible();
+  return select;
+}
 
 async function calendar(page: Page, query = "") {
   await page.goto(`/calendar${query}`);
@@ -156,8 +164,7 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]
     const all = await cards(page);
     console.log("DECEMBER CARDS:", JSON.stringify(all));
     for (const [value, short] of Object.entries(SHORT)) {
-      if (await page.getByRole("button", { name: /^Filters/ }).isVisible()) await page.getByRole("button", { name: /^Filters/ }).click();
-      await page.getByRole("button", { name: /^Agent stage: / }).click();
+      await (await showFilter(page, /^Agent stage: /)).click();
       const menu = page.getByRole("menu", { name: "Agent stage" });
       await menu.locator(`[data-value="${value}"]`).click();
       await expect(page).toHaveURL(new RegExp(`cf_stage=${value}`));
@@ -168,14 +175,15 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]
       if (value === "planned") {
         await page.reload();
         await expect(page).toHaveURL(/cf_stage=planned/);
-        await expect(page.getByRole("button", { name: /^Agent stage: Planned, waiting for a brief$/ })).toBeVisible({ timeout: 60_000 });
+        await expect(page.getByRole("tablist", { name: "Calendar view" })).toBeVisible({ timeout: 60_000 });
+        await expect(await showFilter(page, /^Agent stage: /)).toHaveAccessibleName(/^Agent stage: Planned, waiting for a brief$/);
         await shot(page, `p6-stage-planned-${W}`);
         // The month isn't in the URL: a reload shows this month again; step back to December.
         await expect(days(page).first()).toBeVisible();
         await nextMonth(page);
       }
     }
-    await page.getByRole("button", { name: /^Agent stage: / }).click();
+    await (await showFilter(page, /^Agent stage: /)).click();
     await page.getByRole("menu", { name: "Agent stage" }).locator('[data-value=""]').click();
     await expect(page).not.toHaveURL(/cf_stage=/);
     report("stage filter", out);
@@ -187,7 +195,7 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]
     const siblingPost = process.env.E2E_PHASE6_SIBLING_POST;
     await calendar(page);
     await toList(page);
-    await page.getByRole("button", { name: "Any product", exact: true }).click();
+    await (await showFilter(page, /^Any product$/)).click();
     const dialog = page.getByRole("dialog", { name: "Show posts about these products" });
     await expect(dialog).toBeVisible();
     await shot(page, `p6-product-picker-${W}`);
@@ -198,7 +206,7 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]
     await dialog.locator("label").filter({ hasText: "Banc en chêne massif" }).first().click();
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(page).toHaveURL(/cf_product=/);
-    await expect(page.getByRole("button", { name: /^Product: Banc en chêne massif$/ })).toBeVisible();
+    await showFilter(page, /^Product: Banc en chêne massif$/);
     const main = page.getByRole("main");
     await page.waitForTimeout(2000);
     const listText = (await main.innerText()).replace(/\s+/g, " ");
@@ -206,14 +214,15 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]
     expect.soft(listText).not.toContain("Table Margaux, prête pour les fêtes");
     await page.reload();
     await expect(page).toHaveURL(/cf_product=/);
-    await expect(page.getByRole("button", { name: /^Product: Banc en chêne massif$/ })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("tablist", { name: "Calendar view" })).toBeVisible({ timeout: 60_000 });
+    await showFilter(page, /^Product: Banc en chêne massif$/);
     await shot(page, `p6-product-filter-list-${W}`);
 
     // A sibling variant: picking the variant no post names still shows the post naming its sibling.
     if (sibling && siblingPost) {
       await page.goto(`/calendar?cf_product=${sibling}`);
-      await expect(page.getByRole("button", { name: /^Product: / })).toBeVisible({ timeout: 60_000 });
-      console.log("SIBLING BUTTON:", await page.getByRole("button", { name: /^Product: / }).innerText());
+      await expect(page.getByRole("tablist", { name: "Calendar view" })).toBeVisible({ timeout: 60_000 });
+      console.log("SIBLING BUTTON:", await (await showFilter(page, /^Product: /)).innerText());
       await expect.soft(page.getByRole("main").getByText(siblingPost).first(), "post naming the sibling variant").toBeVisible({ timeout: 30_000 });
       await expect.soft(page.getByRole("main").getByText("Tabouret XL en atelier"), "a different product page whose handle starts the same").toHaveCount(0);
       await toMonth(page);
@@ -225,11 +234,11 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]
       await toList(page);
     }
     // Any product clears it.
-    await page.getByRole("button", { name: /^Product: / }).click();
+    await (await showFilter(page, /^Product: /)).click();
     await page.getByRole("dialog", { name: "Show posts about these products" }).getByRole("button", { name: "Any product" }).click();
     await expect(page).not.toHaveURL(/cf_product=/);
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "Any product", exact: true })).toBeVisible();
+    await showFilter(page, /^Any product$/);
     report("product filter", out);
   });
 
