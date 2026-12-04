@@ -66,6 +66,7 @@ import { RunEvents } from "@/components/agents/run-events";
 import { useRunAgent } from "@/components/agents/use-run-agent";
 import { nothingToDo } from "@/lib/agent-runs";
 import { cachedPost, knownName } from "@/components/workspace/known-name";
+import { offersFullEditor, postEditorHref } from "@/components/workspace/post-editor/editor-access";
 import { recentKey, viewToEntry, writeRecent } from "@/lib/recent";
 import { useReopen } from "@/components/workspace/use-reopen";
 import { agreedToDrop, namesItem, peekCrumb, peekKey, peekTitle, PANEL_IDS, viewFromSearch, viewToSearch, type PanelId, type View } from "@/lib/workspace-view";
@@ -127,6 +128,8 @@ type Props = {
   website: string | null;
   /** Reels are on for this workspace: a studio reel in the Overview links to its page. */
   reelsOn: boolean;
+  /** Flag `posteditor`: an editable post's Open full page leads to its full-page editor, as on the Calendar. */
+  editorOn?: boolean;
   /** The tasks flag is on for this workspace: without it a ?task= link is a bad link. */
   tasksOn: boolean;
   /** The digest flag is on: Home links to "This week" (/digest). */
@@ -142,10 +145,12 @@ type Props = {
   perms: string[];
 };
 
+type ReadPost = Pick<ContentItem, "id" | "channel" | "status" | "studio">;
+
 const viewFromUrl = () => viewFromSearch(window.location.search);
 const viewSearch = (v: View) => viewToSearch(v, window.location.search, window.location.pathname);
 
-export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, tasksOn, digestOn = false, adsOn = false, salesOn = false, crmOn = false, soonAgents, user, perms }: Props) {
+export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, editorOn = false, tasksOn, digestOn = false, adsOn = false, salesOn = false, crmOn = false, soonAgents, user, perms }: Props) {
   const planned = PLANNED.filter((p) => soonAgents.includes(p.key));
   const router = useRouter();
   const [docs, setDocs] = useState<ContextDocsResponse | null>(null);
@@ -351,6 +356,9 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, t
   const [loadedId, setLoadedId] = useState<string | null>(null);
   // The studio reel the drawer last read (its Open full page when the list doesn't hold it).
   const [studioId, setStudioId] = useState<string | null>(null);
+  // The post the drawer last read, for the full-page editor's link when the list doesn't hold it (a post opened by link).
+  // Only what offersFullEditor reads; an unchanged post keeps the same state (onLoaded runs on every render).
+  const [readPost, setReadPost] = useState<ReadPost | null>(null);
   const resolved =
     view.kind === "doc" ? !!docs?.docs.some((d) => d.kind === view.doc)
     : view.kind === "agent" ? !!agents?.some((a) => a.key === view.key)
@@ -465,7 +473,8 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, t
     const post = view.kind === "content" ? cachedPost(base, view.id) : undefined;
     // A studio reel opened by link that the list doesn't hold: known once the drawer has read it (B1).
     const studio = view.kind === "content" && (post?.studio || studioId === view.id);
-    peekItem = { view, title: peekTitle(view, view.kind === "panel" ? panels.find((p) => p.id === view.id)?.title : knownName(view, { docs, agents, base })), crumb: peekCrumb(view), fullPageHref: studio && reelsOn ? reelHref(view.id, brandId) : undefined };
+    const editable = view.kind === "content" && offersFullEditor(post ?? (readPost?.id === view.id ? readPost : undefined), perms, editorOn);
+    peekItem = { view, title: peekTitle(view, view.kind === "panel" ? panels.find((p) => p.id === view.id)?.title : knownName(view, { docs, agents, base })), crumb: peekCrumb(view), fullPageHref: studio && reelsOn ? reelHref(view.id, brandId) : editable ? postEditorHref(view.id) : undefined };
   }
   peekNow.current = peekItem;
   const peek = usePeek(peekItem);
@@ -508,7 +517,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, t
         <NotForRole what="tasks" />
       )
     ) : v.kind === "content" ? (
-      <ContentView base={base} perms={perms} id={v.id} reelsOn={reelsOn} brandId={brandId} onLoaded={(p) => { setLoadedId(peekKey(v)); if (p.studio) setStudioId(p.id); }} />
+      <ContentView base={base} perms={perms} id={v.id} reelsOn={reelsOn} brandId={brandId} onLoaded={(p) => { setLoadedId(peekKey(v)); if (p.studio) setStudioId(p.id); setReadPost((r) => (r && r.id === p.id && r.channel === p.channel && r.status === p.status && r.studio === p.studio ? r : { id: p.id, channel: p.channel, status: p.status, studio: p.studio })); }} />
     ) : v.kind === "agent" ? (
       !canAgents ? (
         <NotForRole what="the agents" />
