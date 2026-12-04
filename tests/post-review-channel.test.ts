@@ -28,6 +28,11 @@ describe("the channel preview", () => {
     expect(html).toContain(">Oak<");
     expect(html).toContain("Leads to https://shop.example/oak");
     expect(html).toContain("1 / 500 characters");
+    expect(html).not.toContain("Title:");
+    // Not cut by the server any more (scheduling refuses past the limits): a long title and text read as over.
+    const long = renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "PINTEREST_PIN", posted: { text: "d".repeat(501), title: "t".repeat(101), link: null } }));
+    expect(long).toMatch(/text-destructive[^>]*>Title: 101 \/ 100 characters/);
+    expect(long).toMatch(/text-destructive[^>]*>501 \/ 500 characters/);
     expect(renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "X_POST", posted: { text: "x".repeat(281) } }))).toMatch(/text-destructive[^>]*>281 \/ 280 characters/);
   });
   it("LinkedIn and X say they are posted by hand; Facebook says what it takes", () => {

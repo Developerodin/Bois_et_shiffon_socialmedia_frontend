@@ -1,3 +1,5 @@
+import { modernZoneName, RENAMED_ZONES } from "@/shared";
+
 /**
  * Wall times in a named zone (the brand's, else the browser's), for date fields that must not depend on where the
  * viewer sits. A datetime-local input holds "YYYY-MM-DDTHH:mm" with no zone: these turn it into the instant (UTC) the
@@ -62,15 +64,18 @@ export function dayStart(day: string, zone: string): Date {
   return new Date(`${day}T00:00:00Z`);
 }
 
-// Browsers can still report a zone by its old name (Chrome: "Asia/Calcutta"): shown by today's.
-const RENAMED: Record<string, string> = { "Asia/Calcutta": "Asia/Kolkata", "Asia/Saigon": "Asia/Ho_Chi_Minh", "Asia/Katmandu": "Asia/Kathmandu", "Asia/Rangoon": "Asia/Yangon", "Europe/Kiev": "Europe/Kyiv" };
+/**
+ * The zone's current name ("Asia/Calcutta" → "Asia/Kolkata"): browsers can still report a zone by its old name, and
+ * the server stores today's, through the same map (shared RENAMED_ZONES).
+ */
+export const canonicalZone = modernZoneName;
 
-/** The zone's current name ("Asia/Calcutta" → "Asia/Kolkata"). */
-export const canonicalZone = (zone: string) => RENAMED[zone] ?? zone;
-
-/** "Asia/Kolkata (UTC+05:30)": the zone and its offset from UTC at `at` (the offset changes with DST). */
+/**
+ * "Asia/Kolkata (UTC+05:30)": the zone by today's name and its offset from UTC at `at` (the offset changes with DST),
+ * read through the name this browser knows (usableZone).
+ */
 export function zoneLabel(zone: string, at: Date = new Date()): string {
-  return `${canonicalZone(zone)} (${offsetOf(zone, at)})`;
+  return `${canonicalZone(zone)} (${offsetOf(usableZone(zone) ?? zone, at)})`;
 }
 
 const offsetOf = (zone: string, at: Date) => {
@@ -111,4 +116,94 @@ export function zonedDayTime(iso: string, zone: string, now = new Date()) {
   const year = (d: Date) => d.toLocaleString("en", { timeZone: zone, year: "numeric" });
   const other = year(new Date(iso)) !== year(now);
   return new Date(iso).toLocaleString(undefined, { timeZone: zone, weekday: "short", day: "numeric", month: "short", ...(other ? { year: "numeric" } : {}), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
+/**
+ * The brand's zone and the viewer's (their browser's), for showing a time in both (owner, 2026-12-04): the brand's
+ * first, the viewer's beside it when their clocks differ.
+ */
+export type Zones = { brand: string; viewer: string };
+
+/**
+ * How a time shows: "time" "09:00"; "dayTime" "4 Dec, 09:00"; "full" "Tue 8 Dec, 10:00" (the year too when it isn't
+ * this year's); "clock" the time alone on the brand's today, else dayTime; "date" the brand's day only ("4 Dec 2026"),
+ * never a second one.
+ */
+export type TimeStyle = "time" | "dayTime" | "full" | "clock" | "date";
+type FormatOpts = { locale?: string; now?: Date };
+
+const H23 = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+
+function inZone(at: Date, zone: string, style: TimeStyle, { locale, now = new Date() }: FormatOpts): string {
+  switch (style) {
+    case "time":
+      return at.toLocaleTimeString(locale, { timeZone: zone, ...H23 });
+    case "dayTime":
+      return at.toLocaleString(locale, { timeZone: zone, day: "numeric", month: "short", ...H23 });
+    case "clock":
+      return inZone(at, zone, zoneDay(at, zone) === zoneDay(now, zone) ? "time" : "dayTime", { locale, now });
+    case "date":
+      return at.toLocaleDateString(locale, { timeZone: zone, day: "numeric", month: "short", year: "numeric" });
+    case "full": {
+      const other = zoneDay(at, zone).slice(0, 4) !== zoneDay(now, zone).slice(0, 4);
+      return at.toLocaleString(locale, { timeZone: zone, weekday: "short", day: "numeric", month: "short", ...(other ? { year: "numeric" } : {}), ...H23 });
+    }
+  }
+}
+
+/**
+ * "3 Dec, 23:30 your time" (the day only when the viewer's day isn't the brand's), or null when both clocks read the
+ * same at that instant: zones are compared by their wall time, so "Asia/Calcutta" and "Asia/Kolkata" are one.
+ */
+export function yourTime(iso: string, z: Zones, opts: FormatOpts = {}): string | null {
+  const at = new Date(iso);
+  if (wallIn(at, z.brand) === wallIn(at, z.viewer)) return null;
+  return `${inZone(at, z.viewer, zoneDay(at, z.brand) === zoneDay(at, z.viewer) ? "time" : "dayTime", opts)} your time`;
+}
+
+/** "= 14:30 your time" under a time typed in the brand's zone, or null when the viewer's clock reads the same. */
+export function yourTimeHint(iso: string, z: Zones, opts: FormatOpts = {}): string | null {
+  const t = yourTime(iso, z, opts);
+  return t && `= ${t}`;
+}
+
+/** `iso` in the brand's zone, in `style`, then "(14:30 your time)" when the viewer's clock differs ("date": never). */
+export function bothTimes(iso: string, z: Zones, style: TimeStyle, opts: FormatOpts = {}): string {
+  const main = inZone(new Date(iso), z.brand, style, opts);
+  if (style === "date") return main;
+  const yours = yourTime(iso, z, opts);
+  return yours ? `${main} (${yours})` : main;
+}
+
+const knownZone = (zone: string) => {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const OLDER_NAME: Record<string, string> = Object.fromEntries(Object.entries(RENAMED_ZONES).map(([old, modern]) => [modern, old]));
+
+/**
+ * A zone this browser can format: the zone itself, else its older name (the server stores today's, "Europe/Kyiv"; a
+ * browser with ICU before 2022 knows only "Europe/Kiev", and Intl throws a RangeError on a name it doesn't know), else
+ * null. Use it on any zone the server sends before formatting with it.
+ */
+export function usableZone(zone: string): string | null {
+  if (knownZone(zone)) return zone;
+  const old = OLDER_NAME[zone];
+  return old && knownZone(old) ? old : null;
+}
+
+/**
+ * The brand's zone from the server's answer ({ timeZone, timeZoneSet }, GET .../time-zone; an older server sends only
+ * `timeZone`, null when never set). Unset reads as UTC, as the server judges brand days then, with `set` false so the
+ * apps can offer the setting. A zone this browser can't use (by today's name or its older one) reads as UTC too.
+ */
+export function brandZoneOf(r: { timeZone?: string | null; timeZoneSet?: boolean }): { zone: string; set: boolean } {
+  const set = r.timeZoneSet ?? r.timeZone != null;
+  const zone = set && r.timeZone ? usableZone(r.timeZone) : null;
+  return zone ? { zone, set: true } : { zone: "UTC", set: false };
 }

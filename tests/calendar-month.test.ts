@@ -7,6 +7,7 @@ beforeAll(() => {
 });
 
 const keys = (g: Date[]) => g.map(dayKey);
+const PARIS = "Europe/Paris";
 
 describe("monthGrid", () => {
   it("starts on the Monday on or before the 1st and ends on the Sunday on or after the last day", () => {
@@ -47,7 +48,7 @@ describe("monthGrid", () => {
 
 describe("gridRange", () => {
   it("runs from the first day's local midnight to the midnight after the last day", () => {
-    expect(gridRange(monthGrid(2026, 10))).toEqual({ from: "2026-10-25T23:00:00.000Z", to: "2026-12-06T23:00:00.000Z" });
+    expect(gridRange(monthGrid(2026, 10), PARIS)).toEqual({ from: "2026-10-25T23:00:00.000Z", to: "2026-12-06T23:00:00.000Z" });
   });
 });
 
@@ -60,7 +61,7 @@ describe("groupByDay", () => {
       { id: "b", scheduledFor: "2026-11-20T23:30:00Z" },
       { id: "c", scheduledFor: "2026-11-20T12:00:00Z" },
     ];
-    const g = groupByDay(items);
+    const g = groupByDay(items, PARIS);
     expect([...g.keys()]).toEqual(["unscheduled", "2026-11-20", "2026-11-21"]);
     expect(g.get("2026-11-20")!.map((i) => i.id)).toEqual(["a", "c"]);
   });
@@ -164,8 +165,8 @@ describe("day popover", () => {
   });
 
   it("a cell shows a compact 24-hour time, none at midnight", () => {
-    expect(shortTime(new Date(2026, 10, 23, 14, 30).toISOString())).toMatch(/^14.30$/);
-    expect(shortTime(new Date(2026, 10, 23, 0, 0).toISOString())).toBeNull();
+    expect(shortTime(new Date(2026, 10, 23, 14, 30).toISOString(), PARIS)).toMatch(/^14.30$/);
+    expect(shortTime(new Date(2026, 10, 23, 0, 0).toISOString(), PARIS)).toBeNull();
   });
 });
 
@@ -188,12 +189,12 @@ describe("compact cells", () => {
 describe("New post from a day", () => {
   it("starts a later day at 10:00, today at the next whole hour, and a day that is over undated", () => {
     const now = new Date(2026, 10, 26, 14, 20); // 26 Nov 2026, 14:20 local (made here, after the zone is set)
-    expect(newPostTime("2026-11-30", now)).toBe("2026-11-30T10:00");
-    expect(newPostTime("2026-11-26", now)).toBe("2026-11-26T15:00");
-    expect(newPostTime("2026-11-26", new Date(2026, 10, 26, 8, 0))).toBe("2026-11-26T10:00");
-    expect(newPostTime("2026-11-25", now)).toBeNull();
+    expect(newPostTime("2026-11-30", now, PARIS)).toBe("2026-11-30T10:00");
+    expect(newPostTime("2026-11-26", now, PARIS)).toBe("2026-11-26T15:00");
+    expect(newPostTime("2026-11-26", new Date(2026, 10, 26, 8, 0), PARIS)).toBe("2026-11-26T10:00");
+    expect(newPostTime("2026-11-25", now, PARIS)).toBeNull();
     // Past 23:00 there is no whole hour left today.
-    expect(newPostTime("2026-11-26", new Date(2026, 10, 26, 23, 5))).toBeNull();
+    expect(newPostTime("2026-11-26", new Date(2026, 10, 26, 23, 5), PARIS)).toBeNull();
   });
 });
 

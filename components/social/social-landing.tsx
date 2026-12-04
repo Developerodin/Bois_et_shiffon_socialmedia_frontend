@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, Newspaper } from "lucide-react";
 import { ListSkeleton } from "@/components/settings/shared";
+import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { AccountNumbers } from "@/components/social/channel-analytics";
 import { ChannelConnection, useChannelConnections, type Conns } from "@/components/social/channel-connection";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
@@ -20,10 +21,10 @@ import type { ContentItem } from "@/components/workspace/content-panels";
 import { calendarHref } from "@/lib/calendar-filter";
 import { analyticsHref } from "@/lib/channel-analytics";
 import { channelIcon, channelLabel, STATUS_LABEL, type ChannelIcon } from "@/lib/post-labels";
-import { attentionPosts, connectionState, landingCounts, providersOf, rowSummary, SOCIAL_ROWS, type ChannelSummary, type SocialRow } from "@/lib/social-channels";
-import { dayTime } from "@/lib/time";
+import { attentionPosts, connectionState, landingCounts, providersOf, rowDisconnected, rowSummary, SOCIAL_ROWS, type ChannelSummary, type SocialRow } from "@/lib/social-channels";
 import { agentsPlan } from "@/lib/workflow";
 import { namesItem, navigate, peekKey, viewToSearch, type View, type WorkflowPeekView } from "@/lib/workspace-view";
+import { zonedDayTime } from "@/lib/zoned-time";
 
 type Summary = { channels: ChannelSummary[] };
 // Module-level: useJob restarts its polling when `pick` changes.
@@ -47,6 +48,7 @@ export function SocialLanding({ workspaceId, brandId, canSeeConnections, canMana
   const posts = useJob(`${base}/content`, { pick: pickItems as (d: never) => ContentItem[], intervals: JOB_INTERVALS.socialLanding });
   const conns = useChannelConnections(workspaceId, brandId, canSeeConnections);
   // One wizard for the rows' Create posts with AI, opened on a row's channel (kept while it closes, so it doesn't change).
+  const times = useBrandTimes(base);
   const [rowFilter, setRowFilter] = useState<string | undefined>(undefined);
   const [rowWizard, setRowWizard] = useState(false);
   const canRun = perms.includes("agents.run");
@@ -69,7 +71,7 @@ export function SocialLanding({ workspaceId, brandId, canSeeConnections, canMana
           <>
             <ul className="-mx-2 flex flex-col divide-y divide-border @container/social">
               {SOCIAL_ROWS.map((row) => (
-                <ChannelRow key={row.key} row={row} summary={data} conns={conns} canManage={canManageConnections} onCreate={canRun && agentsPlan(row.filter) ? () => { setRowFilter(row.filter); setRowWizard(true); } : undefined} />
+                <ChannelRow key={row.key} row={row} summary={data} conns={conns} times={times} canManage={canManageConnections} onCreate={canRun && agentsPlan(row.filter) ? () => { setRowFilter(row.filter); setRowWizard(true); } : undefined} />
               ))}
               {blogOn && <BlogRow />}
             </ul>
@@ -82,7 +84,7 @@ export function SocialLanding({ workspaceId, brandId, canSeeConnections, canMana
       </PageSection>
       <PlanWithAgents base={base} perms={perms} conns={conns} filter={rowFilter} open={rowWizard} onOpenChange={setRowWizard} />
       {canSeeAnalytics && <Analytics base={base} />}
-      {posts.data && <Attention items={posts.data} />}
+      {posts.data && <Attention items={posts.data} times={times} />}
     </>
   );
 }
@@ -183,8 +185,9 @@ function RowName({ icon: Icon, label, blurb, href }: { icon: ChannelIcon; label:
 }
 
 /** `onCreate`: Create posts with AI on this row's channel (agents.run, and only rows the agents plan). */
-function ChannelRow({ row, summary, conns, canManage, onCreate }: { row: SocialRow; summary: ChannelSummary[]; conns: Conns; canManage: boolean; onCreate?: () => void }) {
+function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: SocialRow; summary: ChannelSummary[]; conns: Conns; times: BrandTimes; canManage: boolean; onCreate?: () => void }) {
   const { awaiting, next } = rowSummary(summary, row.filter);
+  const cut = rowDisconnected(summary, row.filter);
   const providers = providersOf(row.filter);
   const state = conns && typeof conns === "object" ? connectionState(providers, conns.list, conns.names) : null;
   // Connect while any of its connections isn't working; Manage once all are. Only for people who manage connections.
@@ -210,6 +213,12 @@ function ChannelRow({ row, summary, conns, canManage, onCreate }: { row: SocialR
             {action}
           </Link>
         )}
+        {/* Owner answer 6: future posts planned here can't go out until the channel is connected; they stay drafts. */}
+        {cut > 0 && (
+          <Link href={calendarHref({ channel: row.filter })} aria-label={`${row.label}: ${cut} planned ${cut === 1 ? "post" : "posts"} can't go out, the channel isn't connected`} className={`${ROW_LINK} rounded-full`}>
+            <StatusBadge tone="warn">{cut} planned, not connected</StatusBadge>
+          </Link>
+        )}
         {onCreate && (
           <button type="button" onClick={onCreate} aria-label={`Create posts with AI for ${row.label}`} className={ACTION}>
             Create posts with AI
@@ -219,7 +228,7 @@ function ChannelRow({ row, summary, conns, canManage, onCreate }: { row: SocialR
       <div className="col-span-2 flex min-w-0 items-center gap-2 text-sm @min-[54rem]/social:col-span-1">
         {next ? (
           // Above the row's link (relative z-10), so it opens this post rather than the channel.
-          <Link href={calendarHref({ channel: row.filter }, next.id)} title={next.title} aria-label={`${row.label}, next: ${next.title}, ${dayTime(next.scheduledFor)}, ${STATUS_LABEL[next.status] ?? next.status}`} className={`${ROW_LINK} flex min-w-0 items-center gap-2 hover:underline @min-[54rem]/social:flex-col @min-[54rem]/social:items-start @min-[54rem]/social:gap-1`}>
+          <Link href={calendarHref({ channel: row.filter }, next.id)} title={next.title} aria-label={`${row.label}, next: ${next.title}, ${times.fmt(next.scheduledFor)}, ${STATUS_LABEL[next.status] ?? next.status}`} className={`${ROW_LINK} flex min-w-0 items-center gap-2 hover:underline @min-[54rem]/social:flex-col @min-[54rem]/social:items-start @min-[54rem]/social:gap-1`}>
             <span className="max-w-full truncate @min-[54rem]/social:line-clamp-2 @min-[54rem]/social:whitespace-normal">{next.title}</span>
             <StatusBadge quiet status={next.status}>
               {STATUS_LABEL[next.status] ?? next.status}
@@ -229,7 +238,10 @@ function ChannelRow({ row, summary, conns, canManage, onCreate }: { row: SocialR
           <span className="text-muted-foreground">Nothing scheduled</span>
         )}
       </div>
-      <div className="whitespace-nowrap text-xs tabular-nums text-muted-foreground @min-[54rem]/social:text-sm">{next ? dayTime(next.scheduledFor) : null}</div>
+      {/* The column has room for the brand's time only: the viewer's own is its tooltip (and in the link's name). */}
+      <div title={next ? (times.yours(next.scheduledFor) ?? undefined) : undefined} className="whitespace-nowrap text-xs tabular-nums text-muted-foreground @min-[54rem]/social:text-sm">
+        {next ? zonedDayTime(next.scheduledFor, times.zones.brand) : null}
+      </div>
       <div className="flex items-center justify-end">
         {awaiting ? (
           <Link href={calendarHref({ channel: row.filter, status: "awaiting" })} aria-label={`${row.label}: ${awaiting} awaiting approval`} className={`${ROW_LINK} rounded-full`}>
@@ -307,21 +319,22 @@ function Analytics({ base }: { base: string }) {
 }
 
 /** Posts awaiting approval and the next ones going out, from the calendar's list; nothing when both are empty. */
-function Attention({ items }: { items: ContentItem[] }) {
+function Attention({ items, times }: { items: ContentItem[]; times: BrandTimes }) {
   const { awaiting, upcoming } = attentionPosts(items, new Date());
   if (!awaiting.length && !upcoming.length) return null;
   // Two equal columns once there's room for both (a container query, as for the rows), stacked under that.
   return (
     <div className="@container/attention">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 @min-[48rem]/attention:grid-cols-2">
-        <PostList id="awaiting" title="Awaiting approval" posts={awaiting} more={calendarHref({ status: "awaiting" })} empty="Nothing waiting for approval." />
-        <PostList id="upcoming" title="Coming up" posts={upcoming} more="/calendar" empty="Nothing planned yet." />
+        <PostList id="awaiting" title="Awaiting approval" times={times} posts={awaiting} more={calendarHref({ status: "awaiting" })} empty="Nothing waiting for approval." />
+        <PostList id="upcoming" title="Coming up" times={times} posts={upcoming} more="/calendar" empty="Nothing planned yet." />
       </div>
     </div>
   );
 }
 
-function PostList({ id, title, posts, more, empty }: { id: string; title: string; posts: ContentItem[]; more: string; empty: string }) {
+/** The posts with their time in the brand's zone; the row has room for that one only, so the viewer's own is its tooltip. */
+function PostList({ id, title, times, posts, more, empty }: { id: string; title: string; times: BrandTimes; posts: ContentItem[]; more: string; empty: string }) {
   return (
     <PageSection
       id={id}
@@ -343,7 +356,9 @@ function PostList({ id, title, posts, more, empty }: { id: string; title: string
                 <Icon aria-hidden className="size-4 shrink-0" />
                 <span className="sr-only">{channelLabel(p.channel)}: </span>
                 <span className="min-w-0 flex-1 truncate text-sm">{p.title}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{p.scheduledFor ? dayTime(p.scheduledFor) : "No date"}</span>
+                <span title={p.scheduledFor ? (times.yours(p.scheduledFor) ?? undefined) : undefined} className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                  {p.scheduledFor ? zonedDayTime(p.scheduledFor, times.zones.brand) : "No date"}
+                </span>
                 <StatusBadge quiet status={p.status}>
                   {STATUS_LABEL[p.status] ?? p.status}
                 </StatusBadge>

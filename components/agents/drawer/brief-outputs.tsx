@@ -5,16 +5,16 @@ import { ChevronDown } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LatestRun, OpenPost, WaitingNow } from "@/components/agents/drawer/shared";
 import type { DrawerData } from "@/components/agents/drawer/types";
+import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { briefFields, briefProducts, type BriefField } from "@/lib/agent-drawer";
 import { CHANNEL_LABEL, STATUS_LABEL } from "@/lib/post-labels";
-import { dayTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 const show = (v: BriefField["value"]) => (Array.isArray(v) ? v.join(", ") : v);
 
 /** One brief, collapsed to its post, channel, products and objective; Expand shows every field it has. */
-function BriefCard({ item, onOpenPost }: { item: ContentItem; onOpenPost: (id: string) => void }) {
+function BriefCard({ item, onOpenPost, fmt }: { item: ContentItem; onOpenPost: (id: string) => void; fmt: BrandTimes["fmt"] }) {
   const [open, setOpen] = useState(false);
   const fields = briefFields(item.brief);
   const goal = fields.find((f) => f.key === "goal");
@@ -28,7 +28,7 @@ function BriefCard({ item, onOpenPost }: { item: ContentItem; onOpenPost: (id: s
           <p className="truncate text-sm font-medium">{item.title}</p>
           <p className="truncate text-xs text-muted-foreground">
             {CHANNEL_LABEL[item.channel] ?? item.channel}
-            {item.scheduledFor && ` · ${dayTime(item.scheduledFor)}`}
+            {item.scheduledFor && ` · ${fmt(item.scheduledFor)}`}
             {products.length > 0 && ` · ${products.join(", ")}`}
           </p>
         </div>
@@ -65,13 +65,14 @@ function BriefCard({ item, onOpenPost }: { item: ContentItem; onOpenPost: (id: s
 
 /** Brief writer Outputs: the briefs its latest run wrote, collapsed, then what still waits for a draft across the brand. */
 export function BriefOutputs({ d }: { d: DrawerData }) {
+  const { fmt } = useBrandTimes(d.base);
   return (
     <>
       <LatestRun d={d} noun="briefs">
         {(items) => (
           <ul className="divide-y divide-border rounded-lg border border-border">
             {items.map((p) => (
-              <BriefCard key={p.id} item={p} onOpenPost={d.onOpenPost} />
+              <BriefCard key={p.id} item={p} onOpenPost={d.onOpenPost} fmt={fmt} />
             ))}
           </ul>
         )}

@@ -3,7 +3,7 @@ import { crmAccess } from "@/components/crm/crm-link";
 import { crmTabs, defaultCrmTab } from "@/components/crm/crm-tabs";
 import { mergeMoves } from "@/components/crm/customers/customer-admin";
 import { shownSummary, suggestionPatch } from "@/components/crm/follow-ups/conversation-ai";
-import { FOLLOW_UP_STATE_LABEL, followUpChips, localDateTime, sentAtOf, stateTone } from "@/components/crm/follow-ups/labels";
+import { FOLLOW_UP_STATE_LABEL, followUpChips, stateTone } from "@/components/crm/follow-ups/labels";
 import { messageBody, newMessageDraft } from "@/components/crm/follow-ups/log-message";
 
 describe("the follow-up queue", () => {
@@ -30,20 +30,23 @@ describe("the follow-up queue", () => {
 });
 
 describe("logging a message", () => {
-  it("defaults to now, from the customer, by email", () => {
-    const d = newMessageDraft(new Date(2026, 10, 27, 9, 5));
+  it("defaults to now in the brand's zone, from the customer, by email", () => {
+    const d = newMessageDraft("Asia/Kolkata", new Date("2026-11-27T03:35:00Z"));
     expect(d).toEqual({ fromCustomer: true, medium: "EMAIL", when: "2026-11-27T09:05", text: "" });
+    // No zone yet: no default time, rather than one read in the wrong zone later.
+    expect(newMessageDraft(undefined).when).toBe("");
   });
 
-  it("sends the local time as an instant, and nothing without text or a full date", () => {
-    expect(sentAtOf("2026-11-27T09:05")).toBe(new Date(2026, 10, 27, 9, 5).toISOString());
-    expect(sentAtOf("2026-11-27")).toBeNull();
-    expect(sentAtOf("")).toBeNull();
-    expect(localDateTime(new Date(2026, 0, 2, 3, 4))).toBe("2026-01-02T03:04");
+  it("sends the brand's wall time as an instant, and nothing without text, a full date or the zone", () => {
     const d = { fromCustomer: false, medium: "PHONE" as const, when: "2026-11-27T09:05", text: "  Called back  " };
-    expect(messageBody(d)).toEqual({ fromCustomer: false, medium: "PHONE", text: "Called back", sentAt: new Date(2026, 10, 27, 9, 5).toISOString() });
-    expect(messageBody({ ...d, text: " " })).toBeNull();
-    expect(messageBody({ ...d, when: "" })).toBeNull();
+    expect(messageBody(d, "Asia/Kolkata")).toEqual({ fromCustomer: false, medium: "PHONE", text: "Called back", sentAt: "2026-11-27T03:35:00.000Z" });
+    expect(messageBody(d, "UTC")?.sentAt).toBe("2026-11-27T09:05:00.000Z");
+    expect(messageBody(d, undefined)).toBeNull();
+    expect(messageBody({ ...d, text: " " }, "UTC")).toBeNull();
+    expect(messageBody({ ...d, when: "" }, "UTC")).toBeNull();
+    expect(messageBody({ ...d, when: "2026-11-27" }, "UTC")).toBeNull();
+    // A time the clocks skip is refused, not shifted.
+    expect(messageBody({ ...d, when: "2026-03-29T02:30" }, "Europe/Paris")).toBeNull();
   });
 });
 

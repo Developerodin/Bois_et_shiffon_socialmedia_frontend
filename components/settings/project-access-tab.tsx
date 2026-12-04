@@ -15,12 +15,15 @@ import {
   selectClass,
   useLoad,
 } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
+import { brandBase } from "@/lib/tasks-api";
 
 type Props = { workspaceId: string; brandId: string; canManage: boolean };
 
 /** Who works on the open project: people from the workspace role, project members, pending invites. */
 export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
   const fetcher = useCallback(() => settingsApi.projectPeople(workspaceId, brandId), [workspaceId, brandId]);
+  const { zones } = useBrandTimes(brandBase(workspaceId, brandId));
   const { state, reload } = useLoad(fetcher);
   const [status, setStatus] = useState<{ ok: boolean; text: string; link?: string } | null>(null);
   const [email, setEmail] = useState("");
@@ -106,7 +109,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
         ))}
         {invitations.map((i) => (
           <li key={i.id} className={row}>
-            <Person name={null} email={i.email} note={`Invited as ${i.role.name} · expires ${formatDate(i.expiresAt)}`} />
+            <Person name={null} email={i.email} note={`Invited as ${i.role.name} · expires ${formatDate(i.expiresAt, zones)}`} />
             {canManage ? (
               <Button variant="outline" size="sm" onClick={() => setRemoving({ id: i.id, label: i.email, invite: true })}>Revoke</Button>
             ) : null}

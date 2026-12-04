@@ -32,6 +32,7 @@ import {
   selectClass,
   useLoad,
 } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 
 const STATUS: Record<InvitationStatus, { label: string }> = {
   PENDING: { label: "Pending" },
@@ -49,6 +50,8 @@ const DELIVERY: Record<EmailDelivery, string> = {
 type Props = { workspaceId: string; roles: Role[] };
 
 export function InvitationsTab({ workspaceId, roles }: Props) {
+  // Workspace invitations, not a brand's: the viewer's days.
+  const { zones } = useBrandTimes(null);
   const fetcher = useCallback(
     () => settingsApi.invitations(workspaceId).then((d) => d.invitations ?? []),
     [workspaceId],
@@ -93,7 +96,7 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
                 {inv.role.name}
                 {inv.project ? ` on ${inv.project}` : ""}
                 {inv.invitedBy ? ` · invited by ${inv.invitedBy}` : ""} · expires{" "}
-                {formatDate(inv.expiresAt)}
+                {formatDate(inv.expiresAt, zones)}
               </p>
             </div>
             <div className="flex items-center gap-3">

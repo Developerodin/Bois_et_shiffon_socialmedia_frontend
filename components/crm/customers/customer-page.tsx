@@ -16,11 +16,14 @@ import { CrmLink, crmHref } from "@/components/crm/crm-link";
 import { QUOTE_STATUS_LABEL } from "@/components/crm/quotes/quotes-board";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { brandBase } from "@/lib/tasks-api";
+import { bothTimes, type Zones } from "@/lib/zoned-time";
 
 /** The customer's editable fields as typed (every one a string; empty means none). */
 export type FieldsDraft = { displayName: string; role: string; language: string; companyId: string; ownerId: string; nextAction: string; nextActionDue: string };
@@ -87,10 +90,11 @@ export function CustomerFieldInputs({ w, b, draft, onEdit, companies, current, o
   );
 }
 
-const SHORT_DATE = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-
-/** The customer's conversations, each opening on the Follow-ups tab: only for inbox.read holders (`null` otherwise, and the page says who sees them). */
-export function CustomerConversations({ conversations }: { conversations: ConversationRow[] | null }) {
+/**
+ * The customer's conversations, each opening on the Follow-ups tab: only for inbox.read holders (`null` otherwise, and
+ * the page says who sees them). Each shows the brand's day (`zones`) of its last message.
+ */
+export function CustomerConversations({ conversations, zones }: { conversations: ConversationRow[] | null; zones: Zones }) {
   let body: React.ReactNode;
   if (conversations === null) body = <p className="text-sm text-muted-foreground">Conversations are visible to the inbox team.</p>;
   else if (!conversations.length) body = <p className="text-sm text-muted-foreground">No conversations yet.</p>;
@@ -108,7 +112,7 @@ export function CustomerConversations({ conversations }: { conversations: Conver
             <span className="flex items-center gap-2 text-xs text-muted-foreground">
               <StatusBadge tone={stateTone(c.state)}>{FOLLOW_UP_STATE_LABEL[c.state]}</StatusBadge>
               {c.overdue ? <StatusBadge tone="bad">Overdue</StatusBadge> : null}
-              <time dateTime={c.lastMessageAt}>{SHORT_DATE.format(new Date(c.lastMessageAt))}</time>
+              <time dateTime={c.lastMessageAt}>{bothTimes(c.lastMessageAt, zones, "date")}</time>
             </span>
           </li>
         ))}
@@ -208,6 +212,7 @@ export function CustomerPage({ sectionId, w, b, id, name, access, companies, onC
   onErased(): void;
   onCompanyErased(id: string): void;
 }) {
+  const { zones } = useBrandTimes(brandBase(w, b));
   const [merging, setMerging] = useState(false);
   const [customer, setCustomer] = useState<CustomerDto | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -307,7 +312,7 @@ export function CustomerPage({ sectionId, w, b, id, name, access, companies, onC
         <CustomerQuotes quotes={customer.quotes} />
         <CustomerDeals deals={customer.deals} />
         <div className="flex flex-col gap-2">
-          <CustomerConversations conversations={customer.conversations} />
+          <CustomerConversations conversations={customer.conversations} zones={zones} />
           {access.inbox ? <LogConversation w={w} b={b} customerId={customer.id} onLogged={() => load(false)} /> : null}
         </div>
         {access.admin ? <CustomerData w={w} b={b} customer={customer} onErased={onErased} onCompanyErased={(companyId) => (onCompanyErased(companyId), load(true))} /> : null}

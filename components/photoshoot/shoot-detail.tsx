@@ -10,11 +10,12 @@ import { JobProgress } from "@/components/ui/job-progress";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ListSkeleton, LoadError } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { useShootPrices } from "@/components/shell/use-plan-credits";
 import { sharedAt, sharedResponse } from "@/components/workspace/use-job";
 import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
 import { stale } from "@/lib/signed-links";
-import { dayDate } from "@/lib/time";
+import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { shootUrl } from "./api";
 import { refundLine, shootBadge, shootTitle, stagingSummary, waitLine } from "./labels";
@@ -61,6 +62,7 @@ export function ShootDetail({ workspaceId, brandId, shootId, canCreate }: {
   const job = useShoot(workspaceId, brandId, shootId);
   const { data: shoot, failed, status, reload, linksAt } = job;
   const prices = useShootPrices(workspaceId);
+  const { fmt } = useBrandTimes(brandBase(workspaceId, brandId));
   const steps = useMemo(() => shootSteps(shoot), [shoot]);
   const [selected, setSelected] = useState(0);
   const [compare, setCompare] = useState(false);
@@ -159,7 +161,7 @@ export function ShootDetail({ workspaceId, brandId, shootId, canCreate }: {
       <BackLink />
       <PageHeader title={title}>
         <span className="flex flex-wrap items-center gap-2">
-          <time dateTime={shoot.createdAt}>{dayDate(shoot.createdAt)}</time>
+          <time dateTime={shoot.createdAt}>{fmt(shoot.createdAt, "date")}</time>
           <StatusBadge status={shoot.status}>{shootBadge(shoot, prices.unlimited)}</StatusBadge>
         </span>
       </PageHeader>

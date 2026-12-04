@@ -15,7 +15,7 @@ const blocked: ReleaseSummary = {
   latestVersion: 2, approvalValid: true, decisions: [{ verdict: "APPROVED", version: 2, by: "Asha", at: "2026-12-03T10:00:00Z", current: true }],
   readiness: { ready: false, blockers: [{ code: "addPicture", message: "A carousel needs at least 2 images", action: "addPicture" }] },
 };
-const html = (release: ReleaseSummary | undefined, canEdit = true) => renderToStaticMarkup(createElement(ChecksSection, { item: item(), release, canEdit, onEdit: () => {} }));
+const html = (release: ReleaseSummary | undefined, canEdit = true) => renderToStaticMarkup(createElement(ChecksSection, { base: "/api/v1/workspaces/w/brands/b", item: item(), release, canEdit, onEdit: () => {} }));
 
 describe("the drawer's checks", () => {
   it("keeps quality, approval and publishing readiness apart: quality passed, approved, publishing blocked", () => {

@@ -1,5 +1,5 @@
 import { readable } from "@/lib/agent-message";
-import { dayDate } from "@/lib/time";
+import { bothTimes, type Zones } from "@/lib/zoned-time";
 import type { CompetitorApproach } from "@/shared";
 
 /** What a competitor audit says about the company's marketing (the server's shape, shared/competitors.ts). */
@@ -15,15 +15,16 @@ export type AuditFailure = { domain: string; auditError: string | null; auditBlo
 /**
  * What to say about the latest failed audit, if anything. `soft` notes are neutral: while a blocking site can't be
  * audited (Audit is hidden, so say when to try again), and once that block has lifted (Audit is back, so a red "can't be
- * audited" would contradict it). Any other failure is the error itself, in red.
+ * audited" would contradict it). Any other failure is the error itself, in red. Days are the brand's (`zones`).
  */
-export function lastFailureNote(c: AuditFailure): { text: string; soft: boolean } | null {
+export function lastFailureNote(c: AuditFailure, zones: Zones): { text: string; soft: boolean } | null {
+  const day = (iso: string) => bothTimes(iso, zones, "date");
   if (!c.auditError) return null;
   if (c.auditBlocked) {
     const base = `${c.domain} blocks automated readers, so it can't be audited right now. Your credits were refunded.`;
-    return { text: c.auditBlockedUntil ? `${base} You can try again after ${dayDate(c.auditBlockedUntil)}.` : base, soft: true };
+    return { text: c.auditBlockedUntil ? `${base} You can try again after ${day(c.auditBlockedUntil)}.` : base, soft: true };
   }
-  if (c.auditBlockedAt) return { text: `Last tried ${dayDate(c.auditBlockedAt)}: the site blocked automated readers. You can try again.`, soft: true };
+  if (c.auditBlockedAt) return { text: `Last tried ${day(c.auditBlockedAt)}: the site blocked automated readers. You can try again.`, soft: true };
   return { text: `Last audit failed: ${readable(c.auditError)}`, soft: false };
 }
 
@@ -60,10 +61,10 @@ export type RowStatus =
   | { kind: "failed"; text: string; soft: boolean }
   | { kind: "none"; text: string };
 
-export function rowStatus(c: AuditRowInput): RowStatus {
+export function rowStatus(c: AuditRowInput, zones: Zones): RowStatus {
   if (c.auditRunning) return { kind: "running", text: "auditing…" };
-  if (c.auditBlocked) return { kind: "blocked", text: c.auditBlockedUntil ? `blocked · try after ${dayDate(c.auditBlockedUntil)}` : "blocked" };
-  const note = lastFailureNote(c);
+  if (c.auditBlocked) return { kind: "blocked", text: c.auditBlockedUntil ? `blocked · try after ${bothTimes(c.auditBlockedUntil, zones, "date")}` : "blocked" };
+  const note = lastFailureNote(c, zones);
   if (c.audit) return { kind: "scores", partial: c.audit.partial, note };
   if (note) return { kind: "failed", ...note };
   return { kind: "none", text: "not audited yet" };

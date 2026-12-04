@@ -14,6 +14,7 @@ import { QUOTE_ACTION_LABEL, QuoteShopifyDialog } from "@/components/crm/quotes/
 import { productsApi, type Product } from "@/components/products/api";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { ListSkeleton, selectClass } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,7 @@ import { ListCard, ListDetail, ListRow, useListSelection } from "@/components/ui
 import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
+import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 
 export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = {
@@ -68,6 +70,7 @@ export const fromDraft = (lines: DraftLine[]): QuoteLineInput[] =>
  * confirm dialogs, and a print view. `?quote=<id>` (a link from a customer) opens that quote once the list is in.
  */
 export function QuotesBoard({ w, b }: { w: string; b: string }) {
+  const { fmt } = useBrandTimes(brandBase(w, b));
   const [quotes, setQuotes] = useState<QuoteDto[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -161,7 +164,7 @@ export function QuotesBoard({ w, b }: { w: string; b: string }) {
                   <span className="font-medium tabular-nums text-foreground">
                     {q.totals.total} {q.currency}
                   </span>
-                  <time dateTime={q.updatedAt}>{SHORT_DATE.format(new Date(q.updatedAt))}</time>
+                  <time dateTime={q.updatedAt}>{fmt(q.updatedAt, "date")}</time>
                 </span>
               </ListRow>
             ))}
@@ -254,7 +257,6 @@ function CurrencyStep({ busy, error, onCreate, onCancel }: { busy: boolean; erro
   );
 }
 
-const SHORT_DATE = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 /**
  * The quote lines' columns once the editor's own column is wide (`@lg`): item, quantity, unit price, Remove. Shared by
  * the column heads and every row so they line up. 5.5rem is the width of the ghost "Remove" button at size sm: change

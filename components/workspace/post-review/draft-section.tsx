@@ -85,6 +85,10 @@ export function ChannelPostPreview({ channel, posted }: { channel: string; poste
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
       <p className="text-xs font-medium text-muted-foreground">As it posts on {CHANNEL_LABEL[channel] ?? channel}</p>
       {pin && posted.title && <p className="font-medium">{posted.title}</p>}
+      {/* Shown whole, never cut: scheduling refuses a title over the limit, so the count says so before approval. */}
+      {pin && posted.title && posted.title.length > CAPTION_LIMITS.pinTitleMax && (
+        <p className="text-xs font-medium tabular-nums text-destructive">Title: {posted.title.length} / {CAPTION_LIMITS.pinTitleMax} characters</p>
+      )}
       {posted.text ? <p className="whitespace-pre-wrap">{posted.text}</p> : <p className="text-muted-foreground">No text.</p>}
       {pin && (posted.link ? <p className="break-all text-xs text-muted-foreground">Leads to {posted.link}</p> : <p className="text-xs text-muted-foreground">No destination link.</p>)}
       <p className={cn("text-xs tabular-nums", limit && n > limit ? "font-medium text-destructive" : "text-muted-foreground")}>

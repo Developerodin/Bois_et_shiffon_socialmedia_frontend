@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { AgentEventRow } from "@/components/agents/agent-log";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { readable } from "@/lib/agent-message";
 import { fetchEvents, type AgentEvent } from "@/components/agents/api";
+import { brandBase } from "@/lib/tasks-api";
 import { RUN_ID_PATTERN } from "@/shared";
 
 /**
@@ -43,6 +45,7 @@ export function useRunEvents(workspaceId: string, brandId: string, agentKey: str
  */
 export function RunEvents({ workspaceId, brandId, agentKey, runId, again, onOpenPost, log: showLog = true, onPosts }: { workspaceId: string; brandId: string; agentKey: string; runId: string; again?: string; /** Open a post in place (a peek on this page); with it, the posts the run worked on are listed above the log. */ onOpenPost?: (id: string) => void; /** false: only the posts list, no log (the calendar's and Channels' peek). */ log?: boolean; /** The run's post ids, once read. */ onPosts?: (ids: string[]) => void }) {
   const { events, failed } = useRunEvents(workspaceId, brandId, agentKey, runId, again);
+  const { zones } = useBrandTimes(brandBase(workspaceId, brandId));
   if (failed && !events) return <p className="text-sm text-muted-foreground">Couldn&rsquo;t load what it did.</p>;
   if (!events) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (events.length === 0) return <p className="text-sm text-muted-foreground">Nothing was logged for this run.</p>;
@@ -54,7 +57,7 @@ export function RunEvents({ workspaceId, brandId, agentKey, runId, again, onOpen
     <div className="overflow-hidden rounded-lg bg-terminal px-4 py-3 font-mono text-[13px] leading-6 text-terminal-foreground">
       <ol>
         {events.map((e) => (
-          <AgentEventRow key={e.id} event={e} href={onOpenPost ? undefined : hrefFor(e)} />
+          <AgentEventRow key={e.id} event={e} href={onOpenPost ? undefined : hrefFor(e)} zones={zones} />
         ))}
       </ol>
     </div>

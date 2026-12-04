@@ -2,13 +2,14 @@ import type { Connection, Provider } from "@/components/settings/api";
 import { channelsOf, type CalendarItem } from "@/lib/calendar-filter";
 import { channelLabel } from "@/lib/post-labels";
 import { connectionBadge, type Tone } from "@/lib/status";
-import { browserZone, zoneDay } from "@/lib/zoned-time";
+import { zoneDay } from "@/lib/zoned-time";
 import { OPEN_STATUSES, STATUS_GROUPS } from "@/shared";
 
 /** The next planned post on a channel, as GET content/summary sends it. */
 export type NextPost = { id: string; title: string; scheduledFor: string; status: string };
 /** One channel's line of GET content/summary. */
-export type ChannelSummary = { channel: string; awaiting: number; next: NextPost | null };
+/** `disconnected`: future open posts that can't go out because the channel isn't connected (absent from older servers). */
+export type ChannelSummary = { channel: string; awaiting: number; next: NextPost | null; disconnected?: number };
 
 /**
  * The connection each channel publishes through; null: no publishing API, posted by hand. Mirrors the server's
@@ -56,6 +57,11 @@ export type SocialRow = (typeof SOCIAL_ROWS)[number];
 
 /** A channel filter's short name for a heading: a row's name ("Meta", "Instagram"), else the channel's label. */
 export const channelName = (filter: string): string => SOCIAL_ROWS.find((r) => r.filter === filter)?.label ?? channelLabel(filter);
+
+/** A row's future posts that can't go out because its channel isn't connected, summed over its channels (owner answer 6). */
+export function rowDisconnected(summary: readonly ChannelSummary[], filter: string): number {
+  return summary.filter((s) => channelsOf(filter).includes(s.channel)).reduce((n, l) => n + (l.disconnected ?? 0), 0);
+}
 
 /** A row's posts awaiting approval (summed over its channels) and its earliest next post. */
 export function rowSummary(summary: readonly ChannelSummary[], filter: string): { awaiting: number; next: NextPost | null } {
@@ -151,10 +157,10 @@ export function attentionPosts<T extends Listed>(items: readonly T[], now: Date,
 
 /**
  * A channel calendar's counts over the posts it has loaded, in the calendar's status groups: scheduled, awaiting approval
- * and published. `month` (the Month view's, in `zone`: the brand's, else the browser's): only posts dated in it; without it, every post given (the
+ * and published. `month` (the Month view's, in `zone`, the brand's): only posts dated in it; without it, every post given (the
  * List view's open posts and last 30 days of changes).
  */
-export function channelCounts(items: readonly Pick<CalendarItem, "channel" | "status" | "scheduledFor">[], filter: string, month?: { y: number; m: number }, zone: string = browserZone()) {
+export function channelCounts(items: readonly Pick<CalendarItem, "channel" | "status" | "scheduledFor">[], filter: string, month: { y: number; m: number } | undefined, zone: string) {
   const channels = channelsOf(filter);
   const inMonth = (iso: string | null) => {
     if (!month) return true;

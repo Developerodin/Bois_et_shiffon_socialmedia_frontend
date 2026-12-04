@@ -10,7 +10,9 @@ import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ListSkeleton, LoadError, formatDate, useLoad } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { cn } from "@/lib/utils";
+import { zoneDay, type Zones } from "@/lib/zoned-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { navFor } from "@/lib/nav";
 import { urlHistoryHref } from "@/lib/seo-links";
@@ -202,7 +204,7 @@ function MakeAllTasks({ url, kind, onStale, onMade }: { url: string; kind: "SEO"
   );
 }
 
-function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl, brief, history, onStale, children }: { id: string; exportUrl: string; title: string; report: Report | null; agent: string; reportsUrl: string; findingTaskUrl?: (reportId: string, findingId: string) => string; brief?: { base: string; canWriteArticles: boolean }; history: boolean; onStale: () => void; children?: React.ReactNode }) {
+function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl, brief, history, zones, onStale, children }: { id: string; exportUrl: string; title: string; report: Report | null; agent: string; reportsUrl: string; findingTaskUrl?: (reportId: string, findingId: string) => string; brief?: { base: string; canWriteArticles: boolean }; history: boolean; zones: Zones; onStale: () => void; children?: React.ReactNode }) {
   return (
     <PageSection
       id={id}
@@ -212,7 +214,7 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
         report ? (
           <span className="flex items-baseline gap-2">
             <span className={cn("font-display text-2xl font-medium tabular-nums", scoreTone(report.score))}>{report.score}</span>
-            <span>/ 100 · Last run {formatDate(report.createdAt)}</span>
+            <span>/ 100 · Last run {formatDate(report.createdAt, zones)}</span>
           </span>
         ) : undefined
       }
@@ -220,7 +222,7 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
         report ? (
           <>
             {findingTaskUrl && report.findings.length ? <MakeAllTasks key={report.id} url={`${reportsUrl}/${encodeURIComponent(report.id)}/tasks`} kind={report.kind} onStale={onStale} onMade={onStale} /> : null}
-            <ExportCsvButton url={exportUrl} label="Export to Excel" filename={`${id}-findings-${new Date().toLocaleDateString("en-CA")}.xlsx`} />
+            <ExportCsvButton url={exportUrl} label="Export to Excel" filename={`${id}-findings-${zoneDay(new Date(), zones.brand)}.xlsx`} />
           </>
         ) : undefined
       }
@@ -267,6 +269,7 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
   const findingTaskUrl = canMakeTasks ? (reportId: string, findingId: string) => `${reportsUrl}/${encodeURIComponent(reportId)}/findings/${encodeURIComponent(findingId)}/task` : undefined;
   const fetcher = useCallback(() => request<{ seo: Report | null; geo: Report | null }>(reportsUrl), [reportsUrl]);
   const { state, reload } = useLoad(fetcher);
+  const { zones } = useBrandTimes(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/brands/${encodeURIComponent(brandId)}`);
 
   // A finished SEO or GEO run means a new report: watch the two agents' latest runs and reload when one changes.
   const runs = useRef<string | null>(null);
@@ -304,7 +307,7 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
     const competitors = (geo?.metrics.competitors ?? []) as { name: string; mentions: number }[];
     body = (
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <Panel id="seo" title="SEO health" report={seo} agent="SEO" exportUrl={`${reportsUrl}/export?kind=SEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} brief={brief} history={canSeeHistory} onStale={reload}>
+        <Panel id="seo" title="SEO health" report={seo} agent="SEO" exportUrl={`${reportsUrl}/export?kind=SEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} brief={brief} history={canSeeHistory} zones={zones} onStale={reload}>
           {ps && (
             <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl bg-muted/40 px-4 py-3 sm:grid-cols-4">
               <Score label="Performance (mobile)" value={ps.performance} />
@@ -314,7 +317,7 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
             </div>
           )}
         </Panel>
-        <Panel id="geo" title="AI visibility (GEO)" report={geo} agent="GEO" exportUrl={`${reportsUrl}/export?kind=GEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} history={canSeeHistory} onStale={reload}>
+        <Panel id="geo" title="AI visibility (GEO)" report={geo} agent="GEO" exportUrl={`${reportsUrl}/export?kind=GEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} history={canSeeHistory} zones={zones} onStale={reload}>
           {geo && (
             <div className="flex flex-col gap-3 rounded-xl bg-muted/40 px-4 py-3">
               <div className="grid grid-cols-3 gap-x-6 gap-y-3">

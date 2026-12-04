@@ -9,14 +9,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { approvalSummary } from "@/components/workspace/post-date-field";
+import { approvalSummary, DateTimeField, wallProblem } from "@/components/workspace/post-date-field";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { addedTooMany, addPhotosEdit, EDITABLE, afterShow, arrivedSince, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
+import { ManualPostTools } from "@/components/workspace/manual-post-tools";
 import type { Readiness } from "@/components/workspace/post-review/review-state";
 import type { ProductCardData } from "@/components/workspace/post-review/product-cards";
 import { downloadFile } from "@/lib/download";
-import { dayTime, nowLocalInput } from "@/lib/time";
+import { instantOf, wallIn } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/settings/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
@@ -119,7 +121,6 @@ const CONNECTIONS = "/settings?tab=connections";
 const RECONNECT = "connection.reconnect";
 const PINTEREST_TRIAL = "pinterest.trialAccess";
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
-const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
  * Approve the exact draft shown above, then publish or schedule it, with a full history. `approveFirst`: one press
@@ -127,6 +128,7 @@ const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  */
 export function ReleasePanel({ base, id, status, version, packageHash: listedHash, editing = false, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, previewOwnsMedia = false, mediaReady = true, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes, and choosing a video (which would save over it) waits. */ editing?: boolean; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1];  /** The post drawer: its Preview shows the pictures and video and adds pictures, so this panel doesn't repeat them. */ previewOwnsMedia?: boolean; /** Every picture of the draft under review rendered (the drawer's Preview): Approve waits until it has. */ mediaReady?: boolean; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
   const url = `${base}/content/${encodeURIComponent(id)}`;
+  const times = useBrandTimes(base);
   const { data, failed: loadError, slow, reload } = useJob(url, { pick: asRelease, done: notGoingOut, intervals: JOB_INTERVALS.publishing, capMs: 600_000 });
   // The hook's own mount poll is the first fetch; only a real change of status or version needs a fresh one.
   const seen = useRef(`${status}:${version}`);
@@ -194,6 +196,8 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const addPhotos = perms.includes("content.create") && draftBody && version !== null ? (added: string[]) => act(addPhotosEdit(version, draftBody, added, data.requirements.provider)) : undefined;
   // Counted from the draft's keys (a preview that failed to sign still counts); without them, from the previews.
   const counted = draftPictureCount(data.requirements.provider, draftBody?.photoKeys ?? (photos ?? []).map((p) => p.key));
+  // LinkedIn and X have no publishing API: people who can download copy the approved text and pictures (content package).
+  const manual = !data.requirements.provider && perms.includes("content.download");
   const short = photoShortfall({ photoCount: counted.usable, minImages: data.requirements.minImages, maxImages: data.requirements.maxImages });
   // "Approve anyway" past a product issue vouches for product data too (rules.approve).
   const canOverride = canApprove && perms.includes("rules.approve");
@@ -258,7 +262,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         )
       ) : status === "AWAITING_APPROVAL" && version !== null ? (
         canApprove ? (
-          <ApproveForm {...decideProps} blocked={qualityBlocked} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data)} />
+          <ApproveForm {...decideProps} blocked={qualityBlocked} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data, times.viewer)} />
         ) : (
           <p className="text-sm text-muted-foreground">Waiting for a brand approver to sign off draft v{version}.</p>
         )
@@ -283,7 +287,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         ) : (
           <>
             <p className="text-sm text-muted-foreground">
-              {data.byHand && data.scheduledFor ? `Approved. Post by hand · ${dayTime(data.scheduledFor)}.` : "Approved. Someone who can publish will post it."}
+              {data.byHand && data.scheduledFor ? `Approved. Post by hand · ${times.fmt(data.scheduledFor)}.` : "Approved. Someone who can publish will post it."}
             </p>
             {perms.includes("content.download") && <DownloadFrames base={base} id={id} />}
           </>
@@ -292,11 +296,13 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         canPublish ? (
           <>
             <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
+            {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
             <PostedByHand studio={!!data.requirements.studio} onAct={act} />
           </>
         ) : (
           <>
             <p className="text-sm text-muted-foreground">Approved. Someone who can publish will post it.</p>
+            {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
             {/* An editor who can't publish can still add the pictures a short carousel lacks. */}
             {short > 0 && version !== null && !previewOwnsMedia && <AddPictures base={base} requirements={data.requirements} counted={counted} version={version} addPhotos={addPhotos} />}
           </>
@@ -315,7 +321,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           Posted by hand <ExternalLink aria-hidden className="size-3.5" />
         </a>
       )}
-      <History data={data} removals={data.photoRemovals ?? []} canPublish={canPublish} onSettle={(attemptId, action, link) => act({ action, attemptId, ...(link ? { url: link } : {}) })} onAct={act} />
+      <History fmt={times.fmt} data={data} removals={data.photoRemovals ?? []} canPublish={canPublish} onSettle={(attemptId, action, link) => act({ action, attemptId, ...(link ? { url: link } : {}) })} onAct={act} />
       {slow && <p className="text-sm text-muted-foreground">Still not confirmed. Check the account to see whether it posted.</p>}
     </section>
   );
@@ -573,16 +579,22 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   // Every one, in order: a picture the channel can't take (a PNG on Instagram, one past its limit) isn't dropped
   // silently; Publish stays off and says why, and the picture comes off as a new draft.
   // Sent and counted from the draft's own keys (photoKeys): previews that failed to sign mustn't send a short list.
-  const keys = photoKeys ?? photos.map((p) => p.key);
+  // A reel posts none (approvedMedia): its picture is the calendar cover, never sent or counted.
+  const keys = req.maxImages === 0 ? [] : photoKeys ?? photos.map((p) => p.key);
   const pngs = keys.length - usablePhotos(data.requirements.provider, keys.map((key) => ({ key }))).length;
-  const uploads = photos;
+  const uploads = req.maxImages === 0 ? [] : photos;
   // Pictures the draft lacks are added in AddPictures, saved as a new draft, never posted with this approval.
   const short = photoShortfall({ photoCount: counted.usable, minImages: req.minImages, maxImages: req.maxImages });
   const [photosAdded, setPhotosAdded] = useState(false);
   const imageCount = keys.length;
   const many = req.maxImages > 1;
   const [later, setLater] = useState(false);
+  // A wall time in the brand's zone (DateTimeField), sent as the instant it names there.
   const [runAt, setRunAt] = useState("");
+  const times = useBrandTimes(base);
+  const zone = times.zone ?? times.viewer;
+  const zoneReady = times.zone !== undefined && !times.failed;
+  const runAtAt = later && runAt && zoneReady ? instantOf(runAt, zone) : null;
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -603,7 +615,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   }, [boards, boardId, planned]);
 
   if (!req.provider) {
-    return <p className="text-sm text-muted-foreground">This format can&rsquo;t be published from here yet. Post it in the app using the approved text above.</p>;
+    return <p className="text-sm text-muted-foreground">This format is posted by hand: copy the approved text and download its pictures below, post it in the app, then say you posted it.</p>;
   }
   if (!accounts.length) {
     // The last try took the account out (Meta refused it for the app): say that, not "connect one".
@@ -619,9 +631,12 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   // stays usable (nothing here learns when that changes); it says why first.
   const trial = req.provider === "PINTEREST" && data.attempts[0]?.code === PINTEREST_TRIAL ? data.attempts[0].error : null;
 
-  const missing = pngs > 0 ? `Instagram only takes JPEG: ${pngs === 1 ? "a picture on this draft is a PNG" : `${pngs} pictures on this draft are PNGs`}. Remove ${pngs === 1 ? "it" : "them"}${previewOwnsMedia ? " in Preview" : " by editing the post"}: that makes a new draft to approve.` : publishBlocker({
+  // A PNG on Instagram first (it comes off as a new draft), then the zone and a typed time that isn't one:
+  // publishBlocker would only say "Pick a date and time."
+  const missing = (pngs > 0 ? `Instagram only takes JPEG: ${pngs === 1 ? "a picture on this draft is a PNG" : `${pngs} pictures on this draft are PNGs`}. Remove ${pngs === 1 ? "it" : "them"}${previewOwnsMedia ? " in Preview" : " by editing the post"}: that makes a new draft to approve.` : null)
+    ?? (later && !zoneReady ? (times.failed ? "Couldn't read the business's time zone. Reload to schedule, or publish now." : "Reading the business's time zone…") : later && runAt && !runAtAt ? wallProblem(runAt, zone) : null) ?? publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
-    allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt, now: new Date(), photosAdded, shortBy: short,
+    allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt: runAtAt ? runAtAt.toISOString() : "", now: new Date(), photosAdded, shortBy: short,
   });
 
   async function go() {
@@ -633,7 +648,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
         connectionId: accountId,
         ...(req.needsBoard ? { boardId, boardName: boards?.find((b) => b.id === boardId)?.name } : {}),
         ...(keys.length ? { mediaKeys: keys } : {}),
-        ...(later ? { runAt: new Date(runAt).toISOString() } : {}),
+        ...(later && runAtAt ? { runAt: runAtAt.toISOString() } : {}),
       }, sent);
       setConfirming(false);
     } catch (e) {
@@ -722,10 +737,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
       <fieldset className="flex flex-col gap-2">
         <SegmentedRadios label="When" name="publish-when" value={later ? "later" : "now"} onChange={(v) => { setLater(v === "later"); setConfirming(false); }} options={[{ value: "now", label: "Now" }, { value: "later", label: "Schedule" }]} />
         {later && (
-          <div className="flex flex-wrap items-center gap-3">
-            <Input type="datetime-local" aria-label="Publish date and time" value={runAt} min={nowLocalInput()} onChange={(e) => setRunAt(e.target.value)} className="h-11 w-fit" />
-            <span className="text-sm text-muted-foreground">Time zone: {zoneCity(browserZone())}</span>
-          </div>
+          <DateTimeField label="Publish date and time" value={runAt} min={wallIn(new Date(), zone)} onChange={setRunAt} zone={zone} viewer={times.viewer} disabled={!zoneReady} />
         )}
       </fieldset>
 
@@ -998,7 +1010,13 @@ function DownloadFrames({ base, id }: { base: string; id: string }) {
 }
 
 function StoryByHand({ base, id, data, canDownload, onAct }: { base: string; id: string; data: Release; canDownload: boolean; onAct: (body: Record<string, unknown>) => Promise<void> }) {
+  // A wall time in the brand's zone (DateTimeField); empty is now.
   const [at, setAt] = useState("");
+  const times = useBrandTimes(base);
+  const zone = times.zone ?? times.viewer;
+  const zoneReady = times.zone !== undefined && !times.failed;
+  const atAt = at && zoneReady ? instantOf(at, zone) : null;
+  const atProblem = !at ? null : !zoneReady ? "Reading the business's time zone…" : atAt ? null : wallProblem(at, zone);
   const [link, setLink] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1020,15 +1038,10 @@ function StoryByHand({ base, id, data, canDownload, onAct }: { base: string; id:
   return (
     <div className="flex flex-col gap-3 border-t border-border pt-4">
       <h3 className="text-sm font-medium">Or post it by hand</h3>
-      {due && <p className="text-sm">Post by hand · {dayTime(due)}</p>}
+      {due && <p className="text-sm">Post by hand · {times.fmt(due)}</p>}
       <div className="flex flex-wrap items-end gap-2">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="byhand-at" className="text-sm">
-            {due ? "Change the time" : "Post by hand at"} <span className="text-muted-foreground">(empty: now)</span>
-          </label>
-          <Input id="byhand-at" type="datetime-local" value={at} min={nowLocalInput()} onChange={(e) => setAt(e.target.value)} className="h-11 w-fit" />
-        </div>
-        <Button variant="outline" disabled={pending !== null} onClick={() => run("at", () => onAct({ action: "byHand", at: (at ? new Date(at) : new Date()).toISOString() }).then(() => setAt("")))}>
+        <DateTimeField id="byhand-at" label={`${due ? "Change the time" : "Post by hand at"} (empty: now)`} value={at} min={wallIn(new Date(), zone)} onChange={setAt} zone={zone} viewer={times.viewer} />
+        <Button variant="outline" disabled={pending !== null || !!atProblem} onClick={() => run("at", () => onAct({ action: "byHand", at: (atAt ?? new Date()).toISOString() }).then(() => setAt("")))}>
           <CalendarClock aria-hidden /> {pending === "at" ? "Saving…" : due ? "Change time" : "Post by hand"}
         </Button>
         {due && (
@@ -1037,6 +1050,7 @@ function StoryByHand({ base, id, data, canDownload, onAct }: { base: string; id:
           </Button>
         )}
       </div>
+      {atProblem && <p className="text-xs text-destructive">{atProblem}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {canDownload && (
           <Button variant="outline" disabled={pending !== null} onClick={() => run("zip", download)}>
@@ -1100,7 +1114,7 @@ const ATTEMPT: Record<Attempt["status"], string> = {
 };
 const VERDICT: Record<Decision["verdict"], string> = { APPROVED: "approved", CHANGES_REQUESTED: "asked for changes to", REJECTED: "rejected" };
 
-function History({ data, removals, canPublish, onSettle, onAct }: { removals: PhotoRemoval[]; data: Release; canPublish: boolean; onSettle: (attemptId: string, action: "cancel" | "posted" | "not-posted", link?: string) => Promise<void>; onAct: (body: Record<string, unknown>) => Promise<void> }) {
+function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A time in the brand's zone and the viewer's (useBrandTimes). */ fmt: (iso: string) => string; removals: PhotoRemoval[]; data: Release; canPublish: boolean; onSettle: (attemptId: string, action: "cancel" | "posted" | "not-posted", link?: string) => Promise<void>; onAct: (body: Record<string, unknown>) => Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [link, setLink] = useState("");
@@ -1154,7 +1168,7 @@ function History({ data, removals, canPublish, onSettle, onAct }: { removals: Ph
             return (
               <li key={key} className="py-2.5 text-sm">
                 {removalText(r)}
-                <span className="text-muted-foreground"> · {dayTime(r.at)}</span>
+                <span className="text-muted-foreground"> · {fmt(r.at)}</span>
               </li>
             );
           }
@@ -1164,7 +1178,7 @@ function History({ data, removals, canPublish, onSettle, onAct }: { removals: Ph
               <span>
                 <span className="font-medium">{d.by}</span> {VERDICT[d.verdict]} {d.version ? `v${d.version}` : "an earlier draft"}
                 {d.override && ` anyway: ${d.override.join(", ")}`}
-                <span className="text-muted-foreground"> · {dayTime(d.at)}</span>
+                <span className="text-muted-foreground"> · {fmt(d.at)}</span>
                 {d.byClient && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{d.verdict === "APPROVED" ? "Approved by client" : "Client"}</span>}
                 {d.verdict === "APPROVED" && !d.current && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">no longer valid</span>}
               </span>
@@ -1176,7 +1190,7 @@ function History({ data, removals, canPublish, onSettle, onAct }: { removals: Ph
                 <StatusBadge status={a.status}>{overdue ? "Overdue" : ATTEMPT[a.status]}</StatusBadge>
                 <span>
                   {PROVIDER_NAME[a.provider] ?? a.provider} · {a.account}
-                  <span className="text-muted-foreground"> · {a.status === "PUBLISHED" && a.publishedAt ? dayTime(a.publishedAt) : dayTime(a.runAt)} · by {a.by}</span>
+                  <span className="text-muted-foreground"> · {fmt(a.status === "PUBLISHED" && a.publishedAt ? a.publishedAt : a.runAt)} · by {a.by}</span>
                 </span>
                 {a.status === "PUBLISHED" && safeHttpUrl(a.externalUrl) && (
                   <a href={safeHttpUrl(a.externalUrl)!.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline-offset-2 hover:underline">

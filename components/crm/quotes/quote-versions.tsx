@@ -5,7 +5,10 @@ import type { QuoteDto, QuoteLine, QuoteVersionDto } from "@/shared";
 import { quotesApi } from "@/components/crm/api";
 import { QuoteSheet } from "@/components/crm/quotes/quote-sheet";
 import { errorMessage } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
+import { brandBase } from "@/lib/tasks-api";
+import { zonedDayTime } from "@/lib/zoned-time";
 
 /** One line's key across versions: its catalogue product, else its title (free lines). */
 const keyOf = (l: QuoteLine) => l.productId ?? `free:${l.title}`;
@@ -32,10 +35,10 @@ export function versionChanges(before: QuoteLine[], now: QuoteLine[]): string[] 
   return out;
 }
 
-const WHEN = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** The quote editor's "Earlier versions": listed on demand, one opened read-only with what changed since. */
 export function QuoteVersions({ w, b, quote }: { w: string; b: string; quote: QuoteDto }) {
+  const times = useBrandTimes(brandBase(w, b));
   const [list, setList] = useState<QuoteVersionDto[] | null>(null);
   const [open, setOpen] = useState<QuoteVersionDto | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,9 +83,9 @@ export function QuoteVersions({ w, b, quote }: { w: string; b: string; quote: Qu
         <ul className="flex flex-wrap gap-2">
           {list.map((v) => (
             <li key={v.version}>
-              <Button size="sm" variant={open?.version === v.version ? "default" : "outline"} aria-pressed={open?.version === v.version} onClick={() => void show(v.version)}>
+              <Button size="sm" variant={open?.version === v.version ? "default" : "outline"} aria-pressed={open?.version === v.version} title={times.yours(v.createdAt) ?? undefined} onClick={() => void show(v.version)}>
                 Version {v.version}
-                {v.sent ? " (sent)" : ""} · {WHEN.format(new Date(v.createdAt))}
+                {v.sent ? " (sent)" : ""} · {zonedDayTime(v.createdAt, times.zones.brand)}
               </Button>
             </li>
           ))}

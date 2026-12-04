@@ -14,11 +14,15 @@ describe("isOverdue", () => {
   it("is a post in the pipeline whose date has passed", () => {
     for (const status of ["PLANNED", "BRIEF_READY", "DRAFT_REVIEW", "AWAITING_APPROVAL", "APPROVED"]) expect(isOverdue(item({ status, scheduledFor: past }), now)).toBe(true);
   });
-  it("is not a future, undated, scheduled or published post", () => {
+  it("is not a future, undated or published post", () => {
     expect(isOverdue(item({ scheduledFor: soon }), now)).toBe(false);
     expect(isOverdue(item(), now)).toBe(false);
-    expect(isOverdue(item({ status: "SCHEDULED", scheduledFor: past }), now)).toBe(false);
     expect(isOverdue(item({ status: "PUBLISHED", scheduledFor: past }), now)).toBe(false);
+  });
+  it("is a scheduled post only once it is more than 15 minutes late (its publish job never ran)", () => {
+    expect(isOverdue(item({ status: "SCHEDULED", scheduledFor: "2026-11-20T11:50:00Z" }), now)).toBe(false);
+    expect(isOverdue(item({ status: "SCHEDULED", scheduledFor: "2026-11-20T11:44:00Z" }), now)).toBe(true);
+    expect(isOverdue(item({ status: "SCHEDULED", scheduledFor: past }), now)).toBe(true);
   });
   it("is a by-hand story past its time, in any status", () => {
     expect(isOverdue(item({ status: "SCHEDULED", byHand: true, scheduledFor: past }), now)).toBe(true);

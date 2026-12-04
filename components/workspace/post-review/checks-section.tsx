@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { approvalPill, type Readiness, type ReadinessAction, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
-import { dayTime } from "@/lib/time";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 
 const CONNECTIONS = "/settings?tab=connections";
 
@@ -49,7 +49,9 @@ function BlockerAction({ action, canEdit, onEdit }: { action: ReadinessAction; c
  * problem never shows as a quality failure. `release`: the post view; until it arrives only quality shows.
  * `canEdit`: this person may edit the post now (the actions that change the draft).
  */
-export function ChecksSection({ item, release, canEdit, onEdit }: { item: ContentItem; release?: ReleaseSummary; canEdit: boolean; onEdit: () => void }) {
+export function ChecksSection({ base, item, release, canEdit, onEdit }: { base: string; item: ContentItem; release?: ReleaseSummary; canEdit: boolean; onEdit: () => void }) {
+  // The approval's time in the brand's zone, the viewer's beside it when it differs.
+  const times = useBrandTimes(base);
   const approval = approvalPill(item.status, release);
   const current = release?.decisions.find((d) => d.current);
   const readiness: Readiness | undefined = release?.readiness;
@@ -63,7 +65,7 @@ export function ChecksSection({ item, release, canEdit, onEdit }: { item: Conten
           <h3 className="text-sm font-semibold">Approval</h3>
           <p className="text-sm">
             {approval.text}
-            {current?.by && current.at ? <span className="text-muted-foreground"> · by {current.by}, {dayTime(current.at)}</span> : null}
+            {current?.by && current.at ? <span className="text-muted-foreground"> · by {current.by}, {times.fmt(current.at)}</span> : null}
           </p>
         </div>
       )}
