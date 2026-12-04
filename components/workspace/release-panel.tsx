@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary, DateTimeField, rowDateProblem, wallProblem } from "@/components/workspace/post-date-field";
-import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PREFILL, PlannedNotBooked, plannedNotBooked, type DateChanged } from "@/components/workspace/publish-date";
+import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PREFILL, PlannedNotBooked, plannedNotBooked, sameMinute, type DateChanged } from "@/components/workspace/publish-date";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { addedTooMany, addPhotosEdit, EDITABLE, afterShow, arrivedSince, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
@@ -437,7 +437,16 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
           onClose={() => setDateChanged(null)}
           onReload={dateCheck.reload}
           onOverride={async () => {
-            await onDecide(pin, "APPROVED", note, { ...dateChanged?.extra, dateOverride: true });
+            if (!dateChanged) return;
+            // Approves the date the dialog shows, not whatever it is by now: moved again meanwhile, the server refuses
+            // once more and the dialog shows the newer date.
+            try {
+              await onDecide(pin, "APPROVED", note, { ...dateChanged.extra, dateOverride: true, overrideScheduledFor: dateChanged.change.now });
+            } catch (e) {
+              const again = dateChangedOf(e);
+              if (again) setDateChanged({ change: again, extra: dateChanged.extra });
+              throw e;
+            }
             setNote("");
             setSwitchPick(null);
           }}
@@ -786,7 +795,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
             viewer={times.viewer}
             disabled={!zoneReady}
             min={wallIn(new Date(), zone)}
-            warnings={runAtAt && (!data.scheduledFor || Date.parse(data.scheduledFor) !== runAtAt.getTime()) ? [DATE_CHANGE_HINT] : []}
+            warnings={runAtAt && !sameMinute(data.scheduledFor, runAtAt) ? [DATE_CHANGE_HINT] : []}
           />
         )}
       </fieldset>

@@ -3,11 +3,23 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The post view, and the brand's zone (GET .../time-zone; undefined: not read yet).
-const job = vi.hoisted(() => ({ data: null as unknown, zone: undefined as unknown }));
-vi.mock("@/components/workspace/use-job", () => ({
-  JOB_INTERVALS: { publishing: [1000], tasks: [1000] },
-  useJob: (url: string) => ({ data: url.endsWith("/time-zone") ? job.zone : job.data, failed: false, slow: false, reload: async () => {} }),
-}));
+// `late`: each component's zone read answers only after its first pass (a render-phase update, which the server
+// renderer re-runs with the component's state kept): the zone arriving after mount, without a DOM.
+const job = vi.hoisted(() => ({ data: null as unknown, zone: undefined as unknown, late: false }));
+vi.mock("@/components/workspace/use-job", async () => {
+  const { useState } = await import("react");
+  const answer = (data: unknown) => ({ data, failed: false, slow: false, reload: async () => {} });
+  return {
+    JOB_INTERVALS: { publishing: [1000], tasks: [1000] },
+    useJob: (url: string) => {
+      if (!url.endsWith("/time-zone")) return answer(job.data);
+      // eslint-disable-next-line react-hooks/rules-of-hooks -- one URL per call site, so the hook order holds
+      const [arrived, setArrived] = useState(!job.late);
+      if (!arrived) setArrived(true);
+      return answer(arrived ? job.zone : undefined);
+    },
+  };
+});
 // The viewer's browser is in Kolkata whatever machine runs this; the brand's zone is set per test.
 vi.mock("@/lib/zoned-time", async (orig) => ({ ...(await orig<object>()), browserZone: () => "Asia/Kolkata" }));
 
@@ -21,7 +33,7 @@ vi.mock("@/components/ui/dialog", async () => {
 
 import { ApiError } from "@/components/settings/api";
 import { ReleasePanel } from "@/components/workspace/release-panel";
-import { DateChangedDialog, dateChangedOf, nextPrefill, NO_PREFILL, plannedNotBooked, publishPrefill } from "@/components/workspace/publish-date";
+import { DateChangedDialog, dateChangedOf, nextPrefill, NO_PREFILL, plannedNotBooked, publishPrefill, sameMinute } from "@/components/workspace/publish-date";
 
 /**
  * One date (PR-7): the publish form starts on the planned date in the brand's zone, "Planned, not booked" on an approved
@@ -57,6 +69,14 @@ describe("the prefill is set once, when the brand's zone is first known", () => 
     const none = nextPrefill(NO_PREFILL, "Europe/Paris", "2026-12-01T09:00:00.000Z", NOW);
     expect(none).toEqual({ done: true, wall: "" });
     expect(nextPrefill(none, "Europe/Paris", planned, NOW)).toBe(none);
+  });
+});
+
+describe("sameMinute", () => {
+  it("a planned date with seconds is the same minute as the time the form picked", () => {
+    expect(sameMinute("2026-12-09T09:00:30.000Z", new Date("2026-12-09T09:00:00.000Z"))).toBe(true);
+    expect(sameMinute("2026-12-09T09:00:00.000Z", new Date("2026-12-09T09:01:00.000Z"))).toBe(false);
+    expect(sameMinute(null, new Date("2026-12-09T09:00:00.000Z"))).toBe(false);
   });
 });
 
@@ -159,6 +179,21 @@ describe("the panel", () => {
     expect(html).toMatch(/Planned for [^<]*10:00 \(Paris time; 14:30 your time\)/);
     expect(html).toContain("14:30 your time");
     expect(html).not.toContain("This changes the planned date");
+  });
+
+  it("the brand zone arriving after mount: the prefill waits for it, so it is the planned date in Paris, not the browser's Kolkata", () => {
+    job.late = true;
+    job.zone = { timeZone: "Europe/Paris", timeZoneSet: true };
+    job.data = release({ scheduledFor: ahead.toISOString() });
+    try {
+      const html = panel("APPROVED");
+      expect(html).toMatch(/value="later"[^>]*checked|checked=""[^>]*value="later"/);
+      expect(html).toContain('value="10:00"');
+      expect(html).not.toContain('value="14:30"');
+      expect(html).not.toContain("This changes the planned date");
+    } finally {
+      job.late = false;
+    }
   });
 
   it("the zone not read yet: no prefill, the form starts on Now and no Planned line in a guessed zone", () => {

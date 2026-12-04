@@ -34,6 +34,16 @@ export function nextPrefill(p: Prefill, zone: string | null, scheduledFor: strin
 }
 
 /**
+ * The planned date and a picked time name the same minute (the form picks whole minutes; a planned date with seconds, from
+ * an API client or an old row, is still "the planned date"). The server keeps the planned instant then (schedulePublication).
+ */
+export function sameMinute(scheduledFor: string | null | undefined, at: Date): boolean {
+  if (!scheduledFor) return false;
+  const planned = Date.parse(scheduledFor);
+  return !Number.isNaN(planned) && Math.floor(planned / 60_000) === Math.floor(at.getTime() / 60_000);
+}
+
+/**
  * "Planned, not booked": approved with its approval holding, a planned date still ahead, and nothing booked to send it
  * (a story due to be posted by hand is planned that way on purpose).
  */
