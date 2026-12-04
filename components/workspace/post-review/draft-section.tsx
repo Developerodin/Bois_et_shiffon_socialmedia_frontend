@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { ChevronRight, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DraftEditor } from "@/components/workspace/draft-editor";
 import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
@@ -100,8 +100,12 @@ export function ChannelPostPreview({ channel, posted }: { channel: string; poste
 function CreativeNotes({ hook, slides, script }: { hook: string; slides: string[]; script: string[] }) {
   if (!hook && !slides.length && !script.length) return null;
   return (
-    <details className="text-sm">
-      <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Creative notes (not posted)</summary>
+    <details className="group text-sm">
+      {/* A flex summary loses the browser's disclosure triangle: the chevron says it opens. */}
+      <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-1 rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+        Creative notes (not posted)
+      </summary>
       <div className="flex flex-col gap-2 pb-1">
         {hook && <p><span className="text-muted-foreground">Hook: </span>{hook}</p>}
         {slides.length > 0 && (
