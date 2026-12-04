@@ -9,6 +9,11 @@ vi.mock("@/components/workspace/use-job", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/workspace/use-job")>()),
   useJob: () => ({ data: view.data, failed: false, slow: false, status: null, reload: async () => {} }),
 }));
+// The viewer's zone, pinned so a render reads the same on any machine: Kolkata, as the brand's in the row tests.
+vi.mock("@/lib/zoned-time", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/zoned-time")>()),
+  browserZone: () => "Asia/Kolkata",
+}));
 import { approvalSummary, dateText, DateTimeField, PAST_DATE_HINT, PostDateRow, rowDateProblem, typedTime, wallProblem, withDate, withTime } from "@/components/workspace/post-date-field";
 import { postDateText } from "@/components/shell/notification-item";
 import { checkWall, instantOf, savedText, wallIn, wallText, zoneLabel, zoneShort } from "@/lib/zoned-time";
