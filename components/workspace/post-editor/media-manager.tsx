@@ -48,6 +48,16 @@ export function slidesAfter(slides: readonly string[], op: PictureOp): string[] 
 }
 
 /**
+ * The form's slide notes (one per line) after a picture change on a carousel of `pictures` pictures: padded to the
+ * pictures first, so a picture past the last note takes its blank place along, then trailing blanks trimmed.
+ */
+export function notesAfter(notes: string, pictures: number, op: PictureOp): string {
+  const list = notes.split("\n");
+  const padded = list.length >= pictures ? list : [...list, ...Array<string>(pictures - list.length).fill("")];
+  return slidesAfter(padded, op).join("\n").replace(/(\n)+$/, "");
+}
+
+/**
  * The draft's pictures on the full-page editor: add from the brand's library, remove, and reorder with up and down
  * buttons (the first is the cover). Changes stay in the form until Save, which sends the ordered photoKeys with the
  * text as one new version (Quality and a fresh approval again).

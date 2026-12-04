@@ -14,7 +14,7 @@ import type { ContentItem } from "@/components/workspace/content-panels";
 import type { Posted } from "@/components/workspace/post-review/draft-section";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { brandBase } from "@/lib/tasks-api";
-import { MediaManager, picturesProblem, pictureSpec, slidesAfter, type PictureOp } from "@/components/workspace/post-editor/media-manager";
+import { MediaManager, picturesProblem, pictureSpec, notesAfter, type PictureOp } from "@/components/workspace/post-editor/media-manager";
 
 type Body = NonNullable<ContentItem["latest"]>["body"];
 const EMPTY: Body = { hook: "", caption: "", hashtags: [], slides: [], script: [], pinTitle: "", altText: "" };
@@ -69,7 +69,6 @@ export function linkedProducts(item: Pick<ContentItem, "productIds" | "products"
 }
 
 /** `list` with "" added up to `n` entries. */
-const padTo = (list: string[], n: number) => (list.length >= n ? list : [...list, ...Array<string>(n - list.length).fill("")]);
 /** A blank line with a written one after it. */
 export const interiorBlank = (list: readonly string[]) => list.some((l, n) => !l.trim() && list.slice(n + 1).some((x) => x.trim()));
 
@@ -97,17 +96,13 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const hadProducts = linkedProducts(item);
   const [products, setProducts] = useState<PickedProduct[]>(hadProducts);
   const productsDirty = !!library && (products.length !== hadProducts.length || products.some((p) => !hadProducts.some((h) => h.id === p.id)));
-  // A picture was moved: from then on this form keeps the carousel's notes beside their pictures itself.
-  const [moved, setMoved] = useState(false);
   const changePictures = (keys: string[], op: PictureOp) => {
     setPhotoKeys(keys);
     if (item.channel !== "INSTAGRAM_CAROUSEL" || op.kind === "add") return;
-    // A carousel's slide notes pair with their pictures by position. A removal alone is left to the server, which drops
-    // the removed picture's note from the stored notes, blank ones included (saveDraft); after a move, the notes typed
-    // here no longer match the stored ones, so they move and go with their pictures here (padded to the pictures first,
-    // so a picture past the last note takes its place along).
-    if (op.kind === "move") setMoved(true);
-    if (op.kind === "move" || moved) setSlides((s) => slidesAfter(padTo(s.split("\n"), photoKeys.length), op).join("\n").replace(/(\n)+$/, ""));
+    // A carousel's slide notes pair with their pictures by position, so every removal and move is applied to the notes
+    // here and the slides sent always line up with the photoKeys sent. (Leaving a removal to the server's drop broke
+    // once a move followed: the server drops only when the slides come back unchanged, so the stale notes were moved.)
+    setSlides((s) => notesAfter(s, photoKeys.length, op));
   };
   // A YouTube post's settings; its video and Short flag aren't edited here (the server keeps them).
   const yt = start.youtube;
@@ -183,8 +178,8 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       return false;
     }
     // Blank notes are dropped when saving (here and on the server), which would shift every later note onto the wrong
-    // picture once the form keeps the notes itself: say so rather than save them misplaced.
-    const notesProblem = editsPictures && moved && interiorBlank(slides.split("\n")) ? "A slide note is empty between others: write it or delete the empty line, so each note stays with its picture." : null;
+    // picture once the pictures change: say so rather than save them misplaced.
+    const notesProblem = editsPictures && picturesDirty && interiorBlank(slides.split("\n")) ? "A slide note is empty between others: write it or delete the empty line, so each note stays with its picture." : null;
     const pictureProblem = editsPictures ? (picturesProblem(ch, photoKeys, hadKeys) ?? notesProblem) : null;
     if (pictureProblem) {
       setError(pictureProblem);
