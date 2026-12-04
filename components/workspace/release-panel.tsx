@@ -138,7 +138,7 @@ export function panelZone(data: Pick<Release, "date"> | null, times: BrandTimes)
  * Approve the exact draft shown above, then publish or schedule it, with a full history. `approveFirst`: one press
  * approves a version awaiting approval and then publishes it (the reel page; the phone does the same).
  */
-export function ReleasePanel({ base, id, status, version, packageHash: listedHash, editing = false, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, previewOwnsMedia = false, mediaReady = true, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes, and choosing a video (which would save over it) waits. */ editing?: boolean; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1];  /** The post drawer: its Preview shows the pictures and video and adds pictures, so this panel doesn't repeat them. */ previewOwnsMedia?: boolean; /** Every picture of the draft under review rendered (the drawer's Preview): Approve waits until it has. */ mediaReady?: boolean; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
+export function ReleasePanel({ base, id, status, version, packageHash: listedHash, editing = false, altEditing = false, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, previewOwnsMedia = false, mediaReady = true, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes, and choosing a video (which would save over it) waits. */ editing?: boolean; /** The drawer's alt text is open: Approve hides until it closes, but its forms stay mounted (hidden) so a typed note or the publish choices survive. */ altEditing?: boolean; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1];  /** The post drawer: its Preview shows the pictures and video and adds pictures, so this panel doesn't repeat them. */ previewOwnsMedia?: boolean; /** Every picture of the draft under review rendered (the drawer's Preview): Approve waits until it has. */ mediaReady?: boolean; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
   const url = `${base}/content/${encodeURIComponent(id)}`;
   const times = useBrandTimes(base);
   const { data, failed: loadError, slow, reload } = useJob(url, { pick: asRelease, done: notGoingOut, intervals: JOB_INTERVALS.publishing, capMs: 600_000 });
@@ -248,7 +248,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         )
       )}
       {carried && data.videoUrl && <p className="text-sm">The rewrite kept the earlier draft&rsquo;s video. Keep it when you approve, or choose a new video.</p>}
-      {chooseVideo && <ReelVideo base={base} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing} onChosen={chooseVideo} />}
+      {chooseVideo && <ReelVideo base={base} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing || altEditing} onChosen={chooseVideo} />}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && !BOARD_LOCKED.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
       {issues.length > 0 && (
         <ul aria-label="Issues" className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm">
@@ -269,7 +269,17 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
           Finish or cancel your edit to approve.
         </p>
-      ) : approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
+      ) : (
+        <>
+          {altEditing && (
+            <p className="flex items-start gap-2 text-sm text-muted-foreground">
+              <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+              Finish or cancel your alt text to approve.
+            </p>
+          )}
+          {/* Hidden, not unmounted: the forms keep what was typed and come back as they were when the alt text closes. */}
+          <div hidden={altEditing} inert={altEditing} className={altEditing ? undefined : "contents"} data-alt-editing={altEditing || undefined}>
+      {approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
         // A blocking check: the page says why above, and there is no form.
         qualityBlocked ? null : (status === "APPROVED" || canApprove) && canPublish ? (
           <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} packageHash={packageHash} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
@@ -334,6 +344,9 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "REJECTED" ? (
         <p className="text-sm text-muted-foreground">Rejected. Editing the draft sends it back through review.</p>
       ) : null}
+          </div>
+        </>
+      )}
       {status === "PUBLISHED" && safeHttpUrl(data.postUrl) && (
         <a href={safeHttpUrl(data.postUrl)!.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium underline-offset-2 hover:underline">
           Posted by hand <ExternalLink aria-hidden className="size-3.5" />

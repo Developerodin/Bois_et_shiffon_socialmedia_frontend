@@ -39,12 +39,10 @@ describe("Approve hides while the drawer's alt text is open", () => {
     expect(s).toContain("return () => onOpenChange?.(false);");
     expect(s).toContain("onOpenChange={onAltEditing}");
   });
-  it("the drawer treats an open alt text field as an edit: the release panel shows no Approve form", () => {
+  it("the drawer hands an open alt text field to the release panel apart from the draft editor", () => {
     const s = src("components/workspace/content-panels.tsx");
     expect(s).toContain("onAltEditing={setAltEditing}");
-    expect(s).toContain("editing={editing || altEditing}");
-    // The release panel's editing branch is the one with no form and no footer actions.
-    expect(src("components/workspace/release-panel.tsx")).toContain("Finish or cancel your edit to approve.");
+    expect(s).toContain("editing={editing} altEditing={altEditing}");
   });
   it("the alt text form scrolls whole into view when it opens, so Save is reachable on a phone", () => {
     const s = src("components/workspace/post-review/preview-section.tsx");
@@ -67,5 +65,24 @@ describe("Overview drawer: Open full page leads to the full-page editor", () => 
 describe("full-page editor on a phone", () => {
   it("a focused field scrolls clear of the sticky Save row", () => {
     expect(src("components/workspace/draft-editor.tsx")).toContain('page && "[&_textarea]:scroll-mb-32 [&_input:not([type=checkbox])]:scroll-mb-32"');
+  });
+});
+
+describe("the full page keeps carousel notes beside their pictures through every change", () => {
+  it("remove then move: notes A,B,C,D on k0..k3, remove k1, move the new #3 (k3) up, saves k0:A, k3:D, k2:C", async () => {
+    const { notesAfter } = await import("@/components/workspace/post-editor/media-manager");
+    let keys = ["k0", "k1", "k2", "k3"];
+    let notes = "A\nB\nC\nD";
+    notes = notesAfter(notes, keys.length, { kind: "remove", at: 1 });
+    keys = keys.filter((_, n) => n !== 1);
+    notes = notesAfter(notes, keys.length, { kind: "move", from: 2, to: 1 });
+    keys = [keys[0], keys[2], keys[1]];
+    const saved = notes.split("\n");
+    expect(Object.fromEntries(keys.map((k, n) => [k, saved[n]]))).toEqual({ k0: "A", k3: "D", k2: "C" });
+  });
+  it("the editor applies removals to the notes too, not only moves", () => {
+    const s = src("components/workspace/draft-editor.tsx");
+    expect(s).toContain("setSlides((s) => notesAfter(s, photoKeys.length, op));");
+    expect(s).not.toContain("setMoved");
   });
 });
