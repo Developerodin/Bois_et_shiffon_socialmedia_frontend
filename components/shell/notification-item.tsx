@@ -3,7 +3,7 @@
 import { Activity, CircleCheck, Info, ListTodo, TriangleAlert, type LucideIcon } from "lucide-react";
 import { notificationMeta, zoneCity, type NotificationCategory, type NotificationDto } from "@/shared";
 import { groupByDay as byKey } from "@/lib/calendar-month";
-import { bothTimes, dayStart, yourTime, zonedDayTime, zoneDay, type Zones } from "@/lib/zoned-time";
+import { bothTimes, canonicalZone, dayStart, usableZone, yourTime, zonedDayTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { scopeLine } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 
@@ -51,12 +51,15 @@ export function postDateText(n: NotificationDto, viewer?: string): string | null
   const d = n.postDate;
   if (!d) return null;
   const who = n.actor ? n.actor.name : "Someone";
-  const at = (iso: string | null) => (iso ? zonedDayTime(iso, d.timeZone) : "no date");
+  // A zone this browser can't format (an old browser, a dropped name) reads as UTC, and is named so.
+  const tz = usableZone(d.timeZone);
+  const brand = tz ?? "UTC";
+  const at = (iso: string | null) => (iso ? zonedDayTime(iso, brand) : "no date");
   const verb = d.op === "move" ? "moved this scheduled post" : d.op === "clear" ? "removed the date of this approved post" : "moved this approved post";
   // One "your time", for the date that matters now (the new one; the old one when it was removed): two would crowd it.
   const key = d.to ?? d.from;
-  const yours = viewer && key ? yourTime(key, { brand: d.timeZone, viewer }) : null;
-  const zone = `(${zoneCity(d.timeZone)} time${yours ? `; ${yours}` : ""})`;
+  const yours = viewer && key ? yourTime(key, { brand, viewer }) : null;
+  const zone = `(${tz ? `${zoneCity(canonicalZone(d.timeZone))} time` : "UTC"}${yours ? `; ${yours}` : ""})`;
   if (d.op === "set" && !d.from) return `${who} set this approved post for ${at(d.to)} ${zone}. Approval remains valid.`;
   const span = d.op === "clear" ? ` (was ${at(d.from)})` : ` from ${at(d.from)} to ${at(d.to)}`;
   return `${who} ${verb}${span} ${zone}. Approval remains valid.`;

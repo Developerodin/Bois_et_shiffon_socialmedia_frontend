@@ -1,4 +1,4 @@
-import { modernZoneName } from "@/shared";
+import { modernZoneName, RENAMED_ZONES } from "@/shared";
 
 /**
  * Wall times in a named zone (the brand's, else the browser's), for date fields that must not depend on where the
@@ -70,9 +70,12 @@ export function dayStart(day: string, zone: string): Date {
  */
 export const canonicalZone = modernZoneName;
 
-/** "Asia/Kolkata (UTC+05:30)": the zone and its offset from UTC at `at` (the offset changes with DST). */
+/**
+ * "Asia/Kolkata (UTC+05:30)": the zone by today's name and its offset from UTC at `at` (the offset changes with DST),
+ * read through the name this browser knows (usableZone).
+ */
 export function zoneLabel(zone: string, at: Date = new Date()): string {
-  return `${canonicalZone(zone)} (${offsetOf(zone, at)})`;
+  return `${canonicalZone(zone)} (${offsetOf(usableZone(zone) ?? zone, at)})`;
 }
 
 const offsetOf = (zone: string, at: Date) => {
@@ -181,12 +184,26 @@ const knownZone = (zone: string) => {
   }
 };
 
+const OLDER_NAME: Record<string, string> = Object.fromEntries(Object.entries(RENAMED_ZONES).map(([old, modern]) => [modern, old]));
+
+/**
+ * A zone this browser can format: the zone itself, else its older name (the server stores today's, "Europe/Kyiv"; a
+ * browser with ICU before 2022 knows only "Europe/Kiev", and Intl throws a RangeError on a name it doesn't know), else
+ * null. Use it on any zone the server sends before formatting with it.
+ */
+export function usableZone(zone: string): string | null {
+  if (knownZone(zone)) return zone;
+  const old = OLDER_NAME[zone];
+  return old && knownZone(old) ? old : null;
+}
+
 /**
  * The brand's zone from the server's answer ({ timeZone, timeZoneSet }, GET .../time-zone; an older server sends only
  * `timeZone`, null when never set). Unset reads as UTC, as the server judges brand days then, with `set` false so the
- * apps can offer the setting. A zone this browser can't use reads as UTC too.
+ * apps can offer the setting. A zone this browser can't use (by today's name or its older one) reads as UTC too.
  */
 export function brandZoneOf(r: { timeZone?: string | null; timeZoneSet?: boolean }): { zone: string; set: boolean } {
   const set = r.timeZoneSet ?? r.timeZone != null;
-  return set && r.timeZone && knownZone(r.timeZone) ? { zone: r.timeZone, set: true } : { zone: "UTC", set: false };
+  const zone = set && r.timeZone ? usableZone(r.timeZone) : null;
+  return zone ? { zone, set: true } : { zone: "UTC", set: false };
 }

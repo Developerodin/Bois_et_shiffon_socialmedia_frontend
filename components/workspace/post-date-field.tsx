@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
 import { useBrandZone } from "@/components/shell/brand-zone";
-import { bothTimes, browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, wallIn, wallText, yourTime, yourTimeHint, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
+import { bothTimes, browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, usableZone, wallIn, wallText, yourTime, yourTimeHint, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
 import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
 export const PAST_DATE_HINT = "This date has passed. The post won't go out by itself on a past date: schedule it, or pick a new date.";
@@ -139,6 +139,9 @@ const readOnce = () => true;
  * "Tue 9 Dec, 10:00 (Paris time)", and the viewer's own time when `viewer` is given and its clock differs ("Tue 9 Dec,
  * 10:00 (Paris time; 04:00 your time)"), or "No date".
  */
+/** A zone a date change was made in, as this browser can format it (UTC when it can't: an old browser, a dropped name). */
+const hz = (zone: string) => usableZone(zone) ?? "UTC";
+
 export function dateText(iso: string | null | undefined, zone: string, viewer?: string) {
   if (!iso) return "No date";
   if (!storedDateOk(iso)) return "Unreadable date";
@@ -164,10 +167,12 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   // the brand's from useBrandZone. Until one is known a time typed or saved would be read in the wrong zone, so
   // Change, Set date, Move and Save wait for it.
   const bz = useBrandZone(base);
-  const viewZone = data?.date?.timeZone ?? null;
-  const zoneFailed = !viewZone && bz.failed;
+  // A zone this browser can't format (usableZone) leaves the date read-only: typed in any other zone it would be wrong.
+  const sentZone = data?.date?.timeZone ?? null;
+  const viewZone = sentZone ? usableZone(sentZone) : null;
+  const zoneFailed = !sentZone && bz.failed;
   const zone = viewZone ?? bz.zone ?? "UTC";
-  const zoneKnown = data !== null && (!!viewZone || (bz.zone !== undefined && !bz.failed));
+  const zoneKnown = data !== null && (sentZone ? !!viewZone : bz.zone !== undefined && !bz.failed);
   // The row's own status and date follow the list (the parent's), the server's rules follow the post view.
   const mode = data?.date?.mode ?? postDateMode(status);
   const refusal = data?.date ? data.date.refusal : postDateRefusal(status, new Set(perms));
@@ -302,7 +307,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
             {history.map((h) => (
               <li key={`${h.at}${h.op}`}>
                 {h.by} {h.op === "move" ? "moved it" : h.op === "clear" ? "cleared the date" : "set the date"}
-                {h.op !== "clear" ? ` from ${h.from ? zonedDayTime(h.from, h.timeZone) : "no date"} to ${zonedDayTime(h.to!, h.timeZone)}` : ` (was ${h.from ? zonedDayTime(h.from, h.timeZone) : "none"})`} ({zoneCity(canonicalZone(h.timeZone))} time) · {bothTimes(h.at, { brand: zone, viewer: bz.viewer }, "full")}
+                {h.op !== "clear" ? ` from ${h.from ? zonedDayTime(h.from, hz(h.timeZone)) : "no date"} to ${zonedDayTime(h.to!, hz(h.timeZone))}` : ` (was ${h.from ? zonedDayTime(h.from, hz(h.timeZone)) : "none"})`} ({usableZone(h.timeZone) ? `${zoneCity(canonicalZone(h.timeZone))} time` : "UTC"}) · {bothTimes(h.at, { brand: zone, viewer: bz.viewer }, "full")}
               </li>
             ))}
           </ol>
@@ -317,8 +322,8 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
  * viewer's own time when `viewer` is given and differs), or "with no date yet" when undated. Older servers send no channel: the line then names the date only.
  */
 export function approvalSummary(version: number, d: { scheduledFor?: string | null; date?: { timeZone?: string | null }; goesOut?: { channel: string; account: string | null } }, viewer?: string): string {
-  // UTC when the brand has none, as the server judges it.
-  const zone = d.date?.timeZone ?? "UTC";
+  // UTC when the brand has none, as the server judges it (or when this browser can't format its zone).
+  const zone = (d.date?.timeZone && usableZone(d.date.timeZone)) || "UTC";
   const when = d.scheduledFor ? `to go out ${dateText(d.scheduledFor, zone, viewer)}` : "with no date yet";
   const where = d.goesOut ? ` on ${d.goesOut.channel}${d.goesOut.account ? ` ${d.goesOut.account}` : ""}` : "";
   return `You're approving v${version} ${when}${where}.`;

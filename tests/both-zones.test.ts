@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { bothTimes, brandZoneOf, yourTime, yourTimeHint, type Zones } from "@/lib/zoned-time";
+import { describe, expect, it, vi } from "vitest";
+import { bothTimes, brandZoneOf, usableZone, yourTime, yourTimeHint, type Zones } from "@/lib/zoned-time";
 
 // Owner, 2026-12-04: the brand's time first, the viewer's own beside it when the clocks differ ("09:00 (14:30 your time)").
 const KOL = "Asia/Kolkata";
@@ -70,5 +70,25 @@ describe("brandZoneOf: one reading of the server's answer", () => {
   });
   it("a zone the browser doesn't know reads as UTC, unset", () => {
     expect(brandZoneOf({ timeZone: "Mars/Olympus", timeZoneSet: true })).toEqual({ zone: "UTC", set: false });
+  });
+});
+
+describe("usableZone: a zone the server sends, as this browser can format it", () => {
+  it("is the zone when the browser knows it, null when no name of it is known", () => {
+    expect(usableZone("Europe/Kyiv")).toBe("Europe/Kyiv");
+    expect(usableZone("Mars/Olympus")).toBeNull();
+  });
+  it("falls back to the older name on a browser that knows only that one (ICU before 2022)", () => {
+    const Real = Intl.DateTimeFormat;
+    const spy = vi.spyOn(Intl, "DateTimeFormat").mockImplementation((function (locale?: string, o?: Intl.DateTimeFormatOptions) {
+      if (o?.timeZone === "Europe/Kyiv") throw new RangeError("Invalid time zone specified: Europe/Kyiv");
+      return new Real(locale, o);
+    }) as typeof Intl.DateTimeFormat);
+    try {
+      expect(usableZone("Europe/Kyiv")).toBe("Europe/Kiev");
+      expect(brandZoneOf({ timeZone: "Europe/Kyiv", timeZoneSet: true })).toEqual({ zone: "Europe/Kiev", set: true });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
