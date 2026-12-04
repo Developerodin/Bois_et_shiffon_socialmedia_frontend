@@ -10,10 +10,14 @@ import { useBrandTimes } from "@/components/shell/brand-zone";
 
 const CONNECTIONS = "/settings?tab=connections";
 
-/** Scrolls the drawer to a section and moves focus there (its heading, focusable with tabIndex -1). */
-export function goToSection(id: string) {
-  // A section this post doesn't have (no pictures to fix here): the approval and publishing section instead.
-  const el = document.getElementById(id) ?? document.getElementById("release-h");
+/**
+ * Scrolls the drawer to a section and moves focus there (its heading, focusable with tabIndex -1), smoothly unless the
+ * person asked for reduced motion. The one scroll-and-focus helper: the section strip and "Show vN" use it too.
+ * `fallback`: where to go when this post has no such section (a blocker's: the approval and publishing section); null
+ * to do nothing.
+ */
+export function goToSection(id: string, fallback: string | null = "release-h") {
+  const el = document.getElementById(id) ?? (fallback ? document.getElementById(fallback) : null);
   if (!el) return;
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   el.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });

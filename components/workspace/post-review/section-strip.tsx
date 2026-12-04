@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { goToSection } from "@/components/workspace/post-review/checks-section";
 
 export type ReviewSection = { id: string; label: string };
 
 /**
- * The drawer's section strip, in its sticky header: one button per section that scrolls the drawer to it. Buttons, not
+ * The drawer's section strip, in its sticky header: one button per section that scrolls the drawer to it and moves
+ * keyboard focus to the section's heading (goToSection), so the next Tab goes into that section. Buttons, not
  * #hash links: the URL carries the drawer's own state (?post=). The active one follows the scroll through one
  * IntersectionObserver on the peek's scroller (the topmost section in view). `sections`: only those on this post.
  * Never scrolls sideways: the buttons wrap onto another row when they don't fit, tighter and smaller on phones (still 44px
@@ -46,12 +48,11 @@ export function SectionStrip({ sections, refresh = "" }: { sections: readonly Re
   const go = (id: string) => {
     const el = document.getElementById(id);
     if (!el) return;
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     // Held until the scroll ends (scrollend), or 1.5 s where scrollend isn't fired or nothing scrolls.
     lockedUntil.current = Date.now() + 1500;
     const root = el.closest<HTMLElement>("[data-peek-body]");
     root?.addEventListener("scrollend", () => (lockedUntil.current = Date.now() + 100), { once: true });
-    el.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    goToSection(id, null);
     setActive(id);
   };
 

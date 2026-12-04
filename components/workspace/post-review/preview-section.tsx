@@ -162,12 +162,20 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
   const keepRef = useRef<HTMLButtonElement>(null);
   const trashRefs = useRef(new Map<string, HTMLButtonElement>());
   const confirmKey = confirm?.key;
+  // Set when the box closes because its picture was removed: that trash button is about to go.
+  const removed = useRef(false);
   // The box takes focus when it opens (Keep it, the safe choice) and gives it back to its trash button when it closes.
+  // After a removal (or when a new version dropped that picture) the button is gone: focus goes to the Preview heading
+  // (tabIndex -1), not to the page's start.
   useEffect(() => {
     if (!confirmKey) return;
     const trash = trashRefs.current;
     keepRef.current?.focus();
-    return () => trash.get(confirmKey)?.focus();
+    return () => {
+      const button = removed.current ? undefined : trash.get(confirmKey);
+      removed.current = false;
+      (button?.isConnected ? button : document.getElementById("preview-h"))?.focus({ preventScroll: true });
+    };
   }, [confirmKey]);
   const notes = slideNotes(slides, total);
   if (!total) {
@@ -193,6 +201,7 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
     setError(null);
     try {
       await remove(c.key, c.version);
+      removed.current = true;
       setConfirm(null);
       setActive((a) => Math.max(0, Math.min(a, total - 2)));
     } catch (e) {

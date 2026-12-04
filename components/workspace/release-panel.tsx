@@ -16,6 +16,7 @@ import { addedTooMany, addPhotosEdit, EDITABLE, afterShow, arrivedSince, boardCh
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
 import { ManualPostTools } from "@/components/workspace/manual-post-tools";
+import { goToSection } from "@/components/workspace/post-review/checks-section";
 import type { Readiness } from "@/components/workspace/post-review/review-state";
 import type { ProductCardData } from "@/components/workspace/post-review/product-cards";
 import { downloadFile } from "@/lib/download";
@@ -546,13 +547,10 @@ export function ArrivedBanner({ arrived, pinned, onShow }: { arrived: number | n
 
 /**
  * "Show vN": brings the draft into view and moves focus there, so keyboard and screen-reader users land on what they
- * now review: the post's draft heading, or the reel page's preview (both focusable with tabIndex -1).
+ * now review: the post's draft heading, or the reel page's preview (both focusable with tabIndex -1). Through
+ * goToSection, so it scrolls without motion for people who asked for reduced motion.
  */
-function showDraft() {
-  const target = document.getElementById("draft-h") ?? document.getElementById("reel-preview");
-  target?.scrollIntoView({ block: "start", behavior: "smooth" });
-  target?.focus({ preventScroll: true });
-}
+const showDraft = () => goToSection("draft-h", "reel-preview");
 
 /**
  * A Pinterest Pin's planned board: a choice among the boards this view lists (only people who publish get them, so
@@ -1217,7 +1215,7 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
 
   return (
     <div className="border-t border-border pt-4">
-      <h3 id="history-h" className="text-xs font-semibold text-muted-foreground">History</h3>
+      <h3 id="history-h" tabIndex={-1} className="text-xs font-semibold text-muted-foreground focus-visible:outline-none">History</h3>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       <ol className="mt-2 flex flex-col divide-y divide-border">
         {rows.map((row) => {

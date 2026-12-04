@@ -33,7 +33,7 @@ function BriefRows({ rows, questions }: { rows: readonly (readonly [string, stri
 export function BriefSection({ brief, products = [], issues }: { brief: Brief; products?: readonly ProductCardData[]; issues?: readonly { productId?: string; message: string; refuses: boolean }[] }) {
   return (
     <section aria-labelledby="brief-h" className="border-t border-border pt-5">
-      <h2 id="brief-h" data-review className="text-sm font-semibold">{products.length ? "Product and brief" : "Brief"}</h2>
+      <h2 id="brief-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">{products.length ? "Product and brief" : "Brief"}</h2>
       {products.length > 0 && <div className="mt-3"><ProductCards products={products} issues={issues} /></div>}
       {brief.keyMessage ? (
         <>
