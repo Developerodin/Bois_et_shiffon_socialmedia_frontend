@@ -121,6 +121,8 @@ export function rowDateProblem(wall: string, zone: string, mode: "free" | "move"
 type DateState = { mode: "free" | "move" | "final"; refusal: string | null; timeZone: string | null; history: PostDateChange[] };
 type ReleaseDate = { scheduledFor?: string | null; date?: DateState };
 const pickDate = (d: ReleaseDate) => d;
+// Read once when no panel has yet (the release panel polls the same URL): the row needs the brand's zone before it edits.
+const readOnce = () => true;
 
 /** "Tue 9 Dec, 10:00 (Paris time)", or "No date". */
 export const dateText = (iso: string | null | undefined, zone: string) => (!iso ? "No date" : storedDateOk(iso) ? `${zonedDayTime(iso, zone)} (${zoneCity(canonicalZone(zone))} time)` : "Unreadable date");
@@ -137,8 +139,11 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   // `onDone`: the row is the body of the Add date dialog (AddDateButton): it opens on the form and closes the dialog when saved or cancelled.
   const inDialog = onDone !== undefined;
   const url = `${base}/content/${encodeURIComponent(id)}`;
-  const { data } = useJob(url, { pick: pickDate as (d: never) => ReleaseDate, intervals: JOB_INTERVALS.publishing, off: true });
+  const { data } = useJob(url, { pick: pickDate as (d: never) => ReleaseDate, intervals: JOB_INTERVALS.publishing, done: readOnce });
   const zone = data?.date?.timeZone || browserZone();
+  // Until the post view answers, the brand's zone isn't known: a time typed or saved then would be read in the
+  // browser's, so the row's Change, Set date, Move and Save wait for it.
+  const zoneKnown = data !== null;
   // The row's own status and date follow the list (the parent's), the server's rules follow the post view.
   const mode = data?.date?.mode ?? postDateMode(status);
   const refusal = data?.date ? data.date.refusal : postDateRefusal(status, new Set(perms));
@@ -215,7 +220,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
         </p>
         {!editing && mode !== "final" && (
           <div className="flex gap-1.5">
-            <Button type="button" variant="outline" size="sm" disabled={!!refusal} aria-describedby={refusal ? reasonId : undefined} onClick={open}>
+            <Button type="button" variant="outline" size="sm" disabled={!!refusal || !zoneKnown} aria-describedby={refusal ? reasonId : undefined} onClick={open}>
               {mode === "move" ? "Move" : current ? "Change" : "Set date"}
             </Button>
             {mode === "free" && current && (
@@ -232,14 +237,14 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
           className={inDialog ? "flex flex-col gap-3" : "mt-3 flex flex-col gap-3"}
           onSubmit={(e) => {
             e.preventDefault();
-            if (!problem && picked) void save(picked.toISOString(), requestId);
+            if (!problem && picked && zoneKnown) void save(picked.toISOString(), requestId);
           }}
         >
           <DateTimeField label="New date (not saved yet)" value={wall} onChange={setWall} zone={zone} warnings={mode === "free" && past ? [PAST_DATE_HINT] : []} />
           {mode === "move" && <p className="text-xs text-muted-foreground">The booking moves as one: it stays at its current time until the new one is confirmed. The approval stays valid.</p>}
           {problem && wall && <p className="text-xs text-destructive">{problem}</p>}
           <div className="flex gap-1.5">
-            <Button type="submit" size="sm" disabled={busy || !!problem || !picked}>
+            <Button type="submit" size="sm" disabled={busy || !!problem || !picked || !zoneKnown}>
               {busy && <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />}
               {mode === "move" ? "Move" : "Save"}
             </Button>
