@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, Copy, Download } from "lucide-react";
-import { ApiError, request } from "@/components/settings/api";
+import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { downloadFile } from "@/lib/download";
 
@@ -10,7 +10,6 @@ import { downloadFile } from "@/lib/download";
 type ManualPackage = { text: string; pictures: { n: number; url: string; ext: string }[] };
 
 const packageUrl = (base: string, id: string) => `${base}/content/${encodeURIComponent(id)}/package`;
-const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
 /**
  * Posting an approved LinkedIn or X post by hand (no publishing API): copy the approved text, exactly as it would be
@@ -40,7 +39,7 @@ export function ManualPostTools({ base, id, hasPictures }: { base: string; id: s
       setCopied(true);
       setTimeout(() => setCopied(false), 3000);
     } catch (e) {
-      setError(e instanceof ApiError ? errText(e) : "Couldn't copy. Allow clipboard access, or try again.");
+      setError(e instanceof ApiError ? errorMessage(e) : "Couldn't copy. Allow clipboard access, or try again.");
     } finally {
       setPending(null);
     }
@@ -51,7 +50,7 @@ export function ManualPostTools({ base, id, hasPictures }: { base: string; id: s
     try {
       await downloadFile(`${packageUrl(base, id)}?format=zip`, `post-${id}.zip`);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(null);
     }

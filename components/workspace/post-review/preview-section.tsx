@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight, ImageOff, Plus, Trash2 } from "lucide-react";
-import { ApiError, request } from "@/components/settings/api";
+import { errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ContentItem } from "@/components/workspace/content-panels";
@@ -30,7 +30,6 @@ export function previewKind(item: Pick<ContentItem, "channel" | "studio">): Prev
 /** Which channels post the alt text, and how. */
 const ALT_SENT: Record<string, string> = { INSTAGRAM: "sent, one for every picture", THREADS: "sent", PINTEREST: "sent" };
 
-const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
 /**
  * The drawer's Preview: the draft under review as it will look, before anything else. Pictures in the order of the
@@ -162,12 +161,20 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
   const keepRef = useRef<HTMLButtonElement>(null);
   const trashRefs = useRef(new Map<string, HTMLButtonElement>());
   const confirmKey = confirm?.key;
+  // Set when the box closes because its picture was removed: that trash button is about to go.
+  const removed = useRef(false);
   // The box takes focus when it opens (Keep it, the safe choice) and gives it back to its trash button when it closes.
+  // After a removal (or when a new version dropped that picture) the button is gone: focus goes to the Preview heading
+  // (tabIndex -1), not to the page's start.
   useEffect(() => {
     if (!confirmKey) return;
     const trash = trashRefs.current;
     keepRef.current?.focus();
-    return () => trash.get(confirmKey)?.focus();
+    return () => {
+      const button = removed.current ? undefined : trash.get(confirmKey);
+      removed.current = false;
+      (button?.isConnected ? button : document.getElementById("preview-h"))?.focus({ preventScroll: true });
+    };
   }, [confirmKey]);
   const notes = slideNotes(slides, total);
   if (!total) {
@@ -193,10 +200,11 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
     setError(null);
     try {
       await remove(c.key, c.version);
+      removed.current = true;
       setConfirm(null);
       setActive((a) => Math.max(0, Math.min(a, total - 2)));
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }
@@ -230,7 +238,7 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
         )}
         {notes.paired[at] && <p className="text-sm"><span className="text-muted-foreground">Slide {at + 1} note (not posted): </span>{notes.paired[at]}</p>}
       </div>
-      <ul aria-label="Pictures" className="flex flex-wrap gap-2">
+      <ul aria-label="Pictures" className="flex flex-wrap gap-4">
         {pictures.map((q, n) => (
           <li key={q.key} className="relative">
             <button
@@ -243,7 +251,9 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
               {q.url && !failed.has(q.key) ? <StablePicture url={q.url} alt="" onError={() => onFailed(q.key)} className="size-14 object-cover" /> : n + 1}
             </button>
             {remove && !editing && (
-              // 24 px to look at, 44 px to touch: the ::before reaches 10 px past each edge.
+              // 24 px to look at, 44 px to touch: the ::before reaches 10 px past each edge. Set 4 px out from the corner,
+              // the touch area ends 14 px past the thumbnail, inside the list's 16 px gap: a tap on the next picture
+              // (or the row below) never lands on this one's Remove (review L4).
               <button
                 type="button"
                 ref={(el) => {
@@ -252,7 +262,7 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
                 }}
                 onClick={() => version !== null && setConfirm({ index: n, key: q.key, version })}
                 aria-label={`Remove picture ${n + 1}`}
-                className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full border border-border bg-background text-muted-foreground before:absolute before:-inset-2.5 before:content-[''] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-border bg-background text-muted-foreground before:absolute before:-inset-2.5 before:content-[''] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Trash2 aria-hidden className="size-3.5" />
               </button>

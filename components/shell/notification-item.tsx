@@ -4,6 +4,7 @@ import { Activity, CircleCheck, Info, ListTodo, TriangleAlert, type LucideIcon }
 import { notificationMeta, zoneCity, type NotificationCategory, type NotificationDto } from "@/shared";
 import { groupByDay as byKey } from "@/lib/calendar-month";
 import { bothTimes, canonicalZone, dayStart, usableZone, yourTime, zonedDayTime, zoneDay, type Zones } from "@/lib/zoned-time";
+import { PROVIDER_NAME } from "@/lib/social-channels";
 import { scopeLine } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 
@@ -44,8 +45,8 @@ export function workflowNoticeText(n: NotificationDto): { title: string; detail:
 
 /**
  * A post-date notice in words, in the zone it was set in: "Harsh moved this approved post from Tue 9 Dec, 10:00 to
- * Fri 12 Dec, 14:00 (Paris time). Approval remains valid." With `viewer` (their browser's zone), the new date in their
- * time too when their clock differs: "(Paris time; 18:30 your time)". Null when the notice carries no dates (an older row).
+ * Fri 12 Dec, 14:00 Paris time. Approval remains valid." With `viewer` (their browser's zone), the new date in their
+ * time too when their clock differs: "Paris time (18:30 your time)", as bothTimes writes it. Null when the notice carries no dates (an older row).
  */
 export function postDateText(n: NotificationDto, viewer?: string): string | null {
   const d = n.postDate;
@@ -59,19 +60,18 @@ export function postDateText(n: NotificationDto, viewer?: string): string | null
   // One "your time", for the date that matters now (the new one; the old one when it was removed): two would crowd it.
   const key = d.to ?? d.from;
   const yours = viewer && key ? yourTime(key, { brand, viewer }) : null;
-  const zone = `(${tz ? `${zoneCity(canonicalZone(d.timeZone))} time` : "UTC"}${yours ? `; ${yours}` : ""})`;
+  const zone = `${tz ? `${zoneCity(canonicalZone(d.timeZone))} time` : "UTC"}${yours ? ` (${yours})` : ""}`;
   if (d.op === "set" && !d.from) return `${who} set this approved post for ${at(d.to)} ${zone}. Approval remains valid.`;
   const span = d.op === "clear" ? ` (was ${at(d.from)})` : ` from ${at(d.from)} to ${at(d.to)}`;
   return `${who} ${verb}${span} ${zone}. Approval remains valid.`;
 }
 
-const NETWORK_NAME: Record<string, string> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
 
 /** A disconnected-channel notice in words: "3 planned Instagram posts can't go out: Instagram isn't connected". */
 export function disconnectedText(n: NotificationDto): string {
   const d = n.disconnected;
   if (!d) return "Planned posts can't go out: a channel isn't connected";
-  const name = NETWORK_NAME[d.provider] ?? d.provider;
+  const name = PROVIDER_NAME[d.provider] ?? d.provider;
   return `${d.count === 1 ? "1 planned post" : `${d.count} planned posts`} on ${name} can't go out: ${name} isn't connected`;
 }
 

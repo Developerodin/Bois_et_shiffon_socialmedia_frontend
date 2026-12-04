@@ -117,10 +117,15 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const workspaceId = workspaceIdOf(base);
   const scoutPrice = useRunPrice(canRun ? workspaceId : null, "scout");
   const planPrice = useRunPrice(canRun ? workspaceId : null, "planner");
-  // The brand's tomorrow: the Planner starts a plan at its first day's brand-local midnight (server planner.ts). The
-  // server checks the day against UTC's today..+60 days, which the brand's tomorrow never falls before.
-  const { zones } = useBrandTimes(base);
+  // The brand's tomorrow: the Planner starts a plan at its first day's brand-local midnight (server planner.ts), and the
+  // server checks the day against the brand's today..+60 days.
+  const times = useBrandTimes(base);
+  const { zones } = times;
   const first = addDays(zoneDay(new Date(), zones.brand), 1);
+  // Until the brand's zone arrives `first` is the viewer's tomorrow, which can be the brand's today (review L3): the
+  // schedule step waits for the zone, and a first day picked before it is moved up to the brand's tomorrow once it lands.
+  const zoneReady = times.zone !== undefined;
+  if (zoneReady && from < first) setFrom(first);
 
   const destinations = useMemo(() => (list === undefined ? null : destinationsFor(list, hand)), [list, hand]);
   // Ticked once the destinations are known (the filter's networks), then the person's.
@@ -176,7 +181,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
     destinations: chosen.length > 0,
     products: productMode !== "manual" || products.length > 0,
     ideas: source === "scout" || pickedIdeas.length > 0,
-    schedule: !!from,
+    schedule: !!from && zoneReady,
     start: bound <= LARGE_BATCH || bigOk,
   };
   const at = STEPS.indexOf(step);

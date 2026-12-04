@@ -1,4 +1,4 @@
-import { dayStart, instantOf, wallIn, zoneDay } from "@/lib/zoned-time";
+import { dayStart, formatter, instantOf, wallIn, zoneDay } from "@/lib/zoned-time";
 
 /** A grid date (a local Date made by monthGrid) as YYYY-MM-DD: the calendar's day key. A post's instant goes through zoneDay. */
 export const dayKey = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -69,7 +69,7 @@ export const popoverLeft = (cellLeft: number, width: number, containerWidth: num
 /** A compact 24-hour time ("14:30") in `zone` for a month cell, or null at midnight there (a date with no time). */
 export function shortTime(iso: string, zone: string): string | null {
   const at = new Date(iso);
-  return wallIn(at, zone).endsWith("T00:00") ? null : at.toLocaleTimeString(undefined, { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return wallIn(at, zone).endsWith("T00:00") ? null : formatter(undefined, { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
 }
 
 /**

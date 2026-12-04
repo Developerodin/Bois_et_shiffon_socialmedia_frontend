@@ -68,8 +68,12 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn }: 
 
   const view: View | null = shownId ? { kind: "content", id: shownId } : null;
   const post = shownId ? cachedPost(base, shownId) : undefined;
+  // A studio reel's full page: known from the calendar's list, or, for one opened by link that the list doesn't hold
+  // (yet), from the post the drawer read (B1).
+  const [studioId, setStudioId] = useState<string | null>(null);
+  const studio = !!shownId && (post?.studio || studioId === shownId);
   const item: PeekItem | null = view
-    ? { view, title: peekTitle(view, knownName(view, { docs: null, agents: null, base })), crumb: peekCrumb(view), fullPageHref: post?.studio && reelsOn ? reelHref(post.id, brandId) : undefined }
+    ? { view, title: peekTitle(view, knownName(view, { docs: null, agents: null, base })), crumb: peekCrumb(view), fullPageHref: studio && reelsOn ? reelHref(shownId!, brandId) : undefined }
     : params.has("post")
       ? null
       : wf.item;
@@ -113,7 +117,7 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn }: 
             // While it slides out, the closed post's editors no longer count as unsaved: the person already agreed.
             <UnsavedGuardOff value={!peek.live}>
               {/* Keyed by post: a replaced post remounts fresh, never carrying one post's edits into another. */}
-              <ContentView key={peekKey(peekPost)} base={base} perms={perms} id={peekPost.id} reelsOn={reelsOn} brandId={brandId} onLoaded={() => recordLoaded(peekPost.id)} />
+              <ContentView key={peekKey(peekPost)} base={base} perms={perms} id={peekPost.id} reelsOn={reelsOn} brandId={brandId} onLoaded={(p) => { recordLoaded(peekPost.id); if (p.studio) setStudioId(p.id); }} />
             </UnsavedGuardOff>
           ) : (
             peekWf && (

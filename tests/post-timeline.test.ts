@@ -23,6 +23,13 @@ describe("a post's timeline steps", () => {
     expect(timelineSteps({ status: "PUBLISHED", stages: stages(["idea", "planned", "brief", "draft", "checked", "awaiting", "approved", "scheduled", "published"]) }).some((s) => s.next)).toBe(false);
   });
 
+  it("a post posted by hand: Published with its date, Scheduled left out and never shown as next", () => {
+    const steps = timelineSteps({ status: "PUBLISHED", stages: stages(["planned", "brief", "draft", "checked", "awaiting", "approved", "published"]) });
+    expect(steps.map((s) => s.key)).toEqual(["planned", "brief", "draft", "checked", "awaiting", "approved", "published"]);
+    expect(steps.some((s) => s.next)).toBe(false);
+    expect(steps.at(-1)!.at).toBe("2026-12-01T09:08:00Z");
+  });
+
   it("names agent runs", () => {
     expect(agentRunLine({ agentKey: "brief", status: "SUCCEEDED" })).toEqual({ name: "Brief writer", state: "Done" });
     expect(agentRunLine({ agentKey: "analyst", status: "FAILED" })).toEqual({ name: "Analyst", state: "Failed" });

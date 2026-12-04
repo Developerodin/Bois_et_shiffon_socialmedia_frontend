@@ -298,7 +298,7 @@ function ApproveButton({ workspaceId, brandId, detail, blocked, busy: working, s
     setError("");
     const url = reelUrl(workspaceId, brandId, detail.item.id);
     try {
-      await reelsApi.send(workspaceId, brandId, detail.item.id, detail.version);
+      await reelsApi.send(workspaceId, brandId, detail.item.id, detail.version, detail.item.scheduledFor);
       await fetchShared(url, true).catch(() => undefined);
     } catch (err) {
       // No answer or a 5xx may have approved it; a 409 means the status moved. Read before the button comes back.
@@ -344,7 +344,7 @@ function DownloadButton({ workspaceId, brandId, detail, blocked, describedBy, do
       const fresh = (await fetchShared(url, true)) as ReelDetail;
       const sent = await downloadIfApproved(
         async () => fresh.item.status,
-        () => reelsApi.send(workspaceId, brandId, detail.item.id, fresh.version),
+        () => reelsApi.send(workspaceId, brandId, detail.item.id, fresh.version, fresh.item.scheduledFor),
       );
       if (!sent) setError("Approve it first to download.");
       else {

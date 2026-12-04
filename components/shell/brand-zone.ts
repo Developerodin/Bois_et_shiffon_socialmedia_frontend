@@ -33,10 +33,12 @@ export type BrandZone = {
 const zoneUrl = (base: string) => `${base}/time-zone`;
 // An object, never the bare zone: useJob's done() sees a cached answer even for an unset (null) zone, so it stops.
 const pick = (d: BrandZoneAnswer): BrandZoneAnswer => ({ timeZone: d.timeZone ?? null, timeZoneSet: d.timeZoneSet });
-// One read per brand per page load: every panel shares it (useJob's per-URL cache); a save puts the new answer in it.
-const readOnce = () => true;
-// A forbidden or missing read won't answer differently on a retry.
-const STOP = [403, 404] as const;
+/** useJob's `done` for a read that needs no polling once it has answered (the post-date row uses it too). */
+export const READ_ONCE = () => true;
+/** useJob's `stopOn` for a forbidden or missing read: it won't answer differently on a retry or the next poll. */
+export const STOP_GONE = [403, 404] as const;
+// One read per brand per page load (READ_ONCE): every panel shares it (useJob's per-URL cache); a save puts the new
+// answer in it. A forbidden or missing read stops (STOP_GONE).
 
 /**
  * The brand's time zone, the one source for every time the web shows (owner, 2026-12-04: the brand's zone first, the
@@ -48,9 +50,9 @@ const STOP = [403, 404] as const;
  */
 export function useBrandZone(base: string | null): BrandZone {
   const viewer = browserZone();
-  const own = useJob(base ? zoneUrl(base) : "", { pick: pick as (d: never) => BrandZoneAnswer, done: readOnce, intervals: JOB_INTERVALS.tasks, stopOn: STOP, off: !base });
+  const own = useJob(base ? zoneUrl(base) : "", { pick: pick as (d: never) => BrandZoneAnswer, done: READ_ONCE, intervals: JOB_INTERVALS.tasks, stopOn: STOP_GONE, off: !base });
   const old = !!base && own.failed && own.status === 404;
-  const viaCampaigns = useJob(base ? `${base}/campaigns` : "", { pick: pick as (d: never) => BrandZoneAnswer, done: readOnce, intervals: JOB_INTERVALS.tasks, stopOn: STOP, off: !old });
+  const viaCampaigns = useJob(base ? `${base}/campaigns` : "", { pick: pick as (d: never) => BrandZoneAnswer, done: READ_ONCE, intervals: JOB_INTERVALS.tasks, stopOn: STOP_GONE, off: !old });
   const answer = own.data ?? (old ? viaCampaigns.data : null);
   const job = old ? viaCampaigns : own;
   const failed = job.failed;

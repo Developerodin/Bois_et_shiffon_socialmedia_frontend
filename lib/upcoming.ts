@@ -1,4 +1,4 @@
-import { zoneToday } from "@/lib/data-api";
+import { addDays, zoneToday } from "@/lib/data-api";
 import type { UpcomingDto, UpcomingMilestoneDto, UpcomingTaskDto } from "@/shared";
 
 /** A post due in the next 7 days, as the Overview lists it (from the content list it already polls). */
@@ -18,14 +18,16 @@ export const UPCOMING_ROWS = 8;
 /**
  * The rows in date order, at most `limit`, and how many of each kind are left out (`more`). Every row sorts on a
  * brand-local day: tasks and milestones by their due day, a post by its time turned into a day in `zone` (the brand's,
- * with or without the route). Posts keep the calendar's "Next 7 days" window (7 × 24 h from now), so the last one can
- * sit on an eighth brand day, as it does on the calendar the section links to. Ties: posts by time, then post, website,
- * milestone, then title.
+ * with or without the route). Posts are on whole brand days, today and the 6 after it, as the tasks route and the
+ * calendar's "Next 7 days" filter count them (N1: a 7 × 24 h window cut the 8th day in half). Ties: posts by time, then
+ * post, website, milestone, then title.
  */
-export function mergeUpcoming(posts: WeekPost[], upcoming: Pick<UpcomingDto, "website" | "milestones"> | null, zone: string, limit = UPCOMING_ROWS) {
+export function mergeUpcoming(posts: WeekPost[], upcoming: Pick<UpcomingDto, "website" | "milestones"> | null, zone: string, limit = UPCOMING_ROWS, now = new Date()) {
   const rows: UpcomingRow[] = [];
+  const last = addDays(zoneToday(zone, now), 6);
   for (const p of posts) {
     const day = zoneToday(zone, new Date(p.scheduledFor));
+    if (day > last) continue;
     rows.push({ kind: "post", id: p.id, day, at: p.scheduledFor, title: p.title, channel: p.channel });
   }
   for (const t of upcoming?.website.tasks ?? ([] as UpcomingTaskDto[])) rows.push({ kind: "website", id: t.id, day: t.dueOn, title: t.title });

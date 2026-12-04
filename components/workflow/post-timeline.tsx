@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
  * next step muted, and apart from them the agents' runs on it (for people who read the agent log). Reloads when the
  * post's status or latest version changes (`refreshKey`). A failed load shows nothing: the rest of the view still works.
  * Dates in the brand's zone, the viewer's beside them when it differs. `onShown`: told whether it shows (the post
- * drawer's section strip lists it only then); its heading takes focus when the strip goes to it.
+ * drawer's section strip lists it only then); its heading (tabIndex -1) takes focus when the strip goes to it
+ * (SectionStrip, through goToSection).
  */
 export function PostTimeline({ base, itemId, refreshKey, onShown }: { base: string; itemId: string; refreshKey: string; onShown?: (shown: boolean) => void }) {
   const times = useBrandTimes(base);

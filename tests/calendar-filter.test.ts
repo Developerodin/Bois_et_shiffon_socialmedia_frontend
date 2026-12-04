@@ -51,6 +51,16 @@ describe("isThisWeek", () => {
     expect(isThisWeek(item({ scheduledFor: far }), now)).toBe(false);
     expect(isThisWeek(item({ scheduledFor: past }), now)).toBe(false);
   });
+  it("with the brand's zone, whole days: today and the 6 after it, never half of the eighth (N1)", () => {
+    // Now: 20 Nov 13:00 in Paris; the window ends at the end of 26 Nov there.
+    const paris = "Europe/Paris";
+    expect(isThisWeek(item({ scheduledFor: "2026-11-26T22:30:00Z" }), now, paris)).toBe(true);
+    // 27 Nov 10:00 and 11:00 in Paris: both inside 7 × 24 h of now (till 27 Nov 13:00), both out on brand days.
+    expect(isThisWeek(item({ scheduledFor: "2026-11-27T09:00:00Z" }), now)).toBe(true);
+    expect(isThisWeek(item({ scheduledFor: "2026-11-27T09:00:00Z" }), now, paris)).toBe(false);
+    expect(isThisWeek(item({ scheduledFor: "2026-11-27T10:00:00Z" }), now, paris)).toBe(false);
+    expect(filterItems([item({ scheduledFor: "2026-11-27T09:00:00Z" })], { need: "week" }, null, now, paris)).toEqual([]);
+  });
 });
 
 describe("filterItems", () => {
@@ -212,5 +222,12 @@ describe("localFilter", () => {
     // The window's posts (no answer yet) or an older server that ignored ?product=: tested here.
     expect(localFilter(f, null)).toEqual(f);
     expect(localFilter(f, {})).toEqual(f);
+  });
+});
+
+describe("calendar-filter stays importable by server components", () => {
+  it("imports no module with React hooks (app/(shell)/page.tsx reaches it through workspace-view)", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("lib/calendar-filter.ts", "utf8")).not.toContain("@/lib/data-api");
   });
 });

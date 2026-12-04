@@ -2,10 +2,12 @@
  * The calls that publish a version, in order. The server accepts an approval only while the status is
  * AWAITING_APPROVAL, so any other status publishes alone (a failed publish followed by a re-read only publishes).
  * `noAutoPublish`: the approval must not book a post of its own; the publish call below it does that.
+ * `seenScheduledFor`: the planned date the panel showed (null: none), which every approval sends (the server refuses one
+ * without it, and one whose date changed since).
  */
-export function publishCalls(version: number, status: string, body: Record<string, unknown>, packageHash?: string | null): Record<string, unknown>[] {
+export function publishCalls(version: number, status: string, body: Record<string, unknown>, packageHash: string | null | undefined, seenScheduledFor: string | null): Record<string, unknown>[] {
   const publish = { action: "publish", version, ...body };
-  return status === "AWAITING_APPROVAL" ? [decideCall({ version, packageHash }, "APPROVED", undefined, { noAutoPublish: true }), publish] : [publish];
+  return status === "AWAITING_APPROVAL" ? [decideCall({ version, packageHash }, "APPROVED", undefined, { noAutoPublish: true, seenScheduledFor }), publish] : [publish];
 }
 
 /**

@@ -18,7 +18,7 @@ import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { ChannelCalendarHeader } from "@/components/social/channel-calendar-header";
 import type { Conns } from "@/components/social/channel-connection";
 import { CHANNEL_PROVIDER, channelCounts } from "@/lib/social-channels";
-import { ReleasePanel, type Release } from "@/components/workspace/release-panel";
+import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
 import { AddDateButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { ReviewHeader } from "@/components/workspace/post-review/review-header";
@@ -28,8 +28,6 @@ import { DraftSection } from "@/components/workspace/post-review/draft-section";
 import type { ReviewSection } from "@/components/workspace/post-review/section-strip";
 import { pictureState, readinessPill } from "@/components/workspace/post-review/review-state";
 import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
-
-const asRelease = (d: Release) => d;
 import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
@@ -40,7 +38,7 @@ import { agentsOfferedOn } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
-import { channelSlug, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
+import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
 import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { PostTimeline } from "@/components/workflow/post-timeline";
@@ -447,7 +445,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const byProduct = useBrandData(base, productQuery ?? "content", pickFiltered as (d: never) => FilteredAnswer, !!productQuery);
   const served = productQuery ? byProduct.data : null;
   const rows = served ? served.items : data;
-  const shown = useMemo(() => (rows ? filterItems(rows, localFilter(filter, served), me, new Date()) : null), [rows, served, filter, me]);
+  const shown = useMemo(() => (rows ? filterItems(rows, localFilter(filter, served), me, new Date(), zone) : null), [rows, served, filter, me, zone]);
   // The filter's products by name: picked in this visit, else as the server named them (after a reload of the page).
   const [known, setKnown] = useState<ReadonlyMap<string, PickedProduct>>(new Map());
   const [productOpen, setProductOpen] = useState(false);
@@ -962,7 +960,7 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
     pick: pickRange as (d: never) => RangeAnswer,
     intervals: past ? JOB_INTERVALS.preview : JOB_INTERVALS.always,
   });
-  const byDay = useMemo(() => groupByDay(data ? filterItems(data.items, localFilter(filter, data), me, new Date()) : [], zone), [data, filter, me, zone]);
+  const byDay = useMemo(() => groupByDay(data ? filterItems(data.items, localFilter(filter, data), me, new Date(), zone) : [], zone), [data, filter, me, zone]);
   // Reported only when what the filters and a channel's counts read changes (a post, its channel, campaign or status,
   // or the month), not on every poll.
   const itemsKey = data ? `${from}|${data.items.map((i) => `${i.id}:${i.channel}:${i.campaign?.id ?? i.campaignId ?? ""}:${i.status}`).join()}` : null;
@@ -1316,7 +1314,7 @@ export function StageQueue({ base, agentKey, exclude, onOpenPost, title = "Still
   );
 }
 
-export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; onLoaded?: () => void }) {
+export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; /** Told the post once it is found (listed or read by id): a studio reel opened by link gets its Open full page. */ onLoaded?: (item: ContentItem) => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
   // The header's day in the brand's zone, as the calendar and the Date and time row show it.
@@ -1343,7 +1341,9 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
   const item = listed ?? (outside?.id === id ? outside : undefined);
   const found = !!item;
   useEffect(() => {
-    if (found) onLoaded?.();
+    if (item) onLoaded?.(item);
+    // Once per post found, not on every poll of the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found, onLoaded]);
   const [editing, setEditing] = useState(false);
   useEffect(() => setEditing(false), [id]);
@@ -1502,7 +1502,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
 
           <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} />
 
-          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editing} onEdit={() => setEditing(true)} />
+          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editing} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} />
 
           <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
 

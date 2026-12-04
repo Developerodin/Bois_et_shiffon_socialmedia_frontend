@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarClock, Check, CircleAlert, Download, ExternalLink, ImageUp, Info, LoaderCircle, Plus, Send, ShieldCheck, Undo2, Upload, X } from "lucide-react";
-import { ApiError, request } from "@/components/settings/api";
+import { ApiError, errorMessage, request } from "@/components/settings/api";
+import { CONNECTIONS_PAGE, PROVIDER_NAME } from "@/lib/social-channels";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,15 +12,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary, DateTimeField, rowDateProblem, wallProblem } from "@/components/workspace/post-date-field";
 import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PREFILL, PlannedNotBooked, plannedNotBooked, sameMinute, type DateChanged } from "@/components/workspace/publish-date";
-import { useBrandTimes } from "@/components/shell/brand-zone";
+import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { addedTooMany, addPhotosEdit, EDITABLE, afterShow, arrivedSince, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
 import { ManualPostTools } from "@/components/workspace/manual-post-tools";
+import { goToSection } from "@/components/workspace/post-review/checks-section";
 import type { Readiness } from "@/components/workspace/post-review/review-state";
 import type { ProductCardData } from "@/components/workspace/post-review/product-cards";
 import { downloadFile } from "@/lib/download";
-import { instantOf, wallIn } from "@/lib/zoned-time";
+import { instantOf, usableZone, wallIn } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/settings/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
@@ -100,7 +102,6 @@ type PhotoRemoval = { by: string; pictures: number[]; from: number | null; to: n
 /** "Asha took picture 2 off (v1 → v2)". */
 const removalText = (r: PhotoRemoval) => `${r.by} took ${r.pictures.length === 1 ? `picture ${r.pictures[0]}` : `pictures ${r.pictures.join(", ")}`} off${r.from && r.to ? ` (v${r.from} → v${r.to})` : ""}`;
 
-const PROVIDER_NAME: Record<string, string> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
 const CAMPAIGN_KIND = { offer: "Offer", campaign: "Campaign", priority: "Priority" } as const;
 /** "Offer: Black Friday · -20 % · 2026-11-27 08:00 – 2026-11-30 20:00 (Paris)" or "Priority: Oak dining". */
 function campaignLine(c: Campaign) {
@@ -108,7 +109,8 @@ function campaignLine(c: Campaign) {
   if (c.withdrawn) return `${head} (withdrawn)`;
   return [head, c.discountPercent ? `-${c.discountPercent} %` : null, c.code, c.ends ? `${c.starts} – ${c.ends} (${zoneCity(c.timeZone)})` : null].filter(Boolean).join(" · ");
 }
-const asRelease = (d: Release) => d;
+/** The post view as the release panel reads it (useJob's pick; the drawer shares the same read). */
+export const asRelease = (d: Release) => d;
 /** Follow a post that is going out right now (due within a minute, or up to 10 minutes overdue) until it is out. */
 const notGoingOut = (d: Release) =>
   !d.attempts.some((a) => {
@@ -118,10 +120,19 @@ const notGoingOut = (d: Release) =>
 /** Statuses whose board plan the server no longer changes (its EDITABLE leaves them out). */
 const BOARD_LOCKED = ["SCHEDULED", "PUBLISHED", "REVIEWED", "CANCELLED"];
 const SELECT_CLASS = "h-11 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const CONNECTIONS = "/settings?tab=connections";
 const RECONNECT = "connection.reconnect";
 const PINTEREST_TRIAL = "pinterest.trialAccess";
-const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
+/**
+ * The brand's zone for everything in this panel: the post view's (polled, so a zone changed in Settings shows here at
+ * once), else the time-zone read (review L2), as PostDateRow decides it. `ready`: dates can be typed and shown in it (a
+ * zone this browser can't format is not).
+ */
+export function panelZone(data: Pick<Release, "date"> | null, times: BrandTimes): { zone: string; ready: boolean } {
+  const sent = data?.date?.timeZone ?? null;
+  const usable = sent ? usableZone(sent) : null;
+  return { zone: usable ?? times.zone ?? times.viewer, ready: sent ? !!usable : times.zone !== undefined && !times.failed };
+}
+
 
 /**
  * Approve the exact draft shown above, then publish or schedule it, with a full history. `approveFirst`: one press
@@ -164,7 +175,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
     if (held) throw new ApiError(409, held, "approval.stale");
     let reached = status;
     try {
-      for (const call of publishCalls(pin.version, status, body, pin.packageHash)) {
+      for (const call of publishCalls(pin.version, status, body, pin.packageHash, data?.scheduledFor ?? null)) {
         await request<Release>(url, { method: "POST", body: JSON.stringify(call) });
         reached = call.action === "decide" ? "APPROVED" : "SCHEDULED";
       }
@@ -218,7 +229,8 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   // An approval also sends the planned date it was shown (seenScheduledFor): changed since, the server refuses it (409
   // approval.dateChanged) and the form explains, with Override for people with content.approveDateChange. Dates there
   // read in the brand's zone, the viewer's own beside it.
-  const dateCheck = { zone: times.zone ?? times.viewer, viewer: times.viewer, canOverride: perms.includes("content.approveDateChange"), reload: async () => { await reload(); onChanged(); } };
+  const pz = panelZone(data, times);
+  const dateCheck = { zone: pz.zone, viewer: times.viewer, canOverride: perms.includes("content.approveDateChange"), reload: async () => { await reload(); onChanged(); } };
   const decideProps = { version: version!, packageHash, issues, canOverride, carriedVideo: carried, removals, unseen: mediaReady ? null : "Every picture has to show before you approve: see Preview.", dateCheck, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null } : {}), ...extra })) };
 
   return (
@@ -249,7 +261,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           ))}
         </ul>
       )}
-      {times.zone !== undefined && plannedNotBooked(status, data) && <PlannedNotBooked scheduledFor={data.scheduledFor!} zone={times.zone} viewer={times.viewer} canPublish={canPublish} />}
+      {pz.ready && plannedNotBooked(status, data) && <PlannedNotBooked scheduledFor={data.scheduledFor!} zone={pz.zone} viewer={times.viewer} canPublish={canPublish} />}
       {/* While the draft is being edited, nothing here signs off or sends the version under it (no form, no footer actions). */}
       {/* The reel page passes approveFirst; the Overview doesn't. First after editing, so the form keeps its state across the approval. */}
       {editing ? (
@@ -391,7 +403,7 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
     } catch (e) {
       const changed = dateChangedOf(e);
       if (changed && dateCheck) return setDateChanged({ change: changed, extra: verdict === "OVERRIDE" ? { override: true, ...keep } : keep });
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(null);
     }
@@ -546,13 +558,10 @@ export function ArrivedBanner({ arrived, pinned, onShow }: { arrived: number | n
 
 /**
  * "Show vN": brings the draft into view and moves focus there, so keyboard and screen-reader users land on what they
- * now review: the post's draft heading, or the reel page's preview (both focusable with tabIndex -1).
+ * now review: the post's draft heading, or the reel page's preview (both focusable with tabIndex -1). Through
+ * goToSection, so it scrolls without motion for people who asked for reduced motion.
  */
-function showDraft() {
-  const target = document.getElementById("draft-h") ?? document.getElementById("reel-preview");
-  target?.scrollIntoView({ block: "start", behavior: "smooth" });
-  target?.focus({ preventScroll: true });
-}
+const showDraft = () => goToSection("draft-h", "reel-preview");
 
 /**
  * A Pinterest Pin's planned board: a choice among the boards this view lists (only people who publish get them, so
@@ -573,7 +582,7 @@ function PlannedBoard({ data, canEdit, onSet }: { data: Release; canEdit: boolea
     try {
       await onSet(id ? (listed.find((b) => b.id === id) ?? null) : null);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }
@@ -625,8 +634,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   const many = req.maxImages > 1;
   // A wall time in the brand's zone (DateTimeField), sent as the instant it names there.
   const times = useBrandTimes(base);
-  const zone = times.zone ?? times.viewer;
-  const zoneReady = times.zone !== undefined && !times.failed;
+  const { zone, ready: zoneReady } = panelZone(data, times);
   // One date: the time starts on the planned date while it is still ahead, with Schedule chosen. Another time changes
   // the planned date (the server records it and tells the approver). Set once, when the brand's zone is first known
   // (at mount when it is cached, else when it arrives): before that the planned date can't be written as a wall time
@@ -672,7 +680,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
     return (
       <p className="text-sm">
         {reconnect ? `${approving ? "" : "Approved. "}The ${name} account needs reconnecting before this can publish.` : approving ? `Connect an account for ${name} to publish it.` : `Approved. Connect an account for ${name} to publish it.`}{" "}
-        <Link href={CONNECTIONS} className="font-medium underline underline-offset-2">{reconnect ? "Reconnect" : "Open Connections"}</Link>
+        <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">{reconnect ? "Reconnect" : "Open Connections"}</Link>
       </p>
     );
   }
@@ -701,7 +709,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
       }, sent);
       setConfirming(false);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
       setConfirming(false);
     } finally {
       setPending(false);
@@ -837,7 +845,7 @@ function ReelVideo({ base, version, hasVideo, carried, editing, onChosen }: { ba
       setStep("Saving…");
       await onChosen(up.key);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setStep(null);
       if (fileInput.current) fileInput.current.value = "";
@@ -902,7 +910,7 @@ export function AddPictures({ base, requirements: req, counted, version, addPhot
       await uploadMedia(base, picked.slice(0, room), (u) => setAdded((prev) => [...prev, u]), req.provider);
       if (picked.length > room) setError(`This channel takes at most ${req.maxImages} pictures; only ${room} more fit.`);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setUploading(false);
       if (fileInput.current) fileInput.current.value = "";
@@ -919,7 +927,7 @@ export function AddPictures({ base, requirements: req, counted, version, addPhot
       // Saved: nothing waits any more, so leaving the page doesn't ask.
       setAdded([]);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -997,7 +1005,7 @@ function NewBoard({ url, onMade }: { url: string; onMade: (b: { id: string; name
       onMade(await request<{ id: string; name: string }>(url, { method: "POST", body: JSON.stringify({ name: name.trim(), privacy: secret ? "SECRET" : "PUBLIC" }) }));
       close();
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }
@@ -1053,7 +1061,7 @@ function DownloadFrames({ base, id }: { base: string; id: string }) {
     try {
       await downloadStoryFrames(base, id);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }
@@ -1072,8 +1080,7 @@ function StoryByHand({ base, id, data, canDownload, onAct }: { base: string; id:
   // A wall time in the brand's zone (DateTimeField); empty is now.
   const [at, setAt] = useState("");
   const times = useBrandTimes(base);
-  const zone = times.zone ?? times.viewer;
-  const zoneReady = times.zone !== undefined && !times.failed;
+  const { zone, ready: zoneReady } = panelZone(data, times);
   const atAt = at && zoneReady ? instantOf(at, zone) : null;
   const atProblem = !at ? null : !zoneReady ? "Reading the business's time zone…" : atAt ? null : wallProblem(at, zone);
   const [link, setLink] = useState("");
@@ -1087,7 +1094,7 @@ function StoryByHand({ base, id, data, canDownload, onAct }: { base: string; id:
     try {
       await fn();
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(null);
     }
@@ -1142,7 +1149,7 @@ function PostedByHand({ studio, onAct }: { studio: boolean; onAct: (body: Record
     try {
       await onAct({ action: "postedByHand", ...(link.trim() ? { url: link.trim() } : {}) });
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }
@@ -1194,7 +1201,7 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
     try {
       await onSettle(id, action, action === "posted" ? link.trim() : undefined);
     } catch (e) {
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(null);
     }
@@ -1209,7 +1216,7 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
       setExpiredOk(null);
     } catch (e) {
       if (e instanceof ApiError && e.code === "story.expiredConfirm") setExpiredOk(String(body.attemptId));
-      setError(errText(e));
+      setError(errorMessage(e));
     } finally {
       setPending(null);
     }
@@ -1217,7 +1224,7 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
 
   return (
     <div className="border-t border-border pt-4">
-      <h3 id="history-h" className="text-xs font-semibold text-muted-foreground">History</h3>
+      <h3 id="history-h" tabIndex={-1} className="text-xs font-semibold text-muted-foreground focus-visible:outline-none">History</h3>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       <ol className="mt-2 flex flex-col divide-y divide-border">
         {rows.map((row) => {
@@ -1263,7 +1270,7 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
               {a.error && a.status !== "PUBLISHED" && <span className="text-muted-foreground">{a.error}</span>}
               {/* The latest try only: an older one's account may have been reconnected since. */}
               {a.code === RECONNECT && a.id === data.attempts[0]?.id && (
-                <Link href={CONNECTIONS} className="w-fit font-medium underline underline-offset-2">Reconnect</Link>
+                <Link href={CONNECTIONS_PAGE} className="w-fit font-medium underline underline-offset-2">Reconnect</Link>
               )}
               {overdue && <span className="text-muted-foreground">Overdue: waiting for the job runner to post it.</span>}
               {!canPublish && a.status === "PENDING_VERIFY" && <span className="text-muted-foreground">Waiting for someone who can publish to confirm whether it posted.</span>}

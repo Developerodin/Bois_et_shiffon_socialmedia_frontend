@@ -171,12 +171,13 @@ describe("the panel", () => {
 
   it("a brand zone other than the browser's: the prefill and the Planned line are in the brand's zone, the viewer's time beside", () => {
     job.zone = { timeZone: "Europe/Paris", timeZoneSet: true };
-    job.data = release({ scheduledFor: ahead.toISOString() });
+    // The post view names the same zone (the panel reads it first: panelZone, review L2).
+    job.data = release({ scheduledFor: ahead.toISOString(), date: { timeZone: "Europe/Paris" } });
     const html = panel("APPROVED");
     // 09:00Z is 10:00 in Paris (winter) and 14:30 in the viewer's Kolkata.
     expect(html).toContain('value="10:00"');
     expect(html).not.toContain('value="14:30"');
-    expect(html).toMatch(/Planned for [^<]*10:00 \(Paris time; 14:30 your time\)/);
+    expect(html).toMatch(/Planned for [^<]*10:00 Paris time \(14:30 your time\)/);
     expect(html).toContain("14:30 your time");
     expect(html).not.toContain("This changes the planned date");
   });
@@ -184,7 +185,8 @@ describe("the panel", () => {
   it("the brand zone arriving after mount: the prefill waits for it, so it is the planned date in Paris, not the browser's Kolkata", () => {
     job.late = true;
     job.zone = { timeZone: "Europe/Paris", timeZoneSet: true };
-    job.data = release({ scheduledFor: ahead.toISOString() });
+    // A post view without a zone (an older server): the panel waits for the time-zone read.
+    job.data = release({ scheduledFor: ahead.toISOString(), date: undefined });
     try {
       const html = panel("APPROVED");
       expect(html).toMatch(/value="later"[^>]*checked|checked=""[^>]*value="later"/);
@@ -198,7 +200,7 @@ describe("the panel", () => {
 
   it("the zone not read yet: no prefill, the form starts on Now and no Planned line in a guessed zone", () => {
     job.zone = undefined;
-    job.data = release({ scheduledFor: ahead.toISOString() });
+    job.data = release({ scheduledFor: ahead.toISOString(), date: undefined });
     const html = panel("APPROVED");
     expect(html).not.toContain('id="publish-at"');
     expect(html).toMatch(/checked=""[^>]*value="now"|value="now"[^>]*checked/);

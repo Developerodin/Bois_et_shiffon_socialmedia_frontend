@@ -349,6 +349,8 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, t
   const rKey = recentKey(workspaceId, brandId, user.id);
   const viewId = peekKey(view);
   const [loadedId, setLoadedId] = useState<string | null>(null);
+  // The studio reel the drawer last read (its Open full page when the list doesn't hold it).
+  const [studioId, setStudioId] = useState<string | null>(null);
   const resolved =
     view.kind === "doc" ? !!docs?.docs.some((d) => d.kind === view.doc)
     : view.kind === "agent" ? !!agents?.some((a) => a.key === view.key)
@@ -461,7 +463,9 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, t
   let peekItem: PeekItem | null = null;
   if (view.kind !== "home") {
     const post = view.kind === "content" ? cachedPost(base, view.id) : undefined;
-    peekItem = { view, title: peekTitle(view, view.kind === "panel" ? panels.find((p) => p.id === view.id)?.title : knownName(view, { docs, agents, base })), crumb: peekCrumb(view), fullPageHref: post?.studio && reelsOn ? reelHref(post.id, brandId) : undefined };
+    // A studio reel opened by link that the list doesn't hold: known once the drawer has read it (B1).
+    const studio = view.kind === "content" && (post?.studio || studioId === view.id);
+    peekItem = { view, title: peekTitle(view, view.kind === "panel" ? panels.find((p) => p.id === view.id)?.title : knownName(view, { docs, agents, base })), crumb: peekCrumb(view), fullPageHref: studio && reelsOn ? reelHref(view.id, brandId) : undefined };
   }
   peekNow.current = peekItem;
   const peek = usePeek(peekItem);
@@ -504,7 +508,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, t
         <NotForRole what="tasks" />
       )
     ) : v.kind === "content" ? (
-      <ContentView base={base} perms={perms} id={v.id} reelsOn={reelsOn} brandId={brandId} onLoaded={() => setLoadedId(peekKey(v))} />
+      <ContentView base={base} perms={perms} id={v.id} reelsOn={reelsOn} brandId={brandId} onLoaded={(p) => { setLoadedId(peekKey(v)); if (p.studio) setStudioId(p.id); }} />
     ) : v.kind === "agent" ? (
       !canAgents ? (
         <NotForRole what="the agents" />

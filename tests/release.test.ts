@@ -4,13 +4,16 @@ import { addedTooMany, addPhotosEdit, draftPictureCount, nonJpeg, boardChoice, d
 describe("publishCalls", () => {
   const body = { connectionId: "c1" };
   it("approves without booking a post, then publishes, only when awaiting approval", () => {
-    expect(publishCalls(4, "AWAITING_APPROVAL", body)).toEqual([
-      { action: "decide", version: 4, verdict: "APPROVED", noAutoPublish: true },
+    expect(publishCalls(4, "AWAITING_APPROVAL", body, undefined, null)).toEqual([
+      { action: "decide", version: 4, verdict: "APPROVED", noAutoPublish: true, seenScheduledFor: null },
       { action: "publish", version: 4, connectionId: "c1" },
     ]);
   });
+  it("the approval sends the planned date shown (the server's token: refused without it)", () => {
+    expect(publishCalls(4, "AWAITING_APPROVAL", body, undefined, "2026-12-20T09:00:00.000Z")[0]).toMatchObject({ action: "decide", seenScheduledFor: "2026-12-20T09:00:00.000Z" });
+  });
   it("only publishes once approved", () => {
-    expect(publishCalls(4, "APPROVED", body)).toEqual([{ action: "publish", version: 4, connectionId: "c1" }]);
+    expect(publishCalls(4, "APPROVED", body, undefined, null)).toEqual([{ action: "publish", version: 4, connectionId: "c1" }]);
   });
 });
 

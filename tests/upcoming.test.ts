@@ -41,9 +41,17 @@ describe("mergeUpcoming", () => {
     expect(rows.map((r) => `${r.day} ${r.title}`)).toEqual(["2026-11-28 a", "2026-11-29 night", "2026-11-29 b"]);
   });
 
-  it("keeps a post on the window's eighth day, as the calendar's Next 7 days filter does", () => {
-    const { rows, more } = mergeUpcoming([post("in", "2026-12-04T10:00:00Z"), post("eighth day", "2026-12-05T08:00:00Z")], route(), PARIS);
-    expect(rows.map((r) => `${r.day} ${r.title}`)).toEqual(["2026-12-04 in", "2026-12-05 eighth day"]);
+  it("lists whole brand days, today and the 6 after it: nothing from the eighth day, whatever its time (N1)", () => {
+    // Now: 28 Nov 11:00 in Paris. The window is 28 Nov .. 4 Dec there.
+    const now = new Date("2026-11-28T10:00:00Z");
+    const { rows, more } = mergeUpcoming(
+      [post("last day early", "2026-12-04T08:00:00Z"), post("last day late", "2026-12-04T21:00:00Z"), post("eighth day", "2026-12-05T08:00:00Z")],
+      route(),
+      PARIS,
+      undefined,
+      now,
+    );
+    expect(rows.map((r) => `${r.day} ${r.title}`)).toEqual(["2026-12-04 last day early", "2026-12-04 last day late"]);
     expect(more.post).toBe(0);
   });
 
