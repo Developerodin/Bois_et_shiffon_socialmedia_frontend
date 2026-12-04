@@ -55,7 +55,7 @@ describe("the full-page editor's form, per channel", () => {
 
 describe("saving from the full page", () => {
   it("a 409 says the typed text is kept; other errors read as the server words them", () => {
-    expect(pageSaveError(new ApiError(409, "A newer version was saved."))).toBe("A newer version was saved. Your text is still here: copy what you need, then reload to start from the newer version.");
+    expect(pageSaveError(new ApiError(409, "A newer version was saved."))).toBe("A newer version was saved. Your text is still here.");
     expect(pageSaveError(new ApiError(400, "Write a caption."))).toBe("Write a caption.");
   });
 });

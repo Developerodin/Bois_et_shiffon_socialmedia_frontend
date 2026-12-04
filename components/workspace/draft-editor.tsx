@@ -268,5 +268,5 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview }
 /** A save that failed on the full page. A 409 (someone saved a newer version first) says the typed text is still here. */
 export function pageSaveError(err: unknown): string {
   const msg = errorMessage(err);
-  return err instanceof ApiError && err.status === 409 ? `${msg} Your text is still here: copy what you need, then reload to start from the newer version.` : msg;
+  return err instanceof ApiError && err.status === 409 ? `${msg} Your text is still here.` : msg;
 }
