@@ -11,9 +11,10 @@ import { cn } from "@/lib/utils";
  * A post's timeline in the post view: its steps from idea to published, each with its date when a row records it, the
  * next step muted, and apart from them the agents' runs on it (for people who read the agent log). Reloads when the
  * post's status or latest version changes (`refreshKey`). A failed load shows nothing: the rest of the view still works.
- * Dates in the brand's zone, the viewer's beside them when it differs.
+ * Dates in the brand's zone, the viewer's beside them when it differs. `onShown`: told whether it shows (the post
+ * drawer's section strip lists it only then); its heading takes focus when the strip goes to it.
  */
-export function PostTimeline({ base, itemId, refreshKey }: { base: string; itemId: string; refreshKey: string }) {
+export function PostTimeline({ base, itemId, refreshKey, onShown }: { base: string; itemId: string; refreshKey: string; onShown?: (shown: boolean) => void }) {
   const times = useBrandTimes(base);
   const [data, setData] = useState<Timeline | null>(null);
   useEffect(() => {
@@ -29,12 +30,17 @@ export function PostTimeline({ base, itemId, refreshKey }: { base: string; itemI
       live = false;
     };
   }, [base, itemId, refreshKey]);
-  if (!data || data.itemId !== itemId) return null;
+  const shown = !!data && data.itemId === itemId;
+  useEffect(() => {
+    onShown?.(shown);
+    return () => onShown?.(false);
+  }, [shown, onShown]);
+  if (!data || !shown) return null;
   const steps = timelineSteps(data);
 
   return (
     <section aria-labelledby="timeline-h" className="border-t border-border pt-5">
-      <h2 id="timeline-h" className="text-sm font-semibold">Timeline</h2>
+      <h2 id="timeline-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">Timeline</h2>
       <ol className="mt-3 flex flex-col gap-1.5 text-sm">
         {steps.map((s) => (
           <li key={s.key} className={cn("flex items-center gap-2", s.next && "text-muted-foreground")}>

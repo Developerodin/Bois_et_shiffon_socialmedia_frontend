@@ -18,12 +18,19 @@ import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { ChannelCalendarHeader } from "@/components/social/channel-calendar-header";
 import type { Conns } from "@/components/social/channel-connection";
 import { CHANNEL_PROVIDER, channelCounts } from "@/lib/social-channels";
-import { DraftEditor } from "@/components/workspace/draft-editor";
-import { ReleasePanel } from "@/components/workspace/release-panel";
+import { ReleasePanel, type Release } from "@/components/workspace/release-panel";
 import { AddDateButton, PostDateRow } from "@/components/workspace/post-date-field";
-import { PeekSlot, usePeekTitle } from "@/components/workspace/peek";
+import { usePeekTitle } from "@/components/workspace/peek";
+import { ReviewHeader } from "@/components/workspace/post-review/review-header";
+import { ChecksSection } from "@/components/workspace/post-review/checks-section";
+import { BriefSection, type Brief } from "@/components/workspace/post-review/brief-section";
+import { DraftSection } from "@/components/workspace/post-review/draft-section";
+import type { ReviewSection } from "@/components/workspace/post-review/section-strip";
+import { pictureState, readinessPill } from "@/components/workspace/post-review/review-state";
+import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
+
+const asRelease = (d: Release) => d;
 import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
-import { QualityCheck } from "@/components/workspace/quality-check";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
@@ -34,7 +41,6 @@ import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
 import { channelSlug, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
-import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { PostTimeline } from "@/components/workflow/post-timeline";
@@ -916,14 +922,16 @@ function DayPosts({ posts, accounts, onPick, zones }: { posts: ContentItem[]; ac
     <ul className="flex flex-col">
       {posts.map((i) => {
         const time = cellTime(i.scheduledFor, zones);
+        const details = postCardDetails(i, accounts);
         return (
           <DayRow
             key={i.id}
             onClick={() => onPick(i.id)}
+            thumb={details.thumb ? <PostThumb url={details.thumb} className="size-10 shrink-0 rounded bg-muted object-cover" /> : <span aria-hidden className="size-10 shrink-0 rounded bg-muted" />}
             meta={
               <>
                 {time && <span className="tabular-nums">{time} &middot; </span>}
-                {[CHANNEL_LABEL[i.channel] ?? i.channel, productLabel(i.products), stageHint(i), postCardLine({ ...postCardDetails(i, accounts), format: null })].filter(Boolean).join(" · ")}
+                {[CHANNEL_LABEL[i.channel] ?? i.channel, productLabel(i.products), stageHint(i), postCardLine({ ...details, format: null }), pictureState(i.channel, CHANNEL_PROVIDER[i.channel] ?? null, i.latest?.body.photoKeys)].filter(Boolean).join(" · ")}
               </>
             }
             status={<StatusBadge quiet status={i.publishIssue ?? i.status}>{statusText(i)}</StatusBadge>}
@@ -1178,7 +1186,7 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
   const link = body?.link ? safeHttpUrl(body.link) : null;
   return (
     <section aria-label="Story frames" className="border-t border-border pt-5">
-      <h2 className="text-sm font-semibold">
+      <h2 id="story-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">
         Story {item.latest ? `v${item.latest.version}` : ""}
         {item.latest?.byPerson && <span className="ml-2 font-normal text-muted-foreground">edited by a person</span>}
       </h2>
@@ -1339,6 +1347,10 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
   }, [found, onLoaded]);
   const [editing, setEditing] = useState(false);
   useEffect(() => setEditing(false), [id]);
+  // Every picture of the draft under review rendered in Preview: Approve waits for it (an approver signs off what they saw).
+  const [mediaReady, setMediaReady] = useState(true);
+  // The timeline loads on its own (PostTimeline) and shows nothing when it can't: the strip lists it once it shows.
+  const [timelineShown, setTimelineShown] = useState(false);
   const locked = item?.status === "SCHEDULED" || item?.status === "PUBLISHED" || item?.status === "REVIEWED";
   const canEdit = perms.includes("content.create") && !locked && !item?.studio;
   // Who can own a post, read once when the person may reassign (a plain fetch: the 6 s poll must not carry it).
@@ -1363,8 +1375,21 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
       .catch((e) => setOwnerError(errorMessage(e)))
       .finally(() => setAssigning(false));
   };
-  const brief = (item?.brief ?? {}) as { goal?: string; audience?: string; keyMessage?: string; products?: string[]; cta?: string; visual?: string; questions?: string[]; angle?: string; written?: boolean };
-  const b = item?.latest?.body;
+  const brief = (item?.brief ?? {}) as Brief;
+  // The post view the release panel polls (it stays the one poller, mounted while editing too): the header reads it.
+  const { data: release } = useJob(`${base}/content/${encodeURIComponent(id)}`, { pick: asRelease, intervals: JOB_INTERVALS.publishing, off: true });
+  const readyPill = item ? readinessPill(item.status, release?.readiness) : null;
+  const sections: ReviewSection[] = item
+    ? [
+        ...(previewKind(item) !== "none" ? [{ id: "preview-h", label: "Preview" }] : []),
+        { id: item.channel === "INSTAGRAM_STORY" ? "story-h" : "draft-h", label: "Content" },
+        { id: "brief-h", label: "Brief" },
+        ...(item.latest?.check || release ? [{ id: "checks-h", label: "Checks" }] : []),
+        { id: "release-h", label: "Publish" },
+        ...(release && (release.decisions.length || release.attempts.length || release.photoRemovals?.length) ? [{ id: "history-h", label: "History" }] : []),
+        ...(timelineShown ? [{ id: "timeline-h", label: "Timeline" }] : []),
+      ]
+    : [];
   usePeekTitle(item?.title);
 
   return (
@@ -1384,22 +1409,16 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           <div className="min-h-48 p-6"><ListSkeleton label="Loading post" rows={3} /></div>
         )
       ) : (
-        <div className="flex flex-col gap-5 px-5 py-5">
-          {/* In the peek's sticky header, under the title: where and when it goes out, and where it stands; then a link to
-              its day, left-aligned on its own line so nothing floats or changes row with the panel's width. */}
-          <PeekSlot to="header">
-            <div className="flex flex-col items-start gap-1.5 text-xs">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-                <span>
-                  {CHANNEL_LABEL[item.channel]}
-                  {item.scheduledFor ? (zone ? ` · ${shortDay(item.scheduledFor, zone)}` : "") : " · no date"}
-                  {item.latest ? ` · draft v${item.latest.version}` : ""}
-                </span>
-                <span className={cn("rounded-full border px-2 py-0.5 font-medium", TONE_CLASS[toneOf(item.publishIssue ?? item.status)])}>{statusText(item)}</span>
-              </div>
-              {item.scheduledFor ? <ShowOnCalendar id={item.id} at={item.scheduledFor} /> : <AddDateButton base={base} id={item.id} title={item.title} status={item.status} perms={perms} onChanged={reload} />}
-            </div>
-          </PeekSlot>
+        <div className="post-review flex flex-col gap-5 px-5 py-5">
+          <ReviewHeader
+            item={item}
+            when={item.scheduledFor ? (zone ? shortDay(item.scheduledFor, zone) : null) : "no date"}
+            statusLabel={statusText(item)}
+            release={release ?? undefined}
+            sections={sections}
+            extra={readyPill && <StatusBadge tone={readyPill.tone} className="px-2">{readyPill.text}</StatusBadge>}
+            dateAction={item.scheduledFor ? <ShowOnCalendar id={item.id} at={item.scheduledFor} /> : <AddDateButton base={base} id={item.id} title={item.title} status={item.status} perms={perms} onChanged={reload} />}
+          />
           <PostDateRow base={base} id={item.id} status={item.status} scheduledFor={item.scheduledFor} perms={perms} onChanged={reload} />
           <div>
             {item.opportunity && <p className="text-sm text-muted-foreground">From the idea: {item.opportunity.title}</p>}
@@ -1460,105 +1479,35 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
             <NextStep base={base} item={item} perms={perms} onEdit={() => setEditing(true)} />
           )}
 
-          {/* The review first: the check's summary, then the brief, the draft and the approval. */}
-          {item.latest?.check && (
-            <div className="border-t border-border pt-5">
-              <QualityCheck check={item.latest.check} />
-            </div>
-          )}
-
-          <section aria-labelledby="brief-h" className="border-t border-border pt-5">
-            <h2 id="brief-h" className="text-sm font-semibold">Brief</h2>
-            {brief.keyMessage ? (
-              <dl className="mt-3 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
-                {(
-                  [
-                    ["Goal", brief.goal],
-                    ["Audience", brief.audience],
-                    ["Message", brief.keyMessage],
-                    ["Products", brief.products?.length ? brief.products.join(", ") : "None named (team to choose)"],
-                    ["Ask", brief.cta],
-                    ["Visual", brief.visual],
-                  ] as const
-                ).map(([k, v]) => (
-                  <div key={k} className="contents">
-                    <dt className="text-muted-foreground">{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ))}
-                {brief.questions?.length ? (
-                  <div className="contents">
-                    <dt className="text-muted-foreground">Questions</dt>
-                    <dd>
-                      <ul className="list-disc pl-4">{brief.questions.map((q) => <li key={q}>{q}</li>)}</ul>
-                    </dd>
-                  </div>
-                ) : null}
-              </dl>
-            ) : brief.written ? (
-              <p className="mt-2 text-sm text-muted-foreground">None: written by hand in New post.</p>
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">Angle: {brief.angle?.trim().replace(/[.\s]+$/, "") || "-"}. The Brief writer hasn&rsquo;t written the brief yet.</p>
-            )}
-          </section>
+          {/* The review in order: what goes out (preview, then its text), the brief, the checks, then approval and publishing. */}
+          <PreviewSection base={base} item={item} release={release ?? undefined} perms={perms} editing={editing} onChanged={reload} onMediaReady={setMediaReady} />
 
           {item.channel === "INSTAGRAM_STORY" ? (
             <StoryFrames base={base} item={item} />
           ) : (
-          <section aria-labelledby="draft-h" className="border-t border-border pt-5">
-            <div className="flex items-center justify-between gap-2">
-              {/* Focusable for "Show vN" (release panel), which moves focus here. */}
-              <h2 id="draft-h" tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">
-                {editing ? "Edit draft" : `Draft ${item.latest ? `v${item.latest.version}` : ""}`}
-                {!editing && item.latest?.byPerson && <span className="ml-2 font-normal text-muted-foreground">edited by a person</span>}
-              </h2>
-              {!editing && b && canEdit && (
-                <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-                  <Pencil aria-hidden /> Edit
-                </Button>
-              )}
-            </div>
-            {editing ? (
-              <DraftEditor
-                url={`${base}/content/${encodeURIComponent(item.id)}`}
-                item={item}
-                onCancel={() => setEditing(false)}
-                onSaved={() => {
-                  setEditing(false);
-                  void reload();
-                }}
-              />
-            ) : !b ? (
-              <p className="mt-2 text-sm text-muted-foreground">No draft yet.</p>
-            ) : (
-              <div className="mt-3 flex flex-col gap-3 text-sm">
-                {b.pinTitle && <p className="font-medium">{b.pinTitle}</p>}
-                {b.youtube && <YouTubeSummary settings={b.youtube} />}
-                {b.hook && item.channel !== "PINTEREST_PIN" && !b.caption.startsWith(b.hook) && <p className="font-medium">{b.hook}</p>}
-                <p className="whitespace-pre-wrap">{b.caption}</p>
-                {b.hashtags.length > 0 && <p className="text-muted-foreground">{b.hashtags.join(" ")}</p>}
-                {b.slides.length > 0 && (
-                  <ol className="grid gap-2 sm:grid-cols-2">
-                    {b.slides.map((s, i) => (
-                      <li key={i} className="rounded-lg bg-muted px-3 py-2">
-                        <span className="text-xs text-muted-foreground">Slide {i + 1}</span>
-                        <p>{s}</p>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-                {b.script.length > 0 && (
-                  <ol className="list-decimal pl-5">{b.script.map((s, i) => <li key={i}>{s}</li>)}</ol>
-                )}
-                {b.altText && <p className="text-xs text-muted-foreground">Alt text: {b.altText}</p>}
-                {item.channel === "PINTEREST_PIN" && b.pinLink && <p className="break-all text-xs text-muted-foreground">Link: {b.pinLink}</p>}
-              </div>
-            )}
-          </section>
+            <DraftSection
+              base={base}
+              item={item}
+              editing={editing}
+              canEdit={canEdit}
+              onEdit={() => setEditing(true)}
+              onCancel={() => setEditing(false)}
+              onSaved={() => {
+                setEditing(false);
+                void reload();
+              }}
+              posted={release?.latestVersion === item.latest?.version ? release?.posted : undefined}
+            />
           )}
 
-          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} />
-          <PostTimeline base={base} itemId={item.id} refreshKey={`${item.status}:${item.latest?.version ?? 0}:${item.latest?.check?.overall ?? ""}`} />
+          <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} />
+
+          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editing} onEdit={() => setEditing(true)} />
+
+          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
+
+          {/* Last, after the approvals and posting tries: the post's steps from idea to published and the agents' runs. */}
+          <PostTimeline base={base} itemId={item.id} refreshKey={`${item.status}:${item.latest?.version ?? 0}:${item.latest?.check?.overall ?? ""}`} onShown={setTimelineShown} />
         </div>
       )}
     </div>

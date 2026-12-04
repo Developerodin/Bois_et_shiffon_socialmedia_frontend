@@ -491,19 +491,22 @@ export function CalendarCard({ form, tone, selected, about, onClick, top, lead, 
 }
 
 /** One row of a day's list (the popover's and the narrow agenda's): `meta` muted at the left, `status` at the right, the title below. */
-export function DayRow({ onClick, meta, status, title }: { onClick: () => void; meta: ReactNode; status: ReactNode; title: string }) {
+export function DayRow({ onClick, meta, status, title, thumb }: { onClick: () => void; meta: ReactNode; status: ReactNode; title: string; /** The post's picture (cover or first frame), beside the row. */ thumb?: ReactNode }) {
   return (
     <li>
       <button
         type="button"
         onClick={onClick}
-        className="flex w-full flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11"
+        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11"
       >
-        <span className="flex items-center justify-between gap-2 text-xs">
-          <span className="min-w-0 text-muted-foreground">{meta}</span>
-          {status}
+        {thumb}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex items-center justify-between gap-2 text-xs">
+            <span className="min-w-0 text-muted-foreground">{meta}</span>
+            {status}
+          </span>
+          <span className="text-sm">{title}</span>
         </span>
-        <span className="text-sm">{title}</span>
       </button>
     </li>
   );

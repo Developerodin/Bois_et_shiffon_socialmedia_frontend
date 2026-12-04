@@ -102,9 +102,22 @@ type DraftBody = { hook: string; caption: string; hashtags: string[]; slides: st
  * counted from the usable ones, and the server takes at most 10 keys on a draft.
  */
 export function addPhotosEdit(version: number, body: DraftBody, added: readonly string[], provider?: string | null) {
-  const { hook, caption, hashtags, slides, script, pinTitle, altText } = body;
   const own = usablePhotos(provider, (body.photoKeys ?? []).map((key) => ({ key }))).map((p) => p.key);
-  return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText, photoKeys: [...new Set([...own, ...added])] } };
+  return photosEdit(version, body, [...new Set([...own, ...added])]);
+}
+
+/**
+ * The edit call that takes the picture `key` off draft `version`: its pictures in order, minus that one, as the same
+ * "edit" addPhotosEdit sends (a new version, Quality and approval again). By key, not position, so a reordered draft
+ * never loses another picture; a stale `version` is refused by the server (409). The server logs the removal.
+ */
+export function removePhotoEdit(version: number, body: DraftBody, key: string) {
+  return photosEdit(version, body, (body.photoKeys ?? []).filter((k) => k !== key));
+}
+
+function photosEdit(version: number, body: DraftBody, photoKeys: string[]) {
+  const { hook, caption, hashtags, slides, script, pinTitle, altText } = body;
+  return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText, photoKeys } };
 }
 
 /**
@@ -140,6 +153,9 @@ export function addedTooMany(maxImages: number, draftCount: number, added: numbe
 export function nonJpeg(provider: string | null | undefined, files: readonly { type: string }[]): boolean {
   return provider === "INSTAGRAM" && files.some((f) => f.type !== "image/jpeg");
 }
+
+/** Statuses a draft can still be edited at (the server's EDITABLE): pictures and a reel's video are changed as an edit. */
+export const EDITABLE = ["PLANNED", "BRIEF_READY", "DRAFT_REVIEW", "AWAITING_APPROVAL", "APPROVED", "REJECTED", "BLOCKED"];
 
 /** The draft ApproveForm pinned when it mounted (or at the last "Show vN"): every decision is sent for it, not the latest. */
 export type ApprovalPin = { version: number; packageHash?: string | null };
