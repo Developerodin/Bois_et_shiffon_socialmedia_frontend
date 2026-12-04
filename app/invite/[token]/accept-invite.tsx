@@ -175,9 +175,9 @@ export function AcceptInvite({ token }: { token: string }) {
                   id="invite-code"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={6}
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  // Digits only, at most 6: a pasted " 123456" or "123 456" keeps all six (maxLength would cut it).
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                   className="h-11"
                 />
                 <Button type="button" variant="outline" className="h-11 shrink-0" disabled={sending} onClick={sendCode}>

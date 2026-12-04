@@ -63,8 +63,9 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
     if (expired) clearAllRecent();
     void getProviders().then((p) => live && setGoogle(Boolean(p?.google)), () => {});
     // Already signed in: go where they were headed. Not after an "expired" bounce, so a half-valid session can't loop,
-    // and not with an error to read (a refused Google link leaves the other account signed in).
-    if (!expired && !error) void getSession().then((s) => live && s?.user && router.replace(next), () => {});
+    // and not with an error to read (a refused Google link leaves the other account signed in). Still asked with an
+    // error: asking is what clears a session cookie that has ended, so the retry isn't refused the same way.
+    if (!expired) void getSession().then((s) => live && !error && s?.user && router.replace(next), () => {});
     return () => {
       live = false;
     };
