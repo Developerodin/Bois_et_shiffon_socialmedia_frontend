@@ -165,14 +165,20 @@ export const issueNote = (issues: readonly { refuses: boolean; overridable: bool
   issues.filter((i) => i.refuses && !i.overridable).map((i) => i.message).join("\n");
 
 /**
- * ApproveForm's state once "Show vN" pins the newly shown draft: nothing said of the old draft carries over. The
- * note restarts from the new draft's issues (and the unsaved check compares against that), "Suggest another product"
+ * ApproveForm's state once "Show vN" pins the newly shown draft. A note the person typed is kept (owner, 2026-12-04:
+ * typed text is never lost); an empty or untouched note restarts from the new draft's issues. The unsaved check compares
+ * against the new prefill either way. "Suggest another product"
  * goes back to its default, "Keep this video" is cleared, and an armed "Confirm: reject" is disarmed so one click
  * can't reject a draft the person only just saw.
  */
-export function afterShow(issues: readonly { refuses: boolean; overridable: boolean; message: string }[]) {
+export function afterShow(
+  issues: readonly { refuses: boolean; overridable: boolean; message: string }[],
+  current: { note: string; startNote: string } = { note: "", startNote: "" },
+) {
   const startNote = issueNote(issues);
-  return { startNote, note: startNote, switchPick: null, keptFor: null, confirmReject: false };
+  // "Typed" means what the unsaved check means: not empty and not the prefill it started from.
+  const typed = current.note.trim() !== "" && current.note !== current.startNote;
+  return { startNote, note: typed ? current.note : startNote, switchPick: null, keptFor: null, confirmReject: false };
 }
 
 /** decide's fields for a pin: its version and, when the server listed one, its packageHash (the server refuses another draft's, "approval.stale"). */

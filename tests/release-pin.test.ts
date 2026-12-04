@@ -117,7 +117,7 @@ describe("Keep this video never carries over to another draft", () => {
     const src = readFileSync(path.resolve(__dirname, "../components/workspace/release-panel.tsx"), "utf8");
     // key={version} would remount the form on a new version, re-pinning it so the "vN arrived" banner never shows.
     expect(src).not.toMatch(/<ApproveForm key=/);
-    expect(src).toMatch(/onShow=\{\(\) => \{\s*setPin\(\{ version, packageHash \}\);[^}]*afterShow\(issues\);[^}]*setKeptFor\(shown\.keptFor\);/);
+    expect(src).toMatch(/onShow=\{\(\) => \{\s*setPin\(\{ version, packageHash \}\);[^}]*afterShow\(issues, \{ note, startNote \}\);[^}]*setKeptFor\(shown\.keptFor\);/);
     expect(src).toContain("const keepVideo = keepsVideo(keptFor, pin);");
   });
 });
@@ -137,10 +137,18 @@ describe("Show vN starts the newly shown draft afresh", () => {
     expect(s.startNote).toBe("Price is now 40\nOffer withdrawn");
     expect(s.note).toBe(s.startNote);
   });
+  it("keeps a note the person typed, and prefills only an empty or untouched one", () => {
+    const issues = [issue("Price is now 40", true, false)];
+    expect(afterShow(issues, { note: "Check the colour", startNote: "" }).note).toBe("Check the colour");
+    expect(afterShow(issues, { note: "Old price fixed?", startNote: "Price was 35" }).note).toBe("Old price fixed?");
+    expect(afterShow(issues, { note: "Price was 35", startNote: "Price was 35" }).note).toBe("Price is now 40");
+    expect(afterShow(issues, { note: "   ", startNote: "" }).note).toBe("Price is now 40");
+    expect(afterShow(issues, { note: "Check the colour", startNote: "" }).startNote).toBe("Price is now 40");
+  });
   it("wires every reset into Show vN", () => {
     const src = readFileSync(path.resolve(__dirname, "../components/workspace/release-panel.tsx"), "utf8");
     for (const set of ["setStartNote(shown.startNote)", "setNote(shown.note)", "setSwitchPick(shown.switchPick)", "setKeptFor(shown.keptFor)", "setConfirmReject(shown.confirmReject)"]) {
-      expect(src).toMatch(new RegExp(`onShow=\\{\\(\\) => \\{\\s*setPin\\(\\{ version, packageHash \\}\\);[^}]*${set.replace(/[().]/g, "\\$&")};`));
+      expect(src).toMatch(new RegExp(`onShow=\\{\\(\\) => \\{\\s*setPin\\(\\{ version, packageHash \\}\\);[^]*?${set.replace(/[().]/g, "\\$&")};`));
     }
   });
 });

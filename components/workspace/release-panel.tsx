@@ -415,8 +415,8 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
       {/* Beside the disabled Approve, so it is in view on a phone too (the footer stays on screen). */}
       <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => {
         setPin({ version, packageHash });
-        // What was said of the pinned draft (note, product choice, "Keep this video", an armed reject) doesn't carry over.
-        const shown = afterShow(issues);
+        // The product choice, "Keep this video" and an armed reject don't carry over; a typed note does.
+        const shown = afterShow(issues, { note, startNote });
         setStartNote(shown.startNote);
         setNote(shown.note);
         setSwitchPick(shown.switchPick);
