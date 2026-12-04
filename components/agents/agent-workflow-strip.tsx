@@ -252,8 +252,9 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const shown = workflowDisplays(workflow ?? null);
   const failed = failedStage(workflow ?? null);
   const overall = wfLoading ? null : overallState({ workflow: workflow ?? null, lastRun: runOf, next });
-  // The collapsed header's one line: the gate, a failed workflow step, else the next step (none when nothing waits).
-  const nextLine = gate ? gateTitle(gate) : failed ? `${failed} failed` : next && next.kind !== "create" ? nextTitle(next) : null;
+  // The collapsed header's one line: the gate, a failed workflow step (the header names it; this says what to do), else
+  // the next step (none when nothing waits).
+  const nextLine = gate ? gateTitle(gate) : failed ? "Open the workflow and try again" : next && next.kind !== "create" ? nextTitle(next) : null;
 
   const action = (n: NextAction): ReactNode => {
     switch (n.kind) {
