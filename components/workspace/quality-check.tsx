@@ -24,7 +24,7 @@ export function QualityCheck({ check }: { check: { overall: "PASS" | "WARN" | "B
   return (
     <section aria-labelledby="qc-h" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h2 id="qc-h" data-review className="text-sm font-semibold">Content quality</h2>
+        <h2 id="qc-h" className="text-sm font-semibold">Content quality</h2>
         <span className={cn("rounded-full border px-2 py-0.5 text-xs font-medium", TONE_CLASS[overall.tone])}>{overall.text}</span>
       </div>
       <p className="text-xs text-muted-foreground">

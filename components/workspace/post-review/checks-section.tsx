@@ -1,14 +1,90 @@
 "use client";
 
+import Link from "next/link";
+import { Check, CircleAlert } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import type { ContentItem } from "@/components/workspace/content-panels";
+import { approvalPill, type Readiness, type ReadinessAction, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
+import { dayTime } from "@/lib/time";
 
-/** The review's checks: the quality check's summary of the latest draft. */
-export function ChecksSection({ item }: { item: ContentItem }) {
-  if (!item.latest?.check) return null;
+const CONNECTIONS = "/settings?tab=connections";
+
+/** Scrolls the drawer to a section and moves focus there (its heading, focusable with tabIndex -1). */
+export function goToSection(id: string) {
+  // A section this post doesn't have (no pictures to fix here): the approval and publishing section instead.
+  const el = document.getElementById(id) ?? document.getElementById("release-h");
+  if (!el) return;
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  el.focus({ preventScroll: true });
+}
+
+/** A blocker's action as a control: it goes to the control that fixes it, never re-implements it. */
+function BlockerAction({ action, canEdit, onEdit }: { action: ReadinessAction; canEdit: boolean; onEdit: () => void }) {
+  const go = (id: string, label: string) => (
+    <Button size="sm" variant="outline" onClick={() => goToSection(id)}>{label}</Button>
+  );
+  switch (action) {
+    case "connect":
+      return <Button size="sm" variant="outline" asChild><Link href={CONNECTIONS}>Open Connections</Link></Button>;
+    case "addPicture":
+      return canEdit ? go("preview-h", "Add picture") : null;
+    case "removePicture":
+      return canEdit ? go("preview-h", "Fix the pictures") : null;
+    case "chooseVideo":
+      return canEdit ? go("release-h", "Choose a video") : null;
+    case "shorten":
+      return canEdit ? <Button size="sm" variant="outline" onClick={onEdit}>Edit the text</Button> : null;
+    case "approve":
+      return go("release-h", "Go to approval");
+    default:
+      return null;
+  }
+}
+
+/**
+ * The review's three checks, kept apart: Content quality (the quality check of the latest draft), Approval (whether an
+ * approval of the latest draft holds, and whose) and Publishing readiness (the server's reasons, verbatim). A readiness
+ * problem never shows as a quality failure. `release`: the post view; until it arrives only quality shows.
+ * `canEdit`: this person may edit the post now (the actions that change the draft).
+ */
+export function ChecksSection({ item, release, canEdit, onEdit }: { item: ContentItem; release?: ReleaseSummary; canEdit: boolean; onEdit: () => void }) {
+  const approval = approvalPill(item.status, release);
+  const current = release?.decisions.find((d) => d.current);
+  const readiness: Readiness | undefined = release?.readiness;
+  if (!item.latest?.check && !release) return null;
   return (
-    <div className="border-t border-border pt-5">
-      <QualityCheck check={item.latest.check} />
-    </div>
+    <section aria-labelledby="checks-h" className="flex flex-col gap-4 border-t border-border pt-5">
+      <h2 id="checks-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">Checks</h2>
+      {item.latest?.check && <QualityCheck check={item.latest.check} />}
+      {approval && (
+        <div className="flex flex-col gap-1">
+          <h3 className="text-sm font-semibold">Approval</h3>
+          <p className="text-sm">
+            {approval.text}
+            {current?.by && current.at ? <span className="text-muted-foreground"> · by {current.by}, {dayTime(current.at)}</span> : null}
+          </p>
+        </div>
+      )}
+      {readiness && item.status !== "PUBLISHED" && (
+        <div className="flex flex-col gap-1.5">
+          <h3 className="text-sm font-semibold">Publishing readiness</h3>
+          {readiness.ready ? (
+            <p className="flex items-center gap-2 text-sm"><Check aria-hidden className="size-4 text-success" /> Ready to publish</p>
+          ) : (
+            <ul aria-label="What stops it going out" className="flex flex-col gap-2 text-sm">
+              {readiness.blockers.map((b) => (
+                <li key={b.code + b.message} className="flex flex-wrap items-center gap-2">
+                  <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />
+                  <span className="min-w-0 flex-1">{b.message}</span>
+                  <BlockerAction action={b.action} canEdit={canEdit} onEdit={onEdit} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

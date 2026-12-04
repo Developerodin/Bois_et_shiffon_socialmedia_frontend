@@ -4,8 +4,10 @@ import type { Tone } from "@/lib/status";
 export type ReleaseSummary = {
   latestVersion: number | null;
   approvalValid: boolean;
-  decisions: { verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"; version: number | null }[];
+  decisions: { verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"; version: number | null; by?: string; at?: string; current?: boolean }[];
   goesOut?: { channel: string; account: string | null };
+  /** Older servers omit it. */
+  readiness?: Readiness;
 };
 
 /**
@@ -27,3 +29,18 @@ export function approvalPill(status: string, r: ReleaseSummary | undefined): { t
 
 /** The header's "where": the account approval sends it to, when this person may see it (null otherwise: not shown). */
 export const goesOutAccount = (r: ReleaseSummary | undefined) => r?.goesOut?.account ?? null;
+
+/** The server's publishing readiness (releaseState): every reason it can't go out now, as scheduling words them. */
+export type ReadinessAction = "addPicture" | "removePicture" | "connect" | "chooseVideo" | "shorten" | "approve" | null;
+export type Readiness = { ready: boolean; blockers: { code: string; message: string; action: ReadinessAction }[] };
+
+/**
+ * The publishing pill, beside the approval one: "Ready to publish", or "Publishing blocked" when something other than
+ * approval stops it (approval has its own pill). None once scheduled or published (the status says so), or from an
+ * older server that sends no readiness.
+ */
+export function readinessPill(status: string, r: Readiness | undefined): { text: string; tone: Tone } | null {
+  if (!r || status === "SCHEDULED" || status === "PUBLISHED") return null;
+  if (r.ready) return { text: "Ready to publish", tone: "good" };
+  return r.blockers.some((b) => b.code !== "approval") ? { text: "Publishing blocked", tone: "bad" } : null;
+}

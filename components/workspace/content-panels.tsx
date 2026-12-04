@@ -26,6 +26,7 @@ import { ChecksSection } from "@/components/workspace/post-review/checks-section
 import { BriefSection, type Brief } from "@/components/workspace/post-review/brief-section";
 import { DraftSection } from "@/components/workspace/post-review/draft-section";
 import type { ReviewSection } from "@/components/workspace/post-review/section-strip";
+import { readinessPill } from "@/components/workspace/post-review/review-state";
 
 const asRelease = (d: Release) => d;
 import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
@@ -1330,9 +1331,10 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
   const brief = (item?.brief ?? {}) as Brief;
   // The post view the release panel polls (it stays the one poller, mounted while editing too): the header reads it.
   const { data: release } = useJob(`${base}/content/${encodeURIComponent(id)}`, { pick: asRelease, intervals: JOB_INTERVALS.publishing, off: true });
+  const readyPill = item ? readinessPill(item.status, release?.readiness) : null;
   const sections: ReviewSection[] = item
     ? [
-        ...(item.latest?.check ? [{ id: "qc-h", label: "Checks" }] : []),
+        ...(item.latest?.check || release ? [{ id: "checks-h", label: "Checks" }] : []),
         { id: "brief-h", label: "Brief" },
         { id: item.channel === "INSTAGRAM_STORY" ? "story-h" : "draft-h", label: "Content" },
         { id: "release-h", label: "Publish" },
@@ -1365,6 +1367,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
             statusLabel={statusText(item)}
             release={release ?? undefined}
             sections={sections}
+            extra={readyPill && <StatusBadge tone={readyPill.tone} className="px-2">{readyPill.text}</StatusBadge>}
             dateAction={item.scheduledFor ? <ShowOnCalendar id={item.id} at={item.scheduledFor} /> : <AddDateButton base={base} id={item.id} title={item.title} status={item.status} perms={perms} onChanged={reload} />}
           />
           <PostDateRow base={base} id={item.id} status={item.status} scheduledFor={item.scheduledFor} perms={perms} onChanged={reload} />
@@ -1428,7 +1431,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           )}
 
           {/* The review first: the check's summary, then the brief, the draft and the approval. */}
-          <ChecksSection item={item} />
+          <ChecksSection item={item} release={release ?? undefined} canEdit={canEdit && !editing} onEdit={() => setEditing(true)} />
 
           <BriefSection brief={brief} />
 

@@ -13,6 +13,7 @@ import { approvalSummary } from "@/components/workspace/post-date-field";
 import { addedTooMany, addPhotosEdit, afterShow, arrivedSince, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
+import type { Readiness } from "@/components/workspace/post-review/review-state";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -82,6 +83,8 @@ export type Release = {
   date?: { timeZone: string | null };
   /** Where an approval sends it: the channel and the account auto-publish would use; older servers omit it. */
   goesOut?: { channel: string; account: string | null };
+  /** Whether it could go out now, and every reason it can't (the server's words); older servers omit it. */
+  readiness?: Readiness;
 };
 
 const PROVIDER_NAME: Record<string, string> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
@@ -201,7 +204,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
 
   return (
     <section aria-labelledby="release-h" className={cn("flex flex-col gap-4 rounded-xl border border-border p-4", className)}>
-      <h2 id="release-h" data-review className="text-sm font-semibold">Approval and publishing</h2>
+      <h2 id="release-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">Approval and publishing</h2>
       {data.campaign && <p className="text-sm">{campaignLine(data.campaign)}</p>}
       {pinLink && <p className="break-all text-sm"><span className="text-muted-foreground">This pin leads to</span> {pinLink}</p>}
       {data.videoUrl !== undefined && (
