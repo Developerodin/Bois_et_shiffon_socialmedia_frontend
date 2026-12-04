@@ -38,7 +38,7 @@ export function ZonePicker({ value, onChange, disabled }: { value: string; onCha
       <Input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="City or region, like Kolkata or Paris" disabled={disabled} aria-controls={listId} />
       <select
         id={listId}
-        aria-label="Time zone"
+        aria-label="Matching time zones"
         size={8}
         value={value}
         onChange={(e) => onChange(e.target.value)}

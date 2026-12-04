@@ -732,7 +732,9 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
             <p className="sticky top-0 z-[1] bg-background/95 px-4 py-1 text-xs font-semibold text-muted-foreground backdrop-blur">{k === "unscheduled" ? "No date" : shortDay(list[0].scheduledFor!, zone)}</p>
             <ul className="divide-y divide-border">
               {list.map((i) => {
-                const time = cellTime(i.scheduledFor, brand.zones);
+                // The brand's time beside the channel; the viewer's own under them (the 9rem column has no room beside).
+                const time = i.scheduledFor ? shortTime(i.scheduledFor, zone) : null;
+                const yours = i.scheduledFor && time ? yourTime(i.scheduledFor, brand.zones) : null;
                 const d = postCardDetails(i, accounts);
                 return (
                   <li key={i.id}>
@@ -745,9 +747,10 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
                       {/* One line on a wide panel (time and channel, title, owner, status); three on a narrow one (time,
                           channel and status; the title, wrapping; the owner). Grid placement keeps one reading order. */}
                       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 @min-[640px]/cal:grid-cols-[9rem_minmax(0,1fr)_auto_auto]">
-                        <span className="col-start-1 row-start-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <span className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
                           {time && <span className="shrink-0 tabular-nums">{time}</span>}
-                          <span className="truncate">{CHANNEL_LABEL[i.channel] ?? i.channel}</span>
+                          <span className="min-w-0 flex-1 truncate">{CHANNEL_LABEL[i.channel] ?? i.channel}</span>
+                          {yours && <span className="basis-full tabular-nums text-[11px]">{yours}</span>}
                         </span>
                         <span title={i.title} className="col-span-2 row-start-2 text-sm @min-[640px]/cal:col-span-1 @min-[640px]/cal:col-start-2 @min-[640px]/cal:row-start-1 @min-[640px]/cal:truncate">
                           {i.title}
