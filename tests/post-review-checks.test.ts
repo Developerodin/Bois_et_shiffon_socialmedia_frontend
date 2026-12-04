@@ -15,7 +15,7 @@ const blocked: ReleaseSummary = {
   latestVersion: 2, approvalValid: true, decisions: [{ verdict: "APPROVED", version: 2, by: "Asha", at: "2026-12-03T10:00:00Z", current: true }],
   readiness: { ready: false, blockers: [{ code: "addPicture", message: "A carousel needs at least 2 images", action: "addPicture" }] },
 };
-const html = (release: ReleaseSummary | undefined, canEdit = true) => renderToStaticMarkup(createElement(ChecksSection, { base: "/api/v1/workspaces/w/brands/b", item: item(), release, canEdit, onEdit: () => {} }));
+const html = (release: ReleaseSummary | undefined, canEdit = true, canSeeConnections = true) => renderToStaticMarkup(createElement(ChecksSection, { base: "/api/v1/workspaces/w/brands/b", item: item(), release, canEdit, canSeeConnections, onEdit: () => {} }));
 
 describe("the drawer's checks", () => {
   it("keeps quality, approval and publishing readiness apart: quality passed, approved, publishing blocked", () => {
@@ -40,6 +40,16 @@ describe("the drawer's checks", () => {
   it("links a missing connection to Connections, not an error", () => {
     const out = html({ ...blocked, readiness: { ready: false, blockers: [{ code: "connect", message: "Connect an account for Instagram to publish this post.", action: "connect" }] } });
     expect(out).toContain('href="/settings?tab=connections"');
+  });
+  it("without CONNECTIONS_READ: no link to a tab Settings won't show, but who can fix it (review L9)", () => {
+    const out = html({ ...blocked, readiness: { ready: false, blockers: [{ code: "connect", message: "Connect an account for Instagram to publish this post.", action: "connect" }] } }, true, false);
+    expect(out).not.toContain("Open Connections");
+    expect(out).not.toContain("tab=connections");
+    expect(out).toContain("Someone who manages connections needs to connect it.");
+  });
+  it("the drawer passes CONNECTIONS_READ, as Settings gates the tab", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("components/workspace/content-panels.tsx", "utf8")).toContain("canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))}");
   });
 });
 

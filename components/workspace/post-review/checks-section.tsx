@@ -25,13 +25,16 @@ export function goToSection(id: string, fallback: string | null = "release-h") {
 }
 
 /** A blocker's action as a control: it goes to the control that fixes it, never re-implements it. */
-function BlockerAction({ action, canEdit, onEdit }: { action: ReadinessAction; canEdit: boolean; onEdit: () => void }) {
+function BlockerAction({ action, canEdit, canSeeConnections, onEdit }: { action: ReadinessAction; canEdit: boolean; canSeeConnections: boolean; onEdit: () => void }) {
   const go = (id: string, label: string) => (
     <Button size="sm" variant="outline" onClick={() => goToSection(id)}>{label}</Button>
   );
   switch (action) {
     case "connect":
-      return <Button size="sm" variant="outline" asChild><Link href={CONNECTIONS_PAGE}>Open Connections</Link></Button>;
+      // Settings shows the Connections tab only with CONNECTIONS_READ; without it the link would land on another tab (review L9).
+      return canSeeConnections
+        ? <Button size="sm" variant="outline" asChild><Link href={CONNECTIONS_PAGE}>Open Connections</Link></Button>
+        : <p className="text-sm text-muted-foreground">Someone who manages connections needs to connect it.</p>;
     case "addPicture":
       return canEdit ? go("preview-h", "Add picture") : null;
     case "removePicture":
@@ -53,7 +56,7 @@ function BlockerAction({ action, canEdit, onEdit }: { action: ReadinessAction; c
  * problem never shows as a quality failure. `release`: the post view; until it arrives only quality shows.
  * `canEdit`: this person may edit the post now (the actions that change the draft).
  */
-export function ChecksSection({ base, item, release, canEdit, onEdit }: { base: string; item: ContentItem; release?: ReleaseSummary; canEdit: boolean; onEdit: () => void }) {
+export function ChecksSection({ base, item, release, canEdit, canSeeConnections, onEdit }: { base: string; item: ContentItem; release?: ReleaseSummary; canEdit: boolean; /** Holds CONNECTIONS_READ: Settings shows this person the Connections tab. */ canSeeConnections: boolean; onEdit: () => void }) {
   // The approval's time in the brand's zone, the viewer's beside it when it differs.
   const times = useBrandTimes(base);
   const approval = approvalPill(item.status, release);
@@ -85,7 +88,7 @@ export function ChecksSection({ base, item, release, canEdit, onEdit }: { base: 
                   {/* A format posted by hand isn't a fault: said plainly, not in red. */}
                   {b.code === "manual" ? <Info aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />}
                   <span className="min-w-0 flex-1">{b.message}</span>
-                  <BlockerAction action={b.action} canEdit={canEdit} onEdit={onEdit} />
+                  <BlockerAction action={b.action} canEdit={canEdit} canSeeConnections={canSeeConnections} onEdit={onEdit} />
                 </li>
               ))}
             </ul>
