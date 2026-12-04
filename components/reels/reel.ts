@@ -187,7 +187,7 @@ export function reviewChecks(d: ReelDetail): CheckResult[] {
   return [...d.checks.results, ...softened];
 }
 
-/** Tags typed as text: split on spaces and commas, one # each, no repeats. The caller checks the count against CAPTION_LIMITS.hashtagsMax. */
+/** Tags typed as text: split on spaces and commas, one # each, no repeats. The caller checks the count against the reel's CHANNEL_SPEC hashtag limit. */
 export const parseHashtags = (text: string): string[] =>
   [...new Set(text.split(/[\s,]+/).map((t) => t.replace(/^#+/, "")).filter(Boolean))].map((t) => `#${t}`);
 
