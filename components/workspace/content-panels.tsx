@@ -1451,6 +1451,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
                 setEditing(false);
                 void reload();
               }}
+              posted={release?.latestVersion === item.latest?.version ? release?.posted : undefined}
             />
           )}
 

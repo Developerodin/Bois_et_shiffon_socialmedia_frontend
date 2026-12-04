@@ -87,6 +87,8 @@ export type Release = {
   readiness?: Readiness;
   /** Pictures people took off the draft (who, which, from which version to which), newest first; older servers omit it. */
   photoRemovals?: PhotoRemoval[];
+  /** The text as the publisher sends it (a Pin: with its title and link); null without a draft; older servers omit it. */
+  posted?: { text: string; title?: string; link?: string | null } | null;
 };
 type PhotoRemoval = { by: string; pictures: number[]; from: number | null; to: number | null; at: string };
 /** "Asha took picture 2 off (v1 → v2)". */
