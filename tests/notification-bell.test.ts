@@ -93,6 +93,7 @@ describe("taskHref", () => {
     const input = { productMode: "manual" as const, productIds: ["p1", "p2"], targets: [{ channel: "INSTAGRAM_POST", connectionId: null }] };
     const base = { id: "n3", count: 1, brandId: "b2", taskId: null, taskTitle: null, actor: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
     const wf = (event: string, over: object = {}) => ({ ...base, kind: "WORKFLOW", alert: null, workflow: { id: "w 1", event: event as "plan", count: 3, input, ...over } });
+    expect(workflowNoticeText(dto({ ...wf("started", { count: 0 }), actor: { id: "u1", name: "Asha" } } as never))).toEqual({ title: "Workflow started", detail: "Asha started creating posts with agents. You'll hear when there's something to review." });
     expect(workflowNoticeText(dto(wf("ideas")))).toEqual({ title: "Ideas ready for review", detail: "3 new content ideas are ready for review." });
     expect(workflowNoticeText(dto(wf("plan")))!.detail).toBe("3 posts have been planned across your selected channels.");
     expect(workflowNoticeText(dto(wf("briefs", { count: 1 })))).toEqual({ title: "Briefs ready for review", detail: "1 brief is ready for review." });
