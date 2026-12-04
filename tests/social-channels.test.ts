@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
 import { CHANNEL_ICON, channelLabel } from "@/lib/post-labels";
-import { accountNames, attentionPosts, channelCounts, channelName, connectionLines, connectionState, landingCounts, providersOf, rowSummary, SOCIAL_ROWS, type ChannelSummary } from "@/lib/social-channels";
+import { accountNames, attentionPosts, channelCounts, channelName, connectionLines, connectionState, landingCounts, providersOf, rowDisconnected, rowSummary, SOCIAL_ROWS, type ChannelSummary } from "@/lib/social-channels";
 
 const next = (id: string, scheduledFor: string) => ({ id, title: id, scheduledFor, status: "SCHEDULED" });
 const summary: ChannelSummary[] = [
@@ -38,6 +38,20 @@ describe("rowSummary", () => {
     expect(rowSummary(summary, "PINTEREST_PIN")).toEqual({ awaiting: 4, next: next("pin", "2026-11-30T10:00:00Z") });
     expect(rowSummary(summary, "LINKEDIN_POST")).toEqual({ awaiting: 0, next: null });
     expect(rowSummary(summary, "X_POST")).toEqual({ awaiting: 0, next: null });
+  });
+});
+
+describe("rowDisconnected", () => {
+  it("sums the row's channels' posts that can't go out; an older server's summary counts none", () => {
+    const cut: ChannelSummary[] = [
+      { channel: "INSTAGRAM_POST", awaiting: 0, next: null, disconnected: 2 },
+      { channel: "INSTAGRAM_CAROUSEL", awaiting: 0, next: null, disconnected: 1 },
+      { channel: "FACEBOOK_POST", awaiting: 0, next: null, disconnected: 1 },
+    ];
+    expect(rowDisconnected(cut, "instagram")).toBe(3);
+    expect(rowDisconnected(cut, "meta")).toBe(4);
+    expect(rowDisconnected(cut, "PINTEREST_PIN")).toBe(0);
+    expect(rowDisconnected(summary, "meta")).toBe(0);
   });
 });
 
