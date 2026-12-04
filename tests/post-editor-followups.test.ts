@@ -86,3 +86,23 @@ describe("the full page keeps carousel notes beside their pictures through every
     expect(s).not.toContain("setMoved");
   });
 });
+
+describe("one editor at a time in the drawer: no Edit while the alt text is open", () => {
+  const s = src("components/workspace/content-panels.tsx");
+  it("the checks, the next step, the needs-attention fix and the draft's own Edit all wait for the alt text", () => {
+    expect(s).toContain("canEdit={canEdit && !editing && !altEditing} canSeeConnections");
+    expect(s).toContain("onEdit={() => setEditing(true)} altEditing={altEditing} />");
+    expect(s).toContain("{step.edit && canEdit && !altEditing && (");
+    expect(s).toContain("editPaused={altEditing}");
+    expect(s).toMatch(/editing=\{editing\}\s+canEdit=\{canEdit && !altEditing\}/);
+  });
+  it("NeedsAttention hides Fix it yourself while paused, without claiming the role can't edit", async () => {
+    const { NeedsAttention } = await import("@/components/workspace/needs-attention");
+    const props = { base: "/api/w/b", itemId: "p1", version: 1, results: [{ rule: "caption.length", severity: "WARN", message: "Long" }], canRewrite: false, canEdit: true, onEdit: () => {}, onChanged: () => {} };
+    const open = renderToStaticMarkup(createElement(NeedsAttention, props as never));
+    const paused = renderToStaticMarkup(createElement(NeedsAttention, { ...props, editPaused: true } as never));
+    expect(open).toContain("Fix it yourself");
+    expect(paused).not.toContain("Fix it yourself");
+    expect(paused).not.toContain("can&rsquo;t change this post");
+  });
+});

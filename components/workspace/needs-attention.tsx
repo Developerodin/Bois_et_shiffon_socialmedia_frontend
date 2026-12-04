@@ -50,6 +50,7 @@ export function NeedsAttention({
   results,
   canRewrite,
   canEdit,
+  editPaused = false,
   onEdit,
   onChanged,
 }: {
@@ -59,6 +60,8 @@ export function NeedsAttention({
   results: readonly CheckResult[];
   canRewrite: boolean;
   canEdit: boolean;
+  /** Another editor (the drawer's alt text) is open: no Fix it yourself until it closes. */
+  editPaused?: boolean;
   onEdit: () => void;
   onChanged: () => void;
 }) {
@@ -131,7 +134,7 @@ export function NeedsAttention({
               <Sparkles aria-hidden /> {pending ? "Starting…" : "Rewrite"}
             </Button>
           )}
-          {canEdit && (
+          {canEdit && !editPaused && (
             <Button size="sm" variant={rewrite ? "outline" : "default"} onClick={onEdit}>
               <Pencil aria-hidden /> Fix it yourself
             </Button>

@@ -1124,7 +1124,7 @@ function agentStep(i: ContentItem): { text: string; agent?: { key: string; label
   return null;
 }
 
-function NextStep({ base, item, perms, onEdit }: { base: string; item: ContentItem; perms: string[]; onEdit: () => void }) {
+function NextStep({ base, item, perms, onEdit, altEditing = false }: { base: string; item: ContentItem; perms: string[]; onEdit: () => void; /** The alt text is open: no Edit until it closes (one editor at a time). */ altEditing?: boolean }) {
   const step = nextStep(item);
   // The agent we started, until the post moves on (status, version or check changes).
   const at = `${item.status}:${item.latest?.version ?? 0}:${item.latest?.check ? 1 : 0}`;
@@ -1187,7 +1187,7 @@ function NextStep({ base, item, perms, onEdit }: { base: string; item: ContentIt
               <Sparkles aria-hidden /> {pending ? "Starting…" : withPrice(step.agent.label, price)}
             </Button>
           )}
-          {step.edit && canEdit && (
+          {step.edit && canEdit && !altEditing && (
             <Button size="sm" variant={step.agent && canRun ? "outline" : "default"} onClick={onEdit}>
               <Pencil aria-hidden /> {step.edit}
             </Button>
@@ -1542,11 +1542,12 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
               results={item.latest.check.results}
               canRewrite={perms.includes("content.create")}
               canEdit={perms.includes("content.create") && item.channel !== "INSTAGRAM_STORY"}
+              editPaused={altEditing}
               onEdit={() => setEditing(true)}
               onChanged={reload}
             />
           ) : (
-            <NextStep base={base} item={item} perms={perms} onEdit={() => setEditing(true)} />
+            <NextStep base={base} item={item} perms={perms} onEdit={() => setEditing(true)} altEditing={altEditing} />
           )}
 
           {/* The review in order: what goes out (preview, then its text), the brief, the checks, then approval and publishing. */}
@@ -1559,7 +1560,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
               base={base}
               item={item}
               editing={editing}
-              canEdit={canEdit}
+              canEdit={canEdit && !altEditing}
               onEdit={() => setEditing(true)}
               onCancel={() => setEditing(false)}
               onSaved={() => {
@@ -1572,7 +1573,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
 
           <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} />
 
-          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editing} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} />
+          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editing && !altEditing} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} />
 
           <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
 
