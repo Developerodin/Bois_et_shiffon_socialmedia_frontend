@@ -1,0 +1,95 @@
+"use client";
+
+import { useCallback, useMemo } from "react";
+import { request } from "@/components/settings/api";
+import { JOB_INTERVALS, putShared, refetchShared, useJob } from "@/components/workspace/use-job";
+import { bothTimes, brandZoneOf, browserZone, yourTime, yourTimeHint, type TimeStyle, type Zones } from "@/lib/zoned-time";
+
+/**
+ * The server's answer for the brand's zone (GET/PUT .../time-zone, shared/brand-zone.ts on the server). Declared here
+ * until the web's shared/ copy is synced with it; an older server's campaigns read sends only `timeZone` (null = unset).
+ */
+type BrandZoneAnswer = { timeZone: string | null; timeZoneSet?: boolean };
+
+export type BrandZone = {
+  /** The brand's zone; undefined while it is read. UTC when the brand never set one (`set` false). */
+  zone: string | undefined;
+  /** The brand chose its zone. False: times are in UTC and the apps offer the setting. */
+  set: boolean;
+  /** The read answered. False when it failed or isn't allowed: times then show in the viewer's zone alone, as before. */
+  known: boolean;
+  /** The viewer's own zone (their browser's). */
+  viewer: string;
+};
+
+const zoneUrl = (base: string) => `${base}/time-zone`;
+const pick = (d: BrandZoneAnswer) => d;
+// One read per brand per page load: every panel shares it (useJob's per-URL cache); a save puts the new answer in it.
+const readOnce = () => true;
+// A forbidden or missing read won't answer differently on a retry.
+const STOP = [403, 404] as const;
+
+/**
+ * The brand's time zone, the one source for every time the web shows (owner, 2026-12-04: the brand's zone first, the
+ * viewer's own beside it). `base`: the brand's API path (/api/v1/workspaces/{w}/brands/{b}); null with no brand, and then
+ * the viewer's zone stands in. Read from GET .../time-zone; a server without that route (404) is asked through the
+ * campaigns read, which has always carried the zone.
+ * Failure modes: a failed or forbidden read is "unknown", never "unset": times show in the viewer's zone alone and no
+ * prompt to set the zone appears.
+ */
+export function useBrandZone(base: string | null): BrandZone {
+  const viewer = browserZone();
+  const own = useJob(base ? zoneUrl(base) : "", { pick: pick as (d: never) => BrandZoneAnswer, done: readOnce, intervals: JOB_INTERVALS.tasks, stopOn: STOP, off: !base });
+  const old = !!base && own.failed && own.status === 404;
+  const viaCampaigns = useJob(base ? `${base}/campaigns` : "", { pick: pick as (d: never) => BrandZoneAnswer, done: readOnce, intervals: JOB_INTERVALS.tasks, stopOn: STOP, off: !old });
+  const answer = own.data ?? (old ? viaCampaigns.data : null);
+  const failed = old ? viaCampaigns.failed : own.failed;
+  return useMemo(() => {
+    if (!base || (!answer && failed)) return { zone: viewer, set: true, known: false, viewer };
+    if (!answer) return { zone: undefined, set: true, known: false, viewer };
+    const { zone, set } = brandZoneOf(answer);
+    return { zone, set, known: true, viewer };
+  }, [base, answer, failed, viewer]);
+}
+
+export type BrandTimes = BrandZone & {
+  /** `iso` in the brand's zone in `style`, the viewer's time beside it when it differs (bothTimes). */
+  fmt: (iso: string, style?: TimeStyle) => string;
+  /** "14:30 your time" or null: for a tooltip or a second line where the compact form has no room. */
+  yours: (iso: string) => string | null;
+  /** "= 14:30 your time" or null: under a time typed in the brand's zone. */
+  hint: (iso: string) => string | null;
+  zones: Zones;
+};
+
+/**
+ * Formatters bound to the brand's zone and the viewer's. While the zone is read (or when it can't be), times show in
+ * the viewer's zone alone, as they did before; the calendar and the date inputs wait for it instead.
+ */
+export function useBrandTimes(base: string | null): BrandTimes {
+  const bz = useBrandZone(base);
+  const zones = useMemo<Zones>(() => ({ brand: bz.zone ?? bz.viewer, viewer: bz.viewer }), [bz.zone, bz.viewer]);
+  const fmt = useCallback((iso: string, style: TimeStyle = "dayTime") => bothTimes(iso, zones, style), [zones]);
+  const yours = useCallback((iso: string) => yourTime(iso, zones), [zones]);
+  const hint = useCallback((iso: string) => yourTimeHint(iso, zones), [zones]);
+  return useMemo(() => ({ ...bz, fmt, yours, hint, zones }), [bz, fmt, yours, hint, zones]);
+}
+
+/**
+ * Set the brand's zone (commercial.manage): PUT .../time-zone, or the campaigns route on a server without it. Every
+ * panel reading the zone shows the new one at once; the calendar's months and the campaigns read again.
+ */
+export async function saveBrandZone(base: string, timeZone: string): Promise<void> {
+  const body = JSON.stringify({ timeZone });
+  let answer: BrandZoneAnswer;
+  try {
+    answer = await request<BrandZoneAnswer>(zoneUrl(base), { method: "PUT", body });
+  } catch (e) {
+    if (!(e instanceof Error && "status" in e && (e as { status: number }).status === 404)) throw e;
+    answer = await request<BrandZoneAnswer>(`${base}/campaigns/time-zone`, { method: "PUT", body });
+  }
+  putShared(zoneUrl(base), { timeZone: answer.timeZone, timeZoneSet: true });
+  refetchShared(`${base}/campaigns`);
+  refetchShared(`${base}/content`);
+  refetchShared(`${base}/upcoming`);
+}

@@ -38,7 +38,8 @@ import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime, zoneMonth } from "@/lib/calendar-month";
-import { browserZone, shortDay, zoneDay, zonedDayTime } from "@/lib/zoned-time";
+import { shortDay, zoneDay } from "@/lib/zoned-time";
+import { useBrandTimes, useBrandZone } from "@/components/shell/brand-zone";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
 import { CHANNEL_LABEL, channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
@@ -159,27 +160,6 @@ export function LoadGate({
 export { CHANNEL_LABEL, STATUS_LABEL };
 const PUBLISH_ISSUE = { FAILED: "Not posted", CHECK: "Check needed" };
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommend", HOLD: "Hold", REJECT: "Reject" };
-
-/**
- * The brand's zone (BrandProfile.timeZone, from the campaigns read), for panels outside the calendar that show a post's
- * day: undefined while it is read, so nothing shows a day in the wrong zone first; the browser's when the brand has none
- * or the read fails, as the calendar does. Read once per mount: a zone changed meanwhile shows on the next opening.
- */
-function useBrandZone(base: string): string | undefined {
-  const [zone, setZone] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    setZone(undefined);
-    request<{ timeZone: string | null }>(`${base}/campaigns`).then(
-      (r) => live && setZone(r.timeZone),
-      () => live && setZone(null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [base]);
-  return zone === undefined ? undefined : zone || browserZone();
-}
 
 /* ───────────── Ideas panel ───────────── */
 
@@ -442,24 +422,14 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   // Campaign names for the filter, read once (the calendar's poll doesn't carry them); without them the filter just isn't offered.
   const [campaigns, setCampaigns] = useState<{ id: string; name: string }[]>([]);
   const [campaignsFailed, setCampaignsFailed] = useState(false);
-  // The brand's zone, from the same read (BrandProfile.timeZone): the calendar's days, times and Today are in it, as New
-  // post and the post panel show them. undefined while it is read; null when the brand has none or the read failed, and
-  // then the browser's zone, as elsewhere.
-  const [brandZone, setBrandZone] = useState<string | null | undefined>(undefined);
-  const zone = brandZone || browserZone();
+  // The brand's zone (useBrandZone): the calendar's days, times and Today are in it, as New post and the post panel show
+  // them. undefined while it is read (the calendar waits for it); UTC when the brand never set one.
+  const brand = useBrandTimes(base);
+  const brandZone = brand.zone;
+  const zone = brandZone ?? brand.viewer;
   useEffect(() => {
     setCampaignsFailed(false);
-    setBrandZone(undefined);
-    request<{ timeZone: string | null; campaigns: { id: string; name: string }[] }>(`${base}/campaigns`).then(
-      (r) => {
-        setCampaigns(r.campaigns);
-        setBrandZone(r.timeZone);
-      },
-      () => {
-        setCampaignsFailed(true);
-        setBrandZone(null);
-      },
-    );
+    request<{ campaigns: { id: string; name: string }[] }>(`${base}/campaigns`).then((r) => setCampaigns(r.campaigns), () => setCampaignsFailed(true));
   }, [base]);
   // A product filter reads its own list (GET content?product=: any variant of each, the brand's own products only), since
   // the window's 200 rows may not hold a product's posts. The unfiltered read still drives the empty state, the filter
@@ -772,7 +742,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
                         </span>
                         <span className="col-span-2 row-start-3 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground @min-[640px]/cal:col-span-1 @min-[640px]/cal:col-start-3 @min-[640px]/cal:row-start-1">
                           <span className="truncate">{[ownerLabel(i.owner), productLabel(i.products), stageHint(i), postCardLine({ ...d, format: null })].filter(Boolean).join(" · ")}</span>
-                          {i.byHand && i.scheduledFor && <span className="shrink-0 font-medium text-foreground">&middot; Post by hand {zonedDayTime(i.scheduledFor, zone)}</span>}
+                          {i.byHand && i.scheduledFor && <span className="shrink-0 font-medium text-foreground">&middot; Post by hand {brand.fmt(i.scheduledFor, "full")}</span>}
                         </span>
                         <span className="col-start-2 row-start-1 justify-self-end @min-[640px]/cal:col-start-4">
                           <StatusBadge quiet status={i.publishIssue ?? i.status}>{statusText(i)}</StatusBadge>
@@ -1282,7 +1252,7 @@ function ShowOnCalendar({ id, at }: { id: string; at: string }) {
 export function StageQueue({ base, agentKey, exclude, onOpenPost, title = "Still waiting at this stage" }: { base: string; agentKey: string; exclude: readonly string[]; onOpenPost: (id: string) => void; /** The section heading (the agent drawer names its scope). */ title?: string }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
-  const zone = useBrandZone(base);
+  const zone = useBrandZone(base).zone;
   if (!data || !zone) return null;
   const groups = stageQueue(agentKey, data)
     .map((g) => ({ ...g, posts: g.posts.filter((p) => !exclude.includes(p.id)) }))
@@ -1317,7 +1287,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
   // The header's day in the brand's zone, as the calendar and the Date and time row show it.
-  const zone = useBrandZone(base);
+  const zone = useBrandZone(base).zone;
   // A post outside the calendar window (an old one, opened from a link) isn't in the list: ask for it by id, once per id.
   // lookup: loading until answered; "done" with no post is a 404, "failed" shows a retry.
   const [outside, setOutside] = useState<ContentItem | null>(null);
