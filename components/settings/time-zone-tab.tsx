@@ -7,6 +7,7 @@ import { errorMessage } from "@/components/settings/api";
 import { ListSkeleton, LoadError } from "@/components/settings/shared";
 import { saveBrandZone, useBrandZone } from "@/components/shell/brand-zone";
 import { ZonePicker } from "@/components/shell/zone-picker";
+import { PostingSlotsSection } from "@/components/settings/posting-slots";
 import { zoneName } from "@/lib/zone-options";
 import { canonicalZone, zoneLabel } from "@/lib/zoned-time";
 
@@ -46,6 +47,7 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
   }
 
   return (
+    <div className="flex flex-col gap-5">
     <section aria-labelledby="time-zone-h" className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5 shadow-sm">
       <div className="flex flex-col gap-1">
         <h2 id="time-zone-h" className="text-lg font-semibold">
@@ -77,5 +79,7 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
         <p className="text-sm text-muted-foreground">Ask someone who edits the business context or manages campaigns to change it.</p>
       )}
     </section>
+    {bz.known && <PostingSlotsSection base={base} zones={{ brand: current ?? "UTC", viewer: bz.viewer }} canEdit={canEdit} />}
+    </div>
   );
 }
