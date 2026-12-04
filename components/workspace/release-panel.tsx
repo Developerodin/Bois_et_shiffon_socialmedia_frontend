@@ -250,7 +250,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
         // A blocking check: the page says why above, and there is no form.
         qualityBlocked ? null : (status === "APPROVED" || canApprove) && canPublish ? (
-          <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} packageHash={packageHash} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} previewOwnsMedia={previewOwnsMedia} />
+          <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} packageHash={packageHash} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {canPublish ? "Your role can't approve reels, so it can't publish this one." : "Your role can't publish reels. Someone who can publish will post it."}
@@ -277,7 +277,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "APPROVED" && data.approvalValid && data.requirements.frames ? (
         canPublish ? (
           <>
-            <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} />
+            <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
             <StoryByHand base={base} id={id} data={data} canDownload={perms.includes("content.download")} onAct={act} />
           </>
         ) : (
@@ -291,7 +291,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "APPROVED" && data.approvalValid ? (
         canPublish ? (
           <>
-            <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} />
+            <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
             <PostedByHand studio={!!data.requirements.studio} onAct={act} />
           </>
         ) : (
@@ -554,7 +554,7 @@ function PlannedBoard({ data, canEdit, onSet }: { data: Release; canEdit: boolea
 
 /** approving: the press approves draft v`version` first (approveFirst). */
 /** addPhotos: saves pictures added to a draft too short of them as a new draft (absent: this person can't edit the post). */
-function PublishForm({ base, data, photos = [], counted, addPhotos, version, packageHash, approving, onPublish, previewOwnsMedia = false }: { /** The drawer's Preview shows and fixes the pictures; this form only points there. */ previewOwnsMedia?: boolean; base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
+function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, version, packageHash, approving, onPublish, previewOwnsMedia = false }: { /** The approved draft's picture keys, in order: what is sent (the previews only show them). */ photoKeys?: readonly string[]; /** The drawer's Preview shows and fixes the pictures; this form only points there. */ previewOwnsMedia?: boolean; base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
   // Approve-first (the reel page): the draft this one press approves is the one shown when the form opened. A newer one
   // arriving meanwhile is announced, and Publish stays off until the person shows it. Plain publishing needs no pin:
   // the server publishes only the approved draft.
@@ -572,13 +572,14 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
   // previews. Instagram takes JPEG only: a PNG picture on the draft isn't offered (the form says so below).
   // Every one, in order: a picture the channel can't take (a PNG on Instagram, one past its limit) isn't dropped
   // silently; Publish stays off and says why, and the picture comes off as a new draft.
-  const usable = usablePhotos(data.requirements.provider, photos);
-  const pngs = photos.length - usable.length;
+  // Sent and counted from the draft's own keys (photoKeys): previews that failed to sign mustn't send a short list.
+  const keys = photoKeys ?? photos.map((p) => p.key);
+  const pngs = keys.length - usablePhotos(data.requirements.provider, keys.map((key) => ({ key }))).length;
   const uploads = photos;
   // Pictures the draft lacks are added in AddPictures, saved as a new draft, never posted with this approval.
   const short = photoShortfall({ photoCount: counted.usable, minImages: req.minImages, maxImages: req.maxImages });
   const [photosAdded, setPhotosAdded] = useState(false);
-  const imageCount = uploads.length;
+  const imageCount = keys.length;
   const many = req.maxImages > 1;
   const [later, setLater] = useState(false);
   const [runAt, setRunAt] = useState("");
@@ -631,7 +632,7 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
       await onPublish({
         connectionId: accountId,
         ...(req.needsBoard ? { boardId, boardName: boards?.find((b) => b.id === boardId)?.name } : {}),
-        ...(uploads.length ? { mediaKeys: uploads.map((u) => u.key) } : {}),
+        ...(keys.length ? { mediaKeys: keys } : {}),
         ...(later ? { runAt: new Date(runAt).toISOString() } : {}),
       }, sent);
       setConfirming(false);

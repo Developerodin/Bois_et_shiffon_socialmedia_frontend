@@ -34,7 +34,7 @@ export function ReviewHeader({ item, when, statusLabel, dateAction, release, sec
           {extra}
         </div>
         {dateAction}
-        <SectionStrip sections={sections} />
+        <SectionStrip sections={sections} refresh={release ? "release" : ""} />
       </div>
     </PeekSlot>
   );

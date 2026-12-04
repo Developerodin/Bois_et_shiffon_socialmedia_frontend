@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Check, CircleAlert } from "lucide-react";
+import { Check, CircleAlert, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import type { ContentItem } from "@/components/workspace/content-panels";
@@ -76,7 +76,8 @@ export function ChecksSection({ item, release, canEdit, onEdit }: { item: Conten
             <ul aria-label="What stops it going out" className="flex flex-col gap-2 text-sm">
               {readiness.blockers.map((b) => (
                 <li key={b.code + b.message} className="flex flex-wrap items-center gap-2">
-                  <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />
+                  {/* A format posted by hand isn't a fault: said plainly, not in red. */}
+                  {b.code === "manual" ? <Info aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />}
                   <span className="min-w-0 flex-1">{b.message}</span>
                   <BlockerAction action={b.action} canEdit={canEdit} onEdit={onEdit} />
                 </li>

@@ -10,7 +10,7 @@ export type ReviewSection = { id: string; label: string };
  * #hash links: the URL carries the drawer's own state (?post=). The active one follows the scroll through one
  * IntersectionObserver on the peek's scroller (the topmost section in view). `sections`: only those on this post.
  */
-export function SectionStrip({ sections }: { sections: readonly ReviewSection[] }) {
+export function SectionStrip({ sections, refresh = "" }: { sections: readonly ReviewSection[]; /** Changes when sections render later (the post view arrived), so they are observed too. */ refresh?: string }) {
   const [active, setActive] = useState<string | null>(sections[0]?.id ?? null);
   const key = sections.map((s) => s.id).join(" ");
   const visible = useRef(new Set<string>());
@@ -36,7 +36,7 @@ export function SectionStrip({ sections }: { sections: readonly ReviewSection[] 
     return () => io.disconnect();
     // `key` stands for the list: a new array with the same sections mustn't re-observe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, refresh]);
 
   const go = (id: string) => {
     const el = document.getElementById(id);

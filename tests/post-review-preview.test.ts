@@ -106,6 +106,11 @@ describe("removing a picture", () => {
 });
 
 describe("the release panel in the drawer", () => {
+  it("counts and sends the draft's own keys, not the signed previews (a preview that failed to sign isn't dropped)", () => {
+    const html = panel({ ...release, approvalValid: true, requirements: { ...release.requirements, provider: "META", minImages: 0, maxImages: 1 } }, { status: "APPROVED", photos: [], draftBody: { hook: "", caption: "Oak", hashtags: [], slides: [], script: [], pinTitle: "", altText: "", photoKeys: [key(1), key(2)] } });
+    // Two keys on a one-picture channel: Publish is held, not sent with none.
+    expect(html).toContain("Use at most 1 image.");
+  });
   const panel = (data: Release, props: object = {}) => {
     job.data = data;
     return renderToStaticMarkup(createElement(ReleasePanel, {

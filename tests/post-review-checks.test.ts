@@ -50,5 +50,7 @@ describe("the publishing pill", () => {
     expect(readinessPill("APPROVED", { ready: true, blockers: [] })?.text).toBe("Ready to publish");
     expect(readinessPill("SCHEDULED", { ready: false, blockers: [{ code: "scheduled", message: "x", action: null }] })).toBeNull();
     expect(readinessPill("APPROVED", undefined)).toBeNull();
+    // LinkedIn and X are posted by hand: not a fault.
+    expect(readinessPill("APPROVED", { ready: false, blockers: [{ code: "manual", message: "x", action: null }] })).toEqual({ text: "Post by hand", tone: "muted" });
   });
 });
