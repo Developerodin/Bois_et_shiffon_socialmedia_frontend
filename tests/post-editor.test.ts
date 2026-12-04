@@ -69,6 +69,9 @@ describe("who and what the full page edits", () => {
     expect(editorRefusal({ channel: "INSTAGRAM_STORY", status: "DRAFT_REVIEW" }, can)).toBe("story");
     expect(editorRefusal({ channel: "INSTAGRAM_REEL", status: "DRAFT_REVIEW", studio: true }, can)).toBe("studio");
     for (const status of ["SCHEDULED", "PUBLISHED", "REVIEWED"]) expect(editorRefusal({ channel: "INSTAGRAM_POST", status }, can)).toBe("locked");
+    expect(editorRefusal({ channel: "INSTAGRAM_POST", status: "CANCELLED" }, can)).toBe("locked");
+    expect(offersFullEditor({ channel: "INSTAGRAM_POST", status: "CANCELLED" }, can, true)).toBe(false);
+    for (const status of ["PLANNED", "AWAITING_APPROVAL", "APPROVED", "REJECTED", "BLOCKED"]) expect(editorRefusal({ channel: "INSTAGRAM_POST", status }, can)).toBeNull();
   });
   it("the drawer offers it only with the flag on and an editable post", () => {
     const item = { channel: "FACEBOOK_POST", status: "APPROVED" };

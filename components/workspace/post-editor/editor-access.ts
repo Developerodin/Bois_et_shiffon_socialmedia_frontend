@@ -1,7 +1,5 @@
 import type { ContentItem } from "@/components/workspace/content-panels";
-
-/** Statuses whose draft is fixed: the drawer's rule (ContentView `locked`). */
-const LOCKED = ["SCHEDULED", "PUBLISHED", "REVIEWED"];
+import { EDITABLE } from "@/components/workspace/release";
 
 /** The full-page editor's address for a post; the drawer's Open full page leads here when the flag is on. */
 export const postEditorHref = (id: string) => `/calendar/${encodeURIComponent(id)}/edit`;
@@ -20,7 +18,8 @@ export function editorRefusal(item: Pick<ContentItem, "channel" | "status" | "st
   if (!perms.includes("content.create")) return "permission";
   if (item.channel === "INSTAGRAM_STORY") return "story";
   if (item.studio) return "studio";
-  if (LOCKED.includes(item.status)) return "locked";
+  // An allow list, the server's (saveDraft): a status not listed (CANCELLED, or one added later) is never offered.
+  if (!EDITABLE.includes(item.status)) return "locked";
   return null;
 }
 
@@ -32,5 +31,5 @@ export const REFUSAL_TEXT: Record<Exclude<EditorRefusal, null>, string> = {
   permission: "Your role can't edit posts for this business. Ask a workspace admin for access.",
   story: "Stories are edited on the phone.",
   studio: "This reel was made in Reels. Change its plan, video and caption there.",
-  locked: "This post is scheduled or already out, so its draft can't change here.",
+  locked: "This post is scheduled, cancelled or already out, so its draft can't change here.",
 };
