@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, ExternalLink, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -520,11 +520,12 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const planWithAgents = (label: string, variant: "secondary" | "outline", labelClassName?: string) => <PlanWithAgents key={filter.channel ?? ""} base={base} perms={perms} filter={filter.channel} conns={connections} label={label} variant={variant} labelClassName={labelClassName} campaign={campaignPreset} />;
   // The same wizard, opened from a day in Month (any day it can start on), starting on that day.
   const [dayAgents, setDayAgents] = useState<string | null>(null);
-  // Below the toolbar (never inside Month's sticky one).
+  // Below the toolbar (never inside Month's sticky one). In Month it gives its height to the weeks in a window under
+  // 800 px tall (1280 x 720 fits a six-week month only without it); List and /social still show it there.
   // With it, while the business has no time zone, the prompt to set one (its times are then UTC).
   const strip = (
     <>
-      <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={view === "month"} className="mx-4 mt-3 @max-[640px]/cal:mx-2" />
+      <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={view === "month"} className={cn("mx-4 mt-3 @max-[640px]/cal:mx-2", view === "month" && "[@media(max-height:799px)]:hidden")} />
       <BrandZoneNotice base={base} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />
     </>
   );
@@ -649,8 +650,10 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     </div>
   );
   // Two rows (owner's spec). The first: view, month and its arrows and Today (in Month), then Export and New post at the
-  // right. The second: the filter selects, once the panel is 760 px wide (they take about 650 px); under that they fold
-  // into a Filters button in the first row and the second row goes. Under 720 px Export shows its icon only.
+  // right. The second (List only): the filter selects, once the panel is 960 px wide (all of them and Clear filters take
+  // about 920 px, so they never wrap); under that they fold into a Filters button in the first row and the second row
+  // goes. Month always folds them, so its toolbar is one row and the weeks get that height. Export and Generate with
+  // agents show their icons only under 1100 px (the row then fits with Filters at 1440 px), Filters its icon under 720 px.
   // In Month the toolbar sticks to the top of the scrolling page (a short window scrolls under the calendar), on the
   // card's white so nothing shows through. Not in List, whose day headings stick to the same top.
   // Month's toolbar sticks flush to the top of the scrolling page (minus its padding), so nothing scrolls into view above it.
@@ -663,19 +666,20 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
         {viewSwitch}
         {view === "month" && monthNav}
         <span className="ml-auto flex items-center gap-2">
-          <span className="@min-[480px]/cal:relative @min-[760px]/cal:hidden">
-            <FiltersMenu count={filterCount} onClear={() => onFilter({})}>
+          <span className={cn("@min-[480px]/cal:relative", view !== "month" && "@min-[960px]/cal:hidden")}>
+            <FiltersMenu count={filterCount} onClear={() => onFilter({})} labelClassName="@max-[720px]/cal:sr-only">
               {filterControls(false)}
             </FiltersMenu>
           </span>
           {/* A channel's calendar exports that channel (or group) only, and its file says which. */}
-          {canExport && <ExportCsvButton url={`${base}/content/export${filter.channel ? `?channel=${encodeURIComponent(filter.channel)}` : ""}`} filename={`calendar-${filter.channel ? `${channelSlug(filter.channel)}-` : ""}${zoneDay(new Date(), zone)}.csv`} labelClassName="@max-[720px]/cal:sr-only" />}
+          {canExport && <ExportCsvButton url={`${base}/content/export${filter.channel ? `?channel=${encodeURIComponent(filter.channel)}` : ""}`} filename={`calendar-${filter.channel ? `${channelSlug(filter.channel)}-` : ""}${zoneDay(new Date(), zone)}.csv`} labelClassName="@max-[1100px]/cal:sr-only" />}
           {/* Icon only on a narrow panel, as Export, so the row's buttons keep to one line. */}
-          {planWithAgents("Generate with agents", "outline", "@max-[720px]/cal:sr-only")}
+          {planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}
           {newPost}
         </span>
       </div>
-      <div role="group" aria-label="Filter posts" className="hidden flex-wrap items-center gap-2 @min-[760px]/cal:flex">
+      {view !== "month" && (
+      <div role="group" aria-label="Filter posts" className="hidden flex-wrap items-center gap-2 @min-[960px]/cal:flex">
         {filterControls(true)}
         {filterCount > 0 && (
           <Button size="sm" variant="ghost" onClick={() => onFilter({})}>
@@ -683,6 +687,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
           </Button>
         )}
       </div>
+      )}
     </div>
   );
   if (view === "month") {
@@ -786,7 +791,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
  * press outside closes it. Under 480 px it spans the toolbar (its wrapper isn't positioned there), else it opens under the
  * button, lined up with its right edge (the button sits at the toolbar's right end).
  */
-function FiltersMenu({ count, onClear, children }: { count: number; onClear: () => void; children: ReactNode }) {
+function FiltersMenu({ count, onClear, labelClassName, children }: { count: number; onClear: () => void; /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const btn = useRef<HTMLButtonElement>(null);
@@ -811,7 +816,7 @@ function FiltersMenu({ count, onClear, children }: { count: number; onClear: () 
     <>
       <Button ref={btn} size="sm" variant="outline" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
         <SlidersHorizontal aria-hidden="true" />
-        Filters
+        <span className={labelClassName}>Filters</span>
         {count > 0 && (
           <span className="rounded-full bg-foreground px-1.5 text-xs leading-5 text-background tabular-nums">
             {count}
@@ -991,24 +996,21 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
           {children}
         </LoadGate>
       )}
+      // The undated posts behind one "No date" button above the grid (its list opens over the grid), so the weeks keep the height.
       top={
         undated.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1 text-xs @max-[640px]/cal:px-1">
-            <span className="mr-1 text-muted-foreground">No date &middot; {undated.length}</span>
-            {undated.map((i) => (
-              <span key={i.id} className="w-48 max-w-full">
-                <PostCard item={i} accounts={accounts} onOpen={onOpen} form="line" selected={i.id === selectedId} zones={zones} />
-              </span>
-            ))}
+          <div className="flex text-xs @max-[640px]/cal:px-1">
+            <UndatedPosts posts={undated} accounts={accounts} onOpen={onOpen} selectedId={selectedId} zones={zones} />
           </div>
         )
       }
       notes={data?.truncated && <p className="text-xs text-muted-foreground">Showing the first 500 posts of this range</p>}
       footer={
-        // What each colour means, in words: a dot and its label.
-        <ul aria-label="Status colours" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground @max-[640px]/cal:px-2">
+        // What each colour means, in words: a dot and its label. Tight gaps keep it to one line from a 640 px panel
+        // (1280 x 720 with the assistant docked), so a six-week month there still fits without scrolling.
+        <ul aria-label="Status colours" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-1 text-xs text-muted-foreground @max-[640px]/cal:px-2">
           {LEGEND.map(([tone, label]) => (
-            <li key={label} className="flex items-center gap-1.5">
+            <li key={label} className="flex items-center gap-1">
               <span aria-hidden className={cn("size-2 shrink-0 rounded-full", TONE_DOT[tone])} />
               {label}
             </li>
@@ -1016,6 +1018,72 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
         </ul>
       }
     />
+  );
+}
+
+/**
+ * Month's posts with no date, behind one "No date · N" button: it opens them as a day's popover lists them (DayPosts,
+ * each row a tab stop) in a panel over the grid, so they take one short line however many there are. Focus moves to the
+ * first row on open; Esc gives it back to the button; the button, a press outside or picking a post closes it. The
+ * button is marked while the open post is one of them.
+ */
+function UndatedPosts({ posts, accounts, onOpen, selectedId, zones }: { posts: ContentItem[]; accounts: readonly Connection[] | null; onOpen: (id: string) => void; selectedId: string | null; zones: Zones }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const btn = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>("button")?.focus();
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!box.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", down);
+    return () => document.removeEventListener("pointerdown", down);
+  }, [open]);
+  const selected = !!selectedId && posts.some((i) => i.id === selectedId);
+  return (
+    <span className="relative shrink-0">
+      <Button
+        ref={btn}
+        size="sm"
+        variant="ghost"
+        aria-expanded={open}
+        aria-controls={id}
+        aria-current={selected ? "true" : undefined}
+        onClick={() => setOpen((o) => !o)}
+        className={cn("h-5 gap-1 px-1.5 text-xs font-medium text-foreground", selected && "bg-accent ring-1 ring-foreground")}
+      >
+        No date &middot; {posts.length}
+        <ChevronDown aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+      </Button>
+      {open && (
+        <div
+          ref={box}
+          id={id}
+          role="group"
+          aria-label="Posts with no date"
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            setOpen(false);
+            btn.current?.focus();
+          }}
+          className="absolute left-0 top-full z-20 mt-1 max-h-80 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+        >
+          <DayPosts
+            posts={posts}
+            accounts={accounts}
+            zones={zones}
+            onPick={(id) => {
+              setOpen(false);
+              onOpen(id);
+            }}
+          />
+        </div>
+      )}
+    </span>
   );
 }
 
