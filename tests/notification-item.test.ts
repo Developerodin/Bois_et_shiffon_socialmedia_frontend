@@ -5,13 +5,14 @@ import { appendPage, popoverPlacement } from "@/components/shell/notification-be
 import { NotificationItem, dayGroup, filterNotifications, groupByDay, itemText, relativeTime } from "@/components/shell/notification-item";
 import { notificationMeta, type NotificationDto } from "@/shared";
 
-const now = new Date(2026, 11, 3, 14, 0); // 3 Dec 2026, 14:00 local
-const at = (d: number, h: number) => new Date(2026, 11, d, h, 0).toISOString();
+const now = new Date(Date.UTC(2026, 11, 3, 14, 0)); // 3 Dec 2026, 14:00 UTC
+const at = (d: number, h: number) => new Date(Date.UTC(2026, 11, d, h, 0)).toISOString();
+const UTC = { brand: "UTC", viewer: "UTC" };
 const dto = (over: Partial<NotificationDto> = {}): NotificationDto => {
   const n = { id: "n1", kind: "TASK_ASSIGNED", count: 1, brandId: "b1", taskId: "t1", taskTitle: "Write the spring post", actor: { id: "u1", name: "Ana", gone: false, client: false }, alert: null, workflow: null, readAt: null, createdAt: at(3, 13), ...over };
   return { ...n, ...notificationMeta(n) };
 };
-const html = (n: NotificationDto) => renderToStaticMarkup(createElement(NotificationItem, { n, now, action: n.action, onOpen: () => undefined }));
+const html = (n: NotificationDto) => renderToStaticMarkup(createElement(NotificationItem, { n, now, zones: UTC, action: n.action, onOpen: () => undefined }));
 
 describe("NotificationItem", () => {
   it("unread: the ink dot, a stronger title, a tinted row and 'Unread' for screen readers", () => {
@@ -68,16 +69,24 @@ describe("filters and days", () => {
     expect(filterNotifications(list.slice(1), "unread")).toEqual([]);
   });
 
-  it("groups Today, Yesterday and Earlier by the local calendar day", () => {
-    expect(dayGroup(new Date(2026, 11, 3, 0, 0).toISOString(), now)).toBe("Today");
-    expect(dayGroup(new Date(2026, 11, 2, 23, 59).toISOString(), now)).toBe("Yesterday");
-    expect(dayGroup(new Date(2026, 11, 2, 0, 0).toISOString(), now)).toBe("Yesterday");
-    expect(dayGroup(new Date(2026, 11, 1, 23, 59).toISOString(), now)).toBe("Earlier");
-    expect(groupByDay(list, now).map((g) => [g.day, g.items.map((n) => n.id)])).toEqual([["Today", ["a"]], ["Yesterday", ["b"]], ["Earlier", ["c"]]]);
-    expect(groupByDay([], now)).toEqual([]);
+  it("groups Today, Yesterday and Earlier by the brand's calendar day", () => {
+    expect(dayGroup("2026-12-03T00:00:00Z", now, "UTC")).toBe("Today");
+    expect(dayGroup("2026-12-02T23:59:00Z", now, "UTC")).toBe("Yesterday");
+    expect(dayGroup("2026-12-02T00:00:00Z", now, "UTC")).toBe("Yesterday");
+    expect(dayGroup("2026-12-01T23:59:00Z", now, "UTC")).toBe("Earlier");
+    expect(groupByDay(list, now, "UTC").map((g) => [g.day, g.items.map((n) => n.id)])).toEqual([["Today", ["a"]], ["Yesterday", ["b"]], ["Earlier", ["c"]]]);
+    expect(groupByDay([], now, "UTC")).toEqual([]);
     // Newest first inside a day, read or not.
     const today = [dto({ id: "old", createdAt: at(3, 8) }), dto({ id: "new", readAt: at(3, 13), createdAt: at(3, 13) })];
-    expect(groupByDay(today, now)[0].items.map((n) => n.id)).toEqual(["new", "old"]);
+    expect(groupByDay(today, now, "UTC")[0].items.map((n) => n.id)).toEqual(["new", "old"]);
+  });
+
+  it("days are the brand's, not UTC's or the viewer's", () => {
+    // 14:00 UTC on 3 Dec is 19:30 in Kolkata and 06:00 in Los Angeles.
+    expect(dayGroup("2026-12-02T19:00:00Z", now, "Asia/Kolkata")).toBe("Today"); // 00:30 on 3 Dec there
+    expect(dayGroup("2026-12-02T18:00:00Z", now, "Asia/Kolkata")).toBe("Yesterday"); // 23:30 on 2 Dec there
+    expect(dayGroup("2026-12-03T07:00:00Z", now, "America/Los_Angeles")).toBe("Yesterday"); // 23:00 on 2 Dec there
+    expect(dayGroup("2026-12-01T07:59:00Z", now, "America/Los_Angeles")).toBe("Earlier"); // 23:59 on 30 Nov there
   });
 
   it("says how long ago in short words", () => {
@@ -85,6 +94,11 @@ describe("filters and days", () => {
     expect(relativeTime(new Date(now.getTime() - 5 * 60_000).toISOString(), now)).toBe("5m ago");
     expect(relativeTime(new Date(now.getTime() - 3 * 3600_000).toISOString(), now)).toBe("3h ago");
     expect(relativeTime(new Date(now.getTime() - 2 * 86400_000).toISOString(), now)).toBe("2d ago");
+  });
+
+  it("past a week, the brand's day", () => {
+    expect(relativeTime("2026-11-20T20:00:00Z", now, "UTC")).toMatch(/20/);
+    expect(relativeTime("2026-11-20T20:00:00Z", now, "Asia/Kolkata")).toMatch(/21/);
   });
 });
 

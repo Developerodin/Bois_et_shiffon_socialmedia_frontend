@@ -8,13 +8,14 @@ import { notificationMeta, type NotificationDto } from "@/shared";
 import { setActiveContext } from "@/components/context/api";
 import { guardedNavigate, withdrawAgreement } from "@/components/context/unsaved";
 import { errorMessage } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { NotificationItem, filterNotifications, groupByDay, type NotificationFilter } from "@/components/shell/notification-item";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { toast } from "@/components/ui/toast";
 import { JOB_INTERVALS } from "@/components/workspace/use-job";
 import { useMediaQuery } from "@/lib/media-query";
-import { listsCare, notificationsApi, onTasksChanged } from "@/lib/tasks-api";
+import { brandBase, listsCare, notificationsApi, onTasksChanged } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { navigate, samePage, taskHref } from "@/lib/workspace-view";
 
@@ -110,6 +111,8 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const [place, setPlace] = useState<CSSProperties>({});
   const [now, setNow] = useState(() => new Date());
+  // The active brand's days and times; a notice from another brand shows in this one's zone too (one bell, one zone).
+  const { zones } = useBrandTimes(brandId ? brandBase(workspaceId, brandId) : null);
 
   const refresh = useCallback(() => {
     notificationsApi.count(workspaceId).then(setCount, () => {
@@ -381,13 +384,13 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
                 <p className="text-sm text-muted-foreground">{filter === "unread" && list.length ? "Everything here has been read." : "Task updates, workflow news and alerts show here."}</p>
               </div>
             ) : (
-              groupByDay(shown, now).map((g) => (
+              groupByDay(shown, now, zones.brand).map((g) => (
                 <section key={g.day} aria-label={g.day} className="pt-1">
                   <h3 className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{g.day}</h3>
                   <ul className="flex flex-col gap-1">
                     {g.items.map((n) => (
                       <li key={n.id}>
-                        <NotificationItem n={n} now={now} action={n.kind === "SEO_ALERT" && !dataOn ? null : actionOf(n)} onOpen={(x) => void openOne(x)} />
+                        <NotificationItem n={n} now={now} zones={zones} action={n.kind === "SEO_ALERT" && !dataOn ? null : actionOf(n)} onOpen={(x) => void openOne(x)} />
                       </li>
                     ))}
                   </ul>
