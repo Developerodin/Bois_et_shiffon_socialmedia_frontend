@@ -750,7 +750,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
                         <span className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
                           {time && <span className="shrink-0 tabular-nums">{time}</span>}
                           <span className="min-w-0 flex-1 truncate">{CHANNEL_LABEL[i.channel] ?? i.channel}</span>
-                          {yours && <span className="basis-full tabular-nums text-[11px]">{yours}</span>}
+                          {yours && <span className="basis-full tabular-nums text-xs">{yours}</span>}
                         </span>
                         <span title={i.title} className="col-span-2 row-start-2 text-sm @min-[640px]/cal:col-span-1 @min-[640px]/cal:col-start-2 @min-[640px]/cal:row-start-1 @min-[640px]/cal:truncate">
                           {i.title}
