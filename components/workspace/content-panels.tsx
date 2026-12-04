@@ -1018,9 +1018,10 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
 }
 
 /**
- * Month's posts with no date, behind one "No date · N" button: it opens their cards in a panel over the grid (Esc, the
- * button or a press outside closes it), so they take one short line however many there are. The button is marked
- * while the open post is one of them.
+ * Month's posts with no date, behind one "No date · N" button: it opens them as a day's popover lists them (DayPosts,
+ * each row a tab stop) in a panel over the grid, so they take one short line however many there are. Focus moves to the
+ * first row on open; Esc gives it back to the button; the button, a press outside or picking a post closes it. The
+ * button is marked while the open post is one of them.
  */
 function UndatedPosts({ posts, accounts, onOpen, selectedId, zones }: { posts: ContentItem[]; accounts: readonly Connection[] | null; onOpen: (id: string) => void; selectedId: string | null; zones: Zones }) {
   const [open, setOpen] = useState(false);
@@ -1029,6 +1030,7 @@ function UndatedPosts({ posts, accounts, onOpen, selectedId, zones }: { posts: C
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
+    box.current?.querySelector<HTMLElement>("button")?.focus();
     const down = (e: PointerEvent) => {
       const t = e.target as Node;
       if (!box.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
@@ -1064,11 +1066,17 @@ function UndatedPosts({ posts, accounts, onOpen, selectedId, zones }: { posts: C
             setOpen(false);
             btn.current?.focus();
           }}
-          className="absolute left-0 top-full z-20 mt-1 flex max-h-72 w-72 max-w-[calc(100vw-2rem)] flex-col gap-1 overflow-y-auto rounded-2xl border border-border bg-popover p-2 shadow-lg"
+          className="absolute left-0 top-full z-20 mt-1 max-h-80 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
         >
-          {posts.map((i) => (
-            <PostCard key={i.id} item={i} accounts={accounts} onOpen={onOpen} form="line" selected={i.id === selectedId} zones={zones} />
-          ))}
+          <DayPosts
+            posts={posts}
+            accounts={accounts}
+            zones={zones}
+            onPick={(id) => {
+              setOpen(false);
+              onOpen(id);
+            }}
+          />
         </div>
       )}
     </span>
