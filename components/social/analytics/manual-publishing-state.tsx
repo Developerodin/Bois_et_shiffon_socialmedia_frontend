@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CalendarPlus } from "lucide-react";
 import { request } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { ContentItem } from "@/components/workspace/content-panels";
@@ -11,7 +12,6 @@ import type { ManualChannel } from "@/lib/analytics-channels";
 import { calendarHref } from "@/lib/calendar-filter";
 import { STATUS_LABEL } from "@/lib/post-labels";
 import { attentionPosts } from "@/lib/social-channels";
-import { dayTime } from "@/lib/time";
 import { AnalyticsEmptyState } from "./analytics-states";
 import type { Icon } from "./channel-icons";
 
@@ -32,6 +32,7 @@ export function plannedPosts(items: readonly ContentItem[], postChannel: string,
  * filter), and its next planned posts from the calendar's list (GET content, filtered here). The list is a help, not the point: when it can't be read, it is just left out.
  */
 export function ManualPublishingState({ base, channel, icon, status }: { base: string; channel: ManualChannel; icon: Icon; status?: ReactNode }) {
+  const { fmt } = useBrandTimes(base);
   const [items, setItems] = useState<ContentItem[] | null | "failed">(null);
   useEffect(() => {
     let live = true;
@@ -63,14 +64,14 @@ export function ManualPublishingState({ base, channel, icon, status }: { base: s
           <Link href={calendarHref({ channel: channel.postChannel, status: "published" })}>See published posts</Link>
         </Button>
       }
-      aside={items === "failed" ? undefined : <Planned channel={channel} posts={planned} />}
+      aside={items === "failed" ? undefined : <Planned channel={channel} posts={planned} fmt={fmt} />}
     >
       {channel.workflow} Because the posts don&apos;t go out through a connection, {channel.label} sends no numbers here: reach, likes and the rest are in {channel.label}&apos;s own analytics.
     </AnalyticsEmptyState>
   );
 }
 
-function Planned({ channel, posts }: { channel: ManualChannel; posts: ContentItem[] | null }) {
+function Planned({ channel, posts, fmt }: { channel: ManualChannel; posts: ContentItem[] | null; fmt: (iso: string) => string }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -93,7 +94,7 @@ function Planned({ channel, posts }: { channel: ManualChannel; posts: ContentIte
             <li key={p.id}>
               <Link href={calendarHref({ channel: channel.postChannel }, p.id)} title={p.title} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                 <span className="min-w-[8rem] flex-1 truncate text-sm">{p.title || "Untitled"}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{p.scheduledFor ? dayTime(p.scheduledFor) : "No date"}</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{p.scheduledFor ? fmt(p.scheduledFor) : "No date"}</span>
                 <StatusBadge quiet status={p.status}>
                   {STATUS_LABEL[p.status] ?? p.status}
                 </StatusBadge>
