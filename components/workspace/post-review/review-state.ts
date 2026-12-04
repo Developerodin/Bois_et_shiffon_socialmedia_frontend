@@ -78,13 +78,13 @@ export function pictureChips(key: string, index: number, total: number, provider
 }
 
 /**
- * A post's picture count against its channel's minimum, for list rows that have no post view ("1 / 2 pictures"):
- * only for formats that need more than one picture or are short of their minimum; null otherwise. Counted from the
- * draft's keys (draftPictureCount), usable ones only (Instagram: JPEG).
+ * A post's usable picture count against its channel's minimum, for list rows that have no post view ("1 / 2
+ * pictures"): only when it is short of that minimum; null otherwise (the row's own "3 pictures", postCardLine, says how
+ * many it has). Counted from the draft's keys (draftPictureCount), usable ones only (Instagram: JPEG).
  */
 export function pictureState(channel: string, provider: string | null, keys: readonly string[] | undefined): string | null {
   const [min] = (CHANNEL_IMAGES as Record<string, readonly [number, number]>)[channel] ?? [0, 0];
   if (!min) return null;
   const { usable } = draftPictureCount(provider, keys ?? []);
-  return min > 1 || usable < min ? `${usable} / ${min} picture${min === 1 ? "" : "s"}` : null;
+  return usable < min ? `${usable} / ${min} picture${min === 1 ? "" : "s"}` : null;
 }

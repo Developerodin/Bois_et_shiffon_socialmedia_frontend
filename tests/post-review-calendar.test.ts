@@ -7,11 +7,12 @@ import { DayRow } from "@/components/calendar/month-grid";
 import { pictureState } from "@/components/workspace/post-review/review-state";
 
 describe("the calendar's day popover rows", () => {
-  it("say how many pictures a carousel has against its minimum, and when a single-picture post has none", () => {
+  it("say how many usable pictures a post has against its minimum only when it is short", () => {
     expect(pictureState("INSTAGRAM_CAROUSEL", "INSTAGRAM", ["w/b/1.jpg"])).toBe("1 / 2 pictures");
     expect(pictureState("INSTAGRAM_CAROUSEL", "INSTAGRAM", ["w/b/1.jpg", "w/b/2.png"])).toBe("1 / 2 pictures");
     expect(pictureState("INSTAGRAM_POST", "INSTAGRAM", [])).toBe("0 / 1 picture");
     expect(pictureState("INSTAGRAM_POST", "INSTAGRAM", ["w/b/1.jpg"])).toBeNull();
+    expect(pictureState("INSTAGRAM_CAROUSEL", "INSTAGRAM", ["w/b/1.jpg", "w/b/2.jpg", "w/b/3.jpg"])).toBeNull();
     expect(pictureState("FACEBOOK_POST", "META", [])).toBeNull();
   });
   it("show the post's picture beside the row", () => {
