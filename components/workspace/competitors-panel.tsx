@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Coins, ExternalLink, Loader2, MoreHorizontal, Plus, RotateCw, Search, Trash2, X } from "lucide-react";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -12,13 +13,13 @@ import { ScoreRing, scoreTone } from "@/components/workspace/score-ring";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { auditAllSummary, lastFailureNote, PARTIAL_AUDIT_NOTE, planAuditAll, readApproach, rowStatus } from "@/lib/competitor-audit";
 import { makePresser } from "@/lib/presser";
-import { dayDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import type { Zones } from "@/lib/zoned-time";
 import { safeHttpUrl, type AuditAllQueued, type CompetitorAudit, type CompetitorCredits, type CompetitorDto as Competitor, type CompetitorsListDto as Data } from "@/shared";
 
 /** The last audit's failure: a neutral note when the site blocked us (lastFailureNote), else the error in red. */
-function LastFailure({ c, className }: { c: Competitor; className?: string }) {
-  const note = c.auditRunning ? null : lastFailureNote(c);
+function LastFailure({ c, zones, className }: { c: Competitor; zones: Zones; className?: string }) {
+  const note = c.auditRunning ? null : lastFailureNote(c, zones);
   if (!note) return null;
   return <p className={cn(note.soft ? "text-muted-foreground" : "text-destructive", className)}>{note.text}</p>;
 }
@@ -255,6 +256,7 @@ const FEW = 3;
 /** agents.run gates adding, auditing and removing: the routes refuse those without it. */
 export function CompetitorsPanel({ base, canRun, onOpen, onFind }: { base: string; canRun: boolean; onOpen: (id: string) => void; onFind: () => void }) {
   const { data, failed, reload, starting } = useCompetitors(base);
+  const times = useBrandTimes(base);
   const [adding, setAdding] = useState(false);
   const [addPending, setAddPending] = useState(false);
   const [name, setName] = useState("");
@@ -369,7 +371,7 @@ export function CompetitorsPanel({ base, canRun, onOpen, onFind }: { base: strin
           </div>
           <ul className="divide-y divide-border">
             {data.competitors.map((c) => {
-              const status = rowStatus(c);
+              const status = rowStatus(c, times.zones);
               return (
                 <li key={c.id} className={cn("relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 hover:bg-muted/50", COLS)}>
                   {/* The name's button covers the row (after:inset-0), so the whole row opens the peek; the actions sit above it. */}
@@ -410,7 +412,7 @@ export function CompetitorsPanel({ base, canRun, onOpen, onFind }: { base: strin
                     {c.audit && (
                       <span className={cn("@3xl:col-start-7 @3xl:row-start-1", c.audit.stale && "text-warning")}>
                         <span className="@3xl:sr-only">Checked </span>
-                        {dayDate(c.audit.createdAt)}
+                        {times.fmt(c.audit.createdAt, "date")}
                         {c.audit.stale && (
                           <>
                             <span aria-hidden="true"> · old</span>
@@ -492,6 +494,7 @@ function useFullAudit(base: string, competitorId: string, auditId: string | null
 
 export function CompetitorView({ base, canRun, id, onLoaded }: { base: string; canRun: boolean; id: string; onLoaded?: () => void }) {
   const { data, failed, reload } = useCompetitors(base);
+  const times = useBrandTimes(base);
   const c = data?.competitors.find((x) => x.id === id);
   const found = !!c;
   useEffect(() => {
@@ -511,7 +514,7 @@ export function CompetitorView({ base, canRun, id, onLoaded }: { base: string; c
       ) : !summary ? (
         <div className="flex flex-col items-start gap-3 p-6">
           <p className="text-sm text-muted-foreground">No audit for this competitor yet.</p>
-          <LastFailure c={c} className="text-sm" />
+          <LastFailure c={c} zones={times.zones} className="text-sm" />
           {credits && <FreshAudit base={base} c={c} credits={credits} onDone={reload} />}
         </div>
       ) : !a ? (
@@ -532,14 +535,14 @@ export function CompetitorView({ base, canRun, id, onLoaded }: { base: string; c
                     c.domain
                   );
                 })()}{" "}
-                · last checked {dayDate(a.createdAt)}
+                · last checked {times.fmt(a.createdAt, "date")}
                 {a.partial ? "" : ` · ${a.pagesRead} pages read`}
               </p>
               {a.stale && <p className="mt-1 text-xs text-warning">Over 30 days old: run a fresh audit for current numbers.</p>}
             </div>
             {credits && <FreshAudit base={base} c={c} credits={credits} onDone={reload} />}
           </div>
-          <LastFailure c={c} className="-mt-3 text-sm" />
+          <LastFailure c={c} zones={times.zones} className="-mt-3 text-sm" />
           {a.partial && <p className="-mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{PARTIAL_AUDIT_NOTE}</p>}
 
           <div className="flex flex-wrap gap-5 rounded-xl border border-border p-4">

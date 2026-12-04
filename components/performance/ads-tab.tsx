@@ -120,7 +120,7 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
         className="flex flex-col gap-4"
       >
         {sources.map((s) => (
-          <SyncedAt key={s.id} source={s} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.META_ADS}/sync`} name={sources.length > 1 && s.label ? s.label : undefined} onChanged={onSourceChanged} />
+          <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.META_ADS}/sync`} name={sources.length > 1 && s.label ? s.label : undefined} onChanged={onSourceChanged} />
         ))}
         {empty ? (
           <p className="text-sm text-muted-foreground">No ad spend in these dates.</p>
