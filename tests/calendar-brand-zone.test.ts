@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { dayKey, gridRange, groupByDay, monthGrid, newPostTime, shortTime, zoneMonth } from "@/lib/calendar-month";
 import { channelCounts } from "@/lib/social-channels";
-import { dayStart, zoneDay } from "@/lib/zoned-time";
+import { dayStart, shortDay, zoneDay } from "@/lib/zoned-time";
 
 // The viewer's browser in New York; the brand in Kolkata or Paris. Every result must follow the brand's zone.
 beforeAll(() => {
@@ -99,5 +99,23 @@ describe("New post from a day, in the brand's zone", () => {
   it("31 Dec into 1 Jan", () => {
     expect(newPostTime("2027-01-01", new Date("2026-12-31T22:00:00Z"), PAR)).toBe("2027-01-01T10:00");
     expect(newPostTime("2026-12-31", new Date("2026-12-31T22:00:00Z"), PAR)).toBeNull();
+  });
+});
+
+describe("a post's day beside the calendar (the post panel's header, an agent's waiting list)", () => {
+  // Midday on a day in Kolkata: shown with that day's words in any locale the viewer has.
+  const noonIst = (day: string) => shortDay(`${day}T06:30:00Z`, KOL);
+  it("00:15 on 3 Dec in Kolkata (18:45Z on 2 Dec) shows 3 Dec, though it is still 2 Dec in New York", () => {
+    const iso = "2026-12-02T18:45:00Z";
+    expect(shortDay(iso, KOL)).toBe(noonIst("2026-12-03"));
+    expect(shortDay(iso, KOL)).not.toBe(noonIst("2026-12-02"));
+    expect(shortDay(iso, "America/New_York")).toBe(noonIst("2026-12-02"));
+  });
+  it("23:45 on 2 Dec in Kolkata (18:15Z) shows 2 Dec", () => {
+    expect(shortDay("2026-12-02T18:15:00Z", KOL)).toBe(noonIst("2026-12-02"));
+  });
+  it("year edge: 00:30 on 1 Jan IST (19:00Z on 31 Dec) shows 1 Jan", () => {
+    expect(shortDay("2026-12-31T19:00:00Z", KOL)).toBe(noonIst("2027-01-01"));
+    expect(shortDay("2026-12-31T19:00:00Z", "America/New_York")).toBe(noonIst("2026-12-31"));
   });
 });

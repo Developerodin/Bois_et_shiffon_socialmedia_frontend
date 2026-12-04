@@ -38,7 +38,7 @@ import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime, zoneMonth } from "@/lib/calendar-month";
-import { browserZone, zoneDay, zonedDayTime } from "@/lib/zoned-time";
+import { browserZone, shortDay, zoneDay, zonedDayTime } from "@/lib/zoned-time";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
 import { CHANNEL_LABEL, channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
@@ -159,7 +159,27 @@ export function LoadGate({
 export { CHANNEL_LABEL, STATUS_LABEL };
 const PUBLISH_ISSUE = { FAILED: "Not posted", CHECK: "Check needed" };
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommend", HOLD: "Hold", REJECT: "Reject" };
-const day = (iso: string, zone: string = browserZone()) => new Date(iso).toLocaleDateString(undefined, { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
+
+/**
+ * The brand's zone (BrandProfile.timeZone, from the campaigns read), for panels outside the calendar that show a post's
+ * day: undefined while it is read, so nothing shows a day in the wrong zone first; the browser's when the brand has none
+ * or the read fails, as the calendar does. Read once per mount: a zone changed meanwhile shows on the next opening.
+ */
+function useBrandZone(base: string): string | undefined {
+  const [zone, setZone] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    setZone(undefined);
+    request<{ timeZone: string | null }>(`${base}/campaigns`).then(
+      (r) => live && setZone(r.timeZone),
+      () => live && setZone(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [base]);
+  return zone === undefined ? undefined : zone || browserZone();
+}
 
 /* ───────────── Ideas panel ───────────── */
 
@@ -727,7 +747,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
       <ol className="flex flex-col">
         {[...groups].map(([k, list]) => (
           <li key={k}>
-            <p className="sticky top-0 z-[1] bg-background/95 px-4 py-1 text-xs font-semibold text-muted-foreground backdrop-blur">{k === "unscheduled" ? "No date" : day(list[0].scheduledFor!, zone)}</p>
+            <p className="sticky top-0 z-[1] bg-background/95 px-4 py-1 text-xs font-semibold text-muted-foreground backdrop-blur">{k === "unscheduled" ? "No date" : shortDay(list[0].scheduledFor!, zone)}</p>
             <ul className="divide-y divide-border">
               {list.map((i) => {
                 const time = i.scheduledFor ? shortTime(i.scheduledFor, zone) : null;
@@ -1262,7 +1282,8 @@ function ShowOnCalendar({ id, at }: { id: string; at: string }) {
 export function StageQueue({ base, agentKey, exclude, onOpenPost, title = "Still waiting at this stage" }: { base: string; agentKey: string; exclude: readonly string[]; onOpenPost: (id: string) => void; /** The section heading (the agent drawer names its scope). */ title?: string }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
-  if (!data) return null;
+  const zone = useBrandZone(base);
+  if (!data || !zone) return null;
   const groups = stageQueue(agentKey, data)
     .map((g) => ({ ...g, posts: g.posts.filter((p) => !exclude.includes(p.id)) }))
     .filter((g) => g.posts.length);
@@ -1279,7 +1300,7 @@ export function StageQueue({ base, agentKey, exclude, onOpenPost, title = "Still
                 <button type="button" onClick={() => onOpenPost(p.id)} className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                   <span className="min-w-0">
                     <span className="block truncate">{p.title}</span>
-                    <span className="block text-xs text-muted-foreground">{CHANNEL_LABEL[p.channel] ?? p.channel} · {p.scheduledFor ? day(p.scheduledFor) : "no date"}</span>
+                    <span className="block text-xs text-muted-foreground">{CHANNEL_LABEL[p.channel] ?? p.channel} · {p.scheduledFor ? shortDay(p.scheduledFor, zone) : "no date"}</span>
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground">Open post</span>
                 </button>
@@ -1295,6 +1316,8 @@ export function StageQueue({ base, agentKey, exclude, onOpenPost, title = "Still
 export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; onLoaded?: () => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
+  // The header's day in the brand's zone, as the calendar and the Date and time row show it.
+  const zone = useBrandZone(base);
   // A post outside the calendar window (an old one, opened from a link) isn't in the list: ask for it by id, once per id.
   // lookup: loading until answered; "done" with no post is a 404, "failed" shows a retry.
   const [outside, setOutside] = useState<ContentItem | null>(null);
@@ -1373,7 +1396,8 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
             <div className="flex flex-col items-start gap-1.5 text-xs">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                 <span>
-                  {CHANNEL_LABEL[item.channel]} · {item.scheduledFor ? day(item.scheduledFor) : "no date"}
+                  {CHANNEL_LABEL[item.channel]}
+                  {item.scheduledFor ? (zone ? ` · ${shortDay(item.scheduledFor, zone)}` : "") : " · no date"}
                   {item.latest ? ` · draft v${item.latest.version}` : ""}
                 </span>
                 <span className={cn("rounded-full border px-2 py-0.5 font-medium", TONE_CLASS[toneOf(item.publishIssue ?? item.status)])}>{statusText(item)}</span>

@@ -44,6 +44,9 @@ export function instantOf(wall: string, zone: string): Date | null {
   return c.ok ? c.at : null;
 }
 
+/** "Thu, 3 Dec" (in the viewer's language): the day `iso` falls on in `zone`, as a post's day is shown beside the calendar. */
+export const shortDay = (iso: string, zone: string): string => new Date(iso).toLocaleDateString(undefined, { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
+
 /** The day (YYYY-MM-DD) `instant` falls on in `zone`: a calendar day key in that zone. */
 export const zoneDay = (instant: Date, zone: string): string => wallIn(instant, zone).slice(0, 10);
 
