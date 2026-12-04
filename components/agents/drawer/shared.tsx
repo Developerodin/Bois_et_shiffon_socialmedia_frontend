@@ -8,6 +8,7 @@ import { StageQueue } from "@/components/workspace/content-panels";
 import { readable } from "@/lib/agent-message";
 import { runPosts } from "@/lib/agent-drawer";
 import { nothingToDo } from "@/lib/agent-runs";
+import { cn } from "@/lib/utils";
 import type { DrawerData } from "@/components/agents/drawer/types";
 
 /** A titled block of the drawer with its scope said under the title ("Latest run", "Waiting now across all posts"). */
@@ -104,12 +105,12 @@ export function WaitingNow({ d }: { d: DrawerData }) {
   return <StageQueue base={d.base} agentKey={d.agentKey} exclude={exclude} onOpenPost={d.onOpenPost} title="Waiting now across all posts" />;
 }
 
-/** A small "label value" pair for summary strips. */
-export function Stat({ label, value }: { label: string; value: ReactNode }) {
+/** A small "label value" pair for summary strips. wrap: the value wraps instead of truncating (a long time pair). */
+export function Stat({ label, value, wrap = false }: { label: string; value: ReactNode; wrap?: boolean }) {
   return (
     <div className="min-w-0">
       <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-      <dd className="truncate text-sm font-medium tabular-nums">{value}</dd>
+      <dd className={cn("text-sm font-medium tabular-nums", wrap ? "break-words" : "truncate")}>{value}</dd>
     </div>
   );
 }

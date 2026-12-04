@@ -93,9 +93,10 @@ describe("workflow stage flags", () => {
     expect(stageFlag("planner", queues({}))).toBeNull();
   });
 
-  it("has Quality need attention for blocked drafts or approvals waiting", () => {
+  it("has Quality need attention for blocked drafts, and wait for approval while posts await it", () => {
     expect(stageFlag("quality", queues({ blocked: 1 }))).toBe("attention");
-    expect(stageFlag("quality", queues({ awaitingApproval: 2 }))).toBe("attention");
+    expect(stageFlag("quality", queues({ blocked: 1, awaitingApproval: 2 }))).toBe("attention");
+    expect(stageFlag("quality", queues({ awaitingApproval: 2 }))).toBe("approval");
     expect(stageFlag("quality", queues({ toCheck: 3 }))).toBeNull();
     expect(stageFlag("scout", queues({ newIdeas: 5 }))).toBeNull();
     expect(stageFlag("quality", workflowCounts(null, null))).toBeNull();

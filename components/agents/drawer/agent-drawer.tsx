@@ -14,6 +14,7 @@ import type { DrawerData, DrawerOutputsProps } from "@/components/agents/drawer/
 import { useRunEvents } from "@/components/agents/run-events";
 import { useRunAgent } from "@/components/agents/use-run-agent";
 import { useBrandTimes } from "@/components/shell/brand-zone";
+import { useCurrentWorkflowId, useWorkflow } from "@/components/workflow/api";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useBrandData, type ContentItem } from "@/components/workspace/content-panels";
@@ -27,6 +28,7 @@ import { withPrice } from "@/lib/plan-credits";
 import type { Tone } from "@/lib/status";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { failureIsCurrent } from "@/lib/workflow-card";
 
 type Tab = "overview" | "outputs" | "activity";
 const TABS: readonly { key: Tab; label: string }[] = [
@@ -196,6 +198,11 @@ function OverviewTab({ d, contract, running }: { d: DrawerData; contract: Drawer
   const last = d.agent?.lastRun;
   const { fmt } = useBrandTimes(d.base);
   const idle = nothingToDo(d.agent ?? undefined);
+  // The current workflow (the workflow card's shared request): a failed run is red only while it is that workflow's
+  // failed step; otherwise it is history, muted and dated.
+  const workflow = useWorkflow(d.base, useCurrentWorkflowId(d.base) ?? null).data ?? null;
+  const failedNow = !idle && failureIsCurrent(d.agentKey, workflow);
+  const failedWhen = timeAgo(last?.finishedAt ?? last?.startedAt);
   const counts = d.posts ? workflowCounts(null, d.posts) : null;
   const rows = WORKLOAD[d.agentKey] ?? [];
   return (
@@ -205,9 +212,14 @@ function OverviewTab({ d, contract, running }: { d: DrawerData; contract: Drawer
           <>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               <Stat label="State" value={idle ? "Nothing to do" : STAGE_LABEL[stageState(last)]} />
-              <Stat label={last.finishedAt ? "Finished" : "Started"} value={last.finishedAt ? fmt(last.finishedAt, "clock") : last.startedAt ? fmt(last.startedAt, "clock") : "Waiting to start"} />
+              <Stat wrap label={last.finishedAt ? "Finished" : "Started"} value={last.finishedAt ? fmt(last.finishedAt, "clock") : last.startedAt ? fmt(last.startedAt, "clock") : "Waiting to start"} />
             </dl>
-            {last.status === "FAILED" && last.error && <p className={cn("text-sm", idle ? "text-muted-foreground" : "text-destructive")}>{readable(last.error)}</p>}
+            {last.status === "FAILED" && last.error && (
+              <p className={cn("text-sm", failedNow ? "text-destructive" : "text-muted-foreground")}>
+                {!failedNow && !idle && failedWhen && `Last run ${failedWhen}: `}
+                {readable(last.error)}
+              </p>
+            )}
           </>
         ) : (
           <p className="text-sm text-muted-foreground">It hasn&rsquo;t run yet for this business.</p>

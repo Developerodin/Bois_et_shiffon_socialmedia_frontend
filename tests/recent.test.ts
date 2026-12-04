@@ -130,6 +130,8 @@ describe("timeAgo with epoch ms", () => {
     expect(timeAgo(NOW - 3 * 60_000, NOW)).toBe("3 min ago");
     expect(timeAgo(NOW - 2 * 3600_000, NOW)).toBe("2 h ago");
     expect(timeAgo(NOW - 5 * day, NOW)).toBe("5 d ago");
+    expect(timeAgo(NOW - 5 * day, NOW, { short: true })).toBe("5 d");
+    expect(timeAgo(NOW - 3 * 60_000, NOW, { short: true })).toBe("3 min");
     expect(timeAgo(null)).toBeNull();
   });
 });
