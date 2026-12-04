@@ -109,7 +109,8 @@ export function addPhotosEdit(version: number, body: DraftBody, added: readonly 
 /**
  * The edit call that takes the picture `key` off draft `version`: its pictures in order, minus that one, as the same
  * "edit" addPhotosEdit sends (a new version, Quality and approval again). By key, not position, so a reordered draft
- * never loses another picture; a stale `version` is refused by the server (409). The server logs the removal.
+ * never loses another picture; a stale `version` is refused by the server (409). The server logs the removal and, on
+ * a carousel, drops the picture's slide note with it (the notes are sent back unchanged, so the server does it).
  */
 export function removePhotoEdit(version: number, body: DraftBody, key: string) {
   return photosEdit(version, body, (body.photoKeys ?? []).filter((k) => k !== key));

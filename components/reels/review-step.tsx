@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import { CAPTION_LIMITS, safeHttpUrl, type ReelDetail } from "@/shared";
+import { CAPTION_LIMITS, CHANNEL_SPEC, safeHttpUrl, type ReelDetail } from "@/shared";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { ChecksList } from "@/components/ui/checks-list";
@@ -210,7 +210,8 @@ function CaptionEdit({ workspaceId, brandId, detail, saving, setSaving, download
   const length = postTextLength(caption, detail.aiDisclosure, tags);
   const dirty = !!edit && (caption !== savedCaption || tags.join(" ") !== savedTags.join(" "));
   const lock = editLock(detail);
-  const { hashtagsMax, captionMax } = CAPTION_LIMITS;
+  const { captionMax } = CAPTION_LIMITS;
+  const hashtagsMax = CHANNEL_SPEC.INSTAGRAM_REEL.hashtags.max;
   // The caption limit is checked against the whole posted text (caption, AI line, tags), as Instagram counts it.
   const reason = tags.length > hashtagsMax ? `A reel takes at most ${hashtagsMax} hashtags.`
     : length > captionMax ? `The post is over ${captionMax} characters. Shorten the caption or the hashtags.`

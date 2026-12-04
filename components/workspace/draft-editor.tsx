@@ -8,13 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { CAPTION_LIMITS, captionMaxFor, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
+import { captionMaxFor, hashtagLimitFor, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
 import { MadeForKids, PRIVACY_LABEL, tagList } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
 
 type Body = NonNullable<ContentItem["latest"]>["body"];
 const EMPTY: Body = { hook: "", caption: "", hashtags: [], slides: [], script: [], pinTitle: "", altText: "" };
-const HASHTAGS_MAX = CAPTION_LIMITS.hashtagsMax;
 const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
 
 /**
@@ -59,6 +58,8 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
   const captionRef = useRef<HTMLTextAreaElement>(null);
 
   const ch = item.channel;
+  // The channel's hashtag limit (CHANNEL_SPEC): Instagram refuses past it, elsewhere the counter only turns red.
+  const tagLimit = hashtagLimitFor(ch);
   // Limits shared with server/content/rules.ts, New post and the publish check (Pinterest's is checked in rules only).
   const captionMax = captionMaxFor(ch);
   const body: Body = {
@@ -106,9 +107,8 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
       captionRef.current?.focus();
       return false;
     }
-    // Instagram allows 5; elsewhere more is only a warning (server/content/rules.ts), shown by the counter turning red.
-    if (ch.startsWith("INSTAGRAM") && body.hashtags.length > HASHTAGS_MAX) {
-      setError(`Instagram allows ${HASHTAGS_MAX} hashtags at most.`);
+    if (tagLimit.over === "blocker" && body.hashtags.length > tagLimit.max) {
+      setError(`Instagram allows ${tagLimit.max} hashtags at most.`);
       return false;
     }
     setPending(true);
@@ -188,7 +188,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel }: { url: string; item: 
         <Textarea id="ed-caption" ref={captionRef} value={caption} onChange={(e) => setCaption(e.target.value)} rows={8} aria-invalid={!caption.trim() && Boolean(error)} />
       </div>
       <div className={field}>
-        <span className="flex justify-between"><label htmlFor="ed-tags" className={label}>Hashtags <span className="font-normal text-muted-foreground">(separate with spaces, {HASHTAGS_MAX} at most)</span></label>{count(body.hashtags.length, HASHTAGS_MAX)}</span>
+        <span className="flex justify-between"><label htmlFor="ed-tags" className={label}>Hashtags <span className="font-normal text-muted-foreground">(separate with spaces, {tagLimit.max} at most)</span></label>{count(body.hashtags.length, tagLimit.max)}</span>
         <Input id="ed-tags" value={hashtags} onChange={(e) => setHashtags(e.target.value)} className="h-11" placeholder="#boismassif #artdevivre" />
       </div>
       {ch === "INSTAGRAM_CAROUSEL" && (
