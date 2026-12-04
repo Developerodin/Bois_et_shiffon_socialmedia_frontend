@@ -19,8 +19,16 @@ const ERRORS: Record<string, string> = {
   AccessDenied: "Google sign-in was cancelled or not allowed for this account.",
   OAuthAccountNotLinked: "This email already has an account. Sign in with email and password.",
   OAuthCallbackError: "Google sign-in didn't complete. Try again.",
-  Configuration: "Google sign-in isn't set up correctly. Ask an admin to check the Google client settings.",
+  // Auth.js reports any server-side failure as Configuration, most often a Google account the server refused to link
+  // because this browser is still signed in as someone else.
+  Configuration: "Google sign-in couldn't finish. If this browser is signed in to another account, sign out of it first, then try again. If it keeps happening, ask an admin.",
 };
+
+/** The message for ?error= on the way back from Auth.js. Unknown values get a plain retry, never "wrong password". */
+export function redirectErrorMessage(error: string | undefined): string | null {
+  if (!error) return null;
+  return ERRORS[error] ?? "Sign-in didn't complete. Try again.";
+}
 
 /** Entrance stagger for the n-th part of the form (with the .rise-in class). */
 const rise = (n: number) => ({ animationDelay: `${n * 40}ms` });
@@ -45,8 +53,8 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [googlePending, setGooglePending] = useState(false);
-  // ?error= comes back from Google; an unknown value reads as a wrong password.
-  const [message, setMessage] = useState<string | null>(error ? (ERRORS[error] ?? ERRORS.invalid) : null);
+  // ?error= comes back from Google or Auth.js.
+  const [message, setMessage] = useState<string | null>(redirectErrorMessage(error));
   const [google, setGoogle] = useState(false);
 
   useEffect(() => {
@@ -54,12 +62,13 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
     // Expired session (from a server fetch or a redirect): what was opened here is not for the next person.
     if (expired) clearAllRecent();
     void getProviders().then((p) => live && setGoogle(Boolean(p?.google)), () => {});
-    // Already signed in: go where they were headed. Not after an "expired" bounce, so a half-valid session can't loop.
-    if (!expired) void getSession().then((s) => live && s?.user && router.replace(next), () => {});
+    // Already signed in: go where they were headed. Not after an "expired" bounce, so a half-valid session can't loop,
+    // and not with an error to read (a refused Google link leaves the other account signed in).
+    if (!expired && !error) void getSession().then((s) => live && s?.user && router.replace(next), () => {});
     return () => {
       live = false;
     };
-  }, [next, expired, router]);
+  }, [next, expired, error, router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
