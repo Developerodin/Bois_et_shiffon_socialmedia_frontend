@@ -44,6 +44,24 @@ export function instantOf(wall: string, zone: string): Date | null {
   return c.ok ? c.at : null;
 }
 
+/** "Thu, 3 Dec" (in the viewer's language): the day `iso` falls on in `zone`, as a post's day is shown beside the calendar. */
+export const shortDay = (iso: string, zone: string): string => new Date(iso).toLocaleDateString(undefined, { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
+
+/** The day (YYYY-MM-DD) `instant` falls on in `zone`: a calendar day key in that zone. */
+export const zoneDay = (instant: Date, zone: string): string => wallIn(instant, zone).slice(0, 10);
+
+/**
+ * The first instant of `day` (YYYY-MM-DD) in `zone`: its midnight, or its first real hour when midnight is in a DST gap
+ * (as the server's dayBounds in post-date.ts).
+ */
+export function dayStart(day: string, zone: string): Date {
+  for (const hm of ["00:00", "01:00", "02:00"]) {
+    const at = instantOf(`${day}T${hm}`, zone);
+    if (at) return at;
+  }
+  return new Date(`${day}T00:00:00Z`);
+}
+
 // Browsers can still report a zone by its old name (Chrome: "Asia/Calcutta"): shown by today's.
 const RENAMED: Record<string, string> = { "Asia/Calcutta": "Asia/Kolkata", "Asia/Saigon": "Asia/Ho_Chi_Minh", "Asia/Katmandu": "Asia/Kathmandu", "Asia/Rangoon": "Asia/Yangon", "Europe/Kiev": "Europe/Kyiv" };
 

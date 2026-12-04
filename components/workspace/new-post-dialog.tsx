@@ -39,7 +39,7 @@ const rezone = (wall: string, from: string, to: string) => {
  * `filter`: the calendar's channel filter (a channel or a group); the dialog offers that channel's choices and starts on
  * the first. Without it, every channel. `reelsOn`: the Reels pages are on, so a Reel links to them.
  */
-export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, filter, reelsOn = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; filter?: string; reelsOn?: boolean }) {
+export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, atZone, filter, reelsOn = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; /** The zone `at` is a wall time in (the calendar's); the browser's when not given. */ atZone?: string; filter?: string; reelsOn?: boolean }) {
   const workspaceId = workspaceIdOf(base);
   const brandId = base.split("/brands/")[1];
   const choices = composeChoices(filter);
@@ -84,15 +84,15 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setPinTitle("");
     setPinLink("");
     setYouTube(emptyYouTubeDraft());
-    setWhen(at ? rezone(at, browserZone(), zone) : "");
+    setWhen(at ? rezone(at, atZone ?? browserZone(), zone) : "");
     setError("");
     setRequestId(crypto.randomUUID());
   }
   // Opened by the caller: start fresh, as the button does.
   useEffect(() => {
     if (controlled && openProp) reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset reads `at` and `startChannel`, listed; it is remade each render
-  }, [controlled, openProp, at, startChannel]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset reads `at`, `atZone` and `startChannel`, listed; it is remade each render
+  }, [controlled, openProp, at, atZone, startChannel]);
 
   if (!canCreate || !workspaceId || !brandId) return null;
 

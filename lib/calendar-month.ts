@@ -1,4 +1,6 @@
-/** A local date as YYYY-MM-DD: the calendar's day key (the viewer's day, not the UTC one). */
+import { browserZone, dayStart, instantOf, wallIn, zoneDay } from "@/lib/zoned-time";
+
+/** A grid date (a local Date made by monthGrid) as YYYY-MM-DD: the calendar's day key. A post's instant goes through zoneDay. */
 export const dayKey = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /**
@@ -12,23 +14,35 @@ export function monthGrid(year: number, month: number): Date[] {
   return Array.from({ length: weeks * 7 }, (_, n) => new Date(year, month, 1 - lead + n));
 }
 
-/** The grid's dates as the content list's ?from&to: the first day's midnight to the midnight after the last day. */
-export function gridRange(grid: Date[]): { from: string; to: string } {
+/**
+ * The grid's dates as the content list's ?from&to: the first day's start to the start of the day after the last, in
+ * `zone` (the brand's, else the browser's), so a post shows on the day it falls on there.
+ */
+export function gridRange(grid: Date[], zone: string = browserZone()): { from: string; to: string } {
   const last = grid[grid.length - 1];
-  return { from: grid[0].toISOString(), to: new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1).toISOString() };
+  const next = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
+  return { from: dayStart(dayKey(grid[0]), zone).toISOString(), to: dayStart(dayKey(next), zone).toISOString() };
+}
+
+/** The month (y, m from 0) `now` falls in, in `zone`: the calendar's Today. */
+export function zoneMonth(now: Date, zone: string): { y: number; m: number } {
+  const [y, m] = zoneDay(now, zone).split("-").map(Number) as [number, number];
+  return { y, m: m - 1 };
 }
 
 /**
- * Items by day key, in their order; undated ones under "unscheduled". Posts key on their local `scheduledFor` day; pass
- * `keyOf` for anything else (a task's due day is already a YYYY-MM-DD key, never put through a Date).
+ * Items by day key, in their order; undated ones under "unscheduled". Posts key on the day their `scheduledFor` falls on
+ * in `zone` (default the browser's); pass `keyOf` for anything else (a task's due day is already a YYYY-MM-DD key, never
+ * put through a Date).
  */
-export function groupByDay<T extends { scheduledFor: string | null }>(items: T[]): Map<string, T[]>;
+export function groupByDay<T extends { scheduledFor: string | null }>(items: T[], zone?: string): Map<string, T[]>;
 export function groupByDay<T>(items: T[], keyOf: (i: T) => string | null): Map<string, T[]>;
-export function groupByDay<T>(items: T[], keyOf?: (i: T) => string | null): Map<string, T[]> {
-  const key = keyOf ?? ((i: T) => {
+export function groupByDay<T>(items: T[], by?: string | ((i: T) => string | null)): Map<string, T[]> {
+  const zone = typeof by === "string" ? by : browserZone();
+  const key = typeof by === "function" ? by : (i: T) => {
     const at = (i as { scheduledFor: string | null }).scheduledFor;
-    return at ? dayKey(new Date(at)) : null;
-  });
+    return at ? zoneDay(new Date(at), zone) : null;
+  };
   const groups = new Map<string, T[]>();
   for (const i of items) {
     const k = key(i) ?? "unscheduled";
@@ -52,10 +66,10 @@ export function gridStep(i: number, key: string, length: number): number | null 
 /** A day popover's left edge: under its cell, moved left as needed to stay inside the container, never past its left edge. */
 export const popoverLeft = (cellLeft: number, width: number, containerWidth: number) => Math.max(0, Math.min(cellLeft, containerWidth - width));
 
-/** A compact 24-hour time ("14:30") for a month cell, or null at midnight (a date with no time). */
-export function shortTime(iso: string): string | null {
+/** A compact 24-hour time ("14:30") in `zone` for a month cell, or null at midnight there (a date with no time). */
+export function shortTime(iso: string, zone: string = browserZone()): string | null {
   const at = new Date(iso);
-  return at.getHours() || at.getMinutes() ? at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : null;
+  return wallIn(at, zone).endsWith("T00:00") ? null : at.toLocaleTimeString(undefined, { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 /**
@@ -157,18 +171,23 @@ export function dayCellLabel(day: string, posts: { title: string; time: string |
  */
 export const AGENDA_BELOW = 640;
 
-/** The hour (local) a post started from a calendar day is first set for. */
+/** The hour (in the calendar's zone) a post started from a calendar day is first set for. */
 export const NEW_POST_HOUR = 10;
 
 /**
- * The datetime-local value ("2026-11-30T10:00") New post starts at when opened from day `day` (YYYY-MM-DD, local): that
- * day at NEW_POST_HOUR, or today's next whole hour once that hour has gone; null for a day that is over (the server
- * refuses a past date, so a past day's New post starts undated).
+ * The datetime-local value ("2026-11-30T10:00", a wall time in `zone`: the brand's, else the browser's) New post starts at
+ * when opened from day `day` (YYYY-MM-DD in that zone): that day at NEW_POST_HOUR, or today's next whole hour once that
+ * hour has gone (skipping an hour the zone's clock change leaves out); null for a day that is over (the server refuses a
+ * past date, so a past day's New post starts undated).
  */
-export function newPostTime(day: string, now = new Date()): string | null {
-  const [y, m, d] = day.split("-").map(Number);
-  const at = new Date(y, m - 1, d, NEW_POST_HOUR);
-  if (at.getTime() <= now.getTime()) at.setHours(now.getHours() + 1, 0, 0, 0);
-  if (dayKey(at) !== day || at.getTime() <= now.getTime()) return null;
-  return `${day}T${String(at.getHours()).padStart(2, "0")}:00`;
+export function newPostTime(day: string, now = new Date(), zone: string = browserZone()): string | null {
+  const today = zoneDay(now, zone);
+  if (day < today) return null;
+  const hour = Number(wallIn(now, zone).slice(11, 13));
+  for (let h = day === today ? Math.max(NEW_POST_HOUR, hour + 1) : NEW_POST_HOUR; h < 24; h++) {
+    const wall = `${day}T${String(h).padStart(2, "0")}:00`;
+    const at = instantOf(wall, zone);
+    if (at && at.getTime() > now.getTime()) return wall;
+  }
+  return null;
 }
