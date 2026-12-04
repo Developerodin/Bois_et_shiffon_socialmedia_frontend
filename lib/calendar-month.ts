@@ -1,4 +1,4 @@
-import { browserZone, dayStart, instantOf, wallIn, zoneDay } from "@/lib/zoned-time";
+import { dayStart, instantOf, wallIn, zoneDay } from "@/lib/zoned-time";
 
 /** A grid date (a local Date made by monthGrid) as YYYY-MM-DD: the calendar's day key. A post's instant goes through zoneDay. */
 export const dayKey = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -16,9 +16,9 @@ export function monthGrid(year: number, month: number): Date[] {
 
 /**
  * The grid's dates as the content list's ?from&to: the first day's start to the start of the day after the last, in
- * `zone` (the brand's, else the browser's), so a post shows on the day it falls on there.
+ * `zone` (the brand's), so a post shows on the day it falls on there.
  */
-export function gridRange(grid: Date[], zone: string = browserZone()): { from: string; to: string } {
+export function gridRange(grid: Date[], zone: string): { from: string; to: string } {
   const last = grid[grid.length - 1];
   const next = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
   return { from: dayStart(dayKey(grid[0]), zone).toISOString(), to: dayStart(dayKey(next), zone).toISOString() };
@@ -32,13 +32,13 @@ export function zoneMonth(now: Date, zone: string): { y: number; m: number } {
 
 /**
  * Items by day key, in their order; undated ones under "unscheduled". Posts key on the day their `scheduledFor` falls on
- * in `zone` (default the browser's); pass `keyOf` for anything else (a task's due day is already a YYYY-MM-DD key, never
+ * in `zone` (the brand's); pass `keyOf` for anything else (a task's due day is already a YYYY-MM-DD key, never
  * put through a Date).
  */
-export function groupByDay<T extends { scheduledFor: string | null }>(items: T[], zone?: string): Map<string, T[]>;
+export function groupByDay<T extends { scheduledFor: string | null }>(items: T[], zone: string): Map<string, T[]>;
 export function groupByDay<T>(items: T[], keyOf: (i: T) => string | null): Map<string, T[]>;
-export function groupByDay<T>(items: T[], by?: string | ((i: T) => string | null)): Map<string, T[]> {
-  const zone = typeof by === "string" ? by : browserZone();
+export function groupByDay<T>(items: T[], by: string | ((i: T) => string | null)): Map<string, T[]> {
+  const zone = typeof by === "string" ? by : "UTC";
   const key = typeof by === "function" ? by : (i: T) => {
     const at = (i as { scheduledFor: string | null }).scheduledFor;
     return at ? zoneDay(new Date(at), zone) : null;
@@ -67,7 +67,7 @@ export function gridStep(i: number, key: string, length: number): number | null 
 export const popoverLeft = (cellLeft: number, width: number, containerWidth: number) => Math.max(0, Math.min(cellLeft, containerWidth - width));
 
 /** A compact 24-hour time ("14:30") in `zone` for a month cell, or null at midnight there (a date with no time). */
-export function shortTime(iso: string, zone: string = browserZone()): string | null {
+export function shortTime(iso: string, zone: string): string | null {
   const at = new Date(iso);
   return wallIn(at, zone).endsWith("T00:00") ? null : at.toLocaleTimeString(undefined, { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
@@ -175,12 +175,12 @@ export const AGENDA_BELOW = 640;
 export const NEW_POST_HOUR = 10;
 
 /**
- * The datetime-local value ("2026-11-30T10:00", a wall time in `zone`: the brand's, else the browser's) New post starts at
+ * The datetime-local value ("2026-11-30T10:00", a wall time in `zone`, the brand's) New post starts at
  * when opened from day `day` (YYYY-MM-DD in that zone): that day at NEW_POST_HOUR, or today's next whole hour once that
  * hour has gone (skipping an hour the zone's clock change leaves out); null for a day that is over (the server refuses a
  * past date, so a past day's New post starts undated).
  */
-export function newPostTime(day: string, now = new Date(), zone: string = browserZone()): string | null {
+export function newPostTime(day: string, now: Date, zone: string): string | null {
   const today = zoneDay(now, zone);
   if (day < today) return null;
   const hour = Number(wallIn(now, zone).slice(11, 13));

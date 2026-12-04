@@ -38,8 +38,9 @@ import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime, zoneMonth } from "@/lib/calendar-month";
-import { shortDay, zoneDay } from "@/lib/zoned-time";
+import { shortDay, yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { useBrandTimes, useBrandZone } from "@/components/shell/brand-zone";
+import { BrandZoneNotice } from "@/components/shell/brand-zone-notice";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
 import { CHANNEL_LABEL, channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
@@ -493,10 +494,13 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   // ?at= (a post's "Show on calendar"): Month view on that month, where the open post is highlighted. YYYY-MM, or the
   // post's instant, whose month is taken in the brand's zone once that is known.
   const at = useSearchParams().get("at");
+  // Each ?at= is applied once: a zone that lands or changes later doesn't move a month the person has since paged.
+  const atApplied = useRef<string | null>(null);
   useEffect(() => {
-    if (!at) return;
+    if (!at || atApplied.current === at) return;
     const hit = /^(\d{4})-(\d{2})$/.exec(at);
     if (!hit && (brandZone === undefined || Number.isNaN(Date.parse(at)))) return;
+    atApplied.current = at;
     setView("month");
     setMonth(hit ? { y: Number(hit[1]), m: Number(hit[2]) - 1 } : zoneMonth(new Date(at), zone));
   }, [at, brandZone, zone]);
@@ -512,9 +516,17 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   // The same wizard, opened from a day in Month (any day it can start on), starting on that day.
   const [dayAgents, setDayAgents] = useState<string | null>(null);
   // Below the toolbar (never inside Month's sticky one).
-  const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={view === "month"} className="mx-4 mt-3 @max-[640px]/cal:mx-2" />;
+  // With it, while the business has no time zone, the prompt to set one (its times are then UTC).
+  const strip = (
+    <>
+      <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={view === "month"} className="mx-4 mt-3 @max-[640px]/cal:mx-2" />
+      <BrandZoneNotice base={base} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />
+    </>
+  );
   // The same dialog, opened from an empty day in Month, set to that day (newPostTime; a day that is over starts undated).
   const [dayNewPost, setDayNewPost] = useState<{ at: string | null } | null>(null);
+  // A zone that can't be read isn't guessed: the calendar's days depend on it.
+  if (brand.failed) return <LoadFailed what="the business's time zone" onRetry={brand.retry} className="p-4" />;
   if (!data || !shown || brandZone === undefined) return failed ? <LoadFailed what="the calendar" onRetry={reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading calendar" rows={3} /></div>;
   // A channel's calendar (cf_channel): its header, with counts over what this view has loaded and that range in words.
   // Month counts wait for the shown month's own read; List counts its open posts and the last 30 days of changes.
@@ -523,7 +535,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     <ChannelCalendarHeader
       channel={filter.channel}
       conns={connections}
-      counts={view === "month" ? (monthFrom === gridRange(monthGrid(month.y, month.m), zone).from ? channelCounts(monthItems, filter.channel, month, zone) : null) : channelCounts(data, filter.channel)}
+      counts={view === "month" ? (monthFrom === gridRange(monthGrid(month.y, month.m), zone).from ? channelCounts(monthItems, filter.channel, month, zone) : null) : channelCounts(data, filter.channel, undefined, zone)}
       range={view === "month" ? `in ${monthName}` : "open posts and the last 30 days"}
       onReset={() => onFilter({ ...filter, channel: undefined })}
       analytics={perms.includes("analytics.read")}
@@ -652,7 +664,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
             </FiltersMenu>
           </span>
           {/* A channel's calendar exports that channel (or group) only, and its file says which. */}
-          {canExport && <ExportCsvButton url={`${base}/content/export${filter.channel ? `?channel=${encodeURIComponent(filter.channel)}` : ""}`} filename={`calendar-${filter.channel ? `${channelSlug(filter.channel)}-` : ""}${new Date().toLocaleDateString("en-CA")}.csv`} labelClassName="@max-[720px]/cal:sr-only" />}
+          {canExport && <ExportCsvButton url={`${base}/content/export${filter.channel ? `?channel=${encodeURIComponent(filter.channel)}` : ""}`} filename={`calendar-${filter.channel ? `${channelSlug(filter.channel)}-` : ""}${zoneDay(new Date(), zone)}.csv`} labelClassName="@max-[720px]/cal:sr-only" />}
           {/* Icon only on a narrow panel, as Export, so the row's buttons keep to one line. */}
           {planWithAgents("Generate with agents", "outline", "@max-[720px]/cal:sr-only")}
           {newPost}
@@ -679,7 +691,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
           filter={filter}
           me={me}
           month={month}
-          zone={zone}
+          zones={brand.zones}
           headId={monthHeadId}
           undated={shown.filter((i) => !i.scheduledFor)}
           onOpen={onOpen}
@@ -720,7 +732,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
             <p className="sticky top-0 z-[1] bg-background/95 px-4 py-1 text-xs font-semibold text-muted-foreground backdrop-blur">{k === "unscheduled" ? "No date" : shortDay(list[0].scheduledFor!, zone)}</p>
             <ul className="divide-y divide-border">
               {list.map((i) => {
-                const time = i.scheduledFor ? shortTime(i.scheduledFor, zone) : null;
+                const time = cellTime(i.scheduledFor, brand.zones);
                 const d = postCardDetails(i, accounts);
                 return (
                   <li key={i.id}>
@@ -840,8 +852,10 @@ const LEGEND: readonly (readonly [Tone, string])[] = [["info", "Awaiting approva
  * stacked; the icon and the stage's tiny form before it on one line (the time left to the tooltip). The full time,
  * title, channel and status are its tooltip and accessible name.
  */
-function PostCard({ item, accounts, onOpen, form = "compact", selected = false, zone }: { item: ContentItem; accounts: readonly Connection[] | null; onOpen: (id: string) => void; form?: CardForm; selected?: boolean; zone: string }) {
-  const time = item.scheduledFor ? shortTime(item.scheduledFor, zone) : null;
+function PostCard({ item, accounts, onOpen, form = "compact", selected = false, zones }: { item: ContentItem; accounts: readonly Connection[] | null; onOpen: (id: string) => void; form?: CardForm; selected?: boolean; zones: Zones }) {
+  const time = item.scheduledFor ? shortTime(item.scheduledFor, zones.brand) : null;
+  // The card has room for the brand's time only: the viewer's own goes in the tooltip and accessible name.
+  const yours = item.scheduledFor && time ? yourTime(item.scheduledFor, zones) : null;
   const channel = CHANNEL_LABEL[item.channel] ?? item.channel;
   const Icon = channelIcon(item.channel);
   const status = statusText(item); // once per card: the tooltip and the accessible name both use it
@@ -859,7 +873,7 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
       form={form}
       tone={toneOf(item.publishIssue ?? item.status)}
       selected={selected}
-      about={[`${time ? `${time} · ` : ""}${item.title}`, channel, extra, product, status, hint].filter(Boolean).join(" · ")}
+      about={[`${time ? `${time}${yours ? ` (${yours})` : ""} · ` : ""}${item.title}`, channel, extra, product, status, hint].filter(Boolean).join(" · ")}
       onClick={() => onOpen(item.id)}
       media={thumb}
       top={
@@ -892,12 +906,12 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
 }
 
 /** A day's posts, each a row (time and channel, status, title) that opens the post: the day popover's list and the narrow month's agenda. */
-function DayPosts({ posts, accounts, onPick, zone }: { posts: ContentItem[]; accounts: readonly Connection[] | null; onPick: (id: string) => void; zone: string }) {
+function DayPosts({ posts, accounts, onPick, zones }: { posts: ContentItem[]; accounts: readonly Connection[] | null; onPick: (id: string) => void; zones: Zones }) {
   if (!posts.length) return null;
   return (
     <ul className="flex flex-col">
       {posts.map((i) => {
-        const time = i.scheduledFor ? shortTime(i.scheduledFor, zone) : null;
+        const time = cellTime(i.scheduledFor, zones);
         return (
           <DayRow
             key={i.id}
@@ -922,8 +936,9 @@ function DayPosts({ posts, accounts, onPick, zone }: { posts: ContentItem[]; acc
  * read of the grid's dates (?from&to, so past months show); undated ones are the list's. The same filters apply. A day
  * opens a popover (wide) or the agenda (narrow) listing its posts as DayPosts rows; an empty day offers New post.
  */
-function MonthView({ base, filter, me, month, zone, headId, undated, onOpen, selectedId, accounts, onItems, onNewPost, onAgents }: { base: string; filter: CalendarFilter; me: string | null; month: { y: number; m: number }; zone: string; headId: string; undated: ContentItem[]; onOpen: (id: string) => void; selectedId: string | null; accounts: readonly Connection[] | null; onItems: (items: ContentItem[], from: string) => void; onNewPost?: (day: string) => void; onAgents?: (day: string) => void }) {
+function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, selectedId, accounts, onItems, onNewPost, onAgents }: { base: string; filter: CalendarFilter; me: string | null; month: { y: number; m: number }; zones: Zones; headId: string; undated: ContentItem[]; onOpen: (id: string) => void; selectedId: string | null; accounts: readonly Connection[] | null; onItems: (items: ContentItem[], from: string) => void; onNewPost?: (day: string) => void; onAgents?: (day: string) => void }) {
   const grid = useMemo(() => monthGrid(month.y, month.m), [month]);
+  const zone = zones.brand;
   // The grid's days in the brand's zone: a post at 01:00 on the 3rd in Kolkata (19:30 UTC on the 2nd) is on the 3rd.
   const { from, to } = gridRange(grid, zone);
   const today = zoneDay(new Date(), zone);
@@ -952,9 +967,9 @@ function MonthView({ base, filter, me, month, zone, headId, undated, onOpen, sel
       idOf={postId}
       selectedId={selectedId}
       onOpen={onOpen}
-      card={(i, form, selected) => <PostCard item={i} accounts={accounts} onOpen={onOpen} form={form} selected={selected} zone={zone} />}
-      dayList={(posts, onPick) => <DayPosts posts={posts} accounts={accounts} onPick={onPick} zone={zone} />}
-      summary={(i) => postSummary(i, zone)}
+      card={(i, form, selected) => <PostCard item={i} accounts={accounts} onOpen={onOpen} form={form} selected={selected} zones={zones} />}
+      dayList={(posts, onPick) => <DayPosts posts={posts} accounts={accounts} onPick={onPick} zones={zones} />}
+      summary={(i) => postSummary(i, zones)}
       tone={postTone}
       noun={POST_NOUN}
       emptyMonth="Nothing planned this month"
@@ -972,7 +987,7 @@ function MonthView({ base, filter, me, month, zone, headId, undated, onOpen, sel
             <span className="mr-1 text-muted-foreground">No date &middot; {undated.length}</span>
             {undated.map((i) => (
               <span key={i.id} className="w-48 max-w-full">
-                <PostCard item={i} accounts={accounts} onOpen={onOpen} form="line" selected={i.id === selectedId} zone={zone} />
+                <PostCard item={i} accounts={accounts} onOpen={onOpen} form="line" selected={i.id === selectedId} zones={zones} />
               </span>
             ))}
           </div>
@@ -996,7 +1011,13 @@ function MonthView({ base, filter, me, month, zone, headId, undated, onOpen, sel
 
 const postId = (i: ContentItem) => i.id;
 const postTone = (i: ContentItem) => toneOf(i.publishIssue ?? i.status);
-const postSummary = (i: ContentItem, zone: string) => ({ title: i.title, time: i.scheduledFor ? shortTime(i.scheduledFor, zone) : null, status: statusText(i) });
+const postSummary = (i: ContentItem, zones: Zones) => ({ title: i.title, time: cellTime(i.scheduledFor, zones), status: statusText(i) });
+/** A post's time on a day row: the brand's ("14:30"), the viewer's own beside it when it differs; null at midnight or undated. */
+const cellTime = (iso: string | null, zones: Zones) => {
+  const time = iso ? shortTime(iso, zones.brand) : null;
+  const yours = iso && time ? yourTime(iso, zones) : null;
+  return time && yours ? `${time} (${yours})` : time;
+};
 
 /* ───────────── Centre: one post ───────────── */
 

@@ -10,14 +10,11 @@ import { ZonePicker } from "@/components/shell/zone-picker";
 import { zoneName } from "@/lib/zone-options";
 import { canonicalZone, zoneLabel } from "@/lib/zoned-time";
 
-/** The ?tab= of this setting: the "time zone not set" prompts link here. */
-export const TIME_ZONE_SETTING = "/settings?tab=timezone";
-
 /**
  * Settings → Time zone: the business's own zone. Every time in the product shows in it first (the viewer's own beside it
  * when different), posts and campaigns are entered in it, and agents plan its days in it. Unset, times are UTC.
  * Changing it keeps every saved moment: a 09:00 post then reads at that same moment in the new zone. Editing needs
- * commercial.manage (the server's rule for the zone, shared with campaigns).
+ * context.edit or commercial.manage (the server's rule for the zone).
  */
 export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: string; brandId: string; canEdit: boolean }) {
   const base = brandBase(workspaceId, brandId);
@@ -76,7 +73,7 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
           </div>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">Ask someone who manages campaigns and offers to change it.</p>
+        <p className="text-sm text-muted-foreground">Ask someone who edits the business context or manages campaigns to change it.</p>
       )}
     </section>
   );

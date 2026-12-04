@@ -90,7 +90,7 @@ export function useBrandTimes(base: string | null): BrandTimes {
 }
 
 /**
- * Set the brand's zone (commercial.manage): PUT .../time-zone, or the campaigns route on a server without it. Every
+ * Set the brand's zone (context.edit or commercial.manage): PUT .../time-zone, or the campaigns route on a server without it. Every
  * panel reading the zone shows the new one at once; the calendar's months and the campaigns read again.
  */
 export async function saveBrandZone(base: string, timeZone: string): Promise<void> {

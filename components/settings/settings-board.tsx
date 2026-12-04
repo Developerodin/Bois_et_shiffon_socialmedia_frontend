@@ -151,7 +151,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
           ) : current.key === "languages" ? (
             <LanguagesTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit")} />
           ) : current.key === "timezone" ? (
-            <TimeZoneTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("commercial.manage")} />
+            <TimeZoneTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit") || can!.has("commercial.manage")} />
           ) : (
             <ConnectionsTab
               workspaceId={workspaceId}
