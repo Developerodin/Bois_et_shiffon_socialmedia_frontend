@@ -224,3 +224,10 @@ describe("localFilter", () => {
     expect(localFilter(f, {})).toEqual(f);
   });
 });
+
+describe("calendar-filter stays importable by server components", () => {
+  it("imports no module with React hooks (app/(shell)/page.tsx reaches it through workspace-view)", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("lib/calendar-filter.ts", "utf8")).not.toContain("@/lib/data-api");
+  });
+});

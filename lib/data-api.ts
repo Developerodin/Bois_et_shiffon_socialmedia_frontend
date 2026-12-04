@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { SEARCH_RANGE_MAX_DAYS, type DateRange } from "@/shared";
 import { brandBase } from "@/lib/tasks-api";
+import { addDays } from "@/lib/zoned-time";
 
 /** The brand's API root the data routes hang off. */
 export const brandApi = brandBase;
@@ -36,7 +37,8 @@ export const DEFAULT_DAYS = 28;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ms = (d: string) => Date.parse(`${d}T00:00:00Z`);
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
-export const addDays = (d: string, n: number) => iso(ms(d) + n * 86_400_000);
+// Defined in zoned-time (no React there), so a server component reaching it through calendar-filter still builds.
+export { addDays };
 /** Days in the range, both ends counted. */
 export const rangeDays = (r: DateRange) => Math.round((ms(r.to) - ms(r.from)) / 86_400_000) + 1;
 

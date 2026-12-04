@@ -66,6 +66,9 @@ export function instantOf(wall: string, zone: string): Date | null {
 /** "Thu, 3 Dec" (in the viewer's language): the day `iso` falls on in `zone`, as a post's day is shown beside the calendar. */
 export const shortDay = (iso: string, zone: string): string => new Date(iso).toLocaleDateString(undefined, { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
 
+/** `day` (YYYY-MM-DD) moved by `n` calendar days. Pure, so server components can import it (data-api re-exports it). */
+export const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
 /** The day (YYYY-MM-DD) `instant` falls on in `zone`: a calendar day key in that zone. */
 export const zoneDay = (instant: Date, zone: string): string => wallIn(instant, zone).slice(0, 10);
 
