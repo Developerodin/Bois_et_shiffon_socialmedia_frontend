@@ -24,12 +24,15 @@ export const TIMELINE_STEP_LABEL: Record<string, string> = {
 };
 
 const RUN_LABEL: Record<string, string> = { QUEUED: "Queued", RUNNING: "Running", SUCCEEDED: "Done", FAILED: "Failed" };
-/** Statuses a post never moves on from: no next step to show. */
-const ENDED = ["CANCELLED", "REJECTED"];
+/**
+ * Statuses with no next step to show: stopped (cancelled, rejected) or gone out. A post posted by hand ("I posted it") is
+ * published with Scheduled never reached, which must not read as "Next: Scheduled".
+ */
+const ENDED = ["CANCELLED", "REJECTED", "PUBLISHED", "REVIEWED"];
 
 /**
  * The steps to list: every step reached (an idea-less post has no Idea), then the next one as "next" unless the post
- * was cancelled or rejected. `at`: null when no row dates the step (shown undated).
+ * was cancelled or rejected, or has gone out. `at`: null when no row dates the step (shown undated).
  */
 export function timelineSteps(t: Pick<PostTimeline, "status" | "stages">): { key: string; label: string; at: string | null; next: boolean }[] {
   const reached = t.stages.filter((s) => s.reached).map((s) => ({ key: s.key, label: TIMELINE_STEP_LABEL[s.key] ?? s.key, at: s.at, next: false }));
