@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { captionMaxFor, hashtagLimitFor, postText, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
+import { captionMaxFor, CHANNEL_SPEC, hashtagLimitFor, postText, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
 import { MadeForKids, PRIVACY_LABEL, tagList } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import type { Posted } from "@/components/workspace/post-review/draft-section";
+import { MediaManager, picturesProblem, pictureSpec, slidesAfter, type PictureOp } from "@/components/workspace/post-editor/media-manager";
 
 type Body = NonNullable<ContentItem["latest"]>["body"];
 const EMPTY: Body = { hook: "", caption: "", hashtags: [], slides: [], script: [], pinTitle: "", altText: "" };
@@ -46,12 +47,14 @@ type EditorProps = {
   page?: boolean;
   /** The post as it would go out with the text typed so far (postText, the publisher's own join), shown beside the fields. */
   preview?: (posted: Posted) => ReactNode;
+  /** The brand, for the full page's pictures (MediaManager's library); with it, the pictures are edited and saved in order. */
+  library?: { workspaceId: string; brandId: string };
 };
 
 /** The hashtags as they post: each with one "#", as the counter counts them. */
 const asTags = (tags: string[]) => tags.map((h) => `#${h.replace(/^#*/, "")}`);
 
-function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview }: EditorProps) {
+function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, library }: EditorProps) {
   const start = item.latest?.body ?? EMPTY;
   // The version this edit is based on, fixed when the editor opens: the item prop refreshes every few
   // seconds, and sending the fresh version would silently overwrite someone else's newer save.
@@ -64,6 +67,15 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview }
   const [pinTitle, setPinTitle] = useState(start.pinTitle ?? "");
   const [altText, setAltText] = useState(start.altText ?? "");
   const [pinLink, setPinLink] = useState(start.pinLink ?? "");
+  // The full page's pictures, in posting order (MediaManager); sent only when it shows them.
+  const hadKeys = start.photoKeys ?? [];
+  const [photoKeys, setPhotoKeys] = useState<string[]>(hadKeys);
+  const editsPictures = !!library && !!pictureSpec(item.channel);
+  const changePictures = (keys: string[], op: PictureOp) => {
+    setPhotoKeys(keys);
+    // A carousel's slide notes pair with its pictures by position: they move and go with them.
+    if (item.channel === "INSTAGRAM_CAROUSEL" && op.kind !== "add") setSlides((s) => slidesAfter(s.split("\n"), op).join("\n"));
+  };
   // A YouTube post's settings; its video and Short flag aren't edited here (the server keeps them).
   const yt = start.youtube;
   const [ytTitle, setYtTitle] = useState(yt?.title ?? "");
@@ -110,7 +122,8 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview }
   };
   // Saved: no longer unsaved while the full page moves on (the drawer's editor unmounts instead).
   const [saved, setSaved] = useState(false);
-  const dirty = !saved && (ytDirty || JSON.stringify(body) !== JSON.stringify(startBody));
+  const picturesDirty = editsPictures && JSON.stringify(photoKeys) !== JSON.stringify(hadKeys);
+  const dirty = !saved && (ytDirty || picturesDirty || JSON.stringify(body) !== JSON.stringify(startBody));
 
   // Leaving the page with unsaved text asks first; the unsaved-changes bar can save it or close the editor.
   useUnsavedGuard(dirty, { label: "this draft", save: submit, discard: onCancel });
@@ -136,12 +149,17 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview }
       setError(`Instagram allows ${tagLimit.max} hashtags at most.`);
       return false;
     }
+    const pictureProblem = editsPictures ? picturesProblem(ch, photoKeys, hadKeys) : null;
+    if (pictureProblem) {
+      setError(pictureProblem);
+      return false;
+    }
     setPending(true);
     setError(null);
     try {
       // A draft that names no pictures yet (the first one written here, or an older one) names none from now on: only
       // the approved version's pictures can be published, and pictures are added to it as a new draft.
-      const pictures = item.latest?.body.photoKeys === undefined ? { photoKeys: [] } : {};
+      const pictures = editsPictures ? { photoKeys } : item.latest?.body.photoKeys === undefined ? { photoKeys: [] } : {};
       await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, body: { ...body, ...pictures, ...(youtube ? { youtube } : {}) } }) });
       setSaved(true);
       onSaved();
@@ -171,6 +189,9 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview }
           <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
           Saving makes v{baseVersion + 1}. It goes back to the quality check and needs a fresh approval.
         </p>
+      )}
+      {editsPictures && library && (
+        <MediaManager channel={ch} keys={photoKeys} previews={Object.fromEntries(hadKeys.map((k, n) => [k, item.latest?.photoUrls?.[n] ?? ""]).filter(([, u]) => u))} onChange={changePictures} workspaceId={library.workspaceId} brandId={library.brandId} />
       )}
       {ch === "PINTEREST_PIN" && (
         <div className={field}>
@@ -231,7 +252,8 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview }
           <Textarea id="ed-script" value={script} onChange={(e) => setScript(e.target.value)} rows={6} />
         </div>
       )}
-      {ch !== "THREADS_POST" && ch !== "YOUTUBE_VIDEO" && (
+      {/* On the full page, only where the channel sends alt text (CHANNEL_SPEC); the drawer's form keeps its own rule. */}
+      {(editsPictures ? CHANNEL_SPEC[ch as SpecChannel]?.altText !== "none" : ch !== "THREADS_POST" && ch !== "YOUTUBE_VIDEO") && (
         <div className={field}>
           <label htmlFor="ed-alt" className={label}>Image description <span className="font-normal text-muted-foreground">(alt text)</span></label>
           <Textarea id="ed-alt" value={altText} onChange={(e) => setAltText(e.target.value)} rows={2} />

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/components/settings/api";
 import { DraftEditor, pageSaveError } from "@/components/workspace/draft-editor";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
+import { moveItem, picturesProblem, slidesAfter } from "@/components/workspace/post-editor/media-manager";
 import { editorRefusal, offersFullEditor, postDrawerHref, postEditorHref } from "@/components/workspace/post-editor/editor-access";
 import type { ContentItem } from "@/components/workspace/content-panels";
 
@@ -11,19 +12,19 @@ const body = { hook: "Measure first", caption: "Oak table.", hashtags: ["oak"], 
 const post = (channel: string, extra: Record<string, unknown> = {}) =>
   ({ id: "p1", title: "Oak", channel, status: "AWAITING_APPROVAL", scheduledFor: null, latest: { version: 2, packageHash: "h", body: { ...body, ...extra }, photoUrls: [] } }) as unknown as ContentItem;
 const page = (item: ContentItem) =>
-  renderToStaticMarkup(createElement(DraftEditor, { page: true, url: "/b/content/p1", item, onSaved: () => {}, onCancel: () => {}, preview: (posted) => createElement(ChannelPostPreview, { channel: item.channel, posted }) }));
+  renderToStaticMarkup(createElement(DraftEditor, { page: true, library: { workspaceId: "w", brandId: "b" }, url: "/b/content/p1", item, onSaved: () => {}, onCancel: () => {}, preview: (posted) => createElement(ChannelPostPreview, { channel: item.channel, posted }) }));
 
 describe("the full-page editor's form, per channel", () => {
   const CHANNELS: [string, string[], string[]][] = [
     ["INSTAGRAM_POST", ["Caption", "Hook", "alt text"], ["Slides", "Script", "Pin title", "Video title"]],
     ["INSTAGRAM_CAROUSEL", ["Caption", "Slides", "alt text"], ["Script", "Pin title"]],
-    ["INSTAGRAM_REEL", ["Caption", "Script"], ["Slides", "Pin title"]],
-    ["FACEBOOK_POST", ["Caption", "at most one picture"], ["Slides", "Pin title"]],
+    ["INSTAGRAM_REEL", ["Caption", "Script"], ["Slides", "Pin title", "Add from library"]],
+    ["FACEBOOK_POST", ["Caption", "at most one picture"], ["Slides", "Pin title", "alt text"]],
     ["PINTEREST_PIN", ["Pin title", "Description", "Leads to https://shop.example/oak"], ["Hook", "Slides"]],
-    ["THREADS_POST", ["Caption"], ["Hook", "alt text", "Pin title"]],
-    ["LINKEDIN_POST", ["Caption", "Posted by hand"], ["Pin title"]],
+    ["THREADS_POST", ["Caption", "alt text"], ["Hook", "Pin title"]],
+    ["LINKEDIN_POST", ["Caption", "Posted by hand"], ["Pin title", "alt text"]],
     ["X_POST", ["Caption", "Posted by hand", "/ 280 characters"], ["Pin title"]],
-    ["YOUTUBE_VIDEO", ["Video title", "Who can watch it", "Description"], ["Hook", "Pin title"]],
+    ["YOUTUBE_VIDEO", ["Video title", "Who can watch it", "Description"], ["Hook", "Pin title", "Add from library"]],
   ];
   it.each(CHANNELS)("%s: its fields, the live preview and the sticky Save as the next version", (channel, has, hasNot) => {
     const html = page(post(channel, channel === "YOUTUBE_VIDEO" ? { youtube: { title: "Oak video", privacy: "public", tags: [] } } : {}));
@@ -79,5 +80,41 @@ describe("who and what the full page edits", () => {
   it("links there and back", () => {
     expect(postEditorHref("a b")).toBe("/calendar/a%20b/edit");
     expect(postDrawerHref("p1")).toBe("/calendar?post=p1");
+  });
+});
+
+describe("the full page's pictures (MediaManager)", () => {
+  const withPics = (channel: string, photoKeys: string[]) => page(post(channel, { photoKeys, slides: ["Note A", "Note B", "Note C"] }));
+  it("lists the pictures in posting order, the first as the cover, with up, down and remove for each", () => {
+    const html = withPics("INSTAGRAM_CAROUSEL", ["a.jpg", "b.jpg", "c.jpg"]);
+    expect(html).toContain("Pictures <span");
+    expect(html).toContain("(3 of 10, at least 2)");
+    expect(html).toContain(">Cover<");
+    expect(html).toContain('aria-label="Move picture 2 up"');
+    expect(html).toContain('aria-label="Remove picture 3"');
+    expect(html).toMatch(/disabled=""[^>]*aria-label="Move picture 1 up"/);
+    expect(html).toContain("Add from library");
+  });
+  it("a full one-picture channel says to remove before adding; a short carousel says it needs more", () => {
+    expect(withPics("INSTAGRAM_POST", ["a.jpg"])).toContain("Remove a picture to add another");
+    expect(withPics("INSTAGRAM_CAROUSEL", ["a.jpg"])).toContain("needs at least 2 pictures");
+  });
+  it("checks the spec's limits before sending, as the server does", () => {
+    expect(picturesProblem("INSTAGRAM_POST", ["a.jpg", "b.jpg"], ["a.jpg"])).toMatch(/posts 1 picture at most/);
+    // Taking pictures off an over-full draft still saves; so does reordering.
+    expect(picturesProblem("INSTAGRAM_POST", ["a.jpg", "b.jpg"], ["a.jpg", "b.jpg", "c.jpg"])).toBeNull();
+    expect(picturesProblem("INSTAGRAM_CAROUSEL", ["b.jpg", "a.jpg"], ["a.jpg", "b.jpg"])).toBeNull();
+    expect(picturesProblem("INSTAGRAM_CAROUSEL", ["a.jpg", "n.png"], ["a.jpg"])).toMatch(/JPEG/);
+    expect(picturesProblem("FACEBOOK_POST", ["n.png"], [])).toBeNull();
+    expect(picturesProblem("INSTAGRAM_REEL", ["a.jpg", "b.jpg"], [])).toBeNull();
+  });
+  it("moves and removes, taking a carousel's slide note with its picture", () => {
+    expect(moveItem(["a", "b", "c"], 2, 1)).toEqual(["a", "c", "b"]);
+    expect(moveItem(["a", "b"], 0, -1)).toEqual(["a", "b"]);
+    expect(slidesAfter(["A", "B", "C"], { kind: "move", from: 0, to: 1 })).toEqual(["B", "A", "C"]);
+    expect(slidesAfter(["A", "B", "C"], { kind: "remove", at: 1 })).toEqual(["A", "C"]);
+    // A picture past the last note moves without touching the notes.
+    expect(slidesAfter(["A"], { kind: "move", from: 2, to: 1 })).toEqual(["A"]);
+    expect(slidesAfter(["A"], { kind: "add" })).toEqual(["A"]);
   });
 });

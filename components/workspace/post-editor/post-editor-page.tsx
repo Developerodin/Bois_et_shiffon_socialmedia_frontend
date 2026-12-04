@@ -83,6 +83,7 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms }: { worksp
       ) : (
         <DraftEditor
           page
+          library={{ workspaceId, brandId }}
           url={`${base}/content/${encodeURIComponent(item.id)}`}
           item={item}
           onSaved={() => router.push(back)}
