@@ -9,12 +9,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { approvalSummary } from "@/components/workspace/post-date-field";
+import { approvalSummary, DateTimeField, rowDateProblem } from "@/components/workspace/post-date-field";
+import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, PlannedNotBooked, plannedNotBooked, publishPrefill, type DateChanged } from "@/components/workspace/publish-date";
 import { addedTooMany, addPhotosEdit, afterShow, arrivedSince, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
+import { instantOf, wallIn } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/settings/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
@@ -197,7 +199,11 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const chooseVideo = reelVideo && perms.includes("content.create") && draftBody && version !== null && EDITABLE.includes(status) ? (key: string) => act(videoEdit(version, draftBody, key)) : undefined;
   const carried = reelVideo && !!data.videoCarried;
   // The form sends the version and packageHash it pinned when it opened (decideCall), not the latest.
-  const decideProps = { version: version!, packageHash, issues, canOverride, carriedVideo: carried, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? noAutoPublish : {}), ...extra })) };
+  // An approval also sends the planned date it was shown (seenScheduledFor): changed since, the server refuses it (409
+  // approval.dateChanged) and the form explains, with Override for people with content.approveDateChange.
+  const zone = data.date?.timeZone || browserZone();
+  const dateCheck = { zone, canOverride: perms.includes("content.approveDateChange"), reload: async () => { await reload(); onChanged(); } };
+  const decideProps = { version: version!, packageHash, issues, canOverride, carriedVideo: carried, dateCheck, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null } : {}), ...extra })) };
 
   return (
     <section aria-labelledby="release-h" className={cn("flex flex-col gap-4 rounded-xl border border-border p-4", className)}>
@@ -227,6 +233,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           ))}
         </ul>
       )}
+      {plannedNotBooked(status, data) && <PlannedNotBooked scheduledFor={data.scheduledFor!} zone={zone} canPublish={canPublish} />}
       {/* While the draft is being edited, nothing here signs off or sends the version under it (no form, no footer actions). */}
       {/* The reel page passes approveFirst; the Overview doesn't. First after editing, so the form keeps its state across the approval. */}
       {editing ? (
@@ -251,7 +258,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         )
       ) : status === "APPROVED" && data.approvalValid && refused ? (
         canApprove ? (
-          <ApproveForm {...decideProps} blocked={false} ownDraft={data.approveRefusal ?? null} approved />
+          <ApproveForm {...decideProps} blocked={false} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version!, data)} approved />
         ) : (
           <p className="text-sm text-muted-foreground">An issue stops this post. An approver needs to look at it.</p>
         )
@@ -313,7 +320,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
  * ownDraft: the server's reason this person can't approve (they wrote the draft): both approve buttons stay off and the
  * reason shows first; changes and reject stay open.
  */
-function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDraft, approved = false, summary, carriedVideo = false, onDecide }: { version: number; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The latest version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
+function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDraft, approved = false, summary, carriedVideo = false, dateCheck, onDecide }: { /** The approval's date check: the zone dates are shown in, whether this person may Override, and a reload. */ dateCheck?: { zone: string; canOverride: boolean; reload: () => Promise<void> }; version: number; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The latest version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
   // An issue only a rewrite fixes (a wrong price, a changed or withdrawn offer): the note starts with what to fix.
   // Fixed at mount (and at "Show vN"): a poll that changes the issues mustn't make an untouched note count as unsaved.
   const [startNote, setStartNote] = useState(() => issueNote(issues));
@@ -325,6 +332,9 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
   const [pending, setPending] = useState<Decision["verdict"] | "OVERRIDE" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmReject, setConfirmReject] = useState(false);
+  // The server refused the approval because the post's date changed since it was shown (approval.dateChanged).
+  // `extra`: what that approval sent (an "approve anyway", Keep this video), sent again with the Override.
+  const [dateChanged, setDateChanged] = useState<{ change: DateChanged; extra: object } | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   // A note the person typed (or edited from the prefilled one) is lost on leaving.
   useUnsavedGuard(note.trim() !== "" && note !== startNote);
@@ -361,6 +371,8 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
       setNote("");
       setSwitchPick(null);
     } catch (e) {
+      const changed = dateChangedOf(e);
+      if (changed && dateCheck) return setDateChanged({ change: changed, extra: verdict === "OVERRIDE" ? { override: true, ...keep } : keep });
       setError(errText(e));
     } finally {
       setPending(null);
@@ -393,6 +405,20 @@ function ApproveForm({ version, packageHash, blocked, issues, canOverride, ownDr
         <Textarea id="approval-note" ref={noteRef} value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={overrideShown ? 500 : 2000} aria-invalid={Boolean(error)} aria-describedby={error ? "approval-note-help approval-error" : "approval-note-help"} />
         {error && <p id="approval-error" role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
+      {dateCheck && (
+        <DateChangedDialog
+          change={dateChanged?.change ?? null}
+          zone={dateCheck.zone}
+          canOverride={dateCheck.canOverride}
+          onClose={() => setDateChanged(null)}
+          onReload={dateCheck.reload}
+          onOverride={async () => {
+            await onDecide(pin, "APPROVED", note, { ...dateChanged?.extra, dateOverride: true });
+            setNote("");
+            setSwitchPick(null);
+          }}
+        />
+      )}
       {carriedVideo && (
         <label className="flex min-h-11 w-fit items-center gap-2 text-sm">
           <input type="checkbox" checked={keepVideo} onChange={(e) => setKeptFor(e.target.checked ? pin : null)} className="size-4 accent-primary" />
@@ -560,15 +586,20 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
   const [photosAdded, setPhotosAdded] = useState(false);
   const imageCount = uploads.length;
   const many = req.maxImages > 1;
-  const [later, setLater] = useState(false);
-  const [runAt, setRunAt] = useState("");
+  // One date: the time is picked in the brand's zone and starts on the planned date while it is still ahead, with
+  // Schedule chosen. Another time changes the planned date (the server records it and tells the approver).
+  const zone = data.date?.timeZone || browserZone();
+  const [prefill] = useState(() => publishPrefill(data.scheduledFor, zone));
+  const [later, setLater] = useState(prefill !== "");
+  const [runAt, setRunAt] = useState(prefill);
+  const runAtInstant = runAt ? instantOf(runAt, zone) : null;
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = PROVIDER_NAME[req.provider ?? ""] ?? "this channel";
   const account = accounts.find((a) => a.id === accountId);
-  // A chosen time is lost on leaving.
-  useUnsavedGuard(later && runAt !== "");
+  // A chosen time is lost on leaving (the prefilled planned date isn't a change).
+  useUnsavedGuard(later && runAt !== prefill);
 
   // Starts on the planned board when this account lists it, else the first; a plan set or changed while the form is open
   // moves the choice to it once (boardChoice).
@@ -598,9 +629,9 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
   // stays usable (nothing here learns when that changes); it says why first.
   const trial = req.provider === "PINTEREST" && data.attempts[0]?.code === PINTEREST_TRIAL ? data.attempts[0].error : null;
 
-  const missing = publishBlocker({
+  const missing = (later && runAt ? rowDateProblem(runAt, zone, "move") : null) ?? publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
-    allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt, now: new Date(), photosAdded, shortBy: short,
+    allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt: runAtInstant?.toISOString() ?? "", now: new Date(), photosAdded, shortBy: short,
   });
 
   async function go() {
@@ -612,7 +643,7 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
         connectionId: accountId,
         ...(req.needsBoard ? { boardId, boardName: boards?.find((b) => b.id === boardId)?.name } : {}),
         ...(uploads.length ? { mediaKeys: uploads.map((u) => u.key) } : {}),
-        ...(later ? { runAt: new Date(runAt).toISOString() } : {}),
+        ...(later && runAtInstant ? { runAt: runAtInstant.toISOString() } : {}),
       }, sent);
       setConfirming(false);
     } catch (e) {
@@ -700,10 +731,15 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
       <fieldset className="flex flex-col gap-2">
         <SegmentedRadios label="When" name="publish-when" value={later ? "later" : "now"} onChange={(v) => { setLater(v === "later"); setConfirming(false); }} options={[{ value: "now", label: "Now" }, { value: "later", label: "Schedule" }]} />
         {later && (
-          <div className="flex flex-wrap items-center gap-3">
-            <Input type="datetime-local" aria-label="Publish date and time" value={runAt} min={nowLocalInput()} onChange={(e) => setRunAt(e.target.value)} className="h-11 w-fit" />
-            <span className="text-sm text-muted-foreground">Time zone: {zoneCity(browserZone())}</span>
-          </div>
+          <DateTimeField
+            id="publish-at"
+            label="Publish date and time"
+            value={runAt}
+            onChange={(wall) => { setRunAt(wall); setConfirming(false); }}
+            zone={zone}
+            min={wallIn(new Date(), zone)}
+            warnings={runAtInstant && (!data.scheduledFor || Date.parse(data.scheduledFor) !== runAtInstant.getTime()) ? [DATE_CHANGE_HINT] : []}
+          />
         )}
       </fieldset>
 
