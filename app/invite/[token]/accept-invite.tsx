@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AuthCard, AuthLink, PasswordFields, checkPasswords } from "@/components/auth/auth-card";
+import { AuthCard, AuthLink, PasswordFields, checkInviteCode, checkPasswords } from "@/components/auth/auth-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, authApi, errorMessage, type PublicInvitation } from "@/components/settings/api";
@@ -110,13 +110,10 @@ export function AcceptInvite({ token }: { token: string }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!invite.existingAccount) {
-      const problem = checkPasswords(password, confirm);
+      // A mistyped code is caught here, so it doesn't use up one of the code's tries on the server.
+      const problem = checkPasswords(password, confirm) ?? checkInviteCode(code);
       if (problem) {
         setError(problem);
-        return;
-      }
-      if (!code.trim()) {
-        setError("Enter the code we emailed to you.");
         return;
       }
     }
@@ -179,7 +176,8 @@ export function AcceptInvite({ token }: { token: string }) {
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  // Digits only, at most 6: a pasted " 123456" or "123 456" keeps all six (maxLength would cut it).
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                   className="h-11"
                 />
                 <Button type="button" variant="outline" className="h-11 shrink-0" disabled={sending} onClick={sendCode}>

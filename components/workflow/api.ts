@@ -11,7 +11,7 @@ import type { ApprovedIdea, PatchWorkflowRequest, PlanPostEdit, StartWorkflowReq
  * approval's answer at once.
  */
 /** A list row: its live status and its posts counted by status (absent from a server before they were listed). */
-export type WorkflowListRow = Pick<WorkflowView, "id" | "status" | "source" | "createdAt" | "input"> & { posts?: WorkflowView["posts"] };
+export type WorkflowListRow = Pick<WorkflowView, "id" | "status" | "source" | "createdAt" | "input"> & { posts?: WorkflowView["posts"]; /** Absent from servers before the list sent them. */ stages?: WorkflowView["stages"] };
 
 const listUrl = (base: string) => `${base}/content-workflows`;
 export const workflowUrl = (base: string, id: string) => `${base}/content-workflows/${encodeURIComponent(id)}`;

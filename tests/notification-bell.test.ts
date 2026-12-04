@@ -40,6 +40,15 @@ describe("notification bell", () => {
     expect(notificationText(dto({ ...n, count: 2 }))).toBe("2 approved posts couldn't be scheduled automatically");
   });
 
+  it("a disconnected-channel notice names the network and the posts", () => {
+    const n = { id: "n3", kind: "CHANNEL_DISCONNECTED", count: 1, brandId: "b1", taskId: null, taskTitle: null, actor: null, alert: null, workflow: null, readAt: null, createdAt: "2026-12-04T10:00:00.000Z" };
+    expect(notificationText(dto({ ...n, disconnected: { provider: "INSTAGRAM", count: 3 } }))).toBe("3 planned posts on Instagram can't go out: Instagram isn't connected");
+    expect(notificationText(dto({ ...n, disconnected: { provider: "META", count: 1 } }))).toBe("1 planned post on Facebook can't go out: Facebook isn't connected");
+    expect(notificationText(dto(n))).toBe("Planned posts can't go out: a channel isn't connected");
+    expect(notificationText(dto({ ...n, count: 2 }))).toBe("2 channels need connecting for planned posts");
+    expect(dto(n).action).toEqual({ label: "Open channels", href: "/social" });
+  });
+
   const alert = { id: "n2", kind: "AD_ALERT", count: 1, brandId: "b2", taskId: null, taskTitle: null, actor: null, workflow: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
 
   it("an ads alert reads as its server text, as text: markup stays literal", () => {

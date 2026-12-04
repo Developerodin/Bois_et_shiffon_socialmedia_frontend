@@ -57,6 +57,16 @@ export function postDateText(n: NotificationDto): string | null {
   return `${who} ${verb}${span} (${zoneCity(d.timeZone)} time). Approval remains valid.`;
 }
 
+const NETWORK_NAME: Record<string, string> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
+
+/** A disconnected-channel notice in words: "3 planned Instagram posts can't go out: Instagram isn't connected". */
+export function disconnectedText(n: NotificationDto): string {
+  const d = n.disconnected;
+  if (!d) return "Planned posts can't go out: a channel isn't connected";
+  const name = NETWORK_NAME[d.provider] ?? d.provider;
+  return `${d.count === 1 ? "1 planned post" : `${d.count} planned posts`} on ${name} can't go out: ${name} isn't connected`;
+}
+
 /** What happened, in words. The task's title shows beside it as text (never as HTML). A group says how many. */
 export function notificationText(n: NotificationDto): string {
   const flow = workflowNoticeText(n);
@@ -85,6 +95,8 @@ export function notificationText(n: NotificationDto): string {
         return `${c} approved posts changed date`;
       case "PUBLISH_PROBLEM":
         return `${c} approved posts couldn't be scheduled automatically`;
+      case "CHANNEL_DISCONNECTED":
+        return `${c} channels need connecting for planned posts`;
       default:
         return `${c} task updates`;
     }
@@ -113,6 +125,8 @@ export function notificationText(n: NotificationDto): string {
     case "PUBLISH_PROBLEM":
       // The server's refusal (a PublishingError message), shown as text.
       return n.publishProblem?.message ? `Auto-publish couldn't schedule this post: ${n.publishProblem.message.replace(/\.?$/, ".")}` : "Auto-publish couldn't schedule an approved post.";
+    case "CHANNEL_DISCONNECTED":
+      return disconnectedText(n);
     default:
       return "A task changed";
   }
