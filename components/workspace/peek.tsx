@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useId, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { X } from "lucide-react";
+import { Maximize2, X } from "lucide-react";
 import { SHELL_STROKE } from "@/components/shell/icon";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -30,14 +30,17 @@ type Props = {
   children: ReactNode;
 };
 
-/** The peek's header line under the title and its action footer, for the view inside to fill (PeekSlot). */
-const SlotsContext = createContext<{ header: HTMLElement | null; footer: HTMLElement | null; setTitle: (t: string | null) => void }>({ header: null, footer: null, setTitle: () => {} });
+/**
+ * The peek's header line under the title, its action footer, and (phones only) a spot beside the title for a status
+ * pill, for the view inside to fill (PeekSlot).
+ */
+const SlotsContext = createContext<{ header: HTMLElement | null; footer: HTMLElement | null; status: HTMLElement | null; setTitle: (t: string | null) => void }>({ header: null, footer: null, status: null, setTitle: () => {} });
 
 /**
  * Puts its children in the peek's sticky header (under the title) or its sticky footer, so they stay in view while the
  * body scrolls; React state and events stay with the view that renders them. Outside a peek they render in place.
  */
-export function PeekSlot({ to, children }: { to: "header" | "footer"; children: ReactNode }) {
+export function PeekSlot({ to, children }: { to: "header" | "footer" | "status"; children: ReactNode }) {
   const el = useContext(SlotsContext)[to];
   return el ? createPortal(children, el) : <>{children}</>;
 }
@@ -68,6 +71,7 @@ export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asid
   const { width, max, resize } = usePeekWidth();
   const [header, setHeader] = useState<HTMLElement | null>(null);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const [status, setStatus] = useState<HTMLElement | null>(null);
   const [loadedTitle, setTitle] = useState<string | null>(null);
   // The scrim and the sheet share the placement; the top bar is sticky z-30, so a page peek sits under its menus.
   const page = placement === "page";
@@ -122,30 +126,41 @@ export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asid
             "hidden lg:block",
           )}
         />
-        {/* The header and the footer stay put; only the body between them scrolls. */}
-        <div className="flex shrink-0 items-start gap-3 border-b border-border bg-background px-5 py-3">
-          <div className="min-w-0 flex-1">
+        {/* The header and the footer stay put; only the body between them scrolls. From sm up the header slot sits under
+            the title, beside the buttons (they span both rows); on phones it takes the full width under them, and a
+            status pill in the status slot shares the title's line, the title cut to one line. */}
+        <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-b border-border bg-background px-5 py-3 max-sm:px-3 max-sm:py-2">
+          <div className="min-w-0">
             <p className="truncate text-xs text-muted-foreground">{crumb}</p>
-            <p id={titleId} data-peek-title tabIndex={-1} className="line-clamp-2 text-sm font-semibold focus:outline-none">
-              {loadedTitle ?? title}
-            </p>
-            <div ref={setHeader} className="mt-1.5 empty:hidden" />
+            <div className="group/peek-title max-sm:flex max-sm:items-center max-sm:gap-2">
+              <p id={titleId} data-peek-title tabIndex={-1} className="line-clamp-2 text-sm font-semibold focus:outline-none max-sm:min-w-0 max-sm:group-has-[[data-peek-status]>*]/peek-title:line-clamp-1">
+                {loadedTitle ?? title}
+              </p>
+              <div ref={setStatus} data-peek-status className="shrink-0 empty:hidden sm:hidden" />
+            </div>
           </div>
-          {fullPageHref && (
-            <Button variant="ghost" size="sm" asChild>
-              <Link href={fullPageHref}>Open full page</Link>
-            </Button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex size-8 shrink-0 items-center justify-center rounded-sm pointer-coarse:size-11 opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-          >
-            <X className="h-4 w-4" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-            <span className="sr-only">Close</span>
-          </button>
+          <div className="flex items-start gap-3 sm:row-span-2">
+            {fullPageHref && (
+              // Phones: an icon only, so the title keeps the room.
+              <Button variant="ghost" size="sm" asChild className="max-sm:size-8 max-sm:px-0 max-sm:pointer-coarse:size-11">
+                <Link href={fullPageHref}>
+                  <span className="max-sm:sr-only">Open full page</span>
+                  <Maximize2 className="sm:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+                </Link>
+              </Button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex size-8 shrink-0 items-center justify-center rounded-sm pointer-coarse:size-11 opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            >
+              <X className="h-4 w-4" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+              <span className="sr-only">Close</span>
+            </button>
+          </div>
+          <div ref={setHeader} className="col-start-1 mt-1.5 empty:hidden max-sm:col-span-2 max-sm:mt-1" />
         </div>
-        <SlotsContext.Provider value={{ header, footer, setTitle }}>
+        <SlotsContext.Provider value={{ header, footer, status, setTitle }}>
           <div data-peek-body className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
         </SlotsContext.Provider>
         <div ref={setFooter} data-peek-footer className="shrink-0 border-t border-border bg-background px-4 py-3 empty:hidden" />
