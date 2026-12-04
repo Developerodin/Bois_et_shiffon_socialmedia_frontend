@@ -74,8 +74,8 @@ export function ProductCards({ products, issues = [] }: { products: readonly Pro
                     {[p.sku ? `SKU ${p.sku}` : null, p.price ? money(p.price, p.currency) : null, stockText(p)].filter(Boolean).join(" · ")}
                   </p>
                 )}
-                {own.map((i) => (
-                  <p key={i.message} className={i.refuses ? "flex items-start gap-1 text-destructive" : "flex items-start gap-1 text-muted-foreground"}>
+                {own.map((i, n) => (
+                  <p key={n} className={i.refuses ? "flex items-start gap-1 text-destructive" : "flex items-start gap-1 text-muted-foreground"}>
                     <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" /> {i.message}
                   </p>
                 ))}
