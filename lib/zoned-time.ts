@@ -1,3 +1,5 @@
+import { modernZoneName } from "@/shared";
+
 /**
  * Wall times in a named zone (the brand's, else the browser's), for date fields that must not depend on where the
  * viewer sits. A datetime-local input holds "YYYY-MM-DDTHH:mm" with no zone: these turn it into the instant (UTC) the
@@ -62,11 +64,11 @@ export function dayStart(day: string, zone: string): Date {
   return new Date(`${day}T00:00:00Z`);
 }
 
-// Browsers can still report a zone by its old name (Chrome: "Asia/Calcutta"): shown by today's.
-const RENAMED: Record<string, string> = { "Asia/Calcutta": "Asia/Kolkata", "Asia/Saigon": "Asia/Ho_Chi_Minh", "Asia/Katmandu": "Asia/Kathmandu", "Asia/Rangoon": "Asia/Yangon", "Europe/Kiev": "Europe/Kyiv" };
-
-/** The zone's current name ("Asia/Calcutta" → "Asia/Kolkata"). */
-export const canonicalZone = (zone: string) => RENAMED[zone] ?? zone;
+/**
+ * The zone's current name ("Asia/Calcutta" → "Asia/Kolkata"): browsers can still report a zone by its old name, and
+ * the server stores today's, through the same map (shared RENAMED_ZONES).
+ */
+export const canonicalZone = modernZoneName;
 
 /** "Asia/Kolkata (UTC+05:30)": the zone and its offset from UTC at `at` (the offset changes with DST). */
 export function zoneLabel(zone: string, at: Date = new Date()): string {
