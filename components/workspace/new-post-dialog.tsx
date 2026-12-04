@@ -13,8 +13,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { composeChoices, isWrittenChannel, postedByHand } from "@/lib/new-post";
 import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem, type YouTubeDraft } from "@/components/workspace/youtube-post-fields";
 import { workspaceIdOf } from "@/lib/plan-credits";
-import { browserZone, instantOf, wallIn } from "@/lib/zoned-time";
-import { campaignsApi } from "@/components/products/api";
+import { instantOf, wallIn } from "@/lib/zoned-time";
+import { useBrandZone } from "@/components/shell/brand-zone";
 import { DateTimeField, wallProblem } from "@/components/workspace/post-date-field";
 import { cn } from "@/lib/utils";
 import { CAPTION_LIMITS, CONTENT_GOALS, CONTENT_GOAL_LABELS, captionMaxFor, writtenPostProblem, type ContentGoal, type LibraryPhoto } from "@/shared";
@@ -33,13 +33,13 @@ const rezone = (wall: string, from: string, to: string) => {
  * limits, shared with the server) and it goes to the check. YouTube: the person picks a video (a Studio reel or an uploaded
  * clip) and writes its title and description; it goes to the check too. A Reel or a story points to where those are made.
  * With `open`/`onOpenChange` (the top bar's quick create) the caller opens it and no "New post" button shows.
- * The optional date and time field always shows, in the brand's zone (the browser's until it is read, or when the brand
- * has none), as the post panel's Date and time row: `at` (a datetime-local
+ * The optional date and time field always shows, in the brand's zone (UTC when the brand has none), with the viewer's
+ * own time under it when different, as the post panel's Date and time row: `at` (a datetime-local
  * value; the calendar's empty day) fills it; empty, the post is made undated (No date).
  * `filter`: the calendar's channel filter (a channel or a group); the dialog offers that channel's choices and starts on
  * the first. Without it, every channel. `reelsOn`: the Reels pages are on, so a Reel links to them.
  */
-export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, atZone, filter, reelsOn = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; /** The zone `at` is a wall time in (the calendar's); the browser's when not given. */ atZone?: string; filter?: string; reelsOn?: boolean }) {
+export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, atZone, filter, reelsOn = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; /** The zone `at` is a wall time in (the calendar's); the brand's when not given. */ atZone?: string; filter?: string; reelsOn?: boolean }) {
   const workspaceId = workspaceIdOf(base);
   const brandId = base.split("/brands/")[1];
   const choices = composeChoices(filter);
@@ -62,18 +62,11 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const [requestId, setRequestId] = useState("");
   const controlled = openProp !== undefined;
   const shown = controlled ? openProp : open;
-  // The brand's zone, read once on the first opening (the campaigns read is the web's only one that carries it).
-  const [brandZone, setBrandZone] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (!shown || brandZone !== undefined || !workspaceId || !brandId) return;
-    setBrandZone(null);
-    campaignsApi.list(workspaceId, brandId).then((r) => {
-      setBrandZone(r.timeZone);
-      // A time already in the field (the calendar's, in the browser's zone) keeps its instant in the brand's.
-      if (r.timeZone) setWhen((w) => rezone(w, browserZone(), r.timeZone!));
-    }, () => {});
-  }, [shown, brandZone, workspaceId, brandId]);
-  const zone = brandZone ?? browserZone();
+  // The brand's zone (useBrandZone, UTC when unset), as the post panel's Date and time row. Until it is read, a typed
+  // time can't be read in it: Create waits when a date is set.
+  const bz = useBrandZone(base);
+  const zone = bz.zone ?? bz.viewer;
+  const zoneReady = bz.zone !== undefined && !bz.failed;
 
   function reset() {
     setChannel(startChannel);
@@ -84,7 +77,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setPinTitle("");
     setPinLink("");
     setYouTube(emptyYouTubeDraft());
-    setWhen(at ? rezone(at, atZone ?? browserZone(), zone) : "");
+    setWhen(at ? rezone(at, atZone ?? zone, zone) : "");
     setError("");
     setRequestId(crypto.randomUUID());
   }
@@ -104,7 +97,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const yt = choice.kind === "youtube";
   // A new post's date is from now on (the server refuses a past one); empty is fine (No date).
   const whenAt = when ? instantOf(when, zone) : null;
-  const dateProblem = !when ? null : wallProblem(when, zone) ?? (whenAt && whenAt.getTime() > Date.now() ? null : "Pick a date and time from now on, or leave it empty.");
+  const dateProblem = !when ? null : !zoneReady ? (bz.failed ? "Couldn't read the business's time zone. Close and try again, or leave the date empty." : "Reading the business's time zone…") : wallProblem(when, zone) ?? (whenAt && whenAt.getTime() > Date.now() ? null : "Pick a date and time from now on, or leave it empty.");
   const problem = (yt ? (uploading ? "Uploading the clip…" : youtubeDraftProblem(youtube)) : written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: photo ? 1 : 0 }) : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
   const creates = choice.kind === "ai" || choice.kind === "written" || yt;
 
@@ -267,7 +260,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
             )}
             {creates && (
               <div className="flex flex-col gap-1">
-                <DateTimeField label="Date and time (optional)" value={when} min={wallIn(new Date(), zone)} onChange={setWhen} zone={zone} />
+                <DateTimeField label="Date and time (optional)" value={when} min={wallIn(new Date(), zone)} onChange={setWhen} zone={zone} viewer={bz.viewer} />
                 <p className="text-xs text-muted-foreground">{when ? "You can change it later on the post." : "Empty: the post goes to No date. You can set a date later."}</p>
               </div>
             )}
