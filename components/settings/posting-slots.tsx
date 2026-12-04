@@ -37,6 +37,7 @@ export function PostingSlotsSection({ base, zones, canEdit }: { base: string; zo
   const shown = draft ?? saved ?? { days: [], time: DEFAULT_POSTING_TIME };
   const changed = JSON.stringify(shown) !== JSON.stringify(saved ?? { days: [], time: DEFAULT_POSTING_TIME });
   const sample = shown.days.length ? nextWeekdayAt(shown.days[0]!, shown.time, zones.brand) : null;
+  // "your time" for the first ticked day: the viewer's day can differ, so the hint names it ("= Mon 03:30 your time").
   const hint = sample ? yourTimeHint(sample.toISOString(), zones) : null;
 
   async function save(value: { days: number[]; time: string } | null) {
@@ -47,7 +48,7 @@ export function PostingSlotsSection({ base, zones, canEdit }: { base: string; zo
       setStored(answer.postingSlots);
       setDraft(null);
       load.reload();
-      setNote({ ok: true, text: value ? "Saved. The Planner dates new posts on these days." : "Cleared. The Planner uses each channel's usual days at 09:00." });
+      setNote({ ok: true, text: value ? "Saved. The Planner dates new posts on these days." : `Cleared. The Planner uses each channel's usual days at 09:00 ${zoneName(zones.brand)}.` });
     } catch (e) {
       setNote({ ok: false, text: errorMessage(e, "Couldn't save the posting days. Try again.") });
     } finally {
@@ -62,7 +63,7 @@ export function PostingSlotsSection({ base, zones, canEdit }: { base: string; zo
       <div className="flex flex-col gap-1">
         <h2 id="posting-slots-h" className="text-lg font-semibold">Preferred posting days and time</h2>
         <p className="text-sm text-muted-foreground">
-          The agents&rsquo; Planner dates new posts on these days, at this time in {zoneName(zones.brand)}. Not set, each channel keeps its usual days at 09:00. Posts already on the calendar keep their date.
+          The agents&rsquo; Planner dates new posts on these days, at this time in {zoneName(zones.brand)}. Not set, each channel keeps its usual days at 09:00 {zoneName(zones.brand)}. The same days apply to every channel, one post per channel a day. Posts already on the calendar keep their date.
         </p>
       </div>
       <fieldset className="flex flex-col gap-3" disabled={!canEdit || saving}>

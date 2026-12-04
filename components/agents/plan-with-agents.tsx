@@ -4,7 +4,8 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, LoaderCircle, Sparkles } from "lucide-react";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
 import type { Campaign, Product } from "@/components/products/api";
-import { errorMessage, type Connection } from "@/components/settings/api";
+import { errorMessage, request, type Connection } from "@/components/settings/api";
+import { useLoad } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import type { Conns } from "@/components/social/channel-connection";
@@ -111,7 +112,11 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const unread = conns === "hidden" || conns === "failed";
   const own = useBrandData(base, "connections", pickConns as (d: never) => Connection[], canRun && open && !given && !unread);
   const list = given ?? own.data ?? (own.failed || unread ? null : undefined);
-  const campaignList = useBrandData(base, "campaigns", pickCampaigns as (d: never) => Campaign[], canRun && open && perms.includes("brand.read")).data;
+  // Read once per opening (no polling: the list only fills a dropdown, and its GET also reads each campaign's posts).
+  const readCampaigns = canRun && open && perms.includes("brand.read");
+  const campaignFetch = useCallback(() => request<{ campaigns: Campaign[] }>(`${base}/campaigns`).then(pickCampaigns), [base]);
+  const campaignLoad = useLoad(readCampaigns ? campaignFetch : null);
+  const campaignList = readCampaigns && campaignLoad.state.kind === "ready" ? campaignLoad.state.data : null;
   const campaigns = useMemo(() => campaignChoices(campaignList, campaign), [campaignList, campaign]);
   const hand = useBrandData(base, "agents", pickHand as (d: never) => boolean, canRun && open && perms.includes("agents.read")).data ?? false;
   // The best 100 open ideas and every shortlisted one (PLAN_IDEAS_PATHS): the best-100 list of every status missed
