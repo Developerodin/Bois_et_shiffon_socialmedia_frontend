@@ -31,6 +31,15 @@ describe("notification bell", () => {
     expect(notificationText(dto({ ...n, kind: "REVIEW_REQUESTED", count: 2 }))).toBe("2 tasks waiting for your review");
   });
 
+  it("an auto-publish problem says why, as text, and opens the post", () => {
+    const n = { id: "n9", kind: "PUBLISH_PROBLEM", count: 1, brandId: "b1", taskId: null, taskTitle: null, actor: null, alert: null, workflow: null, readAt: null, createdAt: "2026-12-04T10:00:00.000Z", publishProblem: { itemId: "p1", title: "Oak table", message: "This channel needs an image" } };
+    const d = dto(n);
+    expect(notificationText(d)).toBe("Auto-publish couldn't schedule this post: This channel needs an image.");
+    expect(d).toMatchObject({ category: "error", action: { label: "Open post", href: "/calendar?post=p1" } });
+    expect(notificationText(dto({ ...n, publishProblem: null }))).toBe("Auto-publish couldn't schedule an approved post.");
+    expect(notificationText(dto({ ...n, count: 2 }))).toBe("2 approved posts couldn't be scheduled automatically");
+  });
+
   it("a disconnected-channel notice names the network and the posts", () => {
     const n = { id: "n3", kind: "CHANNEL_DISCONNECTED", count: 1, brandId: "b1", taskId: null, taskTitle: null, actor: null, alert: null, workflow: null, readAt: null, createdAt: "2026-12-04T10:00:00.000Z" };
     expect(notificationText(dto({ ...n, disconnected: { provider: "INSTAGRAM", count: 3 } }))).toBe("3 planned posts on Instagram can't go out: Instagram isn't connected");

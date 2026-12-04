@@ -13,6 +13,7 @@ import { approvalSummary } from "@/components/workspace/post-date-field";
 import { addedTooMany, addPhotosEdit, afterShow, arrivedSince, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { PeekSlot } from "@/components/workspace/peek";
+import { ManualPostTools } from "@/components/workspace/manual-post-tools";
 import { downloadFile } from "@/lib/download";
 import { dayTime, nowLocalInput } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -183,6 +184,8 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const addPhotos = perms.includes("content.create") && draftBody && version !== null ? (added: string[]) => act(addPhotosEdit(version, draftBody, added, data.requirements.provider)) : undefined;
   // Counted from the draft's keys (a preview that failed to sign still counts); without them, from the previews.
   const counted = draftPictureCount(data.requirements.provider, draftBody?.photoKeys ?? (photos ?? []).map((p) => p.key));
+  // LinkedIn and X have no publishing API: people who can download copy the approved text and pictures (content package).
+  const manual = !data.requirements.provider && perms.includes("content.download");
   const short = photoShortfall({ photoCount: counted.usable, minImages: data.requirements.minImages, maxImages: data.requirements.maxImages });
   // "Approve anyway" past a product issue vouches for product data too (rules.approve).
   const canOverride = canApprove && perms.includes("rules.approve");
@@ -279,11 +282,13 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         canPublish ? (
           <>
             <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} />
+            {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
             <PostedByHand studio={!!data.requirements.studio} onAct={act} />
           </>
         ) : (
           <>
             <p className="text-sm text-muted-foreground">Approved. Someone who can publish will post it.</p>
+            {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
             {/* An editor who can't publish can still add the pictures a short carousel lacks. */}
             {short > 0 && version !== null && <AddPictures base={base} requirements={data.requirements} counted={counted} version={version} addPhotos={addPhotos} />}
           </>
@@ -582,7 +587,7 @@ function PublishForm({ base, data, photos = [], counted, addPhotos, version, pac
   }, [boards, boardId, planned]);
 
   if (!req.provider) {
-    return <p className="text-sm text-muted-foreground">This format can&rsquo;t be published from here yet. Post it in the app using the approved text above.</p>;
+    return <p className="text-sm text-muted-foreground">This format is posted by hand: copy the approved text and download its pictures below, post it in the app, then say you posted it.</p>;
   }
   if (!accounts.length) {
     // The last try took the account out (Meta refused it for the app): say that, not "connect one".
