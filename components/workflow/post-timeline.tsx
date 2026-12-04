@@ -31,7 +31,10 @@ export function PostTimeline({ base, itemId, refreshKey, onShown }: { base: stri
     };
   }, [base, itemId, refreshKey]);
   const shown = !!data && data.itemId === itemId;
-  useEffect(() => onShown?.(shown), [shown, onShown]);
+  useEffect(() => {
+    onShown?.(shown);
+    return () => onShown?.(false);
+  }, [shown, onShown]);
   if (!data || !shown) return null;
   const steps = timelineSteps(data);
 
