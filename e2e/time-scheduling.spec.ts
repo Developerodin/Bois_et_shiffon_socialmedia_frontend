@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect as baseExpect, test, type Page, type Request } from "@playwright/test";
 import { authFile } from "./global-setup";
+import { requireThrowawayPort } from "./support/port-guard";
 
 /**
  * Settings → Time & scheduling as the owner (and once as a viewer), on a THROWAWAY database only: it saves and clears
@@ -16,18 +17,10 @@ const expect = baseExpect.configure({ timeout: 30_000 });
 const SHOTS = process.env.E2E_SHOTS ?? path.join(__dirname, "screenshots");
 const BASE = process.env.E2E_TIME_BASE ?? "";
 const ORIGIN = process.env.PLAYWRIGHT_BASE_URL ?? "";
-const onPort3900 = (url: string | undefined) => {
-  try {
-    return new URL(url ?? "").port === "3900";
-  } catch {
-    return false;
-  }
-};
 
 test.use({ storageState: authFile("owner"), timezoneId: "America/New_York", locale: "en-GB" });
 // It writes to the brand: only ever against the throwaway apps on 3900, never the dev servers on 3100.
-test.skip(!onPort3900(ORIGIN), "Set PLAYWRIGHT_BASE_URL to the throwaway web app on port 3900");
-test.skip(({ baseURL }) => !onPort3900(baseURL), "The base URL must be the throwaway web app on port 3900");
+requireThrowawayPort(3900);
 test.skip(!BASE, "Set E2E_TIME_BASE to the brand's API path");
 
 /** Clear both settings through the API, as the owner (Origin: the server refuses cookie writes without it). */

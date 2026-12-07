@@ -14,7 +14,7 @@ PLAYWRIGHT_CHANNEL=msedge npx playwright test e2e/shell.spec.ts
 
 The global setup signs in before any spec runs, so every run needs the values for each role it signs in, `shell-smoke.spec.ts` included.
 
-`E2E_ROLES` (comma-separated: `owner`, `viewer`, `admin`) signs in only those roles, for a run of specs that need no others: `E2E_ROLES=owner npx playwright test e2e/new-screens.spec.ts`. Unset, all three sign in. The saved sessions of roles left out are deleted.
+`E2E_ROLES` (comma-separated: `owner`, `viewer`, `admin`, `readonly`) signs in only those roles, for a run of specs that need no others: `E2E_ROLES=owner npx playwright test e2e/new-screens.spec.ts`. Unset, owner, viewer and admin sign in. The saved sessions of roles left out are deleted.
 `E2E_REUSE_AUTH=1` uses a role's saved session again when it is less than 12 hours old instead of signing in (login is rate-limited); a saved session the server has ended is noticed and signed in again once. Delete `e2e/.auth/` to force a fresh sign-in.
 Both are read from the shell only, never from the server's `.env`.
 
@@ -26,6 +26,7 @@ There are no defaults: a missing value stops the run. Never commit them. Quote a
 | `E2E_OWNER_EMAIL`, `E2E_OWNER_PASSWORD` | Owner of a workspace with at least two businesses, one of which has an earlier Bois & Chiffons conversation for this person (the brand-switch test starts from it). |
 | `E2E_VIEWER_EMAIL`, `E2E_VIEWER_PASSWORD` | Workspace role **Member** with the project role **Viewer** on that workspace's businesses (what accepting a project invitation as Viewer gives you). |
 | `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | A platform admin (`User.isPlatformAdmin`), no workspace needed. |
+| `E2E_READONLY_EMAIL`, `E2E_READONLY_PASSWORD` | Signed in only when `E2E_ROLES` names `readonly`. A custom workspace role "Read only" (`members.read`, `roles.read`, `brand.read`, `inbox.read`): sees Settings, may change nothing. The server repo's `scripts/settings-fixture.ts` creates it on a throwaway database. |
 
 How to make them on a local database:
 
