@@ -367,9 +367,6 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
   // The draft this form signs off: the one shown when it opened. A newer one arriving while it stays open (a poll that
   // skipped DRAFT_REVIEW) is announced, and Approve stays off until the person shows it, which pins it instead.
   const [pin, setPin] = useState<ApprovalPin>(() => ({ version, packageHash }));
-  // This person's own save on top of the pinned draft: pin what it made rather than ask them to show their own change.
-  if (ownSaveOnPin(pin, { version, packageHash }, ownSaveFrom)) setPin({ version, packageHash });
-  const arrived = arrivedSince(pin, { version, packageHash });
   const [note, setNote] = useState(startNote);
   const [pending, setPending] = useState<Decision["verdict"] | "OVERRIDE" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -377,6 +374,17 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
   // The server refused the approval because the post's date changed since it was shown (approval.dateChanged).
   // `extra`: what that approval sent (an "approve anyway", Keep this video), sent again with the Override.
   const [dateChanged, setDateChanged] = useState<{ change: DateChanged; extra: object } | null>(null);
+  // This person's own save on top of the pinned draft: pin what it made rather than ask them to show their own change.
+  // Their save made a new version that needs a fresh decision (owner, 2026-12-07): the note typed for the old one goes,
+  // and, as at "Show vN", an armed reject and a date refusal for the old version go too. Cancel keeps the note (the
+  // form stays mounted while an editor is open).
+  if (ownSaveOnPin(pin, { version, packageHash }, ownSaveFrom)) {
+    setPin({ version, packageHash });
+    setNote("");
+    setConfirmReject(false);
+    setDateChanged(null);
+  }
+  const arrived = arrivedSince(pin, { version, packageHash });
   const noteRef = useRef<HTMLTextAreaElement>(null);
   // A note the person typed (or edited from the prefilled one) is lost on leaving.
   useUnsavedGuard(note.trim() !== "" && note !== startNote);

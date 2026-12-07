@@ -3,6 +3,14 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const job = vi.hoisted(() => ({ data: null as unknown }));
+// The approval note's unsaved guard: whether the last render asked for the Unsaved bar.
+const guard = vi.hoisted(() => ({ dirty: false }));
+vi.mock("@/components/context/unsaved", async (original) => ({
+  ...(await original<object>()),
+  useUnsavedGuard: (dirty: boolean) => {
+    guard.dirty = dirty;
+  },
+}));
 vi.mock("@/components/workspace/use-job", () => ({
   JOB_INTERVALS: { publishing: [1000] },
   useJob: () => ({ data: job.data, failed: false, slow: false, reload: async () => {} }),
@@ -34,13 +42,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type Props = { editing?: boolean; altEditing?: boolean; status?: string; perms?: string[] };
-const panel = ({ editing = false, altEditing = false, status = "AWAITING_APPROVAL", perms = ["content.approve"] }: Props) => (
+type Props = { editing?: boolean; altEditing?: boolean; status?: string; perms?: string[]; version?: number; ownSaveFrom?: number | null };
+const panel = ({ editing = false, altEditing = false, status = "AWAITING_APPROVAL", perms = ["content.approve"], version = 1, ownSaveFrom = null }: Props) => (
   <SlotsContext.Provider value={{ header: null, footer: footerEl, status: null, setTitle: () => {} }}>
-    <ReleasePanel base="/api/v1/workspaces/w/brands/b" id="p1" status={status} version={1} qualityBlocked={false} perms={perms} onChanged={() => {}} editing={editing} altEditing={altEditing} />
+    <ReleasePanel base="/api/v1/workspaces/w/brands/b" id="p1" status={status} version={version} packageHash={`h${version}`} ownSaveFrom={ownSaveFrom} qualityBlocked={false} perms={perms} onChanged={() => {}} editing={editing} altEditing={altEditing} />
   </SlotsContext.Provider>
 );
-const actions = /^(Approve v1|Request changes|Reject)$/;
+const actions = /^(Approve v\d+|Request changes|Reject)$/;
 const buttonsIn = (el: HTMLElement) => within(el).queryAllByRole("button", { hidden: true }).filter((b) => actions.test(b.textContent?.trim() ?? ""));
 
 describe("ReleasePanel while the draft editor or the alt text is open", () => {
@@ -73,6 +81,22 @@ describe("ReleasePanel while the draft editor or the alt text is open", () => {
     expect(buttonsIn(footerEl)).toEqual([]);
     act(() => rerender(panel({})));
     expect(buttonsIn(footerEl).map((b) => b.textContent?.trim())).toEqual(["Approve v1", "Request changes", "Reject"]);
+  });
+});
+
+describe("the approval note after the person's own save", () => {
+  it("is cleared when their save moves the pin to the new version, with nothing left unsaved", () => {
+    job.data = release();
+    const { rerender } = render(panel({}));
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Shorter caption please" } });
+    expect(guard.dirty).toBe(true);
+    act(() => rerender(panel({ editing: true })));
+    // Saved: v2 arrives straight at approval (the poll skipped DRAFT_REVIEW), made on top of v1 by this person.
+    job.data = { ...release(), latestVersion: 2 };
+    act(() => rerender(panel({ version: 2, ownSaveFrom: 1 })));
+    expect((screen.getByLabelText("Note") as HTMLTextAreaElement).value).toBe("");
+    expect(guard.dirty).toBe(false);
+    expect(buttonsIn(footerEl).map((b) => b.textContent?.trim())).toEqual(["Approve v2", "Request changes", "Reject"]);
   });
 });
 
