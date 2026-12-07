@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Opportunity } from "@/components/workspace/content-panels";
-import { CHANNEL_LABEL, channelIcon, channelMarks } from "@/lib/post-labels";
+import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
 import { foundAgo } from "@/components/agents/drawer/drawer-lists";
 import { ideaPickable, ideaView, snoozeBounds, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 import { IDEA_SIGNAL_LABEL, IDEA_SNOOZE_PRESETS, productName, safeHttpUrl, type IdeaActionKey, type IdeaSnoozePreset } from "@/shared";
@@ -202,12 +202,6 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          {o.channels.length > 0 && (
-            // Decorative: the chips below name each channel in words.
-            <span aria-hidden className="flex items-center gap-1" data-idea-marks>
-              {channelMarks(o.channels).map((Mark, i) => <Mark key={i} className="size-4 shrink-0" />)}
-            </span>
-          )}
           {lifecycle && view.kind === "refresh" && <StatusBadge status="AWAITING_APPROVAL">Needs a re-check</StatusBadge>}
           {signals.slice(0, 2).map((s) => (
             <span key={s.key} className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">
