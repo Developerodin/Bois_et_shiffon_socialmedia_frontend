@@ -96,3 +96,38 @@ describe("Load more pages after page 1 answers again", () => {
     expect(tailAction({ from: "c1", total: 90 }, { nextCursor: null, total: 20 }, false)).toBe("drop");
   });
 });
+
+describe("Scout drawer's filter (flag scout-ideas)", () => {
+  it("sends only what is set: sort when not best, search, product, formats, freshness, evergreen", async () => {
+    const { DEFAULT_DRAWER_FILTER } = await import("@/lib/ideas-filter");
+    expect(ideasPageUrl(base, DEFAULT_DRAWER_FILTER)).toBe(`${base}/opportunities?status=review&limit=30&facets=0`);
+    const url = new URL(ideasPageUrl(base, { status: "review", platforms: [], sort: "overlooked", q: "oak bed", product: "p1", format: ["reel", "pin"], fresh: "stale", timing: "evergreen" }, "C", 60), "http://x");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ status: "review", sort: "overlooked", q: "oak bed", product: "p1", format: "reel,pin", fresh: "stale", timing: "evergreen", limit: "60", facets: "0", cursor: "C" });
+  });
+
+  it("cleans a kept filter: unknown values dropped, overlooked only on To review, the panel keeps status and platforms", async () => {
+    const { cleanIdeasFilter } = await import("@/lib/ideas-filter");
+    expect(cleanIdeasFilter({ status: "nope", sort: "worst", format: ["reel", "tv"], fresh: "old", timing: "timely", q: "  x  ", product: "" }, "drawer")).toEqual({ status: "review", platforms: [], sort: "best", q: "x", format: ["reel"] });
+    expect(cleanIdeasFilter({ status: "snoozed", sort: "overlooked" }, "drawer").sort).toBe("best");
+    expect(cleanIdeasFilter({ status: "review", sort: "overlooked" }, "drawer").sort).toBe("overlooked");
+    expect(cleanIdeasFilter({ status: "history", q: "a".repeat(300) }, "drawer").q).toHaveLength(200);
+    expect(cleanIdeasFilter({ status: "review", sort: "recent", q: "x" }, "panel")).toEqual({ status: "open", platforms: [] });
+  });
+
+  it("keeps the drawer's filter apart from the panel's, per brand", () => {
+    writeIdeasFilter(`${base}-k`, { status: "all", platforms: [] });
+    writeIdeasFilter(`${base}-k`, { status: "snoozed", platforms: [], sort: "recent" }, "drawer");
+    expect(readIdeasFilter(`${base}-k`)).toEqual({ status: "all", platforms: [] });
+    expect(readIdeasFilter(`${base}-k`, "drawer")).toEqual({ status: "snoozed", platforms: [], sort: "recent" });
+  });
+
+  it("counts the Filters popover's values and fetches a loaded tail in as few requests as allowed", async () => {
+    const { narrowCount, tailLimits } = await import("@/lib/ideas-filter");
+    expect(narrowCount({ status: "review", platforms: ["instagram"], q: "x" })).toBe(0);
+    expect(narrowCount({ status: "review", platforms: [], product: "p", format: ["reel", "pin"], fresh: "new", timing: "evergreen" })).toBe(4);
+    expect(tailLimits(0)).toEqual([]);
+    expect(tailLimits(60)).toEqual([60]);
+    expect(tailLimits(100)).toEqual([100]);
+    expect(tailLimits(230)).toEqual([100, 100, 30]);
+  });
+});
