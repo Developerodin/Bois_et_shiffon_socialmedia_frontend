@@ -17,6 +17,8 @@ describe("Scout's Outputs behind scout-ideas", () => {
     expect(html).toContain("Sort: Best first");
     expect(html).toContain("Filters");
     expect(html).toContain("S shortlist");
+    expect(html).toContain("Z snooze ·"); // Z opens the card's Snooze menu
+    expect(html).not.toContain("snooze to tomorrow");
     expect(html).toContain("Loading ideas");
     expect(html).not.toContain("Dismissed</label>"); // the legacy filter pills are gone
   });

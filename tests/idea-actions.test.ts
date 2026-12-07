@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doneText, ideaView, leavesList, listKey, planGate, postPreview, snoozeBounds, undoSteps } from "@/components/agents/drawer/idea-actions";
+import { doneText, ideaView, keyDecision, leavesList, listKey, planGate, postPreview, snoozeBounds, undoSteps } from "@/components/agents/drawer/idea-actions";
 
 const now = Date.parse("2026-12-07T12:00:00Z");
 const iso = (days: number) => new Date(now + days * 86_400_000).toISOString();
@@ -136,5 +136,15 @@ describe("refused requests", () => {
     expect(refusalText(409, [], () => undefined)).toBe("Nothing was changed: an idea changed meanwhile. The list is up to date now.");
     expect(refusalText(404, ["x"], () => undefined)).toContain("some of these ideas are no longer there");
     expect(refusalText(403, [], () => undefined)).toBe("Couldn't update these ideas. Your role may not allow it.");
+  });
+});
+
+describe("keyDecision", () => {
+  it("acts at once on S and D, opens the Snooze menu on Z, and does nothing a card doesn't offer", () => {
+    expect(keyDecision("shortlist", ["shortlist", "snooze", "dismiss"])).toEqual({ kind: "act", body: { action: "shortlist" } });
+    expect(keyDecision("dismiss", ["dismiss"])).toEqual({ kind: "act", body: { action: "dismiss" } });
+    expect(keyDecision("snooze", ["shortlist", "snooze"])).toEqual({ kind: "snoozeMenu" });
+    expect(keyDecision("snooze", ["dismiss", "archive"])).toBeNull(); // past its window
+    expect(keyDecision("shortlist", [""])).toBeNull(); // planned, held, or no content.create
   });
 });

@@ -93,6 +93,13 @@ describe("IdeaCard with the lifecycle (Scout's drawer)", () => {
     expect(planned).not.toContain('type="checkbox"');
   });
 
+  it("renders with its Snooze menu opened by the list's Z key, and lists what the keys may do", async () => {
+    const h = await html({ status: "NEW" }, { tabIndex: 0, snoozeMenuOpen: true, onSnoozeMenuClosed: noop });
+    expect(h).toContain('data-idea-actions="shortlist snooze dismiss archive"');
+    expect(h).toContain('aria-expanded="true"'); // the Snooze button's menu is open
+    expect(await html({ status: "PLANNED" })).toContain('data-idea-actions=""');
+  });
+
   it("is focusable for the list's keys when given a tabIndex", async () => {
     expect(await html({ status: "NEW" }, { tabIndex: 0 })).toContain('tabindex="0"');
   });

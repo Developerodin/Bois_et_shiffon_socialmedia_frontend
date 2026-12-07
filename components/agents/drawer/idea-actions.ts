@@ -174,6 +174,16 @@ export function listKey(e: { key: string; ctrlKey: boolean; altKey: boolean; met
   return KEYS[e.key] ?? null;
 }
 
+/**
+ * What a decision key does on a card that offers `allowed` (its data-idea-actions): S and D act at once; Z opens the
+ * card's Snooze menu (Tomorrow / Next week / Pick a date: owner, 2026-12-07), so the person picks the day. Null when the
+ * card doesn't offer it (planned, waiting in a workflow, or no content.create).
+ */
+export function keyDecision(k: "shortlist" | "dismiss" | "snooze", allowed: readonly string[]): { kind: "act"; body: IdeaActionBody } | { kind: "snoozeMenu" } | null {
+  if (!allowed.includes(k)) return null;
+  return k === "snooze" ? { kind: "snoozeMenu" } : { kind: "act", body: { action: k } };
+}
+
 /** "Shortlisted 3 ideas" for the Undo toast. */
 export function doneText(action: IdeaActionKey, n: number): string {
   const verb = { shortlist: "Shortlisted", restore: "Moved back to review", dismiss: "Dismissed", snooze: "Snoozed", archive: "Archived" }[action];

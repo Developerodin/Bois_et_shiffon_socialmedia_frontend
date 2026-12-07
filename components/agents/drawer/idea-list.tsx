@@ -6,7 +6,7 @@ import type { DrawerOutputsProps } from "@/components/agents/drawer/scout-output
 import { IdeaCard, SnoozeMenu } from "@/components/agents/drawer/idea-card";
 import { selectable } from "@/components/agents/drawer/drawer-lists";
 import {
-  ACTION_TARGET, doneText, leavesList, listKey, planGate, postPreview, problemIds, refusalText, undoSteps,
+  ACTION_TARGET, doneText, keyDecision, leavesList, listKey, planGate, postPreview, problemIds, refusalText, undoSteps,
   type IdeaActionBody, type IdeaActionKey,
 } from "@/components/agents/drawer/idea-actions";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
@@ -159,6 +159,14 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const [shownTranslated, setShownTranslated] = useState<Set<string>>(new Set());
   const [translating, setTranslating] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  // The card whose Snooze menu the Z key opened: its pick counts as acting from the card (focus moves to the next one).
+  const [keySnooze, setKeySnooze] = useState<string | null>(null);
+  const keySnoozeNow = useRef<string | null>(null);
+  const closeKeySnooze = useCallback(() => {
+    // Radix runs an item's onSelect before it closes, so a pick has read this already; Escape just forgets it.
+    keySnoozeNow.current = null;
+    setKeySnooze(null);
+  }, []);
   const listRef = useRef<HTMLUListElement>(null);
 
   const set = useCallback((f: IdeasFilter) => setFilter({ ...f, sort: f.sort === "overlooked" && f.status !== "review" ? "best" : f.sort }), [setFilter]);
@@ -214,7 +222,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     setError(null);
     setActing((m) => new Map(m).set(id, body.action));
     const leaves = leavesList(tab, body.action);
-    const focused = !!listRef.current?.querySelector(`[data-idea-id="${CSS.escape(id)}"]`)?.contains(document.activeElement);
+    const focused = keySnoozeNow.current === id || !!listRef.current?.querySelector(`[data-idea-id="${CSS.escape(id)}"]`)?.contains(document.activeElement);
+    keySnoozeNow.current = null;
     if (leaves && focused) focusNext(id);
     if (leaves) hide([id]);
     try {
@@ -304,12 +313,13 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     }
     if (k === "expand") return card.querySelector<HTMLElement>("[data-idea-expand]")?.click();
     if (k === "select") return card.querySelector<HTMLElement>("[data-idea-select]")?.click();
-    if (!canDecide || !o || acting.has(id)) return;
-    const action: IdeaActionKey = k === "shortlist" ? "shortlist" : k === "dismiss" ? "dismiss" : "snooze";
+    if (!canDecide || !o || acting.has(id) || (k !== "shortlist" && k !== "dismiss" && k !== "snooze")) return;
     // Only what the card itself offers (a planned or held idea takes none).
-    const allowed = card.querySelector(`[data-idea-actions~="${action}"]`) !== null;
-    if (!allowed) return;
-    void act(id, action === "snooze" ? { action, until: "tomorrow" } : { action });
+    const d = keyDecision(k, (card.dataset.ideaActions ?? "").split(" "));
+    if (!d) return;
+    if (d.kind === "act") return void act(id, d.body);
+    keySnoozeNow.current = id;
+    setKeySnooze(id);
   };
 
   const facets = ideas.facets;
@@ -377,7 +387,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
               Clear filters
             </button>
           )}
-          <span id="scout-ideas-keys" className="ml-auto hidden sm:inline">Keys: ↑ ↓ move · S shortlist · Z snooze to tomorrow · D dismiss · Enter details · X select</span>
+          <span id="scout-ideas-keys" className="ml-auto hidden sm:inline">Keys: ↑ ↓ move · S shortlist · Z snooze · D dismiss · Enter details · X select</span>
         </div>
         <p role="status" className="sr-only">{ideas.updating || !items ? "" : ideasAnnouncement(total, shownCount)}</p>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -419,6 +429,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
                   zone={zones.brand}
                   tabIndex={o.id === tabStop ? 0 : -1}
                   onFocusCard={setActiveId}
+                  snoozeMenuOpen={keySnooze === o.id}
+                  onSnoozeMenuClosed={closeKeySnooze}
                 />
               ))}
             </ul>

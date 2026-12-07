@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useId, useState } from "react";
+import { memo, useId, useRef, useState } from "react";
 import { AlarmClock, Archive, Check, ChevronDown, ExternalLink, LoaderCircle, MoreHorizontal, Undo2, X } from "lucide-react";
 import type { TranslatedIdea } from "@/components/languages/languages";
 import { Thumb } from "@/components/products/thumb";
@@ -52,11 +52,28 @@ export type IdeaCardProps = {
   /** Keyboard (the list's roving focus): 0 for the card Tab lands on, -1 for the others; unset, the card isn't focusable. */
   tabIndex?: number;
   onFocusCard?: (id: string) => void;
+  /** The list's Z key opened this card's Snooze menu; `onSnoozeMenuClosed` when it closes (picked or Escape). */
+  snoozeMenuOpen?: boolean;
+  onSnoozeMenuClosed?: (id: string) => void;
 };
 
-/** Snooze: Tomorrow, Next week, or a day (tomorrow to 180 days ahead in the brand's zone). */
-export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Snooze" }: { title: string; disabled: boolean; busy: boolean; zone: string; onSnooze: (until: SnoozeUntil) => void; label?: string }) {
+/**
+ * Snooze: Tomorrow, Next week, or a day (tomorrow to 180 days ahead in the brand's zone).
+ * `keyOpen`: opened from the keyboard (the list's Z) rather than its button; `onKeyClose` when that menu closes. Then
+ * closing it (Escape, a pick) or cancelling the date gives focus back to `returnFocus` (the card), not the button,
+ * unless focus already moved on in the list (the card left it and the next one took focus).
+ */
+export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Snooze", keyOpen = false, onKeyClose, returnFocus }: { title: string; disabled: boolean; busy: boolean; zone: string; onSnooze: (until: SnoozeUntil) => void; label?: string; keyOpen?: boolean; onKeyClose?: () => void; returnFocus?: () => HTMLElement | null }) {
   const [picking, setPicking] = useState(false);
+  const [pointerOpen, setPointerOpen] = useState(false);
+  const byKey = useRef(false);
+  if (keyOpen) byKey.current = true;
+  const backToCard = () => {
+    const card = returnFocus?.();
+    const active = document.activeElement;
+    // The card is gone (its snooze took it out of the tab) or focus is already on another card: leave it there.
+    if (card?.isConnected && !(active && active !== document.body && card.parentElement?.contains(active) && !card.contains(active))) card.focus();
+  };
   const bounds = snoozeBounds(zone, new Date());
   const [day, setDay] = useState(bounds.min);
   const fieldId = useId();
@@ -64,6 +81,12 @@ export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Sno
     return (
       <form
         className="flex flex-wrap items-center gap-2"
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          setPicking(false);
+          backToCard();
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           if (day >= bounds.min && day <= bounds.max) {
@@ -75,22 +98,36 @@ export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Sno
         <label htmlFor={fieldId} className="sr-only">Snooze {title} until</label>
         <Input id={fieldId} type="date" value={day} min={bounds.min} max={bounds.max} onChange={(e) => setDay(e.target.value)} className="h-8 w-auto" required autoFocus />
         <Button size="sm" type="submit" disabled={disabled}>Snooze</Button>
-        <Button size="sm" variant="ghost" type="button" onClick={() => setPicking(false)}>Cancel</Button>
+        <Button size="sm" variant="ghost" type="button" onClick={() => (setPicking(false), backToCard())}>Cancel</Button>
       </form>
     );
   }
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      open={keyOpen || pointerOpen}
+      onOpenChange={(open) => {
+        setPointerOpen(open);
+        if (!open && keyOpen) onKeyClose?.();
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button size="sm" variant="ghost" disabled={disabled} aria-label={`${label} ${title}`}>
           {busy ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <AlarmClock aria-hidden />}
           {busy ? BUSY_TEXT.snooze : label}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent
+        align="start"
+        onCloseAutoFocus={(e) => {
+          if (!byKey.current) return;
+          byKey.current = false;
+          e.preventDefault();
+          backToCard();
+        }}
+      >
         <DropdownMenuItem onSelect={() => onSnooze("tomorrow")}>Until tomorrow</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onSnooze("next_week")}>Until next week</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setPicking(true)}>Pick a date…</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => ((byKey.current = false), setPicking(true))}>Pick a date…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -101,7 +138,8 @@ export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Sno
  * Details opens the rest: the whole summary, why Scout suggests it, each product's reason, sources and Scout's advice.
  * With `lifecycle`: what each status allows (idea-actions.ts ideaView), Snooze, Archive and Keep as is.
  */
-function IdeaCardView({ o, t, canSelect, selected, onToggle, canDecide, canRead, busy, locked = false, onAction, lifecycle = false, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts, fmt, zone, tabIndex, onFocusCard }: IdeaCardProps) {
+function IdeaCardView({ o, t, canSelect, selected, onToggle, canDecide, canRead, busy, locked = false, onAction, lifecycle = false, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts, fmt, zone, tabIndex, onFocusCard, snoozeMenuOpen = false, onSnoozeMenuClosed }: IdeaCardProps) {
+  const self = useRef<HTMLLIElement>(null);
   const [open, setOpen] = useState(false);
   const detailsId = useId();
   const title = t?.title ?? o.title;
@@ -139,6 +177,7 @@ function IdeaCardView({ o, t, canSelect, selected, onToggle, canDecide, canRead,
 
   return (
     <li
+      ref={self}
       data-idea-id={o.id}
       // The actions the list's keys may take on this card (S, Z, D): what it offers this person.
       data-idea-actions={canDecide ? [...actions].join(" ") : ""}
@@ -274,7 +313,7 @@ function IdeaCardView({ o, t, canSelect, selected, onToggle, canDecide, canRead,
                 a === "shortlist" ? <span key={a}>{btn("shortlist", "Shortlist", <Check aria-hidden />, "default")}</span>
                 : a === "restore" ? <span key={a}>{btn("restore", view.kind === "refresh" ? "Keep as is" : "Back to review", view.kind === "refresh" ? <Check aria-hidden /> : <Undo2 aria-hidden />, view.kind === "refresh" ? "default" : view.kind === "shortlisted" ? "secondary" : "ghost")}</span>
                 : a === "dismiss" ? <span key={a}>{btn("dismiss", "Dismiss", <X aria-hidden />)}</span>
-                : a === "snooze" ? <SnoozeMenu key={a} title={title} disabled={disabled} busy={busy === "snooze"} zone={zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} onSnooze={(until) => act({ action: "snooze", until })} label={view.kind === "snoozed" ? "Snooze again" : "Snooze"} />
+                : a === "snooze" ? <SnoozeMenu key={a} title={title} disabled={disabled} busy={busy === "snooze"} zone={zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} onSnooze={(until) => act({ action: "snooze", until })} label={view.kind === "snoozed" ? "Snooze again" : "Snooze"} keyOpen={snoozeMenuOpen} onKeyClose={() => onSnoozeMenuClosed?.(o.id)} returnFocus={() => self.current} />
                 : null,
               )}
               {view.kind === "expired" && o.status !== "EXPIRED" && <span className="text-xs text-muted-foreground">Its window has passed.</span>}
