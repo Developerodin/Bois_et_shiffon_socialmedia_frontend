@@ -149,8 +149,11 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
   );
 }
 
-/** Lists show 24-hour times, so the dialog takes them the same way (TIME_INPUT_PROPS), checked by the form. */
-const timeField = { ...TIME_INPUT_PROPS, pattern: TIME_PATTERN, title: "24-hour time, like 09:00 or 20:00" };
+/**
+ * Lists show 24-hour times, so the dialog takes them the same way (TIME_INPUT_PROPS), checked by the form. The pattern
+ * needs the colon and iOS's numeric pad has none, so the full keyboard (no inputMode) here.
+ */
+const timeField = { ...TIME_INPUT_PROPS, inputMode: undefined, pattern: TIME_PATTERN, title: "24-hour time, like 09:00 or 20:00" };
 
 /** "2026-11-30 20:00" → ["2026-11-30", "20:00"]. */
 const split = (wall: string | null | undefined, time: string) => (wall ? [wall.slice(0, 10), wall.slice(11, 16)] : ["", time]);
