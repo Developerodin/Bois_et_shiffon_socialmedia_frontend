@@ -23,7 +23,6 @@ export function pacingLine(p: PacingDto | undefined): string {
   switch (p.state) {
     case "no_data": return "No ad data for this month yet.";
     case "no_rate": return "No exchange rate yet to compare the spend with this budget.";
-    case "google_later": return "Google Ads spend arrives in Phase 3.";
     case "ok": {
       const word = p.status === "under" ? "Under pace" : p.status === "over" ? "Over pace" : "On pace";
       const stale = p.staleRateFrom ? ` Uses an exchange rate from ${dayLabel(p.staleRateFrom)}.` : "";
@@ -33,7 +32,7 @@ export function pacingLine(p: PacingDto | undefined): string {
 }
 
 /**
- * The month's Meta and Google ad budgets with Meta's pacing (GET ads/budgets; ads.read). `canEdit`
+ * The month's Meta and Google ad budgets, each with its own platform's pacing (GET ads/budgets; ads.read). `canEdit`
  * (commercial.manage; the server also needs ads.read) shows the form: an amount of 0 removes a budget.
  */
 export function AdBudgets({ base, month, canEdit }: { base: string; month: string; canEdit: boolean }) {
@@ -65,7 +64,7 @@ export function AdBudgets({ base, month, canEdit }: { base: string; month: strin
     );
   }
   return (
-    <PageSection id="ads-budgets" title={`Budgets for ${monthLabel(month)}`} description="Monthly ad budgets per platform, and how Meta spend is pacing against them.">
+    <PageSection id="ads-budgets" title={`Budgets for ${monthLabel(month)}`} description="Monthly ad budgets per platform, and how each platform's spend is pacing against it.">
       {body}
     </PageSection>
   );

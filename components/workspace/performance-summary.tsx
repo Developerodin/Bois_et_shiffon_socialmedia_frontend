@@ -16,7 +16,7 @@ const tileClass = "-mx-2 block rounded-lg px-2 py-1 hover:bg-muted focus-visible
 
 /**
  * The Overview's key numbers for the Performance page's default range (28 days to yesterday, defaultRange), each a
- * link to its tab on the same days: Meta ad spend and ROAS (flag `ads` + ads.read) and Shopify net sales without VAT
+ * link to its tab on the same days: ad spend and ROAS (Meta and Google Ads together, per currency) (flag `ads` + ads.read) and Shopify net sales without VAT
  * and orders (flag `sales` + crm.read). A summary is fetched only for a gate that is open and a source that has synced,
  * never to be hidden. Read once (and on Retry); the fetcher is keyed on the brand and gates only, since Home re-renders
  * every few seconds. Customer follow-ups have no data yet, so they aren't shown.
@@ -51,8 +51,8 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
       <div className="flex flex-col gap-5">
         {ads && (
           <Block
-            title="Meta Ads"
-            note={`${ADS_CURRENCY_NOTE}; ROAS as Meta reports it`}
+            title="Ads"
+            note={`${ADS_CURRENCY_NOTE}; ROAS as each platform reports it`}
             href={href("ads")}
             state={d.adsSummary.status === "rejected" ? "failed" : adsView(d.meta, d.adsSummary.value)}
             onRetry={reload}

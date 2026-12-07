@@ -83,7 +83,7 @@ function stateOf<T>(sources: DataSourceDto[], items: T[] | null, now: number): S
   return items.length ? { kind: "numbers", status, items } : { kind: "empty", status };
 }
 
-/** Meta Ads: spend and ROAS per currency; a currency with no spend in the range is left out. */
+/** Ads (Meta and Google together): spend and ROAS per currency; a currency with no spend in the range is left out. */
 export function adsView(sources: DataSourceDto[], summary: AdsSummaryDto | null, now = Date.now()): SourceState<AdsFigure> {
   const items = summary?.totals.filter((t) => Number(t.spend) > 0).map((t) => ({ currency: t.currency, spend: t.spend, roas: t.roas })) ?? null;
   return stateOf(sources, items, now);
