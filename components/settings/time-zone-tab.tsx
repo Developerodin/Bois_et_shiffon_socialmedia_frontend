@@ -136,9 +136,9 @@ function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string;
         </div>
       </div>
       {editable && state.dirty && (
-        <div id="time-zone-notice" className="mt-3 flex max-w-prose flex-col gap-1 rounded-xl border border-border p-3 text-sm">
-          <p>Posts already scheduled keep their exact moment. Their local times may read differently.</p>
-          <p>Future planning, the calendar and your preferred posting time will use {state.shown}.</p>
+        <div id="time-zone-notice" className="mt-3 flex flex-col gap-1 rounded-xl border border-border p-3 text-sm">
+          <p className="max-w-prose">Posts already scheduled keep their exact moment. Their local times may read differently.</p>
+          <p className="max-w-prose">Future planning, the calendar and your preferred posting time will use {state.shown}.</p>
         </div>
       )}
       {editable && (

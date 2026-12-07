@@ -81,13 +81,13 @@ export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZo
       <ScheduleEditor value={shown} onChange={(d) => (setDraft(d), setNote(null))} zone={zone} zoneSet={zoneSet} zoneUsable={zoneUsable} viewer={viewer} disabled={!canEdit || saving} />
       {pendingZone && <p className="mt-2 text-sm text-muted-foreground">Uses {zone} until you save the new time zone ({pendingZone}).</p>}
       {/* Short by default (owner, 2026-12-07): the lead sentence, the rules behind a disclosure. */}
-      <div className="mt-3 flex max-w-prose flex-col gap-1 rounded-xl bg-muted/60 p-3 text-sm">
-        <p className="font-medium" aria-live="polite">{summary[0]}</p>
+      <div className="mt-3 flex flex-col gap-1 rounded-xl bg-muted/60 p-3 text-sm">
+        <p className="max-w-prose font-medium" aria-live="polite">{summary[0]}</p>
         <details className="text-muted-foreground">
           <summary className="w-fit cursor-pointer rounded py-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             How the Planner picks dates
           </summary>
-          <div className="mt-1 flex flex-col gap-1">
+          <div className="mt-1 flex max-w-prose flex-col gap-1">
             {summary.slice(1).map((line) => (
               <p key={line}>{line}</p>
             ))}
