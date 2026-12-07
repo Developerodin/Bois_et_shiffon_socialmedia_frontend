@@ -1,5 +1,5 @@
 import { timeAgo } from "@/lib/time";
-import type { AdsSummaryDto, DataSourceDto, DataSyncReason, SalesCurrency, SalesSummaryDto } from "@/shared";
+import { AD_SOURCE_KINDS, type AdsSummaryDto, type DataSourceDto, type DataSyncReason, type SalesCurrency, type SalesSummaryDto } from "@/shared";
 
 /**
  * The Overview's performance figures, decided without rendering. Each source is in one of four states, and only the
@@ -82,6 +82,9 @@ function stateOf<T>(sources: DataSourceDto[], items: T[] | null, now: number): S
   const status = statusLine(synced, on.length - synced.length, now);
   return items.length ? { kind: "numbers", status, items } : { kind: "empty", status };
 }
+
+/** Every ad account the Overview's tile sums (Meta and Google Ads; the server lists Google's only while it is on). */
+export const adSourcesOf = (sources: DataSourceDto[]) => sources.filter((s) => (AD_SOURCE_KINDS as readonly string[]).includes(s.kind));
 
 /** Ads (Meta and Google together): spend and ROAS per currency; a currency with no spend in the range is left out. */
 export function adsView(sources: DataSourceDto[], summary: AdsSummaryDto | null, now = Date.now()): SourceState<AdsFigure> {

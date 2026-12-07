@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adsView, salesView } from "@/lib/performance-summary";
+import { adSourcesOf, adsView, salesView } from "@/lib/performance-summary";
 import { timeAgo } from "@/lib/time";
 import type { AdsSummaryDto, AdsTotals, DataSourceDto, SalesCurrency, SalesSummaryDto } from "@/shared";
 
@@ -89,5 +89,16 @@ describe("salesView", () => {
       { currency: "EUR", netExVat: "333.33", exVatFrom: null, exVatMissing: 0, orders: 4 },
       { currency: "USD", netExVat: null, exVatFrom: null, exVatMissing: 1, orders: 2 },
     ]);
+  });
+});
+
+describe("the Overview's ads tile reads every ad account", () => {
+  it("Meta and Google Ads sources both count; other kinds don't; a Google-only brand shows its figures", () => {
+    const meta = source({ id: "m" });
+    const google = source({ id: "g", kind: "GOOGLE_ADS" });
+    const shop = source({ id: "s", kind: "SHOPIFY_ORDERS" });
+    expect(adSourcesOf([meta, shop, google]).map((s) => s.id)).toEqual(["m", "g"]);
+    const view = adsView(adSourcesOf([shop, google]), ads([totals({ spend: "30.00", roas: 2 })]), now);
+    expect(view).toMatchObject({ kind: "numbers", items: [{ currency: "EUR", spend: "30.00", roas: 2 }] });
   });
 });

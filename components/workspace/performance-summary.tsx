@@ -8,7 +8,7 @@ import { request } from "@/components/settings/api";
 import { ListSkeleton, useLoad } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { defaultRange, rangeQuery, type DateRange } from "@/lib/data-api";
-import { ADS_CURRENCY_NOTE, adsView, exVatNotes, isSynced, roas, salesView, type SourceState } from "@/lib/performance-summary";
+import { ADS_CURRENCY_NOTE, adSourcesOf, adsView, exVatNotes, isSynced, roas, salesView, type SourceState } from "@/lib/performance-summary";
 import type { AdsSummaryDto, DataSourcesDto, SalesSummaryDto } from "@/shared";
 
 const linkClass = "font-medium text-primary-strong underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -26,14 +26,14 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
     const ds = await request<DataSourcesDto>(`${base}/data-sources`);
     const range = defaultRange(ds.timeZone);
     const q = rangeQuery(range.from, range.to);
-    const meta = ds.sources.filter((s) => s.kind === "META_ADS");
+    const adSources = adSourcesOf(ds.sources);
     const shop = ds.sources.find((s) => s.kind === "SHOPIFY_ORDERS");
     // Settled one by one: a failed summary shows Retry in its own block, the other keeps its figures.
     const [adsSummary, salesSummary] = await Promise.allSettled([
-      ads && meta.some(isSynced) ? request<AdsSummaryDto>(`${base}/ads/summary?${q}`) : null,
+      ads && adSources.some(isSynced) ? request<AdsSummaryDto>(`${base}/ads/summary?${q}`) : null,
       sales && shop && isSynced(shop) ? request<SalesSummaryDto>(`${base}/sales/summary?${q}`) : null,
     ]);
-    return { range, meta, shop, adsSummary, salesSummary };
+    return { range, adSources, shop, adsSummary, salesSummary };
   }, [base, ads, sales]);
   const { state, reload } = useLoad(ads || sales ? fetcher : null);
   if (!ads && !sales) return null;
@@ -54,7 +54,7 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
             title="Ads"
             note={`${ADS_CURRENCY_NOTE}; ROAS as each platform reports it`}
             href={href("ads")}
-            state={d.adsSummary.status === "rejected" ? "failed" : adsView(d.meta, d.adsSummary.value)}
+            state={d.adsSummary.status === "rejected" ? "failed" : adsView(d.adSources, d.adsSummary.value)}
             onRetry={reload}
             none="No ad account connected."
             empty="No ad spend in these days."
