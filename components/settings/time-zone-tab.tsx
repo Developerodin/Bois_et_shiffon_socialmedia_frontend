@@ -41,8 +41,9 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
   if (bz.failed) return <LoadError message="Couldn't read the business's time zone." onRetry={bz.retry} />;
   if (bz.zone === undefined) return <ListSkeleton label="Loading the time zone" rows={2} />;
   const state = zoneSectionState({ known: bz.known, stored: bz.stored, draft });
-  // The schedule's time is read in the saved zone (UTC while none), never in a picked one.
-  const scheduleZone = state.saved && state.savedUsable ? state.saved : "UTC";
+  // The schedule's time is read in the saved zone (UTC while none), never in a picked one. A saved zone this browser
+  // can't use is still named, never shown as UTC.
+  const scheduleZone = state.saved ?? "UTC";
   return (
     <div className="flex flex-col gap-5">
       {/* The page's line for this tab (owner, 2026-12-07). PageHeader doesn't show its context line, so it sits here. */}
@@ -53,6 +54,7 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
           base={base}
           zone={scheduleZone}
           zoneSet={!!state.saved}
+          zoneUsable={state.savedUsable}
           pendingZone={state.dirty ? state.shown : null}
           viewer={bz.viewer}
           canEdit={canEdit}

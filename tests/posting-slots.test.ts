@@ -47,6 +47,9 @@ describe("scheduleSummary", () => {
     expect(all).toContain("YouTube videos are never dated");
     expect(all).toContain("keep their date");
   });
+  it("names a saved zone this runtime can't format, never UTC", () => {
+    expect(scheduleSummary({ days: [1], time: "09:00" }, "Mars/Olympus")[0]).toContain("at 09:00 Olympus time");
+  });
   it("explains channel defaults at 09:00 in the zone", () => {
     const all = scheduleSummary(null, "Asia/Kolkata").join(" ");
     expect(all).toContain("each channel's usual days at 09:00 Kolkata time");

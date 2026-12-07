@@ -21,10 +21,12 @@ import { DEFAULT_POSTING_TIME, type PostingSlots, type PostingSlotsDto } from "@
  * usual days at 09:00 (saved as null; the server keeps no time then). Posts already dated keep their date. Editing:
  * the same permissions as the zone (context.edit or commercial.manage).
  */
-export function PostingSlotsSection({ base, zone, zoneSet, pendingZone, viewer, canEdit }: {
+export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZone, viewer, canEdit }: {
   base: string;
   zone: string;
   zoneSet: boolean;
+  /** False when this browser can't format the saved zone: it is named, and no time is worked out in it. */
+  zoneUsable: boolean;
   /** A time zone picked above and not saved yet: the time stays in `zone` until it is. */
   pendingZone: string | null;
   viewer: string;
@@ -74,7 +76,7 @@ export function PostingSlotsSection({ base, zone, zoneSet, pendingZone, viewer, 
       description="When the Planner dates the posts it plans."
       actions={<StatusBadge quiet tone={badge.tone}>{badge.text}</StatusBadge>}
     >
-      <ScheduleEditor value={shown} onChange={(d) => (setDraft(d), setNote(null))} zone={zone} zoneSet={zoneSet} viewer={viewer} disabled={!canEdit || saving} />
+      <ScheduleEditor value={shown} onChange={(d) => (setDraft(d), setNote(null))} zone={zone} zoneSet={zoneSet} zoneUsable={zoneUsable} viewer={viewer} disabled={!canEdit || saving} />
       {pendingZone && <p className="mt-2 text-sm text-muted-foreground">Uses {zone} until you save the new time zone ({pendingZone}).</p>}
       {/* Short by default (owner, 2026-12-07): the lead sentence, the rules behind a disclosure. */}
       <div className="mt-4 flex flex-col gap-1 rounded-xl bg-muted/60 p-4 text-sm">
@@ -118,11 +120,12 @@ export function PostingSlotsSection({ base, zone, zoneSet, pendingZone, viewer, 
 }
 
 /** The days and the time (one schedule; the section around it loads and saves). */
-function ScheduleEditor({ value, onChange, zone, zoneSet, viewer, disabled }: {
+function ScheduleEditor({ value, onChange, zone, zoneSet, zoneUsable, viewer, disabled }: {
   value: ScheduleDraft;
   onChange: (d: ScheduleDraft) => void;
   zone: string;
   zoneSet: boolean;
+  zoneUsable: boolean;
   viewer: string;
   disabled: boolean;
 }) {
@@ -133,7 +136,7 @@ function ScheduleEditor({ value, onChange, zone, zoneSet, viewer, disabled }: {
   const noDays = value.days.length === 0;
   // "= 04:30 your time" for the first ticked day (Monday first): the viewer's day can differ, so the hint names it.
   const first = WEEK_ORDER.find((d) => value.days.includes(d));
-  const sample = time && first !== undefined ? nextWeekdayAt(first, time, zone) : null;
+  const sample = zoneUsable && time && first !== undefined ? nextWeekdayAt(first, time, zone) : null;
   const hint = sample ? yourTimeHint(sample.toISOString(), { brand: zone, viewer }) : null;
   return (
     <fieldset className="flex flex-col gap-4" disabled={disabled}>
@@ -165,6 +168,7 @@ function ScheduleEditor({ value, onChange, zone, zoneSet, viewer, disabled }: {
           <span className="text-sm text-muted-foreground">
             {zone} time
             {!zoneSet && " (no business time zone yet)"}
+            {!zoneUsable && " (this browser can't show the time there)"}
           </span>
           {hint && !noDays && <span className="text-xs text-muted-foreground">{hint}</span>}
         </div>
