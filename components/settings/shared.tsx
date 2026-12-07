@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -174,4 +174,75 @@ export function useLoad<T>(fetcher: (() => Promise<T>) | null) {
     return () => window.removeEventListener("online", reload);
   }, [failed, reload]);
   return { state, reload, poll };
+}
+
+export type SaveNote = { ok: boolean; text: string };
+
+/**
+ * One save at a time for a settings section. `run` does the save and returns the line to show when it worked; a
+ * failure shows `errorText` (or the server's message). A second `save()` while one is under way (a double click, or the
+ * unsaved bar's Save beside the button) gets the same promise. `save()` resolves true when it worked, false when it
+ * failed: saveFromBar reads that. Checks that need no request (nothing changed, a bad field) belong to the caller,
+ * before it calls `save`.
+ */
+export function useSingleSave(run: () => Promise<string>, errorText: string) {
+  const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState<SaveNote | null>(null);
+  const inFlight = useRef<Promise<boolean> | null>(null);
+  function save(): Promise<boolean> {
+    if (inFlight.current) return inFlight.current;
+    const p = (async () => {
+      setSaving(true);
+      setNote(null);
+      try {
+        setNote({ ok: true, text: await run() });
+        return true;
+      } catch (e) {
+        setNote({ ok: false, text: errorMessage(e, errorText) });
+        return false;
+      } finally {
+        setSaving(false);
+        inFlight.current = null;
+      }
+    })();
+    inFlight.current = p;
+    return p;
+  }
+  return { save, saving, note, setNote };
+}
+
+/**
+ * A section's Save button, then `children` (Cancel and the like), then either why Save is off (`why`, while nothing
+ * changed and no note shows; the button points at it) or the last save's note.
+ */
+export function SaveRow({ label, onSave, saving, canSave, dirty, why, whyId, note, children }: {
+  label: string;
+  onSave: () => void;
+  saving: boolean;
+  /** Something changed and can be saved. */
+  canSave: boolean;
+  dirty: boolean;
+  why: string;
+  whyId: string;
+  note: SaveNote | null;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <Button onClick={onSave} disabled={saving || !canSave} aria-describedby={!dirty ? whyId : undefined}>
+        {saving ? "Saving…" : label}
+      </Button>
+      {children}
+      {!dirty && !note && (
+        <p id={whyId} className="text-xs text-muted-foreground">
+          {why}
+        </p>
+      )}
+      {note ? (
+        <p role={note.ok ? "status" : "alert"} className={note.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>
+          {note.text}
+        </p>
+      ) : null}
+    </div>
+  );
 }

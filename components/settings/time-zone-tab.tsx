@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { brandBase } from "@/components/languages/languages";
-import { errorMessage } from "@/components/settings/api";
-import { ListSkeleton, LoadError } from "@/components/settings/shared";
+import { ListSkeleton, LoadError, SaveRow, useSingleSave } from "@/components/settings/shared";
 import { PostingSlotsSection } from "@/components/settings/posting-slots";
 import { ZoneCombobox } from "@/components/settings/zone-combobox";
 import { ZonePreview } from "@/components/settings/zone-preview";
@@ -66,10 +65,12 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
 
 function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string; bz: BrandZone; state: ZoneSectionState; setDraft: (zone: string | null) => void; canEdit: boolean }) {
   const [index, setIndex] = useState<ZoneEntry[] | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  // The save under way: a second Save (a double click, or the unsaved bar's Save beside the button) gets the same one.
-  const inFlight = useRef<Promise<boolean> | null>(null);
+  const { save: put, saving, note, setNote } = useSingleSave(async () => {
+    const zone = state.shown;
+    await saveBrandZone(base, zone);
+    setDraft(null);
+    return `Saved. Times now show in ${zone}.`;
+  }, "Couldn't save the time zone. Try again.");
   const editable = canEdit && state.kind !== "unknown";
 
   // The search entries (and the preview's country) load with the tab; their names fill in later, in idle time.
@@ -81,29 +82,8 @@ function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string;
     };
   }, []);
 
-  function save(): Promise<boolean> {
-    if (inFlight.current) return inFlight.current;
-    if (!state.dirty) return Promise.resolve(true);
-    const zone = state.shown;
-    const run = (async () => {
-      setSaving(true);
-      setNote(null);
-      try {
-        await saveBrandZone(base, zone);
-        setDraft(null);
-        setNote({ ok: true, text: `Saved. Times now show in ${zone}.` });
-        return true;
-      } catch (e) {
-        setNote({ ok: false, text: errorMessage(e, "Couldn't save the time zone. Try again.") });
-        return false;
-      } finally {
-        setSaving(false);
-        inFlight.current = null;
-      }
-    })();
-    inFlight.current = run;
-    return run;
-  }
+  // Nothing changed: nothing to send (a save under way keeps the section dirty, so a second Save joins it).
+  const save = (): Promise<boolean> => (state.dirty ? put() : Promise.resolve(true));
   useUnsavedGuard(editable && state.dirty, { label: "the time zone", save, discard: () => setDraft(null) });
 
   const badge = BADGE[state.kind];
@@ -151,26 +131,22 @@ function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string;
         </div>
       )}
       {editable && (
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button onClick={() => void save()} disabled={saving || !state.dirty} aria-describedby={!state.dirty ? "time-zone-why" : undefined}>
-            {saving ? "Saving…" : "Save time zone"}
-          </Button>
+        <SaveRow
+          label="Save time zone"
+          onSave={() => void save()}
+          saving={saving}
+          canSave={state.dirty}
+          dirty={state.dirty}
+          why="Pick a time zone to change it."
+          whyId="time-zone-why"
+          note={note}
+        >
           {state.dirty && (
             <Button variant="ghost" onClick={() => (setDraft(null), setNote(null))} disabled={saving}>
               Cancel
             </Button>
           )}
-          {!state.dirty && !note && (
-            <p id="time-zone-why" className="text-xs text-muted-foreground">
-              Pick a time zone to change it.
-            </p>
-          )}
-          {note ? (
-            <p role={note.ok ? "status" : "alert"} className={note.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>
-              {note.text}
-            </p>
-          ) : null}
-        </div>
+        </SaveRow>
       )}
     </PageSection>
   );

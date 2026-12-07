@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useUnsavedGuard } from "@/components/context/unsaved";
-import { errorMessage, request } from "@/components/settings/api";
-import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { request } from "@/components/settings/api";
+import { ListSkeleton, LoadError, SaveRow, useLoad, useSingleSave } from "@/components/settings/shared";
 import { dayName, draftValue, nextWeekdayAt, scheduleDirty, scheduleSummary, WEEK_ORDER, type ScheduleDraft } from "@/lib/posting-slots";
 import { TIME_INPUT_PROPS, typedTime } from "@/lib/time-input";
 import { yourTimeHint } from "@/lib/zoned-time";
@@ -35,44 +35,28 @@ export function PostingSlotsSection({ base, zone, zoneSet, pendingZone, viewer, 
   const [draft, setDraft] = useState<ScheduleDraft | null>(null);
   // What the last save stored (the PUT's answer); undefined: none this visit, the read stands.
   const [stored, setStored] = useState<PostingSlots | null | undefined>(undefined);
-  const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  // The save under way: a second Save (a double click, or the unsaved bar's) gets the same one.
-  const inFlight = useRef<Promise<boolean> | null>(null);
   const ready = load.state.kind === "ready";
   const saved = stored !== undefined ? stored : ready ? (load.state as { data: PostingSlotsDto }).data.postingSlots : null;
   const shown: ScheduleDraft = draft ?? (saved ? { days: saved.days, time: saved.time } : { days: [], time: DEFAULT_POSTING_TIME });
   const value = draftValue(shown);
   const dirty = ready && scheduleDirty(shown, saved);
 
+  const { save: put, saving, note, setNote } = useSingleSave(async () => {
+    const answer = await request<PostingSlotsDto>(url, { method: "PUT", body: JSON.stringify({ postingSlots: value }) });
+    setStored(answer.postingSlots);
+    setDraft(null);
+    return answer.postingSlots ? "Saved." : "Saved. The Planner uses each channel's usual days.";
+  }, "Couldn't save the posting schedule. Try again.");
+
   function save(): Promise<boolean> {
-    if (inFlight.current) return inFlight.current;
-    // The bar's Save calls this too: check the time here, not only through the button's disabled state.
-    const next = draftValue(shown);
-    if (next === undefined) {
+    // The bar's Save calls this too: check the time here, not only through the button's disabled state. The fields are
+    // disabled while a save is under way, so a second Save passes these checks and joins it.
+    if (value === undefined) {
       setNote({ ok: false, text: "Enter the time as HH:mm, 24-hour (18:30)." });
       return Promise.resolve(false);
     }
     if (!scheduleDirty(shown, saved)) return Promise.resolve(true);
-    const run = (async () => {
-      setSaving(true);
-      setNote(null);
-      try {
-        const answer = await request<PostingSlotsDto>(url, { method: "PUT", body: JSON.stringify({ postingSlots: next }) });
-        setStored(answer.postingSlots);
-        setDraft(null);
-        setNote({ ok: true, text: answer.postingSlots ? "Saved." : "Saved. The Planner uses each channel's usual days." });
-        return true;
-      } catch (e) {
-        setNote({ ok: false, text: errorMessage(e, "Couldn't save the posting schedule. Try again.") });
-        return false;
-      } finally {
-        setSaving(false);
-        inFlight.current = null;
-      }
-    })();
-    inFlight.current = run;
-    return run;
+    return put();
   }
   useUnsavedGuard(canEdit && dirty, { label: "the posting schedule", save, discard: () => setDraft(null) });
 
@@ -98,10 +82,16 @@ export function PostingSlotsSection({ base, zone, zoneSet, pendingZone, viewer, 
         ))}
       </div>
       {canEdit && (
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button onClick={() => void save()} disabled={saving || !dirty || value === undefined} aria-describedby={!dirty ? "posting-schedule-why" : undefined}>
-            {saving ? "Saving…" : "Save schedule"}
-          </Button>
+        <SaveRow
+          label="Save schedule"
+          onSave={() => void save()}
+          saving={saving}
+          canSave={dirty && value !== undefined}
+          dirty={dirty}
+          why="Change the days or the time to save."
+          whyId="posting-schedule-why"
+          note={note}
+        >
           {shown.days.length > 0 && (
             <Button variant="ghost" onClick={() => (setDraft({ days: [], time: shown.time }), setNote(null))} disabled={saving}>
               Use channel defaults
@@ -112,13 +102,7 @@ export function PostingSlotsSection({ base, zone, zoneSet, pendingZone, viewer, 
               Cancel
             </Button>
           )}
-          {!dirty && !note && <p id="posting-schedule-why" className="text-xs text-muted-foreground">Change the days or the time to save.</p>}
-          {note ? (
-            <p role={note.ok ? "status" : "alert"} className={note.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>
-              {note.text}
-            </p>
-          ) : null}
-        </div>
+        </SaveRow>
       )}
     </PageSection>
   );
