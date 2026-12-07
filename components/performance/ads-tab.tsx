@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { Megaphone } from "lucide-react";
-import { connectionsUrl, errorMessage, request, settingsApi, type Connection } from "@/components/settings/api";
+import { errorMessage, request, settingsApi, type Connection } from "@/components/settings/api";
 import { ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -16,7 +16,7 @@ import { AdBudgets } from "@/components/performance/ad-budgets";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
 import {
-  adAccountShown, DATA_SOURCE_SLUGS, purchasesShown, type AdBudgetPlatform, type AdsCampaignsDto, type AdsSummaryDto, type AdsTotals, type ChooseGoogleAdAccountBody,
+  AD_PLATFORMS, adAccountShown, purchasesShown, type AdBudgetPlatform, type AdsCampaignsDto, type AdsSummaryDto, type AdsTotals, type ChooseGoogleAdAccountBody,
   type ChooseMetaAdAccountBody, type DataSourceDto, type GoogleAdAccountsDto, type MetaAdAccountsDto, type ShopRevenueOverSpend,
 } from "@/shared";
 
@@ -28,15 +28,17 @@ const num = (v: string | number | null | undefined) => (v == null ? null : Numbe
 /** Purchases as people read them: whole when whole, else 1 decimal (Google's conversions are fractional). */
 const purchases = (n: number | null | undefined) => (n == null ? "—" : purchasesShown(n).toLocaleString());
 
-export const PLATFORM_NAME: Record<AdBudgetPlatform, string> = { META: "Meta Ads", GOOGLE: "Google Ads" };
-const KIND_PLATFORM: Record<string, AdBudgetPlatform> = { META_ADS: "META", GOOGLE_ADS: "GOOGLE" };
+const PLATFORM_LIST = Object.keys(AD_PLATFORMS) as AdBudgetPlatform[];
+const platformOf = (kind: string) => PLATFORM_LIST.find((p) => AD_PLATFORMS[p].kind === kind);
 /** The footnote line for each connected platform: how its purchases are counted. */
 export const PLATFORM_NOTE: Record<AdBudgetPlatform, string> = {
   META: "Meta Ads: purchases, purchase value and ROAS are as Meta reports them, with Ads Manager’s default attribution.",
   GOOGLE: "Google Ads: purchases are conversions in the Purchase category only, as Google attributes them, so they can be fractional and keep growing for up to 30 days.",
 };
 /** The section title for the platforms with an ad account. */
-export const adsTitle = (platforms: AdBudgetPlatform[]) => (platforms.length === 1 ? PLATFORM_NAME[platforms[0]] : "Meta and Google Ads");
+export const adsTitle = (platforms: AdBudgetPlatform[]) => (platforms.length === 1 ? AD_PLATFORMS[platforms[0]].label : "Meta and Google Ads");
+/** The per-platform totals under the combined ones: only with two platforms (one platform's would repeat them). */
+export const platformSplit = (summary: AdsSummaryDto) => ((summary.byPlatform ?? []).length > 1 ? summary.byPlatform : []);
 
 function Totals({ now, prev }: { now: AdsTotals; prev: AdsTotals | undefined }) {
   const c = now.currency;
@@ -99,18 +101,11 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
   const { summary, campaigns } = state.data;
   // Budgets can be set before an ad account is connected (pacing then says there is no data yet).
   const budgets = <AdBudgets base={base} month={to.slice(0, 7)} canEdit={canSetBudgets} />;
-  const platforms = (["META", "GOOGLE"] as const).filter((p) => sources.some((s) => KIND_PLATFORM[s.kind] === p));
+  const platforms = PLATFORM_LIST.filter((p) => sources.some((s) => platformOf(s.kind) === p));
   // A platform without an ad account yet: its picker, for people who manage connections.
-  const pickers = canManage ? (
-    <>
-      {!platforms.includes("META") ? (
-        <PageSection id="ads-account" title="Meta Ads" description="Spend, purchases and ROAS from one Meta ad account.">
-          <AdAccountPicker workspaceId={workspaceId} brandId={brandId} onSaved={onSourceChanged} />
-        </PageSection>
-      ) : null}
-      {!platforms.includes("GOOGLE") ? <GoogleAdsPicker workspaceId={workspaceId} brandId={brandId} onSaved={onSourceChanged} /> : null}
-    </>
-  ) : null;
+  const pickers = canManage && platforms.length < PLATFORM_LIST.length
+    ? <AdPickers workspaceId={workspaceId} brandId={brandId} have={platforms} onSaved={onSourceChanged} />
+    : null;
   if (!sources.length) {
     return (
       <div className="flex flex-col gap-4">
@@ -127,10 +122,9 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
   }
 
   const currencies = summary.totals.map((t) => t.currency).join(", ");
-  const zones = (p: AdBudgetPlatform) => [...new Set(sources.filter((s) => KIND_PLATFORM[s.kind] === p).map((s) => s.reportsInZone).filter(Boolean))].join(", ");
+  const zones = (p: AdBudgetPlatform) => [...new Set(sources.filter((s) => platformOf(s.kind) === p).map((s) => s.reportsInZone).filter(Boolean))].join(", ");
   const empty = !summary.totals.length && !campaigns.length;
-  // Per platform only when there are two: one platform's split would repeat the totals.
-  const split = (summary.byPlatform ?? []).length > 1 ? summary.byPlatform : [];
+  const split = platformSplit(summary);
 
   return (
     <div className="flex flex-col gap-4">
@@ -142,11 +136,10 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
         className="flex flex-col gap-4"
       >
         {sources.map((s) => {
-          const platform = KIND_PLATFORM[s.kind];
-          const slug = platform === "GOOGLE" ? DATA_SOURCE_SLUGS.GOOGLE_ADS : DATA_SOURCE_SLUGS.META_ADS;
+          const p = AD_PLATFORMS[platformOf(s.kind) ?? "META"];
           // Named by platform once there are two (and by account when a platform has several).
-          const name = platforms.length > 1 ? `${PLATFORM_NAME[platform]}${s.label ? ` (${s.label})` : ""}` : sources.length > 1 && s.label ? s.label : undefined;
-          return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${slug}/sync`} name={name} onChanged={onSourceChanged} />;
+          const name = platforms.length > 1 ? `${p.label}${s.label ? ` (${s.label})` : ""}` : sources.length > 1 && s.label ? s.label : undefined;
+          return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${p.slug}/sync`} name={name} onChanged={onSourceChanged} />;
         })}
         {empty ? (
           <p className="text-sm text-muted-foreground">No ad spend in these dates.</p>
@@ -157,7 +150,7 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
             ))}
             {split.map((b) => (
               <div key={b.platform} className="flex flex-col gap-2">
-                <h3 className="text-sm font-medium">{PLATFORM_NAME[b.platform]}</h3>
+                <h3 className="text-sm font-medium">{AD_PLATFORMS[b.platform].label}</h3>
                 {b.totals.length ? (
                   b.totals.map((t) => <Totals key={t.currency} now={t} prev={b.previous.find((p) => p.currency === t.currency)} />)
                 ) : (
@@ -184,7 +177,7 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
                     {campaigns.map((c) => (
                       <tr key={`${c.platform}:${c.accountId}:${c.campaignId}:${c.currency}`}>
                         <td className="max-w-72 truncate px-5 py-2.5 font-medium" title={adAccountShown(c.platform, c.accountId)}>{c.campaignName}</td>
-                        {platforms.length > 1 ? <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{PLATFORM_NAME[c.platform]}</td> : null}
+                        {platforms.length > 1 ? <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{AD_PLATFORMS[c.platform].label}</td> : null}
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.spend, c.currency)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{purchases(c.purchases)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.purchaseValue, c.currency)}</td>
@@ -216,26 +209,50 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
 }
 
 /**
+ * The pickers for the platforms without an ad account yet, for people who manage connections. Connections are read
+ * once for both (GET connections: the logins and whether Google Ads is switched on). A platform's picker shows when it
+ * has a login to pick from, or when the brand has no ad account at all (then it says to connect one first); so a
+ * Google-only brand isn't told to connect Meta, and the other way round. Google's also needs the server's switch.
+ */
+function AdPickers({ workspaceId, brandId, have, onSaved }: { workspaceId: string; brandId: string; have: AdBudgetPlatform[]; onSaved: () => void }) {
+  const fetcher = useCallback(() => settingsApi.connections(workspaceId, brandId), [workspaceId, brandId]);
+  const { state, reload } = useLoad(fetcher);
+  if (state.kind === "loading") return <ListSkeleton label="Loading ad accounts" rows={1} />;
+  if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t choose the ad account.</p>;
+  if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
+  const active = (provider: Connection["provider"]) => state.data.connections.filter((c) => c.provider === provider && c.status === "ACTIVE");
+  const meta = active("META_ADS");
+  const google = active("GOOGLE_ADS");
+  const googleOn = state.data.providers.some((p) => p.provider === "GOOGLE_ADS" && p.configured);
+  const none = !have.length;
+  return (
+    <>
+      {!have.includes("META") && (meta.length || none) ? (
+        <PageSection id="ads-account" title={AD_PLATFORMS.META.label} description="Spend, purchases and ROAS from one Meta ad account.">
+          <MetaAdAccountPicker workspaceId={workspaceId} brandId={brandId} accounts={meta} onSaved={onSaved} />
+        </PageSection>
+      ) : null}
+      {!have.includes("GOOGLE") && googleOn && (google.length || none) ? (
+        <PageSection id="google-ads-account" title={AD_PLATFORMS.GOOGLE.label} description="Spend, purchases and ROAS from one Google Ads account.">
+          <GoogleAdsPicker workspaceId={workspaceId} brandId={brandId} logins={google} onSaved={onSaved} />
+        </PageSection>
+      ) : null}
+    </>
+  );
+}
+
+/**
  * Owners choose which connected Meta ad account (one connection per account) feeds the tab. GET meta-ads/accounts
  * reads Meta's live list so the choice shows its currency and zone, or that it is no longer readable; PUT data-sources/meta-ads checks it
  * again. 409 (reconnect, not readable) and 429 (too many tries) show the server's message.
  */
-function AdAccountPicker({ workspaceId, brandId, onSaved }: { workspaceId: string; brandId: string; onSaved: () => void }) {
+function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved }: { workspaceId: string; brandId: string; accounts: Connection[]; onSaved: () => void }) {
   const base = brandApi(workspaceId, brandId);
-  const fetcher = useCallback(
-    () => request<{ connections: Connection[] }>(connectionsUrl(workspaceId, brandId)).then((d) => d.connections.filter((c) => c.provider === "META_ADS" && c.status === "ACTIVE")),
-    [workspaceId, brandId],
-  );
-  const { state, reload } = useLoad(fetcher);
   const [picked, setPicked] = useState("");
   const [live, setLive] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  if (state.kind === "loading") return <ListSkeleton label="Loading ad accounts" rows={1} />;
-  if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t choose the ad account.</p>;
-  if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
-  const accounts = state.data;
   if (!accounts.length) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -262,7 +279,7 @@ function AdAccountPicker({ workspaceId, brandId, onSaved }: { workspaceId: strin
     setBusy(true);
     setError("");
     try {
-      await request<{ source: DataSourceDto }>(`${base}/data-sources/${DATA_SOURCE_SLUGS.META_ADS}`, { method: "PUT", body: JSON.stringify({ connectionId: picked } satisfies ChooseMetaAdAccountBody) });
+      await request<{ source: DataSourceDto }>(`${base}/data-sources/${AD_PLATFORMS.META.slug}`, { method: "PUT", body: JSON.stringify({ connectionId: picked } satisfies ChooseMetaAdAccountBody) });
       onSaved();
     } catch (e) {
       setError(errorMessage(e, "Couldn't choose the ad account. Try again."));
@@ -290,40 +307,51 @@ function AdAccountPicker({ workspaceId, brandId, onSaved }: { workspaceId: strin
 
 /**
  * Owners choose one Google Ads account for the brand: a connected Google login, then one of the accounts it reaches
- * (GET google-ads/accounts, cached on the server for 10 minutes), then Save (PUT data-sources/google-ads). Not shown
- * while the server has Google Ads switched off (the provider then reads "not configured"). The server's own messages
- * (not set up yet, too many accounts, reconnect, too many tries) are shown as given.
+ * (GET google-ads/accounts, cached on the server for 10 minutes; "Refresh list" sends refresh=1, which the server
+ * honours once the list is a minute old), then Save (PUT data-sources/google-ads). An answer for a login picked
+ * earlier is dropped when a later pick's lands first. The server's own messages (not set up yet, too many accounts,
+ * reconnect, too many tries) are shown as given.
  */
-function GoogleAdsPicker({ workspaceId, brandId, onSaved }: { workspaceId: string; brandId: string; onSaved: () => void }) {
+export function GoogleAdsPicker({ workspaceId, brandId, logins, onSaved }: { workspaceId: string; brandId: string; logins: Connection[]; onSaved: () => void }) {
   const base = brandApi(workspaceId, brandId);
-  const fetcher = useCallback(() => settingsApi.connections(workspaceId, brandId), [workspaceId, brandId]);
-  const { state } = useLoad(fetcher);
   const [login, setLogin] = useState("");
   const [list, setList] = useState<GoogleAdAccountsDto["accounts"] | null>(null);
   const [account, setAccount] = useState("");
+  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const asked = useRef(0);
 
-  if (state.kind !== "ready" || !state.data.providers.some((p) => p.provider === "GOOGLE_ADS" && p.configured)) return null;
-  const logins = state.data.connections.filter((c) => c.provider === "GOOGLE_ADS" && c.status === "ACTIVE");
+  if (!logins.length) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Connect a Google Ads login first. <Link href="/connections" className="font-medium text-foreground underline underline-offset-2">Open Connections</Link>
+      </p>
+    );
+  }
 
-  const pickLogin = async (id: string) => {
+  const read = async (id: string, refresh = false) => {
+    const mine = ++asked.current;
     setLogin(id);
-    setList(null);
     setAccount("");
     setError("");
+    if (!refresh) setList(null);
     if (!id) return;
+    setLoading(true);
     try {
-      setList((await request<GoogleAdAccountsDto>(`${base}/google-ads/accounts?connectionId=${encodeURIComponent(id)}`)).accounts);
+      const d = await request<GoogleAdAccountsDto>(`${base}/google-ads/accounts?connectionId=${encodeURIComponent(id)}${refresh ? "&refresh=1" : ""}`);
+      if (mine === asked.current) setList(d.accounts);
     } catch (e) {
-      setError(errorMessage(e, "Couldn't read the Google Ads accounts. Try again."));
+      if (mine === asked.current) setError(errorMessage(e, "Couldn't read the Google Ads accounts. Try again."));
+    } finally {
+      if (mine === asked.current) setLoading(false);
     }
   };
   const save = async () => {
     setBusy(true);
     setError("");
     try {
-      await request<{ source: DataSourceDto }>(`${base}/data-sources/${DATA_SOURCE_SLUGS.GOOGLE_ADS}`, {
+      await request<{ source: DataSourceDto }>(`${base}/data-sources/${AD_PLATFORMS.GOOGLE.slug}`, {
         method: "PUT",
         body: JSON.stringify({ connectionId: login, customerId: account } satisfies ChooseGoogleAdAccountBody),
       });
@@ -336,43 +364,41 @@ function GoogleAdsPicker({ workspaceId, brandId, onSaved }: { workspaceId: strin
   };
 
   return (
-    <PageSection id="google-ads-account" title="Google Ads" description="Spend, clicks and purchases from one Google Ads account.">
-      {!logins.length ? (
-        <p className="text-sm text-muted-foreground">
-          Connect a Google Ads login first. <Link href="/connections" className="font-medium text-foreground underline underline-offset-2">Open Connections</Link>
-        </p>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <label htmlFor="google-ads-login" className="text-sm font-medium">Google login</label>
-          <select id="google-ads-login" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={login} onChange={(e) => void pickLogin(e.target.value)}>
-            <option value="">Pick a login</option>
-            {logins.map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
-          </select>
-          {list ? (
-            list.length ? (
-              <>
-                <label htmlFor="google-ads-account" className="text-sm font-medium">Ad account</label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <select id="google-ads-account" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={account} onChange={(e) => setAccount(e.target.value)}>
-                    <option value="">Pick an ad account</option>
-                    {list.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {googleAccountLabel(a)}
-                      </option>
-                    ))}
-                  </select>
-                  <Button size="sm" disabled={busy || !account} onClick={() => void save()}>{busy ? "Saving…" : "Use this account"}</Button>
-                </div>
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">This login reaches no active Google Ads account.</p>
-            )
-          ) : null}
-          <p className="text-xs text-muted-foreground">The first sync reads the last 180 days.</p>
-        </div>
-      )}
-      {error ? <p role="alert" className="mt-2 text-xs text-destructive">{error}</p> : null}
-    </PageSection>
+    <div className="flex flex-col gap-2">
+      <label htmlFor="google-ads-login" className="text-sm font-medium">Google login</label>
+      <select id="google-ads-login" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={login} onChange={(e) => void read(e.target.value)}>
+        <option value="">Pick a login</option>
+        {logins.map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
+      </select>
+      {loading && !list ? <ListSkeleton label="Loading Google Ads accounts" rows={1} /> : null}
+      {list ? (
+        list.length ? (
+          <>
+            <label htmlFor="google-ads-account" className="text-sm font-medium">Ad account</label>
+            <div className="flex flex-wrap items-center gap-2">
+              <select id="google-ads-account" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={account} onChange={(e) => setAccount(e.target.value)}>
+                <option value="">Pick an ad account</option>
+                {list.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {googleAccountLabel(a)}
+                  </option>
+                ))}
+              </select>
+              <Button size="sm" disabled={busy || !account} onClick={() => void save()}>{busy ? "Saving…" : "Use this account"}</Button>
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">This login reaches no active Google Ads account.</p>
+        )
+      ) : null}
+      {list ? (
+        <Button size="sm" variant="ghost" className="self-start" disabled={loading} onClick={() => void read(login, true)}>
+          {loading ? "Refreshing…" : "Refresh list"}
+        </Button>
+      ) : null}
+      <p className="text-xs text-muted-foreground">The first sync reads the last 180 days.</p>
+      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+    </div>
   );
 }
 
