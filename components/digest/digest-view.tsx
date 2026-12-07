@@ -1,6 +1,6 @@
 import { Mail } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
-import { purchasesShown, type DigestAds, type DigestDto, type DigestSales, type DigestSection } from "@/shared";
+import { AD_PLATFORMS, purchasesShown, type DigestAds, type DigestDto, type DigestSales, type DigestSection } from "@/shared";
 
 const n = (v: number) => v.toLocaleString("en-GB");
 const pct = (v: number | null) => (v === null ? "–" : `${(v * 100).toFixed(1)}%`);
@@ -83,8 +83,8 @@ function SectionBody({ s }: { s: DigestSection }) {
             <AdsBlock rows={s.data} />
           ) : (
             <>
-              {s.hasMeta === false ? null : <AdsBlock label="Meta Ads" rows={s.data} />}
-              <AdsBlock label="Google Ads" rows={s.google} />
+              {s.hasMeta === false ? null : <AdsBlock label={AD_PLATFORMS.META.label} rows={s.data} />}
+              <AdsBlock label={AD_PLATFORMS.GOOGLE.label} rows={s.google} />
             </>
           )}
           <AdAlerts alerts={s.alerts ?? []} more={s.moreAlerts ?? 0} />

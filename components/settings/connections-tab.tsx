@@ -39,7 +39,8 @@ const PURPOSE: Record<Provider, string> = {
   SHOPIFY: "Sync your products, prices and stock from your Shopify store.",
   YOUTUBE: "Upload approved Shorts and videos to your YouTube channel. Asks only to upload and to see your channel.",
   META_ADS: "Read ad spend, purchases and ROAS from your Meta ad accounts. Its own login, asking for ad reading only.",
-  GOOGLE_ADS: "Read spend, clicks and purchases from your Google Ads account.",
+  // Disconnecting doesn't revoke at Google: the grant is shared with the login's other Google connections.
+  GOOGLE_ADS: "Read ad spend, purchases and ROAS from your Google Ads accounts. We only read; nothing is changed. To remove our access entirely, also remove it at myaccount.google.com.",
 };
 /** Ad providers: listed only with the `ads` flag; Google Ads also only while the server has it switched on. */
 const shownProvider = (p: ProviderInfo, showAds: boolean) =>
