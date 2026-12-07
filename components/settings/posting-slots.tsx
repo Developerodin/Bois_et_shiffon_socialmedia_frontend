@@ -76,11 +76,19 @@ export function PostingSlotsSection({ base, zone, zoneSet, pendingZone, viewer, 
     >
       <ScheduleEditor value={shown} onChange={(d) => (setDraft(d), setNote(null))} zone={zone} zoneSet={zoneSet} viewer={viewer} disabled={!canEdit || saving} />
       {pendingZone && <p className="mt-2 text-sm text-muted-foreground">Uses {zone} until you save the new time zone ({pendingZone}).</p>}
-      <div className="mt-4 flex flex-col gap-1 rounded-xl bg-muted/60 p-4 text-sm" aria-live="polite">
-        <p className="font-medium">{summary[0]}</p>
-        {summary.slice(1).map((line) => (
-          <p key={line} className="text-muted-foreground">{line}</p>
-        ))}
+      {/* Short by default (owner, 2026-12-07): the lead sentence, the rules behind a disclosure. */}
+      <div className="mt-4 flex flex-col gap-1 rounded-xl bg-muted/60 p-4 text-sm">
+        <p className="font-medium" aria-live="polite">{summary[0]}</p>
+        <details className="text-muted-foreground">
+          <summary className="w-fit cursor-pointer rounded py-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            How the Planner picks dates
+          </summary>
+          <div className="mt-1 flex flex-col gap-1">
+            {summary.slice(1).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        </details>
       </div>
       {canEdit && (
         <SaveRow

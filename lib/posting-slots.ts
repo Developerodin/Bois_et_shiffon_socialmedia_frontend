@@ -39,7 +39,8 @@ export const dayName = (d: number) => DAY_NAMES[d]!;
 export const zoneTimeName = (zone: string) => (zone === "UTC" ? "UTC" : `${zoneCity(zone)} time`);
 
 /**
- * The schedule in plain sentences, for Settings → Time & scheduling. Source of truth: the server's
+ * The schedule in plain sentences, for Settings → Time & scheduling: the first is the one shown, the rest sit behind
+ * "How the Planner picks dates". Source of truth: the server's
  * server/content/calendar.ts nextSlot and WEEKDAYS_BY_CHANNEL (preferred days replace each channel's usual days; one
  * post per channel a day; 30 days searched outside a dated campaign; a campaign with an end date takes the preferred
  * days first, then any free day in it; YouTube is never dated). Change these words when that code changes.
@@ -49,7 +50,8 @@ export function scheduleSummary(slots: PostingSlots | null, zone: string): strin
   const tail = ["YouTube videos are never dated.", "Posts already on the calendar keep their date."];
   if (!slots) {
     return [
-      `No days chosen. The Planner dates posts on each channel's usual days at ${DEFAULT_POSTING_TIME} ${where}. Campaigns with an end date can take any day in the campaign.`,
+      `No days chosen, so the Planner dates posts on each channel's usual days at ${DEFAULT_POSTING_TIME} ${where}.`,
+      "Campaigns with an end date can take any day in the campaign.",
       ...tail,
     ];
   }

@@ -146,7 +146,7 @@ test("posting schedule: days, 24-hour time, channel defaults, one save each", as
 
   // 8. Use channel defaults, then Save: null saved, the defaults summary shows.
   await scheduleSection(page).getByRole("button", { name: "Use channel defaults" }).click();
-  await expect(scheduleSection(page).getByText("No days chosen.", { exact: false })).toBeVisible();
+  await expect(scheduleSection(page).getByText("No days chosen, so", { exact: false })).toBeVisible();
   await scheduleSection(page).getByRole("button", { name: "Save schedule" }).click();
   await expect(scheduleSection(page).getByText("Channel defaults", { exact: true })).toBeVisible();
   await page.reload();
