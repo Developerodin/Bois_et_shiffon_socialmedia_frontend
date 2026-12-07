@@ -73,13 +73,15 @@ export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZo
     <PageSection
       id="posting-schedule"
       title="Default posting schedule"
-      description="When the Planner dates the posts it plans."
       actions={<StatusBadge quiet tone={badge.tone}>{badge.text}</StatusBadge>}
+      className="pt-1"
     >
+      {/* In the body, not the description prop, as in the time zone card: the title and the badge keep one line. */}
+      <p className="mb-3 text-sm text-muted-foreground">When the Planner dates the posts it plans.</p>
       <ScheduleEditor value={shown} onChange={(d) => (setDraft(d), setNote(null))} zone={zone} zoneSet={zoneSet} zoneUsable={zoneUsable} viewer={viewer} disabled={!canEdit || saving} />
       {pendingZone && <p className="mt-2 text-sm text-muted-foreground">Uses {zone} until you save the new time zone ({pendingZone}).</p>}
       {/* Short by default (owner, 2026-12-07): the lead sentence, the rules behind a disclosure. */}
-      <div className="mt-4 flex flex-col gap-1 rounded-xl bg-muted/60 p-4 text-sm">
+      <div className="mt-3 flex max-w-prose flex-col gap-1 rounded-xl bg-muted/60 p-3 text-sm">
         <p className="font-medium" aria-live="polite">{summary[0]}</p>
         <details className="text-muted-foreground">
           <summary className="w-fit cursor-pointer rounded py-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -139,10 +141,12 @@ function ScheduleEditor({ value, onChange, zone, zoneSet, zoneUsable, viewer, di
   const sample = zoneUsable && time && first !== undefined ? nextWeekdayAt(first, time, zone) : null;
   const hint = sample ? yourTimeHint(sample.toISOString(), { brand: zone, viewer }) : null;
   return (
-    <fieldset className="flex flex-col gap-4" disabled={disabled}>
+    // One row when the days and the time fit side by side, the time under the days when not (top-aligned, so the
+    // legend and the label line up).
+    <fieldset className="flex flex-wrap items-start gap-x-8 gap-y-4" disabled={disabled}>
       <legend className="sr-only">Posting schedule</legend>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">Posting days</legend>
+      <fieldset className="flex min-w-0 flex-col">
+        <legend className="mb-1.5 text-sm font-medium">Posting days</legend>
         <div className="flex flex-wrap gap-2">
           {WEEK_ORDER.map((d) => (
             <ToggleChip key={d} checked={value.days.includes(d)} onChange={() => toggle(d)} label={dayName(d)} className="min-w-12 select-none justify-center">
