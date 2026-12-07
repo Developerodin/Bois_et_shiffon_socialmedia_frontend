@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ToggleChip } from "@/components/ui/toggle-chip";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, SaveRow, useLoad, useSingleSave } from "@/components/settings/shared";
@@ -131,16 +132,11 @@ function ScheduleEditor({ value, onChange, zone, zoneSet, viewer, disabled }: {
       <legend className="sr-only">Posting schedule</legend>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-medium">Posting days</legend>
-        {/* Chips match SegmentedRadios' pills (components/ui/segmented-radios.tsx); change both. */}
         <div className="flex flex-wrap gap-2">
           {WEEK_ORDER.map((d) => (
-            <label
-              key={d}
-              className="flex min-h-11 min-w-12 cursor-pointer select-none items-center justify-center rounded-full border border-border px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground has-[:checked]:bg-accent has-[:checked]:text-foreground has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-control has-[:disabled]:cursor-not-allowed has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-card"
-            >
-              <input type="checkbox" className="sr-only" aria-label={dayName(d)} checked={value.days.includes(d)} onChange={() => toggle(d)} />
+            <ToggleChip key={d} checked={value.days.includes(d)} onChange={() => toggle(d)} label={dayName(d)} className="min-w-12 select-none justify-center">
               <span aria-hidden>{dayName(d).slice(0, 3)}</span>
-            </label>
+            </ToggleChip>
           ))}
         </div>
       </fieldset>

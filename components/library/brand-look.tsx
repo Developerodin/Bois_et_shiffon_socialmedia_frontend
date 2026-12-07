@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { focusSectionHeading, PageSection } from "@/components/ui/page-section";
+import { ToggleChip } from "@/components/ui/toggle-chip";
 import { errorMessage } from "@/components/settings/api";
 import { MAX_COLORS, TONE_GROUPS, type BrandAssetsView, type Tone } from "@/shared";
 import { libraryApi } from "./api";
@@ -148,19 +149,11 @@ export function BrandLook({ workspaceId, brandId, view, canEdit, set }: Props) {
             <fieldset key={group.key} disabled={!canEdit || saving} className="flex flex-col gap-2">
               <legend className="mb-2 text-xs text-muted-foreground">{GROUP_LABEL[group.key]}</legend>
               <div className="flex flex-wrap gap-2">
-                {group.tones.map((tone) => {
-                  const on = tones.includes(tone);
-                  return (
-                    <label
-                      key={tone}
-                      className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-2xl border border-border px-3 text-sm has-[:checked]:border-2 has-[:checked]:border-primary has-[:checked]:px-[11px] has-[:checked]:bg-accent has-[:checked]:text-primary-strong has-[:disabled]:cursor-not-allowed has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
-                    >
-                      <input type="checkbox" className="sr-only" checked={on} onChange={() => toggle(tone)} />
-                      {tone}
-                      {on ? <Check aria-hidden="true" className="size-3.5" /> : null}
-                    </label>
-                  );
-                })}
+                {group.tones.map((tone) => (
+                  <ToggleChip key={tone} checked={tones.includes(tone)} onChange={() => toggle(tone)}>
+                    {tone}
+                  </ToggleChip>
+                ))}
               </div>
             </fieldset>
           ))}
