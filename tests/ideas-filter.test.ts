@@ -9,10 +9,10 @@ const base = "/api/v1/workspaces/w/brands/b";
 
 describe("Ideas filter state and query", () => {
   it("asks the server for status AND (platforms OR unassigned), a page at a time", () => {
-    expect(ideasPageUrl(base, DEFAULT_IDEAS_FILTER)).toBe(`${base}/opportunities?status=open&limit=30&facets=0`);
+    expect(ideasPageUrl(base, DEFAULT_IDEAS_FILTER)).toBe(`${base}/opportunities?status=open&limit=20&facets=0`);
     expect(ideasFacetsUrl(base, "all")).toBe(`${base}/opportunities?status=all&limit=1`);
     const url = new URL(ideasPageUrl(base, { status: "all", platforms: ["instagram", "pinterest", "unassigned"] }, "CUR"), "http://x");
-    expect(Object.fromEntries(url.searchParams)).toEqual({ status: "all", platforms: "instagram,pinterest", unassigned: "1", limit: "30", facets: "0", cursor: "CUR" });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ status: "all", platforms: "instagram,pinterest", unassigned: "1", limit: "20", facets: "0", cursor: "CUR" });
   });
 
   it("keeps each brand's filter at panel level, cleaned, and tells subscribers (no storage in node)", () => {
@@ -100,7 +100,7 @@ describe("Load more pages after page 1 answers again", () => {
 describe("Scout drawer's filter (flag scout-ideas)", () => {
   it("sends only what is set: sort when not best, search, product, formats, freshness, evergreen", async () => {
     const { DEFAULT_DRAWER_FILTER } = await import("@/lib/ideas-filter");
-    expect(ideasPageUrl(base, DEFAULT_DRAWER_FILTER)).toBe(`${base}/opportunities?status=review&limit=30&facets=0`);
+    expect(ideasPageUrl(base, DEFAULT_DRAWER_FILTER)).toBe(`${base}/opportunities?status=review&limit=20&facets=0`);
     const url = new URL(ideasPageUrl(base, { status: "review", platforms: [], sort: "overlooked", q: "oak bed", product: "p1", format: ["reel", "pin"], fresh: "stale", timing: "evergreen" }, "C", 60), "http://x");
     expect(Object.fromEntries(url.searchParams)).toEqual({ status: "review", sort: "overlooked", q: "oak bed", product: "p1", format: "reel,pin", fresh: "stale", timing: "evergreen", limit: "60", facets: "0", cursor: "C" });
   });
