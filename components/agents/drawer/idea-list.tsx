@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Archive, Check, ListFilter, Search, X } from "lucide-react";
+import { Archive, Check, ListFilter, Search, Undo2, X } from "lucide-react";
 import type { DrawerOutputsProps } from "@/components/agents/drawer/scout-outputs";
 import { IdeaCard, SnoozeMenu } from "@/components/agents/drawer/idea-card";
 import { selectable } from "@/components/agents/drawer/drawer-lists";
@@ -142,10 +142,14 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const ideas = useIdeasPages<Opportunity>(base, filter, canRead, DRAWER_POLL);
   const { fmt, zones } = useBrandTimes(base);
   const items = ideas.items;
+  // Read through a ref, so the callbacks the memoised cards get stay the same across polls and renders.
+  const itemsNow = useRef(items);
+  itemsNow.current = items;
   const { hide, unhide, refresh } = ideas;
 
   const [picked, setPicked] = useState<Picked>(new Map());
-  const [acting, setActing] = useState<{ id: string; action: IdeaActionKey } | null>(null);
+  // Each card's action in flight: a card is free again when its PATCH answers, so quick triage (S, S, D) never waits on a read.
+  const [acting, setActing] = useState<ReadonlyMap<string, IdeaActionKey>>(new Map());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<IdeaActionBody | null>(null);
@@ -205,10 +209,10 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
 
   // One card: PATCH (no rate limit for quick triage); Undo from the row as it was.
   const act = useCallback(async (id: string, body: IdeaActionBody) => {
-    const o = items?.find((x) => x.id === id);
+    const o = itemsNow.current?.find((x) => x.id === id);
     if (!o) return;
     setError(null);
-    setActing({ id, action: body.action });
+    setActing((m) => new Map(m).set(id, body.action));
     const leaves = leavesList(tab, body.action);
     const focused = !!listRef.current?.querySelector(`[data-idea-id="${CSS.escape(id)}"]`)?.contains(document.activeElement);
     if (leaves && focused) focusNext(id);
@@ -217,15 +221,14 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
       await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
       if (o.status !== ACTION_TARGET[body.action] || body.action === "snooze") offerUndo(body.action, [{ id, from: o.status }], new Map([[id, o]]));
       setPicked((p) => (p.has(id) ? new Map([...p].filter(([k]) => k !== id)) : p));
-      await refresh();
     } catch (e) {
       if (leaves) unhide([id]);
       setError(e instanceof ApiError && e.status === 409 ? "That idea changed meanwhile (planned, waiting in a workflow, or past its window). The list is up to date now." : errorMessage(e, "Couldn't update that idea. Your role may not allow it."));
-      void refresh();
     } finally {
-      setActing(null);
+      setActing((m) => { const n = new Map(m); n.delete(id); return n; });
+      void refresh();
     }
-  }, [items, tab, base, hide, unhide, refresh, offerUndo]);
+  }, [tab, base, hide, unhide, refresh, offerUndo]);
 
   const shownIds = useMemo(() => new Set((items ?? []).map((o) => o.id)), [items]);
   const hiddenPicked = [...picked.keys()].filter((id) => !shownIds.has(id)).length;
@@ -250,7 +253,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
       await refresh();
     } catch (e) {
       if (leaves) unhide(ids);
-      setError(e instanceof ApiError ? refusalText(e.status, problemIds(e.data), titleOf) : errorMessage(e, "Couldn't update these ideas. Try again."));
+      setError(e instanceof ApiError && (e.status === 404 || e.status === 409) ? refusalText(e.status, problemIds(e.data), titleOf) : errorMessage(e, "Couldn't update these ideas. Your role may not allow it."));
       void refresh();
     } finally {
       setBulkBusy(false);
@@ -258,14 +261,14 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   };
 
   const toggle = useCallback((id: string) => {
+    const o = itemsNow.current?.find((x) => x.id === id);
     setPicked((p) => {
       const n = new Map(p);
-      const o = items?.find((x) => x.id === id);
       if (n.has(id)) n.delete(id);
       else if (o) n.set(id, o);
       return n;
     });
-  }, [items]);
+  }, []);
 
   const translate = useCallback(async (id: string) => {
     setError(null);
@@ -301,7 +304,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     }
     if (k === "expand") return card.querySelector<HTMLElement>("[data-idea-expand]")?.click();
     if (k === "select") return card.querySelector<HTMLElement>("[data-idea-select]")?.click();
-    if (!canDecide || !o || acting) return;
+    if (!canDecide || !o || acting.has(id)) return;
     const action: IdeaActionKey = k === "shortlist" ? "shortlist" : k === "dismiss" ? "dismiss" : "snooze";
     // Only what the card itself offers (a planned or held idea takes none).
     const allowed = card.querySelector(`[data-idea-actions~="${action}"]`) !== null;
@@ -404,8 +407,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
                   onToggle={toggle}
                   canDecide={canDecide}
                   canRead={canRead}
-                  busy={acting?.id === o.id ? acting.action : null}
-                  locked={bulkBusy || (!!acting && acting.id !== o.id)}
+                  busy={acting.get(o.id) ?? null}
+                  locked={bulkBusy}
                   onAction={act}
                   lifecycle
                   translating={translating === o.id}
@@ -461,8 +464,10 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
             </span>
             {canDecide && picked.size > 0 && !reasoning && (
               <>
-                <Button size="sm" onClick={() => void bulk({ action: "shortlist" })} disabled={bulkBusy}><Check aria-hidden /> Shortlist</Button>
-                <SnoozeMenu title={`${picked.size} selected`} disabled={bulkBusy} busy={false} zone={zones.brand} onSnooze={(until) => void bulk({ action: "snooze", until })} />
+                {tab !== "shortlisted" && <Button size="sm" onClick={() => void bulk({ action: "shortlist" })} disabled={bulkBusy}><Check aria-hidden /> Shortlist</Button>}
+                {tab !== "review" && <Button size="sm" variant="secondary" onClick={() => void bulk({ action: "restore" })} disabled={bulkBusy}><Undo2 aria-hidden /> Back to review</Button>}
+                {/* The server snoozes only open ideas: not from History. */}
+                {tab !== "history" && <SnoozeMenu title={`${picked.size} selected`} disabled={bulkBusy} busy={false} zone={zones.brand} onSnooze={(until) => void bulk({ action: "snooze", until })} />}
                 <Button size="sm" variant="ghost" onClick={() => setReasoning(true)} disabled={bulkBusy}><X aria-hidden /> Dismiss</Button>
                 <Button size="sm" variant="ghost" onClick={() => void bulk({ action: "archive" })} disabled={bulkBusy}><Archive aria-hidden /> Archive</Button>
               </>

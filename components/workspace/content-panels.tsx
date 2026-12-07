@@ -242,7 +242,8 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
     setDeciding({ id, status });
     try {
       await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
-      await ideas.refresh();
+      // At once, as before the burst debounce: these buttons wait for the read.
+      await ideas.refresh(true);
     } catch {
       setError("Couldn't update that idea. Your role may not allow it.");
     } finally {
@@ -254,20 +255,21 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   const hide = ideas.hide;
   const unhide = ideas.unhide;
   const refreshIdeas = ideas.refresh;
-  const [acting, setActing] = useState<{ id: string; action: IdeaActionKey } | null>(null);
+  // Each card's action in flight; a card is free again when its PATCH answers (the list reads again after the burst).
+  const [acting, setActing] = useState<ReadonlyMap<string, IdeaActionKey>>(new Map());
   const act = useCallback(async (id: string, body: IdeaActionBody) => {
     setError(null);
-    setActing({ id, action: body.action });
+    setActing((m) => new Map(m).set(id, body.action));
     const leaves = leavesList(filter.status, body.action);
     if (leaves) hide([id]);
     try {
       await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
-      await refreshIdeas();
     } catch (e) {
       if (leaves) unhide([id]);
       setError(errorMessage(e, "Couldn't update that idea. Your role may not allow it."));
     } finally {
-      setActing(null);
+      setActing((m) => { const n = new Map(m); n.delete(id); return n; });
+      void refreshIdeas();
     }
   }, [base, filter.status, hide, unhide, refreshIdeas]);
   const noop = useCallback(() => {}, []);
@@ -372,8 +374,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
                   canDecide={canDecide}
                   // Translate is the panel's one toggle above, not a menu per card.
                   canRead={false}
-                  busy={acting?.id === o.id ? acting.action : null}
-                  locked={!!acting && acting.id !== o.id}
+                  busy={acting.get(o.id) ?? null}
                   onAction={act}
                   translating={false}
                   onTranslate={noop}
