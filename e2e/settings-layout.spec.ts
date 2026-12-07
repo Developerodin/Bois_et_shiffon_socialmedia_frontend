@@ -1,0 +1,235 @@
+import { expect as baseExpect, test, type Page } from "@playwright/test";
+import { authFile } from "./global-setup";
+import { requireThrowawayPort } from "./support/port-guard";
+
+/**
+ * Settings on the shared frame (settings redesign, Phase 1a): Roles, Invitations, Languages and Time & scheduling at the
+ * six sizes, the shared pill strip on Settings, Performance and CRM, the read-only user, the unsaved guard on a tab
+ * switch, and the tab cache. It only reads: nothing is saved (a picked time zone is left unsaved).
+ * Run against the throwaway apps on 3900/3901 (fresh database, migrated, seeded, then the server repo's
+ * `scripts/settings-fixture.ts`), with `-c playwright.t2.config.ts`, `PLAYWRIGHT_BASE_URL=http://localhost:3900`,
+ * `E2E_ROLES=owner,viewer,readonly` (and `E2E_TIME_BASE` for the time specs run beside it), and `WEB_FEATURES` including
+ * `crm` and `data` on the web app.
+ */
+test.setTimeout(180_000);
+const expect = baseExpect.configure({ timeout: 30_000 });
+requireThrowawayPort(3900);
+
+const SIZES: [number, number][] = [[1722, 900], [1440, 900], [1280, 800], [1024, 768], [768, 1024], [390, 844]];
+const TABS = ["roles", "invitations", "languages", "timezone"] as const;
+/** The Time cards sit side by side only where the tab is ≥ 896 px and the viewport is xl (time-layout.spec.ts). */
+const TWO_COLUMNS = new Set([1722]);
+/** The page's own tab strip (PillTabs), not any other tablist on the page. */
+const STRIP = '[role="tablist"]:has(> [id^="settings-tab-"], > [id^="performance-tab-"], > [id^="crm-tab-"])';
+/** Disclosure buttons by their text: they show or hide text and change nothing. */
+const DISCLOSURES: string[] = [];
+const INVITATIONS_INTRO = "People you've asked to join the workspace or one of its projects.";
+
+/** Waits until nothing in the page shows a loading skeleton. */
+async function settled(page: Page) {
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+}
+
+async function openTab(page: Page, tab: string, path = "/settings") {
+  await page.goto(`${path}?tab=${tab}`);
+  await expect(page.locator(`#settings-panel-${tab}`)).toBeVisible();
+  await settled(page);
+}
+
+type Box = { left: number; right: number; top: number; bottom: number };
+
+/** The strip, its chosen tab, and the fade state against where the strip really overflows. */
+function stripState(page: Page) {
+  return page.evaluate((selector) => {
+    const r = (el: Element): Box => {
+      const b = el.getBoundingClientRect();
+      return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+    };
+    const strip = document.querySelector(selector) as HTMLElement;
+    const chosen = strip.querySelector('[role="tab"][aria-selected="true"]')!;
+    return {
+      strip: r(strip),
+      chosen: r(chosen),
+      overflowStart: strip.scrollLeft > 0.5,
+      overflowEnd: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 0.5,
+      fadeStart: strip.dataset.fadeStart === "true",
+      fadeEnd: strip.dataset.fadeEnd === "true",
+      vw: document.documentElement.clientWidth,
+    };
+  }, STRIP);
+}
+
+async function expectChosenTabInView(page: Page) {
+  const s = await stripState(page);
+  expect(s.chosen.left).toBeGreaterThanOrEqual(s.strip.left - 0.5);
+  expect(s.chosen.right).toBeLessThanOrEqual(s.strip.right + 0.5);
+  expect(s.chosen.left).toBeGreaterThanOrEqual(0);
+  expect(s.chosen.right).toBeLessThanOrEqual(s.vw);
+  // The fade shows on an edge exactly when more tabs lie past it (the observer reports after a frame or two).
+  await expect.poll(async () => {
+    const t = await stripState(page);
+    return [t.fadeStart === t.overflowStart, t.fadeEnd === t.overflowEnd];
+  }).toEqual([true, true]);
+}
+
+test.describe("owner", () => {
+  test.use({ storageState: authFile("owner"), timezoneId: "Europe/Paris", locale: "en-GB" });
+
+  for (const [w, h] of SIZES) {
+    test(`Roles, Invitations, Languages and Time at ${w}×${h}`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      for (const tab of TABS) {
+        await openTab(page, tab);
+        const m = await page.evaluate((tab) => {
+          const r = (el: Element | null) => {
+            if (!el) return null;
+            const b = el.getBoundingClientRect();
+            return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+          };
+          const content = document.getElementById("content")!;
+          const panel = document.getElementById(`settings-panel-${tab}`)!;
+          const sections = [...panel.querySelectorAll("section[aria-labelledby]")];
+          return {
+            board: r(content.firstElementChild)!,
+            sections: sections.map((s) => ({ id: s.getAttribute("aria-labelledby")!, box: r(s)!, heading: !!document.getElementById(s.getAttribute("aria-labelledby")!) })),
+            overflow: { content: content.scrollWidth - content.clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth },
+            zone: r(document.querySelector('section[aria-labelledby="time-zone-h"]')),
+            schedule: r(document.querySelector('section[aria-labelledby="posting-schedule-h"]')),
+          };
+        }, tab);
+        // No sideways scroll, every card inside the board, and each card's heading id there.
+        expect(m.overflow.content, `${tab} content overflow`).toBeLessThanOrEqual(0);
+        expect(m.overflow.doc, `${tab} page overflow`).toBeLessThanOrEqual(0);
+        expect(m.sections.length, `${tab} has cards`).toBeGreaterThan(0);
+        for (const s of m.sections) {
+          expect(s.heading, `${s.id} exists`).toBe(true);
+          expect(s.box.left, `${s.id} left`).toBeGreaterThanOrEqual(m.board.left - 0.5);
+          expect(s.box.right, `${s.id} right`).toBeLessThanOrEqual(m.board.right + 0.5);
+        }
+        await expectChosenTabInView(page);
+        if (tab === "invitations") {
+          await expect(page.locator("#invitations-h")).toBeVisible();
+          await expect(page.getByText(INVITATIONS_INTRO)).toBeVisible();
+          // Invite stays on the title line.
+          const [title, invite] = await Promise.all([
+            page.locator("#invitations-h").boundingBox(),
+            page.locator("#settings-panel-invitations").getByRole("button", { name: "Invite" }).boundingBox(),
+          ]);
+          expect(Math.abs(title!.y + title!.height / 2 - (invite!.y + invite!.height / 2))).toBeLessThanOrEqual(8);
+        }
+        if (tab === "roles") await expect(page.locator("#roles-h")).toBeVisible();
+        if (tab === "languages") await expect(page.locator("#languages-h")).toBeVisible();
+        if (tab === "timezone") {
+          if (TWO_COLUMNS.has(w)) {
+            expect(Math.abs(m.zone!.top - m.schedule!.top)).toBeLessThanOrEqual(1);
+            expect(m.schedule!.left).toBeGreaterThan(m.zone!.right);
+          } else {
+            expect(m.schedule!.top).toBeGreaterThan(m.zone!.bottom);
+          }
+        }
+      }
+    });
+  }
+
+  for (const [w, h] of [[390, 844], [1440, 900]] as const) {
+    for (const page_ of ["/performance", "/crm"]) {
+      test(`${page_} strip at ${w}×${h}`, async ({ page }) => {
+        await page.setViewportSize({ width: w, height: h });
+        await page.goto(page_);
+        const strip = page.locator(STRIP);
+        await expect(strip.getByRole("tab", { selected: true })).toBeVisible();
+        await settled(page);
+        await expectChosenTabInView(page);
+        // The last tab, picked from the keyboard: it scrolls into view and takes the focus.
+        await strip.getByRole("tab", { selected: true }).press("End");
+        const last = strip.getByRole("tab").last();
+        await expect(last).toHaveAttribute("aria-selected", "true");
+        await expect(last).toBeFocused();
+        await expectChosenTabInView(page);
+      });
+    }
+  }
+
+  test("a tab switch with an unsaved time zone asks first; Keep editing stays on Time", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openTab(page, "timezone");
+    const box = page.getByRole("combobox", { name: "Find a time zone" });
+    await box.fill("Tokyo");
+    await expect(page.getByRole("option", { name: /Tokyo/ }).first()).toBeVisible();
+    await box.press("ArrowDown");
+    await box.press("Enter");
+    await expect(page.getByRole("region", { name: "Business time zone" }).getByText("Unsaved change")).toBeVisible();
+    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog", { name: "Discard unsaved changes?" }));
+    const timeShows = async () => {
+      await expect(page).toHaveURL(/[?&]tab=timezone\b/);
+      await expect(page.getByRole("tab", { name: "Time & scheduling" })).toHaveAttribute("aria-selected", "true");
+      await expect(page.locator("#settings-panel-timezone")).toBeVisible();
+    };
+
+    // A click on another tab.
+    await page.getByRole("tab", { name: "Members" }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await expect(dialog).toBeHidden();
+    await timeShows();
+
+    // An arrow key on the strip.
+    await page.getByRole("tab", { name: "Time & scheduling" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await expect(dialog).toBeHidden();
+    await timeShows();
+  });
+
+  for (const tab of ["invitations", "languages"] as const) {
+    test(`switching back to ${tab} shows its last data with no skeleton`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openTab(page, tab);
+      // Armed before the switch: any skeleton in this tab's panel, however brief, is counted.
+      await page.evaluate((tab) => {
+        const w = window as unknown as { skeletons: number };
+        w.skeletons = 0;
+        new MutationObserver(() => {
+          if (document.querySelector(`#settings-panel-${tab} [aria-busy="true"]`)) w.skeletons++;
+        }).observe(document.body, { subtree: true, childList: true, attributes: true });
+      }, tab);
+      await page.getByRole("tab", { name: "Time & scheduling" }).click();
+      await expect(page.locator("#settings-panel-timezone")).toBeVisible();
+      await settled(page);
+      await page.getByRole("tab", { name: tab === "invitations" ? "Invitations" : "Languages" }).click();
+      await expect(page.locator(`#${tab}-h`)).toBeVisible();
+      if (tab === "invitations") await expect(page.getByText("lea.moreau@example.com")).toBeVisible();
+      else await expect(page.locator("#settings-panel-languages select").first()).toBeVisible();
+      // Long enough for the quiet refresh to land.
+      await page.waitForLoadState("networkidle");
+      expect(await page.evaluate(() => (window as unknown as { skeletons: number }).skeletons)).toBe(0);
+    });
+  }
+});
+
+test.describe("read-only user", () => {
+  test.use({ storageState: authFile("readonly"), timezoneId: "Europe/Paris", locale: "en-GB" });
+
+  test("sees the tabs, no Invitations, and no enabled edit control in the 1a tabs", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openTab(page, "roles");
+    for (const name of ["Project access", "Members", "Roles", "Connections", "Languages", "Time & scheduling"]) {
+      await expect(page.getByRole("tab", { name, exact: true })).toBeVisible();
+    }
+    await expect(page.getByRole("tab", { name: "Invitations" })).toHaveCount(0);
+
+    for (const tab of ["roles", "languages", "timezone"]) {
+      await openTab(page, tab);
+      await expect(page.locator(`#settings-panel-${tab} section[aria-labelledby]`).first()).toBeVisible();
+      // Only the named disclosure buttons, which open text and change nothing, may stay enabled (none in these tabs today).
+      let enabled = page.locator(`#settings-panel-${tab}`).locator("button:enabled, select:enabled, input:enabled, textarea:enabled");
+      for (const name of DISCLOSURES) enabled = enabled.filter({ hasNotText: name });
+      await expect(enabled, `${tab}: enabled edit controls`).toHaveCount(0);
+    }
+    await openTab(page, "languages");
+    await expect(page.getByText("Ask an owner or admin to change these.")).toBeVisible();
+    await openTab(page, "timezone");
+    await expect(page.getByText("Ask someone who edits the business context or manages campaigns to change these.")).toBeVisible();
+  });
+});

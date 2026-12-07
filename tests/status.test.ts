@@ -68,7 +68,8 @@ describe("one badge", () => {
     const hits = ["app", "components"]
       .flatMap((d) => walk(path.join(root, d)))
       .filter((f) => /\.tsx?$/.test(f))
-      .filter((f) => /StatusPill|<Pill|@\/components\/ui\/badge/.test(fs.readFileSync(f, "utf8")));
+      // `<Pill\b`: the old Pill component, not PillTabs (the shared tab strip).
+      .filter((f) => /StatusPill|<Pill\b|@\/components\/ui\/badge/.test(fs.readFileSync(f, "utf8")));
     expect(hits).toEqual([]);
   });
 });

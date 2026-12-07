@@ -8,6 +8,7 @@ import { useUnsavedGuard } from "@/components/context/unsaved";
 import { brandBase } from "@/components/languages/languages";
 import { ListSkeleton, LoadError, SaveRow, useSingleSave } from "@/components/settings/shared";
 import { PostingSlotsSection } from "@/components/settings/posting-slots";
+import { SettingsTab } from "@/components/settings/settings-frame";
 import { ZoneCombobox } from "@/components/settings/zone-combobox";
 import { ZonePreview } from "@/components/settings/zone-preview";
 import { saveBrandZone, useBrandZone, type BrandZone } from "@/components/shell/brand-zone";
@@ -16,6 +17,8 @@ import { zoneSectionState, type ZoneSectionState } from "@/lib/zone-section";
 import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
+/** The page's line for this tab (owner, 2026-12-07). PageHeader doesn't show its context line, so the tab shows it. */
+const INTRO = "Configure your business time zone and the default posting schedule used by your AI agents.";
 /** Who can change these, for read-only roles. */
 const ASK = "Ask someone who edits the business context or manages campaigns to change these.";
 
@@ -39,35 +42,38 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
   // The zone picked and not saved yet: the schedule section names it ("until you save the new time zone").
   const [draft, setDraft] = useState<string | null>(null);
 
-  if (bz.failed) return <LoadError message="Couldn't read the business's time zone." onRetry={bz.retry} />;
-  if (bz.zone === undefined) return <ListSkeleton label="Loading the time zone" rows={2} />;
+  // As before the frame: these two states show no intro line.
+  if (bz.failed) return <SettingsTab><LoadError message="Couldn't read the business's time zone." onRetry={bz.retry} /></SettingsTab>;
+  if (bz.zone === undefined) return <SettingsTab><ListSkeleton label="Loading the time zone" rows={2} /></SettingsTab>;
   const state = zoneSectionState({ known: bz.known, stored: bz.stored, draft });
   // The schedule's time is read in the saved zone (UTC while none), never in a picked one. A saved zone this browser
   // can't use is still named, never shown as UTC.
   const scheduleZone = state.saved ?? "UTC";
   return (
-    <div className="@container/time flex flex-col gap-5">
-      {/* The page's line for this tab (owner, 2026-12-07). PageHeader doesn't show its context line, so it sits here. */}
-      <p className="max-w-prose text-sm text-muted-foreground">Configure your business time zone and the default posting schedule used by your AI agents.</p>
-      {/* Two columns only when the tab is at least 896 px wide (@4xl/time) AND the viewport is xl (1280 px), where the
-          assistant docks (XL in lib/media-query.ts, used by the shell). Below xl it stacks even when the tab is wide
-          (1024×768: owner, 2026-12-07). Only with both cards mounted: "Couldn't read" shows the zone card alone. */}
-      <div className={cn("grid gap-5", bz.known && "xl:@4xl/time:grid-cols-2 xl:@4xl/time:items-start")}>
-        <TimeZoneSection base={base} bz={bz} state={state} setDraft={setDraft} canEdit={canEdit} />
-        {bz.known && (
-          <PostingSlotsSection
-            base={base}
-            zone={scheduleZone}
-            zoneSet={!!state.saved}
-            zoneUsable={state.savedUsable}
-            pendingZone={state.dirty ? state.shown : null}
-            viewer={bz.viewer}
-            canEdit={canEdit}
-          />
-        )}
+    <SettingsTab intro={INTRO}>
+      {/* Its own container (time) under the tab's (settings): two names on one element don't combine. Both are the tab's width. */}
+      <div className="@container/time flex flex-col gap-5">
+        {/* Two columns only when the tab is at least 896 px wide (@4xl/time) AND the viewport is xl (1280 px), where the
+            assistant docks (XL in lib/media-query.ts, used by the shell). Below xl it stacks even when the tab is wide
+            (1024×768: owner, 2026-12-07). Only with both cards mounted: "Couldn't read" shows the zone card alone. */}
+        <div className={cn("grid gap-5", bz.known && "xl:@4xl/time:grid-cols-2 xl:@4xl/time:items-start")}>
+          <TimeZoneSection base={base} bz={bz} state={state} setDraft={setDraft} canEdit={canEdit} />
+          {bz.known && (
+            <PostingSlotsSection
+              base={base}
+              zone={scheduleZone}
+              zoneSet={!!state.saved}
+              zoneUsable={state.savedUsable}
+              pendingZone={state.dirty ? state.shown : null}
+              viewer={bz.viewer}
+              canEdit={canEdit}
+              cacheKey={`timezone-slots:${workspaceId}:${brandId}`}
+            />
+          )}
+        </div>
+        {!canEdit && <p className="max-w-prose text-sm text-muted-foreground">{ASK}</p>}
       </div>
-      {!canEdit && <p className="max-w-prose text-sm text-muted-foreground">{ASK}</p>}
-    </div>
+    </SettingsTab>
   );
 }
 

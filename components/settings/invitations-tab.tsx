@@ -13,7 +13,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageSection } from "@/components/ui/page-section";
 import { Input } from "@/components/ui/input";
 import {
   errorMessage,
@@ -26,12 +25,12 @@ import {
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   ConfirmDialog,
-  ListSkeleton,
-  LoadError,
+  LoadedSection,
   formatDate,
   selectClass,
   useLoad,
 } from "@/components/settings/shared";
+import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 
 const STATUS: Record<InvitationStatus, { label: string }> = {
@@ -56,68 +55,47 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
     () => settingsApi.invitations(workspaceId).then((d) => d.invitations ?? []),
     [workspaceId],
   );
-  const { state, reload } = useLoad(fetcher);
+  const { state, reload } = useLoad(fetcher, { cacheKey: `invitations:${workspaceId}:-` });
   const [inviting, setInviting] = useState(false);
   const restoreFocus = useRef<(() => void) | null>(null);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
 
-  // Empty and error states are boxes of their own, so only the skeleton and the list go in the card.
-  const inCard = state.kind === "loading" || (state.kind === "ready" && state.data.length > 0);
-  let body: React.ReactNode;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading invitations" />;
-  else if (state.kind === "forbidden")
-    body = (
-      <EmptyState
-        icon={Mail}
-        title="You can't manage invitations"
-        description="Your role doesn't include invitations.manage."
-      />
-    );
-  else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
-  else if (state.data.length === 0)
-    body = (
-      <EmptyState
-        icon={Mail}
-        title="No invitations yet"
-        description="Invite a teammate by email. You'll get a link you can share directly too."
-      />
-    );
-  else
-    body = (
-      <ul className="-mx-5 divide-y divide-border">
-        {state.data.map((inv) => (
-          <li
-            key={inv.id}
-            className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
-          >
-            <div className="min-w-0">
-              <p className="truncate font-medium text-foreground">{inv.email}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {inv.role.name}
-                {inv.project ? ` on ${inv.project}` : ""}
-                {inv.invitedBy ? ` · invited by ${inv.invitedBy}` : ""} · expires{" "}
-                {formatDate(inv.expiresAt, zones)}
-              </p>
-            </div>
-            <div className="flex items-center gap-3">
-              <StatusBadge status={inv.status}>{STATUS[inv.status].label}</StatusBadge>
-              {inv.status === "PENDING" ? (
-                <Button variant="outline" size="sm" onClick={() => setRevoking(inv)}>
-                  Revoke
-                </Button>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-    );
+  const list = (data: Invitation[]) => (
+    <ul className="-mx-5 divide-y divide-border">
+      {data.map((inv) => (
+        <li
+          key={inv.id}
+          className="flex flex-col gap-3 px-5 py-4 @2xl/settings:flex-row @2xl/settings:items-center @2xl/settings:justify-between @2xl/settings:gap-6"
+        >
+          <div className="min-w-0">
+            <p className="truncate font-medium text-foreground">{inv.email}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {inv.role.name}
+              {inv.project ? ` on ${inv.project}` : ""}
+              {inv.invitedBy ? ` · invited by ${inv.invitedBy}` : ""} · expires{" "}
+              {formatDate(inv.expiresAt, zones)}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <StatusBadge status={inv.status}>{STATUS[inv.status].label}</StatusBadge>
+            {inv.status === "PENDING" ? (
+              <Button variant="outline" size="sm" onClick={() => setRevoking(inv)}>
+                Revoke
+              </Button>
+            ) : null}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageSection
+    <SettingsTab>
+      <LoadedSection
         id="invitations"
         title="Invitations"
-        description="People you've asked to join the workspace or one of its projects. Pending links can be revoked at any time. To invite someone to one project only, use Project access."
+        // In every state, the empty list and a failed load included (owner A5); in the body, so Invite stays on the title line.
+        intro="People you've asked to join the workspace or one of its projects. Pending links can be revoked at any time. To invite someone to one project only, use Project access."
         actions={
           <Button
             onClick={() => {
@@ -128,11 +106,30 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
             <UserPlus /> Invite
           </Button>
         }
-        className={state.kind === "ready" ? "pb-0" : undefined}
+        className="pb-0"
+        state={state}
+        onRetry={reload}
+        loadingLabel="Loading invitations"
+        // The real rows' height (measured 2026-12-07): 75 px side by side, about 128 px stacked.
+        rowClass="h-32 @2xl/settings:h-[75px]"
+        inset
+        empty={
+          <EmptyState
+            icon={Mail}
+            title="No invitations yet"
+            description="Invite a teammate by email. You'll get a link you can share directly too."
+          />
+        }
+        forbidden={
+          <EmptyState
+            icon={Mail}
+            title="You can't manage invitations"
+            description="Your role doesn't include invitations.manage."
+          />
+        }
       >
-        {inCard ? body : null}
-      </PageSection>
-      {inCard ? null : body}
+        {list}
+      </LoadedSection>
       {inviting ? (
         <InviteDialog
           workspaceId={workspaceId}
@@ -158,7 +155,7 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
           reload();
         }}
       />
-    </div>
+    </SettingsTab>
   );
 }
 

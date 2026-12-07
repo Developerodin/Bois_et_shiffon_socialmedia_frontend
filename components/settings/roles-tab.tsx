@@ -4,16 +4,15 @@ import { useCallback, useRef, useState } from "react";
 import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageSection } from "@/components/ui/page-section";
 import { settingsApi, type Role } from "@/components/settings/api";
 import {
   ConfirmDialog,
-  ListSkeleton,
-  LoadError,
+  LoadedSection,
   SystemLock,
   useLoad,
   type Load,
 } from "@/components/settings/shared";
+import { SettingsTab } from "@/components/settings/settings-frame";
 import { RoleDialog } from "@/components/settings/role-dialog";
 import { rememberFocus } from "@/components/settings/return-focus";
 
@@ -31,7 +30,8 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
     () => settingsApi.permissions().then((d) => d.permissions ?? []),
     [],
   );
-  const catalog = useLoad(manage ? catalogFetcher : null);
+  // The list is the board's roles load, which outlives tab switches; only the catalogue needs the tab cache.
+  const catalog = useLoad(manage ? catalogFetcher : null, { cacheKey: `roles-catalog:${workspaceId}:-` });
   const [editing, setEditingState] = useState<Role | "new" | null>(null);
   const restoreFocus = useRef<(() => void) | null>(null);
   function setEditing(v: Role | "new" | null) {
@@ -42,30 +42,9 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
   const [deleting, setDeleting] = useState<Role | null>(null);
   const { state, reload } = roles;
 
-  // Empty and error states are boxes of their own, so only the skeleton and the list go in the card.
-  const inCard = state.kind === "loading" || (state.kind === "ready" && state.data.length > 0);
-  let body: React.ReactNode;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading roles" />;
-  else if (state.kind === "forbidden")
-    body = (
-      <EmptyState
-        icon={ShieldCheck}
-        title="You can't view roles"
-        description="Your role doesn't include roles.read."
-      />
-    );
-  else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
-  else if (state.data.length === 0)
-    body = (
-      <EmptyState
-        icon={ShieldCheck}
-        title="No roles yet"
-        description="Create a role to group permissions."
-      />
-    );
-  else {
-    const sorted = [...state.data].sort((a, b) => Number(b.isSystem) - Number(a.isSystem));
-    body = (
+  function list(data: Role[]) {
+    const sorted = [...data].sort((a, b) => Number(b.isSystem) - Number(a.isSystem));
+    return (
       <ul className="-mx-5 divide-y divide-border">
         {sorted.map((r) => (
           <li
@@ -140,8 +119,8 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageSection
+    <SettingsTab>
+      <LoadedSection
         id="roles"
         title="Roles"
         description="Owners can change what any built-in role may do (except Owner, which keeps everything). Custom roles let you build your own."
@@ -152,11 +131,18 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
             </Button>
           ) : undefined
         }
-        className={state.kind === "ready" ? "pb-0" : undefined}
+        className="pb-0"
+        state={state}
+        onRetry={reload}
+        loadingLabel="Loading roles"
+        // Near the real rows (measured 2026-12-07: 112–261 px side by side, about 250 px stacked; the chips go in Phase 3).
+        rowClass="h-60 @2xl/settings:h-36"
+        inset
+        empty={<EmptyState icon={ShieldCheck} title="No roles yet" description="Create a role to group permissions." />}
+        forbidden={<EmptyState icon={ShieldCheck} title="You can't view roles" description="Your role doesn't include roles.read." />}
       >
-        {inCard ? body : null}
-      </PageSection>
-      {inCard ? null : body}
+        {list}
+      </LoadedSection>
       {editing !== null ? (
         <RoleDialog
           workspaceId={workspaceId}
@@ -187,6 +173,6 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
           reload();
         }}
       />
-    </div>
+    </SettingsTab>
   );
 }

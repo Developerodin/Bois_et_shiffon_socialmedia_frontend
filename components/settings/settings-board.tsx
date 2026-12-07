@@ -6,6 +6,7 @@ import { ShieldOff } from "lucide-react";
 import { okToDiscard } from "@/components/context/unsaved";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { PillTabs } from "@/components/ui/pill-tabs";
 import { settingsApi } from "@/components/settings/api";
 import { ConnectionsTab } from "@/components/settings/connections-tab";
 import { InvitationsTab } from "@/components/settings/invitations-tab";
@@ -14,9 +15,8 @@ import { MembersTab } from "@/components/settings/members-tab";
 import { ProjectAccessTab } from "@/components/settings/project-access-tab";
 import { RolesTab } from "@/components/settings/roles-tab";
 import { TimeZoneTab } from "@/components/settings/time-zone-tab";
-import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { ListSkeleton, LoadCacheContext, LoadError, useLoad } from "@/components/settings/shared";
 import { CONNECTIONS_READ } from "@/shared";
-import { cn } from "@/lib/utils";
 
 type TabKey = "project" | "members" | "roles" | "invitations" | "connections" | "languages" | "timezone";
 
@@ -92,26 +92,8 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
   const current = visible.find((t) => t.key === shownTab) ?? visible[0];
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  // An arrow key focuses the tab it names once that tab shows (not while unsaved work holds the current one).
-  const focusNext = useRef<string | null>(null);
-  useEffect(() => {
-    if (!current || focusNext.current !== current.key) return;
-    focusNext.current = null;
-    tabRefs.current[current.key]?.focus();
-  }, [current]);
-
-  function onTabKey(e: React.KeyboardEvent, index: number) {
-    const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    let next = index + delta;
-    if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = visible.length - 1;
-    else if (!delta) return;
-    e.preventDefault();
-    const tab = visible[(next + visible.length) % visible.length];
-    focusNext.current = tab.key;
-    setActive(tab.key);
-  }
+  // The tabs' last data, kept while the board is mounted (owner A10): switching back shows it at once, then refreshes.
+  const [cache] = useState(() => new Map<string, unknown>());
 
   const forbidden = (
     <EmptyState
@@ -130,38 +112,14 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
   else {
     body = (
       <>
-        <div
-          role="tablist"
-          aria-label="Workspace settings"
-          className="flex max-w-full gap-1 self-start overflow-x-auto rounded-full border border-border bg-card p-1"
-        >
-          {visible.map((t, i) => {
-            const selected = t.key === current.key;
-            return (
-              <button
-                key={t.key}
-                ref={(el) => {
-                  tabRefs.current[t.key] = el;
-                }}
-                role="tab"
-                id={`settings-tab-${t.key}`}
-                aria-selected={selected}
-                aria-controls={`settings-panel-${t.key}`}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setActive(t.key)}
-                onKeyDown={(e) => onTabKey(e, i)}
-                className={cn(
-                  "shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  selected
-                    ? "bg-accent ring-1 ring-inset ring-control text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
+        <PillTabs
+          tabs={visible}
+          current={current.key}
+          // The URL moves; the tab shown follows once unsaved work allows (the effect above), and an arrow key's focus waits for it.
+          onPick={setActive}
+          idPrefix="settings"
+          label="Workspace settings"
+        />
         <div
           role="tabpanel"
           id={`settings-panel-${current.key}`}
@@ -169,27 +127,29 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
           tabIndex={0}
           className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
         >
-          {current.key === "project" ? (
-            <ProjectAccessTab workspaceId={workspaceId} brandId={brandId!} canManage={can!.has("project.members.manage")} />
-          ) : current.key === "members" ? (
-            <MembersTab workspaceId={workspaceId} can={can!} roles={roleList} onRolesChanged={roles.reload} />
-          ) : current.key === "roles" ? (
-            <RolesTab workspaceId={workspaceId} can={can!} roles={roles} />
-          ) : current.key === "invitations" ? (
-            <InvitationsTab workspaceId={workspaceId} roles={roleList} />
-          ) : current.key === "languages" ? (
-            <LanguagesTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit")} />
-          ) : current.key === "timezone" ? (
-            <TimeZoneTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit") || can!.has("commercial.manage")} />
-          ) : (
-            <ConnectionsTab
-              workspaceId={workspaceId}
-              brandId={brandId!}
-              canManage={can!.has("integrations.manage")}
-              notice={notice}
-              showAds={showAds}
-            />
-          )}
+          <LoadCacheContext.Provider value={cache}>
+            {current.key === "project" ? (
+              <ProjectAccessTab workspaceId={workspaceId} brandId={brandId!} canManage={can!.has("project.members.manage")} />
+            ) : current.key === "members" ? (
+              <MembersTab workspaceId={workspaceId} can={can!} roles={roleList} onRolesChanged={roles.reload} />
+            ) : current.key === "roles" ? (
+              <RolesTab workspaceId={workspaceId} can={can!} roles={roles} />
+            ) : current.key === "invitations" ? (
+              <InvitationsTab workspaceId={workspaceId} roles={roleList} />
+            ) : current.key === "languages" ? (
+              <LanguagesTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit")} />
+            ) : current.key === "timezone" ? (
+              <TimeZoneTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit") || can!.has("commercial.manage")} />
+            ) : (
+              <ConnectionsTab
+                workspaceId={workspaceId}
+                brandId={brandId!}
+                canManage={can!.has("integrations.manage")}
+                notice={notice}
+                showAds={showAds}
+              />
+            )}
+          </LoadCacheContext.Provider>
         </div>
       </>
     );
