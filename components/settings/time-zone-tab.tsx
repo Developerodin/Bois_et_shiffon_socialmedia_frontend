@@ -42,8 +42,9 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
   // The zone picked and not saved yet: the schedule section names it ("until you save the new time zone").
   const [draft, setDraft] = useState<string | null>(null);
 
-  if (bz.failed) return <SettingsTab intro={INTRO}><LoadError message="Couldn't read the business's time zone." onRetry={bz.retry} /></SettingsTab>;
-  if (bz.zone === undefined) return <SettingsTab intro={INTRO}><ListSkeleton label="Loading the time zone" rows={2} /></SettingsTab>;
+  // As before the frame: these two states show no intro line.
+  if (bz.failed) return <SettingsTab><LoadError message="Couldn't read the business's time zone." onRetry={bz.retry} /></SettingsTab>;
+  if (bz.zone === undefined) return <SettingsTab><ListSkeleton label="Loading the time zone" rows={2} /></SettingsTab>;
   const state = zoneSectionState({ known: bz.known, stored: bz.stored, draft });
   // The schedule's time is read in the saved zone (UTC while none), never in a picked one. A saved zone this browser
   // can't use is still named, never shown as UTC.
