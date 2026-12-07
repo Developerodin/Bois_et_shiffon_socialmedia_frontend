@@ -6,6 +6,7 @@ import type { IdeaStatus } from "@/shared";
 /** inWorkflow: waiting in a workflow (its review or a stopped step), which the server won't plan or shortlist again. */
 type Idea = { id: string; status: IdeaStatus; decision: "RECOMMEND" | "HOLD" | "REJECT"; inWorkflow?: boolean };
 
+/** ponytail: delete with the flag: IdeaFilter, ideaCounts and filterIdeas serve only the flag-off Scout drawer. */
 export type IdeaFilter = "review" | "shortlisted" | "dismissed" | "all";
 
 /**

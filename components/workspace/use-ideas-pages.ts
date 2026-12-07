@@ -179,7 +179,7 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
   const readNow = useRef(read);
   readNow.current = read;
   const [burst] = useState(() => createBurst(() => readNow.current(), REFRESH_DEBOUNCE_MS));
-  /** `now`: read at once (a caller whose buttons wait for the read), else at the end of the burst. */
+  /** `now`: read at once (a caller whose buttons wait for the read), else at the end of the burst. ponytail: delete `now` (refresh(true), burst.now) with the flag: only the flag-off panel buttons use it. */
   const refresh = useCallback((now = false) => (now ? burst.now() : burst.call()), [burst]);
   // Unmounting mid-burst: read now, so the shared lists other panels show still catch up.
   useEffect(() => () => void burst.flush(), [burst]);

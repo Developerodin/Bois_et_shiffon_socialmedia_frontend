@@ -98,7 +98,7 @@ export function ScoutOverview(props: DrawerOutputsProps) {
   return useFeatureOn("scout-ideas") ? <ScoutTabsOverview {...props} /> : <LegacyScoutOverview {...props} />;
 }
 
-/** Before the redesign (flag off): counts over the ideas the legacy list returns. */
+/** Before the redesign (flag off): counts over the ideas the legacy list returns. ponytail: delete with the flag. */
 function LegacyScoutOverview({ base, agent }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
   const { fmt } = useBrandTimes(base);
@@ -149,19 +149,20 @@ export function RunWatch({ base, runId, onFailed, onDone }: { base: string; runI
   return null;
 }
 
-/**
- * Scout's Outputs: its ideas to review, with Shortlist / Dismiss / Back to review, a More menu (Translate), and
- * multi-select. "Plan" opens Create with agents with the selected ideas ticked (none selected: the shortlisted ones), so
- * the plan waits for a review like every workflow's; a workflow takes MAX_WORKFLOW_IDEAS ideas, which the label says.
- * There is no Hold action: the server's idea statuses are New, Shortlisted and Dismissed (Hold is Scout's advice only).
- */
+/** Scout's Outputs: chooses by the flag `scout-ideas`, the paged list with the lifecycle (idea-list.tsx) or the legacy one. */
 export function ScoutOutputs(props: DrawerOutputsProps) {
-  // Flag `scout-ideas`: the paged idea list with the lifecycle (plan 2026-12-04-scout-ideas.md); off, the list as before.
-  // ponytail: delete LegacyScoutOutputs with the flag.
   return useFeatureOn("scout-ideas") ? <ScoutIdeaList {...props} /> : <LegacyScoutOutputs {...props} />;
 }
 
-/** Scout's Outputs before the redesign (flag `scout-ideas` off): the legacy list, its first 100 ideas, PATCH { status }. */
+/**
+ * Scout's Outputs before the redesign (flag `scout-ideas` off): the legacy list (its first 100 ideas), PATCH { status }.
+ * Its ideas to review, with Shortlist / Dismiss / Back to review, a More menu (Translate), and multi-select. "Plan"
+ * opens Create with agents with the selected ideas ticked (none selected: the shortlisted ones), so the plan waits for
+ * a review like every workflow's; a workflow takes MAX_WORKFLOW_IDEAS ideas, which the label says. The legacy list
+ * returns New, Shortlisted, Dismissed and Planned ideas only (the lifecycle's other statuses are the flag-on list's);
+ * there is no Hold action (Hold is Scout's advice only).
+ * ponytail: delete with the flag, with LegacyIdeaCard, postByIdea here and pickIdeas.
+ */
 function LegacyScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
   const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>).data;

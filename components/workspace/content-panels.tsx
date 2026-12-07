@@ -208,6 +208,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   const compact = useFeatureOn("scout-ideas");
   // A planned idea links to the post made from it: read from the calendar's own (shared) list, no extra request. With
   // the flag on, the paged rows carry each planned idea's postIds, so the content list isn't polled for it.
+  // ponytail: delete with the flag (postByIdea: the rows' postIds replace it).
   const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>, !!onOpenPost && !compact).data;
   const [error, setError] = useState<string | null>(null);
   // Translate: while on, the shown ideas in the team language (machine translation, display only), until Show original.
@@ -242,7 +243,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
     setDeciding({ id, status });
     try {
       await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
-      // At once, as before the burst debounce: these buttons wait for the read.
+      // At once, as before the burst debounce: these buttons wait for the read. ponytail: delete with the flag.
       await ideas.refresh(true);
     } catch {
       setError("Couldn't update that idea. Your role may not allow it.");
@@ -390,6 +391,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
               ))}
             </ul>
           ) : (
+          // ponytail: delete with the flag: the cards before the redesign (flag scout-ideas off), and set() above.
           <ul aria-busy={ideas.updating} className={cn("divide-y divide-border transition-opacity motion-reduce:transition-none", ideas.updating && "opacity-60")}>
             {shown.map((o) => (
               <li key={o.id} className="flex flex-col gap-2 px-4 py-3.5">
