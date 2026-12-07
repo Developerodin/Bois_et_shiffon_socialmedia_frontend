@@ -418,12 +418,12 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
             {ideas.updating && " · updating…"}
           </span>
           {canSelect && shownCount > 0 && (
-            <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={selectVisible}>
+            <button type="button" className="underline underline-offset-2 hover:text-foreground pointer-coarse:min-h-11" onClick={selectVisible}>
               Select visible
             </button>
           )}
           {filtered && (
-            <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={clearFilters}>
+            <button type="button" className="underline underline-offset-2 hover:text-foreground pointer-coarse:min-h-11" onClick={clearFilters}>
               Clear filters
             </button>
           )}
@@ -511,7 +511,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
             <span className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
               {picked.size > 0 ? `${picked.size} selected` : `${facets?.shortlistedFree ?? 0} shortlisted`}
               {picked.size > 0 && (
-                <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={clearPicked}>
+                <button type="button" className="underline underline-offset-2 hover:text-foreground pointer-coarse:min-h-11" onClick={clearPicked}>
                   Clear
                 </button>
               )}
