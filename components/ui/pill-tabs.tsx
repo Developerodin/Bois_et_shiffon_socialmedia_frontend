@@ -16,7 +16,7 @@ export type PillTab<K extends string> = { key: K; label: ReactNode };
  * chosen tab is brought into view by setting the strip's own `scrollLeft` (never `scrollIntoView`, which also scrolls
  * the page), and an edge fades only on a side that has more tabs past it (two 1 px sentinels, one IntersectionObserver).
  */
-export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, label, className }: {
+export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, label }: {
   tabs: readonly PillTab<K>[];
   current: K;
   onPick: (key: K) => void;
@@ -24,7 +24,6 @@ export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, la
   idPrefix: string;
   /** The tablist's accessible name. */
   label: string;
-  className?: string;
 }) {
   const stripRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLSpanElement>(null);
@@ -34,10 +33,11 @@ export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, la
   const [fade, setFade] = useState({ start: false, end: false });
 
   // A key picked a tab: focus it once it really shows (Settings may keep the current one while unsaved work asks).
+  // The tab changing some other way (a click, a link) drops a pick still waiting, so focus never jumps later.
   useEffect(() => {
-    if (focusNext.current !== current) return;
+    const picked = focusNext.current;
     focusNext.current = null;
-    tabRefs.current[current]?.focus();
+    if (picked === current) tabRefs.current[current]?.focus();
   }, [current]);
 
   // Bring the chosen tab fully inside the strip, clear of the fade. The strip is `relative`, so offsetLeft is measured
@@ -98,7 +98,7 @@ export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, la
       data-fade-start={fade.start || undefined}
       data-fade-end={fade.end || undefined}
       style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
-      className={cn("relative flex max-w-full gap-1 self-start overflow-x-auto rounded-full border border-border bg-card p-1", className)}
+      className="relative flex max-w-full gap-1 self-start overflow-x-auto rounded-full border border-border bg-card p-1"
     >
       {/* Sentinels: 1 px wide, their negative margin cancels the 4 px gap, so the tabs sit exactly as without them. */}
       <span ref={startRef} aria-hidden="true" data-edge="start" className="-mr-[5px] w-px shrink-0" />
