@@ -39,7 +39,11 @@ const PURPOSE: Record<Provider, string> = {
   SHOPIFY: "Sync your products, prices and stock from your Shopify store.",
   YOUTUBE: "Upload approved Shorts and videos to your YouTube channel. Asks only to upload and to see your channel.",
   META_ADS: "Read ad spend, purchases and ROAS from your Meta ad accounts. Its own login, asking for ad reading only.",
+  GOOGLE_ADS: "Read spend, clicks and purchases from your Google Ads account.",
 };
+/** Ad providers: listed only with the `ads` flag; Google Ads also only while the server has it switched on. */
+const shownProvider = (p: ProviderInfo, showAds: boolean) =>
+  p.provider === "GOOGLE_ADS" ? showAds && p.configured : showAds || p.provider !== "META_ADS";
 
 type Props = {
   workspaceId: string;
@@ -131,7 +135,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   else
     body = (
       <ul className="-mx-5 divide-y divide-border">
-        {state.data.providers.filter((p) => showAds || p.provider !== "META_ADS").map((p) => {
+        {state.data.providers.filter((p) => shownProvider(p, showAds)).map((p) => {
           const accounts = state.data.connections.filter((c) => c.provider === p.provider && !gone.has(c.id));
           return (
             <li key={p.provider} className="flex flex-col gap-3 px-5 py-4">
@@ -185,7 +189,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                   {c.status !== "ACTIVE" && (
                     <p className="basis-full text-xs text-muted-foreground">
                       {c.lastError ?? "This account's access stopped working."}
-                      {c.provider === "SHOPIFY" || c.provider === "META_ADS" ? "" : " Posts to it fail until you press Reconnect."}
+                      {c.provider === "SHOPIFY" || c.provider === "META_ADS" || c.provider === "GOOGLE_ADS" ? "" : " Posts to it fail until you press Reconnect."}
                     </p>
                   )}
                   {canManage && (

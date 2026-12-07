@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Megaphone } from "lucide-react";
-import { connectionsUrl, errorMessage, request, type Connection } from "@/components/settings/api";
+import { connectionsUrl, errorMessage, request, settingsApi, type Connection } from "@/components/settings/api";
 import { ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -15,20 +15,35 @@ import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { AdBudgets } from "@/components/performance/ad-budgets";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
-import { DATA_SOURCE_SLUGS, type AdsCampaignsDto, type AdsSummaryDto, type AdsTotals, type ChooseMetaAdAccountBody, type DataSourceDto, type MetaAdAccountsDto, type ShopRevenueOverSpend } from "@/shared";
+import {
+  adAccountShown, DATA_SOURCE_SLUGS, purchasesShown, type AdBudgetPlatform, type AdsCampaignsDto, type AdsSummaryDto, type AdsTotals, type ChooseGoogleAdAccountBody,
+  type ChooseMetaAdAccountBody, type DataSourceDto, type GoogleAdAccountsDto, type MetaAdAccountsDto, type ShopRevenueOverSpend,
+} from "@/shared";
 
 // ---- formatting ---------------------------------------------------------------------------------------------------
 
 const whole = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString());
 
 const num = (v: string | number | null | undefined) => (v == null ? null : Number(v));
+/** Purchases as people read them: whole when whole, else 1 decimal (Google's conversions are fractional). */
+const purchases = (n: number | null | undefined) => (n == null ? "—" : purchasesShown(n).toLocaleString());
+
+export const PLATFORM_NAME: Record<AdBudgetPlatform, string> = { META: "Meta Ads", GOOGLE: "Google Ads" };
+const KIND_PLATFORM: Record<string, AdBudgetPlatform> = { META_ADS: "META", GOOGLE_ADS: "GOOGLE" };
+/** The footnote line for each connected platform: how its purchases are counted. */
+export const PLATFORM_NOTE: Record<AdBudgetPlatform, string> = {
+  META: "Meta Ads: purchases, purchase value and ROAS are as Meta reports them, with Ads Manager’s default attribution.",
+  GOOGLE: "Google Ads: purchases are conversions in the Purchase category only, as Google attributes them, so they can be fractional and keep growing for up to 30 days.",
+};
+/** The section title for the platforms with an ad account. */
+export const adsTitle = (platforms: AdBudgetPlatform[]) => (platforms.length === 1 ? PLATFORM_NAME[platforms[0]] : "Meta and Google Ads");
 
 function Totals({ now, prev }: { now: AdsTotals; prev: AdsTotals | undefined }) {
   const c = now.currency;
   return (
     <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 sm:grid-cols-3 lg:grid-cols-5">
       <Stat label="Spend" value={money(now.spend, c)} before={money(prev?.spend, c)} delta={change(num(now.spend), num(prev?.spend))} />
-      <Stat label="Purchases" value={whole(now.purchases)} before={whole(prev?.purchases)} delta={change(now.purchases, num(prev?.purchases))} />
+      <Stat label="Purchases" value={purchases(now.purchases)} before={purchases(prev?.purchases)} delta={change(now.purchases, num(prev?.purchases))} />
       <Stat label="Purchase value" value={money(now.purchaseValue, c)} before={money(prev?.purchaseValue, c)} delta={change(num(now.purchaseValue), num(prev?.purchaseValue))} />
       <Stat label="ROAS" value={roas(now.roas)} before={roas(prev?.roas)} delta={change(now.roas, prev?.roas ?? null)} />
       <Stat label="Cost per purchase" value={money(now.costPerPurchase, c)} before={money(prev?.costPerPurchase, c)} delta={change(num(now.costPerPurchase), num(prev?.costPerPurchase))} />
@@ -53,9 +68,10 @@ export function ratioLine(r: ShopRevenueOverSpend): string {
 // ---- the tab ------------------------------------------------------------------------------------------------------
 
 /**
- * Meta Ads spend and results for the range ("YYYY-MM-DD"), per currency and per campaign. ads.read; the shell hides it
- * otherwise. `sources`: the META_ADS sources from PerformanceTabs' data-sources load. `canManage` (integrations.manage):
- * with no ad account chosen yet, pick one of the connected Meta ad accounts; `onSourceChanged` reloads the sources.
+ * Meta and Google Ads spend and results for the range ("YYYY-MM-DD"), per currency (all platforms, then per platform)
+ * and per campaign. ads.read; the shell hides it otherwise. `sources`: the META_ADS and GOOGLE_ADS sources from
+ * PerformanceTabs' data-sources load (Google's only while the server has it switched on). `canManage`
+ * (integrations.manage): a platform without an ad account chosen yet gets its picker; `onSourceChanged` reloads.
  */
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const dayLabel = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
@@ -83,45 +99,55 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
   const { summary, campaigns } = state.data;
   // Budgets can be set before an ad account is connected (pacing then says there is no data yet).
   const budgets = <AdBudgets base={base} month={to.slice(0, 7)} canEdit={canSetBudgets} />;
-  if (!sources.length && canManage) {
-    return (
-      <div className="flex flex-col gap-4">
+  const platforms = (["META", "GOOGLE"] as const).filter((p) => sources.some((s) => KIND_PLATFORM[s.kind] === p));
+  // A platform without an ad account yet: its picker, for people who manage connections.
+  const pickers = canManage ? (
+    <>
+      {!platforms.includes("META") ? (
         <PageSection id="ads-account" title="Meta Ads" description="Spend, purchases and ROAS from one Meta ad account.">
           <AdAccountPicker workspaceId={workspaceId} brandId={brandId} onSaved={onSourceChanged} />
         </PageSection>
-        {budgets}
-      </div>
-    );
-  }
+      ) : null}
+      {!platforms.includes("GOOGLE") ? <GoogleAdsPicker workspaceId={workspaceId} brandId={brandId} onSaved={onSourceChanged} /> : null}
+    </>
+  ) : null;
   if (!sources.length) {
     return (
       <div className="flex flex-col gap-4">
-        <EmptyState
-          icon={Megaphone}
-          title="No ad account connected"
-          description="Connect a Meta ad account in Connections to see spend, purchases and ROAS here."
-        />
+        {pickers ?? (
+          <EmptyState
+            icon={Megaphone}
+            title="No ad account connected"
+            description="Connect a Meta or Google ad account in Connections to see spend, purchases and ROAS here."
+          />
+        )}
         {budgets}
       </div>
     );
   }
 
   const currencies = summary.totals.map((t) => t.currency).join(", ");
-  const zones = [...new Set(sources.map((s) => s.reportsInZone).filter(Boolean))].join(", ");
+  const zones = (p: AdBudgetPlatform) => [...new Set(sources.filter((s) => KIND_PLATFORM[s.kind] === p).map((s) => s.reportsInZone).filter(Boolean))].join(", ");
   const empty = !summary.totals.length && !campaigns.length;
+  // Per platform only when there are two: one platform's split would repeat the totals.
+  const split = (summary.byPlatform ?? []).length > 1 ? summary.byPlatform : [];
 
   return (
     <div className="flex flex-col gap-4">
       <PageSection
         id="ads"
-        title="Meta Ads"
+        title={adsTitle(platforms)}
         description={currencies ? `${ADS_CURRENCY_NOTE}: ${currencies}. Before = ${dayLabel(summary.previousRange.from)} to ${dayLabel(summary.previousRange.to)}.` : undefined}
         actions={empty ? undefined : <ExportCsvButton url={`${base}/ads/export?format=xlsx&${range}`} label="Export Excel" filename={`ads-${from}-${to}.xlsx`} />}
         className="flex flex-col gap-4"
       >
-        {sources.map((s) => (
-          <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.META_ADS}/sync`} name={sources.length > 1 && s.label ? s.label : undefined} onChanged={onSourceChanged} />
-        ))}
+        {sources.map((s) => {
+          const platform = KIND_PLATFORM[s.kind];
+          const slug = platform === "GOOGLE" ? DATA_SOURCE_SLUGS.GOOGLE_ADS : DATA_SOURCE_SLUGS.META_ADS;
+          // Named by platform once there are two (and by account when a platform has several).
+          const name = platforms.length > 1 ? `${PLATFORM_NAME[platform]}${s.label ? ` (${s.label})` : ""}` : sources.length > 1 && s.label ? s.label : undefined;
+          return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${slug}/sync`} name={name} onChanged={onSourceChanged} />;
+        })}
         {empty ? (
           <p className="text-sm text-muted-foreground">No ad spend in these dates.</p>
         ) : (
@@ -129,12 +155,23 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
             {summary.totals.map((t) => (
               <Totals key={t.currency} now={t} prev={summary.previous.find((p) => p.currency === t.currency)} />
             ))}
+            {split.map((b) => (
+              <div key={b.platform} className="flex flex-col gap-2">
+                <h3 className="text-sm font-medium">{PLATFORM_NAME[b.platform]}</h3>
+                {b.totals.length ? (
+                  b.totals.map((t) => <Totals key={t.currency} now={t} prev={b.previous.find((p) => p.currency === t.currency)} />)
+                ) : (
+                  <p className="text-sm text-muted-foreground">No spend in these dates.</p>
+                )}
+              </div>
+            ))}
             {campaigns.length ? (
               <div className="-mx-5 overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-border text-xs text-muted-foreground">
                     <tr>
                       <th scope="col" className="px-5 py-2 font-medium">Campaign</th>
+                      {platforms.length > 1 ? <th scope="col" className="px-3 py-2 font-medium">Platform</th> : null}
                       <th scope="col" className="px-3 py-2 text-right font-medium">Spend</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">Purchases</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">Purchase value</th>
@@ -145,10 +182,11 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
                   </thead>
                   <tbody className="divide-y divide-border">
                     {campaigns.map((c) => (
-                      <tr key={`${c.accountId}:${c.campaignId}:${c.currency}`}>
-                        <td className="max-w-72 truncate px-5 py-2.5 font-medium">{c.campaignName}</td>
+                      <tr key={`${c.platform}:${c.accountId}:${c.campaignId}:${c.currency}`}>
+                        <td className="max-w-72 truncate px-5 py-2.5 font-medium" title={adAccountShown(c.platform, c.accountId)}>{c.campaignName}</td>
+                        {platforms.length > 1 ? <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{PLATFORM_NAME[c.platform]}</td> : null}
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.spend, c.currency)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{whole(c.purchases)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{purchases(c.purchases)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.purchaseValue, c.currency)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{roas(c.roas)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.costPerPurchase, c.currency)}</td>
@@ -162,11 +200,16 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
           </>
         )}
         {summary.shopRevenueOverSpend ? <p className="text-sm">{ratioLine(summary.shopRevenueOverSpend)}</p> : null}
-        <p className="text-xs text-muted-foreground">
-          Purchases, purchase value and ROAS are as Meta reports them, with Ads Manager&rsquo;s default attribution.
-          {zones ? ` Days are in the ad account's time zone (${zones}).` : null}
-        </p>
+        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+          {platforms.map((p) => (
+            <p key={p}>
+              {PLATFORM_NOTE[p]}
+              {zones(p) ? ` Days are in the ad account's time zone (${zones(p)}).` : null}
+            </p>
+          ))}
+        </div>
       </PageSection>
+      {pickers}
       {budgets}
     </div>
   );
@@ -243,4 +286,98 @@ function AdAccountPicker({ workspaceId, brandId, onSaved }: { workspaceId: strin
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     </div>
   );
+}
+
+/**
+ * Owners choose one Google Ads account for the brand: a connected Google login, then one of the accounts it reaches
+ * (GET google-ads/accounts, cached on the server for 10 minutes), then Save (PUT data-sources/google-ads). Not shown
+ * while the server has Google Ads switched off (the provider then reads "not configured"). The server's own messages
+ * (not set up yet, too many accounts, reconnect, too many tries) are shown as given.
+ */
+function GoogleAdsPicker({ workspaceId, brandId, onSaved }: { workspaceId: string; brandId: string; onSaved: () => void }) {
+  const base = brandApi(workspaceId, brandId);
+  const fetcher = useCallback(() => settingsApi.connections(workspaceId, brandId), [workspaceId, brandId]);
+  const { state } = useLoad(fetcher);
+  const [login, setLogin] = useState("");
+  const [list, setList] = useState<GoogleAdAccountsDto["accounts"] | null>(null);
+  const [account, setAccount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  if (state.kind !== "ready" || !state.data.providers.some((p) => p.provider === "GOOGLE_ADS" && p.configured)) return null;
+  const logins = state.data.connections.filter((c) => c.provider === "GOOGLE_ADS" && c.status === "ACTIVE");
+
+  const pickLogin = async (id: string) => {
+    setLogin(id);
+    setList(null);
+    setAccount("");
+    setError("");
+    if (!id) return;
+    try {
+      setList((await request<GoogleAdAccountsDto>(`${base}/google-ads/accounts?connectionId=${encodeURIComponent(id)}`)).accounts);
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't read the Google Ads accounts. Try again."));
+    }
+  };
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await request<{ source: DataSourceDto }>(`${base}/data-sources/${DATA_SOURCE_SLUGS.GOOGLE_ADS}`, {
+        method: "PUT",
+        body: JSON.stringify({ connectionId: login, customerId: account } satisfies ChooseGoogleAdAccountBody),
+      });
+      onSaved();
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't choose the Google Ads account. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <PageSection id="google-ads-account" title="Google Ads" description="Spend, clicks and purchases from one Google Ads account.">
+      {!logins.length ? (
+        <p className="text-sm text-muted-foreground">
+          Connect a Google Ads login first. <Link href="/connections" className="font-medium text-foreground underline underline-offset-2">Open Connections</Link>
+        </p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <label htmlFor="google-ads-login" className="text-sm font-medium">Google login</label>
+          <select id="google-ads-login" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={login} onChange={(e) => void pickLogin(e.target.value)}>
+            <option value="">Pick a login</option>
+            {logins.map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
+          </select>
+          {list ? (
+            list.length ? (
+              <>
+                <label htmlFor="google-ads-account" className="text-sm font-medium">Ad account</label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select id="google-ads-account" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={account} onChange={(e) => setAccount(e.target.value)}>
+                    <option value="">Pick an ad account</option>
+                    {list.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {googleAccountLabel(a)}
+                      </option>
+                    ))}
+                  </select>
+                  <Button size="sm" disabled={busy || !account} onClick={() => void save()}>{busy ? "Saving…" : "Use this account"}</Button>
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">This login reaches no active Google Ads account.</p>
+            )
+          ) : null}
+          <p className="text-xs text-muted-foreground">The first sync reads the last 180 days.</p>
+        </div>
+      )}
+      {error ? <p role="alert" className="mt-2 text-xs text-destructive">{error}</p> : null}
+    </PageSection>
+  );
+}
+
+/** One Google Ads account in the picker: name, id, currency, zone, the manager it is reached through, test. */
+export function googleAccountLabel(a: GoogleAdAccountsDto["accounts"][number]): string {
+  const via = a.viaManager ? `, via manager ${adAccountShown("GOOGLE", a.viaManager)}` : "";
+  return `${a.name || "Unnamed"} (${adAccountShown("GOOGLE", a.id)}), ${a.currency}, ${a.timeZone}${via}${a.testAccount ? ", test account" : ""}`;
 }

@@ -121,7 +121,7 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
         active === "search" ? <SearchTab {...props} source={source("SEARCH_CONSOLE")} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
         : active === "sales" ? <SalesTab {...props} source={source("SHOPIFY_ORDERS")} />
         : active === "posts" ? <PostsTab {...props} source={source("POST_METRICS")} />
-        : <AdsTab {...props} canSetBudgets={canSetBudgets} sources={sources.filter((s) => s.kind === "META_ADS")} />;
+        : <AdsTab {...props} canSetBudgets={canSetBudgets} sources={sources.filter((s) => s.kind === "META_ADS" || s.kind === "GOOGLE_ADS")} />;
     }
   }
 

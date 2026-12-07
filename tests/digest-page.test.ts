@@ -54,6 +54,20 @@ describe("digest page", () => {
     expect(before).not.toContain("more in the Ads tab");
   });
 
+  it("Google Ads is its own block beside Meta's, and Meta's is left out for a brand without a Meta account", () => {
+    const brand = digest.body.brands[0];
+    const row = (spend: string, purchases: number) => [{ currency: "EUR", spend, purchases, purchaseValue: "0.00", roas: null }];
+    const render = (extra: object) =>
+      renderToStaticMarkup(createElement(DigestView, { digests: [{ ...digest, body: { brands: [{ ...brand, sections: [{ kind: "ads" as const, key: "ads.read" as const, data: row("120.00", 4), ...extra }] }] } }] }));
+    const both = render({ google: row("30.00", 2.47) });
+    expect(both).toContain("Meta Ads");
+    expect(both).toContain("Google Ads");
+    expect(both).toContain("EUR spent (2.5 purchases)");
+    const googleOnly = render({ data: null, google: row("30.00", 2), hasMeta: false });
+    expect(googleOnly).not.toContain("Meta Ads");
+    expect(googleOnly).toContain("Google Ads");
+  });
+
   it("a digest built after the VAT split shows net excl. VAT, and no revenue when it isn't known", () => {
     const brand = digest.body.brands[0];
     const sales = { kind: "sales" as const, key: "crm.read" as const, data: [

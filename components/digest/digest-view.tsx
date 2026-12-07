@@ -1,6 +1,6 @@
 import { Mail } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
-import type { DigestDto, DigestSales, DigestSection } from "@/shared";
+import { purchasesShown, type DigestAds, type DigestDto, type DigestSales, type DigestSection } from "@/shared";
 
 const n = (v: number) => v.toLocaleString("en-GB");
 const pct = (v: number | null) => (v === null ? "–" : `${(v * 100).toFixed(1)}%`);
@@ -76,13 +76,33 @@ function SectionBody({ s }: { s: DigestSection }) {
       if (!s.data) return NO_DATA;
       return s.data.length ? <Figures items={s.data.map(salesFigure)} /> : <p className="text-sm text-muted-foreground">No orders this week</p>;
     case "ads":
+      // Without a Google Ads block (and on digests built before it): Meta's one block, unlabelled, as before.
       return (
         <>
-          {!s.data ? NO_DATA : s.data.length ? <Figures items={s.data.map((c) => [`${c.currency} spent (${n(c.purchases)} purchases)`, c.spend])} /> : <p className="text-sm text-muted-foreground">No spend this week</p>}
+          {s.google === undefined ? (
+            <AdsBlock rows={s.data} />
+          ) : (
+            <>
+              {s.hasMeta === false ? null : <AdsBlock label="Meta Ads" rows={s.data} />}
+              <AdsBlock label="Google Ads" rows={s.google} />
+            </>
+          )}
           <AdAlerts alerts={s.alerts ?? []} more={s.moreAlerts ?? 0} />
         </>
       );
   }
+}
+
+/** One platform's week, per currency (never added across platforms or currencies). */
+function AdsBlock({ label, rows }: { label?: string; rows: DigestAds[] | null }) {
+  const body = !rows ? NO_DATA : rows.length ? <Figures items={rows.map((c) => [`${c.currency} spent (${n(purchasesShown(c.purchases))} purchases)`, c.spend])} /> : <p className="text-sm text-muted-foreground">No spend this week</p>;
+  if (!label) return body;
+  return (
+    <div className="mt-2 first:mt-0">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      {body}
+    </div>
+  );
 }
 
 /** The ads alerts raised this week (absent on digests built before alerts): server-written text, shown as text. */
