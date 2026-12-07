@@ -13,7 +13,7 @@ describe("Plan with agents waits for the brand's zone", () => {
     expect(src).toContain("const zoneReady = times.zone !== undefined;");
     expect(src).toContain("schedule: !!from && zoneReady,");
   });
-  it("a first day before the brand's tomorrow is moved up once the zone lands", () => {
-    expect(src).toContain("if (zoneReady && from < first) setFrom(first);");
+  it("a first day outside the brand's range (before its tomorrow or past its last day) moves to its tomorrow once the zone lands", () => {
+    expect(src).toContain("if (zoneReady && presetStartDay(from, zones.brand) !== from) setFrom(first);");
   });
 });

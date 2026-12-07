@@ -130,10 +130,11 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const workspaceId = workspaceIdOf(base);
   const scoutPrice = useRunPrice(canRun ? workspaceId : null, "scout");
   const planPrice = useRunPrice(canRun ? workspaceId : null, "planner");
-  // Until the brand's zone arrives `first` is the viewer's tomorrow, which can be the brand's today (review L3): the
-  // schedule step waits for the zone, and a first day picked before it is moved up to the brand's tomorrow once it lands.
+  // Until the brand's zone arrives the days are the viewer's, which can be a day off the brand's at either end (review
+  // L3): the schedule step waits for the zone, and a first day picked before it that the brand's range doesn't hold
+  // (before its tomorrow or past its last day) moves to the brand's tomorrow once it lands.
   const zoneReady = times.zone !== undefined;
-  if (zoneReady && from < first) setFrom(first);
+  if (zoneReady && presetStartDay(from, zones.brand) !== from) setFrom(first);
 
   const destinations = useMemo(() => (list === undefined ? null : destinationsFor(list, hand)), [list, hand]);
   // Ticked once the destinations are known (the filter's networks), then the person's.
