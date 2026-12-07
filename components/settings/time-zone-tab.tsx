@@ -14,6 +14,7 @@ import { saveBrandZone, useBrandZone, type BrandZone } from "@/components/shell/
 import { buildZoneIndex, type ZoneEntry } from "@/lib/zone-options";
 import { zoneSectionState, type ZoneSectionState } from "@/lib/zone-section";
 import type { Tone } from "@/lib/status";
+import { cn } from "@/lib/utils";
 
 /** Who can change these, for read-only roles. */
 const ASK = "Ask someone who edits the business context or manages campaigns to change these.";
@@ -45,22 +46,27 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
   // can't use is still named, never shown as UTC.
   const scheduleZone = state.saved ?? "UTC";
   return (
-    <div className="flex flex-col gap-5">
+    <div className="@container/time flex flex-col gap-5">
       {/* The page's line for this tab (owner, 2026-12-07). PageHeader doesn't show its context line, so it sits here. */}
-      <p className="text-sm text-muted-foreground">Configure your business time zone and the default posting schedule used by your AI agents.</p>
-      <TimeZoneSection base={base} bz={bz} state={state} setDraft={setDraft} canEdit={canEdit} />
-      {bz.known && (
-        <PostingSlotsSection
-          base={base}
-          zone={scheduleZone}
-          zoneSet={!!state.saved}
-          zoneUsable={state.savedUsable}
-          pendingZone={state.dirty ? state.shown : null}
-          viewer={bz.viewer}
-          canEdit={canEdit}
-        />
-      )}
-      {!canEdit && <p className="text-sm text-muted-foreground">{ASK}</p>}
+      <p className="max-w-prose text-sm text-muted-foreground">Configure your business time zone and the default posting schedule used by your AI agents.</p>
+      {/* Two columns only when the tab is at least 896 px wide (@4xl/time) AND the viewport is xl (1280 px), where the
+          assistant docks (XL in lib/media-query.ts, used by the shell). Below xl it stacks even when the tab is wide
+          (1024×768: owner, 2026-12-07). Only with both cards mounted: "Couldn't read" shows the zone card alone. */}
+      <div className={cn("grid gap-5", bz.known && "xl:@4xl/time:grid-cols-2 xl:@4xl/time:items-start")}>
+        <TimeZoneSection base={base} bz={bz} state={state} setDraft={setDraft} canEdit={canEdit} />
+        {bz.known && (
+          <PostingSlotsSection
+            base={base}
+            zone={scheduleZone}
+            zoneSet={!!state.saved}
+            zoneUsable={state.savedUsable}
+            pendingZone={state.dirty ? state.shown : null}
+            viewer={bz.viewer}
+            canEdit={canEdit}
+          />
+        )}
+      </div>
+      {!canEdit && <p className="max-w-prose text-sm text-muted-foreground">{ASK}</p>}
     </div>
   );
 }
@@ -103,11 +109,14 @@ function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string;
     <PageSection
       id="time-zone"
       title="Business time zone"
-      description="Used for the calendar, new posts and agent planning."
       actions={<StatusBadge quiet tone={badge.tone}>{badge.text}</StatusBadge>}
+      className="pt-1"
     >
+      {/* In the body, not the description prop: the header then holds only the title and the badge, which stay on one
+          line in a half-width card (PageSection's header wraps the badge under a wide description). */}
+      <p className="mb-3 text-sm text-muted-foreground">Used for the calendar, new posts and agent planning.</p>
       <div className="@container">
-        <div className="grid gap-4 @2xl:grid-cols-2">
+        <div className="grid items-start gap-4 @3xl:grid-cols-2">
           {editable ? (
             <ZoneCombobox
               index={index}
@@ -127,7 +136,7 @@ function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string;
         </div>
       </div>
       {editable && state.dirty && (
-        <div id="time-zone-notice" className="mt-4 flex flex-col gap-1 rounded-xl border border-border p-3 text-sm">
+        <div id="time-zone-notice" className="mt-3 flex max-w-prose flex-col gap-1 rounded-xl border border-border p-3 text-sm">
           <p>Posts already scheduled keep their exact moment. Their local times may read differently.</p>
           <p>Future planning, the calendar and your preferred posting time will use {state.shown}.</p>
         </div>
