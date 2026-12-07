@@ -193,10 +193,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5">
       <PageHeader title="Settings">
-        {/* Time & scheduling carries its own line (owner, 2026-12-07): the tab has no heading of its own. */}
-        {current?.key === "timezone"
-          ? "Configure your business time zone and the default posting schedule used by your AI agents."
-          : "Who works on this project and the workspace, what each role can do, who is waiting to join, which accounts this project has connected, which languages its agents write in, and its time zone and posting schedule."}
+        Who works on this project and the workspace, what each role can do, who is waiting to join, which accounts this project has connected, which languages its agents write in, and its time zone and posting schedule.
       </PageHeader>
       {body}
     </div>

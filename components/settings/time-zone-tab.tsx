@@ -46,6 +46,8 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
   const scheduleZone = state.saved && state.savedUsable ? state.saved : "UTC";
   return (
     <div className="flex flex-col gap-5">
+      {/* The page's line for this tab (owner, 2026-12-07). PageHeader doesn't show its context line, so it sits here. */}
+      <p className="text-sm text-muted-foreground">Configure your business time zone and the default posting schedule used by your AI agents.</p>
       <TimeZoneSection base={base} bz={bz} state={state} setDraft={setDraft} canEdit={canEdit} />
       {bz.known && (
         <PostingSlotsSection
