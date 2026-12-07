@@ -77,14 +77,19 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
   const [shownTab, setShownTab] = useState(asked);
   const shownRef = useRef(shownTab);
   shownRef.current = shownTab;
+  // The tab a ?tab= value shows: an unknown or hidden one (or none) shows the first.
+  const resolved = (key: string | null) => (visible.find((t) => t.key === key) ?? visible[0])?.key;
   useEffect(() => {
-    if (asked === shownRef.current) return;
+    // Another spelling of the tab already shown (no ?tab=, or ?tab= the first tab): nothing to guard.
+    if (resolved(asked) === resolved(shownRef.current)) return setShownTab(asked);
     const show = () => {
       setActive(asked);
       setShownTab(asked);
     };
     if (okToDiscard(show)) setShownTab(asked);
     else setActive(shownRef.current);
+    // Only a new ?tab= asks; the tab list settling (permissions loading) doesn't.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
   const current = visible.find((t) => t.key === shownTab) ?? visible[0];
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
