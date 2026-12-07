@@ -119,4 +119,16 @@ describe("IdeaCard with the lifecycle (Scout's drawer)", () => {
     expect(sameCard(props, { ...(props as object), o: { ...base, status: "SHORTLISTED", updatedAt: "b" } } as never)).toBe(false);
     expect(sameCard(props, { ...(props as object), selected: true } as never)).toBe(false);
   });
+
+  it("re-renders when the signals or products it shows change, whatever the row's updatedAt", async () => {
+    const { sameCard } = await import("@/components/agents/drawer/idea-card");
+    const product = { id: "p1", title: "Oak table", sku: null, imageUrl: null, reason: null };
+    const o = { ...base, status: "NEW", updatedAt: "a", signals: [{ key: "evergreen", because: "x" }], products: [product] };
+    const props = { o, busy: null, selected: false } as never;
+    const same = (over: object) => sameCard(props, { ...(props as object), o: { ...o, ...over } } as never);
+    expect(same({ signals: [{ key: "evergreen", because: "y" }], products: [{ ...product }] })).toBe(true);
+    expect(same({ signals: [{ key: "needs_verification", because: "x" }] })).toBe(false);
+    expect(same({ products: [{ ...product, title: "Oak table, large" }] })).toBe(false);
+    expect(same({ products: [{ ...product, id: "p2" }] })).toBe(false);
+  });
 });

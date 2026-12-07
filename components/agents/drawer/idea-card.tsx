@@ -358,7 +358,10 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
 
 /**
  * Re-render a card only when its idea or its own state changed (plan review, performance M5): the list polls and each
- * answer is new objects, so the idea is compared by the fields the card shows, the rest by identity.
+ * answer is new objects, so the idea is compared by the fields the card shows, the rest by identity (the lists pass
+ * stable callbacks). A field the card newly shows must be added here, or the card keeps showing its old value.
+ * The row's other fields (angle, reason, channels, sources, dates) change with its updatedAt on the server; a product's
+ * SKU, photo and reason come from the catalogue and show on the card's next re-render.
  */
 export function sameCard(a: IdeaCardProps, b: IdeaCardProps): boolean {
   for (const k of Object.keys(a) as (keyof IdeaCardProps)[]) if (k !== "o" && a[k] !== b[k]) return false;
@@ -368,7 +371,9 @@ export function sameCard(a: IdeaCardProps, b: IdeaCardProps): boolean {
   return x === y || (
     x.id === y.id && x.status === y.status && x.updatedAt === y.updatedAt && x.inWorkflow === y.inWorkflow && x.snoozedUntil === y.snoozedUntil &&
     x.validUntil === y.validUntil && x.title === y.title && x.summary === y.summary && x.timing === y.timing && (x.postIds ?? []).join() === (y.postIds ?? []).join() &&
-    x.products?.length === y.products?.length && x.signals?.length === y.signals?.length && x.dismissReason === y.dismissReason
+    x.dismissReason === y.dismissReason &&
+    (x.signals ?? []).map((s) => s.key).join() === (y.signals ?? []).map((s) => s.key).join() &&
+    JSON.stringify((x.products ?? []).map((p) => [p.id, p.title])) === JSON.stringify((y.products ?? []).map((p) => [p.id, p.title]))
   );
 }
 

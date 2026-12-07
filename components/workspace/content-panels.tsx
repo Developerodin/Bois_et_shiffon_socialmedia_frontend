@@ -273,7 +273,11 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
     }
   }, [base, filter.status, hide, unhide, refreshIdeas]);
   const noop = useCallback(() => {}, []);
-  const openPost = useCallback((id: string) => onOpenPost?.(id), [onOpenPost]);
+  // The parent's handlers, read through a ref, so the memoised cards get the same functions on every render.
+  const opens = useRef({ onOpenPost, onOpenPosts });
+  opens.current = { onOpenPost, onOpenPosts };
+  const openPost = useCallback((id: string) => opens.current.onOpenPost?.(id), []);
+  const openPosts = useCallback(() => opens.current.onOpenPosts?.(), []);
 
   if (!data) return ideas.failed ? <LoadFailed what="ideas" onRetry={ideas.reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading ideas" rows={3} /></div>;
   const shown = data;
@@ -381,7 +385,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
                   onShowOriginal={noop}
                   postId={o.status === "PLANNED" && onOpenPost ? (o.postIds?.[0] ?? postByIdea?.get(o.id)) : undefined}
                   onOpenPost={openPost}
-                  onOpenPosts={onOpenPosts}
+                  onOpenPosts={onOpenPosts ? openPosts : undefined}
                 />
               ))}
             </ul>

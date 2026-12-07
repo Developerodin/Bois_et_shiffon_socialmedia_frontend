@@ -316,7 +316,10 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     }
   }, [base]);
   const showOriginal = useCallback((id: string) => setShownTranslated((s) => { const n = new Set(s); n.delete(id); return n; }), []);
-  const openPost = useCallback((id: string) => onOpenPost(id), [onOpenPost]);
+  // The parent's handler, read through a ref, so the memoised cards get the same function on every render.
+  const onOpenPostNow = useRef(onOpenPost);
+  onOpenPostNow.current = onOpenPost;
+  const openPost = useCallback((id: string) => onOpenPostNow.current(id), []);
 
   // The list's keys (plan 1d): on the list, for the focused card only (listKey ignores fields, buttons, menus, IME).
   const onKeyDown = (e: React.KeyboardEvent<HTMLUListElement>) => {
