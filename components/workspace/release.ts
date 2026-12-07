@@ -1,3 +1,5 @@
+import { EDITABLE_STATUSES } from "@/shared";
+
 /**
  * The calls that publish a version, in order. The server accepts an approval only while the status is
  * AWAITING_APPROVAL, so any other status publishes alone (a failed publish followed by a re-read only publishes).
@@ -167,8 +169,8 @@ export function nonJpeg(provider: string | null | undefined, files: readonly { t
   return provider === "INSTAGRAM" && files.some((f) => f.type !== "image/jpeg");
 }
 
-/** Statuses a draft can still be edited at (the server's EDITABLE): pictures and a reel's video are changed as an edit. */
-export const EDITABLE = ["PLANNED", "BRIEF_READY", "DRAFT_REVIEW", "AWAITING_APPROVAL", "APPROVED", "REJECTED", "BLOCKED"];
+/** Statuses a draft can still be edited at (the server's EDITABLE, shared): pictures and a reel's video are changed as an edit. */
+export const EDITABLE = EDITABLE_STATUSES;
 
 /** The draft ApproveForm pinned when it mounted (or at the last "Show vN"): every decision is sent for it, not the latest. */
 export type ApprovalPin = { version: number; packageHash?: string | null };

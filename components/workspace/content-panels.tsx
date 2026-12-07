@@ -1067,7 +1067,7 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
       noun={POST_NOUN}
       emptyMonth="Nothing planned this month"
       newItem={onNewPost && { label: "New post", onNew: onNewPost }}
-      dayAction={onAgents && { label: "Create with agents", icon: <Sparkles aria-hidden="true" />, onNew: onAgents, offered: (day) => agentsOfferedOn(day, today) }}
+      dayAction={onAgents && { label: "Create with agents", icon: <Sparkles aria-hidden="true" />, onNew: onAgents, offered: (day) => agentsOfferedOn(day, today, zone) }}
       loaded={!!data}
       gate={(children) => (
         <LoadGate ready={!!data} failed={failed} what="this month" onRetry={reload}>

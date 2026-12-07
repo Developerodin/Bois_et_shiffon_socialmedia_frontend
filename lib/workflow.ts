@@ -1,7 +1,8 @@
 import type { Connection } from "@/components/settings/api";
 import { PLAN_CHANNELS, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
-import { MAX_WORKFLOW_START_DAYS, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStageView, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
+import { addDays, zoneDay } from "@/lib/zoned-time";
+import { MAX_WORKFLOW_START_DAYS, STAGE_WAITING_STATUSES, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStageView, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
  * "Create with agents" (content workflows, server/content/workflow.ts): the pure parts of the wizard and of the
@@ -103,24 +104,24 @@ export const upperBound = (destinations: number, perDestination: number) => dest
 /** A fresh requestId for one press of Start: a repeat of the same id gets the same workflow back, never a second charge. */
 export const newRequestId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `wf-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
-/** YYYY-MM-DD of a day `days` after today (UTC, as the server reads the schedule). */
-export const utcDayFromNow = (days: number, now = new Date()) => new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10);
+/** YYYY-MM-DD of a day `days` after the brand's today (its zone), as the server reads the schedule. */
+export const brandDayFromNow = (days: number, zone: string, now = new Date()) => addDays(zoneDay(now, zone), days);
 
 /**
  * The wizard's first day when opened from a calendar day (YYYY-MM-DD): that day while the schedule step can take it
- * (tomorrow to MAX_WORKFLOW_START_DAYS ahead, UTC as the server reads it), else tomorrow, the usual start.
+ * (the brand's tomorrow to MAX_WORKFLOW_START_DAYS after its today, as the server reads it), else the brand's tomorrow,
+ * the usual start.
  */
-export function presetStartDay(day: string | undefined, now = new Date()): string {
-  const first = utcDayFromNow(1, now);
-  return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= first && day <= utcDayFromNow(MAX_WORKFLOW_START_DAYS, now) ? day : first;
+export function presetStartDay(day: string | undefined, zone: string, now = new Date()): string {
+  const first = brandDayFromNow(1, zone, now);
+  return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= first && day <= brandDayFromNow(MAX_WORKFLOW_START_DAYS, zone, now) ? day : first;
 }
 
 /**
- * Whether a calendar day offers Create with agents: the wizard can start on it (presetStartDay) and it is after the
- * person's own today (`today`, their local day key). Just after local midnight east of UTC the server's tomorrow is
- * still the person's today, which posts can't be planned for from the calendar.
+ * Whether a calendar day offers Create with agents: the wizard can start on it (presetStartDay, in the brand's zone)
+ * and it is after `today`, the calendar's own day key (the brand's today where the calendar shows the brand's days).
  */
-export const agentsOfferedOn = (day: string, today: string, now = new Date()) => day > today && presetStartDay(day, now) === day;
+export const agentsOfferedOn = (day: string, today: string, zone: string, now = new Date()) => day > today && presetStartDay(day, zone, now) === day;
 
 /** Whether the agents plan a channel filter's posts (a /social row): never LinkedIn and X (by hand) nor YouTube. */
 export const agentsPlan = (filter: string) => preselectedChannels(filter, false).length > 0;
@@ -185,8 +186,8 @@ export const isWorking = (status: WorkflowStatus) => status === "SCOUTING" || st
 export const runsStage = (input: Pick<WorkflowView["input"], "start">, stage: WorkflowStage) =>
   (stage !== "scout" || input.start === "scout") && (stage !== "planner" || input.start !== "brief");
 
-/** The posts each free step works on, as the server's retryStage needs one waiting (WAITING_FOR there). */
-const WAITING_FOR: Partial<Record<WorkflowStage, readonly string[]>> = { brief: ["PLANNED"], creator: ["BRIEF_READY", "DRAFT_REVIEW"], quality: ["DRAFT_REVIEW"] };
+/** The posts each free step works on, as the server's retryStage needs one waiting (shared with it). */
+const WAITING_FOR: Partial<Record<WorkflowStage, readonly string[]>> = STAGE_WAITING_STATUSES;
 
 /**
  * What Try again restarts on a stopped workflow (FAILED, or NEEDS_ATTENTION with a failed step): the first of its

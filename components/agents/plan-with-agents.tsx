@@ -18,13 +18,11 @@ import { ProductPicker } from "@/components/workflow/product-picker";
 import { WorkflowPanel } from "@/components/workflow/workflow-panel";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { useBrandData } from "@/components/workspace/use-job";
-import { addDays } from "@/lib/data-api";
 import { creditsText, loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { PLAN_IDEAS_PATHS, planIdeas } from "@/lib/ideas-filter";
-import { campaignChoices, destinationsFor, LARGE_BATCH, newRequestId, plannableIdeas, preselectDestinations, presetIdeaIds, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, utcDayFromNow, type Destination } from "@/lib/workflow";
+import { campaignChoices, destinationsFor, LARGE_BATCH, newRequestId, plannableIdeas, preselectDestinations, presetIdeaIds, brandDayFromNow, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, type Destination } from "@/lib/workflow";
 import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
 import { cn } from "@/lib/utils";
-import { zoneDay } from "@/lib/zoned-time";
 
 // Module-level: useBrandData restarts its polling when `pick` changes.
 const pickIdeas = (d: { opportunities: Opportunity[] }) => d.opportunities;
@@ -96,7 +94,12 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const [products, setProducts] = useState<Product[]>([]);
   const [ideaSource, setIdeaSource] = useState<IdeaSource | null>(null);
   const [ideaIds, setIdeaIds] = useState<string[] | null>(null);
-  const [from, setFrom] = useState(() => utcDayFromNow(1));
+  // The brand's tomorrow: the Planner starts a plan at its first day's brand-local midnight (server planner.ts), and the
+  // server checks the day against the brand's today..+60 days.
+  const times = useBrandTimes(base);
+  const { zones } = times;
+  const first = brandDayFromNow(1, zones.brand);
+  const [from, setFrom] = useState(first);
   const [perDestination, setPerDestination] = useState(2);
   const [bigOk, setBigOk] = useState(false);
   const [requestId, setRequestId] = useState(newRequestId);
@@ -127,11 +130,6 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const workspaceId = workspaceIdOf(base);
   const scoutPrice = useRunPrice(canRun ? workspaceId : null, "scout");
   const planPrice = useRunPrice(canRun ? workspaceId : null, "planner");
-  // The brand's tomorrow: the Planner starts a plan at its first day's brand-local midnight (server planner.ts), and the
-  // server checks the day against the brand's today..+60 days.
-  const times = useBrandTimes(base);
-  const { zones } = times;
-  const first = addDays(zoneDay(new Date(), zones.brand), 1);
   // Until the brand's zone arrives `first` is the viewer's tomorrow, which can be the brand's today (review L3): the
   // schedule step waits for the zone, and a first day picked before it is moved up to the brand's tomorrow once it lands.
   const zoneReady = times.zone !== undefined;
@@ -158,15 +156,15 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
     setProducts([]);
     setIdeaSource(presetIdeas?.length ? "mine" : null);
     setIdeaIds(presetIdeas?.length ? [...presetIdeas] : null);
-    // A calendar day the brand can still plan for (presetStartDay checks the server's UTC bounds), else its tomorrow.
-    setFrom(date && date >= first && presetStartDay(date) === date ? date : first);
+    // A calendar day the brand can still plan for (presetStartDay checks the server's bounds in the brand's zone), else its tomorrow.
+    setFrom(presetStartDay(date, zones.brand));
     setCampaignId(campaign?.id ?? null);
     setPerDestination(2);
     setBigOk(false);
     setRequestId(newRequestId());
     setError(null);
     setWorkflowId(null);
-  }, [presetIdeas, date, first, campaign]);
+  }, [presetIdeas, date, zones.brand, campaign]);
   const change = useCallback(
     (o: boolean) => {
       if (busy) return;
@@ -303,7 +301,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
       <div className="flex flex-col gap-4">
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="text-muted-foreground">First day of the plan</span>
-          <Input type="date" value={from} min={first} max={utcDayFromNow(MAX_WORKFLOW_START_DAYS)} onChange={(e) => setFrom(e.target.value)} required />
+          <Input type="date" value={from} min={first} max={brandDayFromNow(MAX_WORKFLOW_START_DAYS, zones.brand)} onChange={(e) => setFrom(e.target.value)} required />
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="text-muted-foreground">Posts for each destination, at most</span>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
 import { SOCIAL_ROWS } from "@/lib/social-channels";
-import { agentsPlan, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, agentsOfferedOn, pastWorkflowRow, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound, workflowStatusLabel } from "@/lib/workflow";
+import { agentsPlan, brandDayFromNow, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, agentsOfferedOn, pastWorkflowRow, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound, workflowStatusLabel } from "@/lib/workflow";
 import type { WorkflowStageView, WorkflowView } from "@/shared";
 // Apart from the list above, so branches adding to that list merge cleanly.
 import { presetIdeaIds } from "@/lib/workflow";
@@ -100,26 +100,41 @@ describe("Create with agents presets", () => {
   const now = new Date("2026-11-30T15:00:00Z");
 
   it("a calendar day becomes the first day of the plan while the wizard can start on it, else tomorrow", () => {
-    expect(presetStartDay("2026-12-05", now)).toBe("2026-12-05");
-    expect(presetStartDay("2026-12-01", now)).toBe("2026-12-01");
+    expect(presetStartDay("2026-12-05", "UTC", now)).toBe("2026-12-05");
+    expect(presetStartDay("2026-12-01", "UTC", now)).toBe("2026-12-01");
     // Today and earlier can't be picked (posts are never dated before tomorrow), nor past the 60 days.
-    expect(presetStartDay("2026-11-30", now)).toBe("2026-12-01");
-    expect(presetStartDay("2026-10-02", now)).toBe("2026-12-01");
-    expect(presetStartDay("2027-01-29", now)).toBe("2027-01-29");
-    expect(presetStartDay("2027-01-30", now)).toBe("2026-12-01");
-    expect(presetStartDay("not a day", now)).toBe("2026-12-01");
-    expect(presetStartDay(undefined, now)).toBe("2026-12-01");
+    expect(presetStartDay("2026-11-30", "UTC", now)).toBe("2026-12-01");
+    expect(presetStartDay("2026-10-02", "UTC", now)).toBe("2026-12-01");
+    expect(presetStartDay("2027-01-29", "UTC", now)).toBe("2027-01-29");
+    expect(presetStartDay("2027-01-30", "UTC", now)).toBe("2026-12-01");
+    expect(presetStartDay("not a day", "UTC", now)).toBe("2026-12-01");
+    expect(presetStartDay(undefined, "UTC", now)).toBe("2026-12-01");
   });
 
-  it("a day offers Create with agents only after the person's own today, as well as from the server's tomorrow", () => {
-    // 00:30 on Dec 1 in India is 19:00 on Nov 30 in UTC: the server's tomorrow is the person's today.
-    const late = new Date("2026-11-30T19:00:00Z");
-    expect(agentsOfferedOn("2026-12-01", "2026-12-01", late)).toBe(false);
-    expect(agentsOfferedOn("2026-12-02", "2026-12-01", late)).toBe(true);
-    // West of UTC (or at noon anywhere) the server's tomorrow is the person's tomorrow too.
-    expect(agentsOfferedOn("2026-12-01", "2026-11-30", late)).toBe(true);
-    expect(agentsOfferedOn("2026-11-30", "2026-11-30", late)).toBe(false);
-    expect(agentsOfferedOn("2027-01-30", "2026-11-30", late)).toBe(false);
+  it("the days are the brand's, as the server reads the schedule: Kolkata already on tomorrow, Los Angeles still on today", () => {
+    // 23:30 UTC on Nov 30 is 05:00 on Dec 1 in Kolkata: the brand's tomorrow is Dec 2, its last day Jan 30.
+    const kolkata = new Date("2026-11-30T23:30:00Z");
+    expect(brandDayFromNow(1, "Asia/Kolkata", kolkata)).toBe("2026-12-02");
+    expect(presetStartDay("2026-12-01", "Asia/Kolkata", kolkata)).toBe("2026-12-02");
+    expect(presetStartDay("2026-12-02", "Asia/Kolkata", kolkata)).toBe("2026-12-02");
+    expect(presetStartDay("2027-01-30", "Asia/Kolkata", kolkata)).toBe("2027-01-30");
+    expect(presetStartDay("2027-01-31", "Asia/Kolkata", kolkata)).toBe("2026-12-02");
+    // 18:00 on Nov 30 in Los Angeles is 02:00 UTC on Dec 1: the brand's tomorrow is still Dec 1, its last day Jan 29.
+    const la = new Date("2026-12-01T02:00:00Z");
+    expect(brandDayFromNow(1, "America/Los_Angeles", la)).toBe("2026-12-01");
+    expect(presetStartDay("2026-12-01", "America/Los_Angeles", la)).toBe("2026-12-01");
+    expect(presetStartDay("2027-01-29", "America/Los_Angeles", la)).toBe("2027-01-29");
+    expect(presetStartDay("2027-01-30", "America/Los_Angeles", la)).toBe("2026-12-01");
+  });
+
+  it("a day offers Create with agents only after the calendar's today and from the brand's tomorrow", () => {
+    const kolkata = new Date("2026-11-30T23:30:00Z");
+    expect(agentsOfferedOn("2026-12-01", "2026-12-01", "Asia/Kolkata", kolkata)).toBe(false);
+    expect(agentsOfferedOn("2026-12-02", "2026-12-01", "Asia/Kolkata", kolkata)).toBe(true);
+    expect(agentsOfferedOn("2027-01-31", "2026-12-01", "Asia/Kolkata", kolkata)).toBe(false);
+    const la = new Date("2026-12-01T02:00:00Z");
+    expect(agentsOfferedOn("2026-12-01", "2026-11-30", "America/Los_Angeles", la)).toBe(true);
+    expect(agentsOfferedOn("2026-11-30", "2026-11-30", "America/Los_Angeles", la)).toBe(false);
   });
 
   it("the channel rows agents plan: never LinkedIn, X or YouTube, whatever the hand-channel setting", () => {
@@ -202,6 +217,13 @@ describe("a failed workflow's Try again", () => {
     // Posts still waiting for the Brief writer: it comes first, as without the posts.
     expect(retryTarget({ ...wf("NEEDS_ATTENTION", s), posts: { PLANNED: 1, BRIEF_READY: 2 } })).toEqual({ stage: "brief", paid: false });
     expect(retryTarget(wf("NEEDS_ATTENTION", s))).toEqual({ stage: "brief", paid: false });
+  });
+
+  it("offers the Creator with only drafts in review waiting, as with briefs ready (the server's retry table, shared)", () => {
+    const s = stages({ planner: "completed", brief: "failed", creator: "failed" });
+    expect(retryTarget({ ...wf("NEEDS_ATTENTION", s), posts: { DRAFT_REVIEW: 2 } })).toEqual({ stage: "creator", paid: false });
+    expect(retryTarget({ ...wf("NEEDS_ATTENTION", s), posts: { BRIEF_READY: 1 } })).toEqual({ stage: "creator", paid: false });
+    expect(retryTarget({ ...wf("NEEDS_ATTENTION", stages({ planner: "completed", brief: "completed", creator: "failed", quality: "failed" })), posts: { DRAFT_REVIEW: 1 } })).toEqual({ stage: "creator", paid: false });
   });
 
   it("ignores stages this workflow doesn't run", () => {

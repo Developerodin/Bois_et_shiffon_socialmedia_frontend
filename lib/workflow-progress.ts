@@ -23,9 +23,12 @@ export const STAGE_DISPLAY_LABEL: Record<StageDisplay, string> = {
 
 /** The stage a gate's approval starts: its review is of the stage before. */
 const AFTER_GATE: Record<WorkflowGate, WorkflowStage> = { ideas: "planner", plan: "brief", briefs: "creator" };
-/** The posts a stage still has to work on (the server's UNFINISHED, by stage). */
-const WAITING_FOR: Partial<Record<WorkflowStage, string>> = { brief: "PLANNED", creator: "BRIEF_READY", quality: "DRAFT_REVIEW" };
-const waitsFor = (w: Pick<WorkflowView, "posts">, s: WorkflowStage) => (WAITING_FOR[s] ? (w.posts[WAITING_FOR[s]!] ?? 0) > 0 : false);
+/**
+ * The timeline's unfinished posts per stage (one status each), after the server's UNFINISHED
+ * (`server/content/workflow.ts`). Not the retry table: that is STAGE_WAITING_STATUSES.
+ */
+const UNFINISHED_BY_STAGE: Partial<Record<WorkflowStage, string>> = { brief: "PLANNED", creator: "BRIEF_READY", quality: "DRAFT_REVIEW" };
+const waitsFor = (w: Pick<WorkflowView, "posts">, s: WorkflowStage) => (UNFINISHED_BY_STAGE[s] ? (w.posts[UNFINISHED_BY_STAGE[s]!] ?? 0) > 0 : false);
 
 /**
  * Each of the five stages, in order, as the timeline shows it. Skipped: the workflow doesn't run it (runsStage). At a
