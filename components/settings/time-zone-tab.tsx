@@ -111,7 +111,7 @@ function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string;
           {editable ? (
             <ZoneCombobox
               index={index}
-              value={state.shown === "UTC" && !state.saved && !state.dirty ? null : state.shown}
+              value={state.kind === "unset" ? null : state.shown}
               saved={state.saved}
               browser={bz.viewer}
               onPick={(zone) => {
