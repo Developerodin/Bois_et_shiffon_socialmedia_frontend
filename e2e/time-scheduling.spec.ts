@@ -65,7 +65,7 @@ test("time zone: unset, pick, save, cancel, unsaved guard", async ({ page }) => 
   // 1. Nothing saved: UTC, said so, and nothing to save. The browser's zone is a suggestion only.
   await expect(zoneSection(page).getByText("Not set · UTC")).toBeVisible();
   await expect(zoneSection(page).getByText("The calendar and agents use UTC until you save a time zone.")).toBeVisible();
-  await expect(scheduleSection(page).getByText("· UTC")).toBeVisible();
+  await expect(scheduleSection(page).getByText("UTC time (no business time zone yet)")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save time zone" })).toBeDisabled();
   await box(page).focus();
   await expect(page.getByRole("option", { name: /New York.*your browser/ })).toBeVisible();
@@ -101,10 +101,10 @@ test("time zone: unset, pick, save, cancel, unsaved guard", async ({ page }) => 
   await page.getByRole("button", { name: "Save time zone" }).dblclick();
   await expect(zoneSection(page).getByText("Saved", { exact: true })).toBeVisible();
   expect(puts.count("time-zone")).toBe(1);
-  await expect(scheduleSection(page).getByText("· Asia/Kolkata")).toBeVisible();
+  await expect(scheduleSection(page).getByText("Asia/Kolkata time", { exact: true })).toBeVisible();
   await page.reload();
   await expect(zoneSection(page).getByText("Saved", { exact: true })).toBeVisible();
-  await expect(scheduleSection(page).getByText("· Asia/Kolkata")).toBeVisible();
+  await expect(scheduleSection(page).getByText("Asia/Kolkata time", { exact: true })).toBeVisible();
 
   // 4. Paris by country, then Cancel: back to Kolkata, nothing to save.
   await pick(page, "france", /^Paris, France, Europe\/Paris/);

@@ -155,7 +155,7 @@ function ScheduleEditor({ value, onChange, zone, zoneSet, viewer, disabled }: {
             onBlur={() => time && time !== value.time && onChange({ ...value, time })}
           />
           <span className="text-sm text-muted-foreground">
-            · {zone}
+            {zone} time
             {!zoneSet && " (no business time zone yet)"}
           </span>
           {hint && !noDays && <span className="text-xs text-muted-foreground">{hint}</span>}
