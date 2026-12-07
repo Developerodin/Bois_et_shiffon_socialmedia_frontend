@@ -62,7 +62,7 @@ describe("zone index", () => {
   it("is built once and fills names while the idle turn has time left, skipping zones already named", async () => {
     const a = await buildZoneIndex();
     expect(await buildZoneIndex()).toBe(a);
-    // Each idle turn has room for 50 zones: time is checked after each one, so 51 are named a turn.
+    // Each idle turn has room for 50 zones: time is checked after each one past the first 10, so 60 are named a turn.
     const run = () => {
       const queued: ((d: { timeRemaining: () => number }) => void)[] = [];
       let done = false;
@@ -81,10 +81,10 @@ describe("zone index", () => {
     expect(a.find((e) => e.id === "Europe/Paris")!.keys.long).toBe("central european time");
     // A second fill (the tab opened again) finds every zone that has a name already done.
     const unnamed = a.filter((e) => e.keys.abbr === undefined && e.keys.long === undefined).length;
-    expect(run().turns).toBeLessThanOrEqual(Math.max(1, Math.ceil(unnamed / 51)));
+    expect(run().turns).toBeLessThanOrEqual(Math.max(1, Math.ceil(unnamed / 60)));
   });
-  it("gives a turn with no time left one zone, so it still moves on", () => {
-    const all = indexZones(["Europe/Paris", "Asia/Kolkata"], ZONE_COUNTRIES);
+  it("names a few zones in a turn with no time left, so a turn forced by the timeout still moves on", () => {
+    const all = indexZones(allZoneIds().slice(0, 25), ZONE_COUNTRIES);
     let turns = 0;
     const queued: ((d: { timeRemaining: () => number }) => void)[] = [];
     fillZoneNames(all, WINTER, undefined, (w) => queued.push(w));
@@ -92,7 +92,7 @@ describe("zone index", () => {
       queued.shift()!({ timeRemaining: () => 0 });
       turns++;
     }
-    expect(turns).toBe(all.length);
+    expect(turns).toBe(Math.ceil(all.length / 10));
     expect(all.every((e) => e.keys.long)).toBe(true);
   });
   it("labels an offset, or null for an unknown zone", () => {

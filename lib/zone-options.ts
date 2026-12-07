@@ -110,11 +110,15 @@ const idle: Schedule = (work) => {
     }, 0);
 };
 
+/** Zones named in every turn, time left or not: a turn forced by the 500 ms timeout (a busy page) still moves on. */
+const MIN_PER_TURN = 10;
+
 /**
  * Adds abbreviations and long names to the index, a few ms of zones per idle moment while the browser has time left
- * (at least one zone a turn, so a turn forced by the timeout still moves on), so the page never stalls; `onDone` runs
- * after the last. Entries already named are skipped, so a fill cut short (the tab left) resumes where it stopped.
- * Measured: about 140–410 ms for all ~420 zones in total. Returns a cancel function. `schedule` is for tests.
+ * (at least MIN_PER_TURN), so the page never stalls; `onDone` runs after the last. Entries already named are skipped,
+ * so a fill cut short (the tab left) resumes where it stopped. Measured: about 140–410 ms for all ~420 zones in total.
+ * Ceiling: on a page that is never idle, every turn is forced by the timeout, so ~42 turns, about 20 s. Returns a
+ * cancel function. `schedule` is for tests.
  */
 export function fillZoneNames(index: ZoneEntry[], at: Date, onDone?: () => void, schedule: Schedule = idle): () => void {
   let stopped = false;
@@ -125,10 +129,10 @@ export function fillZoneNames(index: ZoneEntry[], at: Date, onDone?: () => void,
   const step = (deadline: Deadline) => {
     if (stopped) return;
     skipNamed();
-    while (i < index.length) {
+    for (let n = 1; i < index.length; n++) {
       nameEntry(index[i++]!, at);
       skipNamed();
-      if (deadline.timeRemaining() <= 2) break;
+      if (n >= MIN_PER_TURN && deadline.timeRemaining() <= 2) break;
     }
     if (i < index.length) schedule(step);
     else onDone?.();
