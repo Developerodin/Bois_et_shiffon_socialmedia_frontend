@@ -1,8 +1,21 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ScoutOutputs, ScoutOverview } from "@/components/agents/drawer/scout-outputs";
 import { FeaturesProvider } from "@/components/shell/features";
+import { ideasFacetsUrl } from "@/lib/ideas-filter";
+
+// A server render never shows polled data (useJob holds it back while hydrating), so the reads are answered here from
+// `answers`, by URL; any other URL stays loading, as in a server render.
+const answers = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("@/components/workspace/use-job", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/components/workspace/use-job")>();
+  const useJob = (url: string, { pick }: { pick: (d: never) => unknown }) => {
+    const d = answers.get(url);
+    return { data: d === undefined ? null : pick(d as never), failed: false, slow: false, status: null, reload: async () => {} };
+  };
+  return { ...real, useJob, useBrandData: (base: string, path: string, pick: (d: never) => unknown) => useJob(`${base}/${path}`, { pick }) };
+});
 import type { DrawerOutputsProps } from "@/components/agents/drawer/scout-outputs";
 
 const props = { base: "/api/v1/workspaces/w/brands/b", workspaceId: "w", brandId: "b", agent: null, onOpenPost: () => {}, onRan: () => {} };
@@ -29,8 +42,15 @@ describe("Scout's Outputs behind scout-ideas", () => {
     expect(html).not.toContain("Search ideas");
   });
 
-  it("reads the Overview's counts from the server's tab counts with the flag on", () => {
-    expect(render(ScoutOverview, ["brand.read"], ["scout-ideas"])).toContain("Loading ideas");
-    expect(render(ScoutOverview, ["brand.read"], [])).toContain("Loading ideas");
+  it("reads the Overview's counts from the server's tab counts with the flag on, and from the legacy list with it off", () => {
+    const tabs = { review: 2, shortlisted: 1, snoozed: 0, planned: 0, history: 3 };
+    answers.set(ideasFacetsUrl(props.base, "review"), { opportunities: [], nextCursor: null, facets: { platforms: [], unassigned: 0, shortlisted: 1, shortlistedFree: 1, ideas: 6, tabs, stale: 4 } });
+    answers.set(`${props.base}/opportunities`, { opportunities: [] });
+    const on = render(ScoutOverview, ["brand.read"], ["scout-ideas"]);
+    expect(on).toContain("Stale (over 30 days)");
+    expect(on).not.toContain("Recommended by Scout");
+    const off = render(ScoutOverview, ["brand.read"], []);
+    expect(off).toContain("Recommended by Scout");
+    expect(off).not.toContain("Stale (over 30 days)");
   });
 });
