@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
 import { READ_ONCE, STOP_GONE, useBrandZone } from "@/components/shell/brand-zone";
+import { TIME_INPUT_PROPS, typedTime } from "@/lib/time-input";
 import { bothTimes, browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, usableZone, wallIn, wallText, yourTime, yourTimeHint, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
 import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
@@ -21,12 +22,6 @@ export const DEFAULT_TIME = "10:00";
 export const withDate = (value: string, date: string, time = "") => (date ? `${date}T${value.slice(11) || time || DEFAULT_TIME}` : "");
 /** The wall time with its time part set to `time`; unchanged while there is no date or the time is empty. */
 export const withTime = (value: string, time: string) => (value && time ? `${value.slice(0, 10)}T${time}` : value);
-
-/** "HH:mm" (24-hour) for a typed time ("9:05" and "0905" too), or null when it isn't one. */
-export function typedTime(text: string): string | null {
-  const m = /^([01]?\d|2[0-3]):?([0-5]\d)$/.exec(text.trim());
-  return m ? `${m[1]!.padStart(2, "0")}:${m[2]}` : null;
-}
 
 /** Why a wall time in `zone` can't be used as typed, or null: a date that isn't one, or a time the clocks skip. */
 export function wallProblem(wall: string, zone: string): string | null {
@@ -78,13 +73,9 @@ export function DateTimeField({ id, label, value, onChange, zone, viewer, warnin
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={timeId} className="text-xs text-muted-foreground">Time (24-hour)</label>
-          {/* Text, not type=time: a native time input follows the computer's 12/24-hour setting, and the app is 24-hour. */}
           <Input
             id={timeId}
-            type="text"
-            inputMode="numeric"
-            placeholder="HH:mm"
-            maxLength={5}
+            {...TIME_INPUT_PROPS}
             value={typed ?? time}
             disabled={disabled}
             aria-invalid={typed !== null && !typedTime(typed)}

@@ -12,6 +12,7 @@ import { errorMessage } from "@/components/settings/api";
 import { ConfirmDialog, ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
 import { saveBrandZone } from "@/components/shell/brand-zone";
 import { ZoneSelect } from "@/components/shell/zone-picker";
+import { TIME_INPUT_PROPS, TIME_PATTERN } from "@/lib/time-input";
 import { brandZoneOf, browserZone, canonicalZone } from "@/lib/zoned-time";
 import { zoneName as zoneLabel } from "@/lib/zone-options";
 import { byExternalId, groupKey, offerPercents, productName, REMOVED_PRODUCT_NAME } from "@/shared";
@@ -148,8 +149,8 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
   );
 }
 
-/** Lists show 24-hour times, so the dialog takes them the same way (a native time input follows the browser's 12/24 h). */
-const timeProps = { pattern: "([01][0-9]|2[0-3]):[0-5][0-9]", placeholder: "HH:MM", maxLength: 5, title: "24-hour time, like 09:00 or 20:00" };
+/** Lists show 24-hour times, so the dialog takes them the same way (TIME_INPUT_PROPS), checked by the form. */
+const timeField = { ...TIME_INPUT_PROPS, pattern: TIME_PATTERN, title: "24-hour time, like 09:00 or 20:00" };
 
 /** "2026-11-30 20:00" → ["2026-11-30", "20:00"]. */
 const split = (wall: string | null | undefined, time: string) => (wall ? [wall.slice(0, 10), wall.slice(11, 16)] : ["", time]);
@@ -261,13 +262,13 @@ function CampaignDialog({
           <fieldset className="grid gap-2 sm:grid-cols-2">
             <legend className="mb-1.5 text-sm text-muted-foreground">Starts</legend>
             <Input type="date" aria-label="Start date" value={startDate} onChange={(e) => setStart([e.target.value, startTime])} required />
-            <Input aria-label="Start time" value={startTime} onChange={(e) => setStart([startDate, e.target.value])} {...timeProps} />
+            <Input aria-label="Start time" value={startTime} onChange={(e) => setStart([startDate, e.target.value])} {...timeField} />
           </fieldset>
           {kind !== "priority" ? (
             <fieldset className="grid gap-2 sm:grid-cols-2">
               <legend className="mb-1.5 text-sm text-muted-foreground">Ends</legend>
               <Input type="date" aria-label="End date" value={endDate} onChange={(e) => setEnd([e.target.value, endTime])} required />
-              <Input aria-label="End time" value={endTime} onChange={(e) => setEnd([endDate, e.target.value])} {...timeProps} />
+              <Input aria-label="End time" value={endTime} onChange={(e) => setEnd([endDate, e.target.value])} {...timeField} />
               <p className="text-xs text-muted-foreground sm:col-span-2">Over at that minute: &ldquo;until 20:00&rdquo; ends at 20:00, and 23:59 leaves the day&rsquo;s last minute out.</p>
             </fieldset>
           ) : null}

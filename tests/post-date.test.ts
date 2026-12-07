@@ -14,7 +14,8 @@ vi.mock("@/lib/zoned-time", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/zoned-time")>()),
   browserZone: () => "Asia/Kolkata",
 }));
-import { approvalSummary, dateText, DateTimeField, PAST_DATE_HINT, PostDateRow, rowDateProblem, typedTime, wallProblem, withDate, withTime } from "@/components/workspace/post-date-field";
+import { approvalSummary, dateText, DateTimeField, PAST_DATE_HINT, PostDateRow, rowDateProblem, wallProblem, withDate, withTime } from "@/components/workspace/post-date-field";
+import { typedTime } from "@/lib/time-input";
 import { postDateText } from "@/components/shell/notification-item";
 import { checkWall, instantOf, savedText, wallIn, wallText, zoneLabel, zoneShort } from "@/lib/zoned-time";
 import type { NotificationDto } from "@/shared";
