@@ -50,6 +50,8 @@ export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZo
     const answer = await request<PostingSlotsDto>(url, { method: "PUT", body: JSON.stringify({ postingSlots: value }) });
     setStored(answer.postingSlots);
     setDraft(null);
+    // Read it again quietly, so the tab cache holds the saved schedule, not the one from before the save.
+    load.poll();
     return answer.postingSlots ? "Saved." : "Saved. The Planner uses each channel's usual days.";
   }, "Couldn't save the posting schedule. Try again.");
 
