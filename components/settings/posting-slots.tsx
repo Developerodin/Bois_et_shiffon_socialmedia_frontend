@@ -21,7 +21,7 @@ import { DEFAULT_POSTING_TIME, type PostingSlots, type PostingSlotsDto } from "@
  * usual days at 09:00 (saved as null; the server keeps no time then). Posts already dated keep their date. Editing:
  * the same permissions as the zone (context.edit or commercial.manage).
  */
-export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZone, viewer, canEdit }: {
+export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZone, viewer, canEdit, cacheKey }: {
   base: string;
   zone: string;
   zoneSet: boolean;
@@ -31,10 +31,12 @@ export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZo
   pendingZone: string | null;
   viewer: string;
   canEdit: boolean;
+  /** Settings' tab cache key: switching back to the tab shows the last schedule at once (owner A10). */
+  cacheKey?: string;
 }) {
   const url = `${base}/posting-slots`;
   const fetcher = useCallback(() => request<PostingSlotsDto>(url), [url]);
-  const load = useLoad(fetcher);
+  const load = useLoad(fetcher, { cacheKey });
   const [draft, setDraft] = useState<ScheduleDraft | null>(null);
   // What the last save stored (the PUT's answer); undefined: none this visit, the read stands.
   const [stored, setStored] = useState<PostingSlots | null | undefined>(undefined);
