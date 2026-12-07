@@ -15,4 +15,6 @@ export type DrawerData = DrawerOutputsProps & {
   posts: ContentItem[] | null;
   postsFailed: boolean;
   reloadPosts: () => void;
+  /** The last run's failure is current (red): its stage is the current workflow's failed step, or it was just started here. */
+  failedNow: boolean;
 };

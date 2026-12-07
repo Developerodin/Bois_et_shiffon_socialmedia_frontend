@@ -23,7 +23,7 @@ import { AGENT_META, LearningNotes, useLearningNotes } from "@/components/worksp
 import { readable } from "@/lib/agent-message";
 import { hasBrief } from "@/lib/agent-drawer";
 import { nothingToDo } from "@/lib/agent-runs";
-import { STAGE_LABEL, stageState, workflowCounts, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
+import { CHAIN_STAGES, STAGE_LABEL, stageState, workflowCounts, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
 import { withPrice } from "@/lib/plan-credits";
 import type { Tone } from "@/lib/status";
 import { timeAgo } from "@/lib/time";
@@ -89,11 +89,23 @@ export function AgentDrawer({
 }) {
   const [tab, setTab] = useState<Tab>("outputs");
   const base = `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/brands/${encodeURIComponent(brandId)}`;
-  const { pending, error, running, price, run } = useRunAgent({ workspaceId, brandId, agentKey, agent, autoRun, onRan });
   const last = agent.lastRun;
+  // The last run this drawer saw before its own Run again (null: none): a later run that failed is fresh, and red.
+  const [startedOver, setStartedOver] = useState<string | null | undefined>(undefined);
+  const { pending, error, running, price, run } = useRunAgent({ workspaceId, brandId, agentKey, agent, autoRun, onRan, onStarted: () => setStartedOver(last?.id ?? null) });
   const events = useRunEvents(workspaceId, brandId, agentKey, last?.id ?? null, last ? `${last.id}:${last.status}` : undefined);
   const { data: posts, failed: postsFailed, reload: reloadPosts } = useBrandData(base, "content", pickItems as (d: never) => ContentItem[], READS_POSTS.has(agentKey));
-  const d: DrawerData = { base, workspaceId, brandId, perms, agent, agentKey, onOpenPost, onRan, run: events, posts: posts ?? null, postsFailed, reloadPosts };
+  // A chain agent's failed run is red only while it is the current workflow's failed step (the workflow card's shared
+  // request), or a run started from this drawer; otherwise it is history, muted. Other agents (Analyst, SEO) keep a red
+  // header but show the failure muted, as history, in the Overview (owner, 2026-12-07); no drawer reads the workflow
+  // unless a chain agent's last run failed. While the read loads, a current failure shows
+  // muted for a moment; it never shows red falsely.
+  const chain = CHAIN_STAGES.some((s) => s.key === agentKey);
+  const off = !(chain && last?.status === "FAILED");
+  const workflow = useWorkflow(base, useCurrentWorkflowId(base, off) ?? null, off).data ?? null;
+  const fresh = startedOver !== undefined && !!last && last.id !== startedOver;
+  const failedNow = chain && last?.status === "FAILED" && !nothingToDo(agent) && (failureIsCurrent(agentKey, workflow) || fresh);
+  const d: DrawerData = { base, workspaceId, brandId, perms, agent, agentKey, onOpenPost, onRan, run: events, posts: posts ?? null, postsFailed, reloadPosts, failedNow };
   const contract: DrawerOutputsProps = { base, workspaceId, brandId, perms, agent, onOpenPost, onRan };
   const state = nothingToDo(agent) ? "idle" : stageState(last);
   const Icon = AGENT_META[agentKey]?.icon ?? Bot;
@@ -124,7 +136,11 @@ export function AgentDrawer({
             <p className="line-clamp-2 text-xs text-muted-foreground">{agent.description}</p>
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <StatusBadge tone={STATE_TONE[state]}>{nothingToDo(agent) ? "Nothing to do" : STAGE_LABEL[state]}</StatusBadge>
+            {chain && state === "failed" && !failedNow ? (
+              <StatusBadge tone="muted">Last run failed</StatusBadge>
+            ) : (
+              <StatusBadge tone={STATE_TONE[state]}>{nothingToDo(agent) ? "Nothing to do" : STAGE_LABEL[state]}</StatusBadge>
+            )}
             <span className="text-xs text-muted-foreground">{at ? `Last run ${timeAgo(at)}` : "Not run yet"}</span>
             {canRun && (
               <Button size="sm" variant="outline" className="ml-auto" onClick={() => void run()} disabled={pending || running}>
@@ -198,10 +214,7 @@ function OverviewTab({ d, contract, running }: { d: DrawerData; contract: Drawer
   const last = d.agent?.lastRun;
   const { fmt } = useBrandTimes(d.base);
   const idle = nothingToDo(d.agent ?? undefined);
-  // The current workflow (the workflow card's shared request): a failed run is red only while it is that workflow's
-  // failed step; otherwise it is history, muted and dated.
-  const workflow = useWorkflow(d.base, useCurrentWorkflowId(d.base) ?? null).data ?? null;
-  const failedNow = !idle && failureIsCurrent(d.agentKey, workflow);
+  // Red only while the failure is current (AgentDrawer's failedNow); otherwise it is history, muted and dated.
   const failedWhen = timeAgo(last?.finishedAt ?? last?.startedAt);
   const counts = d.posts ? workflowCounts(null, d.posts) : null;
   const rows = WORKLOAD[d.agentKey] ?? [];
@@ -215,8 +228,8 @@ function OverviewTab({ d, contract, running }: { d: DrawerData; contract: Drawer
               <Stat wrap label={last.finishedAt ? "Finished" : "Started"} value={last.finishedAt ? fmt(last.finishedAt, "clock") : last.startedAt ? fmt(last.startedAt, "clock") : "Waiting to start"} />
             </dl>
             {last.status === "FAILED" && last.error && (
-              <p className={cn("text-sm", failedNow ? "text-destructive" : "text-muted-foreground")}>
-                {!failedNow && !idle && failedWhen && `Last run ${failedWhen}: `}
+              <p className={cn("text-sm", d.failedNow ? "text-destructive" : "text-muted-foreground")}>
+                {!d.failedNow && !idle && failedWhen && `Last run ${failedWhen}: `}
                 {readable(last.error)}
               </p>
             )}
