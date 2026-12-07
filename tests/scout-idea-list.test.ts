@@ -3,10 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ScoutOutputs, ScoutOverview } from "@/components/agents/drawer/scout-outputs";
 import { FeaturesProvider } from "@/components/shell/features";
+import type { DrawerOutputsProps } from "@/components/agents/drawer/scout-outputs";
 
 const props = { base: "/api/v1/workspaces/w/brands/b", workspaceId: "w", brandId: "b", agent: null, onOpenPost: () => {}, onRan: () => {} };
-const render = (el: Parameters<typeof createElement>[0], perms: string[], features: string[]) =>
-  renderToStaticMarkup(createElement(FeaturesProvider, { features }, createElement(el as never, { ...props, perms })));
+const render = (el: (p: DrawerOutputsProps) => React.ReactElement, perms: string[], features: string[]) =>
+  renderToStaticMarkup(createElement(FeaturesProvider, { features } as never, createElement(el, { ...props, perms })));
 
 describe("Scout's Outputs behind scout-ideas", () => {
   it("shows the lifecycle tabs, search, sort, filters and the list's keys while the first page loads", () => {
