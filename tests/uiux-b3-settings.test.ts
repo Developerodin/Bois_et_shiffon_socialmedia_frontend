@@ -46,6 +46,8 @@ describe("settings tabs on the frame (Phase 1a)", () => {
   });
   it.each(Object.keys(FRAMED))("%s lays out by the tab's width, not the viewport", (file) => {
     expect(layoutSource(file)).not.toMatch(VIEWPORT_LAYOUT);
+    // xl: only in Time & scheduling, whose two columns also need the docked assistant (documented there).
+    if (!file.endsWith("time-zone-tab.tsx")) expect(layoutSource(file)).not.toMatch(/\bxl:/);
   });
   it("the dialog skip leaves the tab's own markup in", () => {
     const src = layoutSource("components/settings/invitations-tab.tsx");
@@ -53,6 +55,6 @@ describe("settings tabs on the frame (Phase 1a)", () => {
     expect(src).not.toContain("function InviteDialog");
   });
   it("Languages' heading is the card's, not a bold one of its own", () => {
-    expect(read("components/settings/languages-tab.tsx")).not.toContain("font-semibold");
+    expect(noComments(read("components/settings/languages-tab.tsx"))).not.toContain("font-semibold");
   });
 });

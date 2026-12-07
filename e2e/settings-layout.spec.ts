@@ -21,6 +21,8 @@ const TABS = ["roles", "invitations", "languages", "timezone"] as const;
 const TWO_COLUMNS = new Set([1722]);
 /** The page's own tab strip (PillTabs), not any other tablist on the page. */
 const STRIP = '[role="tablist"]:has(> [id^="settings-tab-"], > [id^="performance-tab-"], > [id^="crm-tab-"])';
+/** Disclosure buttons by their text: they show or hide text and change nothing. */
+const DISCLOSURES: string[] = [];
 const INVITATIONS_INTRO = "People you've asked to join the workspace or one of its projects.";
 
 /** Waits until nothing in the page shows a loading skeleton. */
@@ -220,8 +222,9 @@ test.describe("read-only user", () => {
     for (const tab of ["roles", "languages", "timezone"]) {
       await openTab(page, tab);
       await expect(page.locator(`#settings-panel-${tab} section[aria-labelledby]`).first()).toBeVisible();
-      // Buttons that open or close a disclosure (aria-expanded) change nothing.
-      const enabled = page.locator(`#settings-panel-${tab}`).locator("button:enabled:not([aria-expanded]), select:enabled, input:enabled, textarea:enabled");
+      // Only the named disclosure buttons, which open text and change nothing, may stay enabled (none in these tabs today).
+      let enabled = page.locator(`#settings-panel-${tab}`).locator("button:enabled, select:enabled, input:enabled, textarea:enabled");
+      for (const name of DISCLOSURES) enabled = enabled.filter({ hasNotText: name });
       await expect(enabled, `${tab}: enabled edit controls`).toHaveCount(0);
     }
     await openTab(page, "languages");
