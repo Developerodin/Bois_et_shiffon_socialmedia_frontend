@@ -17,7 +17,7 @@ const source = (p: Partial<DataSourceDto> = {}): DataSourceDto => ({
   ...p,
 });
 const totals = (p: Partial<AdsTotals>): AdsTotals => ({ currency: "EUR", spend: "120.00", purchases: 3, purchaseValue: "360.00", roas: 3, costPerPurchase: "40.00", ...p });
-const ads = (t: AdsTotals[]): AdsSummaryDto => ({ totals: t, previous: [], previousRange: { from: "2026-10-03", to: "2026-10-30" } });
+const ads = (t: AdsTotals[]): AdsSummaryDto => ({ totals: t, previous: [], previousRange: { from: "2026-10-03", to: "2026-10-30" }, byPlatform: [] });
 const zero = { orders: 0, gross: "0", discounts: "0", netSales: "0", total: "0", refunded: "0" };
 const currency = (p: Partial<SalesCurrency> & { orders?: number }): SalesCurrency => ({
   currency: "EUR",
