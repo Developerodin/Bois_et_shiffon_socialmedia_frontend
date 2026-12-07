@@ -57,17 +57,27 @@ describe("nothing to approve while editing", () => {
     expect(html).toContain("Finish or cancel your edit to approve.");
     expect(html).not.toContain("Approve v2");
     expect(html).not.toContain("Request changes");
-    expect(html).not.toContain('id="approval-note"');
+    // The form stays mounted (a typed note survives Cancel), hidden and inert.
+    expect(hiddenPart(html)).toContain('id="approval-note"');
   });
   it("approved: no publish form or posted-by-hand while the editor is open", () => {
     expect(panel("APPROVED")).toContain("Publish now");
     expect(panel("APPROVED")).toContain("Posted it yourself?");
     const html = panel("APPROVED", true);
     expect(html).toContain("Finish or cancel your edit to approve.");
-    expect(html).not.toContain("Publish now");
-    expect(html).not.toContain("Posted it yourself?");
+    // Mounted (the publish choices survive Cancel) but only inside the hidden, inert wrapper.
+    expect(html.slice(0, html.indexOf('<div hidden="" inert="">'))).not.toContain("Publish now");
+    expect(hiddenPart(html)).toContain("Publish now");
+    expect(hiddenPart(html)).toContain("Posted it yourself?");
   });
 });
+
+/** The markup from the hidden, inert wrapper the panel puts its forms in while an editor is open. */
+function hiddenPart(html: string) {
+  const at = html.indexOf('<div hidden="" inert="">');
+  expect(at).toBeGreaterThan(-1);
+  return html.slice(at);
+}
 
 describe("the web's decide always carries the packageHash", () => {
   it("every verdict, approve anyway and send-backs included, names the pinned version and hash", () => {

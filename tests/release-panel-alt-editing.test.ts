@@ -37,9 +37,9 @@ describe("Approve while the drawer's alt text is open", () => {
     const wrapper = html.match(/<div hidden=""[^>]*>/)?.[0] ?? "";
     expect(wrapper).toContain('hidden=""');
     expect(wrapper).toContain('inert=""');
-    // The form is still in the tree (so a typed note survives), just hidden.
-    expect(html.slice(html.indexOf(wrapper))).toContain("Approve");
-    expect(html).toContain("<textarea");
+    // The form is still in the tree (so a typed note survives), just hidden; its actions are left out altogether.
+    expect(html.slice(html.indexOf(wrapper))).toContain("<textarea");
+    expect(html).not.toContain("Approve v1");
   });
   it("closed: no notice, the same form shown, nothing hidden", () => {
     const html = panel(false);

@@ -117,8 +117,6 @@ const notGoingOut = (d: Release) =>
     const due = new Date(a.runAt).getTime() - Date.now();
     return a.status === "PUBLISHING" || (a.status === "SCHEDULED" && due < 60_000 && due > -10 * 60_000);
   });
-/** Statuses whose board plan the server no longer changes (its EDITABLE leaves them out). */
-const BOARD_LOCKED = ["SCHEDULED", "PUBLISHED", "REVIEWED", "CANCELLED"];
 const SELECT_CLASS = "h-11 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const RECONNECT = "connection.reconnect";
 const PINTEREST_TRIAL = "pinterest.trialAccess";
@@ -138,7 +136,7 @@ export function panelZone(data: Pick<Release, "date"> | null, times: BrandTimes)
  * Approve the exact draft shown above, then publish or schedule it, with a full history. `approveFirst`: one press
  * approves a version awaiting approval and then publishes it (the reel page; the phone does the same).
  */
-export function ReleasePanel({ base, id, status, version, packageHash: listedHash, editing = false, altEditing = false, ownSaveFrom = null, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, previewOwnsMedia = false, mediaReady = true, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes, and choosing a video (which would save over it) waits. */ editing?: boolean; /** The drawer's alt text is open: Approve hides until it closes, but its forms stay mounted (hidden) so a typed note or the publish choices survive. */ altEditing?: boolean; /** The version this person's last own save in the drawer (alt text, pictures) was made against: Approve moves its pin to the version that save made. */ ownSaveFrom?: number | null; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1];  /** The post drawer: its Preview shows the pictures and video and adds pictures, so this panel doesn't repeat them. */ previewOwnsMedia?: boolean; /** Every picture of the draft under review rendered (the drawer's Preview): Approve waits until it has. */ mediaReady?: boolean; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
+export function ReleasePanel({ base, id, status, version, packageHash: listedHash, editing = false, altEditing = false, ownSaveFrom = null, qualityBlocked, perms, onChanged, approveFirst = false, pinLink, photos, draftBody, previewOwnsMedia = false, mediaReady = true, className }: { base: string; id: string; status: string; version: number | null; /** The latest draft's packageHash as listed (older servers send none): Approve pins it with the version. */ packageHash?: string | null; /** The draft editor is open: nothing can be approved or published until it closes (the forms are hidden, not unmounted; nothing in the footer), and choosing a video (which would save over it) waits. */ editing?: boolean; /** The drawer's alt text is open: Approve hides until it closes, but its forms stay mounted (hidden) so a typed note or the publish choices survive. */ altEditing?: boolean; /** The version this person's last own save in the drawer (alt text, pictures) was made against: Approve moves its pin to the version that save made. */ ownSaveFrom?: number | null; qualityBlocked: boolean; perms: readonly string[]; onChanged: () => void; approveFirst?: boolean; /** A Pinterest pin's destination, so the approver sees where it leads. */ pinLink?: string | null; /** The draft's own pictures (key and signed preview): publishing starts with them, as the phone and auto-publish do. */ photos?: readonly { key: string; previewUrl: string }[]; /** The latest draft's text and pictures: pictures a short carousel lacks are added to it as a new draft (addPhotosEdit). */ draftBody?: Parameters<typeof addPhotosEdit>[1];  /** The post drawer: its Preview shows the pictures and video and adds pictures, so this panel doesn't repeat them. */ previewOwnsMedia?: boolean; /** Every picture of the draft under review rendered (the drawer's Preview): Approve waits until it has. */ mediaReady?: boolean; /** Overrides the card look (the post inspector lays it flat). */ className?: string }) {
   const url = `${base}/content/${encodeURIComponent(id)}`;
   const times = useBrandTimes(base);
   const { data, failed: loadError, slow, reload } = useJob(url, { pick: asRelease, done: notGoingOut, intervals: JOB_INTERVALS.publishing, capMs: 600_000 });
@@ -231,7 +229,10 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   // read in the brand's zone, the viewer's own beside it.
   const pz = panelZone(data, times);
   const dateCheck = { zone: pz.zone, viewer: times.viewer, canOverride: perms.includes("content.approveDateChange"), reload: async () => { await reload(); onChanged(); } };
-  const decideProps = { version: version!, packageHash, ownSaveFrom, issues, canOverride, carriedVideo: carried, removals, unseen: mediaReady ? null : "Every picture has to show before you approve: see Preview.", dateCheck, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null } : {}), ...extra })) };
+  // The draft or the alt text is open: the forms stay mounted but hidden and inert, and ApproveForm puts nothing in
+  // the peek's footer (a portal, outside the hidden wrapper).
+  const suspended = editing || altEditing;
+  const decideProps = { suspended, version: version!, packageHash, ownSaveFrom, issues, canOverride, carriedVideo: carried, removals, unseen: mediaReady ? null : "Every picture has to show before you approve: see Preview.", dateCheck, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null } : {}), ...extra })) };
 
   return (
     <section aria-labelledby="release-h" className={cn("flex flex-col gap-4 rounded-xl border border-border p-4", className)}>
@@ -249,7 +250,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       )}
       {carried && data.videoUrl && <p className="text-sm">The rewrite kept the earlier draft&rsquo;s video. Keep it when you approve, or choose a new video.</p>}
       {chooseVideo && <ReelVideo base={base} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
-      {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && !BOARD_LOCKED.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
+      {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && EDITABLE.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
       {issues.length > 0 && (
         <ul aria-label="Issues" className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm">
           {issues.map((i) => (
@@ -262,23 +263,21 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         </ul>
       )}
       {pz.ready && plannedNotBooked(status, data) && <PlannedNotBooked scheduledFor={data.scheduledFor!} zone={pz.zone} viewer={times.viewer} canPublish={canPublish} />}
-      {/* While the draft is being edited, nothing here signs off or sends the version under it (no form, no footer actions). */}
-      {/* The reel page passes approveFirst; the Overview doesn't. First after editing, so the form keeps its state across the approval. */}
+      {/* While the draft or the alt text is being edited, nothing here signs off or sends the version under it: the forms
+          are hidden, not unmounted, and nothing is in the footer. The reel page passes approveFirst; the Overview doesn't. */}
       {editing ? (
         <p className="flex items-start gap-2 text-sm text-muted-foreground">
           <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
           Finish or cancel your edit to approve.
         </p>
-      ) : (
-        <>
-          {altEditing && (
-            <p className="flex items-start gap-2 text-sm text-muted-foreground">
-              <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-              Finish or cancel your alt text to approve.
-            </p>
-          )}
-          {/* Hidden, not unmounted: the forms keep what was typed and come back as they were when the alt text closes. */}
-          <div hidden={altEditing} inert={altEditing} className={altEditing ? undefined : "contents"}>
+      ) : altEditing && (
+        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+          Finish or cancel your alt text to approve.
+        </p>
+      )}
+      {/* One tree either way: the forms keep what was typed and come back as they were when the editor closes. */}
+      <div hidden={suspended} inert={suspended} className={suspended ? undefined : "contents"}>
       {approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
         // A blocking check: the page says why above, and there is no form.
         qualityBlocked ? null : (status === "APPROVED" || canApprove) && canPublish ? (
@@ -344,9 +343,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "REJECTED" ? (
         <p className="text-sm text-muted-foreground">Rejected. Editing the draft sends it back through review.</p>
       ) : null}
-          </div>
-        </>
-      )}
+      </div>
       {status === "PUBLISHED" && safeHttpUrl(data.postUrl) && (
         <a href={safeHttpUrl(data.postUrl)!.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium underline-offset-2 hover:underline">
           Posted by hand <ExternalLink aria-hidden className="size-3.5" />
@@ -363,7 +360,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
  * ownDraft: the server's reason this person can't approve (they wrote the draft): both approve buttons stay off and the
  * reason shows first; changes and reject stay open.
  */
-function ApproveForm({ version, packageHash, ownSaveFrom = null, blocked, issues, canOverride, ownDraft, approved = false, summary, carriedVideo = false, removals = [], unseen = null, dateCheck, onDecide }: { /** Pictures taken off on the way to this version (photoRemovals). */ removals?: PhotoRemoval[]; /** Why the draft can't be approved yet: a picture of it didn't render. */ unseen?: string | null; /** The approval's date check: the brand's zone dates are shown in (the viewer's beside it), whether this person may Override, and a reload. */ dateCheck?: { zone: string; viewer: string; canOverride: boolean; reload: () => Promise<void> }; version: number; /** See ReleasePanel. */ ownSaveFrom?: number | null; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The latest version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
+function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = null, blocked, issues, canOverride, ownDraft, approved = false, summary, carriedVideo = false, removals = [], unseen = null, dateCheck, onDecide }: { /** The draft or the alt text is open: the form stays mounted (its note kept) but puts no actions in the footer. */ suspended?: boolean; /** Pictures taken off on the way to this version (photoRemovals). */ removals?: PhotoRemoval[]; /** Why the draft can't be approved yet: a picture of it didn't render. */ unseen?: string | null; /** The approval's date check: the brand's zone dates are shown in (the viewer's beside it), whether this person may Override, and a reload. */ dateCheck?: { zone: string; viewer: string; canOverride: boolean; reload: () => Promise<void> }; version: number; /** See ReleasePanel. */ ownSaveFrom?: number | null; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The latest version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
   // An issue only a rewrite fixes (a wrong price, a changed or withdrawn offer): the note starts with what to fix.
   // Fixed at mount (and at "Show vN"): a poll that changes the issues mustn't make an untouched note count as unsaved.
   const [startNote, setStartNote] = useState(() => issueNote(issues));
@@ -457,7 +454,7 @@ function ApproveForm({ version, packageHash, ownSaveFrom = null, blocked, issues
       </div>
       {dateCheck && (
         <DateChangedDialog
-          change={dateChanged?.change ?? null}
+          change={suspended ? null : (dateChanged?.change ?? null)}
           zone={dateCheck.zone}
           viewer={dateCheck.viewer}
           canOverride={dateCheck.canOverride}
@@ -496,6 +493,7 @@ function ApproveForm({ version, packageHash, ownSaveFrom = null, blocked, issues
         </div>
       )}
       {/* In a peek, the actions sit in its sticky footer, always in view; their state and the note stay here. */}
+      {!suspended && (
       <PeekSlot to="footer">
       <div className="flex flex-col gap-2">
       {/* Beside the disabled Approve, so it is in view on a phone too (the footer stays on screen). */}
@@ -544,6 +542,7 @@ function ApproveForm({ version, packageHash, ownSaveFrom = null, blocked, issues
       {overrideShown && <p id="override-why" className="text-xs text-muted-foreground">Approves with the issue; your note is recorded.</p>}
       </div>
       </PeekSlot>
+      )}
     </div>
   );
 }

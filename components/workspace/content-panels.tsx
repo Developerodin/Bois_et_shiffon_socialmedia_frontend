@@ -1647,6 +1647,9 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
               onEdit={() => setEditing(true)}
               onCancel={() => setEditing(false)}
               onSaved={() => {
+                // The person's own save: Approve moves its pin to the version it made (ownSaveOnPin) rather than
+                // announce "vN+1 arrived" when a poll skips DRAFT_REVIEW.
+                if (item.latest) setOwnSave({ id: item.id, from: item.latest.version });
                 setEditing(false);
                 void reload();
               }}

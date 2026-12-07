@@ -32,9 +32,10 @@ type Props = {
 
 /**
  * The peek's header line under the title, its action footer, and (phones only) a spot beside the title for a status
- * pill, for the view inside to fill (PeekSlot).
+ * pill, for the view inside to fill (PeekSlot). Exported for tests that render a panel with a real footer element; app
+ * code goes through PeekSlot.
  */
-const SlotsContext = createContext<{ header: HTMLElement | null; footer: HTMLElement | null; status: HTMLElement | null; setTitle: (t: string | null) => void }>({ header: null, footer: null, status: null, setTitle: () => {} });
+export const SlotsContext = createContext<{ header: HTMLElement | null; footer: HTMLElement | null; status: HTMLElement | null; setTitle: (t: string | null) => void }>({ header: null, footer: null, status: null, setTitle: () => {} });
 
 /**
  * Puts its children in the peek's sticky header (under the title) or its sticky footer, so they stay in view while the
