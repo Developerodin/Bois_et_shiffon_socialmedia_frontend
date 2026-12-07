@@ -60,3 +60,5 @@ export const CHANNEL_ICON: Record<string, ChannelIcon> = {
   instagram: InstagramMark,
 };
 export const channelIcon = (v: string): ChannelIcon => CHANNEL_ICON[v] ?? FileText;
+/** One mark per network, in first-seen order: Instagram's formats share one mark, so they show it once. */
+export const channelMarks = (channels: readonly string[]): ChannelIcon[] => [...new Set(channels.map(channelIcon))];

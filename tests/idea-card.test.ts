@@ -132,3 +132,28 @@ describe("IdeaCard with the lifecycle (Scout's drawer)", () => {
     expect(same({ products: [{ ...product, id: "p2" }] })).toBe(false);
   });
 });
+
+describe("channel marks on the idea card", () => {
+  it("shows one mark per network on top, Instagram's formats once", async () => {
+    const { channelMarks } = await import("@/lib/post-labels");
+    const { InstagramMark, FacebookMark, PinterestMark } = await import("@/components/icons/brand-marks");
+    expect(channelMarks(["INSTAGRAM_CAROUSEL", "INSTAGRAM_POST", "FACEBOOK_POST", "PINTEREST_PIN"])).toEqual([InstagramMark, FacebookMark, PinterestMark]);
+    expect(channelMarks([])).toEqual([]);
+  });
+
+  it("renders the marks hidden from screen readers; the chips keep the names", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { IdeaCard } = await import("@/components/agents/drawer/idea-card");
+    const o = {
+      id: "i2", title: "Care", summary: "Steps.", angle: "", channels: ["INSTAGRAM_CAROUSEL", "FACEBOOK_POST"], decision: "RECOMMEND" as const,
+      reason: "", score: 50, timing: null, sources: [], status: "NEW" as const, createdAt: new Date().toISOString(), products: [], signals: [],
+    };
+    const html = renderToStaticMarkup(createElement(IdeaCard, { o, onDecide: () => {} } as never));
+    const marks = html.match(/data-idea-marks="true">([^]*?)<\/span>/)?.[1] ?? "";
+    expect(marks.match(/<svg /g)).toHaveLength(2);
+    expect(html).toContain('<span aria-hidden="true" class="flex items-center gap-1" data-idea-marks="true">');
+    expect(html).toContain("Instagram carousel");
+    expect(html).toContain("Facebook");
+  });
+});
