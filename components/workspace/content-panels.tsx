@@ -79,7 +79,7 @@ export type Opportunity = {
   inWorkflow?: boolean;
   createdAt?: string;
   updatedAt?: string;
-  /** The idea lifecycle's dates (server scout-lifecycle): when a snooze ends, the last day it is good for (null: evergreen), its evidence. */
+  /** The idea lifecycle's dates (server/content/idea-lifecycle.ts): when a snooze ends, the last day it is good for (null: evergreen), its evidence. */
   snoozedUntil?: string | null;
   validUntil?: string | null;
   evidenceAt?: string;
