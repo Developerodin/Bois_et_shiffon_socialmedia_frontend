@@ -31,10 +31,6 @@ export function filterIdeas<T extends Idea>(ideas: readonly T[], filter: IdeaFil
   return ideas.filter((o) => o.status === status);
 }
 
-/** Only ideas the Planner can still take: a planned one is locked (404), a dismissed one would be revived silently, and
- * one waiting in a workflow is that workflow's. */
-export const selectable = (o: Idea) => !o.inWorkflow && (o.status === "NEW" || o.status === "SHORTLISTED");
-
 /**
  * What "Plan" opens Create with agents with: the selected ideas, else the shortlisted ones not waiting in a workflow. A workflow takes `max` ideas
  * at most, so a bigger count says how many of them: "Plan 5 of 7 selected ideas" (the wizard ticks the first ones and

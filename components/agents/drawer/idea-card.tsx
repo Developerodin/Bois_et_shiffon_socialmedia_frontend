@@ -10,8 +10,8 @@ import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
-import { foundAgo, selectable } from "@/components/agents/drawer/drawer-lists";
-import { ideaView, snoozeBounds, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
+import { foundAgo } from "@/components/agents/drawer/drawer-lists";
+import { ideaPickable, ideaView, snoozeBounds, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 import { IDEA_SIGNAL_LABEL, IDEA_SNOOZE_PRESETS, productName, safeHttpUrl, type IdeaActionKey, type IdeaSnoozePreset } from "@/shared";
 
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommended", HOLD: "Scout advises hold", REJECT: "Scout advises skip" };
@@ -24,7 +24,10 @@ export type IdeaCardProps = {
   o: Opportunity;
   /** The machine translation shown instead of the original, if the person asked for it. */
   t?: TranslatedIdea;
+  /** The person may select ideas; the checkbox shows on the cards they can pick (ideaPickable, by canDecide and canPlan). */
   canSelect: boolean;
+  /** May plan (agents.run): a planner picks the ideas Plan can take. */
+  canPlan?: boolean;
   selected: boolean;
   /** Callbacks take the idea's id, so the list passes one stable function to every card (the cards are memoised). */
   onToggle: (id: string) => void;
@@ -141,7 +144,7 @@ export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Sno
  * Details opens the rest: the whole summary, why Scout suggests it, each product's reason, sources and Scout's advice.
  * With `lifecycle`: what each status allows (idea-actions.ts ideaView), Snooze, Archive and Keep as is.
  */
-function IdeaCardView({ o, t, canSelect, selected, onToggle, canDecide, canRead, busy, locked = false, onAction, lifecycle = false, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts, fmt, zone, tabIndex, onFocusCard, snoozeMenuOpen = false, onSnoozeMenuClosed }: IdeaCardProps) {
+function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, canDecide, canRead, busy, locked = false, onAction, lifecycle = false, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts, fmt, zone, tabIndex, onFocusCard, snoozeMenuOpen = false, onSnoozeMenuClosed }: IdeaCardProps) {
   const self = useRef<HTMLLIElement>(null);
   const [open, setOpen] = useState(false);
   const detailsId = useId();
@@ -189,7 +192,7 @@ function IdeaCardView({ o, t, canSelect, selected, onToggle, canDecide, canRead,
       aria-label={tabIndex !== undefined ? title : undefined}
       className="flex gap-3 rounded-xl border border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {canSelect && (lifecycle ? view.actions.length > 0 : selectable(o)) ? (
+      {canSelect && ideaPickable(o, { decide: canDecide, plan: canPlan }, now) ? (
         // A 44px hit area around the 16px box on touch screens.
         <label className="-m-2 flex size-8 shrink-0 cursor-pointer items-start justify-center p-2 pointer-coarse:size-11">
           <input type="checkbox" data-idea-select checked={selected} onChange={() => onToggle(o.id)} aria-label={`Select ${title}`} className="size-4 accent-primary" />

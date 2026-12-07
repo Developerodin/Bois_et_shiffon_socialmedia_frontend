@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backInReviewText, CHANGED_SINCE_SEEN, doneText, ideaView, keyDecision, leavesList, listKey, planGate, postPreview, restoredNotSnoozed, runUndo, snoozeBounds, undoMissText, undoRefusal, undoSteps, type UndoStep } from "@/components/agents/drawer/idea-actions";
+import { backInReviewText, CHANGED_SINCE_SEEN, doneText, ideaPickable, ideaView, keyDecision, leavesList, listKey, pickCapText, pickUpTo, planGate, plannableNow, postPreview, restoredNotSnoozed, runUndo, snoozeBounds, undoMissText, undoRefusal, undoSteps, type UndoStep } from "@/components/agents/drawer/idea-actions";
 
 const now = Date.parse("2026-12-07T12:00:00Z");
 const iso = (days: number) => new Date(now + days * 86_400_000).toISOString();
@@ -131,6 +131,33 @@ describe("a restore then snooze Undo left half done", () => {
   it("says they are back in To review", () => {
     expect(backInReviewText(["a"], () => "Oak care")).toBe("“Oak care” is back in To review: snoozing it again didn't go through. Snooze it from there if you still want to.");
     expect(backInReviewText(["a", "b"], () => undefined)).toMatch(/^2 ideas are back in To review/);
+  });
+});
+
+describe("picking ideas", () => {
+  const can = { decide: true, plan: true };
+  it("plans only new or shortlisted ideas no workflow holds, in their window (shared ideaPlannable)", () => {
+    expect(plannableNow({ status: "NEW" }, now)).toBe(true);
+    expect(plannableNow({ status: "SHORTLISTED", validUntil: iso(-1) }, now)).toBe(false);
+    expect(plannableNow({ status: "SHORTLISTED", inWorkflow: true }, now)).toBe(false);
+    expect(plannableNow({ status: "SNOOZED" }, now)).toBe(false);
+  });
+  it("lets a decider pick what an action can take, a planner only what Plan can", () => {
+    expect(ideaPickable({ status: "DISMISSED" }, can, now)).toBe(true);
+    expect(ideaPickable({ status: "DISMISSED" }, { decide: false, plan: true }, now)).toBe(false);
+    expect(ideaPickable({ status: "NEW", validUntil: iso(-1) }, { decide: false, plan: true }, now)).toBe(false);
+    expect(ideaPickable({ status: "PLANNED" }, can, now)).toBe(false);
+    expect(ideaPickable({ status: "NEW", inWorkflow: true }, can, now)).toBe(false);
+  });
+  it("caps a selection, keeping the first ones, and says how many didn't fit", () => {
+    const row = (id: string) => ({ id });
+    const start = new Map([["a", row("a")]]);
+    const r = pickUpTo(start, ["a", "b", "c", "d"].map(row), 3);
+    expect([...r.picked.keys()]).toEqual(["a", "b", "c"]);
+    expect(r.left).toBe(1);
+    expect(start.size).toBe(1);
+    expect(pickCapText(100, 1)).toBe("You can select up to 100 ideas at a time: 1 more wasn't selected. Act on these first, then select more.");
+    expect(pickCapText(100, 0)).toBe("You can select up to 100 ideas at a time. Act on these first, then select more.");
   });
 });
 

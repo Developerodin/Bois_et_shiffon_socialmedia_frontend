@@ -4,9 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, Check, ListFilter, Search, Undo2, X } from "lucide-react";
 import type { DrawerOutputsProps } from "@/components/agents/drawer/scout-outputs";
 import { IdeaCard, SnoozeMenu } from "@/components/agents/drawer/idea-card";
-import { selectable } from "@/components/agents/drawer/drawer-lists";
 import {
-  backInReviewText, doneText, keyDecision, leavesList, listKey, planGate, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, undoMissText, undoRefusal, undoSteps,
+  backInReviewText, doneText, ideaPickable, keyDecision, leavesList, listKey, pickCapText, pickUpTo, planGate, plannableNow, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, undoMissText, undoRefusal, undoSteps,
   type IdeaActionBody, type UndoStep,
 } from "@/components/agents/drawer/idea-actions";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
@@ -29,7 +28,7 @@ import type { Opportunity } from "@/components/workspace/content-panels";
 import { ideasAnnouncement, narrowCount, type IdeasFilter } from "@/lib/ideas-filter";
 import { platformOptions } from "@/lib/platform-filter";
 import { cn } from "@/lib/utils";
-import { IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaTab } from "@/shared";
+import { IDEA_BULK_MAX, IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaTab } from "@/shared";
 
 const TABS: readonly { value: IdeaTab; label: string }[] = [
   { value: "review", label: "To review" },
@@ -148,6 +147,10 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const { hide, unhide, refresh } = ideas;
 
   const [picked, setPicked] = useState<Picked>(new Map());
+  const pickedNow = useRef(picked);
+  pickedNow.current = picked;
+  // Said when a selection is full (IDEA_BULK_MAX: what one bulk request changes).
+  const [capNote, setCapNote] = useState<string | null>(null);
   // Each card's action in flight: a card is free again when its PATCH answers, so quick triage (S, S, D) never waits on a read.
   const [acting, setActing] = useState<ReadonlyMap<string, IdeaActionKey>>(new Map());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -172,6 +175,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const set = useCallback((f: IdeasFilter) => setFilter({ ...f, sort: f.sort === "overlooked" && f.status !== "review" ? "best" : f.sort }), [setFilter]);
   const setTab = (t: IdeaTab) => {
     setPicked(new Map());
+    setCapNote(null);
     setConfirm(null);
     setReasoning(false);
     set({ ...filter, status: t });
@@ -272,6 +276,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     try {
       const r = await request<IdeaBulkResult>(`${base}/opportunities/bulk`, { method: "POST", body: JSON.stringify({ ids, ...body }) });
       setPicked(new Map());
+      setCapNote(null);
       setReasoning(false);
       setReason("");
       offerUndo(body.action, r.changed, before);
@@ -287,6 +292,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
 
   const toggle = useCallback((id: string) => {
     const o = itemsNow.current?.find((x) => x.id === id);
+    if (!pickedNow.current.has(id) && pickedNow.current.size >= IDEA_BULK_MAX) return setCapNote(pickCapText(IDEA_BULK_MAX, 0));
+    setCapNote(null);
     setPicked((p) => {
       const n = new Map(p);
       if (n.has(id)) n.delete(id);
@@ -346,7 +353,21 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const clearFilters = () => set({ status: filter.status, platforms: [], sort: filter.sort });
 
   // Plan: the selection's plannable ideas, else the shortlisted ones no workflow holds (facets, never the loaded rows).
-  const plannable = [...picked.values()].filter((o) => selectable(o));
+  // The checkboxes and Select visible pick by ideaPickable; Plan counts the picked ones plannableNow (shared ideaPlannable).
+  const nowMs = Date.now();
+  const pickBy = { decide: canDecide, plan: canPlan };
+  const plannable = [...picked.values()].filter((o) => plannableNow(o, nowMs));
+  const selectVisible = () => {
+    const r = pickUpTo(picked, (items ?? []).filter((o) => ideaPickable(o, pickBy, nowMs)), IDEA_BULK_MAX);
+    setPicked(r.picked);
+    setCapNote(r.left > 0 || r.picked.size >= IDEA_BULK_MAX ? pickCapText(IDEA_BULK_MAX, r.left) : null);
+  };
+  const clearPicked = () => {
+    setPicked(new Map());
+    setConfirm(null);
+    setReasoning(false);
+    setCapNote(null);
+  };
   const gate = planGate(plannable.length, facets?.shortlistedFree ?? 0, MAX_WORKFLOW_IDEAS);
   const preview = postPreview(plannable, MAX_WORKFLOW_POSTS);
   // Kept once shown: the Planner marks its ideas planned, and unmounting the wizard would close its open workflow
@@ -394,7 +415,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
             {ideas.updating && " · updating…"}
           </span>
           {canSelect && shownCount > 0 && (
-            <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setPicked((p) => new Map([...p, ...(items ?? []).filter((o) => o.status !== "PLANNED" && !o.inWorkflow).map((o) => [o.id, o] as const)]))}>
+            <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={selectVisible}>
               Select visible
             </button>
           )}
@@ -406,6 +427,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
           <span id="scout-ideas-keys" className="ml-auto hidden sm:inline">Keys: ↑ ↓ move · S shortlist · Z snooze · D dismiss · Enter details · X select</span>
         </div>
         <p role="status" className="sr-only">{ideas.updating || !items ? "" : ideasAnnouncement(total, shownCount)}</p>
+        {capNote && <p role="status" className="text-xs text-muted-foreground">{capNote}</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
 
@@ -429,6 +451,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
                   o={o}
                   t={shownTranslated.has(o.id) ? translations.get(o.id) : undefined}
                   canSelect={canSelect}
+                  canPlan={canPlan}
                   selected={picked.has(o.id)}
                   onToggle={toggle}
                   canDecide={canDecide}
@@ -485,7 +508,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
             <span className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
               {picked.size > 0 ? `${picked.size} selected` : `${facets?.shortlistedFree ?? 0} shortlisted`}
               {picked.size > 0 && (
-                <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => (setPicked(new Map()), setConfirm(null), setReasoning(false))}>
+                <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={clearPicked}>
                   Clear
                 </button>
               )}

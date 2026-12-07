@@ -1,4 +1,4 @@
-import { IDEA_ACTION_TARGET, IDEA_EXPIRABLE, IDEA_SNOOZE_MAX_DAYS, ideaActionAllowed, type IdeaActionKey, type IdeaRowView, type IdeaSnoozePreset, type IdeaStatus, type IdeaTab } from "@/shared";
+import { IDEA_ACTION_TARGET, IDEA_EXPIRABLE, IDEA_SNOOZE_MAX_DAYS, ideaActionAllowed, ideaPlannable, type IdeaActionKey, type IdeaRowView, type IdeaSnoozePreset, type IdeaStatus, type IdeaTab } from "@/shared";
 import { addDays, zoneDay } from "@/lib/zoned-time";
 import type { IdeasStatus } from "@/lib/ideas-filter";
 
@@ -205,6 +205,38 @@ export function snoozeBounds(zone: string, now: Date): { min: string; max: strin
   const today = zoneDay(now, zone);
   return { min: addDays(today, 1), max: addDays(today, IDEA_SNOOZE_MAX_DAYS) };
 }
+
+/**
+ * Whether Plan can take this idea now (shared ideaPlannable: new or shortlisted, no workflow holds it, its window
+ * open). The legacy list's rows may lack validUntil.
+ */
+export const plannableNow = (o: Row, now: number): boolean => ideaPlannable({ status: o.status, validUntil: o.validUntil ?? null, inWorkflow: o.inWorkflow }, new Date(now));
+
+/**
+ * Whether a card can be picked, the one rule for its checkbox and Select visible: by a decider when an action can take
+ * the idea now (ideaView), by a planner when Plan can (plannableNow). Plan then counts the picked ideas plannableNow.
+ */
+export const ideaPickable = (o: Row, can: { decide: boolean; plan: boolean }, now: number): boolean =>
+  (can.decide && ideaView(o, now).actions.length > 0) || (can.plan && plannableNow(o, now));
+
+/**
+ * Adds ideas to a selection up to `max` (the bulk route's IDEA_BULK_MAX: one request changes at most that many), in
+ * order; `left`: how many didn't fit.
+ */
+export function pickUpTo<T extends { id: string }>(picked: ReadonlyMap<string, T>, add: readonly T[], max: number): { picked: Map<string, T>; left: number } {
+  const next = new Map(picked);
+  let left = 0;
+  for (const o of add) {
+    if (next.has(o.id)) continue;
+    if (next.size >= max) left++;
+    else next.set(o.id, o);
+  }
+  return { picked: next, left };
+}
+
+/** What the list says when a selection is full. */
+export const pickCapText = (max: number, left: number): string =>
+  `You can select up to ${max} ideas at a time${left > 0 ? `: ${left} more ${left === 1 ? "wasn't" : "weren't"} selected` : ""}. Act on these first, then select more.`;
 
 /** Plan's gate (plan review I7): a workflow takes MAX_WORKFLOW_IDEAS; above that the button is off and says why. */
 export function planGate(selectedPlannable: number, shortlistedFree: number, max: number): { label: string; disabled: boolean; why: string | null } {

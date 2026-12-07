@@ -2,7 +2,7 @@
 
 import { Check, ChevronRight, ExternalLink, LoaderCircle, MoreHorizontal, Undo2, X } from "lucide-react";
 import type { TranslatedIdea } from "@/components/languages/languages";
-import { selectable } from "@/components/agents/drawer/drawer-lists";
+import { plannableNow } from "@/components/agents/drawer/idea-actions";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -46,7 +46,7 @@ export function LegacyIdeaCard({ o, t, canSelect, selected, onToggle, canDecide,
   const busy = (s: string) => deciding === `${o.id}:${s}`;
   return (
     <li className="flex gap-3 px-4 py-3">
-      {canSelect && selectable(o) ? (
+      {canSelect && plannableNow(o, Date.now()) ? (
         <input
           type="checkbox"
           checked={selected}

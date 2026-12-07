@@ -11,7 +11,8 @@ import { errorMessage, request } from "@/components/settings/api";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { LoadGate, pickPostByIdea, useBrandData, type Opportunity } from "@/components/workspace/content-panels";
-import { filterIdeas, ideaCounts, ideaNoun, planLabel, selectable, type IdeaFilter } from "@/components/agents/drawer/drawer-lists";
+import { filterIdeas, ideaCounts, ideaNoun, planLabel, type IdeaFilter } from "@/components/agents/drawer/drawer-lists";
+import { plannableNow } from "@/components/agents/drawer/idea-actions";
 import { STAGE_LABEL, stageState } from "@/lib/agent-workflow";
 import { MAX_WORKFLOW_IDEAS, type IdeaFacets } from "@/shared";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
@@ -178,7 +179,7 @@ function LegacyScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const [translating, setTranslating] = useState<string | null>(null);
 
   // A picked idea that was planned or dismissed since (another tab, a run) drops out of the selection.
-  const selected = useMemo(() => new Set((data ?? []).filter((o) => selectable(o) && picked.has(o.id)).map((o) => o.id)), [data, picked]);
+  const selected = useMemo(() => new Set((data ?? []).filter((o) => plannableNow(o, Date.now()) && picked.has(o.id)).map((o) => o.id)), [data, picked]);
   const counts = useMemo(() => (data ? ideaCounts(data) : null), [data]);
   const planText = data ? planLabel(data, selected, MAX_WORKFLOW_IDEAS) : null;
   // What Plan takes with nothing selected: the shortlisted ideas no workflow holds (as planLabel counts them).
