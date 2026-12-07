@@ -5,19 +5,22 @@ import { LogOut } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { guardedNavigate, releaseUnloadGuard, restoreUnloadGuard, withdrawAgreement } from "@/components/context/unsaved";
+import { clearIdeasFilters } from "@/lib/ideas-filter";
 import { clearAllRecent } from "@/lib/recent";
 
 /**
  * Signing out, for every place that offers it. Auth.js's own client sign-out (POST /api/auth/signout, which clears
  * the session cookie, then /login). Two earlier versions failed: a <form> inside a menu never submitted (choosing
  * an item closes the menu and removes the form first), and the server action's cookie removal didn't stick.
- * What this browser remembered of what the person opened (Recent) goes first: the next person must not see it.
+ * What this browser remembered of what the person opened (Recent) and their Ideas filters go first: the next person
+ * must not see them.
  */
 const signOutNow = (onStart: () => void, onFail: () => void) =>
   guardedNavigate(() => {
     onStart();
     releaseUnloadGuard();
     clearAllRecent();
+    clearIdeasFilters();
     signOut({ redirectTo: "/login" }).catch(() => {
       restoreUnloadGuard();
       withdrawAgreement();

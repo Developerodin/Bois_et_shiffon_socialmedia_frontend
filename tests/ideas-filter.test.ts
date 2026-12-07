@@ -132,6 +132,19 @@ describe("Scout drawer's filter (flag scout-ideas)", () => {
   });
 });
 
+describe("signing out", () => {
+  it("clears only the Ideas filters' keys, the panel's and the drawer's, and the remembered ones", async () => {
+    const { clearIdeasFilters, readIdeasFilter, writeIdeasFilter } = await import("@/lib/ideas-filter");
+    writeIdeasFilter("/b1", { status: "history", platforms: [] }, "drawer");
+    expect(readIdeasFilter("/b1", "drawer").status).toBe("history");
+    const m = new Map(Object.entries({ "ideas-filter:/b1": "{}", "scout-ideas-filter:/b1": "{}", "connect-return": "/x", other: "1" }));
+    const s = { get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, removeItem: (k: string) => void m.delete(k) };
+    clearIdeasFilters(s);
+    expect([...m.keys()].sort()).toEqual(["connect-return", "other"]);
+    expect(readIdeasFilter("/b1", "drawer")).toEqual({ status: "review", platforms: [], sort: "best" });
+  });
+});
+
 describe("reading the list after actions", () => {
   it("shares one read among actions in a burst, settling every caller; now() reads at once", async () => {
     const { vi } = await import("vitest");

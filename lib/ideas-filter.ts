@@ -5,7 +5,8 @@ import { IDEA_FORMATS, IDEA_FRESHNESS, IDEA_SORTS, IDEA_TABS, IDEAS_MAX_PAGE, ID
  * The Ideas panel's filters: the status (To decide / All) and the platforms. Kept per brand at panel level, outside
  * the component (IdeasPanel mounts in the Overview, the workflow peek and Scout's drawer, which remounts it after a
  * run), so they survive closing and reopening the panel, opening an idea's post, Shortlist and Plan posts. Mirrored to
- * sessionStorage so a reload in the same tab keeps them; a new tab starts at To decide, every platform.
+ * sessionStorage so a reload in the same tab keeps them; a new tab starts at To decide, every platform. Sign-out clears
+ * them (clearIdeasFilters), so the next person in this tab starts from the defaults.
  * Not in the URL: the peek's URL names only what is open, and closing it drops its parameters.
  */
 export type IdeasStatus = "open" | "all" | IdeaTab;
@@ -87,6 +88,23 @@ export function writeIdeasFilter(base: string, next: IdeasFilter, kind: IdeasFil
     window.sessionStorage.setItem(storageKey(base, kind), JSON.stringify(clean));
   } catch {
     // Storage full or blocked: the filter still holds for this page's life.
+  }
+  listeners.forEach((fn) => fn());
+}
+
+type Store = Pick<Storage, "length" | "key" | "removeItem">;
+/** Sign-out: forgets every brand's saved filters, the panel's (ideas-filter:) and the drawer's (scout-ideas-filter:). */
+export function clearIdeasFilters(s: Store | null = typeof window === "undefined" ? null : window.sessionStorage): void {
+  memory.clear();
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < (s?.length ?? 0); i++) {
+      const k = s!.key(i);
+      if (k?.startsWith("ideas-filter:") || k?.startsWith("scout-ideas-filter:")) keys.push(k);
+    }
+    keys.forEach((k) => s!.removeItem(k));
+  } catch {
+    // storage blocked: nothing kept to clear
   }
   listeners.forEach((fn) => fn());
 }
