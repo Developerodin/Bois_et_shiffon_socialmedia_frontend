@@ -135,6 +135,9 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
         state={state}
         onRetry={reload}
         loadingLabel="Loading roles"
+        // Near the real rows (measured 2026-12-07: 112–261 px side by side, about 250 px stacked; the chips go in Phase 3).
+        rowClass="h-60 @2xl/settings:h-36"
+        inset
         empty={<EmptyState icon={ShieldCheck} title="No roles yet" description="Create a role to group permissions." />}
         forbidden={<EmptyState icon={ShieldCheck} title="You can't view roles" description="Your role doesn't include roles.read." />}
       >

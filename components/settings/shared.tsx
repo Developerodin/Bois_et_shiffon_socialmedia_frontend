@@ -28,14 +28,17 @@ export function SystemLock() {
   );
 }
 
-/** `rowClass`: each row's height (default h-16), as tall as the rows the list will show. */
-export function ListSkeleton({ label, rows = 3, rowClass = "h-16" }: { label: string; rows?: number; rowClass?: string }) {
+/**
+ * `rowClass`: each row's height (default h-16), as tall as the rows the list will show. `inset`: placeholders for an
+ * edge-to-edge list in a card (`-mx-5`, no gap, square rows split by a line), so nothing moves when the rows arrive.
+ */
+export function ListSkeleton({ label, rows = 3, rowClass = "h-16", inset = false }: { label: string; rows?: number; rowClass?: string; inset?: boolean }) {
   return (
-    <div role="status" className="flex flex-col gap-3" aria-busy="true">
+    <div role="status" className={inset ? "-mx-5 flex flex-col divide-y divide-card" : "flex flex-col gap-3"} aria-busy="true">
       {Array.from({ length: rows }, (_, i) => (
         <div
           key={i}
-          className={cn(rowClass, "animate-pulse rounded-2xl bg-border motion-reduce:animate-none")}
+          className={cn(rowClass, "animate-pulse bg-border motion-reduce:animate-none", !inset && "rounded-2xl")}
         />
       ))}
       <span className="sr-only">{label}</span>
@@ -152,6 +155,8 @@ export function settleLoad<T>(prev: Load<T>, outcome: { ok: true; data: T } | { 
  * The last data of each Settings load, kept while the board is mounted (owner A10: switching tabs shows the last data
  * at once and refreshes quietly). The board provides one Map; only a useLoad given a `cacheKey` reads or writes it.
  * It dies with the board (leaving Settings, signing out). Ceiling: one entry per tab and business visited, never evicted.
+ * Key format: `<load>:<workspaceId>:<brandId or ->` (`invitations:w1:-`, `languages:w1:b1`).
+ * Not useJob's response store (components/workspace/use-job.ts), which is app-wide, keyed by URL and for polled jobs.
  */
 export const LoadCacheContext = createContext<Map<string, unknown> | null>(null);
 
@@ -162,12 +167,20 @@ export const LoadCacheContext = createContext<Map<string, unknown> | null>(null)
  * `cacheKey` (inside a LoadCacheContext): a cached answer shows at once (`ready`) and the fetch runs as a quiet refresh;
  * every ready answer is cached, a 403 drops the entry. Name the workspace and business in the key, so a switch never
  * shows another's data. Without a provider or a key, nothing is cached.
+ * Writers: after a save, call `set(data)` with the save's answer (it shows and caches it, and drops any older read
+ * still in flight), or `reload()` to read again. Otherwise switching back shows the data from before the save.
  */
 export function useLoad<T>(fetcher: (() => Promise<T>) | null, options?: { cacheKey?: string }) {
   const cache = useContext(LoadCacheContext);
   const key = cache && options?.cacheKey ? options.cacheKey : null;
-  const fromCache = (k: string | null): Load<T> =>
-    k !== null && cache?.has(k) ? { kind: "ready", data: cache.get(k) as T } : { kind: "loading" };
+  // True while the state shown came from the cache and no fetch has settled since: that fetch is a quiet refresh.
+  // A ref, not "has the cache got it" at fetch time, so React's dev double effect still treats it as quiet.
+  const fromCacheRef = useRef(false);
+  const fromCache = (k: string | null): Load<T> => {
+    const hit = k !== null && !!cache?.has(k);
+    fromCacheRef.current = hit;
+    return hit ? { kind: "ready", data: cache!.get(k!) as T } : { kind: "loading" };
+  };
   const [state, setState] = useState<Load<T>>(() => fromCache(key));
   // A new key (another business or workspace) shows its own cached data, else the skeleton: never the last key's data.
   const [shownKey, setShownKey] = useState(key);
@@ -177,23 +190,25 @@ export function useLoad<T>(fetcher: (() => Promise<T>) | null, options?: { cache
   }
   const [nonce, setNonce] = useState(0);
   const quiet = useRef(false);
-  // The key the last fetch was for: the first fetch for a key that had a cache hit is a quiet refresh.
-  const fetchedKey = useRef<string | null | undefined>(undefined);
+  // Bumped by set(): an answer to a fetch started before it is older than the data set, and is dropped.
+  const generation = useRef(0);
   useEffect(() => {
     if (!fetcher) return;
     let cancelled = false;
-    const refresh = key !== null && fetchedKey.current !== key && !!cache?.has(key);
-    fetchedKey.current = key;
-    const keep = quiet.current || refresh;
+    const keep = quiet.current || fromCacheRef.current;
     quiet.current = false;
+    const started = generation.current;
+    const current = () => !cancelled && started === generation.current;
     fetcher().then(
       (data) => {
-        if (cancelled) return;
+        if (!current()) return;
+        fromCacheRef.current = false;
         if (key !== null) cache?.set(key, data);
-        setState({ kind: "ready", data });
+        setState((s) => settleLoad(s, { ok: true, data }, keep));
       },
       (error: unknown) => {
-        if (cancelled) return;
+        if (!current()) return;
+        fromCacheRef.current = false;
         if (key !== null && error instanceof ApiError && error.status === 403) cache?.delete(key);
         setState((s) => settleLoad(s, { ok: false, error }, keep));
       },
@@ -202,6 +217,16 @@ export function useLoad<T>(fetcher: (() => Promise<T>) | null, options?: { cache
       cancelled = true;
     };
   }, [fetcher, nonce, key, cache]);
+  /** The caller's own write answered with the new data (a save): show it and cache it now, with no second read. */
+  const set = useCallback(
+    (data: T) => {
+      generation.current += 1;
+      fromCacheRef.current = false;
+      if (key !== null) cache?.set(key, data);
+      setState({ kind: "ready", data });
+    },
+    [key, cache],
+  );
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   const poll = useCallback(() => {
     quiet.current = true;
@@ -214,16 +239,16 @@ export function useLoad<T>(fetcher: (() => Promise<T>) | null, options?: { cache
     window.addEventListener("online", reload);
     return () => window.removeEventListener("online", reload);
   }, [failed, reload]);
-  return { state, reload, poll };
+  return { state, reload, poll, set };
 }
 
 /**
  * A Settings card around one load: the `PageSection` (its id and `<id>-h` in every state), then `intro` and the body.
- * Loading: the skeleton in the card. Ready: `children(data)` in the card (`className`, e.g. `pb-0` for an inset list,
- * applies only here). Empty (`empty` given and the data an empty list), forbidden or failed: the card keeps only its
- * header and `intro`, and the empty state or the error sits below it, never a card in a card (DESIGN_SYSTEM §4).
+ * Loading: the skeleton in the card. Ready: `children(data)` in the card. `className` (e.g. `pb-0` for an inset list)
+ * applies to both, so the card's padding doesn't jump when the rows arrive. Empty (`empty` given and the data an empty
+ * list), forbidden or failed: the card keeps only its header and `intro`, and the empty state or the error sits below it, never a card in a card (DESIGN_SYSTEM §4).
  */
-export function LoadedSection<T>({ id, title, description, actions, className, state, onRetry, loadingLabel, loadingRows, rowClass, intro, empty, forbidden, children }: {
+export function LoadedSection<T>({ id, title, description, actions, className, state, onRetry, loadingLabel, loadingRows, rowClass, inset, intro, empty, forbidden, children }: {
   id: string;
   title: string;
   description?: ReactNode;
@@ -234,9 +259,11 @@ export function LoadedSection<T>({ id, title, description, actions, className, s
   loadingLabel: string;
   loadingRows?: number;
   rowClass?: string;
+  /** The body is an edge-to-edge list (`-mx-5` rows): the skeleton matches it. */
+  inset?: boolean;
   /** Text under the header in every state (the Invitations description: owner A5). */
   intro?: ReactNode;
-  /** Shown below the card when the data is an empty list. */
+  /** Shown below the card when the data is an empty array (array data only; other data is never "empty"). */
   empty?: ReactNode;
   forbidden: ReactNode;
   children: (data: T) => ReactNode;
@@ -249,13 +276,13 @@ export function LoadedSection<T>({ id, title, description, actions, className, s
     : isEmpty ? empty
     : null;
   const body =
-    state.kind === "loading" ? <ListSkeleton label={loadingLabel} rows={loadingRows} rowClass={rowClass} />
+    state.kind === "loading" ? <ListSkeleton label={loadingLabel} rows={loadingRows} rowClass={rowClass} inset={inset} />
     : ready && !isEmpty ? children(state.data)
     : null;
   const introText = intro ? <p className="-mt-2 max-w-prose text-sm text-muted-foreground text-pretty">{intro}</p> : null;
   return (
     <>
-      <PageSection id={id} title={title} description={description} actions={actions} className={ready && !isEmpty ? className : undefined}>
+      <PageSection id={id} title={title} description={description} actions={actions} className={(ready && !isEmpty) || state.kind === "loading" ? className : undefined}>
         {introText ? (
           <div className="flex flex-col gap-4">
             {introText}

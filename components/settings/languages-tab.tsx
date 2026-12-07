@@ -19,7 +19,7 @@ type Choice = { work: ContentLanguage; post: ContentLanguage };
 export function LanguagesTab({ workspaceId, brandId, canEdit }: { workspaceId: string; brandId: string; canEdit: boolean }) {
   const base = brandBase(workspaceId, brandId);
   const fetcher = useCallback(() => languagesApi.get(base), [base]);
-  const { state, reload } = useLoad(fetcher, { cacheKey: `languages:${workspaceId}:${brandId}` });
+  const { state, reload, set } = useLoad(fetcher, { cacheKey: `languages:${workspaceId}:${brandId}` });
   const [choice, setChoice] = useState<Choice | null>(null);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -31,7 +31,8 @@ export function LanguagesTab({ workspaceId, brandId, canEdit }: { workspaceId: s
       const next = await languagesApi.save(base, { workLanguage: shown.work, contentLanguage: shown.post });
       rememberLanguages(base, next);
       setChoice(null);
-      reload();
+      // The answer is the saved pair: shown and cached now, no second read.
+      set(next);
       setNote({ ok: true, text: "Saved. Agents use these languages from their next run." });
     } catch (e) {
       setNote({ ok: false, text: errorMessage(e, "Couldn't save the languages. Try again.") });

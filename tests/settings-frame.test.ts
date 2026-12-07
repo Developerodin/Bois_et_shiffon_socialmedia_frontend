@@ -51,7 +51,14 @@ describe("LoadedSection", () => {
   it("ready: the rows are in the card, with the list inset class", () => {
     const html = render({ kind: "ready", data: ["a@example.com"] });
     expect(inSection(html, "data-list")).toBe(true);
-    expect(html).toMatch(/<div class="[^"]*pb-0[^"]*"><div class="flex flex-col gap-4">/);
+    // The card's body carries the caller's class, and holds the intro then the list.
+    const body = html.slice(html.indexOf("</h2>"));
+    expect(body).toMatch(/class="[^"]*\bpb-0\b/);
+    expect(body.indexOf("People you&#x27;ve asked")).toBeLessThan(body.indexOf("data-list"));
+  });
+
+  it("loading keeps the caller's class too, so the card's padding doesn't jump when the rows arrive", () => {
+    expect(render({ kind: "loading" }).slice(0, render({ kind: "loading" }).indexOf("aria-busy"))).toMatch(/\bpb-0\b/);
   });
 
   it("empty, forbidden and error sit below the card, never in it", () => {
@@ -70,13 +77,15 @@ describe("LoadedSection", () => {
         forbidden: null, children: () => createElement("ul", { "data-list": "" }),
       }),
     );
-    expect(html).toContain('<div class="px-5 py-4"><ul data-list=""></ul></div>');
+    // No wrapper between the card's body and the list: the list's -mx-5 inset meets the card edge.
+    expect(html).toMatch(/<div class="[^"]*"><ul data-list=""><\/ul><\/div><\/section>$/);
   });
 });
 
 describe("SettingsTab", () => {
   it("is the named settings container, with the intro first", () => {
     const html = renderToStaticMarkup(SettingsTab({ intro: "Configure your time zone.", children: createElement("section") }));
-    expect(html).toBe('<div class="@container/settings flex min-w-0 flex-col gap-5"><p class="max-w-prose text-sm text-muted-foreground">Configure your time zone.</p><section></section></div>');
+    expect(html).toMatch(/^<div class="[^"]*@container\/settings[^"]*">/);
+    expect(html.indexOf("Configure your time zone.")).toBeLessThan(html.indexOf("<section>"));
   });
 });

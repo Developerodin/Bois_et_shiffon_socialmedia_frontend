@@ -112,6 +112,7 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
         loadingLabel="Loading invitations"
         // The real rows' height (measured 2026-12-07): 75 px side by side, about 128 px stacked.
         rowClass="h-32 @2xl/settings:h-[75px]"
+        inset
         empty={
           <EmptyState
             icon={Mail}

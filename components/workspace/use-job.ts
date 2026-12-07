@@ -42,6 +42,8 @@ export function nextDelay(intervals: Intervals, elapsedMs: number, errors: numbe
 
 // Last response per URL, shared by every panel on the page: a post opened from the calendar shows at once,
 // and a fresh response (e.g. after an edit) updates every panel showing that URL, not just the one that asked.
+// Not Settings' LoadCacheContext (components/settings/shared.tsx): this store is app-wide and keyed by URL for polled jobs;
+// that one lives only while the Settings board is mounted and is keyed per tab, workspace and business.
 const lastResponse = new Map<string, unknown>();
 const fetchedAt = new Map<string, number>();
 // How many times putShared answered a URL: a read that started before the latest one is older than it.
