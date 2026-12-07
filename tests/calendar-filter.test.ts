@@ -24,9 +24,10 @@ describe("isOverdue", () => {
     expect(isOverdue(item({ status: "SCHEDULED", scheduledFor: "2026-11-20T11:44:00Z" }), now)).toBe(true);
     expect(isOverdue(item({ status: "SCHEDULED", scheduledFor: past }), now)).toBe(true);
   });
-  it("is a by-hand story past its time, in any status", () => {
+  it("is a by-hand story past its time while it is still open, never a closed one", () => {
     expect(isOverdue(item({ status: "SCHEDULED", byHand: true, scheduledFor: past }), now)).toBe(true);
     expect(isOverdue(item({ status: "SCHEDULED", byHand: true, scheduledFor: soon }), now)).toBe(false);
+    for (const status of ["PUBLISHED", "REVIEWED", "REJECTED", "CANCELLED"]) expect(isOverdue(item({ status, byHand: true, scheduledFor: past }), now)).toBe(false);
   });
 });
 
@@ -86,6 +87,10 @@ describe("filterItems", () => {
     expect(ids({ need: "overdue" })).toEqual(["5"]);
     expect(ids({ need: "blocked" })).toEqual(["4"]);
     expect(ids({ need: "week" })).toEqual(["1"]);
+  });
+  it("need=overdue keeps an open by-hand story past its time and leaves out a closed one", () => {
+    const stories = [item({ id: "s1", status: "SCHEDULED", byHand: true, scheduledFor: past }), item({ id: "s2", status: "PUBLISHED", byHand: true, scheduledFor: past })];
+    expect(filterItems(stories, { need: "overdue" }, "me", now).map((i) => i.id)).toEqual(["s1"]);
   });
   it("keeps everything for owner me when me is unknown", () => expect(filterItems(items, { owner: "me" }, null, now).map((i) => i.id)).toEqual(["1", "2", "3", "4", "5"]));
   it("combines filters", () => expect(ids({ channel: "INSTAGRAM_POST", owner: "none" })).toEqual(["3"]));
