@@ -121,7 +121,7 @@ test("time zone: unset, pick, save, cancel, unsaved guard", async ({ page }) => 
   await pick(page, "france", /^Paris, France, Europe\/Paris/);
   await expect(zoneSection(page).getByText("will use Europe/Paris", { exact: false })).toBeVisible();
   await expect(scheduleSection(page).getByText("Uses Asia/Kolkata until you save the new time zone", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: "Cancel" }).first().click();
+  await zoneSection(page).getByRole("button", { name: "Cancel" }).click();
   await expect(zoneSection(page).getByText("Saved", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save time zone" })).toBeDisabled();
 });
