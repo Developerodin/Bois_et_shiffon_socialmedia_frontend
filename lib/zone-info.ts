@@ -18,7 +18,9 @@ export function nextOffsetChange(zone: string, now: Date = new Date()): OffsetCh
   const key = `${zone}|${Math.floor(now.getTime() / 60_000)}`;
   if (memo.has(key)) return memo.get(key)!;
   if (memo.size > 200) memo.clear();
-  let lo = now.getTime();
+  // Start on the whole minute: with `now`'s seconds kept, (lo, hi] ends a few ms past a minute and the halving below
+  // can stall one minute short of the change, forever.
+  let lo = Math.floor(now.getTime() / 60_000) * 60_000;
   const start = offsetMinutes(zone, now);
   let found: OffsetChange | null = null;
   for (let i = 0; i < 366; i++) {
@@ -28,7 +30,8 @@ export function nextOffsetChange(zone: string, now: Date = new Date()): OffsetCh
       // The change is in (lo, hi]: halve to the minute.
       let a = lo;
       let b = hi;
-      while (b - a > 60_000) {
+      // Halving a day to the minute takes 11 steps; the cap only guards against a stall like the one above.
+      for (let n = 0; b - a > 60_000 && n < 40; n++) {
         const mid = Math.floor((a + b) / 2 / 60_000) * 60_000;
         if (offsetMinutes(zone, new Date(mid)) === start) a = mid;
         else b = mid;

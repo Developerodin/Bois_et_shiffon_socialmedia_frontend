@@ -19,6 +19,11 @@ describe("nextOffsetChange", () => {
     // Sydney leaves daylight saving on the first Sunday of April 2027 (03:00 AEDT = 16:00Z the day before).
     expect(change("Australia/Sydney", "2027-03-20T00:00:00Z")).toEqual({ at: "2027-04-03T16:00:00.000Z", from: 660, to: 600 });
   });
+  it("ends when now is seconds past the minute exactly a day before a change", () => {
+    expect(change("Europe/Paris", "2027-03-27T01:00:00.004Z")).toEqual({ at: "2027-03-28T01:00:00.000Z", from: 60, to: 120 });
+    expect(change("Europe/Paris", "2027-03-27T01:00:30Z")).toEqual({ at: "2027-03-28T01:00:00.000Z", from: 60, to: 120 });
+    expect(change("America/New_York", "2027-03-13T07:00:00.010Z")).toEqual({ at: "2027-03-14T07:00:00.000Z", from: -300, to: -240 });
+  });
   it("has none for a zone without clock changes", () => {
     expect(change("Asia/Kolkata", "2026-12-07T00:00:00Z")).toBeNull();
     expect(change("UTC", "2026-12-07T00:00:00Z")).toBeNull();
