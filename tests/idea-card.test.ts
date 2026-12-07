@@ -30,7 +30,7 @@ describe("IdeaCard", () => {
     };
     const noop = () => {};
     const html = renderToStaticMarkup(
-      createElement(IdeaCard, { o, canSelect: true, selected: false, onToggle: noop, canDecide: true, canRead: false, deciding: null, onSet: noop, translating: false, onTranslate: noop, onShowOriginal: noop, onOpenPost: noop }),
+      createElement(IdeaCard, { o, canSelect: true, selected: false, onToggle: noop, canDecide: true, canRead: false, busy: null, onAction: noop, translating: false, onTranslate: noop, onShowOriginal: noop, onOpenPost: noop }),
     );
     expect(html).toContain("Strong product fit");
     expect(html).toContain("Evergreen");
@@ -41,5 +41,67 @@ describe("IdeaCard", () => {
     expect(html).toContain("Shortlist");
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain("javascript:"); // neither the bad thumbnail nor the bad source is rendered
+  });
+});
+
+describe("IdeaCard with the lifecycle (Scout's drawer)", () => {
+  const base = {
+    id: "i1", title: "Oak care", summary: "Care steps.", angle: "", channels: ["INSTAGRAM_POST"], decision: "RECOMMEND" as const,
+    reason: "Asked often", score: 50, timing: null, sources: [], createdAt: "2026-12-01T00:00:00Z",
+  };
+  const noop = () => {};
+  async function html(o: Record<string, unknown>, over: Record<string, unknown> = {}) {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { IdeaCard } = await import("@/components/agents/drawer/idea-card");
+    return renderToStaticMarkup(
+      createElement(IdeaCard, { o: { ...base, ...o } as never, canSelect: true, selected: false, onToggle: noop, canDecide: true, canRead: false, busy: null, onAction: noop, lifecycle: true, translating: false, onTranslate: noop, onShowOriginal: noop, onOpenPost: noop, fmt: () => "Tue 9 Dec, 09:00", zone: "UTC", ...over }),
+    );
+  }
+
+  it("offers Shortlist, Snooze and Dismiss on an idea to review, and nothing to decide without content.create", async () => {
+    const h = await html({ status: "NEW" });
+    expect(h).toContain(">Shortlist<");
+    expect(h).toContain("Snooze");
+    expect(h).toContain(">Dismiss<");
+    expect(h).toContain("More for Oak care"); // Archive lives in More
+    const reader = await html({ status: "NEW" }, { canDecide: false });
+    expect(reader).not.toContain(">Shortlist<");
+    expect(reader).not.toContain("Snooze");
+  });
+
+  it("labels an idea asking for a re-check, with Keep as is", async () => {
+    const h = await html({ status: "NEEDS_REFRESH" });
+    expect(h).toContain("Needs a re-check");
+    expect(h).toContain("Keep as is");
+  });
+
+  it("says when a snooze ends, in the brand's zone", async () => {
+    const h = await html({ status: "SNOOZED", snoozedUntil: new Date(Date.now() + 2 * 86_400_000).toISOString() });
+    expect(h).toContain("Back in To review Tue 9 Dec, 09:00");
+    expect(h).toContain("Snooze again");
+    expect(h).toContain("Back to review");
+  });
+
+  it("offers only Dismiss once the window passed, and opens a planned idea's own post", async () => {
+    const h = await html({ status: "SHORTLISTED", validUntil: "2020-01-01T00:00:00Z" });
+    expect(h).toContain("Window passed");
+    expect(h).not.toContain("Back to review");
+    expect(h).toContain(">Dismiss<");
+    const planned = await html({ status: "PLANNED", postIds: ["p9"] });
+    expect(planned).toContain("Open post");
+    expect(planned).not.toContain('type="checkbox"');
+  });
+
+  it("is focusable for the list's keys when given a tabIndex", async () => {
+    expect(await html({ status: "NEW" }, { tabIndex: 0 })).toContain('tabindex="0"');
+  });
+
+  it("skips re-rendering for a polled copy of the same idea, not for a changed one", async () => {
+    const { sameCard } = await import("@/components/agents/drawer/idea-card");
+    const props = { o: { ...base, status: "NEW", updatedAt: "a" }, busy: null, selected: false } as never;
+    expect(sameCard(props, { ...(props as object), o: { ...base, status: "NEW", updatedAt: "a" } } as never)).toBe(true);
+    expect(sameCard(props, { ...(props as object), o: { ...base, status: "SHORTLISTED", updatedAt: "b" } } as never)).toBe(false);
+    expect(sameCard(props, { ...(props as object), selected: true } as never)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronRight, ExternalLink, LoaderCircle, MoreHorizontal, Undo2, X } from "lucide-react";
-import type { IdeaCardProps } from "@/components/agents/drawer/idea-card";
+import type { TranslatedIdea } from "@/components/languages/languages";
 import { selectable } from "@/components/agents/drawer/drawer-lists";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -12,11 +12,31 @@ import { safeHttpUrl } from "@/shared";
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommended", HOLD: "Scout advises hold", REJECT: "Scout advises skip" };
 const STATUS: Partial<Record<Opportunity["status"], string>> = { SHORTLISTED: "Shortlisted", DISMISSED: "Dismissed", PLANNED: "Planned" };
 
+export type LegacyIdeaCardProps = {
+  o: Opportunity;
+  /** The machine translation shown instead of the original, if the person asked for it. */
+  t?: TranslatedIdea;
+  canSelect: boolean;
+  selected: boolean;
+  onToggle: () => void;
+  canDecide: boolean;
+  canRead: boolean;
+  /** `${id}:${status}` of the change in flight, any idea's. */
+  deciding: string | null;
+  onSet: (status: "NEW" | "SHORTLISTED" | "DISMISSED") => void;
+  translating: boolean;
+  onTranslate: () => void;
+  onShowOriginal: () => void;
+  postId?: string;
+  onOpenPost: (id: string) => void;
+  onOpenPosts?: () => void;
+};
+
 /**
  * The idea card before the Scout ideas redesign, shown while the flag `scout-ideas` is off (IdeaCard when it is on).
  * ponytail: delete with the flag.
  */
-export function LegacyIdeaCard({ o, t, canSelect, selected, onToggle, canDecide, canRead, deciding, onSet, translating, onTranslate, onShowOriginal, postId, onOpenPost }: IdeaCardProps) {
+export function LegacyIdeaCard({ o, t, canSelect, selected, onToggle, canDecide, canRead, deciding, onSet, translating, onTranslate, onShowOriginal, postId, onOpenPost }: LegacyIdeaCardProps) {
   const title = t?.title ?? o.title;
   const sources = o.sources.flatMap((s) => {
     const u = safeHttpUrl(s.url);

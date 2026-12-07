@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AgentSummary } from "@/components/agents/api";
-import { IdeaCard } from "@/components/agents/drawer/idea-card";
+import { ScoutIdeaList } from "@/components/agents/drawer/idea-list";
 import { LegacyIdeaCard } from "@/components/agents/drawer/legacy-idea-card";
 import { useFeatureOn } from "@/components/shell/features";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
@@ -112,12 +112,16 @@ export function RunWatch({ base, runId, onFailed, onDone }: { base: string; runI
  * the plan waits for a review like every workflow's; a workflow takes MAX_WORKFLOW_IDEAS ideas, which the label says.
  * There is no Hold action: the server's idea statuses are New, Shortlisted and Dismissed (Hold is Scout's advice only).
  */
-export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
+export function ScoutOutputs(props: DrawerOutputsProps) {
+  // Flag `scout-ideas`: the paged idea list with the lifecycle (plan 2026-12-04-scout-ideas.md); off, the list as before.
+  // ponytail: delete LegacyScoutOutputs with the flag.
+  return useFeatureOn("scout-ideas") ? <ScoutIdeaList {...props} /> : <LegacyScoutOutputs {...props} />;
+}
+
+/** Scout's Outputs before the redesign (flag `scout-ideas` off): the legacy list, its first 100 ideas, PATCH { status }. */
+function LegacyScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
   const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>).data;
-  // Flag `scout-ideas`: the compact cards (plan 2026-12-04-scout-ideas.md); off, the cards as before.
-  const compact = useFeatureOn("scout-ideas");
-  const Card = compact ? IdeaCard : LegacyIdeaCard;
   const canDecide = perms.includes("content.create");
   const canPlan = perms.includes("agents.run");
   const canRead = perms.includes("agents.read");
@@ -199,9 +203,9 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
           {shown.length === 0 ? (
             <p className="px-4 py-6 text-sm text-muted-foreground">{EMPTY[filter]}</p>
           ) : (
-            <ul className={compact ? "flex flex-col gap-2 px-4 pb-4" : "divide-y divide-border border-t border-border"}>
+            <ul className="divide-y divide-border border-t border-border">
               {shown.map((o) => (
-                <Card
+                <LegacyIdeaCard
                   key={o.id}
                   o={o}
                   t={shownTranslated.has(o.id) ? translations.get(o.id) : undefined}

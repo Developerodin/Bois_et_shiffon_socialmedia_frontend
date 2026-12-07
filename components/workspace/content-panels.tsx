@@ -58,6 +58,7 @@ import { PlatformChips, PlatformFilter } from "@/components/filters/platform-fil
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { platformOptions } from "@/lib/platform-filter";
 import { ideasAnnouncement } from "@/lib/ideas-filter";
+import { leavesList, type IdeaActionBody, type IdeaActionKey } from "@/components/agents/drawer/idea-actions";
 
 /* ───────────── shared types + data ───────────── */
 
@@ -203,8 +204,11 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   const setPlatforms = (platforms: string[]) => setFilter({ ...filter, platforms });
   const filterBox = useRef<HTMLDivElement>(null);
   const focusTrigger = useCallback(() => filterBox.current?.querySelector<HTMLElement>("button[aria-haspopup]") ?? null, []);
-  // A planned idea links to the post made from it: read from the calendar's own (shared) list, no extra request.
-  const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>, !!onOpenPost).data;
+  // Flag `scout-ideas`: the drawer's compact IdeaCard here too (one idea card), else the cards as before.
+  const compact = useFeatureOn("scout-ideas");
+  // A planned idea links to the post made from it: read from the calendar's own (shared) list, no extra request. With
+  // the flag on, the paged rows carry each planned idea's postIds, so the content list isn't polled for it.
+  const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>, !!onOpenPost && !compact).data;
   const [error, setError] = useState<string | null>(null);
   // Translate: while on, the shown ideas in the team language (machine translation, display only), until Show original.
   const [translateOn, setTranslateOn] = useState(false);
@@ -229,8 +233,6 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   }, [translateOn, shownIds, base]);
   const translated = translateOn ? translations : null;
   const canDecide = perms.includes("content.create");
-  // Flag `scout-ideas`: the drawer's compact IdeaCard here too (one idea card), else the cards as before.
-  const compact = useFeatureOn("scout-ideas");
   // The idea being updated and the status it is moving to, so its button can say so.
   const [deciding, setDeciding] = useState<{ id: string; status: Opportunity["status"] } | null>(null);
   const scoutPrice = useRunPrice(workspaceIdOf(base), "scout");
@@ -247,6 +249,29 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
       setDeciding(null);
     }
   }
+
+  // Flag on: the lifecycle's action body (PATCH { action }); a card its action takes out of this list is hidden at once.
+  const hide = ideas.hide;
+  const unhide = ideas.unhide;
+  const refreshIdeas = ideas.refresh;
+  const [acting, setActing] = useState<{ id: string; action: IdeaActionKey } | null>(null);
+  const act = useCallback(async (id: string, body: IdeaActionBody) => {
+    setError(null);
+    setActing({ id, action: body.action });
+    const leaves = leavesList(filter.status, body.action);
+    if (leaves) hide([id]);
+    try {
+      await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
+      await refreshIdeas();
+    } catch (e) {
+      if (leaves) unhide([id]);
+      setError(errorMessage(e, "Couldn't update that idea. Your role may not allow it."));
+    } finally {
+      setActing(null);
+    }
+  }, [base, filter.status, hide, unhide, refreshIdeas]);
+  const noop = useCallback(() => {}, []);
+  const openPost = useCallback((id: string) => onOpenPost?.(id), [onOpenPost]);
 
   if (!data) return ideas.failed ? <LoadFailed what="ideas" onRetry={ideas.reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading ideas" rows={3} /></div>;
   const shown = data;
@@ -343,17 +368,18 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
                   t={translated?.get(o.id)}
                   canSelect={false}
                   selected={false}
-                  onToggle={() => {}}
+                  onToggle={noop}
                   canDecide={canDecide}
                   // Translate is the panel's one toggle above, not a menu per card.
                   canRead={false}
-                  deciding={deciding ? `${deciding.id}:${deciding.status}` : null}
-                  onSet={(status) => void set(o.id, status)}
+                  busy={acting?.id === o.id ? acting.action : null}
+                  locked={!!acting && acting.id !== o.id}
+                  onAction={act}
                   translating={false}
-                  onTranslate={() => {}}
-                  onShowOriginal={() => {}}
-                  postId={o.status === "PLANNED" && onOpenPost ? postByIdea?.get(o.id) : undefined}
-                  onOpenPost={(id) => onOpenPost?.(id)}
+                  onTranslate={noop}
+                  onShowOriginal={noop}
+                  postId={o.status === "PLANNED" && onOpenPost ? (o.postIds?.[0] ?? postByIdea?.get(o.id)) : undefined}
+                  onOpenPost={openPost}
                   onOpenPosts={onOpenPosts}
                 />
               ))}
