@@ -9,6 +9,7 @@ import { NewTaskDialog } from "@/components/tasks/new-task-dialog";
 import { NoteToTasksDialog } from "@/components/tasks/note-to-tasks-dialog";
 import { NewProject } from "@/components/tasks/project-list";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useHydrated } from "@/lib/media-query";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { navigate, postHref, samePage, taskHref } from "@/lib/workspace-view";
@@ -45,7 +46,14 @@ export function QuickCreate({ base, perms, userId, reelsOn = false }: { base: st
   const [which, setWhich] = useState<Kind | null>(null);
   const items = quickCreateItems(perms);
   const all = perms.includes("tasks.all");
+  const hydrated = useHydrated();
   if (!items.length) return null;
+  const trigger = (
+    <button type="button" aria-haspopup="menu" className={tool}>
+      <Plus className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+      <span className="sr-only sm:not-sr-only">New</span>
+    </button>
+  );
 
   const dialog = (k: Kind) => ({ open: which === k, onOpenChange: (o: boolean) => setWhich(o ? k : null) });
   // The new item opens where it lives; leaving this page asks about unsaved work here first.
@@ -57,21 +65,21 @@ export function QuickCreate({ base, perms, userId, reelsOn = false }: { base: st
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button type="button" className={tool}>
-            <Plus className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-            <span className="sr-only sm:not-sr-only">New</span>
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {items.map((i) => (
-            <DropdownMenuItem key={i.kind} onSelect={() => setWhich(i.kind)}>
-              {i.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {/* A plain button until hydrated, so the server never renders Radix's useId ids (useHydrated). */}
+      {hydrated ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {items.map((i) => (
+              <DropdownMenuItem key={i.kind} onSelect={() => setWhich(i.kind)}>
+                {i.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        trigger
+      )}
       <NewTaskDialog base={base} projectId={projectIdOf(pathname)} all={all} userId={userId} {...dialog("task")} onCreated={(t) => go(taskHref(pathname, window.location.search, t.id))} />
       <NewPostDialog base={base} canCreate={perms.includes("content.create")} reelsOn={reelsOn} {...dialog("post")} onCreated={(id) => go(postHref(pathname, window.location.search, id))} />
       <Dialog {...dialog("project")}>

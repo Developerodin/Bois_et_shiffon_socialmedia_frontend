@@ -25,3 +25,11 @@ export function useMediaQuery(query: string) {
 export const useLg = () => useMediaQuery(LG);
 /** 1280 px or wider. */
 export const useXl = () => useMediaQuery(XL);
+
+const noSubscribe = () => () => {};
+/**
+ * False on the server and while hydrating, true once mounted in the browser. For a Radix menu in the top bar: its
+ * ids come from useId, which React can number differently on the client when a component's code arrives after
+ * hydration starts (see app/(shell)/layout.tsx), so the menu renders as a plain button until hydration is done.
+ */
+export const useHydrated = () => useSyncExternalStore(noSubscribe, () => true, () => false);
