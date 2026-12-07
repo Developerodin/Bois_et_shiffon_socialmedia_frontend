@@ -93,6 +93,14 @@ describe("IdeaCard with the lifecycle (Scout's drawer)", () => {
     expect(planned).not.toContain('type="checkbox"');
   });
 
+  it("says a dismissed idea's window has passed and offers no way back, only Archive", async () => {
+    const h = await html({ status: "DISMISSED", validUntil: "2020-01-01T00:00:00Z" });
+    expect(h).toContain("Its window has passed.");
+    expect(h).not.toContain("Back to review");
+    expect(h).not.toContain(">Shortlist<");
+    expect(h).toContain('data-idea-actions="archive"');
+  });
+
   it("renders with its Snooze menu opened by the list's Z key, and lists what the keys may do", async () => {
     const h = await html({ status: "NEW" }, { tabIndex: 0, snoozeMenuOpen: true, onSnoozeMenuClosed: noop });
     expect(h).toContain('data-idea-actions="shortlist snooze dismiss archive"');

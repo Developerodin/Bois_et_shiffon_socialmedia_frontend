@@ -29,7 +29,7 @@ import type { Opportunity } from "@/components/workspace/content-panels";
 import { ideasAnnouncement, narrowCount, type IdeasFilter } from "@/lib/ideas-filter";
 import { platformOptions } from "@/lib/platform-filter";
 import { cn } from "@/lib/utils";
-import { IDEA_ACTION_TARGET, IDEA_FORMATS, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaTab } from "@/shared";
+import { IDEA_ACTION_TARGET, IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaTab } from "@/shared";
 
 const TABS: readonly { value: IdeaTab; label: string }[] = [
   { value: "review", label: "To review" },
@@ -186,7 +186,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const titleOf = useCallback((id: string) => picked.get(id)?.title ?? items?.find((o) => o.id === id)?.title, [picked, items]);
 
   /** Undo a done action: each idea back to its previous status, from the snapshot taken before it. */
-  const undo = useCallback(async (did: IdeaActionKey, changed: { id: string; from: Opportunity["status"] }[], before: ReadonlyMap<string, Opportunity>) => {
+  const undo = useCallback(async (did: IdeaActionKey, changed: IdeaBulkResult["changed"], before: ReadonlyMap<string, Opportunity>) => {
     const { steps, skipped } = undoSteps(did, changed, before, zones.brand, new Date());
     try {
       // Each step expects the status its ideas have now: one someone changed meanwhile is named and left as it is.
@@ -205,7 +205,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     }
   }, [base, zones.brand, unhide, refresh]);
 
-  const offerUndo = useCallback((did: IdeaActionKey, changed: { id: string; from: Opportunity["status"] }[], before: ReadonlyMap<string, Opportunity>) => {
+  const offerUndo = useCallback((did: IdeaActionKey, changed: IdeaBulkResult["changed"], before: ReadonlyMap<string, Opportunity>) => {
     if (!changed.length || !undoSteps(did, changed, before, zones.brand, new Date()).steps.length) return;
     toast({ tone: "success", title: doneText(did, changed.length), action: { label: "Undo", onAction: () => void undo(did, changed, before) } });
   }, [undo, zones.brand]);
@@ -260,7 +260,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     const leaves = leavesList(tab, body.action);
     if (leaves) hide(ids);
     try {
-      const r = await request<{ ok: true; changed: { id: string; from: Opportunity["status"] }[] }>(`${base}/opportunities/bulk`, { method: "POST", body: JSON.stringify({ ids, ...body }) });
+      const r = await request<IdeaBulkResult>(`${base}/opportunities/bulk`, { method: "POST", body: JSON.stringify({ ids, ...body }) });
       setPicked(new Map());
       setReasoning(false);
       setReason("");
@@ -464,7 +464,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
           {reasoning && (
             <form className="flex flex-col gap-2" onSubmit={(e) => (e.preventDefault(), void bulk(reason.trim() ? { action: "dismiss", reason: reason.trim() } : { action: "dismiss" }))}>
               <label className="text-xs font-medium" htmlFor="scout-dismiss-reason">Why dismiss these? (optional, helps Scout)</label>
-              <Textarea id="scout-dismiss-reason" value={reason} maxLength={300} rows={2} onChange={(e) => setReason(e.target.value)} className="min-h-16" />
+              <Textarea id="scout-dismiss-reason" value={reason} maxLength={IDEA_REASON_MAX} rows={2} onChange={(e) => setReason(e.target.value)} className="min-h-16" />
               <span className="flex gap-2">
                 <Button size="sm" type="submit" disabled={bulkBusy}>Dismiss {picked.size}</Button>
                 <Button size="sm" variant="ghost" type="button" onClick={() => setReasoning(false)}>Cancel</Button>

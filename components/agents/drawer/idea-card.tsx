@@ -12,11 +12,12 @@ import type { Opportunity } from "@/components/workspace/content-panels";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { foundAgo, selectable } from "@/components/agents/drawer/drawer-lists";
 import { ideaView, snoozeBounds, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
-import { IDEA_SIGNAL_LABEL, productName, safeHttpUrl, type IdeaActionKey, type IdeaSnoozePreset } from "@/shared";
+import { IDEA_SIGNAL_LABEL, IDEA_SNOOZE_PRESETS, productName, safeHttpUrl, type IdeaActionKey, type IdeaSnoozePreset } from "@/shared";
 
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommended", HOLD: "Scout advises hold", REJECT: "Scout advises skip" };
 const STATUS: Partial<Record<Opportunity["status"], string>> = { SHORTLISTED: "Shortlisted", DISMISSED: "Dismissed", PLANNED: "Planned", ARCHIVED: "Archived", EXPIRED: "Window passed", SNOOZED: "Snoozed" };
 const STATUS_TONE: Partial<Record<Opportunity["status"], string>> = { DISMISSED: "REJECTED", PLANNED: "APPROVED", EXPIRED: "REJECTED" };
+const PRESET_TEXT: Record<IdeaSnoozePreset, string> = { tomorrow: "Until tomorrow", next_week: "Until next week" };
 const BUSY_TEXT: Record<IdeaActionKey, string> = { shortlist: "Shortlisting…", restore: "Moving…", dismiss: "Dismissing…", snooze: "Snoozing…", archive: "Archiving…" };
 
 export type IdeaCardProps = {
@@ -59,7 +60,7 @@ export type IdeaCardProps = {
 };
 
 /**
- * Snooze: Tomorrow, Next week, or a day (tomorrow to 180 days ahead in the brand's zone).
+ * Snooze: Tomorrow, Next week, or a day (tomorrow to IDEA_SNOOZE_MAX_DAYS ahead in the brand's zone).
  * `keyOpen`: opened from the keyboard (the list's Z) rather than its button; `onKeyClose` when that menu closes. Then
  * closing it (Escape, a pick) or cancelling the date gives focus back to `returnFocus` (the card), not the button,
  * unless focus already moved on in the list (the card left it and the next one took focus).
@@ -126,8 +127,9 @@ export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Sno
           backToCard();
         }}
       >
-        <DropdownMenuItem onSelect={() => onSnooze("tomorrow")}>Until tomorrow</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onSnooze("next_week")}>Until next week</DropdownMenuItem>
+        {IDEA_SNOOZE_PRESETS.map((p) => (
+          <DropdownMenuItem key={p} onSelect={() => onSnooze(p)}>{PRESET_TEXT[p]}</DropdownMenuItem>
+        ))}
         <DropdownMenuItem onSelect={() => ((byKey.current = false), setPicking(true))}>Pick a date…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -317,7 +319,8 @@ function IdeaCardView({ o, t, canSelect, selected, onToggle, canDecide, canRead,
                 : a === "snooze" ? <SnoozeMenu key={a} title={title} disabled={disabled} busy={busy === "snooze"} zone={zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} onSnooze={(until) => act({ action: "snooze", until })} label={view.kind === "snoozed" ? "Snooze again" : "Snooze"} keyOpen={snoozeMenuOpen} onKeyClose={() => onSnoozeMenuClosed?.(o.id)} returnFocus={() => self.current} />
                 : null,
               )}
-              {view.kind === "expired" && o.status !== "EXPIRED" && <span className="text-xs text-muted-foreground">Its window has passed.</span>}
+              {/* Past its window and not marked Expired yet (or dismissed, archived): only Dismiss or Archive is left. */}
+              {o.status !== "EXPIRED" && !!o.validUntil && Date.parse(o.validUntil) <= now && <span className="text-xs text-muted-foreground">Its window has passed.</span>}
             </>
           ) : null}
           <Button size="sm" variant="ghost" data-idea-expand aria-expanded={open} aria-controls={open ? detailsId : undefined} onClick={() => setOpen((v) => !v)} className="ml-auto">
