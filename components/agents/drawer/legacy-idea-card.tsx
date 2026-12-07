@@ -6,7 +6,8 @@ import { selectable } from "@/components/agents/drawer/drawer-lists";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { CHANNEL_LABEL, type Opportunity } from "@/components/workspace/content-panels";
+import type { Opportunity } from "@/components/workspace/content-panels";
+import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { safeHttpUrl } from "@/shared";
 
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommended", HOLD: "Scout advises hold", REJECT: "Scout advises skip" };
