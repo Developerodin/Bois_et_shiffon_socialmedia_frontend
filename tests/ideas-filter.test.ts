@@ -161,6 +161,32 @@ describe("reading the list after actions", () => {
     }
   });
 
+  it("runs one read at a time, with one more queued behind it for the calls that came meanwhile", async () => {
+    const { createBurst } = await import("@/lib/ideas-filter");
+    let reads = 0;
+    let open = 0;
+    let most = 0;
+    const gates: (() => void)[] = [];
+    const b = createBurst(async () => {
+      reads++;
+      most = Math.max(most, ++open);
+      await new Promise<void>((r) => gates.push(r));
+      open--;
+    }, 0);
+    const first = b.now();
+    const second = b.now(); // during the first read: queued
+    const third = b.now(); // folds into the queued one
+    await Promise.resolve();
+    expect(reads).toBe(1);
+    gates.shift()!();
+    await first;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(reads).toBe(2);
+    gates.shift()!();
+    await Promise.all([second, third]);
+    expect([reads, most]).toEqual([2, 1]);
+  });
+
   it("resolves every caller even when the read fails (the list shows its own error)", async () => {
     const { createBurst } = await import("@/lib/ideas-filter");
     const b = createBurst(async () => {

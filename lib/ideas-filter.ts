@@ -179,23 +179,39 @@ export function tailAction(tail: TailKey | null, page: { nextCursor: string | nu
 
 /**
  * A trailing debounce for "read the list again" after actions: calls within `ms` of each other share one run of
- * `run`, and every caller's promise resolves when that run ends (failed or not). `now()` runs at once (and folds in any
- * call waiting), for a caller that waits on the read (the panel's flag-off buttons). `flush()`: run now if anything waits.
+ * `run`, and every caller's promise resolves when the run that includes it ends (failed or not). At most one run at a
+ * time: a fire while one runs queues one more run behind it, which takes every caller waiting by then (so a read never
+ * races an older one). `now()` runs at once, or next if a run is out (and folds in any call waiting), for a caller that
+ * waits on the read (the panel's flag-off buttons; ponytail: delete with the flag). `flush()`: run now if anything waits.
  */
 export function createBurst(run: () => Promise<void>, ms: number) {
   let waiting: (() => void)[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let running = false;
+  let queued = false;
   const fire = async () => {
     clearTimeout(timer);
     timer = undefined;
-    const done = waiting;
-    waiting = [];
+    if (running) {
+      queued = true;
+      return;
+    }
+    running = true;
     try {
-      await run();
-    } catch {
-      // The read reports its own failure (the list's failed state); callers only wait for it to end.
+      do {
+        queued = false;
+        const done = waiting;
+        waiting = [];
+        try {
+          await run();
+        } catch {
+          // The read reports its own failure (the list's failed state); callers only wait for it to end.
+        } finally {
+          done.forEach((fn) => fn());
+        }
+      } while (queued);
     } finally {
-      done.forEach((fn) => fn());
+      running = false;
     }
   };
   return {
