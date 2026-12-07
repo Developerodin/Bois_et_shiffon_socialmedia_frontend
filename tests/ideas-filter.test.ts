@@ -9,10 +9,10 @@ const base = "/api/v1/workspaces/w/brands/b";
 
 describe("Ideas filter state and query", () => {
   it("asks the server for status AND (platforms OR unassigned), a page at a time", () => {
-    expect(ideasPageUrl(base, DEFAULT_IDEAS_FILTER)).toBe(`${base}/opportunities?status=open&limit=30&facets=0`);
+    expect(ideasPageUrl(base, DEFAULT_IDEAS_FILTER)).toBe(`${base}/opportunities?status=open&limit=20&facets=0`);
     expect(ideasFacetsUrl(base, "all")).toBe(`${base}/opportunities?status=all&limit=1`);
     const url = new URL(ideasPageUrl(base, { status: "all", platforms: ["instagram", "pinterest", "unassigned"] }, "CUR"), "http://x");
-    expect(Object.fromEntries(url.searchParams)).toEqual({ status: "all", platforms: "instagram,pinterest", unassigned: "1", limit: "30", facets: "0", cursor: "CUR" });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ status: "all", platforms: "instagram,pinterest", unassigned: "1", limit: "20", facets: "0", cursor: "CUR" });
   });
 
   it("keeps each brand's filter at panel level, cleaned, and tells subscribers (no storage in node)", () => {
@@ -94,5 +94,127 @@ describe("Load more pages after page 1 answers again", () => {
   });
   it("drops them once page 1 holds every match", () => {
     expect(tailAction({ from: "c1", total: 90 }, { nextCursor: null, total: 20 }, false)).toBe("drop");
+  });
+});
+
+describe("Scout drawer's filter (flag scout-ideas)", () => {
+  it("sends only what is set: sort when not best, search, product, formats, freshness, evergreen", async () => {
+    const { DEFAULT_DRAWER_FILTER } = await import("@/lib/ideas-filter");
+    expect(ideasPageUrl(base, DEFAULT_DRAWER_FILTER)).toBe(`${base}/opportunities?status=review&limit=20&facets=0`);
+    const url = new URL(ideasPageUrl(base, { status: "review", platforms: [], sort: "overlooked", q: "oak bed", product: "p1", format: ["reel", "pin"], fresh: "stale", timing: "evergreen" }, "C", 60), "http://x");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ status: "review", sort: "overlooked", q: "oak bed", product: "p1", format: "reel,pin", fresh: "stale", timing: "evergreen", limit: "60", facets: "0", cursor: "C" });
+  });
+
+  it("cleans a kept filter: unknown values dropped, overlooked only on To review, the panel keeps status and platforms", async () => {
+    const { cleanIdeasFilter } = await import("@/lib/ideas-filter");
+    expect(cleanIdeasFilter({ status: "nope", sort: "worst", format: ["reel", "tv"], fresh: "old", timing: "timely", q: "  x  ", product: "" }, "drawer")).toEqual({ status: "review", platforms: [], sort: "best", q: "x", format: ["reel"] });
+    expect(cleanIdeasFilter({ status: "snoozed", sort: "overlooked" }, "drawer").sort).toBe("best");
+    expect(cleanIdeasFilter({ status: "review", sort: "overlooked" }, "drawer").sort).toBe("overlooked");
+    expect(cleanIdeasFilter({ status: "history", q: "a".repeat(300) }, "drawer").q).toHaveLength(200);
+    expect(cleanIdeasFilter({ status: "review", sort: "recent", q: "x" }, "panel")).toEqual({ status: "open", platforms: [] });
+  });
+
+  it("keeps the drawer's filter apart from the panel's, per brand", () => {
+    writeIdeasFilter(`${base}-k`, { status: "all", platforms: [] });
+    writeIdeasFilter(`${base}-k`, { status: "snoozed", platforms: [], sort: "recent" }, "drawer");
+    expect(readIdeasFilter(`${base}-k`)).toEqual({ status: "all", platforms: [] });
+    expect(readIdeasFilter(`${base}-k`, "drawer")).toEqual({ status: "snoozed", platforms: [], sort: "recent" });
+  });
+
+  it("counts the Filters popover's values and fetches a loaded tail in as few requests as allowed", async () => {
+    const { narrowCount, tailLimits } = await import("@/lib/ideas-filter");
+    expect(narrowCount({ status: "review", platforms: ["instagram"], q: "x" })).toBe(0);
+    expect(narrowCount({ status: "review", platforms: [], product: "p", format: ["reel", "pin"], fresh: "new", timing: "evergreen" })).toBe(4);
+    expect(tailLimits(0)).toEqual([]);
+    expect(tailLimits(60)).toEqual([60]);
+    expect(tailLimits(100)).toEqual([100]);
+    expect(tailLimits(230)).toEqual([100, 100, 30]);
+  });
+});
+
+describe("signing out", () => {
+  it("clears only the Ideas filters' keys, the panel's and the drawer's, and the remembered ones", async () => {
+    const { clearIdeasFilters, readIdeasFilter, writeIdeasFilter } = await import("@/lib/ideas-filter");
+    writeIdeasFilter("/b1", { status: "history", platforms: [] }, "drawer");
+    expect(readIdeasFilter("/b1", "drawer").status).toBe("history");
+    const m = new Map(Object.entries({ "ideas-filter:/b1": "{}", "scout-ideas-filter:/b1": "{}", "connect-return": "/x", other: "1" }));
+    const s = { get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, removeItem: (k: string) => void m.delete(k) };
+    clearIdeasFilters(s);
+    expect([...m.keys()].sort()).toEqual(["connect-return", "other"]);
+    expect(readIdeasFilter("/b1", "drawer")).toEqual({ status: "review", platforms: [], sort: "best" });
+  });
+});
+
+describe("reading the list after actions", () => {
+  it("shares one read among actions in a burst, settling every caller; now() reads at once", async () => {
+    const { vi } = await import("vitest");
+    const { createBurst } = await import("@/lib/ideas-filter");
+    vi.useFakeTimers();
+    try {
+      let reads = 0;
+      const b = createBurst(async () => void reads++, 600);
+      const settled: number[] = [];
+      void b.call().then(() => settled.push(1));
+      await vi.advanceTimersByTimeAsync(400);
+      void b.call().then(() => settled.push(2));
+      await vi.advanceTimersByTimeAsync(400);
+      expect(reads).toBe(0); // the second call pushed the read back
+      await vi.advanceTimersByTimeAsync(300);
+      expect(reads).toBe(1);
+      expect(settled).toEqual([1, 2]);
+      void b.call();
+      await b.now(); // folds the waiting call in
+      expect(reads).toBe(2);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(reads).toBe(2);
+      await b.flush(); // nothing waits: no read
+      expect(reads).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("runs one read at a time, with one more queued behind it for the calls that came meanwhile", async () => {
+    const { createBurst } = await import("@/lib/ideas-filter");
+    let reads = 0;
+    let open = 0;
+    let most = 0;
+    const gates: (() => void)[] = [];
+    const b = createBurst(async () => {
+      reads++;
+      most = Math.max(most, ++open);
+      await new Promise<void>((r) => gates.push(r));
+      open--;
+    }, 0);
+    const first = b.now();
+    const second = b.now(); // during the first read: queued
+    const third = b.now(); // folds into the queued one
+    await Promise.resolve();
+    expect(reads).toBe(1);
+    gates.shift()!();
+    await first;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(reads).toBe(2);
+    gates.shift()!();
+    await Promise.all([second, third]);
+    expect([reads, most]).toEqual([2, 1]);
+  });
+
+  it("resolves every caller even when the read fails (the list shows its own error)", async () => {
+    const { createBurst } = await import("@/lib/ideas-filter");
+    const b = createBurst(async () => {
+      throw new Error("offline");
+    }, 0);
+    await expect(b.now()).resolves.toBeUndefined();
+  });
+
+  it("keeps an acted-on idea hidden until the server's list drops it, and never across a filter change", async () => {
+    const { settleHidden } = await import("@/lib/ideas-filter");
+    const h = { url: "review", ids: new Set(["a", "b"]) as ReadonlySet<string> };
+    expect(settleHidden(h, "review", null)).toBe(h); // no settled answer yet
+    expect(settleHidden(h, "review", ["a", "b", "c"])).toBe(h); // still listed: the action's read hasn't landed
+    expect([...settleHidden(h, "review", ["b", "c"]).ids]).toEqual(["b"]);
+    // Shortlisted in To review, then the Shortlisted tab opened before the read: shown there.
+    expect([...settleHidden(h, "shortlisted", ["a"]).ids]).toEqual([]);
   });
 });

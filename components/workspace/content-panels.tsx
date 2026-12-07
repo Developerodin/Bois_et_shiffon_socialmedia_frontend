@@ -35,11 +35,13 @@ import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
+import { IdeaCard } from "@/components/agents/drawer/idea-card";
+import { useFeatureOn } from "@/components/shell/features";
 import { agentsOfferedOn } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
-import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type YouTubeSettings } from "@/shared";
+import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaActionKey, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
 import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { PostTimeline } from "@/components/workflow/post-timeline";
@@ -56,6 +58,7 @@ import { PlatformChips, PlatformFilter } from "@/components/filters/platform-fil
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { platformOptions } from "@/lib/platform-filter";
 import { ideasAnnouncement } from "@/lib/ideas-filter";
+import { leavesList, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 
 /* ───────────── shared types + data ───────────── */
 
@@ -70,9 +73,23 @@ export type Opportunity = {
   score: number;
   timing: string | null;
   sources: { url: string; title: string }[];
-  status: "NEW" | "SHORTLISTED" | "DISMISSED" | "PLANNED";
+  /** The legacy list (no paging parameters) returns only NEW, SHORTLISTED, DISMISSED and PLANNED; the lifecycle tabs every status. */
+  status: IdeaStatus;
   /** Waiting in a content workflow (the server works it out): another workflow can't choose it. */
   inWorkflow?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  /** The idea lifecycle's dates (server/content/idea-lifecycle.ts): when a snooze ends, the last day it is good for (null: evergreen), its evidence. */
+  snoozedUntil?: string | null;
+  validUntil?: string | null;
+  evidenceAt?: string;
+  /** Why it was dismissed: only for people with content.create. */
+  dismissReason?: string | null;
+  /** A planned idea's posts. */
+  postIds?: string[];
+  /** The catalogue products it features and its signals (server/content/opportunity-list.ts decorate). */
+  products?: IdeaProduct[];
+  signals?: IdeaSignal[];
 };
 export type ContentItem = {
   id: string;
@@ -187,8 +204,12 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   const setPlatforms = (platforms: string[]) => setFilter({ ...filter, platforms });
   const filterBox = useRef<HTMLDivElement>(null);
   const focusTrigger = useCallback(() => filterBox.current?.querySelector<HTMLElement>("button[aria-haspopup]") ?? null, []);
-  // A planned idea links to the post made from it: read from the calendar's own (shared) list, no extra request.
-  const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>, !!onOpenPost).data;
+  // Flag `scout-ideas`: the drawer's compact IdeaCard here too (one idea card), else the cards as before.
+  const compact = useFeatureOn("scout-ideas");
+  // A planned idea links to the post made from it: read from the calendar's own (shared) list, no extra request. With
+  // the flag on, the paged rows carry each planned idea's postIds, so the content list isn't polled for it.
+  // ponytail: delete with the flag (postByIdea: the rows' postIds replace it).
+  const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>, !!onOpenPost && !compact).data;
   const [error, setError] = useState<string | null>(null);
   // Translate: while on, the shown ideas in the team language (machine translation, display only), until Show original.
   const [translateOn, setTranslateOn] = useState(false);
@@ -222,13 +243,42 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
     setDeciding({ id, status });
     try {
       await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
-      await ideas.refresh();
+      // At once, as before the burst debounce: these buttons wait for the read. ponytail: delete with the flag.
+      await ideas.refresh(true);
     } catch {
       setError("Couldn't update that idea. Your role may not allow it.");
     } finally {
       setDeciding(null);
     }
   }
+
+  // Flag on: the lifecycle's action body (PATCH { action }); a card its action takes out of this list is hidden at once.
+  const hide = ideas.hide;
+  const unhide = ideas.unhide;
+  const refreshIdeas = ideas.refresh;
+  // Each card's action in flight; a card is free again when its PATCH answers (the list reads again after the burst).
+  const [acting, setActing] = useState<ReadonlyMap<string, IdeaActionKey>>(new Map());
+  const act = useCallback(async (id: string, body: IdeaActionBody) => {
+    setError(null);
+    setActing((m) => new Map(m).set(id, body.action));
+    const leaves = leavesList(filter.status, body.action);
+    if (leaves) hide([id]);
+    try {
+      await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
+    } catch (e) {
+      if (leaves) unhide([id]);
+      setError(errorMessage(e, "Couldn't update that idea. Your role may not allow it."));
+    } finally {
+      setActing((m) => { const n = new Map(m); n.delete(id); return n; });
+      void refreshIdeas();
+    }
+  }, [base, filter.status, hide, unhide, refreshIdeas]);
+  const noop = useCallback(() => {}, []);
+  // The parent's handlers, read through a ref, so the memoised cards get the same functions on every render.
+  const opens = useRef({ onOpenPost, onOpenPosts });
+  opens.current = { onOpenPost, onOpenPosts };
+  const openPost = useCallback((id: string) => opens.current.onOpenPost?.(id), []);
+  const openPosts = useCallback(() => opens.current.onOpenPosts?.(), []);
 
   if (!data) return ideas.failed ? <LoadFailed what="ideas" onRetry={ideas.reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading ideas" rows={3} /></div>;
   const shown = data;
@@ -316,6 +366,32 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
         )
       ) : (
         <>
+          {compact ? (
+            <ul aria-busy={ideas.updating} className={cn("flex flex-col gap-2 p-4 transition-opacity motion-reduce:transition-none", ideas.updating && "opacity-60")}>
+              {shown.map((o) => (
+                <IdeaCard
+                  key={o.id}
+                  o={o}
+                  t={translated?.get(o.id)}
+                  canSelect={false}
+                  selected={false}
+                  onToggle={noop}
+                  canDecide={canDecide}
+                  // Translate is the panel's one toggle above, not a menu per card.
+                  canRead={false}
+                  busy={acting.get(o.id) ?? null}
+                  onAction={act}
+                  translating={false}
+                  onTranslate={noop}
+                  onShowOriginal={noop}
+                  postId={o.status === "PLANNED" && onOpenPost ? (o.postIds?.[0] ?? postByIdea?.get(o.id)) : undefined}
+                  onOpenPost={openPost}
+                  onOpenPosts={onOpenPosts ? openPosts : undefined}
+                />
+              ))}
+            </ul>
+          ) : (
+          // ponytail: delete with the flag: the cards before the redesign (flag scout-ideas off), and set() above.
           <ul aria-busy={ideas.updating} className={cn("divide-y divide-border transition-opacity motion-reduce:transition-none", ideas.updating && "opacity-60")}>
             {shown.map((o) => (
               <li key={o.id} className="flex flex-col gap-2 px-4 py-3.5">
@@ -381,6 +457,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
               </li>
             ))}
           </ul>
+          )}
           {ideas.hasMore && (
             <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
               <span className="tabular-nums">Showing {shown.length} of {total}</span>

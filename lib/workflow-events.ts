@@ -59,6 +59,10 @@ const RULES: readonly (readonly [RegExp, (m: RegExpMatchArray) => string])[] = [
   [/^Planning (\d+) idea\(s\)(?: and (\d+) campaign\(s\) or priorities)?$/, (m) => `Planning ${plural(m[1]!, "idea")}${m[2] ? ` with ${plural(m[2], "campaign")} or priorities` : ""}`],
   [new RegExp(`^Planned (${CHANNELS}) for (\\d{4}-\\d{2}-\\d{2}): (.+)$`), (m) => `Planned ${quote(m[3]!)} for ${channel(m[1]!)}, ${day(m[2]!)}`],
   [new RegExp(`^Planned (${CHANNELS}) \\(no free slot in 30 days\\): (.+)$`), (m) => `Planned ${quote(m[2]!)} for ${channel(m[1]!)}, no free date in the next 30 days`],
+  // A WARN: posts this run wrote for an idea its person snoozed, dismissed or archived meanwhile, cancelled; and the INFO
+  // the run ends with when that left it nothing (the engine logs a NothingToDoError's text as it is).
+  [/^(\d+) post\(s\) cancelled: their idea was snoozed, dismissed or archived while planning$/, (m) => `Cancelled ${plural(m[1]!, "post")}: ${m[1] === "1" ? "its idea was" : "their ideas were"} snoozed, dismissed or archived while planning`],
+  [/^Nothing to plan: the ideas were snoozed, dismissed or archived while planning$/, () => "Nothing to plan: the ideas were snoozed, dismissed or archived while planning"],
   // Brief writer ("Analysing business context" and "Reading the product catalogue" as Scout's, above)
   [/^Writing a brief: (.+)$/, (m) => `Writing the brief for ${quote(m[1]!)}`],
   [/^Brief ready: (.+)$/, (m) => `Wrote the brief for ${quote(m[1]!)}`],

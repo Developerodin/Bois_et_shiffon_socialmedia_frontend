@@ -1,28 +1,28 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, ExternalLink, LoaderCircle, MoreHorizontal, Undo2, X } from "lucide-react";
 import type { AgentSummary } from "@/components/agents/api";
+import { ScoutIdeaList } from "@/components/agents/drawer/idea-list";
+import { LegacyIdeaCard } from "@/components/agents/drawer/legacy-idea-card";
+import { useFeatureOn } from "@/components/shell/features";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { translateIdeas, type TranslatedIdea } from "@/components/languages/languages";
 import { errorMessage, request } from "@/components/settings/api";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { CHANNEL_LABEL, LoadGate, pickPostByIdea, useBrandData, type Opportunity } from "@/components/workspace/content-panels";
-import { filterIdeas, ideaCounts, ideaNoun, planLabel, selectable, type IdeaFilter } from "@/components/agents/drawer/drawer-lists";
+import { LoadGate, pickPostByIdea, useBrandData, type Opportunity } from "@/components/workspace/content-panels";
+import { filterIdeas, ideaCounts, ideaNoun, planLabel, type IdeaFilter } from "@/components/agents/drawer/drawer-lists";
+import { plannableNow } from "@/components/agents/drawer/idea-actions";
 import { STAGE_LABEL, stageState } from "@/lib/agent-workflow";
-import { MAX_WORKFLOW_IDEAS, safeHttpUrl } from "@/shared";
+import { MAX_WORKFLOW_IDEAS, type IdeaFacets } from "@/shared";
+import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
+import { ideasFacetsUrl } from "@/lib/ideas-filter";
 
 export type DrawerOutputsProps = { base: string; workspaceId: string; brandId: string; perms: string[]; agent: AgentSummary | null; onOpenPost: (id: string) => void; onRan: () => void };
 
 // Module-level picks: useBrandData restarts its polling when `pick` changes.
 const pickIdeas = (d: { opportunities: Opportunity[] }) => d.opportunities;
 
-const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommended", HOLD: "Scout advises hold", REJECT: "Scout advises skip" };
-const STATUS: Partial<Record<Opportunity["status"], string>> = { SHORTLISTED: "Shortlisted", DISMISSED: "Dismissed", PLANNED: "Planned" };
 const FILTERS: readonly { value: IdeaFilter; label: string }[] = [
   { value: "review", label: "To review" },
   { value: "shortlisted", label: "Shortlisted" },
@@ -58,8 +58,48 @@ function LastRun({ agent, fmt }: { agent: AgentSummary | null; fmt: BrandTimes["
   );
 }
 
-/** Scout's Overview: what its ideas list holds now (counts over the ideas the server returns), then its last run. */
-export function ScoutOverview({ base, agent }: DrawerOutputsProps) {
+const pickFacets = (d: { facets?: IdeaFacets }) => d.facets ?? null;
+
+/** Scout's Overview with the flag `scout-ideas`: every idea's tab, counted by the server (facets), then the last run. */
+function ScoutTabsOverview({ base, agent }: DrawerOutputsProps) {
+  const { data: f, failed, reload } = useJob(ideasFacetsUrl(base, "review"), { pick: pickFacets as (d: never) => IdeaFacets | null, intervals: JOB_INTERVALS.agentWatch });
+  const { fmt } = useBrandTimes(base);
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <LoadGate ready={!!f} failed={failed} what="ideas" onRetry={() => void reload()} rows={3}>
+        {f && (
+          <section aria-labelledby="scout-ov-h" className="flex flex-col gap-2">
+            <h3 id="scout-ov-h" className="text-sm font-semibold">Ideas now</h3>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <Stat label="To review" value={f.tabs.review} />
+              <Stat label="Shortlisted" value={f.tabs.shortlisted} />
+              <Stat label="Snoozed" value={f.tabs.snoozed} />
+              <Stat label="Planned into posts" value={f.tabs.planned} />
+              <Stat label="History" value={f.tabs.history} />
+              <Stat label="Stale (over 30 days)" value={f.stale} />
+            </div>
+            <p className="text-sm">
+              {f.shortlistedFree
+                ? `Next: plan the ${f.shortlistedFree} shortlisted ${ideaNoun(f.shortlistedFree)} into posts (Outputs).`
+                : f.tabs.review
+                  ? `Next: review ${f.tabs.review} ${ideaNoun(f.tabs.review)} and shortlist the ones you like (Outputs).`
+                  : "Nothing waiting. Run Scout for new ideas."}
+            </p>
+          </section>
+        )}
+      </LoadGate>
+      <LastRun agent={agent} fmt={fmt} />
+    </div>
+  );
+}
+
+/** Scout's Overview: what its ideas list holds now, then its last run. */
+export function ScoutOverview(props: DrawerOutputsProps) {
+  return useFeatureOn("scout-ideas") ? <ScoutTabsOverview {...props} /> : <LegacyScoutOverview {...props} />;
+}
+
+/** Before the redesign (flag off): counts over the ideas the legacy list returns. ponytail: delete with the flag. */
+function LegacyScoutOverview({ base, agent }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
   const { fmt } = useBrandTimes(base);
   const c = useMemo(() => (data ? ideaCounts(data) : null), [data]);
@@ -109,13 +149,21 @@ export function RunWatch({ base, runId, onFailed, onDone }: { base: string; runI
   return null;
 }
 
+/** Scout's Outputs: chooses by the flag `scout-ideas`, the paged list with the lifecycle (idea-list.tsx) or the legacy one. */
+export function ScoutOutputs(props: DrawerOutputsProps) {
+  return useFeatureOn("scout-ideas") ? <ScoutIdeaList {...props} /> : <LegacyScoutOutputs {...props} />;
+}
+
 /**
- * Scout's Outputs: its ideas to review, with Shortlist / Dismiss / Back to review, a More menu (Translate), and
- * multi-select. "Plan" opens Create with agents with the selected ideas ticked (none selected: the shortlisted ones), so
- * the plan waits for a review like every workflow's; a workflow takes MAX_WORKFLOW_IDEAS ideas, which the label says.
- * There is no Hold action: the server's idea statuses are New, Shortlisted and Dismissed (Hold is Scout's advice only).
+ * Scout's Outputs before the redesign (flag `scout-ideas` off): the legacy list (its first 100 ideas), PATCH { status }.
+ * Its ideas to review, with Shortlist / Dismiss / Back to review, a More menu (Translate), and multi-select. "Plan"
+ * opens Create with agents with the selected ideas ticked (none selected: the shortlisted ones), so the plan waits for
+ * a review like every workflow's; a workflow takes MAX_WORKFLOW_IDEAS ideas, which the label says. The legacy list
+ * returns New, Shortlisted, Dismissed and Planned ideas only (the lifecycle's other statuses are the flag-on list's);
+ * there is no Hold action (Hold is Scout's advice only).
+ * ponytail: delete with the flag, with LegacyIdeaCard, postByIdea here and pickIdeas.
  */
-export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
+function LegacyScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
   const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>).data;
   const canDecide = perms.includes("content.create");
@@ -132,7 +180,7 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const [translating, setTranslating] = useState<string | null>(null);
 
   // A picked idea that was planned or dismissed since (another tab, a run) drops out of the selection.
-  const selected = useMemo(() => new Set((data ?? []).filter((o) => selectable(o) && picked.has(o.id)).map((o) => o.id)), [data, picked]);
+  const selected = useMemo(() => new Set((data ?? []).filter((o) => plannableNow(o, Date.now()) && picked.has(o.id)).map((o) => o.id)), [data, picked]);
   const counts = useMemo(() => (data ? ideaCounts(data) : null), [data]);
   const planText = data ? planLabel(data, selected, MAX_WORKFLOW_IDEAS) : null;
   // What Plan takes with nothing selected: the shortlisted ideas no workflow holds (as planLabel counts them).
@@ -200,128 +248,25 @@ export function ScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
             <p className="px-4 py-6 text-sm text-muted-foreground">{EMPTY[filter]}</p>
           ) : (
             <ul className="divide-y divide-border border-t border-border">
-              {shown.map((o) => {
-                const t = shownTranslated.has(o.id) ? translations.get(o.id) : undefined;
-                const title = t?.title ?? o.title;
-                const sources = o.sources.flatMap((s) => {
-                  const u = safeHttpUrl(s.url);
-                  return u ? [{ ...s, u }] : [];
-                });
-                const postId = o.status === "PLANNED" ? postByIdea?.get(o.id) : undefined;
-                const busy = (s: string) => deciding === `${o.id}:${s}`;
-                return (
-                  <li key={o.id} className="flex gap-3 px-4 py-3">
-                    {canSelect && selectable(o) ? (
-                      <input
-                        type="checkbox"
-                        checked={selected.has(o.id)}
-                        onChange={() => toggle(o.id)}
-                        aria-label={`Select ${title}`}
-                        className="mt-1 size-4 shrink-0 accent-primary"
-                      />
-                    ) : canSelect ? (
-                      <span aria-hidden className="w-4 shrink-0" />
-                    ) : null}
-                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <StatusBadge status={o.decision}>{DECISION[o.decision]}</StatusBadge>
-                        {STATUS[o.status] && <StatusBadge quiet status={o.status === "DISMISSED" ? "REJECTED" : o.status === "PLANNED" ? "APPROVED" : "AWAITING_APPROVAL"}>{STATUS[o.status]}</StatusBadge>}
-                        {o.timing && <span className="text-muted-foreground">{o.timing}</span>}
-                      </div>
-                      <p className="break-words text-sm font-medium">{title}</p>
-                      <p className="line-clamp-2 break-words text-sm text-muted-foreground">{t?.summary ?? o.summary}</p>
-                      {o.channels.length > 0 && (
-                        <ul aria-label="Platforms" className="flex flex-wrap gap-1">
-                          {o.channels.map((c) => (
-                            <li key={c} className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
-                              {CHANNEL_LABEL[c] ?? c}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                      {t && <p className="text-xs text-muted-foreground">Machine translation</p>}
-                      <details className="group text-xs">
-                        <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded py-0.5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                          <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
-                          Why
-                        </summary>
-                        <div className="flex flex-col gap-1.5 pl-4 pt-1 text-muted-foreground">
-                          <p className="break-words">{t?.reason ?? o.reason}</p>
-                          {o.angle && (
-                            <p className="break-words">
-                              <span className="font-medium text-foreground">Angle: </span>
-                              {o.angle}
-                            </p>
-                          )}
-                          {sources.length > 0 && (
-                            <ul className="flex flex-col gap-0.5">
-                              {sources.slice(0, 5).map((s) => (
-                                <li key={s.u.href} className="min-w-0">
-                                  <a href={s.u.href} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 underline-offset-2 hover:text-foreground hover:underline">
-                                    <span className="truncate">{s.title || s.u.hostname}</span>
-                                    <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
-                                  </a>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                      </details>
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        {o.status === "PLANNED" ? (
-                          postId ? (
-                            <Button size="sm" onClick={() => onOpenPost(postId)}>Open post</Button>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">Planned: its posts are on the calendar.</span>
-                          )
-                        ) : canDecide && o.status === "NEW" ? (
-                          <>
-                            {/* Held by a workflow (its review, or a stopped step): it can't be shortlisted or planned here. */}
-                            {o.inWorkflow ? (
-                              <span className="text-xs text-muted-foreground">Waiting in a workflow</span>
-                            ) : (
-                              <Button size="sm" onClick={() => void set(o.id, "SHORTLISTED")} disabled={!!deciding}>
-                                {busy("SHORTLISTED") ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden />}
-                                {busy("SHORTLISTED") ? "Shortlisting…" : "Shortlist"}
-                              </Button>
-                            )}
-                            <Button size="sm" variant="ghost" onClick={() => void set(o.id, "DISMISSED")} disabled={!!deciding}>
-                              {busy("DISMISSED") ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <X aria-hidden />}
-                              {busy("DISMISSED") ? "Dismissing…" : "Dismiss"}
-                            </Button>
-                          </>
-                        ) : canDecide ? (
-                          <>
-                            {o.inWorkflow && <span className="text-xs text-muted-foreground">Waiting in a workflow</span>}
-                            <Button size="sm" variant={o.status === "SHORTLISTED" ? "secondary" : "ghost"} onClick={() => void set(o.id, "NEW")} disabled={!!deciding}>
-                              <Undo2 aria-hidden /> {busy("NEW") ? "Moving…" : "Back to review"}
-                            </Button>
-                          </>
-                        ) : o.inWorkflow ? (
-                          <span className="text-xs text-muted-foreground">Waiting in a workflow</span>
-                        ) : null}
-                        {/* Translate is an AI call behind agents.read: a client reviewer doesn't get it. */}
-                        {canRead && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button size="sm" variant="ghost" aria-label={`More for ${title}`} disabled={translating === o.id}>
-                                {translating === o.id ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <MoreHorizontal aria-hidden />}
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {t ? (
-                                <DropdownMenuItem onSelect={() => setShownTranslated((s) => { const n = new Set(s); n.delete(o.id); return n; })}>Show original</DropdownMenuItem>
-                              ) : (
-                                <DropdownMenuItem onSelect={() => void translate(o.id)}>Translate</DropdownMenuItem>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
+              {shown.map((o) => (
+                <LegacyIdeaCard
+                  key={o.id}
+                  o={o}
+                  t={shownTranslated.has(o.id) ? translations.get(o.id) : undefined}
+                  canSelect={canSelect}
+                  selected={selected.has(o.id)}
+                  onToggle={() => toggle(o.id)}
+                  canDecide={canDecide}
+                  canRead={canRead}
+                  deciding={deciding}
+                  onSet={(status) => void set(o.id, status)}
+                  translating={translating === o.id}
+                  onTranslate={() => void translate(o.id)}
+                  onShowOriginal={() => setShownTranslated((s) => { const n = new Set(s); n.delete(o.id); return n; })}
+                  postId={o.status === "PLANNED" ? postByIdea?.get(o.id) : undefined}
+                  onOpenPost={onOpenPost}
+                />
+              ))}
             </ul>
           )}
         </LoadGate>

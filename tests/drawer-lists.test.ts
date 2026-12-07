@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { filterIdeas, ideaCounts, ideaNoun, planLabel, qualityCounts, qualityGroups, selectable } from "@/components/agents/drawer/drawer-lists";
+import { filterIdeas, ideaCounts, ideaNoun, planLabel, qualityCounts, qualityGroups } from "@/components/agents/drawer/drawer-lists";
+import { plannableNow } from "@/components/agents/drawer/idea-actions";
+
+const selectable = (o: Parameters<typeof plannableNow>[0]) => plannableNow(o, Date.now());
 
 type S = "NEW" | "SHORTLISTED" | "DISMISSED" | "PLANNED";
 type D = "RECOMMEND" | "HOLD" | "REJECT";

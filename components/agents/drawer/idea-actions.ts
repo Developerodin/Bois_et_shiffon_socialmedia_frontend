@@ -1,0 +1,309 @@
+import { IDEA_ACTION_TARGET, IDEA_EXPIRABLE, IDEA_SNOOZE_MAX_DAYS, ideaActionAllowed, ideaPlannable, type IdeaActionKey, type IdeaRowView, type IdeaSnoozePreset, type IdeaStatus, type IdeaTab } from "@/shared";
+import { addDays, zoneDay } from "@/lib/zoned-time";
+import type { IdeasStatus } from "@/lib/ideas-filter";
+
+/*
+ * Pure helpers for Scout's idea actions (flag scout-ideas): what a card offers, what the server is sent, which cards
+ * leave the list, Undo, the Plan gate and its post count, and the list's keys. Type-only and pure imports, so they load
+ * in node tests. The rules themselves (targets, from-statuses, revives, snooze bounds) are the server's, shared
+ * (shared/ideas.ts IDEA_ACTION_*, ideaActionAllowed); server/content/idea-lifecycle.ts applies them.
+ */
+
+/**
+ * The lifecycle's action body, for PATCH opportunities/:id and POST opportunities/bulk (with `ids`). Snooze until: a
+ * preset (09:00 brand time, worked out by the server) or a brand-local day YYYY-MM-DD.
+ */
+export type IdeaActionBody =
+  | { action: "shortlist" }
+  | { action: "restore" }
+  | { action: "archive" }
+  | { action: "dismiss"; reason?: string }
+  | { action: "snooze"; until: IdeaSnoozePreset | string };
+
+/** The row fields read here (shared IdeaRowView); the legacy list's rows may lack the lifecycle ones. */
+type Row = Pick<IdeaRowView, "status"> & Partial<Pick<IdeaRowView, "inWorkflow" | "snoozedUntil" | "validUntil" | "dismissReason">>;
+
+/**
+ * How a card reads an idea, which is not always its status: a snooze whose day came is To review; an open idea past
+ * its window is History and can only be dismissed or archived (the server refuses to revive it). `actions`: what the
+ * person may do, in the card's order (Keep as is is `restore` on an idea asking for a re-check): what the server
+ * allows now (ideaActionAllowed), less two UI rules: no Back to review on a due snooze (it reads as To review
+ * already), and no Shortlist on a snooze still to come (Back to review or Snooze again first, as the card always had).
+ */
+export type IdeaView = { kind: "planned" | "held" | "review" | "refresh" | "snoozed" | "shortlisted" | "dismissed" | "archived" | "expired"; actions: IdeaActionKey[] };
+const CARD_ORDER: readonly IdeaActionKey[] = ["restore", "shortlist", "snooze", "dismiss", "archive"];
+export function ideaView(o: Row, now: number): IdeaView {
+  if (o.status === "PLANNED") return { kind: "planned", actions: [] };
+  if (o.inWorkflow) return { kind: "held", actions: [] };
+  const passed = !!o.validUntil && Date.parse(o.validUntil) <= now;
+  const snoozeAhead = o.status === "SNOOZED" && !!o.snoozedUntil && Date.parse(o.snoozedUntil) > now;
+  const kind: IdeaView["kind"] =
+    o.status === "EXPIRED" || (passed && (IDEA_EXPIRABLE as readonly IdeaStatus[]).includes(o.status)) ? "expired"
+    : o.status === "NEEDS_REFRESH" ? "refresh"
+    : o.status === "SNOOZED" ? (snoozeAhead ? "snoozed" : "review")
+    : o.status === "SHORTLISTED" ? "shortlisted"
+    : o.status === "DISMISSED" ? "dismissed"
+    : o.status === "ARCHIVED" ? "archived"
+    : "review";
+  const at = new Date(now);
+  const actions = CARD_ORDER.filter((a) =>
+    ideaActionAllowed({ status: o.status, validUntil: o.validUntil ?? null }, a, at)
+    && !(o.status === "SNOOZED" && (snoozeAhead ? a === "shortlist" : a === "restore")),
+  );
+  return { kind, actions };
+}
+
+/** The drawer tab an action sends an idea to. */
+export const ACTION_TAB: Record<IdeaActionKey, IdeaTab> = { shortlist: "shortlisted", restore: "review", snooze: "snoozed", dismiss: "history", archive: "history" };
+
+/**
+ * Whether an action takes the idea out of the list shown (status set `list`), so its card is hidden at once (the
+ * list's pending-removed set). The Ideas panel's sets: open = new and shortlisted; all = the four statuses before the
+ * lifecycle (a snoozed or archived idea leaves it).
+ */
+export function leavesList(list: IdeasStatus, action: IdeaActionKey): boolean {
+  if (list === "open") return action !== "shortlist" && action !== "restore";
+  if (list === "all") return action === "snooze" || action === "archive";
+  return ACTION_TAB[action] !== list;
+}
+
+/**
+ * One of Undo's requests: put these ideas back with this action. `expect`: the status they have now, after the action
+ * (or after this Undo's restore, for a snooze that needs one first); the server refuses an idea in another status (409
+ * "Changed since you saw it", naming it), and an idea already back where this step puts it counts as done.
+ */
+export type UndoStep = { ids: string[]; body: IdeaActionBody; expect: IdeaStatus };
+/**
+ * Undo of an action that moved `changed` (the bulk answer: each id and its status before), as bulk requests in order.
+ * Each idea goes back to its own previous status, not to New (plan review M-3):
+ * - SNOOZED: snoozed again to its day (the row's snoozedUntil, in the brand zone) while that day is still after
+ *   today; else back to review (the snooze would have ended). From Dismissed or Archived a snooze needs a restore first.
+ * - DISMISSED: dismissed again with the reason it had, when the row carried it.
+ * - NEEDS_REFRESH: back to review (no action returns an idea to "needs a re-check"; it is in To review either way).
+ * - EXPIRED and PLANNED: nothing can put them back (`skipped`).
+ * An idea already where Undo would put it (Keep as is on a re-check: New either way) needs nothing.
+ * Not atomic across steps: runUndo carries on past ideas the server names, and a step that fails otherwise leaves the
+ * earlier ones done; the caller says so and reads again.
+ */
+export function undoSteps(did: IdeaActionKey, changed: readonly { id: string; from: IdeaStatus }[], before: ReadonlyMap<string, Pick<Row, "snoozedUntil" | "dismissReason">>, zone: string, now: Date): { steps: UndoStep[]; skipped: string[] } {
+  const after = IDEA_ACTION_TARGET[did];
+  const today = zoneDay(now, zone);
+  const groups = new Map<string, UndoStep>();
+  const restoreFirst: string[] = [];
+  const skipped: string[] = [];
+  const add = (body: IdeaActionBody, id: string, expect: IdeaStatus = after) => {
+    const key = JSON.stringify([body, expect]);
+    const g = groups.get(key) ?? { ids: [], body, expect };
+    g.ids.push(id);
+    groups.set(key, g);
+  };
+  for (const { id, from } of changed) {
+    if (from === "EXPIRED" || from === "PLANNED") {
+      skipped.push(id);
+      continue;
+    }
+    if (from === "SNOOZED") {
+      const until = before.get(id)?.snoozedUntil;
+      const day = until ? zoneDay(new Date(until), zone) : null;
+      if (day && day > today) {
+        const first = after === "DISMISSED" || after === "ARCHIVED";
+        if (first) restoreFirst.push(id);
+        add({ action: "snooze", until: day }, id, first ? IDEA_ACTION_TARGET.restore : after);
+        continue;
+      }
+      if (after !== "NEW") add({ action: "restore" }, id);
+      continue;
+    }
+    if (from === "DISMISSED") {
+      const reason = before.get(id)?.dismissReason;
+      add(reason ? { action: "dismiss", reason } : { action: "dismiss" }, id);
+      continue;
+    }
+    const back: IdeaActionKey = from === "SHORTLISTED" ? "shortlist" : from === "ARCHIVED" ? "archive" : "restore";
+    if (IDEA_ACTION_TARGET[back] !== after) add({ action: back } as IdeaActionBody, id);
+  }
+  const steps = [...(restoreFirst.length ? [{ ids: restoreFirst, body: { action: "restore" } as IdeaActionBody, expect: after }] : []), ...groups.values()];
+  return { steps, skipped };
+}
+
+/** The server's detail on a 409 for an idea not in the `expect`ed status (idea-lifecycle.ts applyIdeaAction). */
+export const CHANGED_SINCE_SEEN = "Changed since you saw it";
+/** The ideas a refused Undo step names: changed since the person saw them, or (else) unable to go back now. */
+export type UndoRefusal = { ids: string[]; changed: boolean };
+/** Reads an error's status and problem body as an UndoRefusal: a 409 that names ideas, else null. */
+export function undoRefusal(status: number, data: unknown): UndoRefusal | null {
+  const ids = status === 409 ? problemIds(data) : [];
+  if (!ids.length) return null;
+  return { ids, changed: (data as { detail?: unknown }).detail === CHANGED_SINCE_SEEN };
+}
+
+/**
+ * Sends Undo's steps in order (`send`: one bulk request, all or none). When the server refuses some ideas by name
+ * (`refused` reads them from the error), the step goes again without them and they sit out the later steps too:
+ * nothing changed for them. Returns them, changed since seen apart from the rest. Any other error is thrown, with the
+ * earlier steps done.
+ */
+export async function runUndo(steps: readonly UndoStep[], send: (step: UndoStep) => Promise<unknown>, refused: (e: unknown) => UndoRefusal | null): Promise<{ changed: string[]; blocked: string[] }> {
+  const out = { changed: [] as string[], blocked: [] as string[] };
+  const left = (id: string) => !out.changed.includes(id) && !out.blocked.includes(id);
+  for (const step of steps) {
+    let ids = step.ids.filter(left);
+    while (ids.length) {
+      try {
+        await send({ ...step, ids });
+        break;
+      } catch (e) {
+        const r = refused(e);
+        const named = r ? r.ids.filter((id) => ids.includes(id)) : [];
+        if (!r || !named.length) throw e;
+        (r.changed ? out.changed : out.blocked).push(...named);
+        ids = ids.filter((id) => !named.includes(id));
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The ideas Undo put back in To review (its restore went through) but couldn't snooze again after (that step was
+ * refused for them or failed): `sent`, the steps (with the ids they were sent for) the server accepted.
+ */
+export function restoredNotSnoozed(steps: readonly UndoStep[], sent: readonly UndoStep[]): string[] {
+  const ids = (from: readonly UndoStep[], action: IdeaActionKey) => new Set(from.filter((s) => s.body.action === action).flatMap((s) => s.ids));
+  const restored = ids(sent, "restore");
+  const snoozed = ids(sent, "snooze");
+  return [...ids(steps, "snooze")].filter((id) => restored.has(id) && !snoozed.has(id));
+}
+
+/** Undo's warning for restoredNotSnoozed: those ideas are in To review now, not snoozed to their day. */
+export function backInReviewText(ids: readonly string[], titleOf: (id: string) => string | undefined): string {
+  const them = ids.length === 1 ? "it" : "them";
+  return `${namedIdeas(ids, titleOf) ?? (ids.length === 1 ? "One idea" : `${ids.length} ideas`)} ${ids.length === 1 ? "is" : "are"} back in To review: snoozing ${them} again didn't go through. Snooze ${them} from there if you still want to.`;
+}
+
+/** “Oak care”, “Linen”, “Rugs” and 2 more (three titles at most), or null when none is known. */
+function namedIdeas(ids: readonly string[], titleOf: (id: string) => string | undefined): string | null {
+  const titles = ids.map((id) => titleOf(id)).filter((t): t is string => !!t);
+  if (!titles.length) return null;
+  return `${titles.slice(0, 3).map((t) => `“${t}”`).join(", ")}${titles.length > 3 ? ` and ${titles.length - 3} more` : ""}`;
+}
+
+/** What Undo's warning says about the ideas runUndo left where they were: which ones, why, and that nothing changed for them. */
+export function undoMissText(miss: { changed: readonly string[]; blocked: readonly string[] }, titleOf: (id: string) => string | undefined): string {
+  const say = (ids: readonly string[], why: (them: string) => string) => {
+    const them = ids.length === 1 ? "it" : "them";
+    return `${namedIdeas(ids, titleOf) ?? (ids.length === 1 ? "One idea" : `${ids.length} ideas`)} ${why(them)}, so nothing was changed for ${them}.`;
+  };
+  return [
+    miss.changed.length ? say(miss.changed, (them) => `changed since you saw ${them}`) : null,
+    miss.blocked.length ? say(miss.blocked, () => `can't go back now (planned, waiting in a workflow, or past ${miss.blocked.length === 1 ? "its" : "their"} window)`) : null,
+  ].filter(Boolean).join(" ");
+}
+
+/** A snooze's day bounds for the date field: tomorrow to IDEA_SNOOZE_MAX_DAYS ahead in the brand's zone. */
+export function snoozeBounds(zone: string, now: Date): { min: string; max: string } {
+  const today = zoneDay(now, zone);
+  return { min: addDays(today, 1), max: addDays(today, IDEA_SNOOZE_MAX_DAYS) };
+}
+
+/**
+ * Whether Plan can take this idea now (shared ideaPlannable: new or shortlisted, no workflow holds it, its window
+ * open). The legacy list's rows may lack validUntil.
+ */
+export const plannableNow = (o: Row, now: number): boolean => ideaPlannable({ status: o.status, validUntil: o.validUntil ?? null, inWorkflow: o.inWorkflow }, new Date(now));
+
+/**
+ * Whether a card can be picked, the one rule for its checkbox and Select visible: by a decider when an action can take
+ * the idea now (ideaView), by a planner when Plan can (plannableNow). Plan then counts the picked ideas plannableNow.
+ */
+export const ideaPickable = (o: Row, can: { decide: boolean; plan: boolean }, now: number): boolean =>
+  (can.decide && ideaView(o, now).actions.length > 0) || (can.plan && plannableNow(o, now));
+
+/**
+ * Adds ideas to a selection up to `max` (the bulk route's IDEA_BULK_MAX: one request changes at most that many), in
+ * order; `left`: how many didn't fit.
+ */
+export function pickUpTo<T extends { id: string }>(picked: ReadonlyMap<string, T>, add: readonly T[], max: number): { picked: Map<string, T>; left: number } {
+  const next = new Map(picked);
+  let left = 0;
+  for (const o of add) {
+    if (next.has(o.id)) continue;
+    if (next.size >= max) left++;
+    else next.set(o.id, o);
+  }
+  return { picked: next, left };
+}
+
+/** What the list says when a selection is full. */
+export const pickCapText = (max: number, left: number): string =>
+  `You can select up to ${max} ideas at a time${left > 0 ? `: ${left} more ${left === 1 ? "wasn't" : "weren't"} selected` : ""}. Act on these first, then select more.`;
+
+/** Plan's gate (plan review I7): a workflow takes MAX_WORKFLOW_IDEAS; above that the button is off and says why. */
+export function planGate(selectedPlannable: number, shortlistedFree: number, max: number): { label: string; disabled: boolean; why: string | null } {
+  const selected = selectedPlannable > 0;
+  const n = selected ? selectedPlannable : shortlistedFree;
+  const label = `Plan ${selected ? "selected" : "shortlisted"} (${n})`;
+  if (n === 0) return { label, disabled: true, why: null };
+  if (n > max) return { label, disabled: true, why: selected ? `A plan takes up to ${max} ideas: unselect ${n - max}.` : `A plan takes up to ${max} ideas: select the ones to plan.` };
+  return { label, disabled: false, why: null };
+}
+
+/**
+ * The post count before Plan (owner, 2026-12-04): the ideas times the channels Scout suggested for them, as an upper
+ * bound ("3 ideas × 2 channels = up to 6 posts"), capped at what a workflow writes. The wizard's own review (the
+ * destinations ticked there × posts each) is the real count; nothing is planned before it. Null without channels.
+ */
+export function postPreview(ideas: readonly { channels: readonly string[] }[], maxPosts: number): string | null {
+  if (!ideas.length) return null;
+  const channels = new Set(ideas.flatMap((o) => o.channels)).size;
+  if (!channels) return null;
+  const n = ideas.length;
+  const posts = Math.min(n * channels, maxPosts);
+  return `${n} ${n === 1 ? "idea" : "ideas"} × ${channels} ${channels === 1 ? "channel" : "channels"} = up to ${posts} ${posts === 1 ? "post" : "posts"}`;
+}
+
+/** A list key's meaning. */
+export type ListKey = "next" | "prev" | "shortlist" | "dismiss" | "snooze" | "expand" | "select";
+const KEYS: Record<string, ListKey> = { ArrowDown: "next", ArrowUp: "prev", s: "shortlist", S: "shortlist", d: "dismiss", D: "dismiss", z: "snooze", Z: "snooze", Enter: "expand", x: "select", X: "select" };
+/**
+ * The list's keys, on the list container (plan 1d): only when the focused element is a card itself, so a key typed
+ * in a field, pressed on a card's button or menu, or composed (IME) never acts; never with Ctrl, Alt or Meta held.
+ */
+export function listKey(e: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; isComposing?: boolean }, onCard: boolean): ListKey | null {
+  if (!onCard || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return null;
+  return KEYS[e.key] ?? null;
+}
+
+/**
+ * What a decision key does on a card that offers `allowed` (its data-idea-actions): S and D act at once; Z opens the
+ * card's Snooze menu (Tomorrow / Next week / Pick a date: owner, 2026-12-07), so the person picks the day. Null when the
+ * card doesn't offer it (planned, waiting in a workflow, or no content.create).
+ */
+export function keyDecision(k: "shortlist" | "dismiss" | "snooze", allowed: readonly string[]): { kind: "act"; body: IdeaActionBody } | { kind: "snoozeMenu" } | null {
+  if (!allowed.includes(k)) return null;
+  return k === "snooze" ? { kind: "snoozeMenu" } : { kind: "act", body: { action: k } };
+}
+
+/** "Shortlisted 3 ideas" for the Undo toast. */
+export function doneText(action: IdeaActionKey, n: number): string {
+  const verb = { shortlist: "Shortlisted", restore: "Moved back to review", dismiss: "Dismissed", snooze: "Snoozed", archive: "Archived" }[action];
+  return `${verb} ${n} ${n === 1 ? "idea" : "ideas"}`;
+}
+
+/** The ids a refused request names (the problem body's `ids`, a 404 or 409 from the lifecycle routes). */
+export const problemIds = (data: unknown): string[] =>
+  data && typeof data === "object" && Array.isArray((data as { ids?: unknown }).ids) ? (data as { ids: unknown[] }).ids.filter((x): x is string => typeof x === "string") : [];
+
+/**
+ * What the bulk bar says when the server refused a request, all or none: which ideas stopped it (by title, three at
+ * most) and that nothing changed.
+ */
+export function refusalText(status: number, ids: readonly string[], titleOf: (id: string) => string | undefined): string {
+  const titles = ids.filter((id) => !!titleOf(id));
+  const named = namedIdeas(ids, titleOf);
+  if (status === 404) return `Nothing was changed: ${named ?? "some of these ideas"} ${titles.length === 1 ? "is" : "are"} no longer there. The list is up to date now.`;
+  if (status === 409) return named
+    ? `Nothing was changed: ${named} can't take this now (planned, waiting in a workflow, or past ${titles.length === 1 ? "its" : "their"} window).`
+    : "Nothing was changed: an idea changed meanwhile. The list is up to date now.";
+  return "Couldn't update these ideas. Your role may not allow it.";
+}

@@ -2,19 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { request } from "@/components/settings/api";
-import type { IdeaFacets, IdeasPage } from "@/shared";
-import { fetchShared, JOB_INTERVALS, sharedResponse, useJob } from "@/components/workspace/use-job";
-import { DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, ideasFacetsUrl, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, tailAction, writeIdeasFilter, type IdeasFilter, type TailKey } from "@/lib/ideas-filter";
+import { IDEAS_PAGE_SIZE, type IdeaFacets, type IdeasPage } from "@/shared";
+import { fetchShared, JOB_INTERVALS, sharedResponse, useJob, type Intervals } from "@/components/workspace/use-job";
+import { DEFAULT_DRAWER_FILTER, DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, ideasFacetsUrl, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, createBurst, settleHidden, tailAction, tailLimits, writeIdeasFilter, type IdeasFilter, type IdeasFilterKind, type TailKey } from "@/lib/ideas-filter";
 
 /** GET opportunities' paged answer (shared/ideas.ts). */
 export type { IdeaFacets, IdeasPage };
 
-/** The brand's Ideas filter (lib/ideas-filter.ts) and its setter; the default during a server render. */
-export function useIdeasFilter(base: string): [IdeasFilter, (f: IdeasFilter) => void] {
-  const filter = useSyncExternalStore(subscribeIdeasFilter, () => readIdeasFilter(base), () => DEFAULT_IDEAS_FILTER);
-  const set = useCallback((f: IdeasFilter) => writeIdeasFilter(base, f), [base]);
+/** The brand's Ideas filter (lib/ideas-filter.ts) and its setter; the default during a server render. `kind`: the panel's or Scout's drawer's. */
+export function useIdeasFilter(base: string, kind: IdeasFilterKind = "panel"): [IdeasFilter, (f: IdeasFilter) => void] {
+  const filter = useSyncExternalStore(subscribeIdeasFilter, () => readIdeasFilter(base, kind), () => (kind === "panel" ? DEFAULT_IDEAS_FILTER : DEFAULT_DRAWER_FILTER));
+  const set = useCallback((f: IdeasFilter) => writeIdeasFilter(base, f, kind), [base, kind]);
   return [filter, set];
 }
+
+/** How long refresh() waits for more actions before it reads the list again: a burst of Shortlist/Dismiss is one read. */
+export const REFRESH_DEBOUNCE_MS = 600;
+const NO_IDS: ReadonlySet<string> = new Set();
 
 const pickPage = (d: never) => d as IdeasPage<never>;
 const pickFacets = (d: never) => (d as IdeasPage<never>).facets ?? null;
@@ -23,6 +27,8 @@ const pickScoutRun = (d: never) => (d as { agents?: { key: string; lastRun: { fi
 const once = () => true;
 /** `staleOf`: the page 1 answer showing when a change made the pages stale; they are fetched again on a newer one. */
 type Tail<T> = TailKey & { url: string; pages: IdeasPage<T>[]; staleOf?: unknown };
+/** How many ideas the Load more pages hold: what a refetch asks for again. */
+const tailCount = <T,>(pages: readonly IdeasPage<T>[]) => pages.reduce((n, p) => n + p.opportunities.length, 0);
 
 /**
  * The Ideas panel's list.
@@ -35,11 +41,15 @@ type Tail<T> = TailKey & { url: string; pages: IdeasPage<T>[]; staleOf?: unknown
  * - A Scout run can rewrite scores (the sort key), so when one finishes every loaded page starts over.
  * - While a new filter's page 1 loads, the previous answer and its pages stay shown (`updating`), so the toolbar and an
  *   open popover stay mounted and keep focus.
+ * - After an action (refresh), one read per burst (REFRESH_DEBOUNCE_MS): page 1, the counts once, the Load more pages
+ *   in one request (tailLimits). The ideas the action moved out of the list stay hidden (`hide`) until the server's
+ *   list no longer has them, or `unhide` (the action failed, or Undo brought them back).
  * `watchRuns`: the person may read the agents list (the Scout run watch shares the shell's request).
+ * `intervals`: page 1's poll (the Ideas panel every 6 s; Scout's drawer slower, its actions refresh on their own).
  */
-export function useIdeasPages<T extends { id: string }>(base: string, filter: IdeasFilter, watchRuns = false) {
+export function useIdeasPages<T extends { id: string }>(base: string, filter: IdeasFilter, watchRuns = false, intervals: Intervals = JOB_INTERVALS.always) {
   const url = ideasPageUrl(base, filter);
-  const { data, failed, reload } = useJob(url, { pick: pickPage as (d: never) => IdeasPage<T>, intervals: JOB_INTERVALS.always });
+  const { data, failed, reload } = useJob(url, { pick: pickPage as (d: never) => IdeasPage<T>, intervals });
   const facetsJob = useJob(ideasFacetsUrl(base, filter.status), { pick: pickFacets as (d: never) => IdeaFacets | null, done: once, intervals: JOB_INTERVALS.always });
   const reloadFacets = facetsJob.reload;
   const [last, setLast] = useState<{ base: string; page: IdeasPage<T> } | null>(null);
@@ -52,13 +62,14 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
   const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
   const chain = useRef(0);
 
-  /** `n` pages after `from`, one after another; null when a newer chain started meanwhile. */
-  const fetchChain = useCallback(async (from: string | null, n: number): Promise<IdeasPage<T>[] | null> => {
+  /** `count` ideas after `from`, in as few requests as the server allows (tailLimits); null when a newer chain started meanwhile. */
+  const fetchChain = useCallback(async (from: string | null, count: number): Promise<IdeasPage<T>[] | null> => {
     const mine = ++chain.current;
     const pages: IdeasPage<T>[] = [];
     let cursor = from;
-    while (cursor && pages.length < n) {
-      const p = await request<IdeasPage<T>>(ideasPageUrl(base, filter, cursor));
+    for (const limit of tailLimits(count)) {
+      if (!cursor) break;
+      const p = await request<IdeasPage<T>>(ideasPageUrl(base, filter, cursor, limit));
       if (mine !== chain.current) return null;
       pages.push(p);
       cursor = p.nextCursor;
@@ -66,12 +77,13 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
     return pages;
   }, [base, filter]);
 
-  // Page 1's total moved (ideas came, went or changed status): the counts again.
+  // Page 1's total moved (ideas came, went or changed status): the counts again, unless a refresh just read them.
   const total = data?.total ?? null;
   const seenTotal = useRef<number | null>(null);
+  const facetsByRefresh = useRef(false);
   useEffect(() => {
     if (total === null) return;
-    if (seenTotal.current !== null && seenTotal.current !== total) void reloadFacets();
+    if (seenTotal.current !== null && seenTotal.current !== total && !facetsByRefresh.current) void reloadFacets();
     seenTotal.current = total;
   }, [total, reloadFacets]);
 
@@ -90,10 +102,11 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
     if (action === "drop") return setTail(null);
     if (action === "keep") return;
     const from = data.nextCursor!;
-    const key = `${from}|${data.total}|${tail.pages.length}|${tail.stale ? 1 : 0}`;
+    const count = tailCount(tail.pages);
+    const key = `${from}|${data.total}|${count}|${tail.stale ? 1 : 0}`;
     if (refetching.current === key) return;
     refetching.current = key;
-    void fetchChain(from, tail.pages.length).then(
+    void fetchChain(from, count).then(
       (pages) => pages && setTail({ url, from, total: data.total ?? null, pages }),
       () => undefined, // a background fetch: the pages stay, the next poll tries again
     ).finally(() => {
@@ -122,7 +135,7 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
   // While a new filter loads, the old filter's pages stay shown under the old page 1.
   const tailPages = tail && (tail.url === url || !data) ? tail.pages : [];
   const nextCursor = tailPages.length ? tailPages[tailPages.length - 1].nextCursor : (first?.nextCursor ?? null);
-  const loadedPages = tail?.url === url ? tail.pages.length : 0;
+  const loaded = tail?.url === url ? tailCount(tail.pages) : 0;
 
   /**
    * The next page. If the pages are out of date (page 1's cursor moved, or a change made them stale), they are fetched
@@ -134,38 +147,67 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
     const start = data.nextCursor;
     const current = tail?.url === url && !tail.stale && tail.from === start ? tail.pages : null;
     try {
-      const pages = current ? await fetchChain(nextCursor, 1) : await fetchChain(start, loadedPages + 1);
+      const pages = current ? await fetchChain(nextCursor, IDEAS_PAGE_SIZE) : await fetchChain(start, loaded + IDEAS_PAGE_SIZE);
       if (pages) setTail({ url, from: start, total: data.total ?? null, pages: [...(current ?? []), ...pages] });
       setMore("idle");
     } catch {
       setMore("failed");
     }
-  }, [data, nextCursor, tail, url, loadedPages, fetchChain]);
+  }, [data, nextCursor, tail, url, loaded, fetchChain]);
 
   /**
    * After a change here (Shortlist, Dismiss): page 1 again, the Load more pages once (marked stale: the effect above
    * fetches them on page 1's answer), the counts, and the other lists of ideas on the page: the plain one (the
    * workflow strip, Scout's outputs, Reels) and Plan posts' two (also the Overview's shortlisted count), each only when
-   * some panel has it.
+   * some panel has it. Trailing debounce: actions within REFRESH_DEBOUNCE_MS of each other share one read; every
+   * caller's promise settles when it is done.
    */
-  const refresh = useCallback(async () => {
+  const read = useCallback(async () => {
     for (const path of ["opportunities", PLAN_IDEAS_PATHS.open, PLAN_IDEAS_PATHS.shortlisted]) {
       const other = `${base}/${path}`;
       if (sharedResponse(other) !== undefined) void fetchShared(other, true).catch(() => {});
     }
     setTail((t) => (t ? { ...t, stale: true, staleOf: dataNow.current } : t));
-    void reloadFacets();
-    await reload();
+    // The counts are read here once; the total-moved effect then leaves them be.
+    facetsByRefresh.current = true;
+    try {
+      await Promise.all([reload(), reloadFacets()]);
+    } finally {
+      facetsByRefresh.current = false;
+    }
   }, [base, reload, reloadFacets]);
+  const readNow = useRef(read);
+  readNow.current = read;
+  const [burst] = useState(() => createBurst(() => readNow.current(), REFRESH_DEBOUNCE_MS));
+  /** `now`: read at once (a caller whose buttons wait for the read), else at the end of the burst. ponytail: delete `now` (refresh(true), burst.now) with the flag: only the flag-off panel buttons use it. */
+  const refresh = useCallback((now = false) => (now ? burst.now() : burst.call()), [burst]);
+  // Unmounting mid-burst: read now, so the shared lists other panels show still catch up.
+  useEffect(() => () => void burst.flush(), [burst]);
+
+  // Ideas an action moved out of this list: hidden at once, until the server's list agrees, `unhide`, or a new filter.
+  const [hiddenState, setHidden] = useState<{ url: string; ids: ReadonlySet<string> }>({ url, ids: NO_IDS });
+  const hidden = hiddenState.url === url ? hiddenState.ids : NO_IDS;
+  const hide = useCallback((ids: readonly string[]) => setHidden((h) => ({ url, ids: new Set([...(h.url === url ? h.ids : []), ...ids]) })), [url]);
+  const unhide = useCallback((ids: readonly string[]) => setHidden((h) => (ids.some((id) => h.ids.has(id)) ? { url: h.url, ids: new Set([...h.ids].filter((id) => !ids.includes(id))) } : h)), []);
 
   const reloadAll = useCallback(async () => {
     void reloadFacets();
     await reload();
   }, [reload, reloadFacets]);
 
-  const items = first ? mergeIdeaPages(first.opportunities, tailPages.map((p) => p.opportunities)) : null;
+  const all = first ? mergeIdeaPages(first.opportunities, tailPages.map((p) => p.opportunities)) : null;
+  // This filter's own answer, with no refetch of the Load more pages pending: the ids the server holds now.
+  const settledIds = data && all && !tail?.stale ? all.map((o) => o.id).join(",") : null;
+  useEffect(() => {
+    setHidden((h) => settleHidden(h, url, settledIds === null ? null : settledIds.split(",")));
+  }, [settledIds, url]);
+  const items = all && hidden.size ? all.filter((o) => !hidden.has(o.id)) : all;
   return {
     items,
+    /** How many of the loaded ideas are hidden while their action settles (for "Showing X of Y"). */
+    hiddenCount: all ? all.length - (items?.length ?? 0) : 0,
+    hide,
+    unhide,
     total: first?.total ?? null,
     facets: facetsJob.data,
     hasMore: !!nextCursor,

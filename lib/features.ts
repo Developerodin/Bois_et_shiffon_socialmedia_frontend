@@ -1,7 +1,8 @@
 import "server-only";
 import { notFound } from "next/navigation";
 
-export const WEB_FEATURE_LIST = ["library", "photoshoot", "reels", "stories", "inbox", "automations", "onboarding", "plans", "tasks", "data", "sales", "ads", "crm", "blog", "digest", "posteditor"] as const;
+// ponytail: delete with the flag: "scout-ideas" (the Scout idea list's switch), once it is on everywhere.
+export const WEB_FEATURE_LIST = ["library", "photoshoot", "reels", "stories", "inbox", "automations", "onboarding", "plans", "tasks", "data", "sales", "ads", "crm", "blog", "digest", "posteditor", "scout-ideas"] as const;
 export type WebFeature = (typeof WEB_FEATURE_LIST)[number];
 
 const list = (name: string) =>

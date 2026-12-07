@@ -1,10 +1,12 @@
 import { stageQueue, workflowCounts } from "@/lib/agent-workflow";
+import type { IdeaStatus } from "@/shared";
 
 /* Pure list helpers for the Scout and Quality drawers (type-only imports, so they load in node tests). */
 
 /** inWorkflow: waiting in a workflow (its review or a stopped step), which the server won't plan or shortlist again. */
-type Idea = { id: string; status: "NEW" | "SHORTLISTED" | "DISMISSED" | "PLANNED"; decision: "RECOMMEND" | "HOLD" | "REJECT"; inWorkflow?: boolean };
+type Idea = { id: string; status: IdeaStatus; decision: "RECOMMEND" | "HOLD" | "REJECT"; inWorkflow?: boolean };
 
+/** ponytail: delete with the flag: IdeaFilter, ideaCounts and filterIdeas serve only the flag-off Scout drawer. */
 export type IdeaFilter = "review" | "shortlisted" | "dismissed" | "all";
 
 /**
@@ -29,10 +31,6 @@ export function filterIdeas<T extends Idea>(ideas: readonly T[], filter: IdeaFil
   const status = filter === "review" ? "NEW" : filter === "shortlisted" ? "SHORTLISTED" : "DISMISSED";
   return ideas.filter((o) => o.status === status);
 }
-
-/** Only ideas the Planner can still take: a planned one is locked (404), a dismissed one would be revived silently, and
- * one waiting in a workflow is that workflow's. */
-export const selectable = (o: Idea) => !o.inWorkflow && (o.status === "NEW" || o.status === "SHORTLISTED");
 
 /**
  * What "Plan" opens Create with agents with: the selected ideas, else the shortlisted ones not waiting in a workflow. A workflow takes `max` ideas
@@ -79,4 +77,15 @@ export function qualityCounts(posts: readonly Post[]) {
     awaitingApproval: c.awaitingApproval ?? 0,
     toCheck: c.toCheck ?? 0,
   };
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+/** When Scout first found an idea, as an age that needs no time zone: "found today", "found 3 d ago", "found 5 wk ago". */
+export function foundAgo(createdAt: string, now: number): string | null {
+  const at = Date.parse(createdAt);
+  if (!Number.isFinite(at)) return null;
+  const days = Math.max(0, Math.floor((now - at) / DAY));
+  if (days === 0) return "found today";
+  if (days < 14) return `found ${days} d ago`;
+  return `found ${Math.floor(days / 7)} wk ago`;
 }
