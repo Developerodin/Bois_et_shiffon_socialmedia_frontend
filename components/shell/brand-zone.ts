@@ -22,6 +22,11 @@ export type BrandZone = {
   /** The viewer's own zone (their browser's). */
   viewer: string;
   /**
+   * The zone as the server stored it, when the brand set one, even one this browser can't use (`zone` then reads UTC
+   * and `set` false); null when never set; undefined while unknown. For Settings, which names the stored zone.
+   */
+  stored?: string | null;
+  /**
    * The read failed (not "forbidden"): the calendar and the date inputs show it with Retry rather than guess; passive
    * time text shows the viewer's zone alone meanwhile.
    */
@@ -65,7 +70,8 @@ export function useBrandZone(base: string | null): BrandZone {
     if (!answer && failed) return { zone: viewer, set: true, known: false, viewer, failed: true, retry };
     if (!answer) return { zone: undefined, set: true, known: false, viewer, failed: false, retry };
     const { zone, set } = brandZoneOf(answer);
-    return { zone, set, known: true, viewer, failed: false, retry };
+    const stored = (answer.timeZoneSet ?? answer.timeZone != null) ? (answer.timeZone ?? null) : null;
+    return { zone, set, known: true, viewer, failed: false, retry, stored };
   }, [base, answer, failed, forbidden, viewer, retry]);
 }
 
