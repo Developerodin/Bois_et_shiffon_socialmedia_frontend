@@ -131,3 +131,51 @@ describe("Scout drawer's filter (flag scout-ideas)", () => {
     expect(tailLimits(230)).toEqual([100, 100, 30]);
   });
 });
+
+describe("reading the list after actions", () => {
+  it("shares one read among actions in a burst, settling every caller; now() reads at once", async () => {
+    const { vi } = await import("vitest");
+    const { createBurst } = await import("@/lib/ideas-filter");
+    vi.useFakeTimers();
+    try {
+      let reads = 0;
+      const b = createBurst(async () => void reads++, 600);
+      const settled: number[] = [];
+      void b.call().then(() => settled.push(1));
+      await vi.advanceTimersByTimeAsync(400);
+      void b.call().then(() => settled.push(2));
+      await vi.advanceTimersByTimeAsync(400);
+      expect(reads).toBe(0); // the second call pushed the read back
+      await vi.advanceTimersByTimeAsync(300);
+      expect(reads).toBe(1);
+      expect(settled).toEqual([1, 2]);
+      void b.call();
+      await b.now(); // folds the waiting call in
+      expect(reads).toBe(2);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(reads).toBe(2);
+      await b.flush(); // nothing waits: no read
+      expect(reads).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("resolves every caller even when the read fails (the list shows its own error)", async () => {
+    const { createBurst } = await import("@/lib/ideas-filter");
+    const b = createBurst(async () => {
+      throw new Error("offline");
+    }, 0);
+    await expect(b.now()).resolves.toBeUndefined();
+  });
+
+  it("keeps an acted-on idea hidden until the server's list drops it, and never across a filter change", async () => {
+    const { settleHidden } = await import("@/lib/ideas-filter");
+    const h = { url: "review", ids: new Set(["a", "b"]) as ReadonlySet<string> };
+    expect(settleHidden(h, "review", null)).toBe(h); // no settled answer yet
+    expect(settleHidden(h, "review", ["a", "b", "c"])).toBe(h); // still listed: the action's read hasn't landed
+    expect([...settleHidden(h, "review", ["b", "c"]).ids]).toEqual(["b"]);
+    // Shortlisted in To review, then the Shortlisted tab opened before the read: shown there.
+    expect([...settleHidden(h, "shortlisted", ["a"]).ids]).toEqual([]);
+  });
+});

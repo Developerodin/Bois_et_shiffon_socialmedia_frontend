@@ -176,3 +176,50 @@ export function tailAction(tail: TailKey | null, page: { nextCursor: string | nu
   if (!page.nextCursor) return "drop";
   return tail.stale || tail.from !== page.nextCursor || tail.total !== (page.total ?? null) ? "refetch" : "keep";
 }
+
+/**
+ * A trailing debounce for "read the list again" after actions: calls within `ms` of each other share one run of
+ * `run`, and every caller's promise resolves when that run ends (failed or not). `now()` runs at once (and folds in any
+ * call waiting), for a caller that waits on the read (the panel's flag-off buttons). `flush()`: run now if anything waits.
+ */
+export function createBurst(run: () => Promise<void>, ms: number) {
+  let waiting: (() => void)[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const fire = async () => {
+    clearTimeout(timer);
+    timer = undefined;
+    const done = waiting;
+    waiting = [];
+    try {
+      await run();
+    } catch {
+      // The read reports its own failure (the list's failed state); callers only wait for it to end.
+    } finally {
+      done.forEach((fn) => fn());
+    }
+  };
+  return {
+    call: () => new Promise<void>((resolve) => {
+      waiting.push(resolve);
+      clearTimeout(timer);
+      timer = setTimeout(() => void fire(), ms);
+    }),
+    now: () => new Promise<void>((resolve) => {
+      waiting.push(resolve);
+      void fire();
+    }),
+    flush: () => (waiting.length ? fire() : Promise.resolve()),
+  };
+}
+
+/**
+ * The ideas still hidden after the server's list answered: an idea an action moved out stays hidden until the list
+ * (page 1 and the refetched Load more pages) no longer has it. Hidden ids belong to one list URL: a new filter starts
+ * with none, so an idea moved into the list now shown is never hidden there. The same set when nothing changes.
+ */
+export function settleHidden(hidden: { url: string; ids: ReadonlySet<string> }, url: string, present: readonly string[] | null): { url: string; ids: ReadonlySet<string> } {
+  if (hidden.url !== url) return hidden.ids.size ? { url, ids: new Set() } : { url, ids: hidden.ids };
+  if (!present || !hidden.ids.size) return hidden;
+  const here = new Set(present);
+  return [...hidden.ids].every((id) => here.has(id)) ? hidden : { url, ids: new Set([...hidden.ids].filter((id) => here.has(id))) };
+}

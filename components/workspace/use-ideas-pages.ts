@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { request } from "@/components/settings/api";
 import { IDEAS_PAGE_SIZE, type IdeaFacets, type IdeasPage } from "@/shared";
 import { fetchShared, JOB_INTERVALS, sharedResponse, useJob, type Intervals } from "@/components/workspace/use-job";
-import { DEFAULT_DRAWER_FILTER, DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, ideasFacetsUrl, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, tailAction, tailLimits, writeIdeasFilter, type IdeasFilter, type IdeasFilterKind, type TailKey } from "@/lib/ideas-filter";
+import { DEFAULT_DRAWER_FILTER, DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, ideasFacetsUrl, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, createBurst, settleHidden, tailAction, tailLimits, writeIdeasFilter, type IdeasFilter, type IdeasFilterKind, type TailKey } from "@/lib/ideas-filter";
 
 /** GET opportunities' paged answer (shared/ideas.ts). */
 export type { IdeaFacets, IdeasPage };
@@ -162,41 +162,33 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
    * some panel has it. Trailing debounce: actions within REFRESH_DEBOUNCE_MS of each other share one read; every
    * caller's promise settles when it is done.
    */
-  const waiting = useRef<(() => void)[]>([]);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const flush = useCallback(async () => {
-    const done = waiting.current;
-    waiting.current = [];
+  const read = useCallback(async () => {
     for (const path of ["opportunities", PLAN_IDEAS_PATHS.open, PLAN_IDEAS_PATHS.shortlisted]) {
       const other = `${base}/${path}`;
       if (sharedResponse(other) !== undefined) void fetchShared(other, true).catch(() => {});
     }
     setTail((t) => (t ? { ...t, stale: true, staleOf: dataNow.current } : t));
+    // The counts are read here once; the total-moved effect then leaves them be.
     facetsByRefresh.current = true;
     try {
       await Promise.all([reload(), reloadFacets()]);
     } finally {
       facetsByRefresh.current = false;
-      done.forEach((fn) => fn());
     }
   }, [base, reload, reloadFacets]);
-  const refresh = useCallback(() => new Promise<void>((resolve) => {
-    waiting.current.push(resolve);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), REFRESH_DEBOUNCE_MS);
-  }), [flush]);
-  useEffect(() => () => {
-    // Unmounting mid-burst: read now, so the shared lists other panels show still catch up.
-    if (waiting.current.length) {
-      clearTimeout(timer.current);
-      void flush();
-    }
-  }, [flush]);
+  const readNow = useRef(read);
+  readNow.current = read;
+  const [burst] = useState(() => createBurst(() => readNow.current(), REFRESH_DEBOUNCE_MS));
+  /** `now`: read at once (a caller whose buttons wait for the read), else at the end of the burst. */
+  const refresh = useCallback((now = false) => (now ? burst.now() : burst.call()), [burst]);
+  // Unmounting mid-burst: read now, so the shared lists other panels show still catch up.
+  useEffect(() => () => void burst.flush(), [burst]);
 
-  // Ideas an action moved out of this list: hidden at once, until the server's list agrees (or unhide).
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(NO_IDS);
-  const hide = useCallback((ids: readonly string[]) => setHidden((h) => new Set([...h, ...ids])), []);
-  const unhide = useCallback((ids: readonly string[]) => setHidden((h) => (ids.some((id) => h.has(id)) ? new Set([...h].filter((id) => !ids.includes(id))) : h)), []);
+  // Ideas an action moved out of this list: hidden at once, until the server's list agrees, `unhide`, or a new filter.
+  const [hiddenState, setHidden] = useState<{ url: string; ids: ReadonlySet<string> }>({ url, ids: NO_IDS });
+  const hidden = hiddenState.url === url ? hiddenState.ids : NO_IDS;
+  const hide = useCallback((ids: readonly string[]) => setHidden((h) => ({ url, ids: new Set([...(h.url === url ? h.ids : []), ...ids]) })), [url]);
+  const unhide = useCallback((ids: readonly string[]) => setHidden((h) => (ids.some((id) => h.ids.has(id)) ? { url: h.url, ids: new Set([...h.ids].filter((id) => !ids.includes(id))) } : h)), []);
 
   const reloadAll = useCallback(async () => {
     void reloadFacets();
@@ -204,13 +196,11 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
   }, [reload, reloadFacets]);
 
   const all = first ? mergeIdeaPages(first.opportunities, tailPages.map((p) => p.opportunities)) : null;
-  // Once the server's list (page 1 and the refetched pages) no longer holds a hidden idea, it needn't be hidden.
-  const settledIds = all && !tail?.stale ? all.map((o) => o.id).join(",") : null;
+  // This filter's own answer, with no refetch of the Load more pages pending: the ids the server holds now.
+  const settledIds = data && all && !tail?.stale ? all.map((o) => o.id).join(",") : null;
   useEffect(() => {
-    if (settledIds === null || !hidden.size) return;
-    const present = new Set(settledIds.split(","));
-    if ([...hidden].some((id) => !present.has(id))) setHidden((h) => new Set([...h].filter((id) => present.has(id))));
-  }, [settledIds, hidden]);
+    setHidden((h) => settleHidden(h, url, settledIds === null ? null : settledIds.split(",")));
+  }, [settledIds, url]);
   const items = all && hidden.size ? all.filter((o) => !hidden.has(o.id)) : all;
   return {
     items,
