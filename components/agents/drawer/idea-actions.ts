@@ -179,3 +179,21 @@ export function doneText(action: IdeaActionKey, n: number): string {
   const verb = { shortlist: "Shortlisted", restore: "Moved back to review", dismiss: "Dismissed", snooze: "Snoozed", archive: "Archived" }[action];
   return `${verb} ${n} ${n === 1 ? "idea" : "ideas"}`;
 }
+
+/** The ids a refused request names (the problem body's `ids`, a 404 or 409 from the lifecycle routes). */
+export const problemIds = (data: unknown): string[] =>
+  data && typeof data === "object" && Array.isArray((data as { ids?: unknown }).ids) ? (data as { ids: unknown[] }).ids.filter((x): x is string => typeof x === "string") : [];
+
+/**
+ * What the bulk bar says when the server refused a request, all or none: which ideas stopped it (by title, three at
+ * most) and that nothing changed.
+ */
+export function refusalText(status: number, ids: readonly string[], titleOf: (id: string) => string | undefined): string {
+  const titles = ids.map((id) => titleOf(id)).filter((t): t is string => !!t);
+  const named = titles.length ? `${titles.slice(0, 3).map((t) => `“${t}”`).join(", ")}${titles.length > 3 ? ` and ${titles.length - 3} more` : ""}` : null;
+  if (status === 404) return `Nothing was changed: ${named ?? "some of these ideas"} ${titles.length === 1 ? "is" : "are"} no longer there. The list is up to date now.`;
+  if (status === 409) return named
+    ? `Nothing was changed: ${named} can't take this now (planned, waiting in a workflow, or past ${titles.length === 1 ? "its" : "their"} window).`
+    : "Nothing was changed: an idea changed meanwhile. The list is up to date now.";
+  return "Couldn't update these ideas. Your role may not allow it.";
+}

@@ -124,3 +124,17 @@ describe("doneText", () => {
     expect(doneText("snooze", 4)).toBe("Snoozed 4 ideas");
   });
 });
+
+describe("refused requests", () => {
+  it("reads the ids a problem names and says which ideas stopped it", async () => {
+    const { problemIds, refusalText } = await import("@/components/agents/drawer/idea-actions");
+    expect(problemIds({ ids: ["a", 1, "b"] })).toEqual(["a", "b"]);
+    expect(problemIds(null)).toEqual([]);
+    const titles: Record<string, string> = { a: "Oak care", b: "Linen", c: "Rugs", d: "Lamps" };
+    expect(refusalText(409, ["a"], (id) => titles[id])).toBe("Nothing was changed: “Oak care” can't take this now (planned, waiting in a workflow, or past its window).");
+    expect(refusalText(409, ["a", "b", "c", "d"], (id) => titles[id])).toContain("“Oak care”, “Linen”, “Rugs” and 1 more");
+    expect(refusalText(409, [], () => undefined)).toBe("Nothing was changed: an idea changed meanwhile. The list is up to date now.");
+    expect(refusalText(404, ["x"], () => undefined)).toContain("some of these ideas are no longer there");
+    expect(refusalText(403, [], () => undefined)).toBe("Couldn't update these ideas. Your role may not allow it.");
+  });
+});
