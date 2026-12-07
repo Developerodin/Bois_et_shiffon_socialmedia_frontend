@@ -116,11 +116,16 @@ export const offsetOf = (zone: string, at: Date) => {
 
 /** The zone's short name at `at` where English has one ("IST", "CET", "EST"), else its offset ("UTC+09:00"). */
 export function zoneShort(zone: string, at: Date = new Date()): string {
+  return zoneAbbr(zone, at) ?? offsetOf(zone, at);
+}
+
+/** zoneShort without the offset fallback: the zone's letters ("IST", "CET"), or undefined when English has none. */
+export function zoneAbbr(zone: string, at: Date = new Date()): string | undefined {
   for (const locale of ["en-US", "en-GB", "en-IN"]) {
     const name = new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: "short" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value;
     if (name && !name.startsWith("GMT")) return name;
   }
-  return offsetOf(zone, at);
+  return undefined;
 }
 
 /** "Thu, 3 Dec 2026 · 14:30 IST": a saved instant in `zone`, 24-hour, with the zone's short name. */

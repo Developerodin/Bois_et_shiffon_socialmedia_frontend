@@ -5,7 +5,7 @@ import { allZoneIds, buildZoneIndex, fillZoneNames, fold, indexZones, searchZone
 const WINTER = new Date("2026-01-15T12:00:00Z");
 const index = (): ZoneEntry[] => {
   const all = indexZones(allZoneIds(), ZONE_COUNTRIES);
-  fillZoneNames(all, WINTER, undefined, 50, (work) => work());
+  fillZoneNames(all, WINTER, undefined, (work) => work({ timeRemaining: () => Infinity }));
   return all;
 };
 const ids = (all: ZoneEntry[], q: string, limit = 8) => searchZones(all, q, limit).hits.map((e) => e.id);
@@ -59,19 +59,41 @@ describe("zone search", () => {
 });
 
 describe("zone index", () => {
-  it("is built once and fills names in chunks", async () => {
+  it("is built once and fills names while the idle turn has time left, skipping zones already named", async () => {
     const a = await buildZoneIndex();
     expect(await buildZoneIndex()).toBe(a);
-    const queued: (() => void)[] = [];
-    let done = false;
-    fillZoneNames(a, WINTER, () => (done = true), 50, (w) => queued.push(w));
-    let chunks = 0;
+    // Each idle turn has room for 50 zones: time is checked after each one, so 51 are named a turn.
+    const run = () => {
+      const queued: ((d: { timeRemaining: () => number }) => void)[] = [];
+      let done = false;
+      fillZoneNames(a, WINTER, () => (done = true), (w) => queued.push(w));
+      let turns = 0;
+      while (queued.length) {
+        let left = 50;
+        queued.shift()!({ timeRemaining: () => (left-- > 0 ? 10 : 0) });
+        turns++;
+      }
+      return { done, turns };
+    };
+    const first = run();
+    expect(first.done).toBe(true);
+    expect(first.turns).toBeGreaterThan(1);
+    expect(a.find((e) => e.id === "Europe/Paris")!.keys.long).toBe("central european time");
+    // A second fill (the tab opened again) finds every zone that has a name already done.
+    const unnamed = a.filter((e) => e.keys.abbr === undefined && e.keys.long === undefined).length;
+    expect(run().turns).toBeLessThanOrEqual(Math.max(1, Math.ceil(unnamed / 51)));
+  });
+  it("gives a turn with no time left one zone, so it still moves on", () => {
+    const all = indexZones(["Europe/Paris", "Asia/Kolkata"], ZONE_COUNTRIES);
+    let turns = 0;
+    const queued: ((d: { timeRemaining: () => number }) => void)[] = [];
+    fillZoneNames(all, WINTER, undefined, (w) => queued.push(w));
     while (queued.length) {
-      queued.shift()!();
-      chunks++;
+      queued.shift()!({ timeRemaining: () => 0 });
+      turns++;
     }
-    expect(done).toBe(true);
-    expect(chunks).toBe(Math.ceil(a.length / 50));
+    expect(turns).toBe(all.length);
+    expect(all.every((e) => e.keys.long)).toBe(true);
   });
   it("labels an offset, or null for an unknown zone", () => {
     expect(zoneOffsetLabel("Asia/Kolkata", WINTER)).toBe("UTC+05:30");

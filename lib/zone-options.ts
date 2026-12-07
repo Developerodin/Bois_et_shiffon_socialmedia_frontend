@@ -1,16 +1,20 @@
 import { countryName } from "@/lib/country-name";
-import { canonicalZone, offsetOf, usableZone, zoneShort } from "@/lib/zoned-time";
+import { canonicalZone, offsetOf, usableZone, zoneAbbr } from "@/lib/zoned-time";
 import { RENAMED_ZONES, zoneCity } from "@/shared";
 
 /** Intl's long generic name for the zone ("Central European Time"), or undefined when this browser has none. */
 export function zoneLongName(timeZone: string, at: number | Date = Date.now()): string | undefined {
   try {
-    return new Intl.DateTimeFormat("en-GB", { timeZone: usableZone(timeZone) ?? timeZone, timeZoneName: "longGeneric" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value;
+    return longNameOf(usableZone(timeZone) ?? timeZone, at);
   } catch {
     // An id this browser doesn't know: the city is still readable.
     return undefined;
   }
 }
+
+/** zoneLongName for a zone already known usable (usableZone): one formatter, and throws as Intl does. */
+const longNameOf = (zone: string, at: number | Date) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value;
 
 /** "Europe/Paris" → "Paris (Central European Time)"; the city alone when Intl has no name for the zone. */
 export function zoneName(timeZone: string) {
@@ -42,11 +46,11 @@ export type ZoneEntry = {
   /** English country name; "" for UTC or a zone the table lacks. */
   country: string;
   countryCode: string;
-  /** Folded search keys. `ids` holds today's id and any older spelling ("asia/calcutta"). */
-  keys: { city: string; country: string; code: string; ids: string };
-  /** Filled in idle time (fillZoneNames): the English abbreviation ("IST", "CET") and long name. */
-  abbr?: string;
-  long?: string;
+  /**
+   * Folded search keys. `ids` holds today's id and any older spelling ("asia/calcutta"). `abbr` and `long` are filled
+   * in idle time (fillZoneNames): the English abbreviation ("ist", "cet") and long name ("central european time").
+   */
+  keys: { city: string; country: string; code: string; ids: string; abbr?: string; long?: string };
 };
 
 const OLD_NAMES: Record<string, string[]> = {};
@@ -55,7 +59,7 @@ for (const [old, modern] of Object.entries(RENAMED_ZONES)) (OLD_NAMES[modern] ??
 /** The zones shown before anything is typed, after the browser's own (owner, 2026-12-07). */
 export const SUGGESTED_ZONES = ["Europe/Paris", "Europe/London", "America/New_York", "America/Los_Angeles", "Asia/Kolkata", "Asia/Dubai", "Asia/Singapore", "Australia/Sydney"] as const;
 
-/** The search entries for `ids` (UTC added), with no date formatting: cheap enough to build on first focus. */
+/** The search entries for `ids` (UTC added), with no date formatting: cheap enough to build when the tab opens. */
 export function indexZones(ids: readonly string[], countries: Readonly<Record<string, string>>): ZoneEntry[] {
   return [...new Set([...ids, "UTC"])].map((id) => {
     const code = countries[id] ?? "";
@@ -74,36 +78,58 @@ export function buildZoneIndex(): Promise<ZoneEntry[]> {
   return built;
 }
 
-/** One entry's abbreviation and long name. A zone this browser can't format keeps neither. */
+/**
+ * One entry's abbreviation and long name, folded for the search. A zone this browser can't format keeps neither. The
+ * offset ("UTC+04:00") isn't a name: zoneAbbr skips zoneShort's fallback, which would also fill the shared formatter
+ * cache with one formatter per zone.
+ */
 function nameEntry(e: ZoneEntry, at: Date) {
   const zone = usableZone(e.id);
   if (!zone) return;
   try {
-    const short = zoneShort(zone, at);
-    if (!short.startsWith("UTC")) e.abbr = short;
-    e.long = e.id === "UTC" ? "Coordinated Universal Time" : zoneLongName(zone, at);
+    const abbr = zoneAbbr(zone, at);
+    if (abbr && !abbr.startsWith("UTC")) e.keys.abbr = fold(abbr);
+    const long = e.id === "UTC" ? "Coordinated Universal Time" : longNameOf(zone, at);
+    if (long) e.keys.long = fold(long);
   } catch {
     // Left without names: still found by city, country and id.
   }
 }
 
-type Schedule = (work: () => void) => void;
+const named = (e: ZoneEntry) => e.keys.abbr !== undefined || e.keys.long !== undefined;
+
+/** The idle time left in this turn (IdleDeadline's one method). */
+type Deadline = { timeRemaining: () => number };
+type Schedule = (work: (deadline: Deadline) => void) => void;
 const idle: Schedule = (work) => {
-  if (typeof requestIdleCallback === "function") requestIdleCallback(() => work(), { timeout: 500 });
-  else setTimeout(work, 0);
+  if (typeof requestIdleCallback === "function") requestIdleCallback(work, { timeout: 500 });
+  else
+    setTimeout(() => {
+      const end = performance.now() + 8;
+      work({ timeRemaining: () => end - performance.now() });
+    }, 0);
 };
 
 /**
- * Adds abbreviations and long names to the index in chunks of `chunk` (about 50 zones, a few ms each), one chunk per
- * idle moment, so the page never stalls; `onDone` runs after the last. Returns a cancel function. `schedule` is for
- * tests (run at once).
+ * Adds abbreviations and long names to the index, a few ms of zones per idle moment while the browser has time left
+ * (at least one zone a turn, so a turn forced by the timeout still moves on), so the page never stalls; `onDone` runs
+ * after the last. Entries already named are skipped, so a fill cut short (the tab left) resumes where it stopped.
+ * Measured: about 140–410 ms for all ~420 zones in total. Returns a cancel function. `schedule` is for tests.
  */
-export function fillZoneNames(index: ZoneEntry[], at: Date, onDone?: () => void, chunk = 50, schedule: Schedule = idle): () => void {
+export function fillZoneNames(index: ZoneEntry[], at: Date, onDone?: () => void, schedule: Schedule = idle): () => void {
   let stopped = false;
   let i = 0;
-  const step = () => {
+  const skipNamed = () => {
+    while (i < index.length && named(index[i]!)) i++;
+  };
+  const step = (deadline: Deadline) => {
     if (stopped) return;
-    for (const end = Math.min(i + chunk, index.length); i < end; i++) nameEntry(index[i]!, at);
+    skipNamed();
+    while (i < index.length) {
+      nameEntry(index[i++]!, at);
+      skipNamed();
+      if (deadline.timeRemaining() <= 2) break;
+    }
     if (i < index.length) schedule(step);
     else onDone?.();
   };
@@ -118,8 +144,8 @@ function rank(e: ZoneEntry, q: string): number | null {
   if (e.keys.city.startsWith(q)) return 0;
   if (e.keys.country.startsWith(q) || e.keys.code === q) return 1;
   if (e.keys.ids.includes(q)) return 2;
-  if (e.abbr && fold(e.abbr) === q) return 3;
-  if ((e.long && fold(e.long).includes(q)) || e.keys.city.includes(q) || e.keys.country.includes(q)) return 4;
+  if (e.keys.abbr === q) return 3;
+  if (e.keys.long?.includes(q) || e.keys.city.includes(q) || e.keys.country.includes(q)) return 4;
   return null;
 }
 

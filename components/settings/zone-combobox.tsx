@@ -33,18 +33,17 @@ export function ZoneCombobox({ index, value, saved, browser, onPick, disabled }:
   const [openedAt, setOpenedAt] = useState(() => new Date());
   // Abbreviations and long names arrive in idle time; the search reads them once they are in.
   const [named, setNamed] = useState(0);
-  const filling = useRef(false);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const listId = `${id}-list`;
   const optionId = (zone: string) => `${id}-opt-${zone.replace(/[^A-Za-z0-9]/g, "-")}`;
 
+  // Once per index, from when the tab opens; a fill cut short by leaving the tab resumes with the zones not yet named.
   useEffect(() => {
-    if (!index || !open || filling.current) return;
-    filling.current = true;
+    if (!index) return;
     return fillZoneNames(index, new Date(), () => setNamed((n) => n + 1));
-  }, [index, open]);
+  }, [index]);
 
   const mine = canonicalZone(browser);
   const { options, more, suggested } = useMemo(() => {
