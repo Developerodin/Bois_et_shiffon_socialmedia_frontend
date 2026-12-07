@@ -15,7 +15,7 @@ import { MembersTab } from "@/components/settings/members-tab";
 import { ProjectAccessTab } from "@/components/settings/project-access-tab";
 import { RolesTab } from "@/components/settings/roles-tab";
 import { TimeZoneTab } from "@/components/settings/time-zone-tab";
-import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { ListSkeleton, LoadCacheContext, LoadError, useLoad } from "@/components/settings/shared";
 import { CONNECTIONS_READ } from "@/shared";
 
 type TabKey = "project" | "members" | "roles" | "invitations" | "connections" | "languages" | "timezone";
@@ -92,6 +92,8 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
   const current = visible.find((t) => t.key === shownTab) ?? visible[0];
+  // The tabs' last data, kept while the board is mounted (owner A10): switching back shows it at once, then refreshes.
+  const [cache] = useState(() => new Map<string, unknown>());
 
   const forbidden = (
     <EmptyState
@@ -125,27 +127,29 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
           tabIndex={0}
           className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
         >
-          {current.key === "project" ? (
-            <ProjectAccessTab workspaceId={workspaceId} brandId={brandId!} canManage={can!.has("project.members.manage")} />
-          ) : current.key === "members" ? (
-            <MembersTab workspaceId={workspaceId} can={can!} roles={roleList} onRolesChanged={roles.reload} />
-          ) : current.key === "roles" ? (
-            <RolesTab workspaceId={workspaceId} can={can!} roles={roles} />
-          ) : current.key === "invitations" ? (
-            <InvitationsTab workspaceId={workspaceId} roles={roleList} />
-          ) : current.key === "languages" ? (
-            <LanguagesTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit")} />
-          ) : current.key === "timezone" ? (
-            <TimeZoneTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit") || can!.has("commercial.manage")} />
-          ) : (
-            <ConnectionsTab
-              workspaceId={workspaceId}
-              brandId={brandId!}
-              canManage={can!.has("integrations.manage")}
-              notice={notice}
-              showAds={showAds}
-            />
-          )}
+          <LoadCacheContext.Provider value={cache}>
+            {current.key === "project" ? (
+              <ProjectAccessTab workspaceId={workspaceId} brandId={brandId!} canManage={can!.has("project.members.manage")} />
+            ) : current.key === "members" ? (
+              <MembersTab workspaceId={workspaceId} can={can!} roles={roleList} onRolesChanged={roles.reload} />
+            ) : current.key === "roles" ? (
+              <RolesTab workspaceId={workspaceId} can={can!} roles={roles} />
+            ) : current.key === "invitations" ? (
+              <InvitationsTab workspaceId={workspaceId} roles={roleList} />
+            ) : current.key === "languages" ? (
+              <LanguagesTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit")} />
+            ) : current.key === "timezone" ? (
+              <TimeZoneTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit") || can!.has("commercial.manage")} />
+            ) : (
+              <ConnectionsTab
+                workspaceId={workspaceId}
+                brandId={brandId!}
+                canManage={can!.has("integrations.manage")}
+                notice={notice}
+                showAds={showAds}
+              />
+            )}
+          </LoadCacheContext.Provider>
         </div>
       </>
     );

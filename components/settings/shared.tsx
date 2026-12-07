@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageSection } from "@/components/ui/page-section";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { bothTimes, type Zones } from "@/lib/zoned-time";
+import { cn } from "@/lib/utils";
 
 export const selectClass =
   "h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
@@ -26,13 +28,14 @@ export function SystemLock() {
   );
 }
 
-export function ListSkeleton({ label, rows = 3 }: { label: string; rows?: number }) {
+/** `rowClass`: each row's height (default h-16), as tall as the rows the list will show. */
+export function ListSkeleton({ label, rows = 3, rowClass = "h-16" }: { label: string; rows?: number; rowClass?: string }) {
   return (
     <div role="status" className="flex flex-col gap-3" aria-busy="true">
       {Array.from({ length: rows }, (_, i) => (
         <div
           key={i}
-          className="h-16 animate-pulse rounded-2xl bg-border motion-reduce:animate-none"
+          className={cn(rowClass, "animate-pulse rounded-2xl bg-border motion-reduce:animate-none")}
         />
       ))}
       <span className="sr-only">{label}</span>
@@ -64,6 +67,7 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   onConfirm,
   onCloseAutoFocus,
+  confirmVariant = "destructive",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -75,6 +79,8 @@ export function ConfirmDialog({
   onConfirm: () => Promise<void>;
   /** Where focus goes when it closes; preventDefault() to place it yourself (a dialog opened from code has no trigger to return to). */
   onCloseAutoFocus?: (event: Event) => void;
+  /** The confirm button's look: red for a loss of access or data (the default), ink for a step that loses nothing. */
+  confirmVariant?: "destructive" | "default";
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,7 +118,7 @@ export function ConfirmDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             {cancelLabel}
           </Button>
-          <Button variant="destructive" onClick={run} disabled={busy}>
+          <Button variant={confirmVariant} onClick={run} disabled={busy}>
             {busy ? "Working…" : confirmLabel}
           </Button>
         </DialogFooter>
@@ -133,34 +139,69 @@ export type Load<T> =
   | { kind: "error"; message: string };
 
 /**
+ * What a finished fetch leaves on screen. `quiet` (a poll, or the refresh after a cache hit): a failure keeps the ready
+ * data already shown instead of the error. A 403 always shows, since it won't pass on its own.
+ */
+export function settleLoad<T>(prev: Load<T>, outcome: { ok: true; data: T } | { ok: false; error: unknown }, quiet: boolean): Load<T> {
+  if (outcome.ok) return { kind: "ready", data: outcome.data };
+  if (outcome.error instanceof ApiError && outcome.error.status === 403) return { kind: "forbidden" };
+  return quiet && prev.kind === "ready" ? prev : { kind: "error", message: errorMessage(outcome.error, "Couldn't load this. Try again.") };
+}
+
+/**
+ * The last data of each Settings load, kept while the board is mounted (owner A10: switching tabs shows the last data
+ * at once and refreshes quietly). The board provides one Map; only a useLoad given a `cacheKey` reads or writes it.
+ * It dies with the board (leaving Settings, signing out). Ceiling: one entry per tab and business visited, never evicted.
+ */
+export const LoadCacheContext = createContext<Map<string, unknown> | null>(null);
+
+/**
  * Fetch on mount / when `fetcher` changes; `reload` refetches without flashing the skeleton. `poll` is the same for a
  * background read nobody asked for: if it fails, the last ready data stays on screen instead of the error (the next
  * poll tries again). A 403 still shows, since it won't pass on its own.
+ * `cacheKey` (inside a LoadCacheContext): a cached answer shows at once (`ready`) and the fetch runs as a quiet refresh;
+ * every ready answer is cached, a 403 drops the entry. Name the workspace and business in the key, so a switch never
+ * shows another's data. Without a provider or a key, nothing is cached.
  */
-export function useLoad<T>(fetcher: (() => Promise<T>) | null) {
-  const [state, setState] = useState<Load<T>>({ kind: "loading" });
+export function useLoad<T>(fetcher: (() => Promise<T>) | null, options?: { cacheKey?: string }) {
+  const cache = useContext(LoadCacheContext);
+  const key = cache && options?.cacheKey ? options.cacheKey : null;
+  const fromCache = (k: string | null): Load<T> =>
+    k !== null && cache?.has(k) ? { kind: "ready", data: cache.get(k) as T } : { kind: "loading" };
+  const [state, setState] = useState<Load<T>>(() => fromCache(key));
+  // A new key (another business or workspace) shows its own cached data, else the skeleton: never the last key's data.
+  const [shownKey, setShownKey] = useState(key);
+  if (shownKey !== key) {
+    setShownKey(key);
+    setState(fromCache(key));
+  }
   const [nonce, setNonce] = useState(0);
   const quiet = useRef(false);
+  // The key the last fetch was for: the first fetch for a key that had a cache hit is a quiet refresh.
+  const fetchedKey = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (!fetcher) return;
     let cancelled = false;
-    const keep = quiet.current;
+    const refresh = key !== null && fetchedKey.current !== key && !!cache?.has(key);
+    fetchedKey.current = key;
+    const keep = quiet.current || refresh;
     quiet.current = false;
     fetcher().then(
-      (data) => !cancelled && setState({ kind: "ready", data }),
-      (err: unknown) => {
+      (data) => {
         if (cancelled) return;
-        if (err instanceof ApiError && err.status === 403) setState({ kind: "forbidden" });
-        else {
-          const failed: Load<T> = { kind: "error", message: errorMessage(err, "Couldn't load this. Try again.") };
-          setState((s) => (keep && s.kind === "ready" ? s : failed));
-        }
+        if (key !== null) cache?.set(key, data);
+        setState({ kind: "ready", data });
+      },
+      (error: unknown) => {
+        if (cancelled) return;
+        if (key !== null && error instanceof ApiError && error.status === 403) cache?.delete(key);
+        setState((s) => settleLoad(s, { ok: false, error }, keep));
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [fetcher, nonce]);
+  }, [fetcher, nonce, key, cache]);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   const poll = useCallback(() => {
     quiet.current = true;
@@ -174,6 +215,57 @@ export function useLoad<T>(fetcher: (() => Promise<T>) | null) {
     return () => window.removeEventListener("online", reload);
   }, [failed, reload]);
   return { state, reload, poll };
+}
+
+/**
+ * A Settings card around one load: the `PageSection` (its id and `<id>-h` in every state), then `intro` and the body.
+ * Loading: the skeleton in the card. Ready: `children(data)` in the card (`className`, e.g. `pb-0` for an inset list,
+ * applies only here). Empty (`empty` given and the data an empty list), forbidden or failed: the card keeps only its
+ * header and `intro`, and the empty state or the error sits below it, never a card in a card (DESIGN_SYSTEM §4).
+ */
+export function LoadedSection<T>({ id, title, description, actions, className, state, onRetry, loadingLabel, loadingRows, rowClass, intro, empty, forbidden, children }: {
+  id: string;
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+  state: Load<T>;
+  onRetry: () => void;
+  loadingLabel: string;
+  loadingRows?: number;
+  rowClass?: string;
+  /** Text under the header in every state (the Invitations description: owner A5). */
+  intro?: ReactNode;
+  /** Shown below the card when the data is an empty list. */
+  empty?: ReactNode;
+  forbidden: ReactNode;
+  children: (data: T) => ReactNode;
+}) {
+  const ready = state.kind === "ready";
+  const isEmpty = ready && empty !== undefined && Array.isArray(state.data) && state.data.length === 0;
+  const below =
+    state.kind === "forbidden" ? forbidden
+    : state.kind === "error" ? <LoadError message={state.message} onRetry={onRetry} />
+    : isEmpty ? empty
+    : null;
+  const body =
+    state.kind === "loading" ? <ListSkeleton label={loadingLabel} rows={loadingRows} rowClass={rowClass} />
+    : ready && !isEmpty ? children(state.data)
+    : null;
+  const introText = intro ? <p className="-mt-2 max-w-prose text-sm text-muted-foreground text-pretty">{intro}</p> : null;
+  return (
+    <>
+      <PageSection id={id} title={title} description={description} actions={actions} className={ready && !isEmpty ? className : undefined}>
+        {introText ? (
+          <div className="flex flex-col gap-4">
+            {introText}
+            {body}
+          </div>
+        ) : body}
+      </PageSection>
+      {below}
+    </>
+  );
 }
 
 export type SaveNote = { ok: boolean; text: string };
