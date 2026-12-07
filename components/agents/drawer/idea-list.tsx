@@ -6,8 +6,8 @@ import type { DrawerOutputsProps } from "@/components/agents/drawer/scout-output
 import { IdeaCard, SnoozeMenu } from "@/components/agents/drawer/idea-card";
 import { selectable } from "@/components/agents/drawer/drawer-lists";
 import {
-  doneText, keyDecision, leavesList, listKey, planGate, postPreview, problemIds, refusalText, runUndo, undoMissText, undoRefusal, undoSteps,
-  type IdeaActionBody,
+  backInReviewText, doneText, keyDecision, leavesList, listKey, planGate, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, undoMissText, undoRefusal, undoSteps,
+  type IdeaActionBody, type UndoStep,
 } from "@/components/agents/drawer/idea-actions";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
@@ -29,7 +29,7 @@ import type { Opportunity } from "@/components/workspace/content-panels";
 import { ideasAnnouncement, narrowCount, type IdeasFilter } from "@/lib/ideas-filter";
 import { platformOptions } from "@/lib/platform-filter";
 import { cn } from "@/lib/utils";
-import { IDEA_ACTION_TARGET, IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaTab } from "@/shared";
+import { IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaTab } from "@/shared";
 
 const TABS: readonly { value: IdeaTab; label: string }[] = [
   { value: "review", label: "To review" },
@@ -188,19 +188,28 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   /** Undo a done action: each idea back to its previous status, from the snapshot taken before it. */
   const undo = useCallback(async (did: IdeaActionKey, changed: IdeaBulkResult["changed"], before: ReadonlyMap<string, Opportunity>) => {
     const { steps, skipped } = undoSteps(did, changed, before, zones.brand, new Date());
+    // The steps the server took, for what a restore-then-snooze left half done.
+    const sent: UndoStep[] = [];
+    const titleBefore = (id: string) => before.get(id)?.title;
     try {
       // Each step expects the status its ideas have now: one someone changed meanwhile is named and left as it is.
       const miss = await runUndo(
         steps,
-        (s) => request(`${base}/opportunities/bulk`, { method: "POST", body: JSON.stringify({ ids: s.ids, ...s.body, expect: s.expect }) }),
+        async (s) => {
+          await request(`${base}/opportunities/bulk`, { method: "POST", body: JSON.stringify({ ids: s.ids, ...s.body, expect: s.expect }) });
+          sent.push(s);
+        },
         (e) => (e instanceof ApiError ? undoRefusal(e.status, e.data) : null),
       );
-      unhide(changed.map((c) => c.id));
-      if (miss.changed.length || miss.blocked.length) toast({ tone: "warning", title: "Undo left some ideas as they were", detail: undoMissText(miss, (id) => before.get(id)?.title) });
+      if (miss.changed.length || miss.blocked.length) toast({ tone: "warning", title: "Undo left some ideas as they were", detail: undoMissText(miss, titleBefore) });
       if (skipped.length) toast({ tone: "warning", title: `${skipped.length} ${skipped.length === 1 ? "idea" : "ideas"} couldn't go back`, detail: "Their window has passed." });
     } catch (e) {
       toast({ tone: "warning", title: "Undo stopped", detail: e instanceof ApiError && e.status === 409 ? "Someone changed one of these ideas meanwhile. The list is up to date now." : errorMessage(e, "Couldn't undo. Try again.") });
     } finally {
+      // Shown again whatever Undo managed: the read below puts each one where the server has it.
+      unhide(changed.map((c) => c.id));
+      const half = restoredNotSnoozed(steps, sent);
+      if (half.length) toast({ tone: "warning", title: "Back in To review", detail: backInReviewText(half, titleBefore) });
       void refresh();
     }
   }, [base, zones.brand, unhide, refresh]);
@@ -221,7 +230,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     }
   };
 
-  // One card: PATCH (no rate limit for quick triage); Undo from the row as it was.
+  // One card: PATCH (the server's cap, 120 a minute, is loose enough for quick triage); Undo from what it moved.
   const act = useCallback(async (id: string, body: IdeaActionBody) => {
     const o = itemsNow.current?.find((x) => x.id === id);
     if (!o) return;
@@ -233,8 +242,9 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     if (leaves && focused) focusNext(id);
     if (leaves) hide([id]);
     try {
-      await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
-      if (o.status !== IDEA_ACTION_TARGET[body.action] || body.action === "snooze") offerUndo(body.action, [{ id, from: o.status }], new Map([[id, o]]));
+      // Undo only what the server says it moved, from the status it had there (none: nothing to undo).
+      const r = await request<IdeaBulkResult>(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
+      offerUndo(body.action, r.changed ?? [], new Map([[id, o]]));
       setPicked((p) => (p.has(id) ? new Map([...p].filter(([k]) => k !== id)) : p));
     } catch (e) {
       if (leaves) unhide([id]);
@@ -319,7 +329,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     }
     if (k === "expand") return card.querySelector<HTMLElement>("[data-idea-expand]")?.click();
     if (k === "select") return card.querySelector<HTMLElement>("[data-idea-select]")?.click();
-    if (!canDecide || !o || acting.has(id) || (k !== "shortlist" && k !== "dismiss" && k !== "snooze")) return;
+    if (!canDecide || !o || bulkBusy || acting.has(id) || (k !== "shortlist" && k !== "dismiss" && k !== "snooze")) return;
     // Only what the card itself offers (a planned or held idea takes none).
     const d = keyDecision(k, (card.dataset.ideaActions ?? "").split(" "));
     if (!d) return;

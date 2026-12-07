@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHANGED_SINCE_SEEN, doneText, ideaView, keyDecision, leavesList, listKey, planGate, postPreview, runUndo, snoozeBounds, undoMissText, undoRefusal, undoSteps, type UndoStep } from "@/components/agents/drawer/idea-actions";
+import { backInReviewText, CHANGED_SINCE_SEEN, doneText, ideaView, keyDecision, leavesList, listKey, planGate, postPreview, restoredNotSnoozed, runUndo, snoozeBounds, undoMissText, undoRefusal, undoSteps, type UndoStep } from "@/components/agents/drawer/idea-actions";
 
 const now = Date.parse("2026-12-07T12:00:00Z");
 const iso = (days: number) => new Date(now + days * 86_400_000).toISOString();
@@ -113,6 +113,24 @@ describe("runUndo", () => {
     expect(undoMissText({ changed: ["a", "b"], blocked: ["x"] }, (id) => titles[id])).toBe(
       "“Oak care”, “Linen” changed since you saw them, so nothing was changed for them. One idea can't go back now (planned, waiting in a workflow, or past its window), so nothing was changed for it.",
     );
+  });
+});
+
+describe("a restore then snooze Undo left half done", () => {
+  const steps: UndoStep[] = [
+    { ids: ["a", "b"], body: { action: "restore" }, expect: "DISMISSED" },
+    { ids: ["a", "b"], body: { action: "snooze", until: "2026-12-20" }, expect: "NEW" },
+    { ids: ["c"], body: { action: "shortlist" }, expect: "DISMISSED" },
+  ];
+  it("names the ideas restored but not snoozed again, and none when both went through or neither did", () => {
+    expect(restoredNotSnoozed(steps, [steps[0]!])).toEqual(["a", "b"]);
+    expect(restoredNotSnoozed(steps, [steps[0]!, { ...steps[1]!, ids: ["a"] }])).toEqual(["b"]);
+    expect(restoredNotSnoozed(steps, steps)).toEqual([]);
+    expect(restoredNotSnoozed(steps, [])).toEqual([]);
+  });
+  it("says they are back in To review", () => {
+    expect(backInReviewText(["a"], () => "Oak care")).toBe("“Oak care” is back in To review: snoozing it again didn't go through. Snooze it from there if you still want to.");
+    expect(backInReviewText(["a", "b"], () => undefined)).toMatch(/^2 ideas are back in To review/);
   });
 });
 

@@ -164,6 +164,23 @@ export async function runUndo(steps: readonly UndoStep[], send: (step: UndoStep)
   return out;
 }
 
+/**
+ * The ideas Undo put back in To review (its restore went through) but couldn't snooze again after (that step was
+ * refused for them or failed): `sent`, the steps (with the ids they were sent for) the server accepted.
+ */
+export function restoredNotSnoozed(steps: readonly UndoStep[], sent: readonly UndoStep[]): string[] {
+  const ids = (from: readonly UndoStep[], action: IdeaActionKey) => new Set(from.filter((s) => s.body.action === action).flatMap((s) => s.ids));
+  const restored = ids(sent, "restore");
+  const snoozed = ids(sent, "snooze");
+  return [...ids(steps, "snooze")].filter((id) => restored.has(id) && !snoozed.has(id));
+}
+
+/** Undo's warning for restoredNotSnoozed: those ideas are in To review now, not snoozed to their day. */
+export function backInReviewText(ids: readonly string[], titleOf: (id: string) => string | undefined): string {
+  const them = ids.length === 1 ? "it" : "them";
+  return `${namedIdeas(ids, titleOf) ?? (ids.length === 1 ? "One idea" : `${ids.length} ideas`)} ${ids.length === 1 ? "is" : "are"} back in To review: snoozing ${them} again didn't go through. Snooze ${them} from there if you still want to.`;
+}
+
 /** “Oak care”, “Linen”, “Rugs” and 2 more (three titles at most), or null when none is known. */
 function namedIdeas(ids: readonly string[], titleOf: (id: string) => string | undefined): string | null {
   const titles = ids.map((id) => titleOf(id)).filter((t): t is string => !!t);
