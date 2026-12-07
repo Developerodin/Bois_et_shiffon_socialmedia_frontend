@@ -5,7 +5,7 @@ import { Globe } from "lucide-react";
 import { useBrandZone } from "@/components/shell/brand-zone";
 import { cn } from "@/lib/utils";
 
-/** Where the business's zone is set (Settings > Time zone). */
+/** Where the business's zone is set (Settings > Time & scheduling). */
 export const TIME_ZONE_SETTING = "/settings?tab=timezone";
 
 /**

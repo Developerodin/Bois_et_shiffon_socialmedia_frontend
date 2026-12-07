@@ -31,13 +31,6 @@ export type ZoneOption = { id: string; label: string };
 export const zoneOptions = (current: string): ZoneOption[] =>
   [...new Set([canonicalZone(current), ...allZoneIds()])].map((id) => ({ id, label: zoneName(id) })).sort((a, b) => a.label.localeCompare(b.label));
 
-/** The options whose id or name holds `query` (case and "_" vs space ignored); all of them for a blank query. */
-export function findZones(all: ZoneOption[], query: string): ZoneOption[] {
-  const q = query.trim().toLowerCase().replace(/_/g, " ");
-  if (!q) return all;
-  return all.filter((z) => `${z.id.replace(/_/g, " ")} ${z.label}`.toLowerCase().includes(q));
-}
-
 // ---- The time zone search (Settings → Time & scheduling) ----
 
 /** Search text: lower case, accents dropped, "_" read as a space. Matched with includes, never as a pattern. */

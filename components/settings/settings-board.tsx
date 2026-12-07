@@ -1,8 +1,9 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ShieldOff } from "lucide-react";
+import { okToDiscard } from "@/components/context/unsaved";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { settingsApi } from "@/components/settings/api";
@@ -27,7 +28,7 @@ const TABS: { key: TabKey; label: string; needs: string | readonly string[] }[] 
   { key: "invitations", label: "Invitations", needs: "invitations.manage" },
   { key: "connections", label: "Connections", needs: CONNECTIONS_READ },
   { key: "languages", label: "Languages", needs: "brand.read" },
-  { key: "timezone", label: "Time zone", needs: "brand.read" },
+  { key: "timezone", label: "Time & scheduling", needs: "brand.read" },
 ];
 
 type Props = {
@@ -62,15 +63,38 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
     : [];
   // The tab lives in the URL (replace, not push) so a reload or a shared link lands on the same one, and a link to
   // another ?tab= (the sidebar's agents) switches it on this page too. Next syncs useSearchParams from native history.
-  const active = useSearchParams().get("tab");
-  function setActive(key: TabKey) {
+  const asked = useSearchParams().get("tab");
+  function setActive(key: string | null) {
     const url = new URL(window.location.href);
-    url.searchParams.set("tab", key);
+    if (key) url.searchParams.set("tab", key);
+    else url.searchParams.delete("tab");
     // null, not window.history.state: Next ignores a call that carries its own state, so useSearchParams wouldn't move.
     window.history.replaceState(null, "", url);
   }
-  const current = visible.find((t) => t.key === active) ?? visible[0];
+  // The tab shown follows the URL only once unsaved work in the open tab is saved or discarded (as the workspace's
+  // views, workspace.tsx): a tab click, an arrow key and a sidebar link to another ?tab= all change the URL, and the
+  // link guard skips same-page links. Keep editing puts the URL back; Discard shows the tab the URL named.
+  const [shownTab, setShownTab] = useState(asked);
+  const shownRef = useRef(shownTab);
+  shownRef.current = shownTab;
+  useEffect(() => {
+    if (asked === shownRef.current) return;
+    const show = () => {
+      setActive(asked);
+      setShownTab(asked);
+    };
+    if (okToDiscard(show)) setShownTab(asked);
+    else setActive(shownRef.current);
+  }, [asked]);
+  const current = visible.find((t) => t.key === shownTab) ?? visible[0];
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  // An arrow key focuses the tab it names once that tab shows (not while unsaved work holds the current one).
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    if (!current || focusNext.current !== current.key) return;
+    focusNext.current = null;
+    tabRefs.current[current.key]?.focus();
+  }, [current]);
 
   function onTabKey(e: React.KeyboardEvent, index: number) {
     const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -80,8 +104,8 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
     else if (!delta) return;
     e.preventDefault();
     const tab = visible[(next + visible.length) % visible.length];
+    focusNext.current = tab.key;
     setActive(tab.key);
-    tabRefs.current[tab.key]?.focus();
   }
 
   const forbidden = (
@@ -169,7 +193,10 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5">
       <PageHeader title="Settings">
-        Who works on this project and the workspace, what each role can do, who is waiting to join, which accounts this project has connected, which languages its agents write in, and its time zone.
+        {/* Time & scheduling carries its own line (owner, 2026-12-07): the tab has no heading of its own. */}
+        {current?.key === "timezone"
+          ? "Configure your business time zone and the default posting schedule used by your AI agents."
+          : "Who works on this project and the workspace, what each role can do, who is waiting to join, which accounts this project has connected, which languages its agents write in, and its time zone and posting schedule."}
       </PageHeader>
       {body}
     </div>

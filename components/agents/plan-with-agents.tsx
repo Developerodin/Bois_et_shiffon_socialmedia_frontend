@@ -312,7 +312,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
           </select>
         </label>
         <p className="text-xs text-muted-foreground">
-          The Planner dates each post over the 30 days from that day, on your preferred posting days and time (Settings, Time zone) or else each channel&rsquo;s usual days, and around the posts already on your calendar. You can change the time when you schedule each approved post.
+          The Planner dates each post over the 30 days from that day, on your preferred posting days and time (Settings, Time &amp; scheduling) or else each channel&rsquo;s usual days, and around the posts already on your calendar. You can change the time when you schedule each approved post.
         </p>
       </div>
     );
