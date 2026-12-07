@@ -13,7 +13,9 @@ import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { LoadGate, pickPostByIdea, useBrandData, type Opportunity } from "@/components/workspace/content-panels";
 import { filterIdeas, ideaCounts, ideaNoun, planLabel, selectable, type IdeaFilter } from "@/components/agents/drawer/drawer-lists";
 import { STAGE_LABEL, stageState } from "@/lib/agent-workflow";
-import { MAX_WORKFLOW_IDEAS } from "@/shared";
+import { MAX_WORKFLOW_IDEAS, type IdeaFacets } from "@/shared";
+import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
+import { ideasFacetsUrl } from "@/lib/ideas-filter";
 
 export type DrawerOutputsProps = { base: string; workspaceId: string; brandId: string; perms: string[]; agent: AgentSummary | null; onOpenPost: (id: string) => void; onRan: () => void };
 
@@ -55,8 +57,48 @@ function LastRun({ agent, fmt }: { agent: AgentSummary | null; fmt: BrandTimes["
   );
 }
 
-/** Scout's Overview: what its ideas list holds now (counts over the ideas the server returns), then its last run. */
-export function ScoutOverview({ base, agent }: DrawerOutputsProps) {
+const pickFacets = (d: { facets?: IdeaFacets }) => d.facets ?? null;
+
+/** Scout's Overview with the flag `scout-ideas`: every idea's tab, counted by the server (facets), then the last run. */
+function ScoutTabsOverview({ base, agent }: DrawerOutputsProps) {
+  const { data: f, failed, reload } = useJob(ideasFacetsUrl(base, "review"), { pick: pickFacets as (d: never) => IdeaFacets | null, intervals: JOB_INTERVALS.agentWatch });
+  const { fmt } = useBrandTimes(base);
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <LoadGate ready={!!f} failed={failed} what="ideas" onRetry={() => void reload()} rows={3}>
+        {f && (
+          <section aria-labelledby="scout-ov-h" className="flex flex-col gap-2">
+            <h3 id="scout-ov-h" className="text-sm font-semibold">Ideas now</h3>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <Stat label="To review" value={f.tabs.review} />
+              <Stat label="Shortlisted" value={f.tabs.shortlisted} />
+              <Stat label="Snoozed" value={f.tabs.snoozed} />
+              <Stat label="Planned into posts" value={f.tabs.planned} />
+              <Stat label="History" value={f.tabs.history} />
+              <Stat label="Stale (over 30 days)" value={f.stale} />
+            </div>
+            <p className="text-sm">
+              {f.shortlistedFree
+                ? `Next: plan the ${f.shortlistedFree} shortlisted ${ideaNoun(f.shortlistedFree)} into posts (Outputs).`
+                : f.tabs.review
+                  ? `Next: review ${f.tabs.review} ${ideaNoun(f.tabs.review)} and shortlist the ones you like (Outputs).`
+                  : "Nothing waiting. Run Scout for new ideas."}
+            </p>
+          </section>
+        )}
+      </LoadGate>
+      <LastRun agent={agent} fmt={fmt} />
+    </div>
+  );
+}
+
+/** Scout's Overview: what its ideas list holds now, then its last run. */
+export function ScoutOverview(props: DrawerOutputsProps) {
+  return useFeatureOn("scout-ideas") ? <ScoutTabsOverview {...props} /> : <LegacyScoutOverview {...props} />;
+}
+
+/** Before the redesign (flag off): counts over the ideas the legacy list returns. */
+function LegacyScoutOverview({ base, agent }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
   const { fmt } = useBrandTimes(base);
   const c = useMemo(() => (data ? ideaCounts(data) : null), [data]);
