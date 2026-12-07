@@ -53,8 +53,8 @@ export function ZonePreview({ zone, entry, note }: { zone: string; entry: ZoneEn
   const city = zone === "UTC" ? "UTC" : (entry?.city ?? zoneCity(zone));
   const place = zone === "UTC" ? "Coordinated Universal Time" : entry?.country;
   return (
-    <div className="flex flex-col gap-1 rounded-xl bg-muted/60 p-4">
-      <p className="font-display text-lg font-medium">
+    <div className="flex flex-col gap-0.5 rounded-xl bg-muted/60 p-3">
+      <p className="text-base font-medium">
         {city}
         {place ? <span className="font-normal text-muted-foreground">, {place}</span> : null}
       </p>
