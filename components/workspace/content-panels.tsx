@@ -41,7 +41,7 @@ import { agentsOfferedOn } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
-import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaProduct, type IdeaSignal, type YouTubeSettings } from "@/shared";
+import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
 import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { PostTimeline } from "@/components/workflow/post-timeline";
@@ -72,10 +72,20 @@ export type Opportunity = {
   score: number;
   timing: string | null;
   sources: { url: string; title: string }[];
-  status: "NEW" | "SHORTLISTED" | "DISMISSED" | "PLANNED";
+  /** The legacy list (no paging parameters) returns only NEW, SHORTLISTED, DISMISSED and PLANNED; the lifecycle tabs every status. */
+  status: IdeaStatus;
   /** Waiting in a content workflow (the server works it out): another workflow can't choose it. */
   inWorkflow?: boolean;
   createdAt?: string;
+  updatedAt?: string;
+  /** The idea lifecycle's dates (server scout-lifecycle): when a snooze ends, the last day it is good for (null: evergreen), its evidence. */
+  snoozedUntil?: string | null;
+  validUntil?: string | null;
+  evidenceAt?: string;
+  /** Why it was dismissed: only for people with content.create. */
+  dismissReason?: string | null;
+  /** A planned idea's posts. */
+  postIds?: string[];
   /** The catalogue products it features and its signals (server/content/opportunity-list.ts decorate). */
   products?: IdeaProduct[];
   signals?: IdeaSignal[];

@@ -1,9 +1,10 @@
 import { stageQueue, workflowCounts } from "@/lib/agent-workflow";
+import type { IdeaStatus } from "@/shared";
 
 /* Pure list helpers for the Scout and Quality drawers (type-only imports, so they load in node tests). */
 
 /** inWorkflow: waiting in a workflow (its review or a stopped step), which the server won't plan or shortlist again. */
-type Idea = { id: string; status: "NEW" | "SHORTLISTED" | "DISMISSED" | "PLANNED"; decision: "RECOMMEND" | "HOLD" | "REJECT"; inWorkflow?: boolean };
+type Idea = { id: string; status: IdeaStatus; decision: "RECOMMEND" | "HOLD" | "REJECT"; inWorkflow?: boolean };
 
 export type IdeaFilter = "review" | "shortlisted" | "dismissed" | "all";
 
