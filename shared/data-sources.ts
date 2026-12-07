@@ -2,7 +2,7 @@ import type { PermissionKey } from "./permissions";
 import type { BrandZoneDto } from "./brand-zone";
 
 /** Outside sources of daily numbers (prisma DataSourceKind). */
-export const DATA_SOURCE_KINDS = ["SEARCH_CONSOLE", "POST_METRICS", "SHOPIFY_ORDERS", "META_ADS", "SHOPIFY_QUOTES"] as const;
+export const DATA_SOURCE_KINDS = ["SEARCH_CONSOLE", "POST_METRICS", "SHOPIFY_ORDERS", "META_ADS", "SHOPIFY_QUOTES", "GOOGLE_ADS"] as const;
 export type DataSourceKind = (typeof DATA_SOURCE_KINDS)[number];
 export type DataSourceStatus = "ACTIVE" | "ERROR" | "OFF";
 
@@ -13,6 +13,7 @@ export const DATA_SOURCE_SLUGS = {
   SHOPIFY_ORDERS: "shopify-orders",
   META_ADS: "meta-ads",
   SHOPIFY_QUOTES: "shopify-quotes",
+  GOOGLE_ADS: "google-ads",
 } as const satisfies Record<DataSourceKind, string>;
 export type DataSourceSlug = (typeof DATA_SOURCE_SLUGS)[DataSourceKind];
 
@@ -24,7 +25,13 @@ export const READ_KEY = {
   META_ADS: "ads.read",
   /** Quote status, expiry and payment reminders: the quotes carry customer contact details */
   SHOPIFY_QUOTES: "crm.manage",
+  GOOGLE_ADS: "ads.read",
 } as const satisfies Record<DataSourceKind, PermissionKey>;
+
+/** The kinds that fill AdDay, and the platform each writes as (AdDay.platform). */
+export const AD_SOURCE_KINDS = ["META_ADS", "GOOGLE_ADS"] as const;
+export type AdSourceKind = (typeof AD_SOURCE_KINDS)[number];
+export const AD_PLATFORM_OF = { META_ADS: "META", GOOGLE_ADS: "GOOGLE" } as const satisfies Record<AdSourceKind, AdBudgetPlatform>;
 
 /** Why the last sync didn't fully succeed, as a kind the apps word themselves. */
 export type DataSyncReason = "reconnect" | "permission" | "partial" | "failed" | "rate_limited";
@@ -251,6 +258,7 @@ export type ChooseMetaAdAccountBody = { connectionId: string };
 export type AdsTotals = {
   currency: string;
   spend: string;
+  /** Whole for Meta; Google's conversions are fractional (2 places here). Show it with purchasesShown. */
   purchases: number;
   purchaseValue: string;
   /** purchase value ÷ spend, 2 places; null when nothing was spent */
@@ -258,6 +266,9 @@ export type AdsTotals = {
   /** spend ÷ purchases, 2 places; null with no purchases */
   costPerPurchase: string | null;
 };
+
+/** A purchases figure as people see it: whole when whole, else 1 decimal (2.5, not 2.47). Format the result as usual. */
+export const purchasesShown = (n: number) => Math.round(n * 10) / 10;
 
 /**
  * Shop revenue (net, without VAT) ÷ ad spend over the same days, the spend converted to the shop's currency through
