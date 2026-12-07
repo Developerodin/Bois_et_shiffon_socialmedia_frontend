@@ -6,8 +6,8 @@ import type { DrawerOutputsProps } from "@/components/agents/drawer/scout-output
 import { IdeaCard, SnoozeMenu } from "@/components/agents/drawer/idea-card";
 import { selectable } from "@/components/agents/drawer/drawer-lists";
 import {
-  ACTION_TARGET, doneText, keyDecision, leavesList, listKey, planGate, postPreview, problemIds, refusalText, undoSteps,
-  type IdeaActionBody, type IdeaActionKey,
+  doneText, keyDecision, leavesList, listKey, planGate, postPreview, problemIds, refusalText, runUndo, undoMissText, undoRefusal, undoSteps,
+  type IdeaActionBody,
 } from "@/components/agents/drawer/idea-actions";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
@@ -29,7 +29,7 @@ import type { Opportunity } from "@/components/workspace/content-panels";
 import { ideasAnnouncement, narrowCount, type IdeasFilter } from "@/lib/ideas-filter";
 import { platformOptions } from "@/lib/platform-filter";
 import { cn } from "@/lib/utils";
-import { IDEA_FORMATS, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaTab } from "@/shared";
+import { IDEA_ACTION_TARGET, IDEA_FORMATS, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaTab } from "@/shared";
 
 const TABS: readonly { value: IdeaTab; label: string }[] = [
   { value: "review", label: "To review" },
@@ -189,8 +189,14 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const undo = useCallback(async (did: IdeaActionKey, changed: { id: string; from: Opportunity["status"] }[], before: ReadonlyMap<string, Opportunity>) => {
     const { steps, skipped } = undoSteps(did, changed, before, zones.brand, new Date());
     try {
-      for (const s of steps) await request(`${base}/opportunities/bulk`, { method: "POST", body: JSON.stringify({ ids: s.ids, ...s.body }) });
+      // Each step expects the status its ideas have now: one someone changed meanwhile is named and left as it is.
+      const miss = await runUndo(
+        steps,
+        (s) => request(`${base}/opportunities/bulk`, { method: "POST", body: JSON.stringify({ ids: s.ids, ...s.body, expect: s.expect }) }),
+        (e) => (e instanceof ApiError ? undoRefusal(e.status, e.data) : null),
+      );
       unhide(changed.map((c) => c.id));
+      if (miss.changed.length || miss.blocked.length) toast({ tone: "warning", title: "Undo left some ideas as they were", detail: undoMissText(miss, (id) => before.get(id)?.title) });
       if (skipped.length) toast({ tone: "warning", title: `${skipped.length} ${skipped.length === 1 ? "idea" : "ideas"} couldn't go back`, detail: "Their window has passed." });
     } catch (e) {
       toast({ tone: "warning", title: "Undo stopped", detail: e instanceof ApiError && e.status === 409 ? "Someone changed one of these ideas meanwhile. The list is up to date now." : errorMessage(e, "Couldn't undo. Try again.") });
@@ -228,7 +234,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     if (leaves) hide([id]);
     try {
       await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
-      if (o.status !== ACTION_TARGET[body.action] || body.action === "snooze") offerUndo(body.action, [{ id, from: o.status }], new Map([[id, o]]));
+      if (o.status !== IDEA_ACTION_TARGET[body.action] || body.action === "snooze") offerUndo(body.action, [{ id, from: o.status }], new Map([[id, o]]));
       setPicked((p) => (p.has(id) ? new Map([...p].filter(([k]) => k !== id)) : p));
     } catch (e) {
       if (leaves) unhide([id]);

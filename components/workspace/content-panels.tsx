@@ -41,7 +41,7 @@ import { agentsOfferedOn } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
-import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
+import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaActionKey, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
 import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { PostTimeline } from "@/components/workflow/post-timeline";
@@ -58,7 +58,7 @@ import { PlatformChips, PlatformFilter } from "@/components/filters/platform-fil
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { platformOptions } from "@/lib/platform-filter";
 import { ideasAnnouncement } from "@/lib/ideas-filter";
-import { leavesList, type IdeaActionBody, type IdeaActionKey } from "@/components/agents/drawer/idea-actions";
+import { leavesList, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 
 /* ───────────── shared types + data ───────────── */
 

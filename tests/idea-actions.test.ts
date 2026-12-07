@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doneText, ideaView, keyDecision, leavesList, listKey, planGate, postPreview, snoozeBounds, undoSteps } from "@/components/agents/drawer/idea-actions";
+import { CHANGED_SINCE_SEEN, doneText, ideaView, keyDecision, leavesList, listKey, planGate, postPreview, runUndo, snoozeBounds, undoMissText, undoRefusal, undoSteps, type UndoStep } from "@/components/agents/drawer/idea-actions";
 
 const now = Date.parse("2026-12-07T12:00:00Z");
 const iso = (days: number) => new Date(now + days * 86_400_000).toISOString();
@@ -7,14 +7,22 @@ const iso = (days: number) => new Date(now + days * 86_400_000).toISOString();
 describe("ideaView", () => {
   it("reads a due snooze as To review and a future one as snoozed", () => {
     expect(ideaView({ status: "SNOOZED", snoozedUntil: iso(-1) }, now)).toEqual({ kind: "review", actions: ["shortlist", "snooze", "dismiss", "archive"] });
-    expect(ideaView({ status: "SNOOZED", snoozedUntil: iso(2) }, now).kind).toBe("snoozed");
+    expect(ideaView({ status: "SNOOZED", snoozedUntil: iso(2) }, now)).toEqual({ kind: "snoozed", actions: ["restore", "snooze", "dismiss", "archive"] });
+  });
+
+  it("offers what the shared rules allow on every other status", () => {
+    expect(ideaView({ status: "NEW" }, now)).toEqual({ kind: "review", actions: ["shortlist", "snooze", "dismiss", "archive"] });
+    expect(ideaView({ status: "SHORTLISTED", validUntil: iso(3) }, now)).toEqual({ kind: "shortlisted", actions: ["restore", "snooze", "dismiss", "archive"] });
+    expect(ideaView({ status: "DISMISSED" }, now)).toEqual({ kind: "dismissed", actions: ["restore", "shortlist", "archive"] });
+    expect(ideaView({ status: "NEEDS_REFRESH" }, now)).toEqual({ kind: "refresh", actions: ["restore", "shortlist", "snooze", "dismiss", "archive"] });
   });
 
   it("offers only Dismiss and Archive once the window passed, or on an expired idea", () => {
     expect(ideaView({ status: "SHORTLISTED", validUntil: iso(-1) }, now)).toEqual({ kind: "expired", actions: ["dismiss", "archive"] });
     expect(ideaView({ status: "EXPIRED" }, now).actions).toEqual(["dismiss", "archive"]);
-    // A dismissed idea past its window is still dismissed (Restore is then refused by the server, it says so).
-    expect(ideaView({ status: "DISMISSED", validUntil: iso(-1) }, now).kind).toBe("dismissed");
+    // A dismissed or archived idea past its window keeps its reading, but can't be revived (shared ideaActionAllowed).
+    expect(ideaView({ status: "DISMISSED", validUntil: iso(-1) }, now)).toEqual({ kind: "dismissed", actions: ["archive"] });
+    expect(ideaView({ status: "ARCHIVED", validUntil: iso(-1) }, now)).toEqual({ kind: "archived", actions: ["dismiss"] });
   });
 
   it("asks for a re-check with Keep as is (restore) first; planned and held ideas take no action", () => {
@@ -44,9 +52,9 @@ describe("undoSteps", () => {
     const { steps, skipped } = undoSteps("dismiss", [{ id: "a", from: "NEW" }, { id: "b", from: "SHORTLISTED" }, { id: "c", from: "ARCHIVED" }, { id: "d", from: "NEW" }], new Map(), zone, new Date(now));
     expect(skipped).toEqual([]);
     expect(steps).toEqual([
-      { ids: ["a", "d"], body: { action: "restore" } },
-      { ids: ["b"], body: { action: "shortlist" } },
-      { ids: ["c"], body: { action: "archive" } },
+      { ids: ["a", "d"], body: { action: "restore" }, expect: "DISMISSED" },
+      { ids: ["b"], body: { action: "shortlist" }, expect: "DISMISSED" },
+      { ids: ["c"], body: { action: "archive" }, expect: "DISMISSED" },
     ]);
   });
 
@@ -54,17 +62,57 @@ describe("undoSteps", () => {
     const before = new Map([["a", { snoozedUntil: "2026-12-10T08:00:00Z" }], ["b", { snoozedUntil: "2026-12-07T08:00:00Z" }]]);
     const { steps } = undoSteps("dismiss", [{ id: "a", from: "SNOOZED" }, { id: "b", from: "SNOOZED" }], before, zone, new Date(now));
     expect(steps).toEqual([
-      { ids: ["a"], body: { action: "restore" } },
-      { ids: ["a"], body: { action: "snooze", until: "2026-12-10" } },
-      { ids: ["b"], body: { action: "restore" } },
+      { ids: ["a"], body: { action: "restore" }, expect: "DISMISSED" },
+      // After this Undo's own restore, the snooze expects New.
+      { ids: ["a"], body: { action: "snooze", until: "2026-12-10" }, expect: "NEW" },
+      { ids: ["b"], body: { action: "restore" }, expect: "DISMISSED" },
     ]);
   });
 
   it("re-dismisses with the reason it had, skips what can't go back, and needs nothing after Keep as is", () => {
-    expect(undoSteps("shortlist", [{ id: "a", from: "DISMISSED" }], new Map([["a", { dismissReason: "Off brand" }]]), zone, new Date(now)).steps).toEqual([{ ids: ["a"], body: { action: "dismiss", reason: "Off brand" } }]);
+    expect(undoSteps("shortlist", [{ id: "a", from: "DISMISSED" }], new Map([["a", { dismissReason: "Off brand" }]]), zone, new Date(now)).steps).toEqual([{ ids: ["a"], body: { action: "dismiss", reason: "Off brand" }, expect: "SHORTLISTED" }]);
     expect(undoSteps("archive", [{ id: "e", from: "EXPIRED" }], new Map(), zone, new Date(now))).toEqual({ steps: [], skipped: ["e"] });
     expect(undoSteps("restore", [{ id: "r", from: "NEEDS_REFRESH" }], new Map(), zone, new Date(now)).steps).toEqual([]);
-    expect(undoSteps("shortlist", [{ id: "r", from: "NEEDS_REFRESH" }], new Map(), zone, new Date(now)).steps).toEqual([{ ids: ["r"], body: { action: "restore" } }]);
+    expect(undoSteps("shortlist", [{ id: "r", from: "NEEDS_REFRESH" }], new Map(), zone, new Date(now)).steps).toEqual([{ ids: ["r"], body: { action: "restore" }, expect: "SHORTLISTED" }]);
+  });
+});
+
+describe("runUndo", () => {
+  const step = (ids: string[], action: "restore" | "shortlist" = "restore"): UndoStep => ({ ids, body: { action }, expect: "DISMISSED" });
+  const conflict = (ids: string[], detail = CHANGED_SINCE_SEEN) => Object.assign(new Error("409"), { status: 409, data: { detail, ids } });
+  const refused = (e: unknown) => undoRefusal((e as { status: number }).status, (e as { data: unknown }).data);
+
+  it("sends each step, and again without the ideas a 409 names, which sit out the later steps", async () => {
+    const sent: string[][] = [];
+    const send = async (s: UndoStep) => {
+      sent.push(s.ids);
+      if (s.ids.includes("b")) throw conflict(["b"]);
+      if (s.ids.includes("c")) throw conflict(["c"], "Planned, waiting in a workflow, or past its window");
+    };
+    const miss = await runUndo([step(["a", "b", "c"]), step(["b", "d"], "shortlist")], send, refused);
+    expect(miss).toEqual({ changed: ["b"], blocked: ["c"] });
+    expect(sent).toEqual([["a", "b", "c"], ["a", "c"], ["a"], ["d"]]);
+  });
+
+  it("throws any other error, and a 409 naming none of the step's ideas", async () => {
+    await expect(runUndo([step(["a"])], async () => { throw new Error("offline"); }, refused)).rejects.toThrow("offline");
+    await expect(runUndo([step(["a"])], async () => { throw conflict(["z"]); }, refused)).rejects.toThrow("409");
+    await expect(runUndo([step(["a"])], async () => { throw Object.assign(new Error("409"), { status: 409, data: { detail: "An idea changed meanwhile; nothing was changed" } }); }, refused)).rejects.toThrow("409");
+  });
+
+  it("reads only a 409 that names ideas, and tells the server's changed-since-seen detail apart", () => {
+    expect(undoRefusal(409, { detail: "Changed since you saw it", ids: ["a"] })).toEqual({ ids: ["a"], changed: true });
+    expect(undoRefusal(409, { detail: "Planned, waiting in a workflow, or past its window", ids: ["a"] })).toEqual({ ids: ["a"], changed: false });
+    expect(undoRefusal(409, { detail: "x" })).toBeNull();
+    expect(undoRefusal(404, { ids: ["a"] })).toBeNull();
+  });
+
+  it("names the ideas left as they were and says nothing changed for them", () => {
+    const titles: Record<string, string> = { a: "Oak care", b: "Linen" };
+    expect(undoMissText({ changed: ["a"], blocked: [] }, (id) => titles[id])).toBe("“Oak care” changed since you saw it, so nothing was changed for it.");
+    expect(undoMissText({ changed: ["a", "b"], blocked: ["x"] }, (id) => titles[id])).toBe(
+      "“Oak care”, “Linen” changed since you saw them, so nothing was changed for them. One idea can't go back now (planned, waiting in a workflow, or past its window), so nothing was changed for it.",
+    );
   });
 });
 

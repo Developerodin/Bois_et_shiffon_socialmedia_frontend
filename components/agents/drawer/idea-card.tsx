@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { CHANNEL_LABEL, type Opportunity } from "@/components/workspace/content-panels";
+import type { Opportunity } from "@/components/workspace/content-panels";
+import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { foundAgo, selectable } from "@/components/agents/drawer/drawer-lists";
-import { ideaView, snoozeBounds, type IdeaActionBody, type IdeaActionKey, type SnoozeUntil } from "@/components/agents/drawer/idea-actions";
-import { IDEA_SIGNAL_LABEL, productName, safeHttpUrl } from "@/shared";
+import { ideaView, snoozeBounds, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
+import { IDEA_SIGNAL_LABEL, productName, safeHttpUrl, type IdeaActionKey, type IdeaSnoozePreset } from "@/shared";
 
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommended", HOLD: "Scout advises hold", REJECT: "Scout advises skip" };
 const STATUS: Partial<Record<Opportunity["status"], string>> = { SHORTLISTED: "Shortlisted", DISMISSED: "Dismissed", PLANNED: "Planned", ARCHIVED: "Archived", EXPIRED: "Window passed", SNOOZED: "Snoozed" };
@@ -63,7 +64,7 @@ export type IdeaCardProps = {
  * closing it (Escape, a pick) or cancelling the date gives focus back to `returnFocus` (the card), not the button,
  * unless focus already moved on in the list (the card left it and the next one took focus).
  */
-export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Snooze", keyOpen = false, onKeyClose, returnFocus }: { title: string; disabled: boolean; busy: boolean; zone: string; onSnooze: (until: SnoozeUntil) => void; label?: string; keyOpen?: boolean; onKeyClose?: () => void; returnFocus?: () => HTMLElement | null }) {
+export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Snooze", keyOpen = false, onKeyClose, returnFocus }: { title: string; disabled: boolean; busy: boolean; zone: string; onSnooze: (until: IdeaSnoozePreset | string) => void; label?: string; keyOpen?: boolean; onKeyClose?: () => void; returnFocus?: () => HTMLElement | null }) {
   const [picking, setPicking] = useState(false);
   const [pointerOpen, setPointerOpen] = useState(false);
   const byKey = useRef(false);
