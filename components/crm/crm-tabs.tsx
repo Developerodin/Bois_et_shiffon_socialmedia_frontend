@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { crmAccess, type CrmAccess, type CrmTab } from "@/components/crm/crm-link";
 import { CustomersTab } from "@/components/crm/customers/customers-tab";
@@ -8,8 +7,8 @@ import { FollowUpsTab } from "@/components/crm/follow-ups/follow-ups-tab";
 import { PipelineTab } from "@/components/crm/pipeline/pipeline-tab";
 import { QuotesBoard } from "@/components/crm/quotes/quotes-board";
 import { PageHeader } from "@/components/ui/page-header";
+import { PillTabs } from "@/components/ui/pill-tabs";
 import { navFor } from "@/lib/nav";
-import { cn } from "@/lib/utils";
 
 export type { CrmTab };
 export const CRM_TAB_LABEL: Record<CrmTab, string> = { "follow-ups": "Follow-ups", customers: "Customers", pipeline: "Pipeline", quotes: "Quotes" };
@@ -33,7 +32,6 @@ export function CrmTabs({ w, b, perms, workspacePerms }: { w: string; b: string;
   const tabs = crmTabs(access);
   const urlTab = useSearchParams().get("tab");
   const active = tabs.find((t) => t === urlTab) ?? defaultCrmTab(tabs);
-  const tabRefs = useRef<Partial<Record<CrmTab, HTMLButtonElement | null>>>({});
   const title = navFor("/crm").title;
 
   // The page's gate lets in only a role holding one of the keys, so there is always a tab.
@@ -43,47 +41,10 @@ export function CrmTabs({ w, b, perms, workspacePerms }: { w: string; b: string;
     // Only the tab: what the other tab had open (?customer, ?quote) doesn't carry over.
     window.history.replaceState(null, "", `${window.location.pathname}?${new URLSearchParams({ tab }).toString()}`);
   }
-  function onTabKey(e: React.KeyboardEvent, index: number) {
-    const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    let next = index + delta;
-    if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = tabs.length - 1;
-    else if (!delta) return;
-    e.preventDefault();
-    const tab = tabs[(next + tabs.length) % tabs.length];
-    select(tab);
-    tabRefs.current[tab]?.focus();
-  }
-
   return (
     <>
       <PageHeader title={title}>Who needs a reply, the business&rsquo;s customers, its pipeline and its quotes, in one place for the team.</PageHeader>
-      <div role="tablist" aria-label={title} className="flex max-w-full gap-1 self-start overflow-x-auto rounded-full border border-border bg-card p-1">
-        {tabs.map((t, i) => {
-          const selected = t === active;
-          return (
-            <button
-              key={t}
-              ref={(el) => {
-                tabRefs.current[t] = el;
-              }}
-              role="tab"
-              id={`crm-tab-${t}`}
-              aria-selected={selected}
-              aria-controls={`crm-panel-${t}`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => select(t)}
-              onKeyDown={(e) => onTabKey(e, i)}
-              className={cn(
-                "shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                selected ? "bg-accent ring-1 ring-inset ring-control text-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {CRM_TAB_LABEL[t]}
-            </button>
-          );
-        })}
-      </div>
+      <PillTabs tabs={tabs.map((t) => ({ key: t, label: CRM_TAB_LABEL[t] }))} current={active} onPick={select} idPrefix="crm" label={title} />
       <div
         role="tabpanel"
         id={`crm-panel-${active}`}

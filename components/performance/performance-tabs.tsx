@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { DateRangeFilter, rangeLabel } from "@/components/data/date-range";
 import { AdsTab } from "@/components/performance/ads-tab";
 import { PostsTab } from "@/components/performance/posts-tab";
@@ -10,10 +10,10 @@ import { SearchTab } from "@/components/performance/search-tab";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { PageHeader } from "@/components/ui/page-header";
+import { PillTabs } from "@/components/ui/pill-tabs";
 import { brandApi, PRESETS, presetEnd, presetRange, rangeDays, readRange, useReloadOnFocus, withRange, zoneToday, type DateRange } from "@/lib/data-api";
 import type { DataSourcesDto } from "@/shared";
 import { navFor } from "@/lib/nav";
-import { cn } from "@/lib/utils";
 
 export type PerformanceTab = "reports" | "search" | "posts" | "sales" | "ads";
 /** How often the sources are read again while a run is queued or running. */
@@ -59,7 +59,6 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
   const active = tabs.find((t) => t === urlTab) ?? tabs[0];
   /** A preset's length once one is pressed (each tab ends it on its own presetEnd), or the custom days as chosen. */
   const [picked, setPicked] = useState<number | DateRange | null>(null);
-  const tabRefs = useRef<Partial<Record<PerformanceTab, HTMLButtonElement | null>>>({});
   const isData = active !== "reports";
 
   const base = brandApi(workspaceId, brandId);
@@ -85,18 +84,6 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
     // null, not window.history.state: Next ignores a call that carries its own state, so useSearchParams wouldn't move.
     window.history.replaceState(null, "", url);
   }
-  function onTabKey(e: React.KeyboardEvent, index: number) {
-    const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    let next = index + delta;
-    if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = tabs.length - 1;
-    else if (!delta) return;
-    e.preventDefault();
-    const tab = tabs[(next + tabs.length) % tabs.length];
-    select(tab);
-    tabRefs.current[tab]?.focus();
-  }
-
   let panel: ReactNode = reports;
   let rangeLine: string | null = null;
   let filter: ReactNode = null;
@@ -133,32 +120,7 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
       <p className="hidden text-sm print:block">
         {[brandName, LABEL[active], rangeLine].filter(Boolean).join(" · ")}
       </p>
-      <div role="tablist" aria-label="Performance" className="flex max-w-full gap-1 self-start overflow-x-auto rounded-full border border-border bg-card p-1">
-        {tabs.map((t, i) => {
-          const selected = t === active;
-          return (
-            <button
-              key={t}
-              ref={(el) => {
-                tabRefs.current[t] = el;
-              }}
-              role="tab"
-              id={`performance-tab-${t}`}
-              aria-selected={selected}
-              aria-controls={`performance-panel-${t}`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => select(t)}
-              onKeyDown={(e) => onTabKey(e, i)}
-              className={cn(
-                "shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                selected ? "bg-accent ring-1 ring-inset ring-control text-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {LABEL[t]}
-            </button>
-          );
-        })}
-      </div>
+      <PillTabs tabs={tabs.map((t) => ({ key: t, label: LABEL[t] }))} current={active} onPick={select} idPrefix="performance" label="Performance" />
       {filter ? <div className="print:hidden">{filter}</div> : null}
       <div role="tabpanel" id={`performance-panel-${active}`} aria-labelledby={`performance-tab-${active}`} tabIndex={0} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background">
         {panel}
