@@ -61,18 +61,8 @@ export function platformParams(selected: readonly string[]): [string, string][] 
   return [...(keys.length ? [["platforms", keys.join(",")] as [string, string]] : []), ...(selected.includes(UNASSIGNED_PLATFORM) ? [["unassigned", "1"] as [string, string]] : [])];
 }
 
-/**
- * The listbox's active option after a key (ArrowDown/Up wrap, Home, End); -1 is none (the search box alone).
- * null: a key the list doesn't handle.
- */
-export function nextActive(key: string, active: number, length: number): number | null {
-  if (!length) return key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End" ? -1 : null;
-  if (key === "ArrowDown") return active < 0 || active >= length - 1 ? 0 : active + 1;
-  if (key === "ArrowUp") return active <= 0 ? length - 1 : active - 1;
-  if (key === "Home") return 0;
-  if (key === "End") return length - 1;
-  return null;
-}
+/** The listbox's keys (lib/listbox.ts), shared with the time zone search. */
+export { nextActive } from "@/lib/listbox";
 
 /** The trigger's words: "Platforms", or "Instagram", or "Instagram +2" when several are chosen. */
 export function triggerLabel(selected: readonly string[], noun = "Platforms"): string {

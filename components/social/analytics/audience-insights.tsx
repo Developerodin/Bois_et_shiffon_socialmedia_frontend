@@ -1,18 +1,4 @@
-/** Region names in the reader's language ("FR" → "France"); the code itself when the browser can't name it. */
-const REGION = (() => {
-  try {
-    return new Intl.DisplayNames(undefined, { type: "region" });
-  } catch {
-    return null;
-  }
-})();
-export const countryName = (code: string) => {
-  try {
-    return REGION?.of(code) ?? code;
-  } catch {
-    return code;
-  }
-};
+import { countryName } from "@/lib/country-name";
 
 /**
  * Who follows the account, where the platform says so: today Instagram's followers by country (its top 5), as bars

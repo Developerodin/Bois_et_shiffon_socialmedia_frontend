@@ -6,7 +6,7 @@ import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { Stat } from "@/components/data/shared";
 import { DayBars, dayLabel } from "@/components/data/day-bars";
-import { countryName } from "@/components/social/analytics/audience-insights";
+import { countryName } from "@/lib/country-name";
 import { postType } from "@/components/social/analytics/top-performing-posts";
 import { channelById, fmt, type ReadChannel } from "@/lib/analytics-channels";
 import type { AnalyticsChannel, ChannelAnalyticsDto } from "@/shared";

@@ -98,9 +98,20 @@ export function zoneLabel(zone: string, at: Date = new Date()): string {
   return `${canonicalZone(zone)} (${offsetOf(usableZone(zone) ?? zone, at)})`;
 }
 
-const offsetOf = (zone: string, at: Date) => {
-  const name = new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "longOffset" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value ?? "GMT";
-  return `UTC${name === "GMT" ? "+00:00" : name.slice(3)}`;
+/**
+ * The zone's offset from UTC at `at`, in minutes (+330 for Kolkata, +60 or +120 for Paris): its wall clock read as UTC,
+ * minus the instant (whole minutes). Throws a RangeError for a zone this browser doesn't know (use usableZone first).
+ */
+export function offsetMinutes(zone: string, at: Date): number {
+  const minute = Math.floor(at.getTime() / 60_000) * 60_000;
+  return Math.round((Date.parse(`${wallIn(new Date(minute), zone)}:00Z`) - minute) / 60_000);
+}
+
+/** "UTC+05:30", "UTC-04:00", "UTC+00:00": the zone's offset at `at`. */
+export const offsetOf = (zone: string, at: Date) => {
+  const m = offsetMinutes(zone, at);
+  const abs = Math.abs(m);
+  return `UTC${m < 0 ? "-" : "+"}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
 };
 
 /** The zone's short name at `at` where English has one ("IST", "CET", "EST"), else its offset ("UTC+09:00"). */
