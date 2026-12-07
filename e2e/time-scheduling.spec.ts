@@ -5,7 +5,8 @@ import { authFile } from "./global-setup";
 /**
  * Settings → Time & scheduling as the owner (and once as a viewer), on a THROWAWAY database only: it saves and clears
  * the business's time zone and posting schedule. Run against apps started by hand on 3900/3901 (never the dev servers
- * on 3100/3101), with `-c playwright.t2.config.ts`, `E2E_ROLES=owner,viewer` and
+ * on 3100/3101: it skips unless PLAYWRIGHT_BASE_URL is set and both it and the base URL use port 3900), with
+ * `-c playwright.t2.config.ts`, `E2E_ROLES=owner,viewer` and
  * `E2E_TIME_BASE=/api/v1/workspaces/<workspaceId>/brands/<brandId>` (the brand the owner's shell opens). The browser
  * sits in New York, so its zone differs from the business's. Screenshots go to E2E_SHOTS (default e2e/screenshots/).
  * The Planner's use of the zone and the schedule is checked separately (server HANDOVER, 2026-12-07).
@@ -14,9 +15,19 @@ test.setTimeout(240_000);
 const expect = baseExpect.configure({ timeout: 30_000 });
 const SHOTS = process.env.E2E_SHOTS ?? path.join(__dirname, "screenshots");
 const BASE = process.env.E2E_TIME_BASE ?? "";
-const ORIGIN = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3900";
+const ORIGIN = process.env.PLAYWRIGHT_BASE_URL ?? "";
+const onPort3900 = (url: string | undefined) => {
+  try {
+    return new URL(url ?? "").port === "3900";
+  } catch {
+    return false;
+  }
+};
 
 test.use({ storageState: authFile("owner"), timezoneId: "America/New_York", locale: "en-GB" });
+// It writes to the brand: only ever against the throwaway apps on 3900, never the dev servers on 3100.
+test.skip(!onPort3900(ORIGIN), "Set PLAYWRIGHT_BASE_URL to the throwaway web app on port 3900");
+test.skip(({ baseURL }) => !onPort3900(baseURL), "The base URL must be the throwaway web app on port 3900");
 test.skip(!BASE, "Set E2E_TIME_BASE to the brand's API path");
 
 /** Clear both settings through the API, as the owner (Origin: the server refuses cookie writes without it). */

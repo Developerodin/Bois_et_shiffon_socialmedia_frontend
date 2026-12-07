@@ -43,4 +43,11 @@ database host is listed: set `SEED_ALLOW_DB_HOSTS=<host of DATABASE_URL>` in the
 slots at 390, 820 and 1500 px. It writes nothing: fixed lists are answered in the browser. Blog and the digest are skipped while their
 flags (`blog`, `digest` in the website's `WEB_FEATURES`, read from the shell or its env files) are off; any other not-found page, or landing on the sign-in page, fails. Its screenshots go to `e2e/screenshots/` (git-ignored).
 
-Traces, failure screenshots and videos go to `test-results/` and reports to `playwright-report/`, both git-ignored.
+`time-scheduling.spec.ts` (owner and viewer) saves and clears the business's time zone and posting schedule, so it runs only
+against a throwaway stack: a fresh database, the server on 3901 and the website on 3900, started by hand. It skips unless
+`PLAYWRIGHT_BASE_URL` is set and it and the base URL both use port 3900, so it never writes through the dev servers on 3100/3101.
+Run it with the config that starts no servers:
+`PLAYWRIGHT_BASE_URL=http://localhost:3900 E2E_ROLES=owner,viewer E2E_TIME_BASE=/api/v1/workspaces/<workspaceId>/brands/<brandId> npx playwright test -c playwright.t2.config.ts e2e/time-scheduling.spec.ts`
+(`E2E_TIME_BASE`: the brand the owner's shell opens). Screenshots go to `E2E_SHOTS` (default `e2e/screenshots/`).
+
+ `test-results/` and reports to `playwright-report/`, both git-ignored.
