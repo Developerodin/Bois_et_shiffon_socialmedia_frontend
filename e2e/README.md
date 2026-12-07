@@ -14,7 +14,7 @@ PLAYWRIGHT_CHANNEL=msedge npx playwright test e2e/shell.spec.ts
 
 The global setup signs in before any spec runs, so every run needs the values for each role it signs in, `shell-smoke.spec.ts` included.
 
-`E2E_ROLES` (comma-separated: `owner`, `viewer`, `admin`, `readonly`) signs in only those roles, for a run of specs that need no others: `E2E_ROLES=owner npx playwright test e2e/new-screens.spec.ts`. Unset, owner, viewer and admin sign in. The saved sessions of roles left out are deleted.
+`E2E_ROLES` (comma-separated: `owner`, `viewer`, `admin`, `readonly`, `approver`) signs in only those roles, for a run of specs that need no others: `E2E_ROLES=owner npx playwright test e2e/new-screens.spec.ts`. Unset, owner, viewer and admin sign in, and approver too when `E2E_APPROVER_EMAIL` is set (runs without that account keep working); readonly signs in only when named. The saved sessions of roles left out are deleted.
 `E2E_REUSE_AUTH=1` uses a role's saved session again when it is less than 12 hours old instead of signing in (login is rate-limited); a saved session the server has ended is noticed and signed in again once. Delete `e2e/.auth/` to force a fresh sign-in.
 Both are read from the shell only, never from the server's `.env`.
 
@@ -27,6 +27,7 @@ There are no defaults: a missing value stops the run. Never commit them. Quote a
 | `E2E_VIEWER_EMAIL`, `E2E_VIEWER_PASSWORD` | Workspace role **Member** with the project role **Viewer** on that workspace's businesses (what accepting a project invitation as Viewer gives you). |
 | `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` | A platform admin (`User.isPlatformAdmin`), no workspace needed. |
 | `E2E_READONLY_EMAIL`, `E2E_READONLY_PASSWORD` | Signed in only when `E2E_ROLES` names `readonly`. A custom workspace role "Read only" (`members.read`, `roles.read`, `brand.read`, `inbox.read`): sees Settings, may change nothing. The server repo's `scripts/settings-fixture.ts` creates it on a throwaway database. |
+| `E2E_APPROVER_EMAIL`, `E2E_APPROVER_PASSWORD` | Optional. Workspace role **Member** holding the built-in project role **Approver** on the e2e business. Tests that need it skip, saying so, when it isn't set. If `E2E_ROLES` names `approver`, its values are required, as for any named role. |
 
 How to make them on a local database:
 
@@ -39,6 +40,11 @@ How to make them on a local database:
 
 `stories.spec.ts` seeds a story with the server repo's `npm run seed:story`, which writes only to the pinned dev brand and only when the
 database host is listed: set `SEED_ALLOW_DB_HOSTS=<host of DATABASE_URL>` in the server repo's `.env` or the shell (see its `.env.example`).
+
+`phase6.spec.ts`'s hydration block fails on any hydration warning (each fresh load must print none). It loads /calendar, /social,
+/connections and the Overview as the owner at 1440 px, and the full-page editor (`/calendar/<id>/edit`, the first post the owner may
+edit, read from `GET /content`) at 1440 and 390 px as the owner and as the approver: `-g hydration` runs it alone. Run it on a fresh
+`next dev` start and again warm, since a warning can show on one and not the other.
 
 `new-screens.spec.ts` (owner only) checks Quotes, Blog, the weekly digest, the Sales tab, the Shopify connect dialog and the Pulse and Hum
 slots at 390, 820 and 1500 px. It writes nothing: fixed lists are answered in the browser. Blog and the digest are skipped while their

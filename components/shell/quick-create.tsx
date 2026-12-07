@@ -5,11 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { guardedNavigate } from "@/components/context/unsaved";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
+import { UntilHydrated } from "@/components/shell/until-hydrated";
 import { NewTaskDialog } from "@/components/tasks/new-task-dialog";
 import { NoteToTasksDialog } from "@/components/tasks/note-to-tasks-dialog";
 import { NewProject } from "@/components/tasks/project-list";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useHydrated } from "@/lib/media-query";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { navigate, postHref, samePage, taskHref } from "@/lib/workspace-view";
@@ -46,7 +46,6 @@ export function QuickCreate({ base, perms, userId, reelsOn = false }: { base: st
   const [which, setWhich] = useState<Kind | null>(null);
   const items = quickCreateItems(perms);
   const all = perms.includes("tasks.all");
-  const hydrated = useHydrated();
   if (!items.length) return null;
   const trigger = (
     <button type="button" aria-haspopup="menu" className={tool}>
@@ -65,8 +64,8 @@ export function QuickCreate({ base, perms, userId, reelsOn = false }: { base: st
 
   return (
     <>
-      {/* A plain button until hydrated, so the server never renders Radix's useId ids (useHydrated). */}
-      {hydrated ? (
+      {/* A plain button until hydrated, so the server never renders Radix's useId ids (UntilHydrated). */}
+      <UntilHydrated fallback={trigger}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -77,9 +76,7 @@ export function QuickCreate({ base, perms, userId, reelsOn = false }: { base: st
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-      ) : (
-        trigger
-      )}
+      </UntilHydrated>
       <NewTaskDialog base={base} projectId={projectIdOf(pathname)} all={all} userId={userId} {...dialog("task")} onCreated={(t) => go(taskHref(pathname, window.location.search, t.id))} />
       <NewPostDialog base={base} canCreate={perms.includes("content.create")} reelsOn={reelsOn} {...dialog("post")} onCreated={(id) => go(postHref(pathname, window.location.search, id))} />
       <Dialog {...dialog("project")}>

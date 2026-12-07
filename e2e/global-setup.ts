@@ -3,9 +3,12 @@ import path from "node:path";
 import { parseEnv } from "node:util";
 import { chromium, type FullConfig } from "@playwright/test";
 
-export const ROLES = ["owner", "viewer", "admin", "readonly"] as const;
+export const ROLES = ["owner", "viewer", "admin", "readonly", "approver"] as const;
 export type Role = (typeof ROLES)[number];
-/** The roles an empty E2E_ROLES signs in: readonly only when named, so existing runs don't need its account. */
+/**
+ * The roles an empty E2E_ROLES always signs in. readonly signs in only when E2E_ROLES names it; approver when named, or
+ * when E2E_APPROVER_EMAIL is set (shell or server .env), so existing runs need neither account.
+ */
 export const DEFAULT_ROLES: readonly Role[] = ["owner", "viewer", "admin"];
 export const authFile = (role: Role) => path.join(__dirname, ".auth", `${role}.json`);
 /** Run settings read from the shell only, never taken from the server's .env. */
@@ -16,14 +19,14 @@ const REUSE_FOR_MS = 12 * 60 * 60 * 1000;
 export const SERVER_DIR = path.resolve(__dirname, "..", process.env.SERVER_DIR ?? "../server");
 
 /**
- * The roles this run signs in: owner, viewer and admin, unless E2E_ROLES names some (`E2E_ROLES=owner` for specs that use only the owner,
+ * The roles this run signs in: owner, viewer and admin, and approver when E2E_APPROVER_EMAIL is set, unless E2E_ROLES names some (`E2E_ROLES=owner` for specs that use only the owner,
  * when the other accounts don't exist on this database). Read from the shell only, never from the server's .env: it picks
  * this run's specs, it isn't an account setting. The saved sessions of roles left out are deleted, so a spec that needs one
  * fails on the missing file instead of running on an old session.
  */
 export function rolesToSignIn(): Role[] {
   const wanted = (process.env.E2E_ROLES ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (!wanted.length) return [...DEFAULT_ROLES];
+  if (!wanted.length) return [...DEFAULT_ROLES, ...(process.env.E2E_APPROVER_EMAIL ? (["approver"] as const) : [])];
   const unknown = wanted.filter((r) => !(ROLES as readonly string[]).includes(r));
   if (unknown.length) throw new Error(`E2E_ROLES names unknown roles: ${unknown.join(", ")} (use ${ROLES.join(", ")}).`);
   return ROLES.filter((r) => wanted.includes(r));

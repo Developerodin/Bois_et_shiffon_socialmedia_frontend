@@ -11,8 +11,8 @@ import { QuickCreate } from "@/components/shell/quick-create";
 import { SearchBox } from "@/components/shell/search-box";
 import { WorkflowActivity } from "@/components/shell/workflow-activity";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
+import { UntilHydrated } from "@/components/shell/until-hydrated";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useHydrated } from "@/lib/media-query";
 import { assistantDocks, navFor } from "@/lib/nav";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
@@ -47,7 +47,6 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
   const moreRef = useRef<HTMLButtonElement>(null);
   const creditsPicked = useRef(false);
   const tasksOn = features.includes("tasks");
-  const hydrated = useHydrated();
   const [logsOpen, setLogsOpen] = useState(false);
   useEffect(() => {
     try {
@@ -105,13 +104,15 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
               <ChevronUp className={cn("size-4 transition-transform motion-reduce:transition-none", !logsOpen && "rotate-180")} strokeWidth={SHELL_STROKE} aria-hidden="true" />
             </button>
           )}
-          {/* A plain button until hydrated, so the server never renders Radix's useId ids (useHydrated). */}
-          {workspaceId && !hydrated && (
-            <button type="button" aria-label="More" aria-haspopup="menu" className={cn(tool, "xl:hidden")}>
-              <MoreHorizontal className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-            </button>
-          )}
-          {workspaceId && hydrated && (
+          {/* A plain button until hydrated, so the server never renders Radix's useId ids (UntilHydrated). */}
+          {workspaceId && (
+            <UntilHydrated
+              fallback={
+                <button type="button" aria-label="More" aria-haspopup="menu" className={cn(tool, "xl:hidden")}>
+                  <MoreHorizontal className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+                </button>
+              }
+            >
             <DropdownMenu>
               {/* Escape here closes an open Logs drawer, as it does on the Logs button. */}
               <DropdownMenuTrigger ref={moreRef} aria-label="More" onKeyDown={(e) => e.key === "Escape" && logsOpen && toggleLogs()} className={cn(tool, "xl:hidden")}>
@@ -150,6 +151,7 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            </UntilHydrated>
           )}
           {/* Same condition as the layout's AssistantPanel: no workspace (or a role without agents.read), no panel to open. */}
           {workspaceId && agents && (

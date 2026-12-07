@@ -1,6 +1,8 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { authFile } from "./global-setup";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { authFile, type Role } from "./global-setup";
+import { EDITABLE } from "@/components/workspace/release";
 import { SHELL_COOKIE_BRAND, SHELL_COOKIE_WORKSPACE } from "@/shared";
 
 /**
@@ -601,39 +603,61 @@ test.describe("publish and approve at 1440", () => {
 });
 
 test.describe("hydration", () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
+  /** Hydration warnings among a load's console errors. */
+  const hydrationOf = (out: string[]) => out.filter((e) => /hydrat|did not match|didn't match|mismatch/i.test(e));
+  /** One fresh load in a new context (no client cache): the hydration warnings it printed, logged in full. */
+  async function freshLoad(browser: Browser, baseURL: string, o: { role: Role; width: number; url: string; stored?: boolean }) {
+    const phone = o.width < 640;
+    const context = await browser.newContext({ storageState: authFile(o.role), viewport: { width: o.width, height: phone ? 844 : 900 }, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
+    await context.addCookies([
+      { name: SHELL_COOKIE_WORKSPACE, value: pick![0], url: baseURL },
+      { name: SHELL_COOKIE_BRAND, value: pick![1], url: baseURL },
+    ]);
+    if (o.stored) {
+      // The remembered choices a returning person has: Month view, both panels open, the assistant collapsed.
+      await context.addInitScript(() => {
+        try {
+          localStorage.setItem("cal.view.v1", "month");
+          localStorage.setItem("agent-strip.collapsed.v1", "1");
+          localStorage.setItem("agent-strip.collapsed.v1.compact", "0");
+        } catch {}
+      });
+    }
+    const page = await context.newPage();
+    const out = watch(page);
+    await page.goto(o.url);
+    await page.waitForLoadState("networkidle").catch(() => undefined);
+    await page.waitForTimeout(1500);
+    await context.close();
+    const hyd = hydrationOf(out);
+    console.log(`${o.role} ${o.width} ${o.url}: ${out.length} errors${hyd.length ? ` (HYDRATION)\n${hyd.join("\n")}` : ""}${out.length && !hyd.length ? `: ${out.join(" | ").slice(0, 300)}` : ""}`);
+    return hyd;
+  }
+
   for (const pass of ["default", "stored"] as const) {
     test(`fresh loads of /calendar, /social, /connections and the Overview, 5 each (${pass} storage)`, async ({ browser, baseURL }) => {
-      const found: string[] = [];
       for (const url of ["/calendar", "/social", "/connections", "/"]) {
         for (let i = 0; i < 5; i++) {
-          const context = await browser.newContext({ storageState: authFile("owner"), viewport: { width: 1440, height: 900 } });
-          await context.addCookies([
-            { name: SHELL_COOKIE_WORKSPACE, value: pick![0], url: baseURL! },
-            { name: SHELL_COOKIE_BRAND, value: pick![1], url: baseURL! },
-          ]);
-          if (pass === "stored") {
-            // The remembered choices a returning person has: Month view, both panels open, the assistant collapsed.
-            await context.addInitScript(() => {
-              try {
-                localStorage.setItem("cal.view.v1", "month");
-                localStorage.setItem("agent-strip.collapsed.v1", "1");
-                localStorage.setItem("agent-strip.collapsed.v1.compact", "0");
-              } catch {}
-            });
-          }
-          const page = await context.newPage();
-          const out = watch(page);
-          await page.goto(url);
-          await page.waitForLoadState("networkidle").catch(() => undefined);
-          await page.waitForTimeout(1500);
-          const hyd = out.filter((e) => /hydrat|did not match|didn't match|mismatch/i.test(e));
-          found.push(`${url} #${i + 1}: ${out.length} errors${hyd.length ? ` (HYDRATION: ${hyd.map((h) => h.slice(0, 160).replace(/\s+/g, " ")).join(" || ")})` : ""}${out.length && !hyd.length ? `: ${out.join(" | ").slice(0, 300)}` : ""}`);
-          if (hyd.length) console.log(`HYDRATION DETAIL ${url} #${i + 1}:\n${hyd.join("\n")}`);
-          await context.close();
+          expect(await freshLoad(browser, baseURL!, { role: "owner", width: 1440, url, stored: pass === "stored" }), `${url} #${i + 1}`).toEqual([]);
         }
       }
-      console.log(`HYDRATION ${pass}:\n  ${found.join("\n  ")}`);
+    });
+  }
+
+  // The full-page editor of the first post the owner may edit, as each role, at both sizes.
+  for (const role of ["owner", "approver"] as const) {
+    test(`fresh loads of /calendar/<id>/edit at 1440 and 390 (${role})`, async ({ browser, baseURL, request }) => {
+      test.skip(!existsSync(authFile(role)), `No ${role} session (set E2E_${role.toUpperCase()}_EMAIL and _PASSWORD; see e2e/README.md).`);
+      const res = await request.get(`/api/v1/workspaces/${pick![0]}/brands/${pick![1]}/content`);
+      expect(res.ok(), "GET /content").toBe(true);
+      const post = ((await res.json()) as { items: { id: string; status: string }[] }).items.find((i) => EDITABLE.includes(i.status));
+      expect(post, "a post the owner may edit").toBeTruthy();
+      const url = `/calendar/${post!.id}/edit`;
+      for (const width of [1440, 390]) {
+        for (let i = 0; i < 2; i++) {
+          expect(await freshLoad(browser, baseURL!, { role, width, url }), `${role} ${width} ${url} #${i + 1}`).toEqual([]);
+        }
+      }
     });
   }
 });

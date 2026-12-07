@@ -15,6 +15,7 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { toast } from "@/components/ui/toast";
 import { JOB_INTERVALS } from "@/components/workspace/use-job";
 import { useMediaQuery } from "@/lib/media-query";
+import { UntilHydrated } from "@/components/shell/until-hydrated";
 import { brandBase, listsCare, notificationsApi, onTasksChanged } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { navigate, samePage, taskHref } from "@/lib/workspace-view";
@@ -288,7 +289,15 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   const allNotices = list?.reduce((sum, n) => sum + noticesIn(n), 0) ?? 0;
   const shown = filterNotifications(list ?? [], filter);
   const headerCount = list ? unreadNotices : count;
+  const trigger = (
+        <button ref={bellRef} type="button" aria-haspopup="dialog" aria-label={label ? `Notifications, ${label} unread` : "Notifications"} className={cn(tool, "relative px-2.5")}>
+          <Bell className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+          <BellBadge count={count} />
+        </button>
+  );
   return (
+    // A plain button until hydrated, so the server never renders Radix's useId ids (UntilHydrated).
+    <UntilHydrated fallback={trigger}>
     <Dialog.Root
       open={open}
       modal={narrow}
@@ -300,12 +309,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
         }
       }}
     >
-      <Dialog.Trigger asChild>
-        <button ref={bellRef} type="button" aria-label={label ? `Notifications, ${label} unread` : "Notifications"} className={cn(tool, "relative px-2.5")}>
-          <Bell className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-          <BellBadge count={count} />
-        </button>
-      </Dialog.Trigger>
+      <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
       <Dialog.Portal>
         {narrow ? <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay" /> : null}
         <Dialog.Content
@@ -418,6 +422,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+    </UntilHydrated>
   );
 }
 

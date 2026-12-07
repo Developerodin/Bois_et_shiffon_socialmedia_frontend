@@ -8,6 +8,7 @@ import { Camera, Clapperboard, FileText, Globe, Images, Inbox, LayoutDashboard, 
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { finishNavigation, usePendingHref } from "@/components/nav/nav-progress";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
+import { UntilHydrated } from "@/components/shell/until-hydrated";
 import { useXl } from "@/lib/media-query";
 import { BrandSwitcher, type BrandOption } from "@/components/shell/brand-switcher";
 import type { WorkspaceOption } from "@/components/shell/workspace-switcher";
@@ -253,12 +254,17 @@ export function MobileNav(props: Props) {
   useEffect(() => {
     if (wide) setOpen(false);
   }, [wide]);
+  const face = (
+    <>
+      <Menu className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+      <span className="sr-only lg:not-sr-only">Menu</span>
+    </>
+  );
   return (
+    // A plain button until hydrated, so the server never renders Radix's useId ids (UntilHydrated).
+    <UntilHydrated fallback={<button type="button" aria-haspopup="dialog" className={cn(tool, "xl:hidden")}>{face}</button>}>
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger className={cn(tool, "xl:hidden")}>
-        <Menu className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-        <span className="sr-only lg:not-sr-only">Menu</span>
-      </SheetTrigger>
+      <SheetTrigger className={cn(tool, "xl:hidden")}>{face}</SheetTrigger>
       <SheetContent
         side="left"
         aria-describedby={undefined}
@@ -270,5 +276,6 @@ export function MobileNav(props: Props) {
         <SidebarBody {...props} />
       </SheetContent>
     </Sheet>
+    </UntilHydrated>
   );
 }

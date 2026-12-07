@@ -6,6 +6,7 @@ import { Workflow } from "lucide-react";
 import { guardedNavigate } from "@/components/context/unsaved";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
+import { UntilHydrated } from "@/components/shell/until-hydrated";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { WorkflowListRow } from "@/components/workflow/api";
 import { useJob } from "@/components/workspace/use-job";
@@ -66,10 +67,8 @@ export function WorkflowActivity({ base }: { base: string }) {
     );
   };
 
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" aria-label={label.stage ? `${label.text}: ${label.stage}` : label.text} className={cn(tool, "relative max-w-[22rem] px-2.5 max-sm:justify-center")}>
+  const trigger = (
+        <button type="button" aria-haspopup="menu" aria-label={label.stage ? `${label.text}: ${label.stage}` : label.text} className={cn(tool, "relative max-w-[22rem] px-2.5 max-sm:justify-center")}>
           <span className="relative flex size-5 items-center justify-center">
             <Workflow className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
             {label.animate && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none max-sm:hidden" />}
@@ -80,7 +79,13 @@ export function WorkflowActivity({ base }: { base: string }) {
           <span aria-hidden="true" className="max-sm:hidden truncate">{label.text}</span>
           {label.stage && <span aria-hidden="true" className="truncate font-normal text-muted-foreground max-xl:hidden">· {label.stage}</span>}
         </button>
-      </DropdownMenuTrigger>
+  );
+
+  return (
+    // A plain button until hydrated, so the server never renders Radix's useId ids (UntilHydrated).
+    <UntilHydrated fallback={trigger}>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent align="end" collisionPadding={16} className="w-[min(24rem,calc(100vw-2rem))]">
         <DropdownMenuLabel>Active workflows</DropdownMenuLabel>
         <div className="max-h-[60vh] overflow-y-auto">
@@ -95,5 +100,6 @@ export function WorkflowActivity({ base }: { base: string }) {
         </div>
       </DropdownMenuContent>
     </DropdownMenu>
+    </UntilHydrated>
   );
 }

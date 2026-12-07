@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SHELL_STROKE } from "@/components/shell/icon";
+import { UntilHydrated } from "@/components/shell/until-hydrated";
 import { NewBrandDialog } from "@/components/shell/new-brand-dialog";
 
 export type BrandOption = {
@@ -48,28 +49,27 @@ function SidebarSwitcher({ workspaceId, brands, activeBrandId, canCreate }: Omit
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   if (!active) {
+    const create = (
+      <button type="button" aria-haspopup="dialog" className={`${SIDEBAR_BOX} cursor-pointer active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
+        <Plus className="size-4 text-disabled" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+        <span className="truncate">Create a business</span>
+      </button>
+    );
     return canCreate ? (
-      <NewBrandDialog
-        workspaceId={workspaceId}
-        trigger={
-          <button type="button" className={`${SIDEBAR_BOX} cursor-pointer active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
-            <Plus className="size-4 text-disabled" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-            <span className="truncate">Create a business</span>
-          </button>
-        }
-      />
+      // A plain button until hydrated, so the server never renders Radix's useId ids (UntilHydrated).
+      <UntilHydrated fallback={create}>
+        <NewBrandDialog workspaceId={workspaceId} trigger={create} />
+      </UntilHydrated>
     ) : (
       <span className={`${SIDEBAR_BOX} text-muted-foreground`}>No business yet</span>
     );
   }
 
-  return (
-    <>
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+  const trigger = (
         <button
           ref={triggerRef}
           type="button"
+          aria-haspopup="menu"
           aria-label="Select business"
           aria-busy={switching}
           disabled={switching}
@@ -83,7 +83,14 @@ function SidebarSwitcher({ workspaceId, brands, activeBrandId, canCreate }: Omit
           </span>
           <ChevronDown className="size-4 shrink-0 text-disabled" strokeWidth={SHELL_STROKE} aria-hidden="true" />
         </button>
-      </DropdownMenuTrigger>
+  );
+
+  return (
+    <>
+    {/* A plain button until hydrated, so the server never renders Radix's useId ids (UntilHydrated). */}
+    <UntilHydrated fallback={trigger}>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-[12rem]">
         <DropdownMenuLabel>Businesses</DropdownMenuLabel>
         <DropdownMenuSeparator />
@@ -128,6 +135,7 @@ function SidebarSwitcher({ workspaceId, brands, activeBrandId, canCreate }: Omit
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
+    </UntilHydrated>
     {canCreate ? (
       <NewBrandDialog workspaceId={workspaceId} open={creating} onOpenChange={setCreating} trigger={null} returnFocus={triggerRef} />
     ) : null}
