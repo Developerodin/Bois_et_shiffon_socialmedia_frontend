@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { request } from "@/components/settings/api";
 import { IDEAS_PAGE_SIZE, type IdeaFacets, type IdeasPage } from "@/shared";
 import { fetchShared, JOB_INTERVALS, sharedResponse, useJob, type Intervals } from "@/components/workspace/use-job";
-import { DEFAULT_DRAWER_FILTER, DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, ideasFacetsUrl, ideasPageUrl, mergeIdeaPages, readIdeasFilter, subscribeIdeasFilter, createBurst, settleHidden, tailAction, tailLimits, writeIdeasFilter, type IdeasFilter, type IdeasFilterKind, type TailKey } from "@/lib/ideas-filter";
+import { DEFAULT_DRAWER_FILTER, DEFAULT_IDEAS_FILTER, PLAN_IDEAS_PATHS, ideasFacetsUrl, ideasPageUrl, mergeIdeaPages, readIdeasFilter, sortRefused, subscribeIdeasFilter, createBurst, settleHidden, tailAction, tailLimits, writeIdeasFilter, type IdeasFilter, type IdeasFilterKind, type TailKey } from "@/lib/ideas-filter";
 
 /** GET opportunities' paged answer (shared/ideas.ts). */
 export type { IdeaFacets, IdeasPage };
@@ -49,7 +49,7 @@ const tailCount = <T,>(pages: readonly IdeasPage<T>[]) => pages.reduce((n, p) =>
  */
 export function useIdeasPages<T extends { id: string }>(base: string, filter: IdeasFilter, watchRuns = false, intervals: Intervals = JOB_INTERVALS.always) {
   const url = ideasPageUrl(base, filter);
-  const { data, failed, reload } = useJob(url, { pick: pickPage as (d: never) => IdeasPage<T>, intervals });
+  const { data, failed, status: failedStatus, detail: failedDetail, reload } = useJob(url, { pick: pickPage as (d: never) => IdeasPage<T>, intervals });
   const facetsJob = useJob(ideasFacetsUrl(base, filter.status), { pick: pickFacets as (d: never) => IdeaFacets | null, done: once, intervals: JOB_INTERVALS.always });
   const reloadFacets = facetsJob.reload;
   const [last, setLast] = useState<{ base: string; page: IdeasPage<T> } | null>(null);
@@ -247,6 +247,8 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
     more,
     loadMore,
     failed,
+    /** The server refused Best first (an older server): the drawer switches to Scout's ranking (sortRefused). */
+    sortRefused: failed && sortRefused(filter, failedStatus, failedDetail),
     /** A new filter's first page is on its way; the previous filter's list is shown meanwhile. */
     updating: !data && !!first,
     reload: reloadAll,

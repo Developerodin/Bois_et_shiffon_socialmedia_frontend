@@ -88,7 +88,10 @@ function SearchField({ value, onChange }: { value: string; onChange: (q: string)
   );
 }
 
-/** Product, formats, freshness and evergreen, in one menu: "Filters (n)". Products only from the rows' resolved ones (security M-7). */
+/**
+ * Product, formats, freshness, evergreen, Strong product fit and, on History, Window passed, in one menu: "Filters (n)".
+ * Products only from the rows' resolved ones (security M-7).
+ */
 function NarrowMenu({ filter, set, products }: { filter: IdeasFilter; set: (f: IdeasFilter) => void; products: readonly { id: string; title: string }[] }) {
   const n = narrowCount(filter);
   const keep = (e: Event) => e.preventDefault();
@@ -129,6 +132,19 @@ function NarrowMenu({ filter, set, products }: { filter: IdeasFilter; set: (f: I
         <DropdownMenuCheckboxItem checked={filter.timing === "evergreen"} onSelect={keep} onCheckedChange={(on) => set({ ...filter, timing: on ? "evergreen" : undefined })}>
           Evergreen only
         </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem checked={filter.signal === "product_fit"} onSelect={keep} onCheckedChange={(on) => set({ ...filter, signal: on ? "product_fit" : undefined })}>
+          Strong product fit only
+        </DropdownMenuCheckboxItem>
+        {filter.status === "history" && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Show</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={filter.kind ?? ""} onValueChange={(v) => set({ ...filter, kind: v === "expired" ? "expired" : undefined })}>
+              <DropdownMenuRadioItem value="" onSelect={keep}>All</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="expired" onSelect={keep}>Window passed</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -192,7 +208,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   // cached never shows a frame of Cards first.
   const { value: view, pick: pickView, loaded: viewRead } = useStoredChoice<IdeasView>(VIEW_KEY, parseIdeasView, "cards");
 
-  const set = useCallback((f: IdeasFilter) => setFilter({ ...f, sort: f.sort === "overlooked" && f.status !== "review" ? "best" : f.sort }), [setFilter]);
+  // Overlooked off To review falls back to the default sort in cleanIdeasFilter (writeIdeasFilter), the one copy of that rule.
+  const set = setFilter;
   const setTab = (t: IdeaTab) => {
     setPicked(new Map());
     setCapNote(null);
@@ -201,6 +218,12 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     set({ ...filter, status: t });
   };
   const setQ = useCallback((q: string) => set({ ...filter, q: q || undefined }), [filter, set]);
+  // A server that refuses Best first (older than this web; EC2 deploys first, owner Q18): Scout's ranking instead, once
+  // (sortRefused is false on best), kept for the tab's session like any sort.
+  const refused = ideas.sortRefused;
+  useEffect(() => {
+    if (refused) set({ ...filter, sort: "best" });
+  }, [refused, filter, set]);
 
   // Product options: every product a loaded row resolved (this brand's, not archived), kept while the drawer is open.
   const seenProducts = useRef(new Map<string, string>());
@@ -438,10 +461,12 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
           <SearchField value={filter.q ?? ""} onChange={setQ} />
           <FilterSelect
             label="Sort"
-            value={filter.sort && filter.sort !== "best" ? filter.sort : ""}
-            onChange={(v) => set({ ...filter, sort: (v || "best") as IdeaSort })}
+            value={filter.sort && filter.sort !== "fit" ? filter.sort : ""}
+            onChange={(v) => set({ ...filter, sort: (v || "fit") as IdeaSort })}
             options={[
+              // Best first: Scout's advice, then a live catalogue product, then Scout's ranking (sort=fit, owner Q1/Q2).
               { value: "", label: "Best first" },
+              { value: "best", label: "Scout’s ranking" },
               { value: "recent", label: "Recently found" },
               // NEW ideas only on the server: To review alone.
               { value: "overlooked", label: "Previously overlooked", disabled: tab !== "review" },
