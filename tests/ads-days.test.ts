@@ -59,16 +59,21 @@ describe("Days table and the spend and ROAS pair", () => {
     const html = renderToStaticMarkup(createElement(DaysTable, { c: eur([day("2026-11-01", "full", "10.00"), day("2026-11-02", "partial", "4.00", ["GOOGLE"]), day("2026-11-03", "unsynced", null, ["META", "GOOGLE"])]) }));
     expect(html.indexOf("2 Nov")).toBeLessThan(html.indexOf("1 Nov"));
     expect(html).not.toContain("3 Nov");
-    expect(html).toContain("Partial: Google Ads not synced");
+    expect(html).toContain(">Partial</span>Google Ads not synced");
+    expect(html).toContain("Amounts in EUR");
+    expect(html.indexOf(">Spend<")).toBeLessThan(html.indexOf(">ROAS<"));
+    expect(html.indexOf(">ROAS<")).toBeLessThan(html.indexOf(">CTR<"));
     expect(html).toContain("1.20%");
   });
 
   it("the pair: one bar per day with spend, none for an unsynced day; a lighter partial bar is explained; no two y-scales on one plot", () => {
     const points = chartPoints(eur([day("2026-11-01", "full", "10.00"), day("2026-11-02", "partial", "4.00", ["GOOGLE"]), day("2026-11-03", "unsynced", null, ["META"])]));
     const html = renderToStaticMarkup(createElement(DayPair, { points, currency: "EUR", weekly: false, title: "Spend and ROAS" }));
-    expect(html.match(/<path d="M/g)?.length).toBe(2 * 2 + 2); // two bars on each of the two canvases, plus one ROAS line each
-    expect(html).toContain('opacity="0.4"');
-    expect(html).toContain("Lighter bars: a platform hasn&#x27;t synced that day yet.");
+    expect(html.match(/<path d="M/g)?.length).toBe(4 * (2 + 1)); // two bars and one ROAS line on each of the four canvases
+    expect(html).toContain('opacity="0.35"');
+    expect(html).toContain("Partial day: a platform not synced yet");
+    expect(html).toContain(">€10<"); // currency y-ticks
+    expect(html).toContain(">2×<"); // ROAS ticks as ×
     expect(html).toContain('role="group"');
     expect(renderToStaticMarkup(createElement(DayPair, { points: [{ ...points[2] }], currency: "EUR", weekly: false, title: "x" }))).toContain("No synced days in these dates yet.");
   });

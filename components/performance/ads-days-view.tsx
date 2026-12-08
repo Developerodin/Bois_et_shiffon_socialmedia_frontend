@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { DayPair } from "@/components/data/day-pair";
 import { money, Stat } from "@/components/data/shared";
-import { campaignParam, campaignQuery, chartPoints, parseCampaignParam, partialNote, pickCurrency, type CampaignRef } from "@/components/performance/ads-days";
+import { campaignParam, campaignQuery, chartPoints, parseCampaignParam, pickCurrency, type CampaignRef } from "@/components/performance/ads-days";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
@@ -19,7 +19,9 @@ const whole = (n: number) => n.toLocaleString();
 const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(2)}%`);
 const purchases = (n: number) => purchasesShown(n).toLocaleString();
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const dayText = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
+const DAY_NO_YEAR = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+/** The year only when the rows span more than one, so the pinned day column stays narrow on a phone. */
+const dayText = (d: string, withYear: boolean) => (withYear ? DAY : DAY_NO_YEAR).format(new Date(`${d}T00:00:00Z`));
 
 /** The currency switch: only when there are several; client side, no refetch. */
 function CurrencySwitch({ days, value, onChange, name }: { days: AdsDaysDto; value: string; onChange: (c: string) => void; name: string }) {
@@ -27,48 +29,64 @@ function CurrencySwitch({ days, value, onChange, name }: { days: AdsDaysDto; val
   return <SegmentedRadios size="sm" label="Currency" name={name} value={value} onChange={onChange} options={days.currencies.map((c) => ({ value: c.currency, label: c.currency }))} />;
 }
 
+/** The Days table's columns after the day, in the owner's order: spend, ROAS, then CTR, CPC and CPM, then the rest. */
+const DAY_COLUMNS: { label: string; cell: (f: AdsFigures, cur: string) => string }[] = [
+  { label: "Spend", cell: (f, c) => money(f.spend, c) },
+  { label: "ROAS", cell: (f) => roas(f.roas) },
+  { label: "CTR", cell: (f) => pct(f.ctr) },
+  { label: "CPC", cell: (f, c) => money(f.cpc, c) },
+  { label: "CPM", cell: (f, c) => money(f.cpm, c) },
+  { label: "Purchases", cell: (f) => purchases(f.purchases) },
+  { label: "Purchase value", cell: (f, c) => money(f.purchaseValue, c) },
+  { label: "Cost per purchase", cell: (f, c) => money(f.costPerPurchase, c) },
+  { label: "Impressions", cell: (f) => whole(f.impressions) },
+  { label: "Clicks", cell: (f) => whole(f.clicks) },
+];
+
 /**
- * The Days table (B3): one row per synced day, newest first, in one currency, Meta and Google added (N1); a partial
- * day says which platform hasn't synced it (N3). Scrolls on its own past ~12 rows, the header staying put.
+ * The Days table (B3): one row per synced day, newest first, in one currency (named in the caption), Meta and Google
+ * added (N1); a partial day carries a "Partial" tag naming the platform that hasn't synced it (N3). Numbers right-aligned
+ * and tabular. Its own scroll past ~12 rows with the header row sticky; on a narrow screen it scrolls sideways with the
+ * day column pinned, so no column is squashed.
  */
 export function DaysTable({ c }: { c: AdsDaysCurrency }) {
   const rows = c.days.filter((d) => d.figures).reverse();
   const cur = c.currency;
+  const years = new Set(rows.map((d) => d.day.slice(0, 4)));
+  const pin = "sticky left-0 bg-card shadow-[1px_0_0_var(--border)]";
   return (
-    <div className="-mx-5 max-h-[28rem] overflow-auto">
-      <table className="w-full text-left text-sm">
-        <thead className="sticky top-0 z-10 border-b border-border bg-card text-xs text-muted-foreground">
-          <tr>
-            <th scope="col" className="px-5 py-2 font-medium">Day</th>
-            {["Spend", "Impressions", "Clicks", "CTR", "CPC", "CPM", "Purchases", "Purchase value", "ROAS", "Cost per purchase"].map((h) => (
-              <th key={h} scope="col" className="whitespace-nowrap px-3 py-2 text-right font-medium">{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {rows.map((d) => {
-            const f = d.figures!;
-            return (
+    <div className="-mx-5 max-sm:-mx-3">
+      <p className="px-5 pb-1.5 text-xs text-muted-foreground max-sm:px-3">Amounts in {cur} · newest day first{years.size === 1 ? ` · ${[...years][0]}` : ""}</p>
+      <div className="max-h-[28rem] overflow-auto overscroll-x-contain">
+        <table className="w-full min-w-[56rem] text-left text-sm">
+          <thead className="sticky top-0 z-20 bg-card text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
+            <tr>
+              <th scope="col" className={`${pin} z-30 px-5 py-2 font-medium max-sm:px-3`}>Day</th>
+              {DAY_COLUMNS.map((col) => (
+                <th key={col.label} scope="col" className="whitespace-nowrap px-3 py-2 text-right font-medium">{col.label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {rows.map((d) => (
               <tr key={d.day}>
-                <th scope="row" className="whitespace-nowrap px-5 py-2 text-left font-medium">
-                  {dayText(d.day)}
-                  {d.state === "partial" ? <span className="block text-xs font-normal text-muted-foreground">{partialNote(d.missing)}</span> : null}
+                <th scope="row" className={`${pin} z-10 whitespace-nowrap px-5 py-2 text-left font-medium max-sm:px-3`}>
+                  {dayText(d.day, years.size > 1)}
+                  {d.state === "partial" ? (
+                    <span className="mt-0.5 flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
+                      <span className="rounded-sm border border-border px-1 py-px text-[0.6875rem] font-medium uppercase tracking-wide">Partial</span>
+                      {d.missing.map((p) => AD_PLATFORMS[p].label).join(" and ")} not synced
+                    </span>
+                  ) : null}
                 </th>
-                <td className="px-3 py-2 text-right tabular-nums">{money(f.spend, cur)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{whole(f.impressions)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{whole(f.clicks)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{pct(f.ctr)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(f.cpc, cur)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(f.cpm, cur)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{purchases(f.purchases)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(f.purchaseValue, cur)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{roas(f.roas)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(f.costPerPurchase, cur)}</td>
+                {DAY_COLUMNS.map((col) => (
+                  <td key={col.label} className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{col.cell(d.figures!, cur)}</td>
+                ))}
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -87,12 +105,14 @@ export function AdsDaysSection({ days, base, range }: { days: AdsDaysDto; base: 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="ads-days-head" className="text-sm font-medium">Days</h3>
         <div className="flex flex-wrap items-center gap-2">
-          <CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" />
           <ExportCsvButton url={`${base}/ads/export?format=xlsx&view=days&${q}`} label="Export Excel" filename={`ads-days-${range.from}-${range.to}.xlsx`} />
           <ExportCsvButton url={`${base}/ads/export?format=csv&view=days&${q}`} label="Export CSV" filename={`ads-days-${range.from}-${range.to}.csv`} />
         </div>
       </div>
-      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}, Meta and Google added`} />
+      {days.currencies.length > 1 ? (
+        <div className="self-start"><CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" /></div>
+      ) : null}
+      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}${Object.keys(days.synced).length > 1 && days.currencies.length === 1 ? ", Meta and Google added" : ""}`} />
       <DaysTable c={c} />
     </section>
   );
