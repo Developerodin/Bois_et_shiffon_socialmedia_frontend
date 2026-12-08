@@ -230,7 +230,8 @@ function Plots({ points, W, focus, currency, weekly, onFocus }: {
             <path key={p.day} d={column(x, ys(v), barW, Math.max((v / spendTop) * spendPlotH, 1.5))} className="fill-[var(--chart-1)]" opacity={dimmed(p) ? PARTIAL_OPACITY : focus === null || focus === i ? 1 : DIM_OPACITY} />
           );
         })}
-        {points[peak]?.spend ? (
+        {/* While a day is read, its readout carries the figures: the peak label steps aside (it would sit under the card). */}
+        {points[peak]?.spend && focus === null ? (
           <text x={Math.min(Math.max(cx(peak), L + 24), W - R - 24)} y={ys(points[peak].spend!) - 6} textAnchor="middle" className="fill-foreground text-xs font-medium tabular-nums">
             {money(points[peak].spend, currency)}
           </text>
@@ -335,7 +336,8 @@ export function DayPair({ points, currency, weekly, title, dataFrom }: { points:
         // A finger lifting fires pointerleave: keep the tapped day's readout until another tap or a blur.
         onPointerLeave={(e) => e.pointerType !== "touch" && setFocus(null)}
         onBlur={() => setFocus(null)}
-        className="relative -m-1.5 rounded-md p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        // Ring room at the sides only: no negative top margin pulling the ring onto the caption (S1).
+        className="relative -mx-1.5 rounded-md p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <p className="sr-only" aria-live="polite">{at === null ? "" : spoken(points[at], currency, weekly, withYear)}</p>
         {/* One canvas the box's width, so 1 unit = 1 px and the axis text is 12 px everywhere (M2). */}

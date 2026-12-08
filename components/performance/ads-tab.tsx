@@ -63,8 +63,9 @@ function Totals({ now, prev, compare }: { now: AdsTotals; prev: AdsTotals | unde
   const c = now.currency;
   const was = <T,>(v: T) => (compare ? v : undefined);
   return (
-    // min-w-0 and wrap anywhere: a long amount wraps in its cell instead of running into the next one (S12).
-    <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 [overflow-wrap:anywhere] sm:grid-cols-3 lg:grid-cols-5 [&>*]:min-w-0">
+    // On a phone the figures step down to text-xl so "US$1,401.30" fits its half; min-w-0 and wrap-anywhere only as
+    // the last resort, never running into the next figure (S12).
+    <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 [overflow-wrap:anywhere] max-sm:[&_.text-2xl]:text-xl sm:grid-cols-3 lg:grid-cols-5 [&>*]:min-w-0">
       <Stat label="Spend" value={money(now.spend, c)} before={was(money(prev?.spend, c))} delta={was(change(num(now.spend), num(prev?.spend)))} />
       <Stat label="Purchases" value={purchases(now.purchases)} before={was(purchases(prev?.purchases))} delta={was(change(now.purchases, num(prev?.purchases)))} />
       <Stat label="Purchase value" value={money(now.purchaseValue, c)} before={was(money(prev?.purchaseValue, c))} delta={was(change(num(now.purchaseValue), num(prev?.purchaseValue)))} />

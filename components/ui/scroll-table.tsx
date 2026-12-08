@@ -28,7 +28,9 @@ export function ScrollTable({ label, surface = "card", className = "", children 
     };
   }, []);
   return (
-    <div className="relative">
+    // isolate: the fade's z-index (above the sticky header and pinned column) stays inside this box, never over a
+    // side panel or drawer.
+    <div className="relative isolate">
       <div
         ref={ref}
         role="region"
