@@ -49,17 +49,18 @@ const DAY_COLUMNS: { label: string; cell: (f: AdsFigures, cur: string) => string
  * and tabular. Its own scroll past ~12 rows with the header row sticky; on a narrow screen it scrolls sideways with the
  * day column pinned, so no column is squashed.
  */
-export function DaysTable({ c }: { c: AdsDaysCurrency }) {
+export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** What the table sits on: the pinned and sticky cells must match it. */ surface?: "card" | "background" }) {
   const rows = c.days.filter((d) => d.figures).reverse();
   const cur = c.currency;
   const years = new Set(rows.map((d) => d.day.slice(0, 4)));
-  const pin = "sticky left-0 bg-card shadow-[1px_0_0_var(--border)]";
+  const bg = surface === "card" ? "bg-card" : "bg-background";
+  const pin = `sticky left-0 ${bg} shadow-[1px_0_0_var(--border)]`;
   return (
     <div className="-mx-5 max-sm:-mx-3">
       <p className="px-5 pb-1.5 text-xs text-muted-foreground max-sm:px-3">Amounts in {cur} · newest day first{years.size === 1 ? ` · ${[...years][0]}` : ""}</p>
       <div className="max-h-[28rem] overflow-auto overscroll-x-contain">
         <table className="w-full min-w-[56rem] text-left text-sm">
-          <thead className="sticky top-0 z-20 bg-card text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
+          <thead className={`sticky top-0 z-20 ${bg} text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]`}>
             <tr>
               <th scope="col" className={`${pin} z-30 px-5 py-2 font-medium max-sm:px-3`}>Day</th>
               {DAY_COLUMNS.map((col) => (
@@ -192,7 +193,7 @@ function CampaignDays({ base, campaign, range }: { base: string; campaign: Campa
       <CurrencySwitch days={state.data} value={c.currency} onChange={setWanted} name="campaign-days-currency" />
       <CampaignTotals t={c.totals} />
       <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}`} />
-      <DaysTable c={c} />
+      <DaysTable c={c} surface="background" />
     </div>
   );
 }

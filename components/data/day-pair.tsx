@@ -200,7 +200,7 @@ export function DayPair({ points, currency, weekly, title }: { points: DayPoint[
         onKeyDown={onKey}
         onPointerLeave={() => setFocus(null)}
         onBlur={() => setFocus(null)}
-        className="relative -m-1.5 rounded-md p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+        className="relative -m-1.5 rounded-md p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <p className="sr-only" aria-live="polite">{at === null ? "" : spoken(points[at], currency, weekly)}</p>
         {/* Four canvases so the axis text stays near 12 px: a phone, a side panel, the tab beside the chat, the tab alone. */}
