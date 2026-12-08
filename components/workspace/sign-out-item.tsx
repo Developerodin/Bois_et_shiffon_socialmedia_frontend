@@ -15,13 +15,13 @@ import { clearAllRecent } from "@/lib/recent";
  * What this browser remembered of what the person opened (Recent) and their Ideas filters go first: the next person
  * must not see them.
  */
-const signOutNow = (onStart: () => void, onFail: () => void) =>
+const signOutNow = (onStart: () => void, onFail: () => void, redirectTo = "/login") =>
   guardedNavigate(() => {
     onStart();
     releaseUnloadGuard();
     clearAllRecent();
     clearIdeasFilters();
-    signOut({ redirectTo: "/login" }).catch(() => {
+    signOut({ redirectTo }).catch(() => {
       restoreUnloadGuard();
       withdrawAgreement();
       onFail();
@@ -45,8 +45,8 @@ export function SignOutItem() {
   );
 }
 
-/** "Sign out" as a plain button (pages without a menu, such as /welcome). */
-export function SignOutButton({ className }: { className?: string }) {
+/** "Sign out" as a plain button (pages without a menu, such as /welcome). `redirectTo`: where to land (default /login). */
+export function SignOutButton({ className, redirectTo }: { className?: string; redirectTo?: string }) {
   const [pending, setPending] = useState(false);
   return (
     <button
@@ -54,7 +54,7 @@ export function SignOutButton({ className }: { className?: string }) {
       className={className}
       disabled={pending}
       onClick={() => {
-        signOutNow(() => setPending(true), () => setPending(false));
+        signOutNow(() => setPending(true), () => setPending(false), redirectTo);
       }}
     >
       {pending ? "Signing out…" : "Sign out"}

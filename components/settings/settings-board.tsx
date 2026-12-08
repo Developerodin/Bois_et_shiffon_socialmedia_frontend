@@ -131,7 +131,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
               from the last business); the cache still shows the new business's last data at once. */}
           <LoadCacheContext.Provider value={cache}>
             {current.key === "project" ? (
-              <ProjectAccessTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canManage={can!.has("project.members.manage")} />
+              <ProjectAccessTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canManage={can!.has("project.members.manage")} can={can!} />
             ) : current.key === "members" ? (
               <MembersTab workspaceId={workspaceId} can={can!} roles={roleList} onRolesChanged={roles.reload} />
             ) : current.key === "roles" ? (

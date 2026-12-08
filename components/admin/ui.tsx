@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SegmentedLinks } from "@/components/admin/segmented-links";
-export { Table } from "@/components/admin/table";
+export { Table } from "@/components/ui/responsive-table";
 import { cn } from "@/lib/utils";
 
 /** Small building blocks for the platform admin console (app/(shell)/admin). Server components only. */

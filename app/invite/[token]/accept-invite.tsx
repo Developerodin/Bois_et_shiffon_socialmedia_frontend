@@ -2,16 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { AuthCard, AuthLink, PasswordFields, checkInviteCode, checkPasswords } from "@/components/auth/auth-card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, authApi, errorMessage, type PublicInvitation } from "@/components/settings/api";
+import { SignOutButton } from "@/components/workspace/sign-out-item";
 
 type State =
   | { kind: "loading" }
   | { kind: "invalid"; reason?: string }
   | { kind: "error" }
   | { kind: "ready"; invite: PublicInvitation }
-  | { kind: "done" };
+  | { kind: "done"; signedIn: boolean };
 
 export function AcceptInvite({ token }: { token: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -78,6 +79,19 @@ export function AcceptInvite({ token }: { token: string }) {
     );
   }
 
+  if (state.kind === "done" && state.signedIn) {
+    return (
+      <AuthCard title="You're in">
+        <div className="space-y-4">
+          <p role="status" className="text-sm text-foreground">
+            Invitation accepted.
+          </p>
+          <AuthLink href="/">Open the workspace</AuthLink>
+        </div>
+      </AuthCard>
+    );
+  }
+
   if (state.kind === "done") {
     return (
       <AuthCard title="You're in">
@@ -92,6 +106,9 @@ export function AcceptInvite({ token }: { token: string }) {
   }
 
   const { invite } = state;
+  // An existing account joins only while signed in as itself (the server refuses otherwise).
+  const needsSignIn = invite.existingAccount && invite.signedIn !== "invitee";
+  const signInHref = `/login?next=${encodeURIComponent(`/invite/${token}`)}`;
 
   async function sendCode() {
     setSending(true);
@@ -123,9 +140,14 @@ export function AcceptInvite({ token }: { token: string }) {
       await authApi.accept(
         invite.existingAccount ? { token } : { token, name: name.trim() || undefined, password, code: code.trim() },
       );
-      setState({ kind: "done" });
+      setState({ kind: "done", signedIn: invite.existingAccount });
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) setState({ kind: "invalid" });
+      // The session changed since the page loaded: show the sign-in step for the account it now finds.
+      else if (err instanceof ApiError && (err.code === "invitation.signInRequired" || err.code === "invitation.wrongAccount")) {
+        setState({ kind: "ready", invite: { ...invite, signedIn: err.code === "invitation.wrongAccount" ? "other" : null } });
+        setBusy(false);
+      }
       else setError(errorMessage(err, "Couldn't accept the invitation. Try again."));
       setBusy(false);
     }
@@ -142,11 +164,29 @@ export function AcceptInvite({ token }: { token: string }) {
         </>
       }
     >
+      {needsSignIn ? (
+        <div className="space-y-4">
+          {invite.signedIn === "other" ? (
+            <p className="text-sm text-foreground">You&apos;re signed in with another account.</p>
+          ) : null}
+          <p className="text-sm text-muted-foreground">
+            You already have an account. Sign in as <span className="text-foreground">{invite.email}</span> to accept,
+            and you&apos;ll come back here.
+          </p>
+          {invite.signedIn === "other" ? (
+            <SignOutButton
+              redirectTo={signInHref}
+              className={buttonVariants({ className: "h-11 w-full" })}
+            />
+          ) : (
+            <AuthLink href={signInHref}>Sign in as {invite.email} to accept</AuthLink>
+          )}
+        </div>
+      ) : (
       <form onSubmit={submit} className="space-y-4">
         {invite.existingAccount ? (
           <p className="text-sm text-muted-foreground">
-            You already have an account. Accept to add this workspace to it, then sign in with Google or your
-            password as usual.
+            You&apos;re signed in as {invite.email}. Accept to add this workspace to your account.
           </p>
         ) : (
           <>
@@ -199,6 +239,7 @@ export function AcceptInvite({ token }: { token: string }) {
           {busy ? "Accepting…" : invite.existingAccount ? "Accept invitation" : "Create account & join"}
         </Button>
       </form>
+      )}
     </AuthCard>
   );
 }

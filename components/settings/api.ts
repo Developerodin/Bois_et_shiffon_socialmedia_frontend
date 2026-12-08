@@ -45,9 +45,13 @@ export type Member = {
   /** The workspace's creator (or whoever it was handed to): can't be changed or removed. */
   isPrimaryOwner: boolean;
   joinedAt: string;
+  /** Their last request in this workspace (recorded at most hourly); null: none recorded. */
+  lastActiveAt: string | null;
 };
 
-export type InvitationStatus = "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED";
+export const INVITATION_STATUSES = ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED", "REPLACED"] as const;
+/** REPLACED: a resend (or a new invitation to the same person) took its place. */
+export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
 
 export type Invitation = {
   id: string;
@@ -57,8 +61,21 @@ export type Invitation = {
   status: InvitationStatus;
   expiresAt: string;
   createdAt: string;
+  acceptedAt: string | null;
+  revokedAt: string | null;
   invitedBy: string | null;
+  /** The invite email's delivery, for Pending rows. */
+  emailStatus: string | null;
 };
+
+export type InvitationPage = {
+  invitations: Invitation[];
+  page: number;
+  pageSize: number;
+  total: number;
+  counts: Record<"ALL" | InvitationStatus, number>;
+};
+export type InvitationSent = { invitation: Invitation; inviteUrl: string; emailDelivery: EmailDelivery };
 
 export type EmailDelivery = "sent" | "queued" | "not_configured";
 
@@ -69,6 +86,8 @@ export type PublicInvitation = {
   roleName: string;
   expiresAt: string;
   existingAccount: boolean;
+  /** Whose session this is: the invited account's, another account's (never named), or none. */
+  signedIn?: "invitee" | "other" | null;
 };
 
 export type RequestOptions = SendInit & {
@@ -198,7 +217,8 @@ export const settingsApi = {
   deleteRole: (w: string, id: string) =>
     request<void>(`${ws(w)}/roles/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
-  members: (w: string) => request<{ members: Member[]; me: string }>(`${ws(w)}/members`),
+  /** `lastActiveSince`: when Last active started being recorded (older members without one: "Not recorded yet"). */
+  members: (w: string) => request<{ members: Member[]; me: string; lastActiveSince?: string | null }>(`${ws(w)}/members`),
   transferPrimaryOwner: (w: string, id: string) =>
     request<{ ok: true }>(`${ws(w)}/members/${encodeURIComponent(id)}/primary-owner`, { method: "POST" }),
   updateMember: (w: string, id: string, roleId: string) =>
@@ -206,12 +226,17 @@ export const settingsApi = {
   removeMember: (w: string, id: string) =>
     request<void>(`${ws(w)}/members/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
-  invitations: (w: string) => request<{ invitations: Invitation[] }>(`${ws(w)}/invitations`),
-  invite: (w: string, body: { email: string; roleId: string }) =>
-    request<{ invitation: Invitation; inviteUrl: string; emailDelivery: EmailDelivery }>(
-      `${ws(w)}/invitations`,
-      json("POST", body),
-    ),
+  /** One page of 50, with every status's count for the same search. */
+  invitations: (w: string, q: { page: number; status?: InvitationStatus; q?: string }) => {
+    const params = new URLSearchParams({ page: String(q.page) });
+    if (q.status) params.set("status", q.status);
+    if (q.q) params.set("q", q.q);
+    return request<InvitationPage>(`${ws(w)}/invitations?${params}`);
+  },
+  invite: (w: string, body: { email: string; roleId: string }) => request<InvitationSent>(`${ws(w)}/invitations`, json("POST", body)),
+  /** A new link to the same person; the old one stops working and shows Replaced. */
+  resendInvitation: (w: string, id: string) =>
+    request<InvitationSent>(`${ws(w)}/invitations/${encodeURIComponent(id)}/resend`, { method: "POST" }),
   revokeInvitation: (w: string, id: string) =>
     request<void>(`${ws(w)}/invitations/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
@@ -224,6 +249,8 @@ export const settingsApi = {
     request<void>(`${brand(w, b)}/members/${encodeURIComponent(grantId)}`, { method: "DELETE" }),
   revokeProjectInvitation: (w: string, b: string, id: string) =>
     request<void>(`${brand(w, b)}/invitations/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  resendProjectInvitation: (w: string, b: string, id: string) =>
+    request<InvitationSent>(`${brand(w, b)}/invitations/${encodeURIComponent(id)}/resend`, { method: "POST" }),
 
   connections: (w: string, b: string) =>
     request<{ providers: ProviderInfo[]; connections: Connection[] }>(connectionsUrl(w, b)),
@@ -275,9 +302,12 @@ export const connectionsUrl = (w: string, b: string) => `${brand(w, b)}/connecti
 /** Emails (and invitations) come only to people who manage the project (project.members.manage). */
 export type ProjectPeople = {
   viaWorkspace: { userId: string; name: string | null; email?: string; role: string }[];
-  people: { id: string; userId: string; name: string | null; email?: string; role: { id: string; name: string } }[];
+  /** `role.permissions` and `grantedAt` only for managers. */
+  people: { id: string; userId: string; name: string | null; email?: string; role: { id: string; name: string; permissions?: string[] }; grantedAt?: string }[];
   invitations: { id: string; email: string; role: { id: string; name: string }; expiresAt: string }[];
   roles: { id: string; name: string; description: string | null }[];
+  /** The caller's user id: managers only. */
+  me?: string;
 };
 
 export type Provider = "META" | "INSTAGRAM" | "THREADS" | "GOOGLE" | "GOOGLE_BUSINESS" | "REDDIT" | "PINTEREST" | "SHOPIFY" | "META_ADS" | "GOOGLE_ADS" | "YOUTUBE";
