@@ -41,16 +41,18 @@ function Plots({ points, W, focus, currency, onFocus, tip, className }: {
   /** The tooltip, given the focused day's centre as a percentage of this canvas's width. */
   tip: (leftPct: number) => ReactNode; className: string;
 }) {
-  const plotW = W - M.left - M.right;
-  const band = plotW / points.length;
-  const barW = Math.max(1, Math.min(24, band - 2));
   const spendTop = axisTop(Math.max(0, ...points.map((p) => p.spend ?? 0)));
   const roasTop = axisTop(Math.max(0, ...points.map((p) => p.roas ?? 0)));
+  // The left margin fits the longest tick label (about 7 units a character at 12 px), never under DayBars' 44.
+  const L = Math.max(M.left, 12 + 7 * Math.max(...[0, spendTop / 2, spendTop].map((t) => spendTick(t, spendTop, currency).length), times(roasTop, true).length));
+  const plotW = W - L - M.right;
+  const band = plotW / points.length;
+  const barW = Math.max(1, Math.min(24, band - 2));
   const spendPlotH = SPEND_H - M.top - 6;
   const roasPlotH = ROAS_H - ROAS_TOP - M.bottom;
   const ys = (v: number) => M.top + spendPlotH - (v / spendTop) * spendPlotH;
   const yr = (v: number) => ROAS_TOP + roasPlotH - (v / roasTop) * roasPlotH;
-  const cx = (i: number) => M.left + i * band + band / 2;
+  const cx = (i: number) => L + i * band + band / 2;
   const peak = points.reduce((best, p, i) => ((p.spend ?? 0) > (points[best]?.spend ?? 0) ? i : best), 0);
   const lastRoas = points.findLastIndex((p) => p.roas !== null);
   const xTicks = [...new Set(W < 500 ? [0, points.length - 1] : [0, Math.floor((points.length - 1) / 2), points.length - 1])];
@@ -64,10 +66,10 @@ function Plots({ points, W, focus, currency, onFocus, tip, className }: {
   const pick = (e: PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * W;
-    onFocus(Math.min(points.length - 1, Math.max(0, Math.floor((x - M.left) / band))));
+    onFocus(Math.min(points.length - 1, Math.max(0, Math.floor((x - L) / band))));
   };
   const cross = (y1: number, y2: number) => (focus === null ? null : <line x1={cx(focus)} x2={cx(focus)} y1={y1} y2={y2} stroke="var(--muted-foreground)" strokeOpacity={0.5} strokeWidth={1} />);
-  const grid = (y: number) => <line x1={M.left} x2={W - M.right} y1={y} y2={y} stroke="var(--border)" strokeWidth={1} />;
+  const grid = (y: number) => <line x1={L} x2={W - M.right} y1={y} y2={y} stroke="var(--border)" strokeWidth={1} />;
   return (
     <div className={`relative ${className}`}>
       {focus !== null ? tip((cx(focus) / W) * 100) : null}
@@ -76,19 +78,19 @@ function Plots({ points, W, focus, currency, onFocus, tip, className }: {
         {[0, spendTop / 2, spendTop].map((t) => (
           <g key={t}>
             {grid(ys(t))}
-            <text x={M.left - 8} y={ys(t)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">{spendTick(t, spendTop, currency)}</text>
+            <text x={L - 8} y={ys(t)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">{spendTick(t, spendTop, currency)}</text>
           </g>
         ))}
         {cross(M.top - 4, ys(0))}
         {points.map((p, i) => {
           const v = p.spend ?? 0;
-          const x = M.left + i * band + (band - barW) / 2;
+          const x = L + i * band + (band - barW) / 2;
           return v > 0 ? (
             <path key={p.day} d={column(x, ys(v), barW, Math.max((v / spendTop) * spendPlotH, 1.5))} className="fill-[var(--chart-1)]" opacity={p.state === "partial" ? 0.35 : focus === null || focus === i ? 1 : 0.75} />
           ) : null;
         })}
         {points[peak]?.spend ? (
-          <text x={Math.min(Math.max(cx(peak), M.left + 24), W - M.right - 24)} y={ys(points[peak].spend!) - 6} textAnchor="middle" className="fill-foreground text-xs font-medium tabular-nums">
+          <text x={Math.min(Math.max(cx(peak), L + 24), W - M.right - 24)} y={ys(points[peak].spend!) - 6} textAnchor="middle" className="fill-foreground text-xs font-medium tabular-nums">
             {money(points[peak].spend, currency)}
           </text>
         ) : null}
@@ -98,7 +100,7 @@ function Plots({ points, W, focus, currency, onFocus, tip, className }: {
         {[0, roasTop / 2, roasTop].map((t) => (
           <g key={t}>
             {grid(yr(t))}
-            <text x={M.left - 8} y={yr(t)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">{times(t, true)}</text>
+            <text x={L - 8} y={yr(t)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">{times(t, true)}</text>
           </g>
         ))}
         {cross(2, yr(0))}
@@ -118,7 +120,7 @@ function Plots({ points, W, focus, currency, onFocus, tip, className }: {
           <circle cx={cx(focus)} cy={yr(points[focus].roas!)} r={4} className="fill-[var(--chart-1)] stroke-card" strokeWidth={2} />
         ) : null}
         {xTicks.map((i) => (
-          <text key={i} x={i === 0 ? M.left : i === points.length - 1 ? W - M.right : cx(i)} y={ROAS_H - 6} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} className="fill-muted-foreground text-xs">
+          <text key={i} x={i === 0 ? L : i === points.length - 1 ? W - M.right : cx(i)} y={ROAS_H - 6} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} className="fill-muted-foreground text-xs">
             {dayLabel(points[i].day)}
           </text>
         ))}
@@ -185,7 +187,7 @@ export function DayPair({ points, currency, weekly, title }: { points: DayPoint[
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
         <span>
           <span className="font-medium text-foreground">{title}</span>
-          {weekly ? " · by week (Monday to Sunday), as the dates run over 92 days" : null}
+          {weekly ? " · Monday-to-Sunday weeks, as the range is over 92 days" : null}
         </span>
         <span className="flex items-center gap-3">
           {points.some((p) => p.state === "partial") ? (
@@ -198,7 +200,8 @@ export function DayPair({ points, currency, weekly, title }: { points: DayPoint[
         aria-label={label}
         tabIndex={0}
         onKeyDown={onKey}
-        onPointerLeave={() => setFocus(null)}
+        // A finger lifting fires pointerleave: keep the tapped day's tooltip until another tap or a blur.
+        onPointerLeave={(e) => e.pointerType !== "touch" && setFocus(null)}
         onBlur={() => setFocus(null)}
         className="relative -m-1.5 rounded-md p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >

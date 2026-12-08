@@ -1,5 +1,7 @@
 "use client";
 
+import { Megaphone } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { DayPair } from "@/components/data/day-pair";
@@ -71,10 +73,10 @@ export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** Wha
           <tbody className="divide-y divide-border">
             {rows.map((d) => (
               <tr key={d.day}>
-                <th scope="row" className={`${pin} z-10 whitespace-nowrap px-5 py-2 text-left font-medium max-sm:px-3`}>
-                  {dayText(d.day, years.size > 1)}
+                <th scope="row" className={`${pin} z-10 px-5 py-2 text-left font-medium max-sm:w-36 max-sm:min-w-36 max-sm:px-3`}>
+                  <span className="whitespace-nowrap">{dayText(d.day, years.size > 1)}</span>
                   {d.state === "partial" ? (
-                    <span className="mt-0.5 flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs font-normal text-muted-foreground">
                       <span className="rounded-sm border border-border px-1 py-px text-[0.6875rem] font-medium uppercase tracking-wide">Partial</span>
                       {d.missing.map((p) => AD_PLATFORMS[p].label).join(" and ")} not synced
                     </span>
@@ -113,7 +115,7 @@ export function AdsDaysSection({ days, base, range }: { days: AdsDaysDto; base: 
       {days.currencies.length > 1 ? (
         <div className="self-start"><CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" /></div>
       ) : null}
-      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}${Object.keys(days.synced).length > 1 && days.currencies.length === 1 ? ", Meta and Google added" : ""}`} />
+      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}${Object.values(days.synced).filter(Boolean).length > 1 && days.currencies.length === 1 ? ", Meta and Google added" : ""}`} />
       <DaysTable c={c} />
     </section>
   );
@@ -187,7 +189,7 @@ function CampaignDays({ base, campaign, range }: { base: string; campaign: Campa
   if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t see ad results.</p>;
   if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
   const c = pickCurrency(state.data, wanted);
-  if (!c) return <p className="text-sm text-muted-foreground">No days for this campaign in these dates.</p>;
+  if (!c) return <EmptyState icon={Megaphone} title="No days for this campaign in these dates" description="Pick other dates, or check that its ad account is still connected." />;
   return (
     <div className="flex flex-col gap-4">
       <CurrencySwitch days={state.data} value={c.currency} onChange={setWanted} name="campaign-days-currency" />
