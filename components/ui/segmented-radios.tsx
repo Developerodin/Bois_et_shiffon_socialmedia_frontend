@@ -2,8 +2,11 @@
 
 import { cn } from "@/lib/utils";
 
-/** Pills for 2–4 choices (Product | Fashion, a filter): native radios in labels, so arrow keys move and the group is one tab stop. */
-export function SegmentedRadios<T extends string>({ label, name, value, onChange, options, size = "default" }: {
+/**
+ * Pills for 2–4 choices (Product | Fashion, a filter), or up to 6 with `scrollable`: native radios in labels, so arrow
+ * keys move and the group is one tab stop.
+ */
+export function SegmentedRadios<T extends string>({ label, name, value, onChange, options, size = "default", scrollable = false }: {
   /** The group's name for screen readers (the pills say the rest). */
   label: string;
   name: string;
@@ -13,14 +16,17 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
   options: readonly { value: T; label: string; count?: number }[];
   /** "sm": as tall as a small Button (32 px), for a toolbar beside one; 44 px on touch screens. */
   size?: "default" | "sm";
+  /** Too many pills for a narrow row: the group scrolls sideways instead of overflowing (pills keep their size). */
+  scrollable?: boolean;
 }) {
   return (
-    <fieldset className={cn("flex gap-1 self-start rounded-full border border-border bg-card", size === "sm" ? "p-0.5" : "p-1")}>
+    <fieldset className={cn("flex gap-1 self-start rounded-full border border-border bg-card", size === "sm" ? "p-0.5" : "p-1", scrollable && "max-w-full overflow-x-auto")}>
       <legend className="sr-only">{label}</legend>
       {options.map((o) => (
         <label
           key={o.value}
           className={cn(
+            scrollable && "shrink-0",
             "cursor-pointer rounded-full font-medium text-muted-foreground transition-colors hover:text-foreground has-[:checked]:bg-accent has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-control has-[:checked]:text-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-card",
             // sm: 44 px tall on touch screens (pointer-coarse), as the small Button; one line, so a toolbar row too narrow
             // for every pill scrolls sideways rather than wrapping "To review (232)".

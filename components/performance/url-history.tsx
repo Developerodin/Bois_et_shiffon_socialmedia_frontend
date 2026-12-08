@@ -2,7 +2,7 @@
 
 import { useCallback, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Table } from "@/components/admin/table";
+import { Table } from "@/components/ui/responsive-table";
 import { DateRangeFilter } from "@/components/data/date-range";
 import { Stat } from "@/components/data/shared";
 import { request } from "@/components/settings/api";
