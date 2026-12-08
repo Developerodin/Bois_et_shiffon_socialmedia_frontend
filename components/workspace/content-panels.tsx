@@ -498,7 +498,7 @@ const statusText = (i: ContentItem) =>
  * `selectedId`: the post open in the side peek, which the month marks. `connections`: the brand's connections, for a
  * channel calendar's header (cf_channel set); without them it shows no connection state.
  */
-export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas }: { base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
+export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, previewOn = false }: { /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
   const canExport = perms.includes("content.download");
@@ -776,6 +776,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
         {filters}
         {strip}
         <MonthView
+          previewOn={previewOn}
           base={base}
           filter={filter}
           me={me}
@@ -998,7 +999,7 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
 }
 
 /** A day's posts, each a row (time and channel, status, title) that opens the post: the day popover's list and the narrow month's agenda. */
-function DayPosts({ posts, accounts, onPick, zones }: { posts: ContentItem[]; accounts: readonly Connection[] | null; onPick: (id: string) => void; zones: Zones }) {
+function DayPosts({ posts, accounts, onPick, zones, previewOn = false }: { posts: ContentItem[]; accounts: readonly Connection[] | null; onPick: (id: string) => void; zones: Zones; /** A Preview link beside each post with a draft (the Post Preview page). */ previewOn?: boolean }) {
   if (!posts.length) return null;
   return (
     <ul className="flex flex-col">
@@ -1018,6 +1019,11 @@ function DayPosts({ posts, accounts, onPick, zones }: { posts: ContentItem[]; ac
             }
             status={<StatusBadge quiet status={i.publishIssue ?? i.status}>{statusText(i)}</StatusBadge>}
             title={i.title}
+            trailing={previewOn && i.latest ? (
+              <Link href={postPreviewHref(i.id)} aria-label={`Preview ${i.title}`} title="Preview as it will look" className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11">
+                <Eye aria-hidden className="size-4" />
+              </Link>
+            ) : undefined}
           />
         );
       })}
@@ -1030,7 +1036,7 @@ function DayPosts({ posts, accounts, onPick, zones }: { posts: ContentItem[]; ac
  * read of the grid's dates (?from&to, so past months show); undated ones are the list's. The same filters apply. A day
  * opens a popover (wide) or the agenda (narrow) listing its posts as DayPosts rows; an empty day offers New post.
  */
-function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, selectedId, accounts, onItems, onNewPost, onAgents }: { base: string; filter: CalendarFilter; me: string | null; month: { y: number; m: number }; zones: Zones; headId: string; undated: ContentItem[]; onOpen: (id: string) => void; selectedId: string | null; accounts: readonly Connection[] | null; onItems: (items: ContentItem[], from: string) => void; onNewPost?: (day: string) => void; onAgents?: (day: string) => void }) {
+function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, selectedId, accounts, onItems, onNewPost, onAgents, previewOn = false }: { previewOn?: boolean; base: string; filter: CalendarFilter; me: string | null; month: { y: number; m: number }; zones: Zones; headId: string; undated: ContentItem[]; onOpen: (id: string) => void; selectedId: string | null; accounts: readonly Connection[] | null; onItems: (items: ContentItem[], from: string) => void; onNewPost?: (day: string) => void; onAgents?: (day: string) => void }) {
   const grid = useMemo(() => monthGrid(month.y, month.m), [month]);
   const zone = zones.brand;
   // The grid's days in the brand's zone: a post at 01:00 on the 3rd in Kolkata (19:30 UTC on the 2nd) is on the 3rd.
@@ -1062,7 +1068,7 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
       selectedId={selectedId}
       onOpen={onOpen}
       card={(i, form, selected) => <PostCard item={i} accounts={accounts} onOpen={onOpen} form={form} selected={selected} zones={zones} />}
-      dayList={(posts, onPick) => <DayPosts posts={posts} accounts={accounts} onPick={onPick} zones={zones} />}
+      dayList={(posts, onPick) => <DayPosts posts={posts} accounts={accounts} onPick={onPick} zones={zones} previewOn={previewOn} />}
       summary={(i) => postSummary(i, zones)}
       tone={postTone}
       noun={POST_NOUN}

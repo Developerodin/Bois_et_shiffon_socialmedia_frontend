@@ -109,7 +109,7 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, ed
       {/* It fills the page's height (flex-1), so the month grid below can spread its weeks over the window. */}
       <Card className="flex min-w-0 flex-1 flex-col" style={inset ? { marginRight: inset } : undefined}>
         {/* Plan with agents (the toolbar's Generate with agents) starts the Planner's posts chain here. */}
-        <ContentPanel base={base} perms={perms} me={userId} filter={filter} onFilter={changeFilter} onOpen={(id) => open(id)} selectedId={shownId} connections={connections} reelsOn={reelsOn} onOpenAgent={(key) => show({ kind: "agent", key })} onOpenIdeas={() => show({ kind: "panel", id: "ideas" })} />
+        <ContentPanel previewOn={editorOn} base={base} perms={perms} me={userId} filter={filter} onFilter={changeFilter} onOpen={(id) => open(id)} selectedId={shownId} connections={connections} reelsOn={reelsOn} onOpenAgent={(key) => show({ kind: "agent", key })} onOpenIdeas={() => show({ kind: "panel", id: "ideas" })} />
       </Card>
       {/* One Peek for both kinds, so the inset above keeps observing the same element when a post replaces an agent. */}
       {peek.shown && (peekPost || peekWf) && (

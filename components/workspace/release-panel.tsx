@@ -38,6 +38,8 @@ type Attempt = {
   externalUrl: string | null;
   error: string | null;
   by: string;
+  /** The draft version it carries (older servers omit it). */
+  version?: number | null;
   /** A story attempt: how many frames it has and which are out (0-based `i`). */
   frames?: number;
   progress?: { i: number; state: "publishing" | "published" | "not-posted" }[];
@@ -1278,7 +1280,7 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
                 <StatusBadge status={a.status}>{overdue ? "Overdue" : ATTEMPT[a.status]}</StatusBadge>
                 <span>
                   {PROVIDER_NAME[a.provider] ?? a.provider} · {a.account}
-                  <span className="text-muted-foreground"> · {fmt(a.status === "PUBLISHED" && a.publishedAt ? a.publishedAt : a.runAt)} · by {a.by}</span>
+                  <span className="text-muted-foreground"> · {fmt(a.status === "PUBLISHED" && a.publishedAt ? a.publishedAt : a.runAt)}{a.version ? ` · v${a.version}` : ""} · by {a.by}</span>
                 </span>
                 {a.status === "PUBLISHED" && safeHttpUrl(a.externalUrl) && (
                   <a href={safeHttpUrl(a.externalUrl)!.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline-offset-2 hover:underline">

@@ -22,6 +22,8 @@ export type PreviewResponse = {
   brandName: string;
   accounts: { id: string; displayName: string; provider: string }[];
   versions: { version: number; state: PreviewState }[];
+  /** Scheduled, going-out or published attempts and the version each carries (absent for an unsaved draft). */
+  attempts?: { status: string; at: string; version: number | null }[];
   version?: SavedVersion | null;
   unsaved?: PreviewView;
 };

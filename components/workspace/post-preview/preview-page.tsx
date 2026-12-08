@@ -21,6 +21,7 @@ import type { SpecChannel } from "@/shared";
 const DEVICES: { id: Device; label: string }[] = [{ id: "mobile", label: "Mobile" }, { id: "desktop", label: "Desktop" }, { id: "expanded", label: "Expanded" }];
 /** How wide the simulated post is per device: a phone's column, a desktop feed's, and a large one for detail. */
 const WIDTH: Record<Device, string> = { mobile: "max-w-[400px]", desktop: "max-w-[540px]", expanded: "max-w-[820px]" };
+const ATTEMPT_WORD: Record<string, string> = { SCHEDULED: "Scheduled", PUBLISHING: "Going out", PUBLISHED: "Published", PENDING_VERIFY: "Check the account", PARTIAL: "Partly posted" };
 const QUALITY: Record<string, string> = { PASS: "Passed", WARN: "Passed with warnings", BLOCKER: "Has blockers" };
 
 /**
@@ -302,6 +303,12 @@ function DetailsPanel({ data, view, saved, unsaved }: { data: PreviewResponse; v
       {!unsaved && <Row term="Quality">{saved?.quality ? QUALITY[saved.quality] ?? saved.quality : "Not checked yet"}</Row>}
       <Row term="Approval">{label.text}</Row>
       <Row term="Planned for">{when ? `${when} (${zone})` : "No date yet"}</Row>
+      {data.attempts?.map((a) => (
+        <Row key={a.status + a.at} term={ATTEMPT_WORD[a.status] ?? a.status}>
+          {new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(new Date(a.at))} ({zone}), carries {a.version ? `v${a.version}` : "an earlier draft"}
+          {a.version && saved && a.version !== saved.version && <span className="block text-xs text-muted-foreground">Not the version shown here.</span>}
+        </Row>
+      ))}
     </dl>
   );
   const note = <p className="text-xs text-muted-foreground">An accurate composition approximation, not a pixel-identical screenshot. Likes, comments and other numbers are left out.</p>;
