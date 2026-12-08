@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { FolderLock, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { errorMessage, settingsApi, type ProjectPeople } from "@/components/settings/api";
+import { rememberFocus } from "@/components/settings/return-focus";
 import {
   ConfirmDialog,
   LoadedSection,
@@ -30,6 +31,12 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
   const [roleId, setRoleId] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ id: string; label: string; invite: boolean } | null>(null);
+  // The confirm dialogs open from code (no trigger), so Radix can't put focus back on close: remember the opener.
+  const restoreFocus = useRef<(() => void) | null>(null);
+  const askRemove = (next: { id: string; label: string; invite: boolean }) => {
+    restoreFocus.current = rememberFocus("settings-panel-project");
+    setRemoving(next);
+  };
 
   const roles = state.kind === "ready" ? state.data.roles : [];
   const pickedRole = roleId || roles.find((r) => r.name === "Creator")?.id || roles[0]?.id || "";
@@ -92,7 +99,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
                 <span className="text-sm">{p.role.name}</span>
               )}
               {canManage ? (
-                <Button variant="ghost" size="icon" aria-label={`Remove ${p.name ?? p.email} from this project`} onClick={() => setRemoving({ id: p.id, label: p.name ?? p.email ?? "this person", invite: false })} className="text-muted-foreground hover:text-destructive">
+                <Button variant="ghost" size="icon" aria-label={`Remove ${p.name ?? p.email} from this project`} onClick={() => askRemove({ id: p.id, label: p.name ?? p.email ?? "this person", invite: false })} className="text-muted-foreground hover:text-destructive">
                   <Trash2 />
                 </Button>
               ) : null}
@@ -103,7 +110,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
           <li key={i.id} className={row}>
             <Person name={null} email={i.email} note={`Invited as ${i.role.name} · expires ${formatDate(i.expiresAt, zones)}`} />
             {canManage ? (
-              <Button variant="outline" size="sm" onClick={() => setRemoving({ id: i.id, label: i.email, invite: true })}>Revoke</Button>
+              <Button variant="outline" size="sm" onClick={() => askRemove({ id: i.id, label: i.email, invite: true })}>Revoke</Button>
             ) : null}
           </li>
         ))}
@@ -168,7 +175,11 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
       </LoadedSection>
       <ConfirmDialog
         open={removing !== null}
-        onOpenChange={(open) => !open && setRemoving(null)}
+        onOpenChange={(open) => {
+          if (open) return;
+          setRemoving(null);
+          restoreFocus.current?.();
+        }}
         title={removing?.invite ? "Revoke invitation?" : "Remove from project?"}
         description={removing ? (removing.invite ? `The link sent to ${removing.label} will stop working.` : `${removing.label} will lose access to this project immediately.`) : ""}
         confirmLabel={removing?.invite ? "Revoke" : "Remove"}

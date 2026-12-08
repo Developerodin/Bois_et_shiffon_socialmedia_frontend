@@ -16,6 +16,7 @@ import {
   type ProviderInfo,
 } from "@/components/settings/api";
 import { CONNECT_RETURN_KEY, connectReturnPath } from "@/lib/connect-return";
+import { rememberFocus } from "@/components/settings/return-focus";
 import { connectionBadge } from "@/lib/status";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -66,6 +67,8 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   const [busy, setBusy] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Connection | null>(null);
+  // The disconnect confirm opens from code (no trigger), so Radix can't put focus back on close: remember the opener.
+  const restoreFocus = useRef<(() => void) | null>(null);
   const [shopifyOpen, setShopifyOpen] = useState(false);
   const [systemOpen, setSystemOpen] = useState(false);
   const [shown, setShown] = useState(notice);
@@ -198,7 +201,11 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                         {busy === c.provider ? "Opening…" : "Reconnect"}
                       </Button>
                     )}
-                    <Button size="sm" variant="ghost" onClick={() => setRemoving(c)}>
+                    <Button size="sm" variant="ghost" onClick={() => {
+                      // On /connections there is no Settings panel to fall back to; the opener is kept unless a reload replaced it.
+                      restoreFocus.current = rememberFocus("settings-panel-connections");
+                      setRemoving(c);
+                    }}>
                       Disconnect
                     </Button>
                   </div>
@@ -242,7 +249,11 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
       </LoadedSection>
       <ConfirmDialog
         open={removing !== null}
-        onOpenChange={(open) => !open && setRemoving(null)}
+        onOpenChange={(open) => {
+          if (open) return;
+          setRemoving(null);
+          restoreFocus.current?.();
+        }}
         title={`Disconnect ${removing?.displayName ?? ""}?`}
         description={
           removing?.provider === "SHOPIFY"

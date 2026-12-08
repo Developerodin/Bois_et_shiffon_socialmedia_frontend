@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Crown, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -13,6 +13,7 @@ import {
   type Role,
 } from "@/components/settings/api";
 import { undoRoleChange } from "@/components/settings/role-undo";
+import { rememberFocus } from "@/components/settings/return-focus";
 import { toast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -51,6 +52,12 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   const [pending, setPending] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [handingOver, setHandingOver] = useState<Member | null>(null);
+  // The confirm dialogs open from code (no trigger), so Radix can't put focus back on close: remember the opener.
+  const restoreFocus = useRef<(() => void) | null>(null);
+  const openDialog = (open: () => void) => {
+    restoreFocus.current = rememberFocus("settings-panel-members");
+    open();
+  };
   const me = state.kind === "ready" ? state.data.me : null;
   const iAmPrimary = state.kind === "ready" && state.data.members.some((m) => m.isPrimaryOwner && m.userId === me);
   const manage = can.has("members.manage") && roles.length > 0;
@@ -115,7 +122,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
 
   function removeControl(m: Member) {
     const handOver = iAmPrimary && !m.isPrimaryOwner && m.status === "ACTIVE" ? (
-      <Button variant="ghost" size="icon" aria-label={`Make ${m.name ?? m.email} the primary owner`} title="Make primary owner" onClick={() => setHandingOver(m)} className="text-muted-foreground hover:text-foreground">
+      <Button variant="ghost" size="icon" aria-label={`Make ${m.name ?? m.email} the primary owner`} title="Make primary owner" onClick={() => openDialog(() => setHandingOver(m))} className="text-muted-foreground hover:text-foreground">
         <Crown />
       </Button>
     ) : null;
@@ -127,7 +134,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
         variant="ghost"
         size="icon"
         aria-label={`Remove ${m.name ?? m.email}`}
-        onClick={() => setRemoving(m)}
+        onClick={() => openDialog(() => setRemoving(m))}
         className="text-muted-foreground hover:text-destructive"
       >
         <Trash2 />
@@ -219,7 +226,11 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
       </LoadedSection>
       <ConfirmDialog
         open={handingOver !== null}
-        onOpenChange={(open) => !open && setHandingOver(null)}
+        onOpenChange={(open) => {
+          if (open) return;
+          setHandingOver(null);
+          restoreFocus.current?.();
+        }}
         title="Hand over primary ownership?"
         description={
           handingOver
@@ -239,7 +250,11 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
       />
       <ConfirmDialog
         open={removing !== null}
-        onOpenChange={(open) => !open && setRemoving(null)}
+        onOpenChange={(open) => {
+          if (open) return;
+          setRemoving(null);
+          restoreFocus.current?.();
+        }}
         title="Remove member?"
         description={
           removing
