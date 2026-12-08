@@ -127,9 +127,11 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
           tabIndex={0}
           className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
         >
+          {/* Per-business tabs are keyed by business: a switch starts them afresh (no status line, share link or banner
+              from the last business); the cache still shows the new business's last data at once. */}
           <LoadCacheContext.Provider value={cache}>
             {current.key === "project" ? (
-              <ProjectAccessTab workspaceId={workspaceId} brandId={brandId!} canManage={can!.has("project.members.manage")} />
+              <ProjectAccessTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canManage={can!.has("project.members.manage")} />
             ) : current.key === "members" ? (
               <MembersTab workspaceId={workspaceId} can={can!} roles={roleList} onRolesChanged={roles.reload} />
             ) : current.key === "roles" ? (
@@ -142,6 +144,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
               <TimeZoneTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit") || can!.has("commercial.manage")} />
             ) : (
               <ConnectionsTab
+                key={brandId}
                 workspaceId={workspaceId}
                 brandId={brandId!}
                 canManage={can!.has("integrations.manage")}
