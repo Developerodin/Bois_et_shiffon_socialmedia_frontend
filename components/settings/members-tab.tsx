@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useDeferredValue, useRef, useState } from "react";
 import { Crown, Trash2, Users } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FilterSelect } from "@/components/ui/filter-select";
 import { LiveNotice } from "@/components/ui/notice";
+import { ResponsiveTable } from "@/components/ui/responsive-table";
+import { SearchField } from "@/components/ui/search-field";
 import {
   errorMessage,
   settingsApi,
@@ -13,6 +16,7 @@ import {
   type MemberStatus,
   type Role,
 } from "@/components/settings/api";
+import { lastActiveLabel } from "@/components/settings/people";
 import { undoRoleChange } from "@/components/settings/role-undo";
 import { rememberFocus } from "@/components/settings/return-focus";
 import { toast } from "@/components/ui/toast";
@@ -34,6 +38,8 @@ const STATUS: Record<MemberStatus, { label: string }> = {
   DISABLED: { label: "Disabled" },
 };
 
+const SELF_ROLE = "You can't change your own role.";
+
 type Props = {
   workspaceId: string;
   can: Set<string>;
@@ -41,27 +47,43 @@ type Props = {
   onRolesChanged: () => void;
 };
 
+type Data = { members: Member[]; me: string; since: string | null };
+
+const nameOf = (m: Member) => m.name ?? m.email;
+const initials = (m: Member) =>
+  (m.name ?? m.email)
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+
 export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   // Members belong to the workspace, not a brand: their dates are the viewer's days.
   const { zones } = useBrandTimes(null);
   const fetcher = useCallback(
-    () => settingsApi.members(workspaceId).then((d) => ({ members: d.members ?? [], me: d.me })),
+    () => settingsApi.members(workspaceId).then((d): Data => ({ members: d.members ?? [], me: d.me, since: d.lastActiveSince ?? null })),
     [workspaceId],
   );
-  const { state, reload } = useLoad(fetcher, { cacheKey: `members:${workspaceId}:-` });
+  const { state, reload, set } = useLoad(fetcher, { cacheKey: `members:${workspaceId}:-` });
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [handingOver, setHandingOver] = useState<Member | null>(null);
+  // Filters over the loaded list (up to ~500 members, the server's ceiling for an unpaged list).
+  const [q, setQ] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const query = useDeferredValue(q.toLowerCase());
   // The confirm dialogs open from code (no trigger), so Radix can't put focus back on close: remember the opener.
   const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   const openDialog = (open: () => void) => {
     restoreFocus.current = rememberFocus("settings-panel-members");
     open();
   };
-  const router = useRouter();
-  const me = state.kind === "ready" ? state.data.me : null;
-  const iAmPrimary = state.kind === "ready" && state.data.members.some((m) => m.isPrimaryOwner && m.userId === me);
+  const data = state.kind === "ready" ? state.data : null;
+  const me = data?.me ?? null;
+  const iAmPrimary = !!data?.members.some((m) => m.isPrimaryOwner && m.userId === me);
   const manage = can.has("members.manage") && roles.length > 0;
 
   // Undo re-sends the old role (last write wins): if someone else changed it meanwhile, Undo overwrites that too.
@@ -71,13 +93,14 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
     setPending(member.id);
     // The last line stays until this one's result replaces it (no jump while the request runs).
     try {
-      await settingsApi.updateMember(workspaceId, member.id, roleId);
+      const { member: updated } = await settingsApi.updateMember(workspaceId, member.id, roleId);
+      // The answer is the changed row: put it in place, no second read of the list.
+      if (data && updated) set({ ...data, members: data.members.map((m) => (m.id === updated.id ? updated : m)) });
+      else reload();
       const role = roles.find((r) => r.id === roleId);
-      const who = member.name ?? member.email;
-      // Leaving Owner yourself can't be undone by you: only an owner can give ownership back (the server says 409).
-      const leftOwnSeat = member.userId === me && member.role.slug === "owner" && role?.slug !== "owner";
-      setStatus({ ok: true, text: leftOwnSeat ? `You're now ${role?.name ?? "updated"}. Only an owner can make you Owner again.` : `${who} is now ${role?.name ?? "updated"}.` });
-      if (offerUndo && !leftOwnSeat)
+      const who = nameOf(member);
+      setStatus({ ok: true, text: `${who} is now ${role?.name ?? "updated"}.` });
+      if (offerUndo)
         toast({
           title: "Role changed",
           detail: `${who} is now ${role?.name ?? "updated"}`,
@@ -90,11 +113,9 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
             },
           },
         });
-      reload();
       onRolesChanged();
-      // Your own role is also in the shell (sidebar, permissions), which the server renders: refresh it.
-      if (member.userId === me) router.refresh();
     } catch (err) {
+      // A refusal (e.g. your own role, member.selfRole) shows the server's reason.
       setStatus({ ok: false, text: errorMessage(err, "Couldn't change the role.") });
     } finally {
       setPending(null);
@@ -104,109 +125,129 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   function roleControl(m: Member) {
     if (m.isPrimaryOwner)
       return (
-        <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
-          <Crown aria-hidden className="size-3.5 text-primary" /> Owner · primary
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs font-medium text-foreground">
+          <Crown aria-hidden className="size-3.5 text-primary" /> Primary owner
         </span>
       );
     if (!manage) return <span className="text-sm text-foreground">{m.role.name}</span>;
+    const own = m.userId === me;
     return (
-      <select
-        aria-label={`Role for ${m.name ?? m.email}`}
-        value={m.role.id}
-        disabled={pending === m.id}
-        onChange={(e) => void changeRole(m, e.target.value)}
-        className={selectClass}
-      >
-        {roles.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.name}
-          </option>
-        ))}
-      </select>
+      <div className="flex flex-col gap-1">
+        {/* The reason is in the name, not linked by id: a cell renders twice (table and card), and an id can't. */}
+        <select
+          aria-label={own ? `Your role: ${m.role.name}. ${SELF_ROLE}` : `Role for ${nameOf(m)}`}
+          value={m.role.id}
+          disabled={own || pending === m.id}
+          onChange={(e) => void changeRole(m, e.target.value)}
+          className={selectClass}
+        >
+          {roles.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+        {own ? (
+          <p aria-hidden className="text-xs text-muted-foreground">
+            {SELF_ROLE}
+          </p>
+        ) : null}
+      </div>
     );
   }
 
-  function removeControl(m: Member) {
+  function actions(m: Member) {
     const handOver = iAmPrimary && !m.isPrimaryOwner && m.status === "ACTIVE" ? (
-      <Button variant="ghost" size="icon" aria-label={`Make ${m.name ?? m.email} the primary owner`} title="Make primary owner" onClick={() => openDialog(() => setHandingOver(m))} className="text-muted-foreground hover:text-foreground">
+      <Button variant="ghost" size="icon" aria-label={`Make ${nameOf(m)} the primary owner`} title="Make primary owner" onClick={() => openDialog(() => setHandingOver(m))} className="text-muted-foreground hover:text-foreground">
         <Crown />
       </Button>
     ) : null;
-    if (!can.has("members.manage") || m.isPrimaryOwner) return handOver;
-    return (
-      <>
-      {handOver}
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Remove ${m.name ?? m.email}`}
-        onClick={() => openDialog(() => setRemoving(m))}
-        className="text-muted-foreground hover:text-destructive"
-      >
+    const remove = can.has("members.manage") && !m.isPrimaryOwner ? (
+      <Button variant="ghost" size="icon" aria-label={`Remove ${nameOf(m)}`} onClick={() => openDialog(() => setRemoving(m))} className="text-muted-foreground hover:text-destructive">
         <Trash2 />
       </Button>
-      </>
-    );
+    ) : null;
+    // Crown and bin side by side: a row stays one control tall.
+    return handOver || remove ? <div className="flex justify-end gap-1">{handOver}{remove}</div> : null;
   }
 
-  // The list is the card's body; `me` rides along for the primary-owner check above.
+  // The list is the card's body; `me` and `since` ride along.
   const list: Load<Member[]> = state.kind === "ready" ? { kind: "ready", data: state.data.members } : state;
-  const body = (members: Member[]) => (
-    <>
-      {/* Table where the tab is 768 px or wider (1722, 1440, 1024), cards below (1280 with the assistant docked, 768, phones). */}
-      <div className="-mx-5 hidden overflow-x-auto @3xl/settings:block">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border text-xs text-muted-foreground">
-            <tr>
-              <th scope="col" className="px-5 py-3 font-medium">Member</th>
-              <th scope="col" className="px-5 py-3 font-medium">Status</th>
-              <th scope="col" className="w-44 px-5 py-3 font-medium">Role</th>
-              <th scope="col" className="px-5 py-3 font-medium">Joined</th>
-              <th scope="col" className="w-24 px-5 py-3"><span className="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {members.map((m) => (
-              <tr key={m.id}>
-                <td className="px-5 py-4">
-                  <p className="font-medium text-foreground">{m.name ?? "—"}</p>
-                  <p className="text-xs text-muted-foreground">{m.email}</p>
-                </td>
-                <td className="px-5 py-4">
-                  <StatusBadge status={m.status}>{STATUS[m.status].label}</StatusBadge>
-                </td>
-                <td className="px-5 py-4">{roleControl(m)}</td>
-                <td className="px-5 py-4 text-muted-foreground">{formatDate(m.joinedAt, zones)}</td>
-                <td className="px-5 py-4">
-                  {/* Crown and bin side by side: a row stays one control tall. */}
-                  <div className="flex justify-end gap-1">{removeControl(m)}</div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <ul className="-mx-5 divide-y divide-border @3xl/settings:hidden">
-        {members.map((m) => (
-          <li key={m.id} className="flex flex-col gap-4 px-5 py-4">
-            <div className="flex items-start justify-between gap-3">
+  const body = (members: Member[]) => {
+    const shown = members.filter(
+      (m) =>
+        (!query || (m.name ?? "").toLowerCase().includes(query) || m.email.toLowerCase().includes(query)) &&
+        (!roleFilter || (roleFilter === "primary" ? m.isPrimaryOwner : m.role.id === roleFilter)) &&
+        (!statusFilter || m.status === statusFilter),
+    );
+    const filtered = !!(q || roleFilter || statusFilter);
+    const clear = () => {
+      setQ("");
+      setRoleFilter("");
+      setStatusFilter("");
+    };
+    const withActions = can.has("members.manage") || iAmPrimary;
+    return (
+      <div className="flex flex-col gap-4">
+        {!can.has("members.manage") ? <p className="text-sm text-muted-foreground">Ask an owner or admin to change roles.</p> : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField value={q} onChange={setQ} debounceMs={0} label="Search members by name or email" placeholder="Search members" className="flex-1 basis-56" />
+          <FilterSelect
+            label="Role"
+            value={roleFilter}
+            onChange={setRoleFilter}
+            options={[{ value: "", label: "Any role" }, { value: "primary", label: "Primary owner" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]}
+          />
+          <FilterSelect
+            label="Status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[{ value: "", label: "Any status" }, ...(Object.keys(STATUS) as MemberStatus[]).map((s) => ({ value: s, label: STATUS[s].label }))]}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span role="status" className="tabular-nums">
+            {shown.length === members.length ? `${members.length} members` : `${shown.length} of ${members.length} members`}
+          </span>
+          {filtered ? (
+            <>
+              {shown.length === 0 ? <span>· No matches</span> : null}
+              <button type="button" className="underline underline-offset-2 hover:text-foreground pointer-coarse:min-h-11" onClick={clear}>
+                Clear filters
+              </button>
+            </>
+          ) : null}
+        </div>
+        <ResponsiveTable
+          bare
+          container="settings"
+          at="@3xl"
+          head={["Member", "Status", "Role", "Last active", ...(withActions ? [{ label: "Actions", srOnly: true }] : [])]}
+          columnClass={["", "", "w-48", "", "w-24"]}
+          rowKey={(i) => shown[i]!.id}
+          rowLabel={(i) => nameOf(shown[i]!)}
+          rows={shown.map((m) => [
+            <div key="who" className="flex min-w-0 items-center gap-3">
+              <Avatar className="size-8">
+                <AvatarFallback className="text-xs font-medium">{initials(m)}</AvatarFallback>
+              </Avatar>
               <div className="min-w-0">
                 <p className="truncate font-medium text-foreground">{m.name ?? m.email}</p>
                 {m.name ? <p className="truncate text-xs text-muted-foreground">{m.email}</p> : null}
               </div>
-              <StatusBadge status={m.status}>{STATUS[m.status].label}</StatusBadge>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="flex-1">{roleControl(m)}</div>
-              {removeControl(m)}
-            </div>
-            <p className="text-xs text-muted-foreground">Joined {formatDate(m.joinedAt, zones)}</p>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
+            </div>,
+            <StatusBadge key="status" status={m.status}>{STATUS[m.status].label}</StatusBadge>,
+            <div key="role">{roleControl(m)}</div>,
+            <div key="active">
+              <p className="text-foreground">{lastActiveLabel(m, data?.since ?? null)}</p>
+              <p className="text-xs text-muted-foreground">Joined {formatDate(m.joinedAt, zones)}</p>
+            </div>,
+            ...(withActions ? [<div key="actions">{actions(m)}</div>] : []),
+          ])}
+        />
+      </div>
+    );
+  };
 
   return (
     <SettingsTab>
@@ -235,10 +276,10 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
           setHandingOver(null);
           restoreFocus.current?.();
         }}
-        title="Hand over primary ownership?"
+        title={handingOver ? `Make ${nameOf(handingOver)} the primary owner?` : ""}
         description={
           handingOver
-            ? `${handingOver.name ?? handingOver.email} becomes the primary owner and an Owner. You stay an Owner, but they can then change your role or remove you.`
+            ? `${nameOf(handingOver)} becomes the primary owner and an Owner. You stay an Owner, but they can then change your role or remove you.`
             : ""
         }
         confirmLabel="Hand over"
@@ -247,7 +288,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
         onConfirm={async () => {
           if (!handingOver) return;
           await settingsApi.transferPrimaryOwner(workspaceId, handingOver.id);
-          setStatus({ ok: true, text: `${handingOver.name ?? handingOver.email} is now the primary owner.` });
+          setStatus({ ok: true, text: `${nameOf(handingOver)} is now the primary owner.` });
           reload();
           onRolesChanged();
         }}
@@ -259,12 +300,8 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
           setRemoving(null);
           restoreFocus.current?.();
         }}
-        title="Remove member?"
-        description={
-          removing
-            ? `${removing.name ?? removing.email} will lose access to this workspace immediately.`
-            : ""
-        }
+        title={removing ? `Remove ${nameOf(removing)} from this workspace?` : ""}
+        description={removing ? `${nameOf(removing)} will lose access to this workspace immediately.` : ""}
         confirmLabel="Remove"
         onConfirm={async () => {
           if (!removing) return;
@@ -272,7 +309,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
           // The row goes away: focus its neighbour (or the heading) now, not the opener; nothing more on close.
           restoreFocus.current?.({ removed: "members-h" });
           restoreFocus.current = null;
-          setStatus({ ok: true, text: `${removing.name ?? removing.email} was removed.` });
+          setStatus({ ok: true, text: `${nameOf(removing)} was removed.` });
           reload();
           onRolesChanged();
         }}
