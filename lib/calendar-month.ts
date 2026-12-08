@@ -146,6 +146,18 @@ export function popoverSide(spaceBelow: number, spaceAbove: number, want: number
 }
 
 /**
+ * The narrowest the main area may get beside a post's peek (px) before the peek goes over the calendar instead
+ * (peekInset's `minWidth` on /calendar). The owner's "readable" (2026-12-07): the card at least AGENDA_BELOW wide, so the
+ * month keeps its wide grid, day columns of 80 px or more, week rows of CELL_FLOOR or more, the toolbar on two rows. The
+ * main area's padding (25 px each side) leaves the card 670 px here: measured 2026-12-08 at 1440 x 900 with a 488 px peek
+ * (exactly this much room), days 88 px, rows 109 px, two toolbar rows. With the default 560 px peek at 1440 the main area
+ * keeps only 648 px (a 598 px card, under AGENDA_BELOW: the phone month), so the peek goes over the calendar there;
+ * from about 1512 px (the window less the 232 px sidebar and the peek, at least this much; measured: over at 1500,
+ * beside at 1520) it sits beside it.
+ */
+export const CALENDAR_BESIDE_MIN = 720;
+
+/**
  * How far (px) the calendar's right edge moves in while a post's side peek is open, so the peek sits beside the calendar
  * instead of over it: the part of the main area (left to right edge, in window px) the peek covers from `peekLeft`. None
  * when that would leave the calendar under `minWidth` (a phone or tablet, where the peek is the whole width and covers it).

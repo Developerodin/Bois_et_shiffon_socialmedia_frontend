@@ -436,6 +436,7 @@ test.describe("owner", () => {
         await toMonth(page);
         await goToMonth(page, 2026, 10);
         const cards = page.locator("[role=cell] button:not([data-day])").filter({ hasNotText: /^\+\d+ more$/ });
+        let widthBefore = 0;
         if (phone) {
           const busy = page.locator('button[data-day]:not([aria-label$=", 0 posts"])');
           test.skip((await busy.count()) === 0, "No posts in November 2026: nothing to open.");
@@ -443,6 +444,7 @@ test.describe("owner", () => {
           await page.getByRole("region", { name: "Posts on the chosen day" }).getByRole("listitem").first().getByRole("button").click();
         } else {
           test.skip((await cards.count()) === 0, "No posts in November 2026: nothing to open.");
+          widthBefore = (await layout(page)).cardRight;
           await cards.first().click();
         }
         await expect(page).toHaveURL(/[?&]post=[^&]+/);
@@ -452,7 +454,12 @@ test.describe("owner", () => {
         await expect.poll(async () => (await peek(page).boundingBox())!.x + (await peek(page).boundingBox())!.width).toBeLessThanOrEqual(size.width + 1);
         await page.waitForTimeout(400);
         await noSideways(page);
-        if (size.width >= 1440) {
+        // The calendar moves in beside the peek only while it stays readable (CALENDAR_BESIDE_MIN): from about 1512 px with the
+        // default peek. At 1440 the room left would make it the phone month, so the peek goes over it at full width.
+        if (size.width === 1440) {
+          const l = await layout(page);
+          expect(l.cardRight, "the calendar keeps its width under the peek").toBe(widthBefore);
+        } else if (size.width > 1440) {
           const peekLeft = (await peek(page).boundingBox())!.x;
           const last = page.getByRole("button", { name: "New post" }).first();
           const sunday = page.getByRole("columnheader").last();

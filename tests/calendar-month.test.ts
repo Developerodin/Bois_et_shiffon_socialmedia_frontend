@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { CARD_FORM_STEP, CELL_FLOOR, CELL_FRAME, cardsThatFit, cellFit, dayCards, dayCellLabel, newPostTime, dayKey, gridRange, gridStep, groupByDay, itemCount, monthGrid, peekInset, popoverLeft, popoverSide, shortTime } from "@/lib/calendar-month";
+import { AGENDA_BELOW, CALENDAR_BESIDE_MIN, CARD_FORM_STEP, CELL_FLOOR, CELL_FRAME, cardsThatFit, cellFit, dayCards, dayCellLabel, newPostTime, dayKey, gridRange, gridStep, groupByDay, itemCount, monthGrid, peekInset, popoverLeft, popoverSide, shortTime } from "@/lib/calendar-month";
 
 // A zone with DST, so a day that is 23 or 25 hours long is in play.
 beforeAll(() => {
@@ -133,6 +133,20 @@ describe("calendar beside the post peek", () => {
     expect(peekInset(0, 390, 0)).toBe(0);
     expect(peekInset(0, 820, 400, 360)).toBe(420);
     expect(peekInset(0, 820, 300, 360)).toBe(0);
+  });
+
+  it("goes beside the calendar only while the card keeps its wide month (measured 2026-12-08, main area padded 25 px each side)", () => {
+    expect(CALENDAR_BESIDE_MIN - 2 * 25).toBeGreaterThanOrEqual(AGENDA_BELOW);
+    // 1440 x 900, the default 560 px peek: 648 px left (a 598 px card), so the peek goes over the calendar.
+    expect(peekInset(232, 1120, 880, CALENDAR_BESIDE_MIN)).toBe(0);
+    // 1440 with a 488 px peek: exactly CALENDAR_BESIDE_MIN left, so it sits beside (card 670, days 88, rows 109).
+    expect(peekInset(232, 1120, 952, CALENDAR_BESIDE_MIN)).toBe(168);
+    expect(peekInset(232, 1120, 940, CALENDAR_BESIDE_MIN)).toBe(0);
+    // 1657 x 921 and 1920 x 1080 with the default peek: beside.
+    expect(peekInset(232, 1273, 1097, CALENDAR_BESIDE_MIN)).toBe(176);
+    expect(peekInset(232, 1536, 1360, CALENDAR_BESIDE_MIN)).toBe(176);
+    // 1280 x 720: over.
+    expect(peekInset(232, 960, 720, CALENDAR_BESIDE_MIN)).toBe(0);
   });
 });
 
