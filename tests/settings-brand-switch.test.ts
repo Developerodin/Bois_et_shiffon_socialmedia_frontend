@@ -23,6 +23,7 @@ vi.mock("@/components/settings/api", async (importOriginal) => {
     ...real,
     settingsApi: {
       myPermissions: async () => ({ permissions: ["brand.read", "integrations.manage", "project.members.manage"] }),
+      permissions: async () => ({ permissions: [] }),
       roles: async () => ({ roles: [] }),
       connections: async (_w: string, b: string) => ({
         providers: [{ provider: "INSTAGRAM", label: "Instagram", configured: true, kind: "oauth" }],
