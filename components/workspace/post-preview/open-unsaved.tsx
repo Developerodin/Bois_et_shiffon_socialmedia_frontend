@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { UnsavedDraft } from "@/components/workspace/draft-editor";
@@ -12,6 +13,7 @@ import { DRAFT_KEY, type StoredDraft } from "@/components/workspace/post-preview
  * Only keys and text are stored, never links: the server signs this brand's own keys itself.
  */
 export function OpenUnsavedPreview({ workspaceId, brandId, postId, channel, draft }: { workspaceId: string; brandId: string; postId: string; channel: string; draft: UnsavedDraft }) {
+  const [blocked, setBlocked] = useState(false);
   function open() {
     const id = crypto.randomUUID();
     const stored: StoredDraft = { workspaceId, brandId, postId, baseVersion: draft.baseVersion, channel, body: draft.body, savedAt: new Date().toISOString() };
@@ -19,10 +21,14 @@ export function OpenUnsavedPreview({ workspaceId, brandId, postId, channel, draf
     const w = window.open(`/calendar/${encodeURIComponent(postId)}/preview?draft=${id}`, "_blank");
     if (w) w.opener = null;
     sessionStorage.removeItem(DRAFT_KEY(id));
+    setBlocked(!w);
   }
   return (
-    <Button type="button" variant="outline" size="sm" onClick={open} className="w-fit">
-      <Eye aria-hidden /> Preview as it will look
-    </Button>
+    <div className="flex flex-col gap-1">
+      <Button type="button" variant="outline" size="sm" onClick={open} className="w-fit">
+        <Eye aria-hidden /> Preview as it will look
+      </Button>
+      {blocked && <p role="alert" className="text-xs text-destructive">The browser blocked the new tab. Allow pop-ups for this site, then press Preview again.</p>}
+    </div>
   );
 }

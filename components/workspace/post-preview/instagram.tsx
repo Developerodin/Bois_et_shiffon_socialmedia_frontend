@@ -32,7 +32,7 @@ function Header({ name, sub }: { name: string; sub?: string }) {
  * it with "… more". A carousel with one picture shows that one picture: the panel says publishing is blocked (the
  * publisher would send it as a single picture, which scheduling refuses for a carousel).
  */
-export function InstagramPost({ view, name, failed, onFailed }: MockProps) {
+export function InstagramPost({ view, name, failed, onFailed, nonce }: MockProps) {
   const f = view.fields.platform === "instagram" ? view.fields : null;
   const [at, setAt] = useState(0);
   const [ratio, setRatio] = useState(1);
@@ -44,6 +44,7 @@ export function InstagramPost({ view, name, failed, onFailed }: MockProps) {
       <Header name={name} />
       {total ? (
         <PictureStage
+          nonce={nonce}
           pictures={pictures}
           at={index}
           onAt={setAt}

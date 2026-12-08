@@ -11,7 +11,7 @@ import type { MockProps } from "@/components/workspace/post-preview/types";
  * nothing (a text post). No link card: the publisher sends no link field (the photo's caption or the feed message only).
  * Like, Comment and Share as labels, with no counts.
  */
-export function FacebookPost({ view, name, failed, onFailed }: MockProps) {
+export function FacebookPost({ view, name, failed, onFailed, nonce }: MockProps) {
   const f = view.fields.platform === "facebook" ? view.fields : null;
   const picture = f?.picture ? view.pictures.find((p) => p.key === f.picture) ?? { key: f.picture, url: null } : null;
   // The picture's own shape, kept between 4:5 and 1.91:1 as the feed shows it.
@@ -34,7 +34,7 @@ export function FacebookPost({ view, name, failed, onFailed }: MockProps) {
         <p className="px-4 pb-3 pt-2 text-sm text-[#65676b]">No text.</p>
       )}
       {picture && (
-        <PictureStage pictures={[picture]} at={0} onAt={() => undefined} failed={failed} onFailed={onFailed} frame="w-full bg-neutral-100" frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label="Facebook picture" onLoad={(_k, w, h) => w && h && setRatio(Math.min(1.91, Math.max(0.8, w / h)))} />
+        <PictureStage nonce={nonce} pictures={[picture]} at={0} onAt={() => undefined} failed={failed} onFailed={onFailed} frame="w-full bg-neutral-100" frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label="Facebook picture" onLoad={(_k, w, h) => w && h && setRatio(Math.min(1.91, Math.max(0.8, w / h)))} />
       )}
       <div aria-hidden className="mx-4 mt-1 grid grid-cols-3 border-t border-neutral-200 py-1 text-sm font-semibold text-[#65676b]">
         <span className="flex items-center justify-center gap-1.5 py-1.5"><ThumbsUp className="size-4" /> Like</span>

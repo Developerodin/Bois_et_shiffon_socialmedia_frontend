@@ -23,7 +23,7 @@ export function StablePicture({ url, alt, className, eager, onError, onLoad }: {
  * another picture). `controls`: "row" puts ‹ n / total › under the picture (the drawer); "overlay" puts the arrows on
  * the picture and leaves the dots and the count to the caller (Instagram).
  */
-export function PictureStage({ pictures, at, onAt, failed, onFailed, frame, frameStyle, controls = "row", label, overlay, onLoad }: {
+export function PictureStage({ pictures, at, onAt, failed, onFailed, frame, frameStyle, controls = "row", label, overlay, onLoad, nonce = 0 }: {
   pictures: readonly StagePicture[];
   at: number;
   onAt: (n: number) => void;
@@ -38,6 +38,12 @@ export function PictureStage({ pictures, at, onAt, failed, onFailed, frame, fram
   /** Drawn over the picture (an Instagram count, a Pin's Save). */
   overlay?: ReactNode;
   onLoad?: (key: string, w: number, h: number) => void;
+  /**
+   * Bumped by a caller that fetched fresh links on purpose (the Post Preview's one re-sign after a failed load): the
+   * picture remounts and takes the new link. A new link for the same picture on a poll keeps the held one (as
+   * useStableSignedUrl intends): the drawer passes nothing.
+   */
+  nonce?: number;
 }) {
   const [zoom, setZoom] = useState(false);
   const total = pictures.length;
@@ -51,24 +57,31 @@ export function PictureStage({ pictures, at, onAt, failed, onFailed, frame, fram
   };
   // Swipe: a mostly horizontal move of 40 px or more turns the page.
   const start = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
   const arrow = "absolute top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-neutral-900 shadow-sm disabled:hidden pointer-coarse:size-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   return (
     <div role="group" aria-roledescription="carousel" aria-label={label} tabIndex={0} onKeyDown={onKey} className="flex flex-col gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <div
         className={cn("relative touch-pan-y overflow-hidden", frame)}
         style={frameStyle}
-        onPointerDown={(e) => (start.current = { x: e.clientX, y: e.clientY })}
+        onPointerDown={(e) => {
+          start.current = { x: e.clientX, y: e.clientY };
+          swiped.current = false;
+        }}
         onPointerUp={(e) => {
           const s = start.current;
           start.current = null;
           if (!s) return;
           const dx = e.clientX - s.x;
-          if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(e.clientY - s.y)) go(dx < 0 ? at + 1 : at - 1);
+          if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(e.clientY - s.y)) {
+            swiped.current = true;
+            go(dx < 0 ? at + 1 : at - 1);
+          }
         }}
       >
         {!p ? null : shown ? (
-          <button type="button" onClick={() => setZoom(true)} className="size-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" aria-label={`Picture ${at + 1}, full size`}>
-            <StablePicture key={p.key + p.url} url={p.url!} alt={`Picture ${at + 1} of ${total}`} eager onError={() => onFailed(p.key)} onLoad={(w, h) => onLoad?.(p.key, w, h)} className="size-full object-contain" />
+          <button type="button" onClick={() => (swiped.current ? (swiped.current = false) : setZoom(true))} className="size-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" aria-label={`Picture ${at + 1}, full size`}>
+            <StablePicture key={`${p.key}:${nonce}`} url={p.url!} alt={`Picture ${at + 1} of ${total}`} eager onError={() => onFailed(p.key)} onLoad={(w, h) => onLoad?.(p.key, w, h)} className="size-full object-contain" />
           </button>
         ) : (
           <div role="img" aria-label={`Picture ${at + 1} couldn't be shown`} className="flex size-full flex-col items-center justify-center gap-2 bg-muted p-4 text-center text-sm text-muted-foreground">

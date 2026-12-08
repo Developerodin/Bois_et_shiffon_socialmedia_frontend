@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  * the panel says when that blocks publishing), the destination's domain, the board when one is planned, and the brand.
  * Desktop and Expanded lay it out side by side, as pinterest.com does.
  */
-export function PinterestPin({ view, item, name, device, failed, onFailed }: MockProps) {
+export function PinterestPin({ view, item, name, device, failed, onFailed, nonce }: MockProps) {
   const f = view.fields.platform === "pinterest" ? view.fields : null;
   const [ratio, setRatio] = useState(2 / 3);
   const picture = f?.picture ? view.pictures.find((p) => p.key === f.picture) ?? { key: f.picture, url: null } : null;
@@ -26,6 +26,7 @@ export function PinterestPin({ view, item, name, device, failed, onFailed }: Moc
         <div className={cn("p-3", wide && "@xl:w-1/2")}>
           {picture ? (
             <PictureStage
+              nonce={nonce}
               pictures={[picture]}
               at={0}
               onAt={() => undefined}

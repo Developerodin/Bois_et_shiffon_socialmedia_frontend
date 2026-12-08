@@ -54,6 +54,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   // cause); only a failure after that shows the placeholder. `resigned`: the fetch again was made for this view.
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const resigned = useRef(false);
+  const [nonce, setNonce] = useState(0);
   const [copied, setCopied] = useState<string | null>(null);
 
   const set = useCallback((key: string, value: string | null) => {
@@ -91,7 +92,11 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
     if (mediaFailure(resigned.current) === "resign") {
       resigned.current = true;
       // The same version again: the same keys, newly signed. Its links replace the old ones in place.
-      void fetchView().then((r) => (r.state === "ok" ? setLoad(r) : setFailed((f) => new Set(f).add(key))));
+      void fetchView().then((r) => {
+        if (r.state !== "ok") return setFailed((f) => new Set(f).add(key));
+        setLoad(r);
+        setNonce((n) => n + 1);
+      });
       return;
     }
     setFailed((f) => (f.has(key) ? f : new Set(f).add(key)));
@@ -144,7 +149,10 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
                   <Link href={postEditorHref(postId)}><Pencil aria-hidden /> Open editor</Link>
                 </Button>
               )}
-              <Button type="button" variant="outline" size="sm" onClick={() => void copy()} disabled={!view.text}><Copy aria-hidden /> Copy text</Button>
+              {/* What posts as text: none for a story, which posts its frames only. */}
+              {!(view.fields.platform === "instagram" && view.fields.format === "story") && (
+                <Button type="button" variant="outline" size="sm" onClick={() => void copy()} disabled={!view.text}><Copy aria-hidden /> Copy text</Button>
+              )}
             </div>
           )}
         </div>
@@ -193,7 +201,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
                 {!view ? (
                   <p className="text-sm text-muted-foreground">This post has no draft yet. Its agents write the first one.</p>
                 ) : entry ? (
-                  <entry.mock view={view} item={item} name={name} device={device} failed={failed} onFailed={onFailed} />
+                  <entry.mock view={view} item={item} name={name} device={device} failed={failed} onFailed={onFailed} nonce={nonce} />
                 ) : (
                   <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4">
                     <p className="text-sm text-muted-foreground">The {CHANNEL_LABEL[item.channel] ?? "channel"} preview comes later. Its posted text:</p>

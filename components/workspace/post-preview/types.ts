@@ -39,6 +39,8 @@ export type MockProps = {
   device: Device;
   failed: ReadonlySet<string>;
   onFailed: (key: string) => void;
+  /** Bumped when the preview re-signed its links after a failed load: pictures remount with the fresh links. */
+  nonce: number;
 };
 
 /** The version's label, as the header and panel say it (owner, 2026-12-08: Q1). */
