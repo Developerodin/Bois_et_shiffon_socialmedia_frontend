@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeNote } from "@/components/performance/ads-tab";
+import { beforeNote, budgetLabel, stateLabel } from "@/components/performance/ads-tab";
 import { GoogleAdsPicker } from "@/components/settings/source-pickers";
 import type { Connection } from "@/components/settings/api";
-import type { AdsTotals } from "@/shared";
+import type { AdsCampaignDto, AdsTotals } from "@/shared";
 
 const login = { id: "c1", provider: "GOOGLE_ADS", displayName: "ads@shop.test", status: "ACTIVE" } as Connection;
 const picker = (logins: Connection[]) => renderToStaticMarkup(createElement(GoogleAdsPicker, { workspaceId: "w", brandId: "b", logins, onSaved: () => {} }));
@@ -31,5 +31,17 @@ describe("Ads tab: no comparison before the synced history (owner)", () => {
     expect(beforeNote({ ...base, byPlatform: [meta(true)], previousCovered: true }, synced)).toBe(`Compared with ${span}.`);
     expect(beforeNote({ ...base, byPlatform: [meta(false)], previousCovered: false }, synced)).toBe(`Ad data from 15 Oct 2026, so there's no comparison with ${span}.`);
     expect(beforeNote({ ...base, byPlatform: [meta(false)], previousCovered: false }, { META: null })).toBe(`No comparison: ${span} is before the synced ad history.`);
+  });
+});
+
+describe("Ads tab: campaign status and budget (owner, 2026-12-08)", () => {
+  const c = (budget: AdsCampaignDto["budget"]) => ({ currency: "EUR", budget }) as AdsCampaignDto;
+  it("labels each state, a dash before the first campaign read", () => {
+    expect(["ACTIVE", "PAUSED", "ENDED", "REMOVED", null].map((s) => stateLabel(s as AdsCampaignDto["status"]))).toEqual(["Active", "Paused", "Ended", "Removed", "—"]);
+  });
+  it("daily or lifetime in the account currency, empty when set per ad set", () => {
+    expect(budgetLabel(c({ amount: "25.00", period: "DAILY", shared: false }))).toMatch(/^€25\.00 \/ day$/);
+    expect(budgetLabel(c({ amount: "1000.00", period: "LIFETIME", shared: false }))).toMatch(/^€1,000\.00 lifetime$/);
+    expect(budgetLabel(c(null))).toBe("");
   });
 });
