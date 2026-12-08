@@ -7,10 +7,11 @@ import { parseIdeasView, type IdeasView } from "@/components/agents/drawer/drawe
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { IdeaCard, SnoozeMenu } from "@/components/agents/drawer/idea-card";
 import { JumpToTop } from "@/components/agents/drawer/jump-to-top";
+import { IdeasFilterBulk } from "@/components/agents/drawer/ideas-filter-bulk";
 import { IdeaReview, type ReviewLeft, type ReviewStart } from "@/components/agents/drawer/idea-review";
 import {
-  backInReviewText, doneText, ideaPickable, keyDecision, leavesList, listKey, pickCapText, pickUpTo, planGate, plannableNow, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, undoMissText, undoRefusal, undoSteps,
-  type ActResult, type IdeaActionBody, type UndoStep,
+  backInReviewText, chunkSteps, doneText, filterShortText, FRESH_LABEL, ideaPickable, keyDecision, leavesList, listKey, pickCapText, pickUpTo, planGate, plannableNow, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, TAB_LABEL, undoMissText, undoRefusal, undoSteps,
+  type ActResult, type IdeaActionBody, type UndoChanged, type UndoStep,
 } from "@/components/agents/drawer/idea-actions";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { PlatformFilter, PlatformQuickChips } from "@/components/filters/platform-filter";
@@ -34,15 +35,9 @@ import type { Opportunity } from "@/components/workspace/content-panels";
 import { AUTO_LOAD_MAX, autoLoadOn, countText, ideasAnnouncement, jumpLabel, narrowCount, type IdeasFilter } from "@/lib/ideas-filter";
 import { platformOptions } from "@/lib/platform-filter";
 import { cn } from "@/lib/utils";
-import { IDEA_BULK_MAX, IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaStatus, type IdeaTab } from "@/shared";
+import { IDEA_BULK_MAX, IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFilterResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaStatus, type IdeaTab } from "@/shared";
 
-const TABS: readonly { value: IdeaTab; label: string }[] = [
-  { value: "review", label: "To review" },
-  { value: "shortlisted", label: "Shortlisted" },
-  { value: "snoozed", label: "Snoozed" },
-  { value: "planned", label: "Planned" },
-  { value: "history", label: "History" },
-];
+const TABS: readonly { value: IdeaTab; label: string }[] = (["review", "shortlisted", "snoozed", "planned", "history"] as const).map((value) => ({ value, label: TAB_LABEL[value] }));
 const EMPTY: Record<IdeaTab, string> = {
   review: "Nothing to review. Run Scout for new ideas.",
   shortlisted: "Nothing shortlisted. Shortlist the ideas you like, then plan them into posts.",
@@ -51,7 +46,6 @@ const EMPTY: Record<IdeaTab, string> = {
   history: "Nothing here yet: dismissed, archived and expired ideas show here.",
 };
 const FORMAT_LABEL: Record<IdeaFormat, string> = { post: "Post", carousel: "Carousel", reel: "Reel", story: "Story", pin: "Pin", video: "Video" };
-const FRESH_LABEL: Record<IdeaFreshness, string> = { new: "Found this week", recent: "8 to 30 days old", stale: "Older than 30 days" };
 /** A drawer poll: Scout runs are watched apart and actions refresh on their own (plan review, performance M6). */
 const DRAWER_POLL = JOB_INTERVALS.agentWatch;
 /** Cards or Lines, per browser for every brand (owner, Q16). */
@@ -237,8 +231,12 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
    * Undo a done action: each idea back to its previous status, from the snapshot taken before it. Resolves true when
    * every idea went back (review mode then shows the idea again), false when any was left as it was or Undo stopped.
    */
-  const undo = useCallback(async (did: IdeaActionKey, changed: IdeaBulkResult["changed"], before: ReadonlyMap<string, Opportunity>): Promise<boolean> => {
-    const { steps, skipped } = undoSteps(did, changed, before, zones.brand, new Date());
+  const undo = useCallback(async (did: IdeaActionKey, changed: readonly UndoChanged[], before: ReadonlyMap<string, Opportunity>, only?: UndoStep[]): Promise<boolean> => {
+    // In requests of at most IDEA_BULK_MAX ideas (a bulk-filter group is up to 500). `only`: the steps left after a stop.
+    const planned = only ? { steps: only, skipped: [] } : undoSteps(did, changed, before, zones.brand, new Date());
+    const steps = only ?? chunkSteps(planned.steps, IDEA_BULK_MAX);
+    const { skipped } = planned;
+    let at = 0;
     // The steps the server took, for what a restore-then-snooze left half done.
     const sent: UndoStep[] = [];
     const titleBefore = (id: string) => before.get(id)?.title;
@@ -247,6 +245,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
       const miss = await runUndo(
         steps,
         async (s) => {
+          at = steps.findIndex((x, i) => i >= at && x.ids.some((id) => s.ids.includes(id)));
           await request(`${base}/opportunities/bulk`, { method: "POST", body: JSON.stringify({ ids: s.ids, ...s.body, expect: s.expect }) });
           sent.push(s);
         },
@@ -256,6 +255,13 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
       if (skipped.length) toast({ tone: "warning", title: `${skipped.length} ${skipped.length === 1 ? "idea" : "ideas"} couldn't go back`, detail: "Their window has passed." });
       return !miss.changed.length && !miss.blocked.length && !skipped.length && !restoredNotSnoozed(steps, sent).length;
     } catch (e) {
+      // The row budget between requests: the rest keep for a Try again.
+      if (e instanceof ApiError && e.status === 429) {
+        const rest = steps.slice(at);
+        const left = new Set(rest.flatMap((x) => x.ids)).size;
+        toast({ tone: "warning", title: "Undo stopped", detail: `Undo stopped after ${changed.length - left} of ${changed.length}: try again in a minute`, action: { label: "Try again", onAction: () => void undo(did, changed, before, rest) } });
+        return false;
+      }
       toast({ tone: "warning", title: "Undo stopped", detail: e instanceof ApiError && e.status === 409 ? "Someone changed one of these ideas meanwhile. The list is up to date now." : errorMessage(e, "Couldn't undo. Try again.") });
       return false;
     } finally {
@@ -267,7 +273,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     }
   }, [base, zones.brand, unhide, refresh]);
 
-  const offerUndo = useCallback((did: IdeaActionKey, changed: IdeaBulkResult["changed"], before: ReadonlyMap<string, Opportunity>) => {
+  const offerUndo = useCallback((did: IdeaActionKey, changed: readonly UndoChanged[], before: ReadonlyMap<string, Opportunity>) => {
     if (!changed.length || !undoSteps(did, changed, before, zones.brand, new Date()).steps.length) return;
     toast({ tone: "success", title: doneText(did, changed.length), action: { label: "Undo", onAction: () => void undo(did, changed, before) } });
   }, [undo, zones.brand]);
@@ -367,6 +373,19 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
 
   const shownIds = useMemo(() => new Set((items ?? []).map((o) => o.id)), [items]);
   const hiddenPicked = [...picked.keys()].filter((id) => !shownIds.has(id)).length;
+
+  /**
+   * "All n matching" done: hide what left the list, read again, and offer Undo, except on Window passed (final: those
+   * can't go back in play) or when nothing can go back (offerUndo stays silent then).
+   */
+  const filterDone = (body: IdeaActionBody, r: IdeaFilterResult, expected: number, final: boolean) => {
+    if (leavesList(tab, body.action)) hide(r.changed.map((c) => c.id));
+    const short = filterShortText(r.changed.length, expected);
+    if (short) toast({ tone: "warning", title: short });
+    if (final) toast({ tone: "success", title: doneText(body.action, r.changed.length) });
+    else offerUndo(body.action, r.changed, new Map());
+    void refresh();
+  };
 
   /** Bulk: all or none (POST opportunities/bulk). A selection that holds ideas these filters hide asks first. */
   const bulk = async (body: IdeaActionBody, confirmed = false) => {
@@ -590,6 +609,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
               Select visible
             </button>
           )}
+          {canDecide && tab !== "planned" && shownCount > 0 && <IdeasFilterBulk base={base} filter={filter} total={shownTotal} onDone={filterDone} />}
           {filtered && (
             <button type="button" className="underline underline-offset-2 hover:text-foreground pointer-coarse:min-h-11" onClick={clearFilters}>
               Clear filters
