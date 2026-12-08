@@ -523,7 +523,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
           tab={tab}
           start={review}
           rowsNow={items}
-          totalNow={ideas.total === null ? null : Math.max(ideas.total - ideas.hiddenCount, 0)}
+          totalNow={ideas.total}
           act={reviewAct}
           undo={undo}
           onLeave={leaveReview}

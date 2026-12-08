@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CheckCheck, Undo2 } from "lucide-react";
 import { IdeaCard } from "@/components/agents/drawer/idea-card";
 import {
-  ideaView, keyDecision, leavesList, reviewEndText, reviewKey, reviewNext, reviewOutcome, reviewProgress, reviewQueue, statusAfterUndo,
+  ideaView, keyDecision, leavesList, reviewArrivals, reviewEndText, reviewKey, reviewNext, reviewOutcome, reviewProgress, reviewQueue, statusAfterUndo,
   type ActResult, type IdeaActionBody,
 } from "@/components/agents/drawer/idea-actions";
 import type { TranslatedIdea } from "@/components/languages/languages";
@@ -29,7 +29,7 @@ type Props = {
   filter: IdeasFilter;
   tab: IdeaTab;
   start: ReviewStart;
-  /** The list's loaded ideas now (a later poll's rows replace the snapshot's), and the tab's total now. */
+  /** The list's loaded ideas now (a later poll's rows replace the snapshot's), and the server's tab total as last polled. */
   rowsNow: readonly Opportunity[] | null;
   totalNow: number | null;
   act: (id: string, body: IdeaActionBody, opts: { row: Opportunity; expect: IdeaStatus; quiet: true }) => Promise<ActResult>;
@@ -61,7 +61,13 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
   const [index, setIndex] = useState(0);
   const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
-  const [leftTab, setLeftTab] = useState(0);
+  // Ideas that arrived meanwhile (reviewArrivals), from the server's total as the list polls it.
+  const [arrivals, setArrivals] = useState({ arrived: 0, undone: 0 });
+  const [seenTotal, setSeenTotal] = useState(totalNow);
+  if (totalNow !== seenTotal) {
+    setSeenTotal(totalNow);
+    if (totalNow !== null && seenTotal !== null) setArrivals((a) => reviewArrivals(a, seenTotal, totalNow));
+  }
   const [last, setLast] = useState<Last | null>(null);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<string | null>(null);
@@ -87,7 +93,7 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
   const row = snap ? rowOf(snap) : null;
   const atEnd = !row;
 
-  const progress = reviewProgress({ startOffset: run.startOffset, index: Math.min(index, Math.max(queue.length - 1, 0)), totalAtEntry: run.total, decided: decided.size, skipped: skipped.size, leftTab, totalNow: totalNow ?? run.total });
+  const progress = reviewProgress({ startOffset: run.startOffset, index: Math.min(index, Math.max(queue.length - 1, 0)), totalAtEntry: run.total, decided: decided.size, skipped: skipped.size, arrived: arrivals.arrived });
 
   // Fetch on when 3 or fewer undecided ideas remain ahead (and at the end, while a cursor is left).
   const ahead = ids.slice(index + 1).filter((id) => !decided.has(id)).length;
@@ -149,7 +155,6 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
       setDecided(nowDecided);
       setSkipped((s) => { const n = new Set(s); n.delete(row.id); return n; });
       const leaves = leavesList(tab, body.action);
-      if (leaves) setLeftTab((n) => n + 1);
       // Nothing moved (it was there already): nothing to undo.
       setLast(r.changed.length ? { id: row.id, did: body.action, changed: r.changed, row, leftTab: leaves } : null);
     } else if (out.move) {
@@ -172,11 +177,13 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
     setBusy(false);
     if (!back) return setLine("Undo left this idea as it was.");
     setDecided((d) => { const n = new Set(d); n.delete(l.id); return n; });
-    if (l.leftTab) setLeftTab((n) => n - 1);
-    setUndone((m) => new Map(m).set(l.id, { status: statusAfterUndo(l.did, l.changed, new Map([[l.id, l.row]]), zone, new Date(), l.id), listAt: listRows.get(l.id)?.updatedAt }));
+    // Back in the tab: the total's rise it causes on the next poll is not an arrival.
+    if (l.leftTab) setArrivals((a) => ({ ...a, undone: a.undone + 1 }));
+    // The status Undo left wins over the list's row until a read newer than the decided row brings it.
+    setUndone((m) => new Map(m).set(l.id, { status: statusAfterUndo(l.did, l.changed, new Map([[l.id, l.row]]), zone, new Date(), l.id), listAt: l.row.updatedAt }));
     const at = ids.indexOf(l.id);
     if (at >= 0) go(at, "Undone. ");
-  }, [last, busy, undo, zone, listRows, ids, go]);
+  }, [last, busy, undo, zone, ids, go]);
 
   const leave = useCallback(() => {
     const at = Math.min(index, queue.length - 1);
@@ -190,7 +197,7 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
     setIndex(0);
     setDecided(new Set());
     setSkipped(new Set());
-    setLeftTab(0);
+    setArrivals({ arrived: 0, undone: 0 });
     setLast(null);
     setLine(null);
     setMoved((n) => n + 1);

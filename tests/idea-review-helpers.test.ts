@@ -55,13 +55,25 @@ describe("the queue", () => {
 
 describe("progress", () => {
   it("counts the place in the tab from where review started, against the total at entry", () => {
-    expect(reviewProgress({ startOffset: 39, index: 0, totalAtEntry: 151, decided: 0, skipped: 0, leftTab: 0, totalNow: 151 })).toEqual({ place: "40 of 151", tally: "0 decided · 0 skipped", arrived: null });
-    expect(reviewProgress({ startOffset: 39, index: 11, totalAtEntry: 151, decided: 8, skipped: 3, leftTab: 8, totalNow: 143 }).place).toBe("51 of 151");
+    expect(reviewProgress({ startOffset: 39, index: 0, totalAtEntry: 151, decided: 0, skipped: 0, arrived: 0 })).toEqual({ place: "40 of 151", tally: "0 decided · 0 skipped", arrived: null });
+    expect(reviewProgress({ startOffset: 39, index: 11, totalAtEntry: 151, decided: 8, skipped: 3, arrived: 0 }).place).toBe("51 of 151");
   });
 
   it("notes ideas that arrived meanwhile", () => {
-    expect(reviewProgress({ startOffset: 0, index: 5, totalAtEntry: 151, decided: 4, skipped: 1, leftTab: 4, totalNow: 151 }).arrived).toBe("4 new ideas arrived: they're at the end of the list");
-    expect(reviewProgress({ startOffset: 0, index: 5, totalAtEntry: 151, decided: 4, skipped: 1, leftTab: 4, totalNow: 148 }).arrived).toBe("1 new idea arrived: it's at the end of the list");
+    expect(reviewProgress({ startOffset: 0, index: 5, totalAtEntry: 151, decided: 4, skipped: 1, arrived: 4 }).arrived).toBe("4 new ideas arrived: they're at the end of the list");
+    expect(reviewProgress({ startOffset: 0, index: 5, totalAtEntry: 151, decided: 4, skipped: 1, arrived: 1 }).arrived).toBe("1 new idea arrived: it's at the end of the list");
+  });
+
+  it("counts arrivals from the server's total going up only, less the ideas a review Undo brought back", async () => {
+    const { reviewArrivals } = await import("@/components/agents/drawer/idea-actions");
+    // Decisions only lower the total (and a stale total before the poll moves nothing): no arrivals.
+    expect(reviewArrivals({ arrived: 0, undone: 0 }, 151, 151)).toEqual({ arrived: 0, undone: 0 });
+    expect(reviewArrivals({ arrived: 0, undone: 0 }, 151, 147)).toEqual({ arrived: 0, undone: 0 });
+    // A Scout run adds 4.
+    expect(reviewArrivals({ arrived: 0, undone: 0 }, 147, 151)).toEqual({ arrived: 4, undone: 0 });
+    // An Undo brought one back: that rise is it, not an arrival.
+    expect(reviewArrivals({ arrived: 0, undone: 1 }, 147, 148)).toEqual({ arrived: 0, undone: 0 });
+    expect(reviewArrivals({ arrived: 2, undone: 1 }, 147, 150)).toEqual({ arrived: 4, undone: 0 });
   });
 
   it("says what was walked at the end", () => {

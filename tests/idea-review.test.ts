@@ -44,7 +44,20 @@ beforeEach(() => {
   vi.stubGlobal("IntersectionObserver", StubIntersectionObserver);
   vi.stubGlobal("ResizeObserver", NoResize);
   localStorage.clear();
-  for (const f of [m.setFilter, m.refresh, m.hide, m.unhide, m.loadMore]) f.mockClear();
+  for (const f of [m.setFilter, m.refresh, m.loadMore]) f.mockClear();
+  // As the real hook: hidden rows leave the list's items, and come back (as loaded, stale) on unhide.
+  const stash = new Map<string, unknown>();
+  m.hide.mockReset();
+  m.hide.mockImplementation((ids: string[]) => {
+    const items = m.pages.items as { id: string }[];
+    for (const o of items) if (ids.includes(o.id)) stash.set(o.id, o);
+    m.pages = { ...m.pages, items: items.filter((o) => !ids.includes(o.id)), hiddenCount: (m.pages.hiddenCount as number) + ids.length };
+  });
+  m.unhide.mockReset();
+  m.unhide.mockImplementation((ids: string[]) => {
+    const back = ids.filter((id) => stash.has(id));
+    m.pages = { ...m.pages, items: [...back.map((id) => stash.get(id)), ...(m.pages.items as unknown[])], hiddenCount: (m.pages.hiddenCount as number) - back.length };
+  });
   m.answer.mockReset();
   m.answer.mockImplementation(async (url: string, init?: RequestInit) => {
     if (init?.method === "PATCH") return { ok: true, changed: [{ id: url.split("/").pop(), from: "NEW" }] };
@@ -63,10 +76,10 @@ afterEach(() => {
 });
 
 const onClose = vi.fn();
-function mount(perms = ["brand.read", "content.create"]) {
+const list = (perms = ["brand.read", "content.create"]) => createElement(ScoutIdeaList, { base: "/b", workspaceId: "w", brandId: "b", perms, agent: null, onOpenPost: () => {}, onRan: () => {} });
+function mount(perms?: string[]) {
   onClose.mockClear();
-  const list = createElement(ScoutIdeaList, { base: "/b", workspaceId: "w", brandId: "b", perms, agent: null, onOpenPost: () => {}, onRan: () => {} });
-  return render(createElement(Peek, { open: true, title: "Scout", crumb: "Agents", onClose, onExited: () => {}, asideRef: createRef<HTMLElement>() } as never, list));
+  return render(createElement(Peek, { open: true, title: "Scout", crumb: "Agents", onClose, onExited: () => {}, asideRef: createRef<HTMLElement>() } as never, list(perms)));
 }
 const title = () => document.querySelector<HTMLElement>("[data-review-title]")!;
 const press = (el: Element, key: string, mods: object = {}) => {
@@ -227,6 +240,44 @@ describe("Scout's review mode", () => {
     for (let i = 0; i < 4; i++) press(title(), "ArrowRight");
     expect(title().textContent).toBe("Idea f");
     expect(screen.getByText("6 of 6")).toBeTruthy();
+  });
+
+  it("notes new ideas only when the polled total rises, never from decisions on ideas review fetched itself", async () => {
+    m.pages = { ...m.pages, items: [idea("a"), idea("b")], total: 5, nextCursor: "C1", hasMore: true };
+    m.answer.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (!init) return { opportunities: [idea("c"), idea("d"), idea("e")], nextCursor: null };
+      return { ok: true, changed: [{ id: url.split("/").pop(), from: "NEW" }] };
+    });
+    const r = mount();
+    await enter();
+    for (let i = 0; i < 4; i++) {
+      press(title(), "s");
+      await flush();
+    }
+    expect(screen.queryByText(/arrived/)).toBeNull();
+    // The poll: the four decisions went (5 → 1), then a Scout run added 3 (→ 4).
+    m.pages = { ...m.pages, total: 1 };
+    r.rerender(createElement(Peek, { open: true, title: "Scout", crumb: "Agents", onClose, onExited: () => {}, asideRef: createRef<HTMLElement>() } as never, list()));
+    await flush();
+    expect(screen.queryByText(/arrived/)).toBeNull();
+    m.pages = { ...m.pages, total: 4 };
+    r.rerender(createElement(Peek, { open: true, title: "Scout", crumb: "Agents", onClose, onExited: () => {}, asideRef: createRef<HTMLElement>() } as never, list()));
+    await flush();
+    expect(screen.getByText("3 new ideas arrived: they're at the end of the list")).toBeTruthy();
+  });
+
+  it("closing the drawer mid-review reads at once after a decision, and not without one", async () => {
+    const first = mount();
+    await enter();
+    first.unmount();
+    expect(m.refresh).not.toHaveBeenCalled();
+    const second = mount();
+    await enter();
+    press(title(), "s");
+    await flush();
+    second.unmount();
+    expect(m.refresh).toHaveBeenCalledTimes(1);
+    expect(m.refresh).toHaveBeenCalledWith(true);
   });
 
   it("ends with what was walked, and offers the skipped ones", async () => {

@@ -352,17 +352,28 @@ export function reviewNext(ids: readonly string[], index: number, decided: Reado
 
 /**
  * Review's progress: the place in the tab ("40 of 151": where review started, plus the queue index, against the total
- * at entry, fixed), the tally, and the ideas that arrived meanwhile (the server's total now, against the one at entry
- * less the decisions that left the tab). New ideas are not added to the queue.
+ * at entry, fixed), the tally, and the ideas that arrived meanwhile (reviewArrivals). New ideas are not added to the queue.
  */
-export function reviewProgress(p: { startOffset: number; index: number; totalAtEntry: number; decided: number; skipped: number; leftTab: number; totalNow: number }): { place: string; tally: string; arrived: string | null } {
+export function reviewProgress(p: { startOffset: number; index: number; totalAtEntry: number; decided: number; skipped: number; arrived: number }): { place: string; tally: string; arrived: string | null } {
   const at = p.startOffset + p.index + 1;
-  const n = p.totalNow - (p.totalAtEntry - p.leftTab);
+  const n = p.arrived;
   return {
     place: `${at} of ${Math.max(p.totalAtEntry, at)}`,
     tally: `${p.decided} decided · ${p.skipped} skipped`,
     arrived: n > 0 ? `${n} new ${n === 1 ? "idea" : "ideas"} arrived: ${n === 1 ? "it's" : "they're"} at the end of the list` : null,
   };
+}
+
+/**
+ * Ideas that arrived during review, from the server's tab total as the list's poll reads it (`before` → `now`):
+ * decisions only ever lower it (and a total not yet polled after them moves nothing), so only a rise counts, less the
+ * ideas a review Undo brought back (`undone`, used up by the rise they cause). Not from the list's hidden rows: those
+ * cover only the pages the list loaded, not the ones review fetched itself. Someone else restoring an idea counts too.
+ */
+export function reviewArrivals(seen: { arrived: number; undone: number }, before: number, now: number): { arrived: number; undone: number } {
+  const rise = Math.max(0, now - before);
+  const back = Math.min(rise, seen.undone);
+  return { arrived: seen.arrived + rise - back, undone: seen.undone - back };
 }
 
 /** The end screen's count: "all 151" only for a walk from the top of the tab. */
