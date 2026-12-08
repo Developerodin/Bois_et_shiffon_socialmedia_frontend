@@ -28,6 +28,7 @@ import {
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { brandBase } from "@/lib/tasks-api";
+import { timeAgo } from "@/lib/time";
 
 const PURPOSE: Record<Provider, string> = {
   META: "Publish to your Facebook Pages and read Page insights.",
@@ -187,6 +188,13 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                   <span className="text-xs text-muted-foreground">
                     {fresh.has(c.displayName) && c.status === "ACTIVE" ? "just now" : `since ${formatDate(c.connectedAt, zones)}`}
                   </span>
+                  {/* updatedAt also moves on status changes and token refreshes: the last time anything changed here (A25). */}
+                  <span className="text-xs text-muted-foreground">Last updated {formatDate(c.updatedAt, zones)}</span>
+                  {c.lastSyncAt ? (
+                    <span className="text-xs text-muted-foreground">
+                      {c.lastSyncOk ? "Products synced" : "Last product sync failed"} {timeAgo(c.lastSyncAt)}
+                    </span>
+                  ) : null}
                 </div>
                 {c.status !== "ACTIVE" && (
                   <p className="basis-full text-xs text-muted-foreground">
