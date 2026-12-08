@@ -62,11 +62,12 @@ export function JumpToTop({ label, onJumped }: { label: string; onJumped: () => 
     onJumped();
   };
 
-  // A zero-height sticky anchor, so the button takes no room in the list; the button hangs above it.
+  // The sticky row is empty (no height) until the button shows; at the end of the list it is a row of its own, so it
+  // never covers the Load more row above it.
   return (
-    <div ref={anchor} className="pointer-events-none sticky bottom-[calc(var(--ideas-bar-h,0px)+0.75rem)] z-10 h-0">
+    <div ref={anchor} className="pointer-events-none sticky bottom-[calc(var(--ideas-bar-h,0px)+0.75rem)] z-10 flex justify-end">
       {far && (
-        <Button type="button" size="sm" variant="outline" onClick={jump} className="pointer-events-auto absolute bottom-0 right-0 bg-card shadow-md tabular-nums">
+        <Button type="button" size="sm" variant="outline" onClick={jump} className="pointer-events-auto bg-card shadow-md tabular-nums">
           <ArrowUp aria-hidden />
           <span className="sr-only">Jump to </span>Top · {label}
         </Button>

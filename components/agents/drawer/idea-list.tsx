@@ -396,10 +396,14 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   // Load on scroll: never moves focus; off while anything is loading or settling, and at AUTO_LOAD_MAX (the button stays).
   useLoadOnScroll(sentinelRef, autoLoadOn({ hasMore: ideas.hasMore, more: ideas.more, updating: ideas.updating, settling: ideas.settling, loaded: ideas.loaded, failed: ideas.failed }), ideas.loadMore);
   const atCap = ideas.hasMore && ideas.loaded >= AUTO_LOAD_MAX;
-  /** After Jump to top: focus the list's tab-stop card (or the search field when there is none), without scrolling. */
+  /**
+   * After Jump to top: the first card becomes the list's tab stop and takes focus (a card focused further down would
+   * pull the next key press back there), or the search field when there is none; never scrolls.
+   */
   const focusTop = useCallback(() => {
-    const target = listRef.current?.querySelector<HTMLElement>('[data-idea-id][tabindex="0"]') ?? rootRef.current?.querySelector<HTMLElement>('input[type="search"]');
-    target?.focus({ preventScroll: true });
+    const first = listRef.current?.querySelector<HTMLElement>("[data-idea-id]");
+    if (first) setActiveId(first.dataset.ideaId ?? null);
+    (first ?? rootRef.current?.querySelector<HTMLElement>('input[type="search"]'))?.focus({ preventScroll: true });
   }, []);
 
   return (
