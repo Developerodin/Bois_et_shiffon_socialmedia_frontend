@@ -527,6 +527,8 @@ details[open] > :not(summary) {
 }
 .post-fields :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), textarea, select):focus-visible {
   border-color: var(--ring);
+  /* The rule above replaces the shared ring's box-shadow (unlayered wins), so draw the ring here. */
+  box-shadow: 0 0 0 2px var(--ring);
 }
 .post-fields :where(input, textarea, select)[aria-invalid="true"] {
   border-color: var(--destructive);
