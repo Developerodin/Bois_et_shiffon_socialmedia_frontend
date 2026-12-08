@@ -37,7 +37,8 @@ const TWO_COLUMNS = new Set([1722]);
 /** The page's own tab strip (PillTabs), not any other tablist on the page. */
 const STRIP = '[role="tablist"]:has(> [id^="settings-tab-"], > [id^="performance-tab-"], > [id^="crm-tab-"])';
 /** Disclosure buttons by their text: they show or hide text and change nothing. */
-const DISCLOSURES: string[] = [];
+/** Role cards' "Show details" (Phase 3): opens the permissions and holders, changes nothing. */
+const DISCLOSURES: string[] = ["Show details"];
 const INVITATIONS_INTRO = "People you've asked to join the workspace or one of its projects.";
 
 /** Waits until nothing in the page shows a loading skeleton. */
@@ -318,8 +319,7 @@ test.describe("read-only user", () => {
     for (const tab of ["roles", "languages", "timezone", ...TABS_1B]) {
       await openTab(page, tab);
       await expect(page.locator(`#settings-panel-${tab} section[aria-labelledby]`).first()).toBeVisible();
-      // Only the named disclosure buttons, which open text and change nothing, may stay enabled (none in these tabs
-      // today), and the list filters (search boxes and filter menus), which change only what is shown.
+      // Only the named disclosure buttons, which open text and change nothing, may stay enabled, and the list filters (search boxes and filter menus), which change only what is shown.
       await settled(page);
       let enabled = page
         .locator(`#settings-panel-${tab}`)
@@ -327,6 +327,8 @@ test.describe("read-only user", () => {
       for (const name of DISCLOSURES) enabled = enabled.filter({ hasNotText: name });
       await expect(enabled, `${tab}: enabled edit controls`).toHaveCount(0);
     }
+    await openTab(page, "roles");
+    await expect(page.getByText("Ask an owner or admin to change roles.")).toBeVisible();
     await openTab(page, "languages");
     await expect(page.getByText("Ask an owner or admin to change these.")).toBeVisible();
     await openTab(page, "timezone");
