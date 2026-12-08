@@ -114,7 +114,7 @@ export function RecentMenu(p: Props) {
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <button type="button" id="recent-menu" className={cn(tool, "max-[379px]:hidden")}>
+        <button type="button" id="recent-menu" className={cn(tool, "max-[380px]:hidden")}>
           <History className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
           <span className="sr-only sm:not-sr-only">Recent</span>
         </button>

@@ -98,14 +98,14 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
           {workspaceId && (
             <UntilHydrated
               fallback={
-                <button type="button" aria-label="More" aria-haspopup="menu" className={cn(tool, "xl:hidden")}>
+                <button type="button" aria-label="More" aria-haspopup="menu" data-top-more className={cn(tool, "xl:hidden")}>
                   <MoreHorizontal className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
                 </button>
               }
             >
             <DropdownMenu>
               {/* Escape here closes an open Logs drawer, as it does on the Logs button. */}
-              <DropdownMenuTrigger ref={moreRef} aria-label="More" onKeyDown={(e) => e.key === "Escape" && logsOpen && toggleLogs()} className={cn(tool, "xl:hidden")}>
+              <DropdownMenuTrigger ref={moreRef} aria-label="More" data-top-more onKeyDown={(e) => e.key === "Escape" && logsOpen && toggleLogs()} className={cn(tool, "xl:hidden")}>
                 <MoreHorizontal className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent
