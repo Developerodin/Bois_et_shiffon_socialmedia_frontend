@@ -207,7 +207,10 @@ function SearchNumbers({ base, range, source, onSourceChanged, onChangeSite }: {
       <p className="text-sm text-muted-foreground">No numbers for these days yet. The first sync reads the last 90 days and takes a few minutes.</p>
     ) : (
       <div className="flex flex-col gap-6">
-        <Totals now={summary.totals} before={summary.previous} />
+        {!summary.previousCovered && summary.dataFrom ? (
+          <p className="text-xs text-muted-foreground">Search Console data from {dayLabel(summary.dataFrom)}, so there&apos;s no comparison with the days before.</p>
+        ) : null}
+        <Totals now={summary.totals} before={summary.previousCovered ? summary.previous : undefined} />
         <details className="text-sm" open>
           <summary className="cursor-pointer py-1 text-xs text-muted-foreground hover:text-foreground print:hidden">By day</summary>
           <div className="mt-2">
@@ -232,13 +235,14 @@ function SearchNumbers({ base, range, source, onSourceChanged, onChangeSite }: {
   );
 }
 
-function Totals({ now, before }: { now: SearchMetrics; before: SearchMetrics }) {
+/** `before` undefined: the previous period starts before the site's stored history, so no "was" figures (owner). */
+export function Totals({ now, before }: { now: SearchMetrics; before: SearchMetrics | undefined }) {
   return (
     <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 sm:grid-cols-4">
-      <Stat label="Clicks" value={num(now.clicks)} before={num(before.clicks)} delta={change(now.clicks, before.clicks)} />
-      <Stat label="Impressions" value={num(now.impressions)} before={num(before.impressions)} delta={change(now.impressions, before.impressions)} />
-      <Stat label="Click-through rate" value={pct(now.ctr)} before={pct(before.ctr)} />
-      <Stat label="Average position (lower is better)" value={pos(now.position)} before={pos(before.position)} />
+      <Stat label="Clicks" value={num(now.clicks)} before={before && num(before.clicks)} delta={before && change(now.clicks, before.clicks)} />
+      <Stat label="Impressions" value={num(now.impressions)} before={before && num(before.impressions)} delta={before && change(now.impressions, before.impressions)} />
+      <Stat label="Click-through rate" value={pct(now.ctr)} before={before && pct(before.ctr)} />
+      <Stat label="Average position (lower is better)" value={pos(now.position)} before={before && pos(before.position)} />
     </div>
   );
 }

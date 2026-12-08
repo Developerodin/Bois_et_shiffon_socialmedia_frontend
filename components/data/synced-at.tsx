@@ -90,7 +90,8 @@ export function useReloadWhenSynced(sources: (DataSourceDto | undefined)[], relo
  * (`lastResult.error`, shared DATA_SYNC_ERRORS); `reason` only picks the tone and the Connections link. `base`: the
  * brand's API path, for its time zone.
  */
-export function SyncedAt({ base, source, syncUrl, name, onChanged }: { base: string; source: DataSourceDto; syncUrl: string; name?: string; onChanged: () => void }) {
+/** `neverSynced`: what an idle source that has never synced says instead of "Not synced yet" (the Ads tab's first sync). */
+export function SyncedAt({ base, source, syncUrl, name, onChanged, neverSynced }: { base: string; source: DataSourceDto; syncUrl: string; name?: string; onChanged: () => void; neverSynced?: string }) {
   const { zones } = useBrandTimes(base);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
@@ -129,7 +130,7 @@ export function SyncedAt({ base, source, syncUrl, name, onChanged }: { base: str
     shown.kind === "idle" ? (
       <span className="text-muted-foreground">
         {label}
-        {shown.text}
+        {neverSynced && !last?.okAt ? neverSynced : shown.text}
         {shown.lastSync ? <span className="whitespace-nowrap"> · {shown.lastSync}</span> : null}
       </span>
     ) : (

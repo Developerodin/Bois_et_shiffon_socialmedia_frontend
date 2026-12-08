@@ -20,7 +20,8 @@ export function column(x: number, y: number, w: number, h: number) {
 
 export type DayValue = { day: string; value: number | null };
 
-const M = { top: 18, right: 8, bottom: 22, left: 44 };
+/** The plot margins (room for the y-ticks on the left and the day labels below); the ads day pair shares them. */
+export const M = { top: 18, right: 8, bottom: 22, left: 44 };
 const DATE = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 export const dayLabel = (d: string) => DATE.format(new Date(`${d}T00:00:00Z`));
 /** Short axis numbers: 950, 1.2k, 3.4M. */

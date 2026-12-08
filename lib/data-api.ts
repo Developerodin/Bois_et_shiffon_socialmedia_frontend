@@ -31,7 +31,8 @@ export function useReloadOnFocus(reload: () => void, state: { kind: string }) {
 // ---- Date range: brand-local YYYY-MM-DD days carried in ?from&to ----
 
 export type { DateRange };
-export const PRESETS = [7, 28, 90] as const;
+/** 365 = "12 months" (the last 365 days); custom ranges go to SEARCH_RANGE_MAX_DAYS (366, a leap year's 12 months). */
+export const PRESETS = [7, 28, 90, 365] as const;
 export const DEFAULT_DAYS = 28;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -72,7 +73,7 @@ export const presetRange = (days: number, end: string): DateRange => ({ from: ad
 export const defaultRange = (timeZone: string | null | undefined, syncedThrough?: string | null, now = new Date()): DateRange =>
   presetRange(DEFAULT_DAYS, presetEnd(zoneToday(timeZone, now), syncedThrough));
 
-/** The range in the URL when it is real, in order and at most 90 days; else the 28 days ending on `end`. */
+/** The range in the URL when it is real, in order and at most SEARCH_RANGE_MAX_DAYS (366) days; else the 28 days ending on `end`. */
 export function readRange(params: URLSearchParams, end: string): DateRange {
   const from = params.get("from") ?? "";
   const to = params.get("to") ?? "";

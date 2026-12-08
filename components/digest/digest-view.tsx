@@ -8,18 +8,26 @@ const NO_DATA = <p className="text-sm text-muted-foreground">No data yet</p>;
 
 const TITLES: Record<DigestSection["kind"], string> = { content: "Posts", tasks: "Tasks", seo: "Search", posts: "Top posts", sales: "Sales", ads: "Ads" };
 
-function Figures({ items }: { items: [string, string][] }) {
+/** Label and value pairs; a third item is the week before, shown "was X" after the value as on the Ads tab. */
+function Figures({ items }: { items: ([string, string] | [string, string, string])[] }) {
   return (
     <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-      {items.map(([label, value]) => (
+      {items.map(([label, value, was]) => (
         <div key={label} className="flex gap-1.5">
           <dt className="text-muted-foreground">{label}</dt>
-          <dd className="font-medium tabular-nums">{value}</dd>
+          <dd className="font-medium tabular-nums">
+            {value}
+            {was !== undefined ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">was {was}</span> : null}
+          </dd>
         </div>
       ))}
     </dl>
   );
 }
+
+const DAY_YEAR = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+/** The one line saying why the week before isn't compared (owner 2026-12-08). */
+const noComparison = (why: string) => <p className="mt-1 text-xs text-muted-foreground">No comparison with the week before: {why}.</p>;
 
 /** One section's figures. Money stays per currency; a source never synced says "No data yet", never 0. */
 function SectionBody({ s }: { s: DigestSection }) {
@@ -44,7 +52,15 @@ function SectionBody({ s }: { s: DigestSection }) {
         <>
           {s.data ? (
             <>
-              <Figures items={[["Clicks", n(s.data.totals.clicks)], ["Impressions", n(s.data.totals.impressions)], ["CTR", pct(s.data.totals.ctr)]]} />
+              {/* "was" only on digests that know their week before is covered (older ones may predate the data). */}
+              {(() => {
+                const p = s.data.previousCovered && s.data.previous ? s.data.previous : null;
+                const t = s.data.totals;
+                return <Figures items={[["Clicks", n(t.clicks), ...(p ? [n(p.clicks)] : [])], ["Impressions", n(t.impressions), ...(p ? [n(p.impressions)] : [])], ["CTR", pct(t.ctr), ...(p ? [pct(p.ctr)] : [])]] as [string, string, string][]} />;
+              })()}
+              {s.data.previousCovered === false
+                ? noComparison(`Search Console data starts ${DAY_YEAR.format(new Date(`${s.data.dataFrom ?? s.data.range.from}T00:00:00Z`))}`)
+                : null}
               <p className="mt-1 text-xs text-muted-foreground">
                 Google&apos;s days {s.data.range.from} to {s.data.range.to} (Search Console runs 2–3 days behind)
               </p>
@@ -80,11 +96,11 @@ function SectionBody({ s }: { s: DigestSection }) {
       return (
         <>
           {s.google === undefined ? (
-            <AdsBlock rows={s.data} />
+            <AdsBlock rows={s.data} through={s.through?.META} was={s.was?.META} />
           ) : (
             <>
-              {s.hasMeta === false ? null : <AdsBlock label={AD_PLATFORMS.META.label} rows={s.data} />}
-              <AdsBlock label={AD_PLATFORMS.GOOGLE.label} rows={s.google} />
+              {s.hasMeta === false ? null : <AdsBlock label={AD_PLATFORMS.META.label} rows={s.data} through={s.through?.META} was={s.was?.META} />}
+              <AdsBlock label={AD_PLATFORMS.GOOGLE.label} rows={s.google} through={s.through?.GOOGLE} was={s.was?.GOOGLE} />
             </>
           )}
           <AdAlerts alerts={s.alerts ?? []} more={s.moreAlerts ?? 0} />
@@ -93,9 +109,33 @@ function SectionBody({ s }: { s: DigestSection }) {
   }
 }
 
-/** One platform's week, per currency (never added across platforms or currencies). */
-function AdsBlock({ label, rows }: { label?: string; rows: DigestAds[] | null }) {
-  const body = !rows ? NO_DATA : rows.length ? <Figures items={rows.map((c) => [`${c.currency} spent (${n(purchasesShown(c.purchases))} purchases)`, c.spend])} /> : <p className="text-sm text-muted-foreground">No spend this week</p>;
+const THROUGH = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+
+/**
+ * One platform's week, per currency (never added across platforms or currencies). `through`: the platform is synced
+ * only to that day of the week, said under its figures (owner N5).
+ */
+function AdsBlock({ label, rows, through, was }: { label?: string; rows: DigestAds[] | null; through?: string; was?: DigestAds[] | null }) {
+  // No rows with a `through` day: the platform's sync stopped before the week (review D1), never "No spend".
+  if (!rows && through) {
+    const stalled = <p className="text-sm text-muted-foreground">No data for this week yet (synced through {THROUGH.format(new Date(`${through}T00:00:00Z`))})</p>;
+    return label ? (
+      <div className="mt-2 first:mt-0">
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+        {stalled}
+      </div>
+    ) : stalled;
+  }
+  // `was`: the week before in the same currency ("none" when it had no spend in it); null: not covered, said in a line.
+  const before = (currency: string) => (was ? [was.find((w) => w.currency === currency)?.spend ?? "none"] : []);
+  const shown = !rows ? NO_DATA : rows.length ? <Figures items={rows.map((c) => [`${c.currency} spent (${n(purchasesShown(c.purchases))} purchases)`, c.spend, ...before(c.currency)] as [string, string, string])} /> : <p className="text-sm text-muted-foreground">No spend this week</p>;
+  const figures = rows && was === null ? <>{shown}{noComparison("it is before the synced ad history")}</> : shown;
+  const body = rows && through ? (
+    <>
+      {figures}
+      <p className="text-xs text-muted-foreground">Synced through {THROUGH.format(new Date(`${through}T00:00:00Z`))}.</p>
+    </>
+  ) : figures;
   if (!label) return body;
   return (
     <div className="mt-2 first:mt-0">

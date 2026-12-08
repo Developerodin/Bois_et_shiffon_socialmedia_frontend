@@ -81,6 +81,8 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
     // Native history, not router.push: Next syncs useSearchParams from it without a server round trip.
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
+    // An open ad campaign (?campaign=) belongs to the Ads tab: another tab closes it.
+    url.searchParams.delete("campaign");
     // null, not window.history.state: Next ignores a call that carries its own state, so useSearchParams wouldn't move.
     window.history.replaceState(null, "", url);
   }
