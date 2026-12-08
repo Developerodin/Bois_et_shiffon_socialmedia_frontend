@@ -1,7 +1,8 @@
 import type { ComponentType, ReactNode, SVGProps } from "react";
 import Link from "next/link";
-import { Check, Info, TriangleAlert } from "lucide-react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import type { ReadChannel } from "@/lib/analytics-channels";
 import { cn } from "@/lib/utils";
 
@@ -13,16 +14,10 @@ type Icon = ComponentType<SVGProps<SVGSVGElement>>;
  * only where the app can actually fix it.
  */
 export function AnalyticsDataNotice({ tone = "info", title, children, action }: { tone?: "info" | "warning"; title: string; children: ReactNode; action?: ReactNode }) {
-  const I = tone === "warning" ? TriangleAlert : Info;
   return (
-    <div role="note" className={cn("flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 text-sm", tone === "warning" ? "border-warning/40 bg-warning/10" : "border-border bg-muted")}>
-      <I aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone === "warning" ? "text-warning-ink" : "text-muted-foreground")} />
-      <div className="min-w-[min(100%,16rem)] flex-1">
-        <p className="font-medium">{title}</p>
-        <div className="mt-0.5 text-muted-foreground text-pretty">{children}</div>
-      </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
-    </div>
+    <Notice tone={tone} title={title} action={action}>
+      {children}
+    </Notice>
   );
 }
 
