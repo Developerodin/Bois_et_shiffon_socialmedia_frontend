@@ -46,7 +46,7 @@ export const PLATFORM_NOTE: Record<AdBudgetPlatform, string> = {
  */
 export function beforeNote(summary: AdsSummaryDto, synced: AdsDaysDto["synced"]): string {
   const span = DAY.formatRange(new Date(`${summary.previousRange.from}T00:00:00Z`), new Date(`${summary.previousRange.to}T00:00:00Z`));
-  const anyCompared = summary.previousCovered || summary.byPlatform.some((b) => b.previousCovered);
+  const anyCompared = summary.previousCovered || (summary.byPlatform ?? []).some((b) => b.previousCovered);
   if (!anyCompared) {
     const froms = Object.values(synced).flatMap((w) => (w ? [w.from] : []));
     const from = froms.length ? froms.reduce((a, b) => (a > b ? a : b)) : null;

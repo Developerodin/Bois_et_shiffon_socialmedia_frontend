@@ -151,12 +151,13 @@ export async function request<T>(url: string, init: RequestOptions = {}): Promis
   }
   if (res.status === 204) return undefined as T;
   if (res.body && res.headers.get("content-type")?.includes("application/x-ndjson")) return readLines<T>(res.body, onLine);
-  // An empty or cut-off body (e.g. the server restarting mid-reply) is an ApiError the caller already handles,
+  // An empty or cut-off body (e.g. the server restarting mid-reply) is an ApiError the caller already handles, status 0
+  // like no answer: the outcome is unknown (a paid press keeps its request id; see lib/presser.ts). Not a res.status error,
   // not an uncaught SyntaxError ("Unexpected end of input").
   try {
     return (await res.json()) as T;
   } catch (error) {
-    if (error instanceof SyntaxError) throw new ApiError(res.status, "The server's reply was cut off. Try again.");
+    if (error instanceof SyntaxError) throw new ApiError(0, "The server's reply was cut off. Try again.");
     throw error;
   }
 }
