@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, Check, ListFilter, Search, Undo2, X } from "lucide-react";
 import type { DrawerOutputsProps } from "@/components/agents/drawer/scout-outputs";
 import { IdeaCard, SnoozeMenu } from "@/components/agents/drawer/idea-card";
+import { JumpToTop, useBarHeightVar } from "@/components/agents/drawer/jump-to-top";
 import {
   backInReviewText, doneText, ideaPickable, keyDecision, leavesList, listKey, pickCapText, pickUpTo, planGate, plannableNow, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, undoMissText, undoRefusal, undoSteps,
   type IdeaActionBody, type UndoStep,
@@ -23,9 +24,10 @@ import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
+import { useLoadOnScroll } from "@/components/workspace/use-load-on-scroll";
 import { JOB_INTERVALS } from "@/components/workspace/use-job";
 import type { Opportunity } from "@/components/workspace/content-panels";
-import { ideasAnnouncement, narrowCount, type IdeasFilter } from "@/lib/ideas-filter";
+import { AUTO_LOAD_MAX, autoLoadOn, countText, ideasAnnouncement, jumpLabel, narrowCount, type IdeasFilter } from "@/lib/ideas-filter";
 import { platformOptions } from "@/lib/platform-filter";
 import { cn } from "@/lib/utils";
 import { IDEA_BULK_MAX, IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaTab } from "@/shared";
@@ -124,7 +126,8 @@ function NarrowMenu({ filter, set, products }: { filter: IdeasFilter; set: (f: I
 /**
  * Scout's Outputs with the flag `scout-ideas` (plan 2026-12-04-scout-ideas.md, Phase 1): the server's paged list
  * (useIdeasPages) in lifecycle tabs with counts, a sort, search and filters; each card's actions; a bulk bar on POST
- * opportunities/bulk with Undo; the list's keys; Load more.
+ * opportunities/bulk with Undo; the list's keys; Load more, and load on scroll up to AUTO_LOAD_MAX with Jump to top
+ * (plan 2026-12-07-scout-ideas-ux.md, Phase 1).
  * Gates (role matrix): reading brand.read; deciding (Shortlist, Snooze, Dismiss, Archive, Restore, alone or in bulk)
  * content.create; Plan agents.run; Translate agents.read.
  * Failure modes: a refused bulk request changes nothing and names the ideas that stopped it; a card's action that fails
@@ -171,6 +174,9 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     setKeySnooze(null);
   }, []);
   const listRef = useRef<HTMLUListElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const set = useCallback((f: IdeasFilter) => setFilter({ ...f, sort: f.sort === "overlooked" && f.status !== "review" ? "best" : f.sort }), [setFilter]);
   const setTab = (t: IdeaTab) => {
@@ -352,6 +358,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const tabs = facets?.tabs;
   const total = ideas.total ?? items?.length ?? 0;
   const shownCount = items?.length ?? 0;
+  const shownTotal = Math.max(total - ideas.hiddenCount, shownCount);
+  const count = countText(shownCount, shownTotal, ideas.hasMore);
   const filtered = !!(filter.q || narrowCount(filter) || filter.platforms.length);
   const clearFilters = () => set({ status: filter.status, platforms: [], sort: filter.sort });
 
@@ -382,9 +390,20 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   }, [wantBar]);
   const firstId = items?.[0]?.id ?? null;
   const tabStop = activeId && shownIds.has(activeId) ? activeId : firstId;
+  const barVisible = (barShown || wantBar) && (canDecide || canPlan);
+  useBarHeightVar(rootRef, barRef, barVisible);
+
+  // Load on scroll: never moves focus; off while anything is loading or settling, and at AUTO_LOAD_MAX (the button stays).
+  useLoadOnScroll(sentinelRef, autoLoadOn({ hasMore: ideas.hasMore, more: ideas.more, updating: ideas.updating, settling: ideas.settling, loaded: ideas.loaded, failed: ideas.failed }), ideas.loadMore);
+  const atCap = ideas.hasMore && ideas.loaded >= AUTO_LOAD_MAX;
+  /** After Jump to top: focus the list's tab-stop card (or the search field when there is none), without scrolling. */
+  const focusTop = useCallback(() => {
+    const target = listRef.current?.querySelector<HTMLElement>('[data-idea-id][tabindex="0"]') ?? rootRef.current?.querySelector<HTMLElement>('input[type="search"]');
+    target?.focus({ preventScroll: true });
+  }, []);
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div ref={rootRef} className="flex min-h-full flex-col">
       {/* Pinned inside the drawer's scroll: the tabs, counts, search and filters stay in view. */}
       <div className="sticky top-0 z-10 flex flex-col gap-2 bg-card pb-2">
         <div className="-mx-1 overflow-x-auto px-1 pb-0.5">
@@ -413,10 +432,12 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
         </div>
         <PlatformChips selected={filter.platforms} onChange={(platforms) => set({ ...filter, platforms })} fallback={() => null} />
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span className="tabular-nums">
-            {items ? `Showing ${shownCount} of ${Math.max(total - ideas.hiddenCount, shownCount)}` : ""}
-            {ideas.updating && " · updating…"}
-          </span>
+          {(count || ideas.updating) && (
+            <span className="tabular-nums">
+              {items && count}
+              {ideas.updating && (count ? " · updating…" : "Updating…")}
+            </span>
+          )}
           {canSelect && shownCount > 0 && (
             <button type="button" className="underline underline-offset-2 hover:text-foreground pointer-coarse:min-h-11" onClick={selectVisible}>
               Select visible
@@ -447,7 +468,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
         ) : (
           <>
             {ideas.failed && <p role="status" className="pb-2 text-xs text-muted-foreground">Couldn&rsquo;t refresh. Showing the last update.</p>}
-            <ul ref={listRef} aria-label="Ideas" aria-describedby="scout-ideas-keys" aria-busy={ideas.updating} onKeyDown={onKeyDown} className={cn("flex flex-col gap-2 pb-4 transition-opacity motion-reduce:transition-none", ideas.updating && "opacity-60")}>
+            <ul ref={listRef} aria-label="Ideas" aria-describedby="scout-ideas-keys" aria-busy={ideas.updating || ideas.more === "loading"} onKeyDown={onKeyDown} className={cn("flex flex-col gap-2 pb-4 transition-opacity motion-reduce:transition-none", ideas.updating && "opacity-60")}>
               {items.map((o) => (
                 <IdeaCard
                   key={o.id}
@@ -476,20 +497,24 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
                 />
               ))}
             </ul>
+            <div ref={sentinelRef} aria-hidden data-ideas-sentinel className="h-px" />
             {ideas.hasMore && (
               <div className="flex flex-wrap items-center gap-2 pb-4">
                 <Button size="sm" variant="secondary" onClick={() => void ideas.loadMore()} disabled={ideas.more === "loading"}>
                   {ideas.more === "loading" ? "Loading…" : "Load more"}
+                  {ideas.more !== "loading" && <span className="sr-only"> ideas, showing {jumpLabel(shownCount, shownTotal)}</span>}
                 </Button>
                 {ideas.more === "failed" && <span role="alert" className="text-xs text-destructive">Couldn&rsquo;t load more. Try again.</span>}
+                {atCap && ideas.more !== "failed" && <span className="text-xs text-muted-foreground">Scroll loading stops at {AUTO_LOAD_MAX} ideas: load more by hand, or narrow the filters.</span>}
               </div>
             )}
+            <JumpToTop label={jumpLabel(shownCount, shownTotal)} onJumped={focusTop} />
           </>
         )}
       </div>
 
-      {(barShown || wantBar) && (canDecide || canPlan) && (
-        <div className="sticky bottom-0 z-10 -mx-5 flex flex-col gap-2 border-t border-border bg-card px-5 py-3">
+      {barVisible && (
+        <div ref={barRef} className="sticky bottom-0 z-10 -mx-5 flex flex-col gap-2 border-t border-border bg-card px-5 py-3">
           {confirm && (
             <div role="alertdialog" aria-label="Apply to hidden ideas" className="flex flex-wrap items-center gap-2 text-xs">
               <span>{hiddenPicked} of the {picked.size} selected {picked.size === 1 ? "idea isn't" : "ideas aren't"} shown with these filters. Apply to all {picked.size}?</span>

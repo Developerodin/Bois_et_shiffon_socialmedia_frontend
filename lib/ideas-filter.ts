@@ -169,6 +169,31 @@ export function ideasAnnouncement(total: number, shown: number): string {
 }
 
 /**
+ * Scout's drawer loads the next page by itself while scrolling, up to this many loaded ideas (owner, Q13); past it only
+ * the Load more button does. Ceiling: every action burst and every poll that moves page 1 refetches the whole loaded
+ * tail (tailLimits, 100 a request: 2 requests at 200), and the DOM holds every loaded card. The upgrade past it is the
+ * 2026-12-04 Phase 4 rule: virtualise past 200 rendered cards (a virtualiser dependency, which needs the owner's OK,
+ * and the roving focus moved onto the virtual rows).
+ */
+export const AUTO_LOAD_MAX = 200;
+
+/**
+ * Whether scrolling may load the next page now: more remain, no page is loading and none failed (after a failure the
+ * button and its error take over until a click succeeds), no new filter's page 1 is on its way (`updating`), no
+ * action's refetch of the loaded pages is pending (`settling`: a Load more now would cancel it and fetch them all
+ * again), page 1 itself didn't fail, and fewer than AUTO_LOAD_MAX are loaded (hidden ones included).
+ */
+export function autoLoadOn(s: { hasMore: boolean; more: "idle" | "loading" | "failed"; updating: boolean; settling: boolean; loaded: number; failed: boolean }): boolean {
+  return s.hasMore && s.more === "idle" && !s.updating && !s.settling && !s.failed && s.loaded < AUTO_LOAD_MAX;
+}
+
+/** The drawer's "Showing 40 of 151", or null once every match is loaded (nothing more to say). */
+export const countText = (shown: number, total: number, hasMore: boolean): string | null => (hasMore ? `Showing ${shown} of ${total}` : null);
+
+/** Jump to top's count: "40 of 151". */
+export const jumpLabel = (shown: number, total: number): string => `${shown} of ${total}`;
+
+/**
  * What Plan posts reads (paths under the brand): the best 100 open ideas, and every shortlisted one up to what a
  * workflow takes, apart, so a shortlisted idea ranked below 100 others is never missed. No facet counts (facets=0).
  * The Overview's shortlisted count reads the second one's total, so it agrees with the Ideas panel.

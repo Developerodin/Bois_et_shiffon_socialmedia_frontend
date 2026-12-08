@@ -89,6 +89,8 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
 
   // The Load more pages against page 1's latest answer. A new filter's first answer drops the old filter's pages.
   const refetching = useRef<string | null>(null);
+  // The same, as state: `settling` reads it in render (the ref alone would not re-render when the refetch ends).
+  const [refetchBusy, setRefetchBusy] = useState(false);
   useEffect(() => {
     if (!data || !tail) return;
     if (tail.url !== url) {
@@ -106,11 +108,14 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
     const key = `${from}|${data.total}|${count}|${tail.stale ? 1 : 0}`;
     if (refetching.current === key) return;
     refetching.current = key;
+    setRefetchBusy(true);
     void fetchChain(from, count).then(
       (pages) => pages && setTail({ url, from, total: data.total ?? null, pages }),
       () => undefined, // a background fetch: the pages stay, the next poll tries again
     ).finally(() => {
-      if (refetching.current === key) refetching.current = null;
+      if (refetching.current !== key) return;
+      refetching.current = null;
+      setRefetchBusy(false);
     });
   }, [data, tail, url, more, fetchChain]);
 
@@ -206,6 +211,13 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
     items,
     /** How many of the loaded ideas are hidden while their action settles (for "Showing X of Y"). */
     hiddenCount: all ? all.length - (items?.length ?? 0) : 0,
+    /** The ideas loaded, page 1 and the Load more pages, hidden ones included (what the load-on-scroll cap counts). */
+    loaded: all?.length ?? 0,
+    /**
+     * The Load more pages are out of date after a change here, or being fetched again: a Load more now would cancel
+     * that refetch and fetch them all again (load on scroll waits).
+     */
+    settling: !!tail?.stale || refetchBusy,
     hide,
     unhide,
     total: first?.total ?? null,
