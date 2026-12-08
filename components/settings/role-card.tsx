@@ -19,13 +19,15 @@ type Props = {
   /** May edit this role (the tab decides from the matrix; held roles and Owner/Admin never). */
   canEdit: boolean;
   canDelete: boolean;
+  /** Would be editable but the viewer holds it: say why there is no Edit. */
+  heldNote: boolean;
   /** members.read or roles.manage: may ask who holds it (names only with members.read, the server decides). */
   canSeeHolders: boolean;
   onEdit: () => void;
   onDelete: () => void;
 };
 
-export function RoleCard({ workspaceId, role: r, canEdit, canDelete, canSeeHolders, onEdit, onDelete }: Props) {
+export function RoleCard({ workspaceId, role: r, canEdit, canDelete, heldNote, canSeeHolders, onEdit, onDelete }: Props) {
   const [open, setOpen] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
   const bodyId = useId();
@@ -73,7 +75,7 @@ export function RoleCard({ workspaceId, role: r, canEdit, canDelete, canSeeHolde
       ) : (
         <p className="text-sm text-muted-foreground">No permissions</p>
       )}
-      {r.heldByMe && !fixed ? (
+      {heldNote ? (
         <p className="text-xs text-muted-foreground">
           You hold this role, so you can&apos;t edit it.
         </p>

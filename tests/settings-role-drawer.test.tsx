@@ -52,6 +52,26 @@ describe("RoleDrawer", () => {
     expect(content.getAttribute("aria-checked")).toBe("true");
   });
 
+  it("the module checkbox counts only keys the editor can give, so it toggles both ways", async () => {
+    open(role({ permissions: [] }), ["roles.manage", "content.create"]);
+    const content = await screen.findByRole("checkbox", { name: "Content" });
+    fireEvent.click(content);
+    expect(content.getAttribute("aria-checked")).toBe("true");
+    expect((screen.getByLabelText(/Approve content/) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(content);
+    expect(content.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("Enter in the permission search doesn't save", async () => {
+    const update = vi.spyOn(settingsApi, "updateRole").mockResolvedValue({ role: role() });
+    const { onClose } = open(role());
+    const search = await screen.findByRole("searchbox", { name: "Search permissions" });
+    // The browser submits on Enter unless the keydown's default is prevented (jsdom doesn't submit by itself).
+    expect(fireEvent.keyDown(search, { key: "Enter" })).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("sends expectedUpdatedAt; on role.stale shows theirs, and Overwrite resends with their updatedAt", async () => {
     const theirs = role({ permissions: ["content.create", "tasks.read"], updatedAt: "2026-12-08T11:00:00.000Z" });
     const update = vi

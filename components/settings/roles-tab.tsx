@@ -54,7 +54,8 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
         <ul className="grid gap-3 @3xl/settings:grid-cols-2">
           {rows.map((r) => {
             const fixed = r.isSystem && (r.slug === "owner" || r.slug === "admin");
-            const editable = !fixed && !r.heldByMe && (r.isSystem ? editBuiltIn : manage);
+            const mayEdit = !fixed && (r.isSystem ? editBuiltIn : manage);
+            const editable = mayEdit && !r.heldByMe;
             return (
               <RoleCard
                 key={r.id}
@@ -62,6 +63,7 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
                 role={r}
                 canEdit={editable}
                 canDelete={manage && !r.isSystem}
+                heldNote={mayEdit && !!r.heldByMe}
                 canSeeHolders={seeHolders}
                 onEdit={() => setEditing(r)}
                 onDelete={() => setDeleting(r)}

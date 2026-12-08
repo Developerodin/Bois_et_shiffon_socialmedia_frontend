@@ -125,6 +125,10 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
         </SheetHeader>
         <form
           className="flex min-h-0 flex-1 flex-col"
+          // Enter in the permission search filters; it never saves.
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.target as HTMLElement).getAttribute("type") === "search") e.preventDefault();
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             void save();
@@ -187,9 +191,11 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
               <p className="text-sm text-muted-foreground">No permission matches “{q.trim()}”.</p>
             ) : (
               [...groups.entries()].map(([category, perms]) => {
+                // All / some / none over the keys the editor can give, so the toggle never sticks on keys they can't.
                 const givable = perms.filter((p) => !reasonOf(p.key));
-                const on = perms.filter((p) => draft.selected.has(p.key)).length;
-                const state = on === 0 ? "false" : on === perms.length ? "true" : "mixed";
+                const givableOn = givable.filter((p) => draft.selected.has(p.key)).length;
+                const anyOn = perms.some((p) => draft.selected.has(p.key));
+                const state = givable.length && givableOn === givable.length ? "true" : anyOn ? "mixed" : "false";
                 return (
                   <fieldset key={category} className="rounded-xl border border-border p-4">
                     <legend className="sr-only">{moduleLabel(category)}</legend>
