@@ -146,11 +146,8 @@ export function subscribeIdeasFilter(fn: () => void): () => void {
   return () => void listeners.delete(fn);
 }
 
-/**
- * A page of ideas. Page 1 is polled with facets=0 (the server skips the counts); Load more pages carry a cursor and no
- * counts either. The counts come from ideasFacetsUrl.
- */
-export function ideasPageUrl(base: string, f: IdeasFilter, cursor?: string, limit = IDEAS_PAGE_SIZE): string {
+/** The filter's query parameters (status, platforms, sort and the narrowing): the list's pages and bulk-filter send the same. */
+export function ideasFilterParams(f: IdeasFilter): [string, string][] {
   // Only what is set: the sort is in the URL whenever it isn't the server's default (best), so a new sort is a new URL
   // and its pages start over without the old sort's cursor (the server refuses a cursor from another sort).
   const narrow: [string, string][] = [
@@ -163,7 +160,15 @@ export function ideasPageUrl(base: string, f: IdeasFilter, cursor?: string, limi
     ...(f.signal ? [["signal", f.signal] as [string, string]] : []),
     ...(f.kind ? [["kind", f.kind] as [string, string]] : []),
   ];
-  const q = new URLSearchParams([["status", f.status], ...platformParams(f.platforms), ...narrow, ["limit", String(limit)], ["facets", "0"], ...(cursor ? [["cursor", cursor] as [string, string]] : [])]);
+  return [["status", f.status], ...platformParams(f.platforms), ...narrow];
+}
+
+/**
+ * A page of ideas. Page 1 is polled with facets=0 (the server skips the counts); Load more pages carry a cursor and no
+ * counts either. The counts come from ideasFacetsUrl.
+ */
+export function ideasPageUrl(base: string, f: IdeasFilter, cursor?: string, limit = IDEAS_PAGE_SIZE): string {
+  const q = new URLSearchParams([...ideasFilterParams(f), ["limit", String(limit)], ["facets", "0"], ...(cursor ? [["cursor", cursor] as [string, string]] : [])]);
   return `${base}/opportunities?${q}`;
 }
 

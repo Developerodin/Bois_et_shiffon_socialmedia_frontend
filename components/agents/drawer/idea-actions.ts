@@ -1,6 +1,7 @@
-import { IDEA_ACTION_TARGET, IDEA_EXPIRABLE, IDEA_SNOOZE_MAX_DAYS, ideaActionAllowed, ideaPlannable, type IdeaActionKey, type IdeaRowView, type IdeaSnoozePreset, type IdeaStatus, type IdeaTab } from "@/shared";
+import { IDEA_ACTION_TARGET, IDEA_EXPIRABLE, IDEA_SNOOZE_MAX_DAYS, ideaActionAllowed, ideaPlannable, type IdeaActionKey, type IdeaFreshness, type IdeaRowView, type IdeaSnoozePreset, type IdeaStatus, type IdeaTab } from "@/shared";
+import { platformLabel } from "@/lib/platform-filter";
 import { addDays, zoneDay } from "@/lib/zoned-time";
-import type { IdeasStatus } from "@/lib/ideas-filter";
+import type { IdeasFilter, IdeasStatus } from "@/lib/ideas-filter";
 
 /*
  * Pure helpers for Scout's idea actions (flag scout-ideas): what a card offers, what the server is sent, which cards
@@ -73,8 +74,12 @@ export function leavesList(list: IdeasStatus, action: IdeaActionKey): boolean {
  * "Changed since you saw it", naming it), and an idea already back where this step puts it counts as done.
  */
 export type UndoStep = { ids: string[]; body: IdeaActionBody; expect: IdeaStatus };
+/** A moved idea as a bulk answer names it; bulk-filter's answer also carries the values Undo puts back. */
+export type UndoChanged = { id: string; from: IdeaStatus; snoozedUntil?: string | null; dismissReason?: string | null; validUntil?: string | null };
+
 /**
  * Undo of an action that moved `changed` (the bulk answer: each id and its status before), as bulk requests in order.
+ * The values to put back come from `before` (the rows seen), else from `changed` itself (bulk-filter's answer).
  * Each idea goes back to its own previous status, not to New (plan review M-3):
  * - SNOOZED: snoozed again to its day (the row's snoozedUntil, in the brand zone) while that day is still after
  *   today; else back to review (the snooze would have ended). From Dismissed or Archived a snooze needs a restore first.
@@ -85,7 +90,7 @@ export type UndoStep = { ids: string[]; body: IdeaActionBody; expect: IdeaStatus
  * Not atomic across steps: runUndo carries on past ideas the server names, and a step that fails otherwise leaves the
  * earlier ones done; the caller says so and reads again.
  */
-export function undoSteps(did: IdeaActionKey, changed: readonly { id: string; from: IdeaStatus }[], before: ReadonlyMap<string, Pick<Row, "snoozedUntil" | "dismissReason">>, zone: string, now: Date): { steps: UndoStep[]; skipped: string[] } {
+export function undoSteps(did: IdeaActionKey, changed: readonly UndoChanged[], before: ReadonlyMap<string, Pick<Row, "snoozedUntil" | "dismissReason">>, zone: string, now: Date): { steps: UndoStep[]; skipped: string[] } {
   const after = IDEA_ACTION_TARGET[did];
   const today = zoneDay(now, zone);
   const groups = new Map<string, UndoStep>();
@@ -97,13 +102,17 @@ export function undoSteps(did: IdeaActionKey, changed: readonly { id: string; fr
     g.ids.push(id);
     groups.set(key, g);
   };
-  for (const { id, from } of changed) {
-    if (from === "EXPIRED" || from === "PLANNED") {
+  for (const c of changed) {
+    const { id, from } = c;
+    // A row the answer carries its window for (bulk-filter): one whose window has passed can't be put back in play.
+    const pastWindow = !!c.validUntil && Date.parse(c.validUntil) <= now.getTime() && from !== "DISMISSED" && from !== "ARCHIVED";
+    if (from === "EXPIRED" || from === "PLANNED" || pastWindow) {
       skipped.push(id);
       continue;
     }
+    const was = before.get(id) ?? c;
     if (from === "SNOOZED") {
-      const until = before.get(id)?.snoozedUntil;
+      const until = was.snoozedUntil;
       const day = until ? zoneDay(new Date(until), zone) : null;
       if (day && day > today) {
         const first = after === "DISMISSED" || after === "ARCHIVED";
@@ -115,7 +124,7 @@ export function undoSteps(did: IdeaActionKey, changed: readonly { id: string; fr
       continue;
     }
     if (from === "DISMISSED") {
-      const reason = before.get(id)?.dismissReason;
+      const reason = was.dismissReason;
       add(reason ? { action: "dismiss", reason } : { action: "dismiss" }, id);
       continue;
     }
@@ -407,4 +416,51 @@ export function reviewOutcome(r: ActResult): { decided: boolean; move: boolean; 
 export function statusAfterUndo(did: IdeaActionKey, changed: readonly { id: string; from: IdeaStatus }[], before: ReadonlyMap<string, Pick<Row, "snoozedUntil" | "dismissReason">>, zone: string, now: Date, id: string): IdeaStatus {
   const mine = undoSteps(did, changed, before, zone, now).steps.filter((s) => s.ids.includes(id));
   return IDEA_ACTION_TARGET[mine.length ? mine[mine.length - 1]!.body.action : did];
+}
+
+/** Undo's steps as requests of at most `max` ideas (the bulk route's cap), in the same order. */
+export function chunkSteps(steps: readonly UndoStep[], max: number): UndoStep[] {
+  return steps.flatMap((s) => Array.from({ length: Math.ceil(s.ids.length / max) }, (_, i) => ({ ...s, ids: s.ids.slice(i * max, (i + 1) * max) })));
+}
+
+export const TAB_LABEL: Record<IdeaTab, string> = { review: "To review", shortlisted: "Shortlisted", snoozed: "Snoozed", planned: "Planned", history: "History" };
+export const FRESH_LABEL: Record<IdeaFreshness, string> = { new: "Found this week", recent: "8 to 30 days old", stale: "Older than 30 days" };
+const word = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
+
+/** The group "All n matching" acts on, in words: the tab, then each filter set ("History · Window passed"). */
+export function filterGroupText(f: IdeasFilter): string {
+  const parts = [TAB_LABEL[f.status as IdeaTab] ?? word(f.status)];
+  if (f.q) parts.push(`“${f.q}”`);
+  if (f.platforms.length) parts.push(f.platforms.map(platformLabel).join(", "));
+  if (f.product) parts.push("One product");
+  if (f.format?.length) parts.push(f.format.map(word).join(", "));
+  if (f.fresh) parts.push(FRESH_LABEL[f.fresh]);
+  if (f.timing === "evergreen") parts.push("Evergreen");
+  if (f.signal === "product_fit") parts.push("Strong product fit");
+  if (f.kind === "expired") parts.push("Window passed");
+  return parts.join(" · ");
+}
+
+const FILTER_VERB: Record<IdeaActionKey, string> = { shortlist: "Shortlist", restore: "Move back to review", snooze: "Snooze", dismiss: "Dismiss", archive: "Archive" };
+export const NOTHING_TO_CHANGE = "No ideas here can take this";
+
+/**
+ * The confirm of "All n matching": the question (or that none can take it), and whether it can be undone (not on
+ * Window passed: those can't go back in play). `was`: the count the person last confirmed, when the group changed.
+ */
+export function filterConfirmText(action: IdeaActionKey, count: number, group: string, final: boolean, was?: number): { question: string; note: string | null } {
+  const ask = count === 0 ? NOTHING_TO_CHANGE : `${FILTER_VERB[action]} all ${count} ${count === 1 ? "idea" : "ideas"} in ${group}?`;
+  const question = was === undefined ? ask : count === 0 ? "The group changed: nothing left to change" : `The group changed: now ${count}. ${ask}`;
+  return { question, note: count === 0 ? null : final ? "Can't be undone: these ideas' windows have passed" : "This can be undone for a few seconds" };
+}
+
+/** After an apply: fewer changed than confirmed means someone else moved some first. */
+export const filterShortText = (changed: number, expected: number): string | null =>
+  changed < expected ? `Someone else got there first: ${changed} of ${expected} changed` : null;
+
+/** The ideas Undo has put all the way back: those whose last step (by index in `steps`) was sent. */
+export function undoDoneIds(steps: readonly UndoStep[], sent: ReadonlySet<number>): string[] {
+  const last = new Map<string, number>();
+  steps.forEach((s, i) => s.ids.forEach((id) => last.set(id, i)));
+  return [...last].filter(([, i]) => sent.has(i)).map(([id]) => id);
 }
