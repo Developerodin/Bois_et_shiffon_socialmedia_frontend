@@ -98,7 +98,7 @@ function NarrowMenu({ filter, set, products }: { filter: IdeasFilter; set: (f: I
           <ListFilter aria-hidden /> Filters{n ? ` (${n})` : ""}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto">
+      <DropdownMenuContent align="end" className="max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))] w-64">
         <DropdownMenuLabel>Product</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={filter.product ?? ""} onValueChange={(v) => set({ ...filter, product: v || undefined })}>
           <DropdownMenuRadioItem value="" onSelect={keep}>Any product</DropdownMenuRadioItem>
