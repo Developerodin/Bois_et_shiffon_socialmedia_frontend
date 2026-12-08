@@ -45,21 +45,16 @@ describe("text folds", () => {
     expect(X_FOLD).toBe(CHANNEL_SPEC.X_POST.text.max);
   });
 
-  it("counts the posted text against the channel's limit; none for stories or YouTube's bytes", () => {
+  it("counts X's posted text against its 280; no count on the other channels", () => {
     expect(textCount("X_POST", "x".repeat(281))).toEqual({ n: 281, max: 280, over: true });
-    expect(textCount("THREADS_POST", "x".repeat(500))).toEqual({ n: 500, max: 500, over: false });
-    expect(textCount("LINKEDIN_POST", "hi")).toEqual({ n: 2, max: 3000, over: false });
-    expect(textCount("INSTAGRAM_STORY", "hi")).toBeNull();
-    expect(textCount("YOUTUBE_VIDEO", "hi")).toBeNull();
+    expect(textCount("X_POST", "x".repeat(280))).toEqual({ n: 280, max: 280, over: false });
+    for (const channel of ["THREADS_POST", "LINKEDIN_POST", "INSTAGRAM_POST", "INSTAGRAM_STORY", "YOUTUBE_VIDEO"]) expect(textCount(channel, "hi"), channel).toBeNull();
   });
 });
 
 describe("the registry", () => {
-  it("has a preview for every channel; LinkedIn and X say they are posted by hand", () => {
-    for (const channel of Object.keys(CHANNEL_SPEC) as SpecChannel[]) {
-      expect(PREVIEWS[channel], channel).toBeDefined();
-      expect(!!PREVIEWS[channel]!.byHand, channel).toBe(CHANNEL_SPEC[channel].provider === null);
-    }
+  it("has a preview for every channel", () => {
+    for (const channel of Object.keys(CHANNEL_SPEC) as SpecChannel[]) expect(PREVIEWS[channel], channel).toBeDefined();
   });
 
   it("a YouTube Short is vertical (mobile only), a video isn't", () => {

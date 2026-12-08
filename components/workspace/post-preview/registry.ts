@@ -15,8 +15,6 @@ export type PreviewEntry = {
   format: string | ((view: PreviewView | null) => string);
   /** Mobile only (Reels, Stories and Shorts have no wider layout): fixed per format, or from the version (a Short). */
   vertical?: boolean | ((view: PreviewView | null) => boolean);
-  /** Posted by hand (CHANNEL_SPEC provider null): the page says so beside the post. */
-  byHand?: boolean;
 };
 
 const short = (view: PreviewView | null) => view?.fields.platform === "youtube" && view.fields.short;
@@ -30,8 +28,8 @@ export const PREVIEWS: Partial<Record<SpecChannel, PreviewEntry>> = {
   FACEBOOK_POST: { mock: FacebookPost, platform: "Facebook", format: "Page post" },
   PINTEREST_PIN: { mock: PinterestPin, platform: "Pinterest", format: "Pin" },
   THREADS_POST: { mock: ThreadsPost, platform: "Threads", format: "Post" },
-  LINKEDIN_POST: { mock: LinkedInPost, platform: "LinkedIn", format: "Company post", byHand: true },
-  X_POST: { mock: XPost, platform: "X", format: "Post", byHand: true },
+  LINKEDIN_POST: { mock: LinkedInPost, platform: "LinkedIn", format: "Company post" },
+  X_POST: { mock: XPost, platform: "X", format: "Post" },
   YOUTUBE_VIDEO: { mock: YouTubeVideo, platform: "YouTube", format: (v) => (short(v) ? "Short" : "Video"), vertical: short },
 };
 

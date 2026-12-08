@@ -234,7 +234,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
                 )}
               </div>
             </div>
-            <DetailsPanel data={data} view={view} saved={saved} unsaved={unsaved} byHand={!!entry?.byHand} />
+            <DetailsPanel data={data} view={view} saved={saved} unsaved={unsaved} byHand={CHANNEL_SPEC[item.channel as SpecChannel]?.provider === null} />
           </div>
         </>
       )}
@@ -294,13 +294,16 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
   );
 }
 
+/** Channels whose details show the posted text's count: X (the brief asks for it there). */
+const COUNTED: readonly string[] = ["X_POST"];
+
 /**
- * The posted text's length against the channel's limit (CHANNEL_SPEC text.max), as the drawer counts it; null where
- * there is none (a story) or it is counted otherwise (YouTube's 5000 bytes, which readiness checks).
+ * The posted text's length against the channel's limit (CHANNEL_SPEC text.max), as the drawer counts it, on the
+ * channels in COUNTED; null elsewhere (readiness already says when text is over a limit).
  */
 export function textCount(channel: string, text: string): { n: number; max: number; over: boolean } | null {
   const max = CHANNEL_SPEC[channel as SpecChannel]?.text.max;
-  if (!max || channel === "YOUTUBE_VIDEO") return null;
+  if (!max || !COUNTED.includes(channel)) return null;
   return { n: text.length, max, over: text.length > max };
 }
 
