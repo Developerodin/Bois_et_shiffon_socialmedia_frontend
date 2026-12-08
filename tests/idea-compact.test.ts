@@ -74,7 +74,8 @@ describe("IdeaCard in Lines (compact)", () => {
     const h = await html({ status: "NEW" });
     expect(h).toContain('data-idea-id="i1"');
     expect(h).toContain('data-idea-actions="shortlist snooze dismiss archive"');
-    expect(h).toContain('role="img" aria-label="Platforms: Instagram post, Instagram Reel, Facebook"');
+    // The line's button is named title first, then its dates and platforms.
+    expect(h).toContain('aria-label="Oak care in winter, found 3 d ago, platforms: Instagram post, Instagram Reel, Facebook"');
     expect((h.match(/<svg/g) ?? []).length).toBe(4); // 2 marks (Instagram once) + the 2 button icons
     expect(h).toContain("Oak care in winter");
     expect(h).toContain("found 3 d ago");
@@ -85,6 +86,16 @@ describe("IdeaCard in Lines (compact)", () => {
     expect(h).not.toContain("<img");
     expect(h).not.toContain("Care steps.");
     expect(h).not.toContain("Oak bed");
+  });
+
+  it("says when a snooze ends on Snoozed, not for an ended snooze back in To review", async () => {
+    const day = 86_400_000;
+    const back = new Date(Date.now() + 2 * day).toISOString();
+    const snoozed = await html({ status: "SNOOZED", snoozedUntil: back });
+    expect(snoozed).toMatch(/found 3 d ago · back \d+ \w+/);
+    const ended = await html({ status: "SNOOZED", snoozedUntil: new Date(Date.now() - day).toISOString() });
+    expect(ended).toContain("found 3 d ago");
+    expect(ended).not.toContain("back ");
   });
 
   it("shows the status words for planned and held ideas instead of buttons", async () => {

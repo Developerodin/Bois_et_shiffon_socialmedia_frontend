@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
-import { compactDate, compactMarks, foundAgo } from "@/components/agents/drawer/drawer-lists";
+import { compactDate, compactMarks, ideaFoundAgo } from "@/components/agents/drawer/drawer-lists";
 import { ideaPickable, ideaView, snoozeBounds, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 import { IDEA_SIGNAL_LABEL, IDEA_SNOOZE_PRESETS, productName, safeHttpUrl, type IdeaActionKey, type IdeaSnoozePreset } from "@/shared";
 
@@ -152,13 +152,20 @@ export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Sno
 function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, canDecide, canRead, busy, locked = false, onAction, lifecycle = false, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts, fmt, zone, tabIndex, onFocusCard, snoozeMenuOpen = false, onSnoozeMenuClosed, compact = false }: IdeaCardProps) {
   const self = useRef<HTMLLIElement>(null);
   const [open, setOpen] = useState(false);
-  // In Lines, opening swaps the line for the full card (and Less back): a click on the control that went keeps its
-  // place on the new one. A key on the card itself (the list's Enter) leaves focus on the card.
+  // In Lines, opening swaps the line for the full card (and Less back), which unmounts the button just pressed: focus
+  // goes to the new one (Less, or the line). Only after this card's own button (`refocus`), never on a mount, a new
+  // page or the Lines switch; and the list's Enter, which clicks the button with focus on the card, leaves it there.
+  const refocus = useRef(false);
   useEffect(() => {
-    if (!compact) return;
-    const a = document.activeElement;
-    if (!a || a === document.body || !a.isConnected) self.current?.querySelector<HTMLElement>("[data-idea-expand]")?.focus();
-  }, [open, compact]);
+    if (!refocus.current) return;
+    refocus.current = false;
+    if (document.activeElement !== self.current) self.current?.querySelector<HTMLElement>("[data-idea-expand]")?.focus();
+  }, [open]);
+  // The list's Z on a line: open the full card, whose Snooze menu then opens from the key. An effect, not a render
+  // condition: the menu's "Pick a date…" closes the dropdown (onKeyClose) and keeps its form in the same card.
+  useEffect(() => {
+    if (compact && snoozeMenuOpen) setOpen(true);
+  }, [compact, snoozeMenuOpen]);
   const detailsId = useId();
   const title = t?.title ?? o.title;
   const summary = t?.summary ?? o.summary;
@@ -170,7 +177,7 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
     return u ? [{ ...s, u }] : [];
   });
   const now = Date.now();
-  const age = o.evidenceAt ? foundAgo(o.evidenceAt, now) : o.createdAt ? foundAgo(o.createdAt, now) : null;
+  const age = ideaFoundAgo(o, now);
   const view = ideaView(o, now);
   // Without the lifecycle, the panel's three actions only.
   const actions = new Set(lifecycle ? view.actions : view.actions.filter((a) => a === "shortlist" || a === "restore" || a === "dismiss"));
@@ -216,7 +223,7 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
     // 400 px and @max-sm (under 24rem) would never fire.
     const wide = compactMarks(o.channels, 4);
     const all = wide.marks.length + wide.more;
-    const dates = compactDate(o, o.status === "SNOOZED" ? "snoozed" : "review", now, zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone).join(" · ");
+    const dates = compactDate(o, view.kind === "snoozed" ? "snoozed" : "review", now, zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone).join(" · ");
     const iconBtn = (key: "shortlist" | "dismiss", icon: React.ReactNode, word: string) => (
       <Button size="icon" variant={key === "shortlist" ? "secondary" : "ghost"} aria-label={`${word} ${title}`} onClick={() => act({ action: key })} disabled={disabled} className="size-8 shrink-0 pointer-coarse:size-11">
         {busy === key ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : icon}
@@ -225,9 +232,19 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
     return (
       <li {...rowProps} className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {pickBox}
-        <button type="button" data-idea-expand aria-expanded={false} onClick={() => setOpen(true)} className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+        {/* Named title first (the marks and dates follow); no aria-controls: there is nothing to point at until it opens. */}
+        <button
+          type="button"
+          data-idea-expand
+          aria-expanded={false}
+          aria-label={[title, dates, all > 0 ? `platforms: ${wide.label}` : ""].filter(Boolean).join(", ")}
+          onClick={() => {
+            refocus.current = true;
+            setOpen(true);
+          }}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
           {all > 0 && (
-            <span role="img" aria-label={`Platforms: ${wide.label}`} className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+            <span aria-hidden className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
               {wide.marks.map((m, i) => (
                 <m.icon key={m.channel} className={`size-3.5 shrink-0${i >= 2 ? " @max-md:hidden" : ""}`} />
               ))}
@@ -384,7 +401,10 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
               {o.status !== "EXPIRED" && !!o.validUntil && Date.parse(o.validUntil) <= now && <span className="text-xs text-muted-foreground">Its window has passed.</span>}
             </>
           ) : null}
-          <Button size="sm" variant="ghost" data-idea-expand aria-expanded={open} aria-controls={open ? detailsId : undefined} onClick={() => setOpen((v) => !v)} className="ml-auto">
+          <Button size="sm" variant="ghost" data-idea-expand aria-expanded={open} aria-controls={open ? detailsId : undefined} onClick={() => {
+              if (compact) refocus.current = true;
+              setOpen((v) => !v);
+            }} className="ml-auto">
             <ChevronDown aria-hidden className={`transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
             {open ? "Less" : "Details"}
           </Button>

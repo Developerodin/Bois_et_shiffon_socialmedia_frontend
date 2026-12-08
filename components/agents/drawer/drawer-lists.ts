@@ -1,6 +1,6 @@
 import { stageQueue, workflowCounts } from "@/lib/agent-workflow";
 import { CHANNEL_LABEL, channelIcon, type ChannelIcon } from "@/lib/post-labels";
-import { usableZone } from "@/lib/zoned-time";
+import { formatter, usableZone } from "@/lib/zoned-time";
 import type { IdeaStatus, IdeaTab } from "@/shared";
 
 /* Pure list helpers for the Scout and Quality drawers (no React or DOM, so they load in node tests). */
@@ -110,8 +110,12 @@ export function compactMarks(channels: readonly string[], max: number): { marks:
   return { marks: marks.slice(0, max), more: Math.max(0, marks.length - max), label: channels.map((c) => CHANNEL_LABEL[c] ?? c).join(", ") };
 }
 
-/** "14 Dec" in the brand's zone (the viewer's when the browser doesn't know it). */
-const dayMonth = (at: number, zone: string, locale?: string) => new Intl.DateTimeFormat(locale, { timeZone: usableZone(zone) ?? undefined, day: "numeric", month: "short" }).format(at);
+/** "14 Dec" in the brand's zone (the viewer's when the browser doesn't know it), through zoned-time's formatter cache. */
+const dayMonth = (at: number, zone: string, locale?: string) => formatter(locale, { timeZone: usableZone(zone) ?? undefined, day: "numeric", month: "short" }).format(at);
+
+/** An idea's found age, from its evidence's date, else when it was saved: the full card and the compact line both say it. */
+export const ideaFoundAgo = (o: { evidenceAt?: string; createdAt?: string }, now: number): string | null =>
+  o.evidenceAt ? foundAgo(o.evidenceAt, now) : o.createdAt ? foundAgo(o.createdAt, now) : null;
 
 /**
  * A compact line's dates (owner, Q8): the found age as the card says it; the window's last day when the idea has one
@@ -120,7 +124,7 @@ const dayMonth = (at: number, zone: string, locale?: string) => new Intl.DateTim
  */
 export function compactDate(o: { evidenceAt?: string; createdAt?: string; validUntil?: string | null; snoozedUntil?: string | null }, tab: IdeaTab, now: number, zone: string, locale?: string): string[] {
   const out: string[] = [];
-  const found = o.evidenceAt ? foundAgo(o.evidenceAt, now) : o.createdAt ? foundAgo(o.createdAt, now) : null;
+  const found = ideaFoundAgo(o, now);
   if (found) out.push(found);
   const end = o.validUntil ? Date.parse(o.validUntil) : NaN;
   if (Number.isFinite(end)) out.push(`${end > now ? "until" : "ended"} ${dayMonth(end - 1, zone, locale)}`);
