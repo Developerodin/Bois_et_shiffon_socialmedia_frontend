@@ -168,7 +168,7 @@ describe("Scout's review mode", () => {
     await flush();
     expect(screen.getByRole("alert").textContent).toBe("Server error");
     expect(title().textContent).toBe("Idea c");
-    expect(screen.getByText("0 decided · 2 skipped")).toBeTruthy();
+    expect(screen.getByText("0 decided · 0 skipped · 2 changed elsewhere")).toBeTruthy();
   });
 
   it("Ctrl+Z on the title undoes the last decision (prevented); with nothing to undo it is left alone", async () => {
@@ -263,7 +263,7 @@ describe("Scout's review mode", () => {
     m.pages = { ...m.pages, total: 4 };
     r.rerender(createElement(Peek, { open: true, title: "Scout", crumb: "Agents", onClose, onExited: () => {}, asideRef: createRef<HTMLElement>() } as never, list()));
     await flush();
-    expect(screen.getByText("3 new ideas arrived: they're at the end of the list")).toBeTruthy();
+    expect(screen.getByText("3 new ideas arrived since you started: they're in the list, not in this review")).toBeTruthy();
   });
 
   it("closing the drawer mid-review reads at once after a decision, and not without one", async () => {
@@ -292,6 +292,77 @@ describe("Scout's review mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review the skipped ones" }));
     await flush();
     expect(title().textContent).toBe("Idea e");
+  });
+
+  it("ignores the arrow keys while a decision is out, so its answer moves on once", async () => {
+    let answer!: (v: unknown) => void;
+    m.answer.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    mount();
+    await enter();
+    press(title(), "s");
+    const right = press(title(), "ArrowRight");
+    expect(right.defaultPrevented).toBe(true);
+    press(title(), "ArrowRight");
+    expect(title().textContent).toBe("Idea a");
+    await act(async () => answer({ ok: true, changed: [{ id: "a", from: "NEW" }] }));
+    await flush();
+    expect(title().textContent).toBe("Idea b");
+    expect(screen.getByText("1 decided · 0 skipped")).toBeTruthy();
+  });
+
+  it("keeps ideas changed elsewhere apart: counted on their own, never offered again with the skipped ones", async () => {
+    mount();
+    await enter("c");
+    m.answer.mockImplementationOnce(async () => { throw new ApiError(409, CHANGED_SINCE_SEEN, undefined, { detail: CHANGED_SINCE_SEEN, ids: ["c"] }); });
+    press(title(), "s");
+    await flush();
+    expect(screen.getByText("0 decided · 0 skipped · 1 changed elsewhere")).toBeTruthy();
+    press(title(), "ArrowRight");
+    press(title(), "ArrowRight");
+    await flush();
+    expect(screen.getByText("You've been through 3 of 5: 0 decided, 2 skipped, 1 changed elsewhere.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Review the skipped ones" }));
+    await flush();
+    expect(title().textContent).toBe("Idea d");
+    press(title(), "ArrowRight");
+    expect(title().textContent).toBe("Idea e");
+  });
+
+  it("keeps focus in review at the end while the next page loads, so its keys still work", async () => {
+    m.pages = { ...m.pages, items: [idea("a")], nextCursor: "C1", hasMore: true };
+    m.answer.mockImplementation((_url: string, init?: RequestInit) => (init ? Promise.resolve({ ok: true, changed: [] }) : new Promise(() => {})));
+    mount();
+    await enter();
+    press(title(), "ArrowRight");
+    await flush();
+    expect(screen.getByText("Loading more ideas…")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review ideas" }));
+    press(document.activeElement!, "Escape");
+    await flush();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-review-title]")).toBeNull();
+  });
+
+  it("leaving from the end screen goes back to the last idea walked that is still in the list", async () => {
+    mount();
+    await enter("d");
+    press(title(), "ArrowRight");
+    press(title(), "s");
+    await flush();
+    fireEvent.click(screen.getAllByRole("button", { name: "Back to the list" }).at(-1)!);
+    await flush();
+    expect(document.activeElement).toBe(document.querySelector('[data-idea-id="d"]'));
+  });
+
+  it("shows no Undo toast for review's decisions: review's own Undo takes the last one back", async () => {
+    const { toast } = await import("@/components/ui/toast");
+    vi.mocked(toast).mockClear();
+    mount();
+    await enter();
+    press(title(), "s");
+    await flush();
+    expect(toast).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Undo" }).hasAttribute("disabled")).toBe(false);
   });
 
   it("hides the Review button from someone who can't decide", () => {

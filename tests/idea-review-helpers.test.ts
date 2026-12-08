@@ -60,8 +60,13 @@ describe("progress", () => {
   });
 
   it("notes ideas that arrived meanwhile", () => {
-    expect(reviewProgress({ startOffset: 0, index: 5, totalAtEntry: 151, decided: 4, skipped: 1, arrived: 4 }).arrived).toBe("4 new ideas arrived: they're at the end of the list");
-    expect(reviewProgress({ startOffset: 0, index: 5, totalAtEntry: 151, decided: 4, skipped: 1, arrived: 1 }).arrived).toBe("1 new idea arrived: it's at the end of the list");
+    expect(reviewProgress({ startOffset: 0, index: 5, totalAtEntry: 151, decided: 4, skipped: 1, arrived: 4 }).arrived).toBe("4 new ideas arrived since you started: they're in the list, not in this review");
+    expect(reviewProgress({ startOffset: 0, index: 5, totalAtEntry: 151, decided: 4, skipped: 1, arrived: 1 }).arrived).toBe("1 new idea arrived since you started: it's in the list, not in this review");
+  });
+
+  it("counts ideas changed elsewhere apart from the skipped ones", () => {
+    expect(reviewProgress({ startOffset: 0, index: 5, totalAtEntry: 151, decided: 3, skipped: 1, changed: 2, arrived: 0 }).tally).toBe("3 decided · 1 skipped · 2 changed elsewhere");
+    expect(reviewEndText({ startOffset: 39, totalAtEntry: 151, decided: 3, skipped: 1, changed: 2 })).toBe("You've been through 6 of 151: 3 decided, 1 skipped, 2 changed elsewhere.");
   });
 
   it("counts arrivals from the server's total going up only, less the ideas a review Undo brought back", async () => {

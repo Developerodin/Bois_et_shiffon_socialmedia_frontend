@@ -288,8 +288,10 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
    * list calls act(id, body) and ignores the answer. Review mode passes:
    * - `row`: the idea when it isn't among the list's loaded ones (review fetches its own pages);
    * - `expect`: the status it saw, sent with the PATCH (a 409 when someone changed it meanwhile);
-   * - `quiet`: no list read after it and no list error line (review shows its own, and reads once on leaving): without
-   *   it every decision would refetch page 1, the counts, the loaded tail and the other lists for a list that is hidden.
+   * - `quiet`: no list read after it, no list error line and no Undo toast (review shows its own line, has its own Undo
+   *   for the last decision, and reads once on leaving): without it every decision would refetch page 1, the counts, the
+   *   loaded tail and the other lists for a list that is hidden, and fast triage would stack toasts whose Undo review
+   *   wouldn't know about.
    */
   const act = useCallback(async (id: string, body: IdeaActionBody, opts: { row?: Opportunity; expect?: IdeaStatus; quiet?: boolean } = {}): Promise<ActResult> => {
     const o = opts.row ?? itemsNow.current?.find((x) => x.id === id);
@@ -305,7 +307,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     try {
       // Undo only what the server says it moved, from the status it had there (none: nothing to undo).
       const r = await request<IdeaBulkResult>(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(opts.expect ? { ...body, expect: opts.expect } : body) });
-      offerUndo(body.action, r.changed ?? [], new Map([[id, o]]));
+      if (!quiet) offerUndo(body.action, r.changed ?? [], new Map([[id, o]]));
       setPicked((p) => (p.has(id) ? new Map([...p].filter(([k]) => k !== id)) : p));
       return { ok: true, changed: r.changed ?? [] };
     } catch (e) {
@@ -571,7 +573,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
         {/* The logo chips show the selection (pressed), so the drawer has no "Active filters" row (owner, Q10). */}
         <PlatformQuickChips options={platformOptions(facets ?? null, filter.platforms)} selected={filter.platforms} onChange={(platforms) => set({ ...filter, platforms })} />
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {/* Its own row, under the toolbar: it never squeezes the search field (phone toolbar pass). */}
+          {/* First in the count row under the toolbar (which wraps), not beside the search field, so it never squeezes it. */}
           {canDecide && shownCount > 0 && (
             <Button ref={reviewBtnRef} size="sm" variant="secondary" onClick={startReview} className="pointer-coarse:min-h-11">
               Review ideas ({shownTotal})

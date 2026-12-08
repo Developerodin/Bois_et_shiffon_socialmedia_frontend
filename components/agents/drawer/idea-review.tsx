@@ -61,6 +61,9 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
   const [index, setIndex] = useState(0);
   const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  // Ideas a 409 moved past (changed elsewhere, or unable to take the action now): counted apart, never offered again,
+  // since review only holds their stale row and would get the same 409.
+  const [changedElsewhere, setChangedElsewhere] = useState<ReadonlySet<string>>(new Set());
   // Ideas that arrived meanwhile (reviewArrivals), from the server's total as the list polls it.
   const [arrivals, setArrivals] = useState({ arrived: 0, undone: 0 });
   const [seenTotal, setSeenTotal] = useState(totalNow);
@@ -79,6 +82,8 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
   const rootRef = useRef<HTMLDivElement>(null);
   // Focus the title only after review's own moves (a decision, a key, a button), never on a poll.
   const [moved, setMoved] = useState(0);
+  // Where review is now, for a decision's late answer: it moves on only if review is still on that idea.
+  const indexNow = useRef(0);
 
   const queue = run.queue;
   const ids = useMemo(() => queue.map((o) => o.id), [queue]);
@@ -93,7 +98,7 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
   const row = snap ? rowOf(snap) : null;
   const atEnd = !row;
 
-  const progress = reviewProgress({ startOffset: run.startOffset, index: Math.min(index, Math.max(queue.length - 1, 0)), totalAtEntry: run.total, decided: decided.size, skipped: skipped.size, arrived: arrivals.arrived });
+  const progress = reviewProgress({ startOffset: run.startOffset, index: Math.min(index, Math.max(queue.length - 1, 0)), totalAtEntry: run.total, decided: decided.size, skipped: skipped.size, changed: changedElsewhere.size, arrived: arrivals.arrived });
 
   // Fetch on when 3 or fewer undecided ideas remain ahead (and at the end, while a cursor is left).
   const ahead = ids.slice(index + 1).filter((id) => !decided.has(id)).length;
@@ -119,24 +124,28 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
   }, [run.startOffset, run.total]);
 
   const go = useCallback((to: number, prefix = "") => {
+    indexNow.current = to;
     setIndex(to);
     setSnoozeOpen(false);
     setMoved((n) => n + 1);
     announce(prefix, to, queue);
   }, [announce, queue]);
 
+  // At the end, whether the next page is loading or failed: focus follows it (the end screen's button, else review).
+  const endState = atEnd ? more : "";
   useEffect(() => {
-    // Focus: the idea's title after a move, the end screen's button at the end (on entry too: moved starts at 0).
-    const el = rootRef.current?.querySelector<HTMLElement>(atEnd ? "[data-review-back]" : "[data-review-title]");
+    // Focus: the idea's title after a move; at the end the Back to the list button, else review's container, so its
+    // keys (Esc included) keep working while a page loads (on entry too: moved starts at 0).
+    const el = rootRef.current?.querySelector<HTMLElement>(atEnd ? "[data-review-back]" : "[data-review-title]") ?? rootRef.current;
     el?.focus({ preventScroll: false });
-    // Only on review's own moves; atEnd's change after a fetch at the end moves focus to the new title as well.
-  }, [moved, atEnd]);
+    // Only on review's own moves and at the end's changes; a fetch at the end moves focus to the new title as well.
+  }, [moved, atEnd, endState]);
 
   const next = useCallback(() => {
     if (!row) return;
-    if (!decided.has(row.id)) setSkipped((s) => new Set(s).add(row.id));
+    if (!decided.has(row.id) && !changedElsewhere.has(row.id)) setSkipped((s) => new Set(s).add(row.id));
     go(reviewNext(ids, index, decided));
-  }, [row, decided, ids, index, go]);
+  }, [row, decided, changedElsewhere, ids, index, go]);
   const prev = useCallback(() => {
     const to = reviewNext(ids, Math.min(index, ids.length), decided, -1);
     if (to !== index) go(to);
@@ -146,6 +155,7 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
     if (!row || busy) return;
     setBusy(true);
     setLine(null);
+    const at = index;
     const r = await act(row.id, body, { row, expect: row.status, quiet: true });
     setBusy(false);
     const out = reviewOutcome(r);
@@ -158,10 +168,13 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
       // Nothing moved (it was there already): nothing to undo.
       setLast(r.changed.length ? { id: row.id, did: body.action, changed: r.changed, row, leftTab: leaves } : null);
     } else if (out.move) {
-      setSkipped((s) => new Set(s).add(row.id));
+      setSkipped((s) => { const n = new Set(s); n.delete(row.id); return n; });
+      setChangedElsewhere((s) => new Set(s).add(row.id));
     }
     setLine(out.message);
-    if (out.move) go(reviewNext(ids, index, nowDecided), out.decided ? `${SAID[body.action] ?? "Done"}. ` : "");
+    // Only from where it was sent: review never moves while a decision is out (keys and buttons wait), but if it did,
+    // a late answer must not pull it back.
+    if (out.move && indexNow.current === at) go(reviewNext(ids, at, nowDecided), out.decided ? `${SAID[body.action] ?? "Done"}. ` : "");
   }, [row, busy, act, decided, tab, ids, index, go]);
   const onAction = useCallback((_id: string, body: IdeaActionBody) => void decide(body), [decide]);
   const closeSnooze = useCallback(() => setSnoozeOpen(false), []);
@@ -185,18 +198,21 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
     if (at >= 0) go(at, "Undone. ");
   }, [last, busy, undo, zone, ids, go]);
 
+  /** Back to the list at the idea review is on; from the end screen, the last idea walked that wasn't decided. */
   const leave = useCallback(() => {
-    const at = Math.min(index, queue.length - 1);
+    const at = index < queue.length ? index : reviewNext(ids, queue.length, decided, -1);
     onLeave({ id: queue[at]?.id ?? null, after: ids.slice(at + 1) });
-  }, [index, queue, ids, onLeave]);
+  }, [index, queue, ids, decided, onLeave]);
 
   const againSkipped = () => {
     const rows = queue.filter((o) => skipped.has(o.id) && !decided.has(o.id));
     setRun({ queue: rows, startOffset: 0, total: rows.length });
     setCursor(null);
+    indexNow.current = 0;
     setIndex(0);
     setDecided(new Set());
     setSkipped(new Set());
+    setChangedElsewhere(new Set());
     setArrivals({ arrived: 0, undone: 0 });
     setLast(null);
     setLine(null);
@@ -220,6 +236,8 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
     }
     e.preventDefault();
     if (k === "leave") return leave();
+    // As the buttons: no move while a decision is out.
+    if ((k === "next" || k === "prev") && busy) return;
     if (k === "next") return next();
     if (k === "prev") return prev();
     if (!row || !canDecide || busy) return;
@@ -299,7 +317,7 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
           icon={CheckCheck}
           title="That's every idea"
           headingId="scout-review-end"
-          description={reviewEndText({ startOffset: run.startOffset, totalAtEntry: run.total, decided: decided.size, skipped: skipped.size })}
+          description={reviewEndText({ startOffset: run.startOffset, totalAtEntry: run.total, decided: decided.size, skipped: skipped.size, changed: changedElsewhere.size })}
           action={
             <span className="flex flex-wrap gap-2">
               <Button size="sm" data-review-back onClick={leave}>Back to the list</Button>

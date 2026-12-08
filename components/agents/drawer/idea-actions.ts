@@ -354,13 +354,14 @@ export function reviewNext(ids: readonly string[], index: number, decided: Reado
  * Review's progress: the place in the tab ("40 of 151": where review started, plus the queue index, against the total
  * at entry, fixed), the tally, and the ideas that arrived meanwhile (reviewArrivals). New ideas are not added to the queue.
  */
-export function reviewProgress(p: { startOffset: number; index: number; totalAtEntry: number; decided: number; skipped: number; arrived: number }): { place: string; tally: string; arrived: string | null } {
+export function reviewProgress(p: { startOffset: number; index: number; totalAtEntry: number; decided: number; skipped: number; changed?: number; arrived: number }): { place: string; tally: string; arrived: string | null } {
   const at = p.startOffset + p.index + 1;
   const n = p.arrived;
   return {
     place: `${at} of ${Math.max(p.totalAtEntry, at)}`,
-    tally: `${p.decided} decided · ${p.skipped} skipped`,
-    arrived: n > 0 ? `${n} new ${n === 1 ? "idea" : "ideas"} arrived: ${n === 1 ? "it's" : "they're"} at the end of the list` : null,
+    tally: `${p.decided} decided · ${p.skipped} skipped${p.changed ? ` · ${p.changed} changed elsewhere` : ""}`,
+    // Where they sit depends on the sort (top under Recently found): only that they're in the list, not this review.
+    arrived: n > 0 ? `${n} new ${n === 1 ? "idea" : "ideas"} arrived since you started: ${n === 1 ? "it's" : "they're"} in the list, not in this review` : null,
   };
 }
 
@@ -369,6 +370,8 @@ export function reviewProgress(p: { startOffset: number; index: number; totalAtE
  * decisions only ever lower it (and a total not yet polled after them moves nothing), so only a rise counts, less the
  * ideas a review Undo brought back (`undone`, used up by the rise they cause). Not from the list's hidden rows: those
  * cover only the pages the list loaded, not the ones review fetched itself. Someone else restoring an idea counts too.
+ * It only ever undercounts: decisions (review's or anyone's) inside one poll's window net off against arrivals in it
+ * (5 decisions and a Scout run of 8 read as 3), and an Undo before the poll saw its decision leaves one rise unused.
  */
 export function reviewArrivals(seen: { arrived: number; undone: number }, before: number, now: number): { arrived: number; undone: number } {
   const rise = Math.max(0, now - before);
@@ -377,9 +380,10 @@ export function reviewArrivals(seen: { arrived: number; undone: number }, before
 }
 
 /** The end screen's count: "all 151" only for a walk from the top of the tab. */
-export function reviewEndText(p: { startOffset: number; totalAtEntry: number; decided: number; skipped: number }): string {
-  const walked = p.decided + p.skipped;
-  return `You've been through ${p.startOffset === 0 ? `all ${Math.max(walked, p.totalAtEntry)}` : `${walked} of ${p.totalAtEntry}`}: ${p.decided} decided, ${p.skipped} skipped.`;
+export function reviewEndText(p: { startOffset: number; totalAtEntry: number; decided: number; skipped: number; changed?: number }): string {
+  const changed = p.changed ?? 0;
+  const walked = p.decided + p.skipped + changed;
+  return `You've been through ${p.startOffset === 0 ? `all ${Math.max(walked, p.totalAtEntry)}` : `${walked} of ${p.totalAtEntry}`}: ${p.decided} decided, ${p.skipped} skipped${changed ? `, ${changed} changed elsewhere` : ""}.`;
 }
 
 /** What the drawer list's act answers: what the server moved, or why not. */
