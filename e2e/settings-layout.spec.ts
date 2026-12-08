@@ -1,6 +1,6 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { authFile } from "./global-setup";
-import { requireThrowawayPort } from "./support/port-guard";
+import { requireThrowawayPort, throwawayPort } from "./support/port-guard";
 
 /**
  * Settings on the shared frame (settings redesign, Phase 1a): Roles, Invitations, Languages and Time & scheduling at the
@@ -9,11 +9,11 @@ import { requireThrowawayPort } from "./support/port-guard";
  * Run against the throwaway apps on 3900/3901 (fresh database, migrated, seeded, then the server repo's
  * `scripts/settings-fixture.ts`), with `-c playwright.t2.config.ts`, `PLAYWRIGHT_BASE_URL=http://localhost:3900`,
  * `E2E_ROLES=owner,viewer,readonly` (and `E2E_TIME_BASE` for the time specs run beside it), and `WEB_FEATURES` including
- * `crm` and `data` on the web app.
+ * `crm` and `data` on the web app. Another port: set `E2E_THROWAWAY_PORT` too (e.g. 3961 with PLAYWRIGHT_BASE_URL on it).
  */
 test.setTimeout(180_000);
 const expect = baseExpect.configure({ timeout: 30_000 });
-requireThrowawayPort(3900);
+requireThrowawayPort(throwawayPort());
 
 const SIZES: [number, number][] = [[1722, 900], [1440, 900], [1280, 800], [1024, 768], [768, 1024], [390, 844]];
 const TABS = ["roles", "invitations", "languages", "timezone"] as const;

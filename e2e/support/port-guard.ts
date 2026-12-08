@@ -17,3 +17,16 @@ export function requireThrowawayPort(port: number) {
   test.skip(!onPort(process.env.PLAYWRIGHT_BASE_URL, port), `Set PLAYWRIGHT_BASE_URL to the throwaway web app on port ${port}`);
   test.skip(({ baseURL }) => !onPort(baseURL, port), `The base URL must be the throwaway web app on port ${port}`);
 }
+
+/**
+ * The throwaway web app's port: `fallback` (3900) unless E2E_THROWAWAY_PORT names another, so two throwaway stacks can
+ * run side by side. Never the dev servers' 3100/3101 (they share the production database).
+ */
+export function throwawayPort(fallback = 3900) {
+  const raw = process.env.E2E_THROWAWAY_PORT;
+  const port = raw ? Number(raw) : fallback;
+  if (!Number.isInteger(port) || port <= 0 || port === 3100 || port === 3101) {
+    throw new Error(`E2E_THROWAWAY_PORT must be a throwaway app's port, not ${raw}.`);
+  }
+  return port;
+}
