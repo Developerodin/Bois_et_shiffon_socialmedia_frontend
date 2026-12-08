@@ -100,6 +100,16 @@ const THROUGH = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "sho
  * only to that day of the week, said under its figures (owner N5).
  */
 function AdsBlock({ label, rows, through }: { label?: string; rows: DigestAds[] | null; through?: string }) {
+  // No rows with a `through` day: the platform's sync stopped before the week (review D1), never "No spend".
+  if (!rows && through) {
+    const stalled = <p className="text-sm text-muted-foreground">No data for this week yet (synced through {THROUGH.format(new Date(`${through}T00:00:00Z`))})</p>;
+    return label ? (
+      <div className="mt-2 first:mt-0">
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+        {stalled}
+      </div>
+    ) : stalled;
+  }
   const figures = !rows ? NO_DATA : rows.length ? <Figures items={rows.map((c) => [`${c.currency} spent (${n(purchasesShown(c.purchases))} purchases)`, c.spend])} /> : <p className="text-sm text-muted-foreground">No spend this week</p>;
   const body = rows && through ? (
     <>

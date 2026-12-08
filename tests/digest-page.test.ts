@@ -45,6 +45,11 @@ describe("digest page", () => {
     const html = renderToStaticMarkup(createElement(DigestView, { digests: [{ ...digest, body: { brands: [{ ...brand, sections: [ads] }] } }] }));
     expect(html.match(/Synced through/g)).toHaveLength(1);
     expect(html.indexOf("Synced through")).toBeGreaterThan(html.indexOf("Google Ads"));
+    // Synced only up to a day before the week: no data yet with that day, never "No spend" (review D1).
+    const stalled = { ...ads, data: null, google: [], through: { META: "2026-11-10" } };
+    const html2 = renderToStaticMarkup(createElement(DigestView, { digests: [{ ...digest, body: { brands: [{ ...brand, sections: [stalled] }] } }] }));
+    expect(html2).toMatch(/Meta Ads.*No data for this week yet \(synced through 10 Nov\)/);
+    expect(html2.match(/No spend this week/g)).toHaveLength(1); // Google's, a real week without spend
   });
 
   it("lists the week's ads alerts under the ads figures, as text", () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DayPair } from "@/components/data/day-pair";
-import { campaignParam, chartPoints, firstSyncRunning, parseCampaignParam, partialNote, pickCurrency, syncLines } from "@/components/performance/ads-days";
+import { campaignParam, chartPoints, closeHow, firstSyncRunning, notSyncedFor, parseCampaignParam, partialNote, pickCurrency, syncLines, withoutCampaign } from "@/components/performance/ads-days";
 import { DaysTable } from "@/components/performance/ads-days-view";
 import type { AdsDaysCurrency, AdsDaysDto, AdsFigures, AdsGridDay, DataSourceDto } from "@/shared";
 
@@ -19,6 +19,30 @@ describe("?campaign= (owner B5)", () => {
     expect(parseCampaignParam("META.act_123.456")).toEqual({ platform: "META", accountId: "act_123", campaignId: "456" });
     expect(campaignParam({ platform: "GOOGLE", accountId: "1234567890", campaignId: "99" })).toBe("GOOGLE.1234567890.99");
     for (const bad of [null, "", "META.act_1", "TIKTOK.a.b", "META.act 1.2", "META.a.b.c", `META.a.${"x".repeat(65)}`, "META.<script>.1"]) expect(parseCampaignParam(bad), String(bad)).toBeNull();
+  });
+});
+
+describe("a stalled platform is not 'no spend' (review L1)", () => {
+  it("not synced for the range when its first sync runs or its sync stopped before the range's first day", () => {
+    expect(notSyncedFor(null, "2026-11-08")).toBe(true);
+    expect(notSyncedFor({ from: "2026-06-01", through: "2026-11-07" }, "2026-11-08")).toBe(true);
+    expect(notSyncedFor({ from: "2026-06-01", through: "2026-11-08" }, "2026-11-08")).toBe(false);
+    expect(notSyncedFor(undefined, "2026-11-08")).toBe(false);
+  });
+});
+
+describe("closing the campaign panel (review W1)", () => {
+  const base = "https://app.test/performance?tab=ads&from=2026-11-08&to=2026-12-07";
+  it("goes Back only when this page pushed the entry and nothing but ?campaign= changed since", () => {
+    const pushed = withoutCampaign(`${base}&campaign=META.a.b`);
+    expect(pushed).toBe(base);
+    expect(closeHow(pushed, `${base}&campaign=META.a.b`)).toBe("back");
+    expect(closeHow(pushed, `${base}&campaign=GOOGLE.1.2`)).toBe("back"); // another campaign: replaced in place, same base
+  });
+  it("removes the param in place after a range change, or when the panel came from a link", () => {
+    const pushed = withoutCampaign(base);
+    expect(closeHow(pushed, "https://app.test/performance?tab=ads&from=2025-12-08&to=2026-12-07&campaign=META.a.b")).toBe("replace");
+    expect(closeHow(null, `${base}&campaign=META.a.b`)).toBe("replace");
   });
 });
 

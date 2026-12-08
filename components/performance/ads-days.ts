@@ -57,3 +57,25 @@ export function syncLines(synced: AdsDaysDto["synced"], range: DateRange, source
 
 /** True while some connected platform hasn't finished its first sync: the tab says so instead of "No ad spend". */
 export const firstSyncRunning = (synced: AdsDaysDto["synced"]) => Object.values(synced).some((w) => w === null);
+
+/** The page's URL without `?campaign=`: what has to be unchanged for Back to land on the same page. */
+export function withoutCampaign(href: string): string {
+  const url = new URL(href);
+  url.searchParams.delete("campaign");
+  return url.toString();
+}
+
+/**
+ * How closing the campaign panel leaves the URL (review W1). "back" only when this page pushed the panel's entry and
+ * nothing else in the URL has changed since (`pushedBase`: the URL without `campaign` at push time); a range picked
+ * while the panel was open replaced that entry, so Back would bring the old range back: then the param is removed
+ * in place.
+ */
+export function closeHow(pushedBase: string | null, href: string): "back" | "replace" {
+  return pushedBase !== null && withoutCampaign(href) === pushedBase ? "back" : "replace";
+}
+
+/** A platform with nothing synced on or after `from` (its first sync, or a sync that stopped before the range). */
+export function notSyncedFor(w: AdsDaysDto["synced"][AdBudgetPlatform], from: string): boolean {
+  return w === null || (w !== undefined && w.through < from);
+}

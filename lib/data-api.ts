@@ -73,7 +73,7 @@ export const presetRange = (days: number, end: string): DateRange => ({ from: ad
 export const defaultRange = (timeZone: string | null | undefined, syncedThrough?: string | null, now = new Date()): DateRange =>
   presetRange(DEFAULT_DAYS, presetEnd(zoneToday(timeZone, now), syncedThrough));
 
-/** The range in the URL when it is real, in order and at most 90 days; else the 28 days ending on `end`. */
+/** The range in the URL when it is real, in order and at most SEARCH_RANGE_MAX_DAYS (366) days; else the 28 days ending on `end`. */
 export function readRange(params: URLSearchParams, end: string): DateRange {
   const from = params.get("from") ?? "";
   const to = params.get("to") ?? "";

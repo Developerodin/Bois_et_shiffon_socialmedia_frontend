@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { DayPair } from "@/components/data/day-pair";
 import { money, Stat } from "@/components/data/shared";
-import { campaignParam, campaignQuery, chartPoints, parseCampaignParam, pickCurrency, type CampaignRef } from "@/components/performance/ads-days";
+import { campaignParam, campaignQuery, chartPoints, closeHow, parseCampaignParam, pickCurrency, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
@@ -130,7 +130,8 @@ export function AdsDaysSection({ days, base, range }: { days: AdsDaysDto; base: 
 export function useCampaignParam() {
   const raw = useSearchParams().get("campaign");
   const open = parseCampaignParam(raw);
-  const pushed = useRef(false);
+  // The URL without `campaign` when this page pushed the panel's entry; null when it didn't (opened from a link).
+  const pushedBase = useRef<string | null>(null);
   const write = useCallback((value: string | null, how: "push" | "replace") => {
     const url = new URL(window.location.href);
     if (value) url.searchParams.set("campaign", value);
@@ -141,18 +142,18 @@ export function useCampaignParam() {
   }, []);
   useEffect(() => {
     if (raw !== null && !open) write(null, "replace");
-    if (raw === null) pushed.current = false;
+    if (raw === null) pushedBase.current = null;
   }, [raw, open, write]);
   const show = (c: CampaignRef) => {
     if (raw !== null) return write(campaignParam(c), "replace");
-    pushed.current = true;
+    pushedBase.current = withoutCampaign(window.location.href);
     write(campaignParam(c), "push");
   };
   const close = () => {
-    if (pushed.current) {
-      pushed.current = false;
-      window.history.back();
-    } else write(null, "replace");
+    const how = closeHow(pushedBase.current, window.location.href);
+    pushedBase.current = null;
+    if (how === "back") window.history.back();
+    else write(null, "replace");
   };
   return { open, show, close };
 }

@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { money, Stat } from "@/components/data/shared";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { AdBudgets } from "@/components/performance/ad-budgets";
-import { firstSyncRunning, syncLines } from "@/components/performance/ads-days";
+import { firstSyncRunning, notSyncedFor, syncLines } from "@/components/performance/ads-days";
 import { AdsDaysSection, CampaignPeek, useCampaignParam } from "@/components/performance/ads-days-view";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
@@ -199,7 +199,8 @@ function AdsTabBody({ workspaceId, brandId, days, sources, canManage, canSetBudg
                 {b.totals.length ? (
                   b.totals.map((t) => <Totals key={t.currency} now={t} prev={b.previous.find((p) => p.currency === t.currency)} compare={b.previousCovered} />)
                 ) : (
-                  <p className="text-sm text-muted-foreground">No spend in these dates.</p>
+                  // Synced only up to a day before the range (stalled), or still in its first sync: not a period without spend (review L1).
+                  <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[b.platform], from) ? "Not synced for these dates yet." : "No spend in these dates."}</p>
                 )}
               </div>
             ))}
