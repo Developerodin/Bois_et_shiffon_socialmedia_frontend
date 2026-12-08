@@ -60,3 +60,11 @@ describe("Scout's drawer list: the count, Load more and the scroll-loading stop 
     expect(html).not.toContain("Load more");
   });
 });
+
+describe("Scout's drawer toolbar on a phone", () => {
+  it("never squeezes the search field: a minimum width beside the controls, its own row under 28rem of the drawer", () => {
+    m.pages = pages({});
+    const html = render();
+    expect(html).toMatch(/<label class="[^"]*basis-44[^"]*@max-md:basis-full[^"]*"><span class="sr-only">Search ideas by title/);
+  });
+});

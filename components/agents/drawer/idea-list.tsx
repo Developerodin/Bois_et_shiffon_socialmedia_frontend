@@ -78,7 +78,9 @@ function SearchField({ value, onChange }: { value: string; onChange: (q: string)
     return () => clearTimeout(t);
   }, [text, value, onChange]);
   return (
-    <label className="relative flex min-w-0 flex-1 items-center">
+    // At least 11rem beside the toolbar's controls (they wrap past it, never squeeze it); a row of its own when the
+    // drawer body is under 28rem (a phone, a 400 px drawer).
+    <label className="relative flex min-w-0 flex-1 basis-44 items-center @max-md:basis-full">
       <span className="sr-only">Search ideas by title</span>
       <Search aria-hidden className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
       <Input type="search" value={text} maxLength={200} placeholder="Search ideas" onChange={(e) => setText(e.target.value)} className="h-8 pl-8 text-xs md:text-xs pointer-coarse:h-11" />
