@@ -102,13 +102,13 @@ export function RoleCard({ workspaceId, role: r, canEdit, canDelete, canSeeHolde
   );
 }
 
-/** "Who has this role": fetched when the card opens, never per card in the list. */
-function Holders({ workspaceId, roleId }: { workspaceId: string; roleId: string }) {
+/** "Who has this role" (or `title`): fetched when shown, never per card in the list. */
+export function Holders({ workspaceId, roleId, title = "Who has this role" }: { workspaceId: string; roleId: string; title?: string }) {
   const fetcher = useCallback(() => settingsApi.roleHolders(workspaceId, roleId), [workspaceId, roleId]);
   const { state, reload } = useLoad<RoleHolders>(fetcher);
   return (
     <div>
-      <h5 className="text-xs font-medium text-muted-foreground">Who has this role</h5>
+      <h5 className="text-xs font-medium text-muted-foreground">{title}</h5>
       {state.kind === "loading" ? (
         <p className="mt-1 text-sm text-muted-foreground" role="status">Loading…</p>
       ) : state.kind === "error" ? (

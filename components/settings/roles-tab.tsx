@@ -12,7 +12,7 @@ import {
   type Load,
 } from "@/components/settings/shared";
 import { SettingsTab } from "@/components/settings/settings-frame";
-import { RoleDialog } from "@/components/settings/role-dialog";
+import { RoleDrawer } from "@/components/settings/role-drawer";
 import { RoleCard } from "@/components/settings/role-card";
 
 const holdersText = (n: number) => (n === 1 ? "1 person holds" : `${n} people hold`);
@@ -111,11 +111,12 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
         {list}
       </LoadedSection>
       {editing !== null ? (
-        <RoleDialog
+        <RoleDrawer
           workspaceId={workspaceId}
           role={editing === "new" ? null : editing}
           catalog={catalog.state}
           onRetryCatalog={catalog.reload}
+          canSeeHolders={seeHolders}
           onClose={() => setEditing(null)}
           onSaved={reload}
         />
