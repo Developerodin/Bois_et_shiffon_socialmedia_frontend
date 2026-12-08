@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, ChevronDown, ChevronRight, Compass, FileText, LineChart, LoaderCircle, PenLine, ShieldCheck, type LucideIcon } from "lucide-react";
@@ -27,6 +28,8 @@ import { navigate } from "@/lib/workspace-view";
 import { MAX_WORKFLOW_POSTS } from "@/shared";
 
 const COLLAPSED_KEY = "agent-strip.collapsed.v1";
+/** Where a placement remembers open/closed: a default-collapsed one (Month) keeps its own choice. */
+const collapsedKeyOf = (defaultCollapsed: boolean) => (defaultCollapsed ? `${COLLAPSED_KEY}.compact` : COLLAPSED_KEY);
 // Module-level: useJob restarts its polling when these change.
 const pickAgents = (d: { agents: AgentSummary[] }) => d.agents;
 const pickIdeas = (d: { opportunities: { status: string }[] }) => d.opportunities;
@@ -154,12 +157,12 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const price = { brief: useRunPrice(priceWs, "brief"), analyst: useRunPrice(priceWs, "analyst") };
   const [starting, setStarting] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  // Open or closed per placement, remembered per browser ("1" closed, "0" open; nothing saved: the placement's default).
+  const { value: collapsed, pick: pickCollapsed } = useStoredChoice(collapsedKeyOf(defaultCollapsed), (raw) => (raw === null ? defaultCollapsed : raw === "1"), defaultCollapsed, { serialize: (c) => (c ? "1" : "0") });
   // No transitions until the stored open/closed state is applied: the card never animates from the default to it.
   const [ready, setReady] = useState(false);
   const bodyId = useId();
-  // Where this placement remembers open/closed: a default-collapsed one (Month) keeps its own choice.
-  const collapsedKey = defaultCollapsed ? `${COLLAPSED_KEY}.compact` : COLLAPSED_KEY;
+  const collapsedKey = collapsedKeyOf(defaultCollapsed);
   const workflowId = useCurrentWorkflowId(base, !canRead);
   const workflow = useWorkflow(base, workflowId ?? null, !canRead).data;
   const [workflowOpen, setWorkflowOpen] = useState(false);
@@ -176,13 +179,6 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const linked = linkedWorkflow(useSearchParams().toString());
   const gate = workflow ? gateOf(workflow.status) : null;
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(collapsedKey);
-      setCollapsed(stored === null ? defaultCollapsed : stored === "1");
-    } catch {
-      // storage blocked: the placement's default
-      setCollapsed(defaultCollapsed);
-    }
     // Two frames: the stored state's render has painted before transitions switch on.
     let id = requestAnimationFrame(() => {
       id = requestAnimationFrame(() => setReady(true));
@@ -199,16 +195,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
     if (!canRead || !wfStatus || !before || before === wfStatus) return;
     void Promise.all([fetchShared(`${base}/content`, true), fetchShared(`${base}/opportunities`, true)]).catch(() => undefined);
   }, [wfStatus, base, canRead]);
-  const toggle = () => {
-    setCollapsed((c) => {
-      try {
-        localStorage.setItem(collapsedKey, c ? "0" : "1");
-      } catch {
-        // ignore
-      }
-      return !c;
-    });
-  };
+  const toggle = () => pickCollapsed(!collapsed);
   // As Plan with agents starts one: the team language first, then the run; the strips share the agents list and poll.
   async function start(agent: string) {
     setStarting(agent);

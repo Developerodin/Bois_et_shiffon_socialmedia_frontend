@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronRight, GripVertical, LayoutPanelLeft, MoreHorizontal, RotateCcw, X } from "lucide-react";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
@@ -98,11 +99,19 @@ export function PanelLayout<Id extends string>({
   previewing?: Id | null;
 }) {
   const ids = panels.map((p) => p.id);
-  const [layout, setLayout] = useState<Layout<Id>>(presets[0].layout);
+  // The saved arrangement, read once after mount (server and client render the same first); a corrupt one keeps the
+  // preset. setLayout changes it without saving (a divider mid-drag, a panel focused from a link); commit saves.
+  const { value: layout, set: setLayout, pick: saveLayout } = useStoredChoice<Layout<Id>>(
+    storageKey,
+    (raw) => (raw ? sanitize(JSON.parse(raw), ids, presets[0].layout) : presets[0].layout),
+    presets[0].layout,
+    { serialize: (l) => JSON.stringify(l) },
+  );
   const wide = useLg();
   const [mobilePanel, setMobilePanel] = useState<Id | null>(null);
   const [dropHint, setDropHint] = useState<string | null>(null);
-  const [hintSeen, setHintSeen] = useState(true);
+  // Hidden until read, so it never flashes for someone who closed it.
+  const { value: hintSeen, pick: pickHintSeen } = useStoredChoice(`${storageKey}.hint`, (raw) => raw === "1", true, { serialize: () => "1" });
   const dragging = useRef<Id | null>(null);
   const [dragOn, setDragOn] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -117,18 +126,6 @@ export function PanelLayout<Id extends string>({
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => setSlot(document.getElementById(TOPBAR_SLOT_ID)), []);
 
-  // Load the saved arrangement once (after mount, so server and client render the same first).
-  useEffect(() => {
-    try {
-      setHintSeen(localStorage.getItem(`${storageKey}.hint`) === "1");
-      const saved = localStorage.getItem(storageKey);
-      if (saved) setLayout(sanitize(JSON.parse(saved), ids, presets[0].layout));
-    } catch {
-      // storage blocked or corrupt: keep the preset
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storageKey]);
-
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const flash = useRef<{ el: Element; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -142,15 +139,9 @@ export function PanelLayout<Id extends string>({
 
   const commit = useCallback(
     (next: Layout<Id>) => {
-      const clean = { ...next, columns: next.columns.filter((c) => c.panels.length) };
-      setLayout(clean);
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(clean));
-      } catch {
-        // ignore
-      }
+      saveLayout({ ...next, columns: next.columns.filter((c) => c.panels.length) });
     },
-    [storageKey],
+    [saveLayout],
   );
 
   const visible = layout.columns.flatMap((c) => c.panels);
@@ -289,7 +280,7 @@ export function PanelLayout<Id extends string>({
     if (!focus) return;
     setMobilePanel(focus.id);
     setLayout((l) => withPanel(l, focus.id));
-  }, [focus]);
+  }, [focus, setLayout]);
 
   // Scrolls to a showing panel and flashes it. After an expand or add, it waits for the render that shows it.
   const revealAfter = useRef<Id | null>(null);
@@ -386,14 +377,7 @@ export function PanelLayout<Id extends string>({
           <button
             type="button"
             className="rounded px-1.5 py-1 font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => {
-              setHintSeen(true);
-              try {
-                localStorage.setItem(`${storageKey}.hint`, "1");
-              } catch {
-                // ignore
-              }
-            }}
+            onClick={() => pickHintSeen(true)}
           >
             Got it
           </button>

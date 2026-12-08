@@ -57,8 +57,17 @@ describe("Cards / Lines in Scout's drawer", () => {
 
   it("an unknown or blocked saved view is Cards", () => {
     localStorage.setItem("scout-ideas.view.v1", "grid");
+    const r = render(list());
+    expect(screen.getByRole("radio", { name: "Cards" })).toHaveProperty("checked", true);
+    r.unmount();
+    localStorage.setItem("scout-ideas.view.v1", "lines");
+    const blocked = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
     render(list());
     expect(screen.getByRole("radio", { name: "Cards" })).toHaveProperty("checked", true);
+    expect(document.querySelector("[data-idea-id]")!.getAttribute("data-compact")).toBe("false");
+    blocked.mockRestore();
   });
 
   it("shows the logo chips and no Active filters row; a chip sets the same filter as the menu", () => {
@@ -78,5 +87,20 @@ describe("PlatformQuickChips", () => {
     expect(onChange).toHaveBeenCalledWith(toggleValue(["instagram"], "facebook"));
     act(() => void fireEvent.click(screen.getByRole("button", { name: "Instagram, 3 ideas" })));
     expect(onChange).toHaveBeenLastCalledWith([]);
+  });
+});
+
+describe("the sentinel after the saved view is read", () => {
+  it("is observed once mounted, and coming into view loads the next page", async () => {
+    const loadMore = vi.fn(async () => {});
+    StubIntersectionObserver.reset();
+    m.pages = { ...m.pages, hasMore: true, total: 50, loadMore };
+    render(list());
+    const sentinel = document.querySelector("[data-ideas-sentinel]")!;
+    sentinel.getBoundingClientRect = () => ({ top: 100, bottom: 101, width: 300, height: 1 }) as DOMRect;
+    const io = StubIntersectionObserver.instances.find((x) => x.targets.has(sentinel));
+    expect(io).toBeTruthy();
+    await act(async () => io!.trigger([{ target: sentinel, isIntersecting: true }] as never));
+    expect(loadMore).toHaveBeenCalled();
   });
 });

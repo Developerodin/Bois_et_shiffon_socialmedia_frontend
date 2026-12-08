@@ -32,7 +32,8 @@ describe("Scout's drawer list: the count, Load more and the scroll-loading stop 
     expect(html).toContain("Showing 40 of 151");
     expect(html).toContain("Load more");
     expect(html).toMatch(/class="sr-only"> ideas, showing 40 of 151</);
-    expect(html).toContain("data-ideas-sentinel");
+    // The cards and the sentinel wait for the saved Cards / Lines, read after mount: none in a server render.
+    expect(html).not.toContain("data-ideas-sentinel");
     expect(html).not.toContain("Scroll loading stops");
   });
 

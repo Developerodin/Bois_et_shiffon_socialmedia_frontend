@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { peekKey, type View } from "@/lib/workspace-view";
+import { useStoredChoice } from "@/components/shell/use-stored-choice";
 
 export const PEEK_WIDTH = 560;
 const WIDTH_KEY = "peek.width.v1";
 /** The widest the peek gets: the smaller of 1000 px and 75% of the viewport. */
 export const peekMax = (viewport: number) => Math.round(Math.min(1000, viewport * 0.75));
+/** The saved width, clamped only from below (the window clamps it again); nothing saved: the default. */
+const parseWidth = (raw: string | null) => (raw ? clampPeekWidth(Number(raw), Infinity) : PEEK_WIDTH);
 /** The peek's width: 400 px up to `peekMax` (the cap wins on a narrow viewport). */
 export const clampPeekWidth = (w: number, viewport: number) => Math.round(Math.min(peekMax(viewport), Math.max(400, Number.isFinite(w) ? w : PEEK_WIDTH)));
 
@@ -16,15 +19,9 @@ export const clampPeekWidth = (w: number, viewport: number) => Math.round(Math.m
  * window made wide again gets it back), `max` the real cap. `resize` clamps and saves, unless `save` is false (mid-drag).
  */
 export function usePeekWidth() {
-  const [wanted, setWidth] = useState(PEEK_WIDTH);
+  const { value: wanted, set: setWidth, pick } = useStoredChoice(WIDTH_KEY, parseWidth, PEEK_WIDTH);
   const [viewport, setViewport] = useState<number | null>(null);
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(WIDTH_KEY);
-      if (saved) setWidth(clampPeekWidth(Number(saved), Infinity));
-    } catch {
-      // storage blocked: the default width
-    }
     const onResize = () => setViewport(window.innerWidth);
     onResize();
     window.addEventListener("resize", onResize);
@@ -32,14 +29,9 @@ export function usePeekWidth() {
   }, []);
   const resize = useCallback((w: number, save = true) => {
     const next = clampPeekWidth(w, window.innerWidth);
-    setWidth(next);
-    if (!save) return;
-    try {
-      localStorage.setItem(WIDTH_KEY, String(next));
-    } catch {
-      // ignore
-    }
-  }, []);
+    if (save) pick(next);
+    else setWidth(next);
+  }, [pick, setWidth]);
   return { width: viewport ? clampPeekWidth(wanted, viewport) : wanted, max: viewport ? peekMax(viewport) : 1000, resize };
 }
 

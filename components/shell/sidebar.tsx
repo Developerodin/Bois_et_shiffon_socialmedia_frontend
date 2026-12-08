@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Camera, Clapperboard, FileText, Globe, Images, Inbox, LayoutDashboard, Menu, Package, Plug, PenSquare, Search, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
@@ -68,24 +69,10 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
 
   // The person can reorder their agents by dragging, or with Alt+Up/Down on a focused row. Read after mount so the
   // server render and the first client render match.
-  const [order, setOrder] = useState<string[] | null>(null);
+  const { value: order, pick: saveOrder } = useStoredChoice<string[] | null>(AGENT_ORDER_KEY, parseOrder, null, { serialize: (v) => JSON.stringify(v), sync: "agent-order" });
   const [dragId, setDragId] = useState<string | null>(null);
   // The desktop sidebar and the phone sheet are two instances: "agent-order" (same tab) and `storage` (other tabs)
-  // make each re-read the saved order.
-  useEffect(() => {
-    const read = () => {
-      try {
-        setOrder(parseOrder(localStorage.getItem(AGENT_ORDER_KEY)));
-      } catch {}
-    };
-    read();
-    window.addEventListener("agent-order", read);
-    window.addEventListener("storage", read);
-    return () => {
-      window.removeEventListener("agent-order", read);
-      window.removeEventListener("storage", read);
-    };
-  }, []);
+  // make each re-read the saved order (useStoredChoice's `sync`).
   // Moving a row down re-inserts the focused link, which drops focus: put it back after the move.
   const links = useRef(new Map<string, HTMLAnchorElement>());
   const refocus = useRef<string | null>(null);
@@ -95,12 +82,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
   }, [order]);
   const agents = applyOrder(agentList, order);
   const reorder = (from: number, to: number) => {
-    const next = move(agents, from, to).map((e) => e.id);
-    setOrder(next);
-    try {
-      localStorage.setItem(AGENT_ORDER_KEY, JSON.stringify(next));
-      window.dispatchEvent(new Event("agent-order"));
-    } catch {}
+    saveOrder(move(agents, from, to).map((e) => e.id));
   };
 
   return (

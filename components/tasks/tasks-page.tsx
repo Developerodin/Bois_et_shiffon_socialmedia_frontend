@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -41,17 +42,14 @@ export function TasksPage({ workspaceId, brandId, userId, perms, crm, blog, seoH
   const canAssign = all && perms.includes("tasks.manage");
   const fallback: TaskListView = all ? "open" : "mine";
   const team = useTaskPeople(base, canAssign);
-  // Read after mount so the server render and the first client render match.
-  const [saved, setSaved] = useState<{ view: TaskListView; layout: TaskLayout } | null>(null);
-  // The saved choice, read once after mount.
-  useEffect(() => {
-    let raw: string | null = null;
-    try {
-      raw = localStorage.getItem(TASKS_VIEW_KEY);
-    } catch {}
-    setSaved((s) => s ?? readSaved(raw, fallback));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once after mount; the permissions don't change on this page
-  }, []);
+  // Read after mount so the server render and the first client render match; nothing shows until it is read (`loaded`).
+  // The fallback view follows the permissions, which don't change on this page.
+  const { value: saved, set: setSaved, pick: remember, loaded } = useStoredChoice<{ view: TaskListView; layout: TaskLayout }>(
+    TASKS_VIEW_KEY,
+    (raw) => readSaved(raw, fallback),
+    readSaved(null, fallback),
+    { serialize: JSON.stringify },
+  );
   // A link to one view (Today's group headers: ?view=approvals, the sidebar's Performance: ?view=open) shows that list,
   // for this visit only, each time a link brings one, also when this page is already open (the sidebar from Website).
   // Then the parameter leaves the URL (no history entry), so a reload or a shared link shows the person's own choice.
@@ -60,21 +58,15 @@ export function TasksPage({ workspaceId, brandId, userId, perms, crm, blog, seoH
     if (viewParam === null) return;
     const linked = TASK_LIST_VIEWS.find((v) => v.value === viewParam)?.value;
     // From the calendar, the List: the calendar leaves undated tasks out, and approvals often have no due day.
-    if (linked) setSaved((s) => ({ view: linked, layout: !s || s.layout === "calendar" ? "list" : s.layout }));
+    if (linked) setSaved((s) => ({ view: linked, layout: s.layout === "calendar" ? "list" : s.layout }));
     const q = new URLSearchParams(search.toString());
     q.delete("view");
     const s = q.toString();
     navigate(router, s ? `${pathname}?${s}` : pathname, pathname, "replace");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when a link brings a view, not on other URL changes
   }, [viewParam]);
-  const { view, layout } = saved ?? readSaved(null, fallback);
+  const { view, layout } = saved;
 
-  const remember = (next: { view: TaskListView; layout: TaskLayout }) => {
-    setSaved(next);
-    try {
-      localStorage.setItem(TASKS_VIEW_KEY, JSON.stringify(next));
-    } catch {}
-  };
   // Both filters change the URL in place (no server round trip); the lists re-read on their new query.
   const setParams = (next: { area?: AreaParam; source?: SourceParam }) => {
     const q = new URLSearchParams(search.toString());
@@ -124,7 +116,7 @@ export function TasksPage({ workspaceId, brandId, userId, perms, crm, blog, seoH
         </div>
       </div>
       {layout === "board" ? <p className="-mt-2 text-xs text-muted-foreground">The board shows every open task and the last 30 days&rsquo; done ones.</p> : null}
-      {saved === null ? null : layout === "board" ? (
+      {!loaded ? null : layout === "board" ? (
         <TaskBoard base={base} area={area} source={source} />
       ) : layout === "calendar" ? (
         <TaskCalendar base={base} view={view} area={area} source={source} />

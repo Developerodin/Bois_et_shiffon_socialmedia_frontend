@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, Check, ListFilter, Search, Undo2, X } from "lucide-react";
 import type { DrawerOutputsProps } from "@/components/agents/drawer/scout-outputs";
 import { parseIdeasView, type IdeasView } from "@/components/agents/drawer/drawer-lists";
+import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { IdeaCard, SnoozeMenu } from "@/components/agents/drawer/idea-card";
 import { JumpToTop } from "@/components/agents/drawer/jump-to-top";
 import {
@@ -185,24 +186,9 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
 
-  // Cards or Lines, remembered per browser; read after mount so the server render and the first client render agree.
-  // Copied from the calendar's cal.view.v1 (content-panels.tsx); blocked storage: Cards every time.
-  const [view, setView] = useState<IdeasView>("cards");
-  useEffect(() => {
-    try {
-      setView(parseIdeasView(localStorage.getItem(VIEW_KEY)));
-    } catch {
-      // storage blocked: Cards
-    }
-  }, []);
-  const pickView = (v: IdeasView) => {
-    setView(v);
-    try {
-      localStorage.setItem(VIEW_KEY, v);
-    } catch {
-      // ignore
-    }
-  };
+  // Cards or Lines, remembered per browser. Until it is read the cards wait (`viewRead`), so a reopened drawer with page 1
+  // cached never shows a frame of Cards first.
+  const { value: view, pick: pickView, loaded: viewRead } = useStoredChoice<IdeasView>(VIEW_KEY, parseIdeasView, "cards");
 
   const set = useCallback((f: IdeasFilter) => setFilter({ ...f, sort: f.sort === "overlooked" && f.status !== "review" ? "best" : f.sort }), [setFilter]);
   const setTab = (t: IdeaTab) => {
@@ -502,7 +488,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
         ) : (
           <>
             {ideas.failed && <p role="status" className="pb-2 text-xs text-muted-foreground">Couldn&rsquo;t refresh. Showing the last update.</p>}
-            <ul ref={listRef} aria-label="Ideas" aria-describedby="scout-ideas-keys" aria-busy={ideas.updating || ideas.more === "loading"} onKeyDown={onKeyDown} className={cn("flex flex-col gap-2 pb-4 transition-opacity motion-reduce:transition-none", ideas.updating && "opacity-60")}>
+            {/* Held until the saved Cards / Lines is read (one frame), the sentinel too, so it can't load a page meanwhile. */}
+            {!viewRead ? <ListSkeleton label="Loading ideas" rows={3} /> : <ul ref={listRef} aria-label="Ideas" aria-describedby="scout-ideas-keys" aria-busy={ideas.updating || ideas.more === "loading"} onKeyDown={onKeyDown} className={cn("flex flex-col gap-2 pb-4 transition-opacity motion-reduce:transition-none", ideas.updating && "opacity-60")}>
               {items.map((o) => (
                 <IdeaCard
                   key={o.id}
@@ -531,8 +518,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
                   compact={view === "lines"}
                 />
               ))}
-            </ul>
-            <div ref={sentinelRef} aria-hidden data-ideas-sentinel className="h-px" />
+            </ul>}
+            {viewRead && <div ref={sentinelRef} aria-hidden data-ideas-sentinel className="h-px" />}
             {ideas.hasMore && (
               <div className="flex flex-wrap items-center gap-2 pb-4">
                 <Button size="sm" variant="secondary" onClick={() => void ideas.loadMore()} disabled={ideas.more === "loading"}>

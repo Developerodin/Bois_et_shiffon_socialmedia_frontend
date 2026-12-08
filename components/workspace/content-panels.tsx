@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
@@ -480,6 +481,7 @@ const STATUS_GROUP_LABEL: Record<keyof typeof STATUS_GROUPS, string> = { toWrite
 const NEED_LABEL = { overdue: "Overdue", blocked: "Blocked", week: "Next 7 days" } as const;
 const VIEW_KEY = "cal.view.v1";
 type CalendarView = "list" | "month";
+const parseCalendarView = (raw: string | null): CalendarView => (raw === "month" ? "month" : "list");
 type FilterProduct = { id: string; name: string; imageUrl: string | null; sku: string | null };
 type FilteredAnswer = { items: ContentItem[]; filterProducts?: FilterProduct[] };
 // Module-level: useJob restarts its polling when `pick` changes.
@@ -542,22 +544,8 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     setMonthFrom(null);
   }, [base]);
   // List or Month, remembered per browser; read after mount so the server render and the first client render agree.
-  const [view, setView] = useState<CalendarView>("list");
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(VIEW_KEY) === "month") setView("month");
-    } catch {
-      // storage blocked: List
-    }
-  }, []);
-  const pickView = (v: CalendarView) => {
-    setView(v);
-    try {
-      localStorage.setItem(VIEW_KEY, v);
-    } catch {
-      // ignore
-    }
-  };
+  // A link's ?at= opens Month for this visit only (set, not saved).
+  const { value: view, set: setView, pick: pickView } = useStoredChoice<CalendarView>(VIEW_KEY, parseCalendarView, "list");
   const viewSwitch = (
     // One height with the toolbar's buttons and selects (32 px); the chosen view carries the --control outline chosen tabs use.
     <div role="tablist" aria-label="Calendar view" className="flex h-8 items-center gap-0.5 rounded-full border border-border bg-muted p-0.5 text-xs pointer-coarse:h-auto">
@@ -586,7 +574,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     atApplied.current = at;
     setView("month");
     setMonth(hit ? { y: Number(hit[1]), m: Number(hit[2]) - 1 } : zoneMonth(new Date(at), zone));
-  }, [at, brandZone, zone]);
+  }, [at, brandZone, zone, setView]);
   // Opens the new post in the post view, like a calendar row.
   const canCreate = perms.includes("content.create");
   // A channel's calendar offers that channel's posts in New post, starting on it.
