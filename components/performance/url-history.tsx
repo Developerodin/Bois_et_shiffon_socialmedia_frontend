@@ -146,16 +146,20 @@ function Shell({ title, actions, children }: { title?: ReactNode; actions?: Reac
   );
 }
 
-function Search({ search }: { search: NonNullable<UrlHistoryDto["search"]> }) {
+export function Search({ search }: { search: NonNullable<UrlHistoryDto["search"]> }) {
   const t: SearchMetrics = search.totals;
-  const b: SearchMetrics = search.previous;
+  // No "was" figures when the previous period starts before the site's stored history (owner).
+  const b: SearchMetrics | undefined = search.previousCovered ? search.previous : undefined;
   return (
     <div className="flex flex-col gap-4">
+      {!search.previousCovered && search.dataFrom ? (
+        <p className="text-xs text-muted-foreground">Search Console data from {dayLabel(search.dataFrom)}, so there&apos;s no comparison with the days before.</p>
+      ) : null}
       <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 sm:grid-cols-4">
-        <Stat label="Clicks" value={num(t.clicks)} before={num(b.clicks)} delta={change(t.clicks, b.clicks)} />
-        <Stat label="Impressions" value={num(t.impressions)} before={num(b.impressions)} delta={change(t.impressions, b.impressions)} />
-        <Stat label="Click-through rate" value={pct(t.ctr)} before={pct(b.ctr)} />
-        <Stat label="Average position (lower is better)" value={pos(t.position)} before={pos(b.position)} />
+        <Stat label="Clicks" value={num(t.clicks)} before={b && num(b.clicks)} delta={b && change(t.clicks, b.clicks)} />
+        <Stat label="Impressions" value={num(t.impressions)} before={b && num(b.impressions)} delta={b && change(t.impressions, b.impressions)} />
+        <Stat label="Click-through rate" value={pct(t.ctr)} before={b && pct(b.ctr)} />
+        <Stat label="Average position (lower is better)" value={pos(t.position)} before={b && pos(b.position)} />
       </div>
       <details className="text-sm">
         <summary className="cursor-pointer py-1 text-xs text-muted-foreground hover:text-foreground">By day</summary>

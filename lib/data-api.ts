@@ -31,7 +31,8 @@ export function useReloadOnFocus(reload: () => void, state: { kind: string }) {
 // ---- Date range: brand-local YYYY-MM-DD days carried in ?from&to ----
 
 export type { DateRange };
-export const PRESETS = [7, 28, 90] as const;
+/** 365 = "12 months" (the last 365 days); custom ranges go to SEARCH_RANGE_MAX_DAYS (366, a leap year's 12 months). */
+export const PRESETS = [7, 28, 90, 365] as const;
 export const DEFAULT_DAYS = 28;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;

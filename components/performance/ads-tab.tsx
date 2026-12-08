@@ -39,19 +39,31 @@ export const PLATFORM_NOTE: Record<AdBudgetPlatform, string> = {
   GOOGLE: "Google Ads: purchases are conversions in the Purchase category only, as Google attributes them, so they can be fractional and keep growing for up to 30 days.",
 };
 /** The section title for the platforms with an ad account. */
+/**
+ * "Before = …" when any total is compared; else why nothing is (owner: no comparison against days before an
+ * account's synced history), and a word when only some platforms are compared.
+ */
+export function beforeNote(summary: AdsSummaryDto): string {
+  const span = `${dayLabel(summary.previousRange.from)} to ${dayLabel(summary.previousRange.to)}`;
+  const anyCompared = summary.previousCovered || summary.byPlatform.some((b) => b.previousCovered);
+  if (!anyCompared) return `No comparison with ${span}: it starts before the synced history.`;
+  return `Before = ${span}.${summary.previousCovered ? "" : " Totals that start before an account's synced history aren't compared."}`;
+}
 export const adsTitle = (platforms: AdBudgetPlatform[]) => (platforms.length === 1 ? AD_PLATFORMS[platforms[0]].label : "Meta and Google Ads");
 /** The per-platform totals under the combined ones: only with two platforms (one platform's would repeat them). */
 export const platformSplit = (summary: AdsSummaryDto) => ((summary.byPlatform ?? []).length > 1 ? summary.byPlatform : []);
 
-function Totals({ now, prev }: { now: AdsTotals; prev: AdsTotals | undefined }) {
+/** `compare` false: the previous period starts before the synced history, so no "was" figures (owner). */
+function Totals({ now, prev, compare }: { now: AdsTotals; prev: AdsTotals | undefined; compare: boolean }) {
   const c = now.currency;
+  const was = <T,>(v: T) => (compare ? v : undefined);
   return (
     <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 sm:grid-cols-3 lg:grid-cols-5">
-      <Stat label="Spend" value={money(now.spend, c)} before={money(prev?.spend, c)} delta={change(num(now.spend), num(prev?.spend))} />
-      <Stat label="Purchases" value={purchases(now.purchases)} before={purchases(prev?.purchases)} delta={change(now.purchases, num(prev?.purchases))} />
-      <Stat label="Purchase value" value={money(now.purchaseValue, c)} before={money(prev?.purchaseValue, c)} delta={change(num(now.purchaseValue), num(prev?.purchaseValue))} />
-      <Stat label="ROAS" value={roas(now.roas)} before={roas(prev?.roas)} delta={change(now.roas, prev?.roas ?? null)} />
-      <Stat label="Cost per purchase" value={money(now.costPerPurchase, c)} before={money(prev?.costPerPurchase, c)} delta={change(num(now.costPerPurchase), num(prev?.costPerPurchase))} />
+      <Stat label="Spend" value={money(now.spend, c)} before={was(money(prev?.spend, c))} delta={was(change(num(now.spend), num(prev?.spend)))} />
+      <Stat label="Purchases" value={purchases(now.purchases)} before={was(purchases(prev?.purchases))} delta={was(change(now.purchases, num(prev?.purchases)))} />
+      <Stat label="Purchase value" value={money(now.purchaseValue, c)} before={was(money(prev?.purchaseValue, c))} delta={was(change(num(now.purchaseValue), num(prev?.purchaseValue)))} />
+      <Stat label="ROAS" value={roas(now.roas)} before={was(roas(prev?.roas))} delta={was(change(now.roas, prev?.roas ?? null))} />
+      <Stat label="Cost per purchase" value={money(now.costPerPurchase, c)} before={was(money(prev?.costPerPurchase, c))} delta={was(change(num(now.costPerPurchase), num(prev?.costPerPurchase)))} />
     </div>
   );
 }
@@ -160,7 +172,7 @@ function AdsTabBody({ workspaceId, brandId, days, sources, canManage, canSetBudg
       <PageSection
         id="ads"
         title={adsTitle(platforms)}
-        description={currencies ? `${ADS_CURRENCY_NOTE}: ${currencies}. Before = ${dayLabel(summary.previousRange.from)} to ${dayLabel(summary.previousRange.to)}.` : undefined}
+        description={currencies ? `${ADS_CURRENCY_NOTE}: ${currencies}. ${beforeNote(summary)}` : undefined}
         actions={empty ? undefined : <ExportCsvButton url={`${base}/ads/export?format=xlsx&${range}`} label="Export Excel" filename={`ads-${from}-${to}.xlsx`} />}
         className="flex flex-col gap-4"
       >
@@ -179,13 +191,13 @@ function AdsTabBody({ workspaceId, brandId, days, sources, canManage, canSetBudg
         ) : (
           <>
             {summary.totals.map((t) => (
-              <Totals key={t.currency} now={t} prev={summary.previous.find((p) => p.currency === t.currency)} />
+              <Totals key={t.currency} now={t} prev={summary.previous.find((p) => p.currency === t.currency)} compare={summary.previousCovered} />
             ))}
             {split.map((b) => (
               <div key={b.platform} className="flex flex-col gap-2">
                 <h3 className="text-sm font-medium">{AD_PLATFORMS[b.platform].label}</h3>
                 {b.totals.length ? (
-                  b.totals.map((t) => <Totals key={t.currency} now={t} prev={b.previous.find((p) => p.currency === t.currency)} />)
+                  b.totals.map((t) => <Totals key={t.currency} now={t} prev={b.previous.find((p) => p.currency === t.currency)} compare={b.previousCovered} />)
                 ) : (
                   <p className="text-sm text-muted-foreground">No spend in these dates.</p>
                 )}

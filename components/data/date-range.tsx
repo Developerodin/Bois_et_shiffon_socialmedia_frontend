@@ -20,7 +20,7 @@ function customProblem(from: string, to: string, end: string): string {
   return "";
 }
 
-/** The shared filter: the last 7, 28 or 90 days ending on `end` (presetEnd), or Custom: any days up to `end`, at most 90. */
+/** The shared filter: the last 7, 28 or 90 days or 12 months ending on `end` (presetEnd), or Custom: any days up to `end`, at most 366. */
 export function DateRangeFilter({ range, end, onChange }: { range: DateRange; end: string; onChange: (r: DateRange) => void }) {
   const preset = range.to === end && PRESETS.find((n) => n === rangeDays(range));
   const [editing, setEditing] = useState(false);
@@ -54,7 +54,7 @@ export function DateRangeFilter({ range, end, onChange }: { range: DateRange; en
           name="date-range"
           value={custom ? "custom" : String(preset)}
           onChange={choose}
-          options={[...PRESETS.map((n) => ({ value: String(n), label: `${n} days` })), { value: "custom", label: "Custom" }]}
+          options={[...PRESETS.map((n) => ({ value: String(n), label: n === 365 ? "12 months" : `${n} days` })), { value: "custom", label: "Custom" }]}
         />
         <span className="text-sm text-muted-foreground">{rangeLabel(range)}</span>
       </div>
