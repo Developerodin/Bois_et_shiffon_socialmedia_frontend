@@ -72,8 +72,10 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
       await settingsApi.updateMember(workspaceId, member.id, roleId);
       const role = roles.find((r) => r.id === roleId);
       const who = member.name ?? member.email;
-      setStatus({ ok: true, text: `${who} is now ${role?.name ?? "updated"}.` });
-      if (offerUndo)
+      // Leaving Owner yourself can't be undone by you: only an owner can give ownership back (the server says 409).
+      const leftOwnSeat = member.userId === me && member.role.slug === "owner" && role?.slug !== "owner";
+      setStatus({ ok: true, text: leftOwnSeat ? `You're now ${role?.name ?? "updated"}. Only an owner can make you Owner again.` : `${who} is now ${role?.name ?? "updated"}.` });
+      if (offerUndo && !leftOwnSeat)
         toast({
           title: "Role changed",
           detail: `${who} is now ${role?.name ?? "updated"}`,
