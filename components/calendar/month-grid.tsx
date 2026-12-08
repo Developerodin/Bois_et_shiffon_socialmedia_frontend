@@ -491,7 +491,7 @@ export function CalendarCard({ form, tone, selected, about, onClick, top, lead, 
 }
 
 /** One row of a day's list (the popover's and the narrow agenda's): `meta` muted at the left, `status` at the right, the title below. */
-export function DayRow({ onClick, meta, status, title, thumb }: { onClick: () => void; meta: ReactNode; status: ReactNode; title: string; /** The post's picture (cover or first frame), beside the row. */ thumb?: ReactNode }) {
+export function DayRow({ onClick, meta, status, title, thumb, trailing }: { onClick: () => void; meta: ReactNode; status: ReactNode; title: string; /** The post's picture (cover or first frame), beside the row. */ thumb?: ReactNode; /** A control of its own under the row (a post's Preview link), outside the row's button, lined up with the title. */ trailing?: ReactNode }) {
   return (
     <li>
       <button
@@ -508,6 +508,7 @@ export function DayRow({ onClick, meta, status, title, thumb }: { onClick: () =>
           <span className="text-sm">{title}</span>
         </span>
       </button>
+      {trailing && <div className={thumb ? "pl-14" : "pl-2"}>{trailing}</div>}
     </li>
   );
 }

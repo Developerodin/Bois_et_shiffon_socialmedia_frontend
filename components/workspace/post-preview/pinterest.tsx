@@ -1,0 +1,63 @@
+"use client";
+
+import { useState } from "react";
+import { MoreHorizontal, Share } from "lucide-react";
+import { PictureStage } from "@/components/workspace/picture-stage";
+import { Avatar, PLATFORM_FONT } from "@/components/workspace/post-preview/platform-bits";
+import type { MockProps } from "@/components/workspace/post-preview/types";
+import { domainOf } from "@/shared";
+import { cn } from "@/lib/utils";
+
+/**
+ * A Pin as its close-up shows it: the picture at its own shape (Pinterest doesn't crop a Pin), Save as a visual mark
+ * only, then the title and description exactly as the publisher sends them (cut to Pinterest's 100 and 500 characters;
+ * the panel says when that blocks publishing), the destination's domain, the board when one is planned, and the brand.
+ * Desktop and Expanded lay it out side by side, as pinterest.com does.
+ */
+export function PinterestPin({ view, item, name, device, failed, onFailed, nonce }: MockProps) {
+  const f = view.fields.platform === "pinterest" ? view.fields : null;
+  const [ratio, setRatio] = useState(2 / 3);
+  const picture = f?.picture ? view.pictures.find((p) => p.key === f.picture) ?? { key: f.picture, url: null } : null;
+  const wide = device !== "mobile";
+  const domain = f?.link ? domainOf(f.link) : null;
+  return (
+    <article aria-label="Pinterest Pin preview" style={PLATFORM_FONT} className={cn("w-full overflow-hidden rounded-[2rem] bg-white text-[#111] shadow-[0_1px_20px_rgba(0,0,0,0.1)]", wide && "@container")}>
+      <div className={cn("flex flex-col", wide && "@xl:flex-row")}>
+        <div className={cn("p-3", wide && "@xl:w-1/2")}>
+          {picture ? (
+            <PictureStage
+              nonce={nonce}
+              pictures={[picture]}
+              at={0}
+              onAt={() => undefined}
+              failed={failed}
+              onFailed={onFailed}
+              frame="w-full rounded-2xl bg-neutral-100"
+              frameStyle={{ aspectRatio: String(ratio) }}
+              controls="overlay"
+              label="Pin picture"
+              onLoad={(_k, w, h) => w && h && setRatio(Math.max(0.5, Math.min(1.91, w / h)))}
+              overlay={<span aria-hidden className="absolute right-3 top-3 rounded-full bg-[#e60023] px-4 py-2.5 text-sm font-semibold text-white">Save</span>}
+            />
+          ) : (
+            <div role="img" aria-label="No picture on this Pin" className="flex aspect-[2/3] w-full items-center justify-center rounded-2xl bg-neutral-100 text-sm text-neutral-500">No picture on this version</div>
+          )}
+        </div>
+        <div className={cn("flex min-w-0 flex-col gap-3 px-5 pb-6 pt-1", wide && "@xl:w-1/2 @xl:pt-6")}>
+          <div aria-hidden className="flex items-center gap-3 text-neutral-800">
+            <MoreHorizontal className="size-5" />
+            <Share className="size-5" />
+          </div>
+          {domain && <p className="text-sm underline underline-offset-2">{domain}</p>}
+          {f?.title ? <h3 className="break-words text-2xl font-semibold leading-tight">{f.title}</h3> : <p className="text-sm text-neutral-500">No title.</p>}
+          {f?.description ? <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{f.description}</p> : <p className="text-sm text-neutral-500">No description.</p>}
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <Avatar name={name} className="size-8 text-sm" />
+            {name}
+          </p>
+          {item.plannedBoardName && <p className="text-sm text-neutral-600">Saved to <span className="font-semibold text-neutral-900">{item.plannedBoardName}</span></p>}
+        </div>
+      </div>
+    </article>
+  );
+}

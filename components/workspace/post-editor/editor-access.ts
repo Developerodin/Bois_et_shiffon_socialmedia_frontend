@@ -4,6 +4,9 @@ import { EDITABLE } from "@/components/workspace/release";
 /** The full-page editor's address for a post; the drawer's Open full page leads here when the flag is on. */
 export const postEditorHref = (id: string) => `/calendar/${encodeURIComponent(id)}/edit`;
 
+/** The Post Preview's address for a post (`v`: a version, else the latest). */
+export const postPreviewHref = (id: string, v?: number) => `/calendar/${encodeURIComponent(id)}/preview${v ? `?v=${v}` : ""}`;
+
 /** The drawer's address for a post: where the editor returns after saving or cancelling. */
 export const postDrawerHref = (id: string) => `/calendar?post=${encodeURIComponent(id)}`;
 

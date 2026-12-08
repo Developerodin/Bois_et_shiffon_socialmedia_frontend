@@ -12,6 +12,7 @@ import { DraftEditor } from "@/components/workspace/draft-editor";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { editorRefusal, postDrawerHref, REFUSAL_TEXT } from "@/components/workspace/post-editor/editor-access";
+import { OpenUnsavedPreview } from "@/components/workspace/post-preview/open-unsaved";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
 
@@ -88,7 +89,12 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms }: { worksp
           item={item}
           onSaved={() => router.push(back)}
           onCancel={() => router.push(back)}
-          preview={(posted) => <ChannelPostPreview channel={item.channel} posted={posted} />}
+          preview={(posted, draft) => (
+            <div className="flex flex-col gap-3">
+              <ChannelPostPreview channel={item.channel} posted={posted} />
+              <OpenUnsavedPreview workspaceId={workspaceId} brandId={brandId} postId={item.id} channel={item.channel} draft={draft} />
+            </div>
+          )}
         />
       )}
     </div>

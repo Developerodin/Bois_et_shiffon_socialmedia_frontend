@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import Link from "next/link";
+import { postPreviewHref } from "@/components/workspace/post-editor/editor-access";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Eye, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -499,7 +500,7 @@ const statusText = (i: ContentItem) =>
  * `selectedId`: the post open in the side peek, which the month marks. `connections`: the brand's connections, for a
  * channel calendar's header (cf_channel set); without them it shows no connection state.
  */
-export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas }: { base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
+export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, previewOn = false }: { /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
   const canExport = perms.includes("content.download");
@@ -764,6 +765,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
         {filters}
         {strip}
         <MonthView
+          previewOn={previewOn}
           base={base}
           filter={filter}
           me={me}
@@ -986,7 +988,7 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
 }
 
 /** A day's posts, each a row (time and channel, status, title) that opens the post: the day popover's list and the narrow month's agenda. */
-function DayPosts({ posts, accounts, onPick, zones }: { posts: ContentItem[]; accounts: readonly Connection[] | null; onPick: (id: string) => void; zones: Zones }) {
+function DayPosts({ posts, accounts, onPick, zones, previewOn = false }: { posts: ContentItem[]; accounts: readonly Connection[] | null; onPick: (id: string) => void; zones: Zones; /** A Preview link beside each post with a draft (the Post Preview page). */ previewOn?: boolean }) {
   if (!posts.length) return null;
   return (
     <ul className="flex flex-col">
@@ -1006,6 +1008,11 @@ function DayPosts({ posts, accounts, onPick, zones }: { posts: ContentItem[]; ac
             }
             status={<StatusBadge quiet status={i.publishIssue ?? i.status}>{statusText(i)}</StatusBadge>}
             title={i.title}
+            trailing={previewOn && i.latest ? (
+              <Link href={postPreviewHref(i.id)} aria-label={`Preview ${i.title}`} className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+                <Eye aria-hidden className="size-3.5" /> Preview
+              </Link>
+            ) : undefined}
           />
         );
       })}
@@ -1018,7 +1025,7 @@ function DayPosts({ posts, accounts, onPick, zones }: { posts: ContentItem[]; ac
  * read of the grid's dates (?from&to, so past months show); undated ones are the list's. The same filters apply. A day
  * opens a popover (wide) or the agenda (narrow) listing its posts as DayPosts rows; an empty day offers New post.
  */
-function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, selectedId, accounts, onItems, onNewPost, onAgents }: { base: string; filter: CalendarFilter; me: string | null; month: { y: number; m: number }; zones: Zones; headId: string; undated: ContentItem[]; onOpen: (id: string) => void; selectedId: string | null; accounts: readonly Connection[] | null; onItems: (items: ContentItem[], from: string) => void; onNewPost?: (day: string) => void; onAgents?: (day: string) => void }) {
+function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, selectedId, accounts, onItems, onNewPost, onAgents, previewOn = false }: { previewOn?: boolean; base: string; filter: CalendarFilter; me: string | null; month: { y: number; m: number }; zones: Zones; headId: string; undated: ContentItem[]; onOpen: (id: string) => void; selectedId: string | null; accounts: readonly Connection[] | null; onItems: (items: ContentItem[], from: string) => void; onNewPost?: (day: string) => void; onAgents?: (day: string) => void }) {
   const grid = useMemo(() => monthGrid(month.y, month.m), [month]);
   const zone = zones.brand;
   // The grid's days in the brand's zone: a post at 01:00 on the 3rd in Kolkata (19:30 UTC on the 2nd) is on the 3rd.
@@ -1050,7 +1057,7 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
       selectedId={selectedId}
       onOpen={onOpen}
       card={(i, form, selected) => <PostCard item={i} accounts={accounts} onOpen={onOpen} form={form} selected={selected} zones={zones} />}
-      dayList={(posts, onPick) => <DayPosts posts={posts} accounts={accounts} onPick={onPick} zones={zones} />}
+      dayList={(posts, onPick) => <DayPosts posts={posts} accounts={accounts} onPick={onPick} zones={zones} previewOn={previewOn} />}
       summary={(i) => postSummary(i, zones)}
       tone={postTone}
       noun={POST_NOUN}
@@ -1284,11 +1291,40 @@ function RunWatch({ base, runId, onFailed, onDone }: { base: string; runId: stri
   return null;
 }
 
-type StoryFrameView = { n: number; url: string | null; kind: "photo" | "video" | null; headline: string };
+export type StoryFrameView = { n: number; url: string | null; kind: "photo" | "video" | null; headline: string };
 type StoryView = { rendering: boolean; renderError: string | null; frames: StoryFrameView[] };
 
 const pickStoryView = (d: Partial<StoryView>): StoryView => ({ rendering: d.rendering ?? false, renderError: d.renderError ?? null, frames: d.frames ?? [] });
 const storyDone = (v: StoryView) => !v.rendering;
+
+/**
+ * A story's frames in order, 9:16, as rendered: a clip plays in place, a picture opens full size (`onZoom`), a frame not
+ * rendered yet says so in its place. Shared by the drawer (StoryFrames, the latest version) and the Post Preview (the
+ * chosen version's own frames, never the latest's).
+ */
+export function StoryFrameStrip({ frames, onZoom, className }: { frames: readonly StoryFrameView[]; onZoom: (f: StoryFrameView) => void; className?: string }) {
+  return (
+    <ol className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5", className)}>
+      {frames.map((f) => (
+        <li key={f.n} className="flex flex-col gap-1.5">
+          {f.url && f.kind === "video" ? (
+            <video controls preload="metadata" src={f.url} aria-label={`Frame ${f.n}`} className="aspect-[9/16] w-full rounded-lg bg-muted object-cover" />
+          ) : f.url ? (
+            <button type="button" onClick={() => onZoom(f)} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Frame ${f.n}, full size`}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a signed storage link */}
+              <img src={f.url} alt={`Frame ${f.n}${f.headline ? `: ${f.headline}` : ""}`} className="aspect-[9/16] w-full rounded-lg bg-muted object-cover" />
+            </button>
+          ) : (
+            <div className="flex aspect-[9/16] w-full items-center justify-center rounded-lg bg-muted p-2 text-center text-xs text-muted-foreground">Frame {f.n}: no picture yet</div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {f.n}. {f.headline || "No headline"}
+          </p>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 /** A story's rendered frames, read-only: 9:16 thumbnails (click for full size), clips play in place. Stories are edited on the phone. */
 function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
@@ -1334,25 +1370,7 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
           )}
           {data.renderError && <p role="alert" className="mt-2 text-sm text-destructive">{data.renderError}</p>}
           {data.frames.length === 0 && !data.rendering && <p className="mt-2 text-sm text-muted-foreground">No frames yet.</p>}
-          <ol className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {data.frames.map((f) => (
-              <li key={f.n} className="flex flex-col gap-1.5">
-                {f.url && f.kind === "video" ? (
-                  <video controls preload="metadata" src={f.url} aria-label={`Frame ${f.n}`} className="aspect-[9/16] w-full rounded-lg bg-muted object-cover" />
-                ) : f.url ? (
-                  <button type="button" onClick={() => setZoom(f)} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Frame ${f.n}, full size`}>
-                    {/* eslint-disable-next-line @next/next/no-img-element -- a signed storage link */}
-                    <img src={f.url} alt={`Frame ${f.n}${f.headline ? `: ${f.headline}` : ""}`} className="aspect-[9/16] w-full rounded-lg bg-muted object-cover" />
-                  </button>
-                ) : (
-                  <div className="flex aspect-[9/16] w-full items-center justify-center rounded-lg bg-muted p-2 text-center text-xs text-muted-foreground">Frame {f.n}: no picture yet</div>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  {f.n}. {f.headline || "No headline"}
-                </p>
-              </li>
-            ))}
-          </ol>
+          <StoryFrameStrip frames={data.frames} onZoom={setZoom} className="mt-3" />
         </>
       )}
       {body?.cta && <p className="mt-3 text-sm"><span className="text-muted-foreground">Button: </span>{body.cta}</p>}
@@ -1449,7 +1467,7 @@ export function StageQueue({ base, agentKey, exclude, onOpenPost, title = "Still
   );
 }
 
-export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; /** Told the post once it is found (listed or read by id): a studio reel opened by link gets its Open full page. */ onLoaded?: (item: ContentItem) => void }) {
+export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previewOn = false }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; /** Flag `posteditor`: the Post Preview page is on, so the drawer links to it beside Approve and Schedule. */ previewOn?: boolean; /** Told the post once it is found (listed or read by id): a studio reel opened by link gets its Open full page. */ onLoaded?: (item: ContentItem) => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
   // The header's day in the brand's zone, as the calendar and the Date and time row show it.
@@ -1649,6 +1667,14 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} />
 
           <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} />
+
+          {previewOn && item.latest && (
+            // The full Post Preview: the post as its platform shows it, before approving or scheduling. Its own page;
+            // this drawer stays the review.
+            <Link href={postPreviewHref(item.id)} className="-mb-2 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-md text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <Eye aria-hidden className="size-4" /> Preview as it will look on {CHANNEL_LABEL[item.channel] ?? "its channel"}
+            </Link>
+          )}
 
           <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
 

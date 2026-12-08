@@ -47,6 +47,9 @@ export function DraftEditor(props: EditorProps) {
   return <TextDraftEditor {...props} />;
 }
 
+/** The editor's draft as typed (keys only, never links), for the Post Preview's Unsaved view; `baseVersion`: the version it edits. */
+export type UnsavedDraft = { baseVersion: number; body: Record<string, unknown> };
+
 type EditorProps = {
   url: string;
   item: ContentItem;
@@ -58,7 +61,7 @@ type EditorProps = {
    */
   page?: boolean;
   /** The post as it would go out with the text typed so far (postText, the publisher's own join), shown beside the fields. */
-  preview?: (posted: Posted) => ReactNode;
+  preview?: (posted: Posted, draft: UnsavedDraft) => ReactNode;
   /** The brand, for the full page's pictures (MediaManager's library); with it, the pictures are edited and saved in order. */
   library?: { workspaceId: string; brandId: string };
 };
@@ -302,7 +305,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
         </div>
       )}
       </div>
-      {preview && <div className="min-w-0 lg:sticky lg:top-4">{preview(posted)}</div>}
+      {preview && <div className="min-w-0 lg:sticky lg:top-4">{preview(posted, { baseVersion, body: { ...body, hashtags: asTags(body.hashtags), photoKeys, ...(typeof (start as { videoKey?: unknown }).videoKey === "string" ? { videoKey: (start as { videoKey?: unknown }).videoKey } : {}) } })}</div>}
       </div>
       {error && (
         <p role="alert" className="flex items-start gap-2 text-sm text-destructive">

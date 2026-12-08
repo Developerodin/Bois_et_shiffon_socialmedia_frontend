@@ -1,0 +1,76 @@
+import type { Tone } from "@/lib/status";
+import type { PlatformFields } from "@/shared";
+
+/** The server's Post Preview read (server/services/post-preview.ts): one version, or an unsaved draft. */
+export type PreviewState = "approvedCurrent" | "approvedEarlier" | "none";
+export type Blocker = { code: string; message: string };
+export type PreviewFrame = { n: number; url: string | null; kind: "photo" | "video" | null; headline: string };
+export type PreviewView = {
+  text: string;
+  fields: PlatformFields;
+  pictures: { key: string; url: string | null }[];
+  video: { url: string | null } | null;
+  frames: PreviewFrame[];
+  story: { cta: string | null; link: string | null } | null;
+  readiness: { ready: boolean; blockers: Blocker[] } | null;
+  timeZone: string | null;
+};
+export type SavedVersion = PreviewView & { version: number; state: PreviewState; latest: boolean; quality: "PASS" | "WARN" | "BLOCKER" | null };
+export type PreviewItem = { id: string; title: string; channel: string; status: string; studio: boolean; scheduledFor: string | null; plannedBoardName: string | null; connectionId: string | null };
+export type PreviewResponse = {
+  item: PreviewItem;
+  brandName: string;
+  accounts: { id: string; displayName: string; provider: string }[];
+  versions: { version: number; state: PreviewState }[];
+  /** Scheduled, going-out or published attempts and the version each carries (absent for an unsaved draft). */
+  attempts?: { status: string; at: string; version: number | null }[];
+  version?: SavedVersion | null;
+  unsaved?: PreviewView;
+};
+
+export type Device = "mobile" | "desktop" | "expanded";
+
+/** What every platform mock gets: the view, who posts it, the device, and the media error path (re-sign once, then a placeholder). */
+export type MockProps = {
+  view: PreviewView;
+  item: PreviewItem;
+  /** The account's name as it shows on the platform (the destination account, else the brand). */
+  name: string;
+  device: Device;
+  failed: ReadonlySet<string>;
+  onFailed: (key: string) => void;
+  /** Bumped when the preview re-signed its links after a failed load: pictures remount with the fresh links. */
+  nonce: number;
+};
+
+/** The version's label, as the header and panel say it (owner, 2026-12-08: Q1). */
+export function versionLabel(v: { state: PreviewState; latest: boolean } | null, unsaved: boolean): { text: string; tone: Tone } {
+  if (unsaved) return { text: "Unsaved", tone: "warn" };
+  if (!v) return { text: "No draft", tone: "muted" };
+  if (v.state === "approvedCurrent") return { text: "Approved, publishes", tone: "good" };
+  if (v.state === "approvedEarlier") return { text: "Approved earlier, superseded", tone: "muted" };
+  return v.latest ? { text: "Not approved", tone: "info" } : { text: "Older draft, not approved", tone: "muted" };
+}
+
+/** Where the Unsaved preview's draft waits for its tab: one key per opening, `?draft=<id>`. */
+export const DRAFT_KEY = (id: string) => `sma:preview-draft:${id}`;
+export type StoredDraft = { workspaceId: string; brandId: string; postId: string; baseVersion: number; channel: string; body: Record<string, unknown>; savedAt: string };
+
+/**
+ * The stored draft, if it is one and belongs to this route's post (workspace, brand and post must all match), else null.
+ * The server checks the body again (the edit action's limits) and signs only this brand's keys.
+ */
+export function readDraft(raw: string | null, route: { workspaceId: string; brandId: string; postId: string }): StoredDraft | null {
+  if (!raw) return null;
+  let d: unknown;
+  try {
+    d = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const o = d as Partial<StoredDraft> | null;
+  if (!o || typeof o !== "object") return null;
+  if (o.workspaceId !== route.workspaceId || o.brandId !== route.brandId || o.postId !== route.postId) return null;
+  if (typeof o.baseVersion !== "number" || typeof o.channel !== "string" || typeof o.savedAt !== "string" || !o.body || typeof o.body !== "object" || Array.isArray(o.body)) return null;
+  return o as StoredDraft;
+}

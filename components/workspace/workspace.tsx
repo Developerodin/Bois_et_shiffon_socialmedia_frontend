@@ -528,7 +528,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
         <NotForRole what="tasks" />
       )
     ) : v.kind === "content" ? (
-      <ContentView base={base} perms={perms} id={v.id} reelsOn={reelsOn} brandId={brandId} onLoaded={(p) => { setLoadedId(peekKey(v)); if (p.studio) setStudioId(p.id); setReadPost((r) => (r && r.id === p.id && r.channel === p.channel && r.status === p.status && r.studio === p.studio ? r : { id: p.id, channel: p.channel, status: p.status, studio: p.studio })); }} />
+      <ContentView base={base} perms={perms} id={v.id} reelsOn={reelsOn} brandId={brandId} previewOn={editorOn} onLoaded={(p) => { setLoadedId(peekKey(v)); if (p.studio) setStudioId(p.id); setReadPost((r) => (r && r.id === p.id && r.channel === p.channel && r.status === p.status && r.studio === p.studio ? r : { id: p.id, channel: p.channel, status: p.status, studio: p.studio })); }} />
     ) : v.kind === "agent" ? (
       !canAgents ? (
         <NotForRole what="the agents" />
