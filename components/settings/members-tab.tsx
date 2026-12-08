@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useDeferredValue, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Crown, Trash2, Users } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ import {
   type MemberStatus,
   type Role,
 } from "@/components/settings/api";
-import { lastActiveLabel } from "@/components/settings/people";
+import { lastActiveLabel, ownRoleChange } from "@/components/settings/people";
 import { undoRoleChange } from "@/components/settings/role-undo";
 import { rememberFocus } from "@/components/settings/return-focus";
 import { toast } from "@/components/ui/toast";
@@ -86,6 +87,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   // render the click came from.
   const latest = useRef(data);
   latest.current = data;
+  const router = useRouter();
   const me = data?.me ?? null;
   const iAmPrimary = !!data?.members.some((m) => m.isPrimaryOwner && m.userId === me);
   const manage = can.has("members.manage") && roles.length > 0;
@@ -104,8 +106,10 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
       else reload();
       const role = roles.find((r) => r.id === roleId);
       const who = nameOf(member);
-      setStatus({ ok: true, text: `${who} is now ${role?.name ?? "updated"}.` });
-      if (offerUndo)
+      // An Owner stepping down can't undo it: only an owner can give ownership back (the server would say 409).
+      const leftOwnSeat = member.userId === me && ownRoleChange(member.role.slug, role?.slug) === "stepDown";
+      setStatus({ ok: true, text: leftOwnSeat ? `You're now ${role?.name ?? "updated"}. Only an owner can make you Owner again.` : `${who} is now ${role?.name ?? "updated"}.` });
+      if (offerUndo && !leftOwnSeat)
         toast({
           title: "Role changed",
           detail: `${who} is now ${role?.name ?? "updated"}`,
@@ -119,6 +123,8 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
           },
         });
       onRolesChanged();
+      // Your own role is also in the shell (sidebar, permissions), which the server renders: refresh it.
+      if (member.userId === me) router.refresh();
     } catch (err) {
       // A refusal (e.g. your own role, member.selfRole) shows the server's reason.
       setStatus({ ok: false, text: errorMessage(err, "Couldn't change the role.") });
@@ -135,14 +141,16 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
         </span>
       );
     if (!manage) return <span className="text-sm text-foreground">{m.role.name}</span>;
+    // Your own row: only an Owner may change it, and only to step down (the server refuses anything else).
     const own = m.userId === me;
+    const locked = own && m.role.slug !== "owner";
     return (
       <div className="flex flex-col gap-1">
         {/* The reason is in the name, not linked by id: a cell renders twice (table and card), and an id can't. */}
         <select
-          aria-label={own ? `Your role: ${m.role.name}. ${SELF_ROLE}` : `Role for ${nameOf(m)}`}
+          aria-label={locked ? `Your role: ${m.role.name}. ${SELF_ROLE}` : own ? `Your role: ${m.role.name}` : `Role for ${nameOf(m)}`}
           value={m.role.id}
-          disabled={own || pending === m.id}
+          disabled={locked || pending === m.id}
           onChange={(e) => void changeRole(m, e.target.value)}
           className={selectClass}
         >
@@ -152,7 +160,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
             </option>
           ))}
         </select>
-        {own ? (
+        {locked ? (
           <p aria-hidden className="text-xs text-muted-foreground">
             {SELF_ROLE}
           </p>

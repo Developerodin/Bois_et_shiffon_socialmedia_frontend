@@ -19,7 +19,7 @@ async function openTab(page: Page, tab: string) {
 test.describe("owner", () => {
   test.use({ storageState: authFile("owner"), timezoneId: "Europe/Paris", locale: "en-GB" });
 
-  test("Members: search narrows the list, Clear filters brings it back, and your own role can't be changed", async ({ page }) => {
+  test("Members: search narrows the list, Clear filters brings it back, and the primary owner shows a badge, not a select", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openTab(page, "members");
     const panel = page.locator("#settings-panel-members");

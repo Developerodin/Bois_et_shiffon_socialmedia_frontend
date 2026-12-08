@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { invitationEnds, lastActiveLabel, PEER_PROJECT_ROLE, projectRoleRefusal, SELF_PROJECT_ROLE } from "@/components/settings/people";
+import { invitationEnds, lastActiveLabel, ownRoleChange, PEER_PROJECT_ROLE, projectRoleRefusal, SELF_PROJECT_ROLE } from "@/components/settings/people";
 
 const NOW = Date.parse("2026-12-08T12:00:00Z");
 const SINCE = "2026-12-08T09:00:00.000Z";
@@ -45,4 +45,17 @@ describe("projectRoleRefusal (mirror of the server's rule)", () => {
   it("workspace-only keys don't count toward the actor's", () =>
     expect(ask([...lead], { projectPerms: new Set([...lead, "members.read"]) })).toBe(PEER_PROJECT_ROLE));
   it("your own grant: refused first", () => expect(ask([], { self: true, wsPerms: new Set(["workspace.manage"]) })).toBe(SELF_PROJECT_ROLE));
+});
+
+describe("ownRoleChange", () => {
+  it("an Owner may step down to a lower role, and only that", () => {
+    expect(ownRoleChange("owner", "admin")).toBe("stepDown");
+    expect(ownRoleChange("owner", "member")).toBe("stepDown");
+    expect(ownRoleChange("owner", "owner")).toBe("refused");
+  });
+  it("anyone else can't change their own role", () => {
+    expect(ownRoleChange("admin", "member")).toBe("refused");
+    expect(ownRoleChange("member", "owner")).toBe("refused");
+    expect(ownRoleChange(null, "member")).toBe("refused");
+  });
 });

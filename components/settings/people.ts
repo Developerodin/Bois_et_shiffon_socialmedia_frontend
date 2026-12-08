@@ -32,6 +32,14 @@ export function invitationEnds(
   }
 }
 
+/**
+ * The server's own-role rule (workspace-admin.ts changeMemberRole): the one change you may make to your own workspace
+ * role is an Owner stepping down to a lower role. The last-owner guard is the server's to enforce.
+ */
+export function ownRoleChange(currentSlug: string | null | undefined, targetSlug: string | null | undefined): "stepDown" | "refused" {
+  return currentSlug === "owner" && targetSlug !== "owner" ? "stepDown" : "refused";
+}
+
 export const SELF_PROJECT_ROLE = "You can't change your own project role.";
 export const PEER_PROJECT_ROLE = "Their project role is equal to or stronger than yours.";
 
