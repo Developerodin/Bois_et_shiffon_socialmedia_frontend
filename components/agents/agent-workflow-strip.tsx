@@ -289,10 +289,12 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
             <span className="text-sm font-medium">Content workflow</span>
             <span className="text-xs text-muted-foreground">5 production agents · 1 learning agent</span>
           </span>
-          {/* Only while collapsed. Its line takes its space at once (no second height animation) and its text fades in
-              after the body has closed (AFTER_CLOSE): never two next lines at once. */}
-          {collapsed && nextLine && (
-            <span className={cn("truncate text-xs text-muted-foreground", ready && cn("transition-opacity starting:opacity-0 motion-reduce:transition-none", CLOSE_MOTION, AFTER_CLOSE))}>Next: {nextLine}</span>
+          {/* Shown only while collapsed, but its line is always laid out (invisible while open): the header's height never
+              changes on a toggle, so a scrolled page doesn't shift by a line when the card closes or opens (R11's 8 px
+              nudge: the line took its space at once while the body was still open, and scroll anchoring moved the page).
+              Its text fades in after the body has closed (AFTER_CLOSE), never two next lines at once, and out as it opens. */}
+          {nextLine && (
+            <span aria-hidden={!collapsed} className={cn("truncate text-xs text-muted-foreground", !collapsed && "invisible opacity-0", ready && "transition-[opacity,visibility] motion-reduce:transition-none", ready && (collapsed ? cn(CLOSE_MOTION, AFTER_CLOSE) : OPEN_MOTION))}>Next: {nextLine}</span>
           )}
         </span>
         {overall && (
