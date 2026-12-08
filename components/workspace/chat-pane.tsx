@@ -12,7 +12,7 @@ import { Markdown } from "@/components/context/markdown";
 import { Button } from "@/components/ui/button";
 import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
 import { dismissToast, toast } from "@/components/ui/toast";
-import { restoreThread } from "@/lib/chat-undo";
+import { closeThread, isClosedThread, reopenThread, restoreThread } from "@/lib/chat-undo";
 import { cn } from "@/lib/utils";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { isRunCancelled } from "@/components/languages/languages";
@@ -107,7 +107,8 @@ export function ChatPane({ header, empty, ...props }: Props & ChatSlots) {
           !cancelled &&
           setLoaded({
             base,
-            thread: d.thread ?? { id: crypto.randomUUID(), messages: [] },
+            // A thread closed with New conversation stays closed after a reload (its replacement has no message yet).
+            thread: d.thread && !isClosedThread(base, d.thread.id) ? d.thread : { id: crypto.randomUUID(), messages: [] },
           }),
       )
       .catch(
@@ -150,9 +151,10 @@ export function ChatPane({ header, empty, ...props }: Props & ChatSlots) {
         // thread, Undo shows the old thread but the server's latest is the new one (a reload shows the new one).
         // `live` is the old thread as it stands now (messages sent since it loaded included).
         const prev = { base, thread: { ...initial, messages: live } };
+        closeThread(base, initial.id);
         setLoaded({ base, thread: { id: crypto.randomUUID(), messages: [] } });
         if (undoToast.current !== null) dismissToast(undoToast.current);
-        undoToast.current = toast({ title: "New conversation", tone: "success", ms: 8000, action: { label: "Undo", onAction: () => setLoaded((cur) => restoreThread(cur, prev)) } });
+        undoToast.current = toast({ title: "New conversation", tone: "success", ms: 8000, action: { label: "Undo", onAction: () => { reopenThread(base, initial.id); setLoaded((cur) => restoreThread(cur, prev)); } } });
       }}
       slots={{ header, empty }}
     />
