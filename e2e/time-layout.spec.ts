@@ -1,12 +1,12 @@
 import path from "node:path";
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { authFile } from "./global-setup";
-import { requireThrowawayPort } from "./support/port-guard";
+import { requireThrowawayPort, throwawayPort } from "./support/port-guard";
 
 /**
  * Settings → Time & scheduling layout at the brief's sizes, as the owner, on a THROWAWAY database only: it clears the
  * brand's zone and schedule once, then only reads (ticked days and a picked zone are never saved). Same guards and run
- * as time-scheduling.spec.ts: apps started by hand on 3900/3901, `-c playwright.t2.config.ts`, `E2E_ROLES=owner`,
+ * as time-scheduling.spec.ts: apps started by hand on 3900/3901 (or E2E_THROWAWAY_PORT), `-c playwright.t2.config.ts`, `E2E_ROLES=owner`,
  * `E2E_TIME_BASE=/api/v1/workspaces/<workspaceId>/brands/<brandId>`. Screenshots `after-<w>x<h>.png` go to E2E_SHOTS.
  * Two columns only at 1640 and 1920: the tab is ≥ 896 px wide AND the assistant docks (xl); everything else stacks.
  */
@@ -17,7 +17,7 @@ const BASE = process.env.E2E_TIME_BASE ?? "";
 const ORIGIN = process.env.PLAYWRIGHT_BASE_URL ?? "";
 
 test.use({ storageState: authFile("owner"), timezoneId: "America/New_York", locale: "en-GB" });
-requireThrowawayPort(3900);
+requireThrowawayPort(throwawayPort());
 test.skip(!BASE, "Set E2E_TIME_BASE to the brand's API path");
 test.describe.configure({ mode: "serial" });
 
