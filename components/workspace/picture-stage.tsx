@@ -23,7 +23,7 @@ export function StablePicture({ url, alt, className, eager, onError, onLoad }: {
  * another picture). `controls`: "row" puts ‹ n / total › under the picture (the drawer); "overlay" puts the arrows on
  * the picture and leaves the dots and the count to the caller (Instagram).
  */
-export function PictureStage({ pictures, at, onAt, failed, onFailed, frame, frameStyle, controls = "row", label, overlay, onLoad, nonce = 0 }: {
+export function PictureStage({ pictures, at, onAt, failed, onFailed, frame, frameStyle, controls = "row", label, overlay, onLoad, nonce = 0, alt }: {
   pictures: readonly StagePicture[];
   at: number;
   onAt: (n: number) => void;
@@ -37,6 +37,8 @@ export function PictureStage({ pictures, at, onAt, failed, onFailed, frame, fram
   label: string;
   /** Drawn over the picture (an Instagram count, a Pin's Save). */
   overlay?: ReactNode;
+  /** The picture's alt text as the platform receives it (Threads); else "Picture n of total". */
+  alt?: string;
   onLoad?: (key: string, w: number, h: number) => void;
   /**
    * Bumped by a caller that fetched fresh links on purpose (the Post Preview's one re-sign after a failed load): the
@@ -81,7 +83,7 @@ export function PictureStage({ pictures, at, onAt, failed, onFailed, frame, fram
       >
         {!p ? null : shown ? (
           <button type="button" onClick={() => (swiped.current ? (swiped.current = false) : setZoom(true))} className="size-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" aria-label={`Picture ${at + 1}, full size`}>
-            <StablePicture key={`${p.key}:${nonce}`} url={p.url!} alt={`Picture ${at + 1} of ${total}`} eager onError={() => onFailed(p.key)} onLoad={(w, h) => onLoad?.(p.key, w, h)} className="size-full object-contain" />
+            <StablePicture key={`${p.key}:${nonce}`} url={p.url!} alt={alt || `Picture ${at + 1} of ${total}`} eager onError={() => onFailed(p.key)} onLoad={(w, h) => onLoad?.(p.key, w, h)} className="size-full object-contain" />
           </button>
         ) : (
           <div role="img" aria-label={`Picture ${at + 1} couldn't be shown`} className="flex size-full flex-col items-center justify-center gap-2 bg-muted p-4 text-center text-sm text-muted-foreground">

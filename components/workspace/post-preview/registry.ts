@@ -20,7 +20,7 @@ export type PreviewEntry = {
 const short = (view: PreviewView | null) => view?.fields.platform === "youtube" && view.fields.short;
 
 /** The platform mock per format: the extension point. */
-export const PREVIEWS: Partial<Record<SpecChannel, PreviewEntry>> = {
+export const PREVIEWS: Record<SpecChannel, PreviewEntry> = {
   INSTAGRAM_POST: { mock: InstagramPost, platform: "Instagram", format: "Feed post" },
   INSTAGRAM_CAROUSEL: { mock: InstagramPost, platform: "Instagram", format: "Carousel" },
   INSTAGRAM_REEL: { mock: InstagramReel, platform: "Instagram", format: "Reel", vertical: true },

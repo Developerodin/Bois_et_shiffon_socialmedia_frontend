@@ -13,6 +13,9 @@ import { cn } from "@/lib/utils";
  */
 export function ThreadsPost({ view, name, device, failed, onFailed, nonce }: MockProps) {
   const f = view.fields.platform === "threads" ? view.fields : null;
+  // A server older than these fields sends only the posted text and pictures: show those rather than "No text."
+  const text = f ? f.text : view.text;
+  const pictureKey = f ? f.picture : view.pictures[0]?.key ?? null;
   return (
     <article aria-label="Threads post preview" style={PLATFORM_FONT} className={cn("mx-auto w-full overflow-hidden rounded-lg border border-neutral-200 bg-white text-neutral-950 shadow-sm", device === "expanded" && "max-w-[640px]")}>
       <div className="flex gap-3 px-4 py-3">
@@ -23,14 +26,14 @@ export function ThreadsPost({ view, name, device, failed, onFailed, nonce }: Moc
             <span className="shrink-0 text-sm text-neutral-500">now</span>
             <MoreHorizontal aria-hidden className="ml-auto size-5 shrink-0 text-neutral-500" />
           </div>
-          {f?.text ? (
+          {text ? (
             <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">
-              <Linked text={f.text} linkClass="text-sky-700" />
+              <Linked text={text} linkClass="text-sky-700" />
             </p>
           ) : (
             <p className="text-sm text-neutral-500">No text.</p>
           )}
-          <SinglePicture view={view} pictureKey={f?.picture ?? null} label="Threads picture" min={0.75} max={1.91} frame="w-full overflow-hidden rounded-lg border border-neutral-200 bg-neutral-100" failed={failed} onFailed={onFailed} nonce={nonce} />
+          <SinglePicture view={view} pictureKey={pictureKey} label="Threads picture" alt={f?.altText} min={0.75} max={1.91} frame="w-full overflow-hidden rounded-lg border border-neutral-200 bg-neutral-100" failed={failed} onFailed={onFailed} nonce={nonce} />
           <div aria-hidden className="flex items-center gap-5 pt-1 text-neutral-700">
             <Heart className="size-5" />
             <MessageCircle className="size-5 -scale-x-100" />

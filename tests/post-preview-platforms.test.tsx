@@ -41,6 +41,20 @@ describe("text folds", () => {
     expect(foldText("a " + "b".repeat(20), 10)).toBe("a " + "b".repeat(8));
   });
 
+  it("never splits an emoji or an emoji sequence", () => {
+    const smile = "\u{1F600}";
+    const family = "\u{1F468}‍\u{1F469}‍\u{1F467}";
+    // 279 letters then an emoji (2 UTF-16 units): it doesn't fit in 280, so it goes whole to the rest.
+    expect(foldText("a".repeat(279) + smile + "b", 280)).toBe("a".repeat(279));
+    expect(foldText("a".repeat(276) + family + "b", 280)).toBe("a".repeat(276));
+    expect(foldText("a".repeat(270) + smile + "b".repeat(20), 280)).toBe("a".repeat(270) + smile + "b".repeat(8));
+  });
+
+  it("breaks at a line break too, and never folds to nothing", () => {
+    expect(foldText("line one\nline two\nline three", 22)).toBe("line one\nline two");
+    expect(foldText(" ".repeat(300) + "x", 280)).toBeNull();
+  });
+
   it("X folds at its own 280-character limit", () => {
     expect(X_FOLD).toBe(CHANNEL_SPEC.X_POST.text.max);
   });
@@ -83,8 +97,28 @@ describe("the platform mocks show what the publisher sends", () => {
     const post = screen.getByRole("article", { name: "X post preview" });
     expect(post.textContent).not.toContain("word59");
     expect(post.textContent).toContain(foldText(text, 280)!);
-    fireEvent.click(screen.getByRole("button", { name: /Show more/ }));
+    const more = screen.getByRole("button", { name: "Show more" });
+    more.focus();
+    fireEvent.click(more);
     expect(post.textContent).toContain("word59");
+    // Focus stays in the text it opened, not lost to the page.
+    expect(post.contains(document.activeElement)).toBe(true);
+  });
+
+  it("Threads: the picture carries the alt text the publisher sends", () => {
+    show("THREADS_POST", { caption: "Oak", hashtags: [], altText: "An oiled oak table", photoKeys: ["w/b/1.jpg"] });
+    expect(screen.getByRole("img", { name: "An oiled oak table" })).toBeTruthy();
+  });
+
+  it("an older server's fields (posted text only): the mocks show that text, not an empty post", () => {
+    for (const channel of ["THREADS_POST", "X_POST", "LINKEDIN_POST", "YOUTUBE_VIDEO"] as const) {
+      const Mock = PREVIEWS[channel].mock;
+      const view = { ...viewOf(channel, { caption: "Oak, oiled by hand", hashtags: [] }), fields: { platform: "other" as const, text: "Oak, oiled by hand" } };
+      render(<Mock view={view} item={item(channel)} name="Oak & Co" device="mobile" failed={new Set()} onFailed={() => undefined} nonce={0} />);
+      expect(screen.getByRole("article").textContent, channel).toContain("Oak, oiled by hand");
+      expect(screen.getByRole("article").textContent, channel).not.toContain("No text.");
+      cleanup();
+    }
   });
 
   it("LinkedIn: folds past about three lines behind …more; a text post has no picture", () => {

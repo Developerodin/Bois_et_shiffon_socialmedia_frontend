@@ -23,6 +23,8 @@ export function YouTubeVideo(props: MockProps) {
   if (f?.short) return <YouTubeShort {...props} />;
   const { view, name, device, failed, onFailed } = props;
   const title = f?.title || NO_TITLE;
+  // A server older than these fields sends no title, only the posted text: show that as the description.
+  const description = f ? f.description : props.view.text;
   const player = (
     <div className="aspect-video w-full overflow-hidden bg-black">
       <PostVideo video={view.video} failed={failed} onFailed={onFailed} label="The video this post uploads" />
@@ -62,9 +64,9 @@ export function YouTubeVideo(props: MockProps) {
           )}
         </div>
         <div className="rounded-xl bg-neutral-100 p-3 text-sm leading-snug">
-          {f?.description ? (
+          {description ? (
             <p className="whitespace-pre-wrap break-words">
-              <Expandable text={f.description} limit={YOUTUBE_DESCRIPTION_FOLD} more="…more" moreClass="font-semibold" render={(t) => <Linked text={t} linkClass="text-sky-700" />} />
+              <Expandable text={description} limit={YOUTUBE_DESCRIPTION_FOLD} more="…more" moreClass="font-semibold" render={(t) => <Linked text={t} linkClass="text-sky-700" />} />
             </p>
           ) : (
             <p className="text-neutral-500">No description.</p>

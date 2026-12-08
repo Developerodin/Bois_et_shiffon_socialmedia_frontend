@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { VideoOff } from "lucide-react";
 import { PictureStage } from "@/components/workspace/picture-stage";
 import type { MockProps } from "@/components/workspace/post-preview/types";
@@ -23,28 +23,49 @@ export function Linked({ text, linkClass }: { text: string; linkClass: string })
 }
 
 /**
- * Where a platform folds long text: the first `limit` characters, cut back to the last space when one falls in the last
- * 40% (else mid-word), trailing space dropped; null when the text fits whole.
+ * Where a platform folds long text: the first `limit` characters (UTF-16 units, as `.length` counts), never splitting
+ * a character or an emoji sequence (whole graphemes only), cut back to the last space or line break when one falls in
+ * the last 40% (else mid-word), trailing whitespace dropped; null when the text fits whole (or the fold would be empty).
  */
 export function foldText(text: string, limit: number): string | null {
   if (text.length <= limit) return null;
-  const cut = text.slice(0, limit);
-  const at = cut.lastIndexOf(" ");
-  return (at > limit * 0.6 ? cut.slice(0, at) : cut).replace(/\s+$/, "");
+  let cut = "";
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) {
+    if (cut.length + segment.length > limit) break;
+    cut += segment;
+  }
+  // The last whitespace (a space or a line break).
+  const at = cut.search(/\s\S*$/);
+  const short = (at > limit * 0.6 ? cut.slice(0, at) : cut).replace(/\s+$/, "");
+  return short ? short : null;
 }
 
 /**
  * The platform's "… more" / "See more": the first `limit` characters (cut at a word), and the rest behind a button that
- * opens it here. Local only.
+ * opens it here, keeping keyboard focus in the text it opened. `spaced`: a space before the button (X's "Show more").
+ * Local only.
  */
-export function Expandable({ text, limit, more, render, moreClass }: { text: string; limit: number; more: string; render: (t: string) => ReactNode; moreClass: string }) {
+export function Expandable({ text, limit, more, render, moreClass, spaced }: { text: string; limit: number; more: string; render: (t: string) => ReactNode; moreClass: string; spaced?: boolean }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (open && opened.current) ref.current?.focus();
+  }, [open]);
   const short = foldText(text, limit);
-  if (open || short === null) return <>{render(text)}</>;
+  if (open || short === null) return <span ref={ref} tabIndex={-1} className="focus:outline-none">{render(text)}</span>;
   return (
     <>
       {render(short)}
-      <button type="button" onClick={() => setOpen(true)} className={cn("rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", moreClass)}>
+      {spaced && " "}
+      <button
+        type="button"
+        onClick={() => {
+          opened.current = true;
+          setOpen(true);
+        }}
+        className={cn("rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", moreClass)}
+      >
         {more}
       </button>
     </>
@@ -75,11 +96,11 @@ export function PostVideo({ video, failed, onFailed, label }: { video: { url: st
  * A post's one picture at its own shape, held between `min` and `max` (width / height) as the platform's feed holds it;
  * none: nothing (a text post). Built on PictureStage: a missing or broken picture says so in place.
  */
-export function SinglePicture({ view, pictureKey, label, min, max, frame, failed, onFailed, nonce }: Pick<MockProps, "view" | "failed" | "onFailed" | "nonce"> & { pictureKey: string | null; label: string; min: number; max: number; frame: string }) {
+export function SinglePicture({ view, pictureKey, label, min, max, frame, failed, onFailed, nonce, alt }: Pick<MockProps, "view" | "failed" | "onFailed" | "nonce"> & { pictureKey: string | null; label: string; min: number; max: number; frame: string; alt?: string | null }) {
   const [ratio, setRatio] = useState(Math.max(min, Math.min(max, 1)));
   if (!pictureKey) return null;
   const picture = view.pictures.find((p) => p.key === pictureKey) ?? { key: pictureKey, url: null };
   return (
-    <PictureStage nonce={nonce} pictures={[picture]} at={0} onAt={() => undefined} failed={failed} onFailed={onFailed} frame={frame} frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label={label} onLoad={(_k, w, h) => w && h && setRatio(Math.max(min, Math.min(max, w / h)))} />
+    <PictureStage nonce={nonce} pictures={[picture]} at={0} onAt={() => undefined} failed={failed} onFailed={onFailed} frame={frame} frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label={label} alt={alt ?? undefined} onLoad={(_k, w, h) => w && h && setRatio(Math.max(min, Math.min(max, w / h)))} />
   );
 }

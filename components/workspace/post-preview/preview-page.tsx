@@ -225,12 +225,11 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
                 {!view ? (
                   <p className="text-sm text-muted-foreground">This post has no draft yet. Its agents write the first one.</p>
                 ) : entry ? (
-                  <entry.mock view={view} item={item} name={name} device={device} failed={failed} onFailed={onFailed} nonce={nonce} />
+                  // Keyed per version: an opened "more" or the last picture's shape doesn't carry over to another one.
+                  <entry.mock key={unsaved ? "unsaved" : saved?.version} view={view} item={item} name={name} device={device} failed={failed} onFailed={onFailed} nonce={nonce} />
                 ) : (
-                  <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4">
-                    <p className="text-sm text-muted-foreground">The {CHANNEL_LABEL[item.channel] ?? "channel"} preview comes later. Its posted text:</p>
-                    <ChannelPostPreview channel={item.channel} posted={{ text: view.text }} />
-                  </div>
+                  // A channel newer than this page (every ContentChannel has a mock today): its posted text.
+                  <ChannelPostPreview channel={item.channel} posted={{ text: view.text }} />
                 )}
               </div>
             </div>
