@@ -49,11 +49,9 @@ const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible
 // Shown only on a container wide enough for the full cards (a phone gets one line per stage).
 const wideBlock = "hidden @min-[34rem]/wf:block";
 const wideInline = "hidden @min-[34rem]/wf:inline";
-// The accordion's timings: open 240 ms ease-out, close 200 ms ease-in. The collapsed Next line fades in after the
-// close (its delay is the close's duration), so the two never show at once.
+// The accordion's timings: open 240 ms ease-out, close 200 ms ease-in.
 const OPEN_MOTION = "duration-[240ms] ease-out";
 const CLOSE_MOTION = "duration-200 ease-in";
-const AFTER_CLOSE = "delay-200";
 
 /** A stage's queue count, its label, an extra line and its next step, from the current queues. */
 function stageWork(key: string, c: WorkflowCounts): { count: number | null; label: string; short: string; extra?: string; next: string } {
@@ -281,7 +279,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
 
   return (
     <section aria-label="Content workflow" className={cn("@container/wf min-w-0 rounded-xl border border-border bg-card", className)}>
-      {/* The whole header toggles. The next step shows here only while collapsed: open, the banner says it. Its focus
+      {/* The whole header toggles. The next step shows here in both states (the open body's banner says it too). Its focus
           ring is the design system's ring, inset so it stays inside the card's border. */}
       <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className={cn("flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-muted/50 focus-visible:ring-inset", focusRing)}>
         <span className="flex min-w-0 flex-1 flex-col">
@@ -289,13 +287,10 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
             <span className="text-sm font-medium">Content workflow</span>
             <span className="text-xs text-muted-foreground">5 production agents · 1 learning agent</span>
           </span>
-          {/* Shown only while collapsed, but its line is always laid out (invisible while open): the header's height never
-              changes on a toggle, so a scrolled page doesn't shift by a line when the card closes or opens (R11's 8 px
-              nudge: the line took its space at once while the body was still open, and scroll anchoring moved the page).
-              Its text fades in after the body has closed (AFTER_CLOSE), never two next lines at once, and out as it opens. */}
-          {nextLine && (
-            <span aria-hidden={!collapsed} className={cn("truncate text-xs text-muted-foreground", !collapsed && "invisible opacity-0", ready && "transition-[opacity,visibility] motion-reduce:transition-none", ready && (collapsed ? cn(CLOSE_MOTION, AFTER_CLOSE) : OPEN_MOTION))}>Next: {nextLine}</span>
-          )}
+          {/* Shown open and collapsed alike (owner, 2026-12-08), so the header's height never changes on a toggle and a
+              scrolled page doesn't shift (R11's 8 px nudge: the line appeared at once on close while the body was still
+              open, and scroll anchoring moved the page). */}
+          {nextLine && <span className="truncate text-xs text-muted-foreground">Next: {nextLine}</span>}
         </span>
         {overall && (
           <span className="flex min-w-0 shrink items-center gap-1.5 text-xs text-muted-foreground">
