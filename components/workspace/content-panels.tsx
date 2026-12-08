@@ -1467,7 +1467,7 @@ export function StageQueue({ base, agentKey, exclude, onOpenPost, title = "Still
   );
 }
 
-export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previewOn = false }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; /** Flag `posteditor`: the Post Preview page is on, so the drawer links to it beside Approve and Schedule. */ previewOn?: boolean; /** Told the post once it is found (listed or read by id): a studio reel opened by link gets its Open full page. */ onLoaded?: (item: ContentItem) => void }) {
+export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previewOn = false }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; /** Flag `posteditor`: the Post Preview page is on, so the drawer's header links to it beside Show on calendar. */ previewOn?: boolean; /** Told the post once it is found (listed or read by id): a studio reel opened by link gets its Open full page. */ onLoaded?: (item: ContentItem) => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
   // The header's day in the brand's zone, as the calendar and the Date and time row show it.
@@ -1577,7 +1577,17 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
             release={release ?? undefined}
             sections={sections}
             extra={readyPill && <StatusBadge tone={readyPill.tone} className="px-2">{readyPill.text}</StatusBadge>}
-            dateAction={item.scheduledFor ? <ShowOnCalendar id={item.id} at={item.scheduledFor} /> : <AddDateButton base={base} id={item.id} title={item.title} status={item.status} perms={perms} onChanged={reload} />}
+            dateAction={
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {item.scheduledFor ? <ShowOnCalendar id={item.id} at={item.scheduledFor} /> : <AddDateButton base={base} id={item.id} title={item.title} status={item.status} perms={perms} onChanged={reload} />}
+                {previewOn && item.latest && (
+                  // The full Post Preview (its own page): the post as its platform shows it, at every status.
+                  <Link href={postPreviewHref(item.id)} className="inline-flex w-fit items-center gap-1 rounded-sm font-medium text-foreground underline underline-offset-2 hover:text-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <Eye aria-hidden className="size-4" /> Preview on {CHANNEL_LABEL[item.channel] ?? "its channel"}
+                  </Link>
+                )}
+              </div>
+            }
           />
           <PostDateRow base={base} id={item.id} status={item.status} scheduledFor={item.scheduledFor} perms={perms} onChanged={reload} />
           <div>
@@ -1668,13 +1678,6 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
 
           <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} />
 
-          {previewOn && item.latest && (
-            // The full Post Preview: the post as its platform shows it, before approving or scheduling. Its own page;
-            // this drawer stays the review.
-            <Link href={postPreviewHref(item.id)} className="-mb-2 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-md text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <Eye aria-hidden className="size-4" /> Preview as it will look on {CHANNEL_LABEL[item.channel] ?? "its channel"}
-            </Link>
-          )}
 
           <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
 

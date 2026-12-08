@@ -151,7 +151,14 @@ export async function request<T>(url: string, init: RequestOptions = {}): Promis
   }
   if (res.status === 204) return undefined as T;
   if (res.body && res.headers.get("content-type")?.includes("application/x-ndjson")) return readLines<T>(res.body, onLine);
-  return (await res.json()) as T;
+  // An empty or cut-off body (e.g. the server restarting mid-reply) is an ApiError the caller already handles,
+  // not an uncaught SyntaxError ("Unexpected end of input").
+  try {
+    return (await res.json()) as T;
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new ApiError(res.status, "The server's reply was cut off. Try again.");
+    throw error;
+  }
 }
 
 const PUBLIC_PAGES = ["/login", "/invite/", "/forgot-password", "/reset-password"];

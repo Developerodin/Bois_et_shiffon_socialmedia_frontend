@@ -37,6 +37,13 @@ describe("request errors", () => {
     expect((err.data as Record<string, unknown>).extra).toBe(1);
   });
 
+  it("turns an empty or cut-off 200 reply into an ApiError, not a SyntaxError", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 200, headers: { "content-type": "application/json" } }));
+    expect(await failure(request("/x"))).toMatchObject({ status: 200, message: "The server's reply was cut off. Try again." });
+    fetchMock.mockResolvedValueOnce(new Response('{"a":', { status: 200, headers: { "content-type": "application/json" } }));
+    expect(await failure(request("/x"))).toBeInstanceOf(ApiError);
+  });
+
   it("is the same class as ProblemError", () => {
     expect(new ApiError(400, "x")).toBeInstanceOf(ProblemError);
   });
