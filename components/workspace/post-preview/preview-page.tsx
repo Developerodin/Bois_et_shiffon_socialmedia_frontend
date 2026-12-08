@@ -19,8 +19,12 @@ import { cn } from "@/lib/utils";
 import type { SpecChannel } from "@/shared";
 
 const DEVICES: { id: Device; label: string }[] = [{ id: "mobile", label: "Mobile" }, { id: "desktop", label: "Desktop" }, { id: "expanded", label: "Expanded" }];
-/** How wide the simulated post is per device: a phone's column, a desktop feed's, and a large one for detail. */
-const WIDTH: Record<Device, string> = { mobile: "max-w-[400px]", desktop: "max-w-[540px]", expanded: "max-w-[820px]" };
+/**
+ * How wide the simulated post is per view: a phone's column; the platform's desktop feed column; and the post opened on
+ * its own on desktop (Instagram's post window, Facebook's photo viewer, Pinterest's close-up), picture beside the text.
+ */
+const WIDTH: Record<Device, string> = { mobile: "max-w-[375px]", desktop: "max-w-[500px]", expanded: "max-w-[960px]" };
+const deviceOf = (raw: string | null): Device => DEVICES.find((d) => d.id === raw)?.id ?? "mobile";
 const ATTEMPT_WORD: Record<string, string> = { SCHEDULED: "Scheduled", PUBLISHING: "Going out", PUBLISHED: "Published", PENDING_VERIFY: "Check the account", PARTIAL: "Partly posted" };
 const QUALITY: Record<string, string> = { PASS: "Passed", WARN: "Passed with warnings", BLOCKER: "Has blockers" };
 
@@ -46,7 +50,17 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   const params = useSearchParams();
   const v = params.get("v");
   const draftId = params.get("draft");
-  const device = (DEVICES.find((d) => d.id === params.get("device"))?.id ?? "mobile") as Device;
+  // The view is local state, so a press always shows at once; the address follows with history.replaceState (no
+  // server round trip: a router navigation re-renders the server page, and a failed one left the view unchanged).
+  const [device, setDeviceState] = useState<Device>(() => deviceOf(params.get("device")));
+  const setDevice = useCallback((d: Device) => {
+    setDeviceState(d);
+    const q = new URLSearchParams(window.location.search);
+    if (d === "mobile") q.delete("device");
+    else q.set("device", d);
+    const s = q.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${s ? `?${s}` : ""}`);
+  }, []);
   const accountParam = params.get("account");
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [tries, setTries] = useState(0);
@@ -175,7 +189,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
             vertical={!!entry?.vertical}
             account={account?.id ?? null}
             unsaved={unsaved}
-            onDevice={(d) => set("device", d === "mobile" ? null : d)}
+            onDevice={setDevice}
             onAccount={(id) => set("account", id)}
             onVersion={(n) => set("v", n)}
           />
@@ -195,9 +209,10 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
               </ul>
             </div>
           )}
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          {/* Expanded is a wide layout: the details go under it instead of beside it. */}
+          <div className={cn("grid gap-5", !(device === "expanded" && !entry?.vertical) && "lg:grid-cols-[minmax(0,1fr)_18rem]")}>
             <div className="flex min-w-0 justify-center sm:rounded-2xl sm:border sm:border-border sm:bg-[#fafafa] sm:px-6 sm:py-6">
-              <div className={cn("w-full", entry?.vertical ? "max-w-[min(420px,calc((100dvh-8rem)*9/16))] min-w-[280px] max-sm:max-w-full" : WIDTH[device])}>
+              <div className={cn("@container w-full", entry?.vertical ? "max-w-[min(420px,calc((100dvh-8rem)*9/16))] min-w-[280px] max-sm:max-w-full" : WIDTH[device])}>
                 {!view ? (
                   <p className="text-sm text-muted-foreground">This post has no draft yet. Its agents write the first one.</p>
                 ) : entry ? (
@@ -264,6 +279,7 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
       <div className="flex flex-col gap-1 text-xs font-medium text-muted-foreground max-sm:hidden">
         <span>View</span>
         <Segmented label="View" value={vertical ? "mobile" : device} onChange={onDevice} options={DEVICES.map((d) => ({ ...d, disabled: vertical && d.id !== "mobile" }))} />
+        {vertical && <span className="font-normal">Full screen on a phone only: it has no desktop layout.</span>}
       </div>
     </div>
   );

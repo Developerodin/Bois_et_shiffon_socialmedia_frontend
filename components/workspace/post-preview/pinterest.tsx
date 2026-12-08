@@ -18,8 +18,25 @@ export function PinterestPin({ view, item, name, device, failed, onFailed, nonce
   const f = view.fields.platform === "pinterest" ? view.fields : null;
   const [ratio, setRatio] = useState(2 / 3);
   const picture = f?.picture ? view.pictures.find((p) => p.key === f.picture) ?? { key: f.picture, url: null } : null;
-  const wide = device !== "mobile";
+  const wide = device === "expanded";
   const domain = f?.link ? domainOf(f.link) : null;
+  if (device === "desktop") {
+    // Desktop: the Pin as a tile in the home feed grid (about 250 px wide): the picture, its title, the account.
+    return (
+      <article aria-label="Pinterest Pin preview" style={PLATFORM_FONT} className="mx-auto flex w-[252px] max-w-full flex-col gap-2 text-[#111]">
+        {picture ? (
+          <PictureStage nonce={nonce} pictures={[picture]} at={0} onAt={() => undefined} failed={failed} onFailed={onFailed} frame="w-full rounded-2xl bg-neutral-100" frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label="Pin picture" onLoad={(_k, w, h) => w && h && setRatio(Math.max(0.5, Math.min(1.91, w / h)))} overlay={<span aria-hidden className="absolute right-2 top-2 rounded-full bg-[#e60023] px-3 py-2 text-sm font-semibold text-white">Save</span>} />
+        ) : (
+          <div role="img" aria-label="No picture on this Pin" className="flex aspect-[2/3] w-full items-center justify-center rounded-2xl bg-neutral-100 text-sm text-neutral-500">No picture on this version</div>
+        )}
+        {f?.title ? <h3 className="line-clamp-2 break-words px-1 text-sm font-semibold leading-snug">{f.title}</h3> : <p className="px-1 text-sm text-neutral-500">No title.</p>}
+        <p className="flex items-center gap-2 px-1 text-xs">
+          <Avatar name={name} className="size-6 text-xs" />
+          {name}
+        </p>
+      </article>
+    );
+  }
   return (
     <article aria-label="Pinterest Pin preview" style={PLATFORM_FONT} className={cn("w-full overflow-hidden rounded-[2rem] bg-white text-[#111] shadow-[0_1px_20px_rgba(0,0,0,0.1)]", wide && "@container")}>
       <div className={cn("flex flex-col", wide && "@xl:flex-row")}>

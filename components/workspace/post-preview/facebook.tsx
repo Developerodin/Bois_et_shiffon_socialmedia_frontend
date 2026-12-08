@@ -11,13 +11,18 @@ import type { MockProps } from "@/components/workspace/post-preview/types";
  * nothing (a text post). No link card: the publisher sends no link field (the photo's caption or the feed message only).
  * Like, Comment and Share as labels, with no counts.
  */
-export function FacebookPost({ view, name, failed, onFailed, nonce }: MockProps) {
+export function FacebookPost({ view, name, device, failed, onFailed, nonce }: MockProps) {
   const f = view.fields.platform === "facebook" ? view.fields : null;
   const picture = f?.picture ? view.pictures.find((p) => p.key === f.picture) ?? { key: f.picture, url: null } : null;
   // The picture's own shape, kept between 4:5 and 1.91:1 as the feed shows it.
   const [ratio, setRatio] = useState(1.25);
-  return (
-    <article aria-label="Facebook post preview" style={PLATFORM_FONT} className="w-full overflow-hidden rounded-lg border border-neutral-200 bg-white text-[#050505] shadow-sm">
+  // Expanded with a picture: Facebook's photo viewer on desktop, the picture on dark at the left and the post at the
+  // right. A text post has no viewer: it shows as in the feed, wider.
+  const viewer = device === "expanded" && !!picture;
+  const stage = picture && (
+    <PictureStage nonce={nonce} pictures={[picture]} at={0} onAt={() => undefined} failed={failed} onFailed={onFailed} frame="w-full bg-neutral-100" frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label="Facebook picture" onLoad={(_k, w, h) => w && h && setRatio(Math.min(1.91, Math.max(0.8, w / h)))} />
+  );
+  const head = (
       <div className="flex items-center gap-2.5 px-4 pt-3">
         <Avatar name={name} className="size-10 text-base" />
         <div className="min-w-0 flex-1 leading-tight">
@@ -26,21 +31,39 @@ export function FacebookPost({ view, name, failed, onFailed, nonce }: MockProps)
         </div>
         <MoreHorizontal aria-hidden className="size-5 text-[#65676b]" />
       </div>
-      {f?.text ? (
+  );
+  const text = f?.text ? (
         <p className="whitespace-pre-wrap break-words px-4 pb-3 pt-2 text-[15px] leading-snug">
           <Expandable text={f.text} limit={280} more="… See more" moreClass="font-semibold" render={(t) => <Linked text={t} linkClass="text-[#385898]" />} />
         </p>
       ) : (
         <p className="px-4 pb-3 pt-2 text-sm text-[#65676b]">No text.</p>
-      )}
-      {picture && (
-        <PictureStage nonce={nonce} pictures={[picture]} at={0} onAt={() => undefined} failed={failed} onFailed={onFailed} frame="w-full bg-neutral-100" frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label="Facebook picture" onLoad={(_k, w, h) => w && h && setRatio(Math.min(1.91, Math.max(0.8, w / h)))} />
-      )}
+      );
+  const actions = (
       <div aria-hidden className="mx-4 mt-1 grid grid-cols-3 border-t border-neutral-200 py-1 text-sm font-semibold text-[#65676b]">
         <span className="flex items-center justify-center gap-1.5 py-1.5"><ThumbsUp className="size-4" /> Like</span>
         <span className="flex items-center justify-center gap-1.5 py-1.5"><MessageCircle className="size-4" /> Comment</span>
         <span className="flex items-center justify-center gap-1.5 py-1.5"><Share2 className="size-4" /> Share</span>
       </div>
+  );
+  if (viewer) {
+    return (
+      <article aria-label="Facebook post preview" style={PLATFORM_FONT} className="flex w-full flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white text-[#050505] shadow-sm @2xl:flex-row">
+        <div className="flex items-center bg-[#18191a] @2xl:w-[62%]"><div className="w-full">{stage}</div></div>
+        <div className="flex min-w-0 flex-col @2xl:w-[38%]">
+          {head}
+          <div className="@2xl:flex-1">{text}</div>
+          {actions}
+        </div>
+      </article>
+    );
+  }
+  return (
+    <article aria-label="Facebook post preview" style={PLATFORM_FONT} className="w-full overflow-hidden rounded-lg border border-neutral-200 bg-white text-[#050505] shadow-sm">
+      {head}
+      {text}
+      {stage}
+      {actions}
     </article>
   );
 }

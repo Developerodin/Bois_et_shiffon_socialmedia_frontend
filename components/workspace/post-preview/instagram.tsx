@@ -32,17 +32,17 @@ function Header({ name, sub }: { name: string; sub?: string }) {
  * it with "… more". A carousel with one picture shows that one picture: the panel says publishing is blocked (the
  * publisher would send it as a single picture, which scheduling refuses for a carousel).
  */
-export function InstagramPost({ view, name, failed, onFailed, nonce }: MockProps) {
+export function InstagramPost({ view, name, device, failed, onFailed, nonce }: MockProps) {
   const f = view.fields.platform === "instagram" ? view.fields : null;
   const [at, setAt] = useState(0);
   const [ratio, setRatio] = useState(1);
   const pictures = view.pictures;
   const total = pictures.length;
   const index = Math.min(at, Math.max(0, total - 1));
-  return (
-    <article aria-label="Instagram post preview" style={PLATFORM_FONT} className="w-full overflow-hidden rounded-lg border border-neutral-200 bg-white text-neutral-900">
-      <Header name={name} />
-      {total ? (
+  // Expanded: the post opened on desktop, the picture on black at the left, the account, caption and actions at the
+  // right (stacked again where the column is too narrow for both).
+  const wide = device === "expanded";
+  const stage = total ? (
         <PictureStage
           nonce={nonce}
           pictures={pictures}
@@ -59,7 +59,8 @@ export function InstagramPost({ view, name, failed, onFailed, nonce }: MockProps
         />
       ) : (
         <div role="img" aria-label="No picture on this post" className="flex aspect-square w-full items-center justify-center bg-neutral-100 p-6 text-center text-sm text-neutral-500">No picture on this version</div>
-      )}
+      );
+  const actions = (
       <div className="relative flex items-center gap-4 px-3 pb-1 pt-2.5" aria-hidden>
         <Heart className="size-6" />
         <MessageCircle className="size-6 -scale-x-100" />
@@ -71,6 +72,25 @@ export function InstagramPost({ view, name, failed, onFailed, nonce }: MockProps
         )}
         <Bookmark className="ml-auto size-6" />
       </div>
+  );
+  if (wide) {
+    return (
+      <article aria-label="Instagram post preview" style={PLATFORM_FONT} className="flex w-full flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white text-neutral-900 @2xl:flex-row">
+        <div className="@2xl:hidden"><Header name={name} /></div>
+        <div className="flex items-center bg-black @2xl:w-[60%]"><div className="w-full">{stage}</div></div>
+        <div className="flex min-w-0 flex-col @2xl:w-[40%] @2xl:border-l @2xl:border-neutral-200">
+          <div className="hidden border-b border-neutral-200 @2xl:block"><Header name={name} /></div>
+          <div className="@2xl:flex-1 @2xl:pt-3"><Caption name={name} text={f?.caption ?? ""} /></div>
+          <div className="@2xl:border-t @2xl:border-neutral-200 @2xl:pb-2">{actions}</div>
+        </div>
+      </article>
+    );
+  }
+  return (
+    <article aria-label="Instagram post preview" style={PLATFORM_FONT} className="w-full overflow-hidden rounded-lg border border-neutral-200 bg-white text-neutral-900">
+      <Header name={name} />
+      {stage}
+      {actions}
       <Caption name={name} text={f?.caption ?? ""} />
     </article>
   );
