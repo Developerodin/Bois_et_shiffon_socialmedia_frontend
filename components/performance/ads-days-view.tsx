@@ -6,10 +6,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { DayPair } from "@/components/data/day-pair";
 import { money, Stat } from "@/components/data/shared";
-import { campaignParam, campaignQuery, chartPoints, closeHow, parseCampaignParam, pickCurrency, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
+import { campaignParam, campaignQuery, chartPoints, chartTitle, closeHow, parseCampaignParam, partialNote, partialShort, pickCurrency, purchasesFormat, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
+import { ScrollTable } from "@/components/ui/scroll-table";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { Peek, PeekSlot } from "@/components/workspace/peek";
 import { usePeek, type PeekBase } from "@/components/workspace/use-peek";
@@ -31,14 +32,17 @@ function CurrencySwitch({ days, value, onChange, name }: { days: AdsDaysDto; val
   return <SegmentedRadios size="sm" label="Currency" name={name} value={value} onChange={onChange} options={days.currencies.map((c) => ({ value: c.currency, label: c.currency }))} />;
 }
 
-/** The Days table's columns after the day, in the owner's order: spend, ROAS, then CTR, CPC and CPM, then the rest. */
-const DAY_COLUMNS: { label: string; cell: (f: AdsFigures, cur: string) => string }[] = [
+/**
+ * The Days table's columns after the day, in the owner's order: spend, ROAS, then CTR, CPC and CPM, then the rest.
+ * `purchases`: the column's formatter (one decimal on every row when any is fractional, S9).
+ */
+const DAY_COLUMNS: { label: string; cell: (f: AdsFigures, cur: string, purchases: (n: number) => string) => string }[] = [
   { label: "Spend", cell: (f, c) => money(f.spend, c) },
   { label: "ROAS", cell: (f) => roas(f.roas) },
   { label: "CTR", cell: (f) => pct(f.ctr) },
   { label: "CPC", cell: (f, c) => money(f.cpc, c) },
   { label: "CPM", cell: (f, c) => money(f.cpm, c) },
-  { label: "Purchases", cell: (f) => purchases(f.purchases) },
+  { label: "Purchases", cell: (f, _c, p) => p(f.purchases) },
   { label: "Purchase value", cell: (f, c) => money(f.purchaseValue, c) },
   { label: "Cost per purchase", cell: (f, c) => money(f.costPerPurchase, c) },
   { label: "Impressions", cell: (f) => whole(f.impressions) },
@@ -47,56 +51,70 @@ const DAY_COLUMNS: { label: string; cell: (f: AdsFigures, cur: string) => string
 
 /**
  * The Days table (B3): one row per synced day, newest first, in one currency (named in the caption), Meta and Google
- * added (N1); a partial day carries a "Partial" tag naming the platform that hasn't synced it (N3). Numbers right-aligned
- * and tabular. Its own scroll past ~12 rows with the header row sticky; on a narrow screen it scrolls sideways with the
- * day column pinned, so no column is squashed.
+ * added (N1); weeks instead when the chart draws weeks (owner, past 92 days; the export stays daily). A partial row
+ * carries a "Partial" tag and a short reason on one line ("No Google Ads", a cut week's "3 days"; the full sentence in
+ * its title, the chart's readout and the export's Note, N3). Numbers right-aligned and tabular. Its own scroll past
+ * ~12 rows with the header row sticky; sideways with the day column pinned, a fade on the right edge while there is
+ * more, and a shadow on the pinned column once scrolled.
  */
 export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** What the table sits on: the pinned and sticky cells must match it. */ surface?: "card" | "background" }) {
-  const rows = c.days.filter((d) => d.figures).reverse();
+  const rows = tableRows(c);
+  const weekly = !!c.weeks;
   const cur = c.currency;
   const years = new Set(rows.map((d) => d.day.slice(0, 4)));
   const bg = surface === "card" ? "bg-card" : "bg-background";
-  const pin = `sticky left-0 ${bg} shadow-[1px_0_0_var(--border)]`;
+  const fmt = purchasesFormat(rows.map((d) => d.figures!.purchases));
   return (
     <div className="-mx-5 max-sm:-mx-3">
-      <p className="px-5 pb-1.5 text-xs text-muted-foreground max-sm:px-3">Amounts in {cur} · newest day first{years.size === 1 ? ` · ${[...years][0]}` : ""}</p>
-      <div className="max-h-[28rem] overflow-auto overscroll-x-contain">
-        <table className="w-full min-w-[56rem] text-left text-sm">
-          <thead className={`sticky top-0 z-20 ${bg} text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]`}>
-            <tr>
-              <th scope="col" className={`${pin} z-30 px-5 py-2 font-medium max-sm:px-3`}>Day</th>
-              {DAY_COLUMNS.map((col) => (
-                <th key={col.label} scope="col" className="whitespace-nowrap px-3 py-2 text-right font-medium">{col.label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {rows.map((d) => (
-              <tr key={d.day}>
-                <th scope="row" className={`${pin} z-10 px-5 py-2 text-left font-medium max-sm:w-36 max-sm:min-w-36 max-sm:px-3`}>
-                  <span className="whitespace-nowrap">{dayText(d.day, years.size > 1)}</span>
-                  {d.state === "partial" ? (
-                    <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs font-normal text-muted-foreground">
-                      <span className="rounded-sm border border-border px-1 py-px text-[0.6875rem] font-medium uppercase tracking-wide">Partial</span>
-                      {d.missing.map((p) => AD_PLATFORMS[p].label).join(" and ")} not synced
-                    </span>
-                  ) : null}
-                </th>
-                {DAY_COLUMNS.map((col) => (
-                  <td key={col.label} className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{col.cell(d.figures!, cur)}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <p className="px-5 pb-1.5 text-xs text-muted-foreground max-sm:px-3">
+        Amounts in {cur} · {weekly ? "Monday-to-Sunday weeks, newest first" : "newest day first"}{years.size === 1 ? ` · ${[...years][0]}` : ""}
+      </p>
+      <ScrollTable label={weekly ? "Weeks table, scrolls" : "Days table, scrolls"} surface={surface} className="max-h-[28rem] overscroll-x-contain">
+        {(scrolled) => {
+          const pin = `sticky left-0 ${bg} ${scrolled ? "shadow-[1px_0_0_var(--border),4px_0_6px_-4px_rgb(0_0_0/0.12)]" : "shadow-[1px_0_0_var(--border)]"}`;
+          return (
+            <table className="w-full min-w-[56rem] text-left text-sm">
+              <thead className={`sticky top-0 z-20 ${bg} text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]`}>
+                <tr>
+                  <th scope="col" className={`${pin} z-30 min-w-[11rem] px-5 py-2.5 font-medium max-sm:px-3`}>{weekly ? "Week" : "Day"}</th>
+                  {DAY_COLUMNS.map((col) => (
+                    <th key={col.label} scope="col" className="whitespace-nowrap px-3 py-2.5 text-right font-medium">{col.label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {rows.map((d) => {
+                  const short = partialShort(d);
+                  return (
+                    <tr key={d.day}>
+                      <th scope="row" className={`${pin} z-10 min-w-[11rem] whitespace-nowrap px-5 py-2.5 text-left font-medium max-sm:px-3`}>
+                        {weekly ? "Week of " : ""}{dayText(d.day, years.size > 1)}
+                        {short ? (
+                          <span className="ml-2 inline-flex items-center gap-1.5 text-xs font-normal text-muted-foreground" title={d.state === "partial" ? partialNote(d.missing) : undefined}>
+                            <span className="rounded-sm border border-border px-1 text-xs font-medium">Partial</span>
+                            {short}
+                          </span>
+                        ) : null}
+                      </th>
+                      {DAY_COLUMNS.map((col) => (
+                        <td key={col.label} className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{col.cell(d.figures!, cur, fmt)}</td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          );
+        }}
+      </ScrollTable>
     </div>
   );
 }
 
 /**
  * The tab's daily view: the spend and ROAS pair over the range, then the Days table with its CSV and Excel export
- * (view=days, owner B4), in the chosen currency (the most spent first).
+ * (view=days, owner B4; always daily), in the chosen currency (the most spent first; the switch sits in the header
+ * row, as it scopes both).
  */
 export function AdsDaysSection({ days, base, range }: { days: AdsDaysDto; base: string; range: DateRange }) {
   const [wanted, setWanted] = useState<string | null>(null);
@@ -108,14 +126,12 @@ export function AdsDaysSection({ days, base, range }: { days: AdsDaysDto; base: 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="ads-days-head" className="text-sm font-medium">Days</h3>
         <div className="flex flex-wrap items-center gap-2">
-          <ExportCsvButton url={`${base}/ads/export?format=xlsx&view=days&${q}`} label="Export Excel" filename={`ads-days-${range.from}-${range.to}.xlsx`} />
-          <ExportCsvButton url={`${base}/ads/export?format=csv&view=days&${q}`} label="Export CSV" filename={`ads-days-${range.from}-${range.to}.csv`} />
+          <CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" />
+          <ExportCsvButton url={`${base}/ads/export?format=xlsx&view=days&${q}`} label="Export days to Excel" filename={`ads-days-${range.from}-${range.to}.xlsx`} />
+          <ExportCsvButton url={`${base}/ads/export?format=csv&view=days&${q}`} label="Export days to CSV" filename={`ads-days-${range.from}-${range.to}.csv`} />
         </div>
       </div>
-      {days.currencies.length > 1 ? (
-        <div className="self-start"><CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" /></div>
-      ) : null}
-      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}${Object.values(days.synced).filter(Boolean).length > 1 && days.currencies.length === 1 ? ", Meta and Google added" : ""}`} />
+      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={chartTitle(days, !!c.weeks)} dataFrom={syncedFrom(days.synced)} />
       <DaysTable c={c} />
     </section>
   );
@@ -164,7 +180,8 @@ type CampaignItem = PeekBase & { ref: CampaignRef };
 function CampaignTotals({ t }: { t: AdsFigures }) {
   const c = t.currency;
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 sm:grid-cols-4">
+    // Four columns only when the panel body is wide enough (container query, S12): never values touching.
+    <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 @xl:grid-cols-4">
       <Stat label="Spend" value={money(t.spend, c)} />
       <Stat label="Purchases" value={purchases(t.purchases)} />
       <Stat label="Purchase value" value={money(t.purchaseValue, c)} />
@@ -195,7 +212,7 @@ function CampaignDays({ base, campaign, range }: { base: string; campaign: Campa
     <div className="flex flex-col gap-4">
       <CurrencySwitch days={state.data} value={c.currency} onChange={setWanted} name="campaign-days-currency" />
       <CampaignTotals t={c.totals} />
-      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}`} />
+      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}`} dataFrom={syncedFrom(state.data.synced)} />
       <DaysTable c={c} surface="background" />
     </div>
   );
@@ -217,7 +234,7 @@ export function CampaignPeek({ base, range, campaigns, open, onClose }: { base: 
       <PeekSlot to="header">
         <p className="text-xs text-muted-foreground">{AD_PLATFORMS[ref.platform].label}</p>
       </PeekSlot>
-      <div className="px-5 py-4 max-sm:px-3">
+      <div className="@container px-5 py-4 max-sm:px-3">
         <CampaignDays key={campaignParam(ref)} base={base} campaign={ref} range={range} />
       </div>
     </Peek>

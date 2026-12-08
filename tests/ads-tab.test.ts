@@ -45,9 +45,12 @@ describe("Ads tab: no comparison before the synced history (owner)", () => {
   const meta = (covered: boolean) => ({ platform: "META" as const, totals: [t("120.00")], previous: [t("90.00")], previousCovered: covered });
   const google = (covered: boolean) => ({ platform: "GOOGLE" as const, totals: [t("30.00")], previous: [t("10.00")], previousCovered: covered });
 
-  it("says Before when compared, why not when nothing is, and that only some are when one platform's history is short", () => {
-    expect(beforeNote({ ...base, byPlatform: [meta(true), google(true)], previousCovered: true })).toMatch(/^Before = 1 Oct 2026 to 28 Oct 2026\.$/);
-    expect(beforeNote({ ...base, byPlatform: [meta(false), google(false)], previousCovered: false })).toMatch(/^No comparison with 1 Oct 2026 to 28 Oct 2026: it starts before the synced history\.$/);
-    expect(beforeNote({ ...base, byPlatform: [meta(true), google(false)], previousCovered: false })).toContain("aren't compared");
+  it("says what it is compared with, why not when nothing is (from the day the ad data covers), and that only some are", () => {
+    const synced = { META: { from: "2026-10-15", through: "2026-11-30" }, GOOGLE: { from: "2026-06-01", through: "2026-11-30" } };
+    const span = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).formatRange(new Date("2026-10-01T00:00:00Z"), new Date("2026-10-28T00:00:00Z"));
+    expect(beforeNote({ ...base, byPlatform: [meta(true), google(true)], previousCovered: true }, synced)).toBe(`Compared with ${span}.`);
+    expect(beforeNote({ ...base, byPlatform: [meta(false), google(false)], previousCovered: false }, synced)).toBe(`Ad data from 15 Oct 2026, so there's no comparison with ${span}.`);
+    expect(beforeNote({ ...base, byPlatform: [meta(false), google(false)], previousCovered: false }, { META: null })).toBe(`No comparison: ${span} is before the synced ad history.`);
+    expect(beforeNote({ ...base, byPlatform: [meta(true), google(false)], previousCovered: false }, synced)).toContain("aren't compared");
   });
 });

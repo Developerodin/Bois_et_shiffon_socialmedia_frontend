@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DayPair } from "@/components/data/day-pair";
-import { campaignParam, chartPoints, closeHow, firstSyncRunning, notSyncedFor, parseCampaignParam, partialNote, pickCurrency, syncLines, withoutCampaign } from "@/components/performance/ads-days";
+import { DayPair, docked, roasRuns, spoken, tickLabel, tipLeft, xTickIndexes } from "@/components/data/day-pair";
+import { campaignParam, chartPoints, chartTitle, closeHow, partialShort, purchasesFormat, syncedFrom, tableRows, firstSyncRunning, notSyncedFor, parseCampaignParam, partialNote, pickCurrency, syncLines, withoutCampaign } from "@/components/performance/ads-days";
 import { DaysTable } from "@/components/performance/ads-days-view";
 import type { AdsDaysCurrency, AdsDaysDto, AdsFigures, AdsGridDay, DataSourceDto } from "@/shared";
 
@@ -83,7 +83,10 @@ describe("Days table and the spend and ROAS pair", () => {
     const html = renderToStaticMarkup(createElement(DaysTable, { c: eur([day("2026-11-01", "full", "10.00"), day("2026-11-02", "partial", "4.00", ["GOOGLE"]), day("2026-11-03", "unsynced", null, ["META", "GOOGLE"])]) }));
     expect(html.indexOf("2 Nov")).toBeLessThan(html.indexOf("1 Nov"));
     expect(html).not.toContain("3 Nov");
-    expect(html).toContain(">Partial</span>Google Ads not synced");
+    // One line: the tag and a short reason; the full sentence in its title (M4).
+    expect(html).toContain(">Partial</span>No Google Ads</span>");
+    expect(html).toContain('title="Partial: Google Ads not synced"');
+    expect(html).toContain('role="region" aria-label="Days table, scrolls" tabindex="0"');
     expect(html).toContain("Amounts in EUR");
     expect(html.indexOf(">Spend<")).toBeLessThan(html.indexOf(">ROAS<"));
     expect(html.indexOf(">ROAS<")).toBeLessThan(html.indexOf(">CTR<"));
@@ -93,12 +96,83 @@ describe("Days table and the spend and ROAS pair", () => {
   it("the pair: one bar per day with spend, none for an unsynced day; a lighter partial bar is explained; no two y-scales on one plot", () => {
     const points = chartPoints(eur([day("2026-11-01", "full", "10.00"), day("2026-11-02", "partial", "4.00", ["GOOGLE"]), day("2026-11-03", "unsynced", null, ["META"])]));
     const html = renderToStaticMarkup(createElement(DayPair, { points, currency: "EUR", weekly: false, title: "Spend and ROAS" }));
-    expect(html.match(/<path d="M/g)?.length).toBe(4 * (2 + 1)); // two bars and one ROAS line on each of the four canvases
-    expect(html).toContain('opacity="0.35"');
+    expect(html.match(/<path d="M/g)?.length).toBe(2 + 1); // two bars and one ROAS line, on one measured canvas
+    expect(html).toContain('opacity="0.6"');
     expect(html).toContain("Partial day: a platform not synced yet");
     expect(html).toContain(">€10<"); // currency y-ticks
     expect(html).toContain(">2×<"); // ROAS ticks as ×
     expect(html).toContain('role="group"');
     expect(renderToStaticMarkup(createElement(DayPair, { points: [{ ...points[2] }], currency: "EUR", weekly: false, title: "x" }))).toContain("No synced days in these dates yet.");
+  });
+});
+
+describe("the pair's readout, ticks and line (UX review)", () => {
+  it("floats beside the crosshair, never on it or over the y-ticks; docks on a plot too narrow for a card on either side", () => {
+    // L 60, plot 600 wide, canvas 668: left 55 % → right of the crosshair; else left of it.
+    expect(tipLeft(100, 60, 600, 668)).toBe(112);
+    expect(tipLeft(500, 60, 600, 668)).toBe(500 - 12 - 176);
+    expect(tipLeft(300, 60, 600, 668)).toBe(312);
+    expect(tipLeft(400, 60, 600, 668)).toBe(212);
+    expect(tipLeft(240, 200, 300, 520)).toBeGreaterThanOrEqual(200); // clamped to the plot's left edge
+    expect(docked(250)).toBe(true); // a phone's plot
+    expect(docked(440)).toBe(false); // the campaign panel's
+  });
+
+  it("names the year on the ticks only when the points span two calendar years", () => {
+    expect(tickLabel("2025-12-08", true, true)).toMatch(/Dec.*2025/);
+    expect(tickLabel("2025-12-08", false, true)).toMatch(/8 Dec 2025|Dec 8, 2025/);
+    expect(tickLabel("2026-06-08", true, false)).not.toMatch(/2026/);
+  });
+
+  it("ticks each Monday on a wide daily canvas, first / middle / last otherwise", () => {
+    const pts = chartPoints(eur(Array.from({ length: 30 }, (_, i) => day(`2026-11-${String(i + 1).padStart(2, "0")}`, "full", "1.00"))));
+    expect(xTickIndexes(pts, 960, 880, false).map((i) => pts[i].day)).toEqual(["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"]);
+    expect(xTickIndexes(pts, 520, 440, false)).toEqual([0, 14, 29]);
+    expect(xTickIndexes(pts, 360, 280, false)).toEqual([0, 29]);
+  });
+
+  it("the ROAS line is lighter between points where either end is partial, broken where there is no ROAS", () => {
+    const pts = chartPoints(eur([day("2026-11-01", "full", "10.00"), day("2026-11-02", "full", "10.00"), day("2026-11-03", "partial", "4.00", ["GOOGLE"]), day("2026-11-04", "unsynced", null, ["META"]), day("2026-11-05", "full", "10.00")]));
+    expect(roasRuns(pts)).toEqual([{ idx: [0, 1], dim: false }, { idx: [1, 2], dim: true }, { idx: [4], dim: false }]);
+    // A cut week is partial too.
+    const weeks = chartPoints(eur([], [{ ...day("2026-11-30", "full", "5.00"), days: 7 }, { ...day("2026-12-07", "full", "1.00"), days: 1 }]));
+    expect(roasRuns(weeks)).toEqual([{ idx: [0, 1], dim: true }]);
+  });
+
+  it("the readout names the weekday, and whose ROAS a partial day's is", () => {
+    const [p] = chartPoints(eur([day("2026-11-22", "partial", "4.00", ["GOOGLE"])]));
+    expect(spoken(p, "EUR", false)).toMatch(/^Sun,? 22 Nov: spend €4.00, ROAS \(Meta Ads only\) 2.00×\. Partial: Google Ads not synced\.$/);
+  });
+
+  it("a weekly chart's key names cut weeks", () => {
+    const html = renderToStaticMarkup(createElement(DayPair, { points: chartPoints(eur([], [{ ...day("2026-11-30", "full", "5.00"), days: 7 }, { ...day("2026-12-07", "full", "1.00"), days: 1 }])), currency: "EUR", weekly: true, title: "x", dataFrom: "2026-06-01" }));
+    expect(html).toContain("Partial week: not all 7 days in range, or a platform not synced yet");
+    expect(html).not.toContain("Synced from"); // the history starts before the points
+  });
+});
+
+describe("the Days table in weekly mode, and its helpers (UX review)", () => {
+  it("shows weeks, newest first, when the chart draws weeks; a cut or partial week is marked", () => {
+    const weeks = [{ ...day("2026-11-30", "full", "5.00"), days: 7 }, { ...day("2026-12-07", "partial", "1.00", ["GOOGLE"]), days: 1 }];
+    expect(tableRows(eur([day("2026-12-07", "full", "1.00")], weeks)).map((d) => d.day)).toEqual(["2026-12-07", "2026-11-30"]);
+    expect(partialShort(weeks[1])).toBe("1 day, No Google Ads");
+    expect(partialShort(weeks[0])).toBeNull();
+    const html = renderToStaticMarkup(createElement(DaysTable, { c: eur([day("2026-12-07", "full", "1.00")], weeks) }));
+    expect(html).toContain("Monday-to-Sunday weeks, newest first");
+    expect(html).toContain(">Week</th>");
+    expect(html).toContain("Week of ");
+  });
+
+  it("purchases: one decimal on every row once any is fractional", () => {
+    expect([6, 7.4].map(purchasesFormat([6, 7.4]))).toEqual(["6.0", "7.4"]);
+    expect([6, 7].map(purchasesFormat([6, 7]))).toEqual(["6", "7"]);
+  });
+
+  it("the chart's title says whose figures while one platform reads its history; Synced from is the earliest window", () => {
+    const days = (synced: AdsDaysDto["synced"]): AdsDaysDto => ({ currencies: [eur([])], synced });
+    expect(chartTitle(days({ META: { from: "2026-06-01", through: "2026-12-07" }, GOOGLE: null }), false)).toBe("Spend and ROAS per day, Meta Ads only while Google Ads reads its history");
+    expect(chartTitle(days({ META: { from: "2026-06-01", through: "2026-12-07" }, GOOGLE: { from: "2026-07-01", through: "2026-12-07" } }), true)).toBe("Spend and ROAS per week, Meta and Google added");
+    expect(syncedFrom({ META: { from: "2026-06-01", through: "x" }, GOOGLE: { from: "2026-05-01", through: "x" } })).toBe("2026-05-01");
+    expect(syncedFrom({ META: null })).toBeNull();
   });
 });

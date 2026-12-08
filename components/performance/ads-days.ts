@@ -1,4 +1,4 @@
-import { AD_BUDGET_PLATFORMS, AD_ID, AD_PLATFORMS, type AdBudgetPlatform, type AdsDaysCurrency, type AdsDaysDto, type AdsGridDay, type DataSourceDto, type DateRange } from "@/shared";
+import { AD_BUDGET_PLATFORMS, AD_ID, AD_PLATFORMS, purchasesShown, type AdBudgetPlatform, type AdsDaysCurrency, type AdsDaysDto, type AdsGridDay, type DataSourceDto, type DateRange } from "@/shared";
 
 /** One campaign as ads/days and `?campaign=` name it. */
 export type CampaignRef = { platform: AdBudgetPlatform; accountId: string; campaignId: string };
@@ -78,4 +78,43 @@ export function closeHow(pushedBase: string | null, href: string): "back" | "rep
 /** A platform with nothing synced on or after `from` (its first sync, or a sync that stopped before the range). */
 export function notSyncedFor(w: AdsDaysDto["synced"][AdBudgetPlatform], from: string): boolean {
   return w === null || (w !== undefined && w.through < from);
+}
+
+/** The first day any connected platform's synced history holds (the chart's "Synced from"); null when none has one. */
+export function syncedFrom(synced: AdsDaysDto["synced"]): string | null {
+  const froms = Object.values(synced).flatMap((w) => (w ? [w.from] : []));
+  return froms.length ? froms.reduce((a, b) => (a < b ? a : b)) : null;
+}
+
+/**
+ * The tab chart's title: per day or week; "Meta and Google added" when two platforms are synced in one currency; and,
+ * while one platform still reads its history, whose figures these are (review S11).
+ */
+export function chartTitle(days: AdsDaysDto, weekly: boolean): string {
+  const base = `Spend and ROAS per ${weekly ? "week" : "day"}`;
+  const ready = AD_BUDGET_PLATFORMS.filter((p) => days.synced[p]);
+  const reading = AD_BUDGET_PLATFORMS.filter((p) => p in days.synced && days.synced[p] === null);
+  const names = (ps: AdBudgetPlatform[]) => ps.map((p) => AD_PLATFORMS[p].label).join(" and ");
+  if (ready.length && reading.length) return `${base}, ${names(ready)} only while ${names(reading)} reads its history`;
+  return `${base}${ready.length > 1 && days.currencies.length === 1 ? ", Meta and Google added" : ""}`;
+}
+
+/** The table's rows: weeks when the chart draws weeks (owner), else days; newest first, only those with figures. */
+export function tableRows(c: AdsDaysCurrency): (AdsGridDay & { days?: number })[] {
+  return (c.weeks ?? c.days).filter((d) => d.figures).reverse();
+}
+
+/** The short partial tag text beside a row's day: "No Google Ads", or for a cut week "3 days" (both when both). */
+export function partialShort(d: AdsGridDay & { days?: number }): string | null {
+  const parts = [
+    ...(d.days !== undefined && d.days < 7 ? [`${d.days} ${d.days === 1 ? "day" : "days"}`] : []),
+    ...(d.state === "partial" ? [`No ${d.missing.map((p) => AD_PLATFORMS[p].label).join(" or ")}`] : []),
+  ];
+  return parts.length ? parts.join(", ") : null;
+}
+
+/** Purchases for a column: one decimal on every row when any row is fractional, so the points line up (S9). */
+export function purchasesFormat(values: number[]): (n: number) => string {
+  const fractional = values.some((n) => !Number.isInteger(purchasesShown(n)));
+  return (n) => purchasesShown(n).toLocaleString(undefined, fractional ? { minimumFractionDigits: 1, maximumFractionDigits: 1 } : { maximumFractionDigits: 0 });
 }
