@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Crown, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -58,6 +59,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
     restoreFocus.current = rememberFocus("settings-panel-members");
     open();
   };
+  const router = useRouter();
   const me = state.kind === "ready" ? state.data.me : null;
   const iAmPrimary = state.kind === "ready" && state.data.members.some((m) => m.isPrimaryOwner && m.userId === me);
   const manage = can.has("members.manage") && roles.length > 0;
@@ -90,6 +92,8 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
         });
       reload();
       onRolesChanged();
+      // Your own role is also in the shell (sidebar, permissions), which the server renders: refresh it.
+      if (member.userId === me) router.refresh();
     } catch (err) {
       setStatus({ ok: false, text: errorMessage(err, "Couldn't change the role.") });
     } finally {
