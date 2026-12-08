@@ -104,6 +104,16 @@ export function feedLines(events: readonly AgentEvent[]): FeedLine[] {
   return out;
 }
 
+/**
+ * The kept lines plus the new events' (read with ?after=), deduped by event id and ordered by it, the latest FEED_MAX.
+ * Deduping makes a full resend (an older server ignores ?after= with ?runId=) change nothing.
+ */
+export function mergeFeedLines(kept: readonly FeedLine[], events: readonly AgentEvent[]): FeedLine[] {
+  const byId = new Map(kept.map((l) => [l.id, l]));
+  for (const l of feedLines(events)) byId.set(l.id, l);
+  return [...byId.values()].sort((a, b) => Number(a.id) - Number(b.id)).slice(-FEED_MAX);
+}
+
 /** The stage whose run is running now (the first in stage order) and that run; null when none runs (queued isn't). */
 export function runningStage(w: Pick<WorkflowView, "stages">): { stage: WorkflowStage; runId: string } | null {
   const s = w.stages.find((x) => x.state === "running" && x.runId);

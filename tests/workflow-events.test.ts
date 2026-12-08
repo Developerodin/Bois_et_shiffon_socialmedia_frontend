@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feedLines, friendlyLine, runningStage } from "@/lib/workflow-events";
+import { feedLines, friendlyLine, mergeFeedLines, runningStage } from "@/lib/workflow-events";
 import type { AgentEvent } from "@/components/agents/api";
 import type { WorkflowView } from "@/shared";
 
@@ -114,6 +114,30 @@ describe("feedLines", () => {
 
   it("is empty with no events", () => {
     expect(feedLines([])).toEqual([]);
+  });
+});
+
+describe("mergeFeedLines: polls with an after cursor", () => {
+  const all = [ev(1, "Drafted v1: A"), ev(2, "Drafted v1: B"), ev(3, "Attempt failed, will retry: boom", "WARN"), ev(4, "Drafted v1: C"), ev(5, "Drafted v1: D")];
+
+  it("adds only the new events' lines, keeping order and FEED_MAX", () => {
+    const kept = mergeFeedLines([], all.slice(0, 3));
+    expect(kept.map((l) => l.id)).toEqual(["1", "2"]);
+    expect(mergeFeedLines(kept, all.slice(3)).map((l) => l.id)).toEqual(["2", "4", "5"]);
+  });
+
+  it("a full resend (a server that ignores after) changes nothing", () => {
+    const kept = mergeFeedLines([], all);
+    expect(mergeFeedLines(kept, all)).toEqual(kept);
+  });
+
+  it("orders by event id, not by arrival", () => {
+    expect(mergeFeedLines(feedLines([ev(10, "Drafted v1: X")]), [ev(9, "Drafted v1: W")]).map((l) => l.id)).toEqual(["9", "10"]);
+  });
+
+  it("no new events keeps the lines", () => {
+    const kept = mergeFeedLines([], all);
+    expect(mergeFeedLines(kept, [])).toEqual(kept);
   });
 });
 
