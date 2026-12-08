@@ -11,7 +11,7 @@ export const metadata = { title: `Edit post · ${navFor("/calendar").title}` };
  * Saving makes a new version, which needs the Quality check and a fresh approval; nothing is approved here.
  * Who may edit is decided by the role (content.create), checked on the page and again by the server's edit action.
  */
-export default async function EditPostRoute({ params }: { params: Promise<{ postId: string }> }) {
+export default async function EditPostRoute({ params, searchParams }: { params: Promise<{ postId: string }>; searchParams: Promise<{ from?: string | string[] }> }) {
   const access = await featureAccess({
     feature: "posteditor",
     path: "/calendar",
@@ -22,5 +22,7 @@ export default async function EditPostRoute({ params }: { params: Promise<{ post
   if (access.gate) return access.gate;
   const shell = await getShell(); // cached: featureAccess read it already
   const { postId } = await params;
-  return <PostEditorPage key={`${access.brandId}:${postId}`} workspaceId={access.workspaceId} brandId={access.brandId} postId={postId} perms={shell.brandPermissions} />;
+  // Where it was opened from, as sent: the page whitelists it (editorBack).
+  const { from } = await searchParams;
+  return <PostEditorPage key={`${access.brandId}:${postId}`} workspaceId={access.workspaceId} brandId={access.brandId} postId={postId} perms={shell.brandPermissions} from={from} />;
 }

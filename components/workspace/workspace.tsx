@@ -485,7 +485,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
     // A studio reel opened by link that the list doesn't hold: known once the drawer has read it (B1).
     const studio = view.kind === "content" && (post?.studio || studioId === view.id);
     const editable = view.kind === "content" && offersFullEditor(post ?? (readPost?.id === view.id ? readPost : undefined), perms, editorOn);
-    peekItem = { view, title: peekTitle(view, view.kind === "panel" ? panels.find((p) => p.id === view.id)?.title : knownName(view, { docs, agents, base })), crumb: peekCrumb(view), fullPageHref: studio && reelsOn ? reelHref(view.id, brandId) : editable ? postEditorHref(view.id) : undefined };
+    peekItem = { view, title: peekTitle(view, view.kind === "panel" ? panels.find((p) => p.id === view.id)?.title : knownName(view, { docs, agents, base })), crumb: peekCrumb(view), fullPageHref: studio && reelsOn ? reelHref(view.id, brandId) : editable ? postEditorHref(view.id, "overview") : undefined };
   }
   peekNow.current = peekItem;
   const peek = usePeek(peekItem);
