@@ -19,7 +19,7 @@ import { reelHref } from "@/components/reels/href";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { ChannelCalendarHeader } from "@/components/social/channel-calendar-header";
 import type { Conns } from "@/components/social/channel-connection";
-import { CHANNEL_PROVIDER, channelCounts } from "@/lib/social-channels";
+import { CHANNEL_PROVIDER, PROVIDER_NAME, channelCounts } from "@/lib/social-channels";
 import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
 import { AddDateButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { usePeekTitle } from "@/components/workspace/peek";
@@ -1009,9 +1009,7 @@ function DayPosts({ posts, accounts, onPick, zones, previewOn = false }: { posts
             status={<StatusBadge quiet status={i.publishIssue ?? i.status}>{statusText(i)}</StatusBadge>}
             title={i.title}
             trailing={previewOn && i.latest ? (
-              <Link href={postPreviewHref(i.id)} aria-label={`Preview ${i.title}`} className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
-                <Eye aria-hidden className="size-3.5" /> Preview
-              </Link>
+              <PreviewLink id={i.id} channel={i.channel} title={i.title} className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" />
             ) : undefined}
           />
         );
@@ -1408,6 +1406,29 @@ export function draftPhotos(item: Pick<ContentItem, "latest">): { key: string; p
 }
 
 /**
+ * "Preview" with an eye and a new-tab mark: the Post Preview in a new browser tab (the drawer or calendar stays as it
+ * was). The platform's name is in the accessible name only. Inline, so it sits on the text baseline beside Show on
+ * calendar; on a touch screen an invisible padded area makes it at least 44 px tall without moving the line.
+ */
+function PreviewLink({ id, channel, title, className }: { id: string; channel: string; title?: string; className?: string }) {
+  const provider = CHANNEL_PROVIDER[channel];
+  const platform = (provider && PROVIDER_NAME[provider]) ?? CHANNEL_LABEL[channel] ?? "its channel";
+  return (
+    <a
+      href={postPreviewHref(id)}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Preview${title ? ` ${title}` : ""} on ${platform} (opens in a new tab)`}
+      className={cn("relative w-fit whitespace-nowrap rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:before:absolute pointer-coarse:before:-inset-x-2 pointer-coarse:before:-inset-y-3 pointer-coarse:before:content-['']", className)}
+    >
+      <Eye aria-hidden className="mr-1 inline size-[1em] align-[-0.125em]" />
+      Preview
+      <ExternalLink aria-hidden className="ml-1 inline size-[0.85em] align-[-0.05em]" />
+    </a>
+  );
+}
+
+/**
  * A post's "Show on calendar": the calendar in Month view on the post's month with this post open (?post=&at=), keeping
  * the calendar's filters when it's already the page. `at` goes as the post's instant: the calendar takes its month in
  * the brand's zone, as it draws its days.
@@ -1582,9 +1603,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
                 {item.scheduledFor ? <ShowOnCalendar id={item.id} at={item.scheduledFor} /> : <AddDateButton base={base} id={item.id} title={item.title} status={item.status} perms={perms} onChanged={reload} />}
                 {previewOn && item.latest && (
                   // The full Post Preview (its own page): the post as its platform shows it, at every status.
-                  <Link href={postPreviewHref(item.id)} className="inline-flex w-fit items-center gap-1 rounded-sm font-medium text-foreground underline underline-offset-2 hover:text-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    <Eye aria-hidden className="size-4" /> Preview on {CHANNEL_LABEL[item.channel] ?? "its channel"}
-                  </Link>
+                  <PreviewLink id={item.id} channel={item.channel} className="font-medium text-foreground underline underline-offset-2 hover:text-primary-strong" />
                 )}
               </div>
             }
