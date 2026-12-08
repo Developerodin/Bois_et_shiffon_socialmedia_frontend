@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AnalyticsDataNotice } from "@/components/social/analytics/analytics-states";
-import { Notice } from "@/components/ui/notice";
+import { LiveNotice, Notice } from "@/components/ui/notice";
 
 /** AnalyticsDataNotice's markup, recorded before it became a wrapper over Notice (settings redesign 1b): it must not change. */
 const ANALYTICS_INFO =
@@ -47,5 +47,36 @@ describe("Notice", () => {
   it("offers Dismiss only when it can be dismissed", () => {
     expect(html({ tone: "ok", children: "a" })).not.toContain("Dismiss");
     expect(html({ tone: "ok", children: "a", onDismiss: () => {} })).toContain("aria-label=\"Dismiss\"");
+  });
+});
+
+describe("LiveNotice (a result line that comes and goes)", () => {
+  const live = (props: Parameters<typeof LiveNotice>[0]) => renderToStaticMarkup(LiveNotice(props));
+  it("keeps both live regions mounted with nothing to say", () => {
+    const out = live({ note: null });
+    expect(out).toBe('<span role="status" class="sr-only"></span><span role="alert" class="sr-only"></span>');
+  });
+  it("announces an ok line politely, and the box itself is no second live region", () => {
+    const out = live({ note: { ok: true, text: "Marc Leroy is now Admin." } });
+    expect(out).toContain('<span role="status" class="sr-only">Marc Leroy is now Admin.</span><span role="alert" class="sr-only"></span>');
+    expect(out.match(/role="/g)).toHaveLength(2);
+  });
+  it("announces an error assertively", () => {
+    expect(live({ note: { ok: false, text: "Couldn't change the role." } })).toContain('<span role="alert" class="sr-only">Couldn&#x27;t change the role.</span>');
+  });
+  it("reads only the text, not what is shown under it (a share link)", () => {
+    const out = live({ note: { ok: true, text: "Share this link:" }, children: createElement("input", { readOnly: true, value: "https://x/invite/SECRET" }) });
+    expect(out).toContain('<span role="status" class="sr-only">Share this link:</span>');
+    expect(out.indexOf("SECRET")).toBeGreaterThan(out.indexOf("</span><span"));
+    expect(out).toContain("SECRET");
+  });
+  it("offers Dismiss when given", () => {
+    expect(live({ note: { ok: true, text: "a" }, onDismiss: () => {} })).toContain('aria-label="Dismiss"');
+  });
+});
+
+describe("Notice without its own role", () => {
+  it("announce={false} drops the role (a parent announces)", () => {
+    expect(html({ tone: "error", children: "a", announce: false })).toMatch(/^<div class=/);
   });
 });

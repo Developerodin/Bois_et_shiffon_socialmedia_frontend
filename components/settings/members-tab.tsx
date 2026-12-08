@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { Crown, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Notice } from "@/components/ui/notice";
+import { LiveNotice } from "@/components/ui/notice";
 import {
   errorMessage,
   settingsApi,
@@ -204,10 +204,8 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
 
   return (
     <SettingsTab>
-      {/* Always mounted, so a screen reader hears each new line; the notice shows only when there is one. */}
-      <div aria-live="polite" className="empty:hidden">
-        {status ? <Notice tone={status.ok ? "ok" : "error"}>{status.text}</Notice> : null}
-      </div>
+      {/* The line stays until the next result replaces it or the reader dismisses it. */}
+      <LiveNotice note={status} onDismiss={() => setStatus(null)} />
       <LoadedSection
         id="members"
         title="Members"

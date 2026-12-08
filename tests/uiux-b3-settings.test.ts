@@ -38,8 +38,8 @@ const FRAMED = {
   "components/settings/languages-tab.tsx": ["SettingsTab", "LoadedSection"],
   "components/settings/time-zone-tab.tsx": ["SettingsTab"],
   // Phase 1b.
-  "components/settings/members-tab.tsx": ["SettingsTab", "LoadedSection", "Notice"],
-  "components/settings/project-access-tab.tsx": ["SettingsTab", "LoadedSection", "Notice"],
+  "components/settings/members-tab.tsx": ["SettingsTab", "LoadedSection", "LiveNotice"],
+  "components/settings/project-access-tab.tsx": ["SettingsTab", "LoadedSection", "LiveNotice"],
   "components/settings/connections-tab.tsx": ["SettingsTab", "LoadedSection", "Notice"],
 } as const;
 

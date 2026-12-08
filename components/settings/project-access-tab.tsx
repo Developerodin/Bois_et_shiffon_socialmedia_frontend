@@ -5,7 +5,7 @@ import { FolderLock, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
-import { Notice } from "@/components/ui/notice";
+import { LiveNotice } from "@/components/ui/notice";
 import { errorMessage, settingsApi, type ProjectPeople } from "@/components/settings/api";
 import { rememberFocus } from "@/components/settings/return-focus";
 import {
@@ -160,15 +160,13 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
                 </Button>
               </form>
             ) : null}
-            {/* Always mounted, so a screen reader hears each new line; the notice shows only when there is one. */}
-            <div aria-live="polite" className="pb-4 empty:hidden">
-              {status ? (
-                <Notice tone={status.ok ? "ok" : "error"}>
-                  {status.text}
-                  {status.link ? <Input readOnly value={status.link} onFocus={(e) => e.currentTarget.select()} className="mt-2 font-mono text-xs" /> : null}
-                </Notice>
+            {/* The line stays until the next result replaces it or the reader dismisses it. Only the text is read out:
+                the share link shows under it, never spoken. */}
+            <LiveNotice note={status} onDismiss={() => setStatus(null)} className="pb-4">
+              {status?.link ? (
+                <Input readOnly aria-label="Invitation link" value={status.link} onFocus={(e) => e.currentTarget.select()} className="mt-2 font-mono text-xs" />
               ) : null}
-            </div>
+            </LiveNotice>
             {list(data)}
           </>
         )}
