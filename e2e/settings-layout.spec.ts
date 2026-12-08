@@ -318,9 +318,12 @@ test.describe("read-only user", () => {
     for (const tab of ["roles", "languages", "timezone", ...TABS_1B]) {
       await openTab(page, tab);
       await expect(page.locator(`#settings-panel-${tab} section[aria-labelledby]`).first()).toBeVisible();
-      // Only the named disclosure buttons, which open text and change nothing, may stay enabled (none in these tabs today).
+      // Only the named disclosure buttons, which open text and change nothing, may stay enabled (none in these tabs
+      // today), and the list filters (search boxes and filter menus), which change only what is shown.
       await settled(page);
-      let enabled = page.locator(`#settings-panel-${tab}`).locator("button:enabled, select:enabled, input:enabled, textarea:enabled");
+      let enabled = page
+        .locator(`#settings-panel-${tab}`)
+        .locator("button:enabled:not([data-filter]), select:enabled, input:enabled:not([type='search']), textarea:enabled");
       for (const name of DISCLOSURES) enabled = enabled.filter({ hasNotText: name });
       await expect(enabled, `${tab}: enabled edit controls`).toHaveCount(0);
     }
