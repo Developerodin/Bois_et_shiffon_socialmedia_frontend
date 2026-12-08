@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import { AlarmClock, Archive, Check, ChevronDown, ExternalLink, LoaderCircle, MoreHorizontal, Undo2, X } from "lucide-react";
 import type { TranslatedIdea } from "@/components/languages/languages";
 import { Thumb } from "@/components/products/thumb";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
-import { foundAgo } from "@/components/agents/drawer/drawer-lists";
+import { compactDate, compactMarks, foundAgo } from "@/components/agents/drawer/drawer-lists";
 import { ideaPickable, ideaView, snoozeBounds, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 import { IDEA_SIGNAL_LABEL, IDEA_SNOOZE_PRESETS, productName, safeHttpUrl, type IdeaActionKey, type IdeaSnoozePreset } from "@/shared";
 
@@ -60,6 +60,11 @@ export type IdeaCardProps = {
   /** The list's Z key opened this card's Snooze menu; `onSnoozeMenuClosed` when it closes (picked or Escape). */
   snoozeMenuOpen?: boolean;
   onSnoozeMenuClosed?: (id: string) => void;
+  /**
+   * One line per idea (Scout's drawer, Lines): marks, title, dates, Shortlist and Dismiss; the rest of the line opens the
+   * full card ("Less" goes back). No product picture (non-Shopify images load at full size).
+   */
+  compact?: boolean;
 };
 
 /**
@@ -144,9 +149,16 @@ export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Sno
  * Details opens the rest: the whole summary, why Scout suggests it, each product's reason, sources and Scout's advice.
  * With `lifecycle`: what each status allows (idea-actions.ts ideaView), Snooze, Archive and Keep as is.
  */
-function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, canDecide, canRead, busy, locked = false, onAction, lifecycle = false, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts, fmt, zone, tabIndex, onFocusCard, snoozeMenuOpen = false, onSnoozeMenuClosed }: IdeaCardProps) {
+function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, canDecide, canRead, busy, locked = false, onAction, lifecycle = false, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts, fmt, zone, tabIndex, onFocusCard, snoozeMenuOpen = false, onSnoozeMenuClosed, compact = false }: IdeaCardProps) {
   const self = useRef<HTMLLIElement>(null);
   const [open, setOpen] = useState(false);
+  // In Lines, opening swaps the line for the full card (and Less back): a click on the control that went keeps its
+  // place on the new one. A key on the card itself (the list's Enter) leaves focus on the card.
+  useEffect(() => {
+    if (!compact) return;
+    const a = document.activeElement;
+    if (!a || a === document.body || !a.isConnected) self.current?.querySelector<HTMLElement>("[data-idea-expand]")?.focus();
+  }, [open, compact]);
   const detailsId = useId();
   const title = t?.title ?? o.title;
   const summary = t?.summary ?? o.summary;
@@ -180,26 +192,70 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
   const shown = primary.filter((a) => actions.has(a));
   const more = [...actions].filter((a) => !shown.includes(a) && (a === "archive" || a === "dismiss" || a === "shortlist"));
   const statusText = view.kind === "refresh" ? null : view.kind === "expired" ? STATUS.EXPIRED : view.kind === "review" ? null : STATUS[o.status];
+  const pickBox = canSelect && ideaPickable(o, { decide: canDecide, plan: canPlan }, now) ? (
+    // A 44px hit area around the 16px box on touch screens.
+    <label className={`-m-2 flex size-8 shrink-0 cursor-pointer justify-center p-2 pointer-coarse:size-11 ${compact && !open ? "items-center" : "items-start"}`}>
+      <input type="checkbox" data-idea-select checked={selected} onChange={() => onToggle(o.id)} aria-label={`Select ${title}`} className="size-4 accent-primary" />
+    </label>
+  ) : canSelect ? (
+    <span aria-hidden className="w-4 shrink-0" />
+  ) : null;
+  const rowProps = {
+    ref: self,
+    "data-idea-id": o.id,
+    // The actions the list's keys may take on this card (S, Z, D): what it offers this person.
+    "data-idea-actions": canDecide ? [...actions].join(" ") : "",
+    tabIndex,
+    onFocus: onFocusCard ? (e: React.FocusEvent<HTMLLIElement>) => e.target === e.currentTarget && onFocusCard(o.id) : undefined,
+    "aria-label": tabIndex !== undefined ? title : undefined,
+  };
+
+  if (compact && !open) {
+    // Wide: up to 4 marks and the dates beside the title. Narrow drawer (a container step on the drawer's @container,
+    // not the window): 2 marks, the dates on a second line.
+    const wide = compactMarks(o.channels, 4);
+    const all = wide.marks.length + wide.more;
+    const dates = compactDate(o, o.status === "SNOOZED" ? "snoozed" : "review", now, zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone).join(" · ");
+    const iconBtn = (key: "shortlist" | "dismiss", icon: React.ReactNode, word: string) => (
+      <Button size="icon" variant={key === "shortlist" ? "secondary" : "ghost"} aria-label={`${word} ${title}`} onClick={() => act({ action: key })} disabled={disabled} className="size-8 shrink-0 pointer-coarse:size-11">
+        {busy === key ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : icon}
+      </Button>
+    );
+    return (
+      <li {...rowProps} className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {pickBox}
+        <button type="button" data-idea-expand aria-expanded={false} onClick={() => setOpen(true)} className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+          {all > 0 && (
+            <span role="img" aria-label={`Platforms: ${wide.label}`} className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+              {wide.marks.map((m, i) => (
+                <m.icon key={m.channel} className={`size-3.5 shrink-0${i >= 2 ? " @max-sm:hidden" : ""}`} />
+              ))}
+              {wide.more > 0 && <span className="@max-sm:hidden">+{wide.more}</span>}
+              {all > 2 && <span className="hidden @max-sm:inline">+{all - 2}</span>}
+            </span>
+          )}
+          <span className="flex min-w-0 flex-1 items-baseline gap-2 @max-sm:flex-col @max-sm:gap-0">
+            <span className="min-w-0 max-w-full truncate text-sm font-medium">{title}</span>
+            {dates && <span className="shrink-0 text-xs text-muted-foreground">{dates}</span>}
+          </span>
+        </button>
+        {view.kind === "planned" ? (
+          <span className="shrink-0 text-xs text-muted-foreground">Planned</span>
+        ) : view.kind === "held" ? (
+          <span className="shrink-0 text-xs text-muted-foreground">Waiting in a workflow</span>
+        ) : canDecide ? (
+          <>
+            {actions.has("shortlist") && iconBtn("shortlist", <Check aria-hidden />, "Shortlist")}
+            {actions.has("dismiss") && iconBtn("dismiss", <X aria-hidden />, "Dismiss")}
+          </>
+        ) : null}
+      </li>
+    );
+  }
 
   return (
-    <li
-      ref={self}
-      data-idea-id={o.id}
-      // The actions the list's keys may take on this card (S, Z, D): what it offers this person.
-      data-idea-actions={canDecide ? [...actions].join(" ") : ""}
-      tabIndex={tabIndex}
-      onFocus={onFocusCard ? (e) => e.target === e.currentTarget && onFocusCard(o.id) : undefined}
-      aria-label={tabIndex !== undefined ? title : undefined}
-      className="flex gap-3 rounded-xl border border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      {canSelect && ideaPickable(o, { decide: canDecide, plan: canPlan }, now) ? (
-        // A 44px hit area around the 16px box on touch screens.
-        <label className="-m-2 flex size-8 shrink-0 cursor-pointer items-start justify-center p-2 pointer-coarse:size-11">
-          <input type="checkbox" data-idea-select checked={selected} onChange={() => onToggle(o.id)} aria-label={`Select ${title}`} className="size-4 accent-primary" />
-        </label>
-      ) : canSelect ? (
-        <span aria-hidden className="w-4 shrink-0" />
-      ) : null}
+    <li {...rowProps} className="flex gap-3 rounded-xl border border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      {pickBox}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {lifecycle && view.kind === "refresh" && <StatusBadge status="AWAITING_APPROVAL">Needs a re-check</StatusBadge>}

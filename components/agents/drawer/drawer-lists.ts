@@ -1,7 +1,9 @@
 import { stageQueue, workflowCounts } from "@/lib/agent-workflow";
-import type { IdeaStatus } from "@/shared";
+import { CHANNEL_LABEL, channelIcon, type ChannelIcon } from "@/lib/post-labels";
+import { usableZone } from "@/lib/zoned-time";
+import type { IdeaStatus, IdeaTab } from "@/shared";
 
-/* Pure list helpers for the Scout and Quality drawers (type-only imports, so they load in node tests). */
+/* Pure list helpers for the Scout and Quality drawers (no React or DOM, so they load in node tests). */
 
 /** inWorkflow: waiting in a workflow (its review or a stopped step), which the server won't plan or shortlist again. */
 type Idea = { id: string; status: IdeaStatus; decision: "RECOMMEND" | "HOLD" | "REJECT"; inWorkflow?: boolean };
@@ -88,4 +90,41 @@ export function foundAgo(createdAt: string, now: number): string | null {
   if (days === 0) return "found today";
   if (days < 14) return `found ${days} d ago`;
   return `found ${Math.floor(days / 7)} wk ago`;
+}
+
+/** Scout's drawer list shown as cards or one line per idea (Cards / Lines). */
+export type IdeasView = "cards" | "lines";
+/** The saved view (localStorage scout-ideas.view.v1): "lines", else cards (nothing saved, an old or unknown value). */
+export const parseIdeasView = (raw: string | null): IdeasView => (raw === "lines" ? "lines" : "cards");
+
+/**
+ * A compact line's network marks: one per mark (channelIcon), so Instagram's four formats give one, in the channels'
+ * order, at most `max` then `more` ("+n"); `label` names every channel in words for the group's accessible name.
+ */
+export function compactMarks(channels: readonly string[], max: number): { marks: { channel: string; icon: ChannelIcon }[]; more: number; label: string } {
+  const marks: { channel: string; icon: ChannelIcon }[] = [];
+  for (const channel of channels) {
+    const icon = channelIcon(channel);
+    if (!marks.some((m) => m.icon === icon)) marks.push({ channel, icon });
+  }
+  return { marks: marks.slice(0, max), more: Math.max(0, marks.length - max), label: channels.map((c) => CHANNEL_LABEL[c] ?? c).join(", ") };
+}
+
+/** "14 Dec" in the brand's zone (the viewer's when the browser doesn't know it). */
+const dayMonth = (at: number, zone: string, locale?: string) => new Intl.DateTimeFormat(locale, { timeZone: usableZone(zone) ?? undefined, day: "numeric", month: "short" }).format(at);
+
+/**
+ * A compact line's dates (owner, Q8): the found age as the card says it; the window's last day when the idea has one
+ * ("until 14 Dec"; "ended 30 Nov" once passed; `validUntil` is the start of the day after, so the day before it); on
+ * Snoozed, when it comes back ("back 10 Dec").
+ */
+export function compactDate(o: { evidenceAt?: string; createdAt?: string; validUntil?: string | null; snoozedUntil?: string | null }, tab: IdeaTab, now: number, zone: string, locale?: string): string[] {
+  const out: string[] = [];
+  const found = o.evidenceAt ? foundAgo(o.evidenceAt, now) : o.createdAt ? foundAgo(o.createdAt, now) : null;
+  if (found) out.push(found);
+  const end = o.validUntil ? Date.parse(o.validUntil) : NaN;
+  if (Number.isFinite(end)) out.push(`${end > now ? "until" : "ended"} ${dayMonth(end - 1, zone, locale)}`);
+  const back = tab === "snoozed" && o.snoozedUntil ? Date.parse(o.snoozedUntil) : NaN;
+  if (Number.isFinite(back)) out.push(`back ${dayMonth(back, zone, locale)}`);
+  return out;
 }

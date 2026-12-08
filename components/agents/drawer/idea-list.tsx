@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, Check, ListFilter, Search, Undo2, X } from "lucide-react";
 import type { DrawerOutputsProps } from "@/components/agents/drawer/scout-outputs";
+import { parseIdeasView, type IdeasView } from "@/components/agents/drawer/drawer-lists";
 import { IdeaCard, SnoozeMenu } from "@/components/agents/drawer/idea-card";
 import { JumpToTop } from "@/components/agents/drawer/jump-to-top";
 import {
@@ -10,7 +11,7 @@ import {
   type IdeaActionBody, type UndoStep,
 } from "@/components/agents/drawer/idea-actions";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
-import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
+import { PlatformFilter, PlatformQuickChips } from "@/components/filters/platform-filter";
 import { translateIdeas, type TranslatedIdea } from "@/components/languages/languages";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
@@ -51,6 +52,12 @@ const FORMAT_LABEL: Record<IdeaFormat, string> = { post: "Post", carousel: "Caro
 const FRESH_LABEL: Record<IdeaFreshness, string> = { new: "Found this week", recent: "8 to 30 days old", stale: "Older than 30 days" };
 /** A drawer poll: Scout runs are watched apart and actions refresh on their own (plan review, performance M6). */
 const DRAWER_POLL = JOB_INTERVALS.agentWatch;
+/** Cards or Lines, per browser for every brand (owner, Q16). */
+const VIEW_KEY = "scout-ideas.view.v1";
+const VIEWS: readonly { value: IdeasView; label: string }[] = [
+  { value: "cards", label: "Cards" },
+  { value: "lines", label: "Lines" },
+];
 /** Search waits this long after the last key (plan 1c). */
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -177,6 +184,25 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const listRef = useRef<HTMLUListElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
+
+  // Cards or Lines, remembered per browser; read after mount so the server render and the first client render agree.
+  // Copied from the calendar's cal.view.v1 (content-panels.tsx); blocked storage: Cards every time.
+  const [view, setView] = useState<IdeasView>("cards");
+  useEffect(() => {
+    try {
+      setView(parseIdeasView(localStorage.getItem(VIEW_KEY)));
+    } catch {
+      // storage blocked: Cards
+    }
+  }, []);
+  const pickView = (v: IdeasView) => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      // ignore
+    }
+  };
 
   const set = useCallback((f: IdeasFilter) => setFilter({ ...f, sort: f.sort === "overlooked" && f.status !== "review" ? "best" : f.sort }), [setFilter]);
   const setTab = (t: IdeaTab) => {
@@ -435,8 +461,10 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
           />
           <NarrowMenu filter={filter} set={set} products={products} />
           <PlatformFilter options={platformOptions(facets ?? null, filter.platforms)} selected={filter.platforms} onChange={(platforms) => set({ ...filter, platforms })} />
+          <SegmentedRadios label="Show ideas as" name="scout-ideas-view" size="sm" value={view} onChange={pickView} options={VIEWS} />
         </div>
-        <PlatformChips selected={filter.platforms} onChange={(platforms) => set({ ...filter, platforms })} fallback={() => null} />
+        {/* The logo chips show the selection (pressed), so the drawer has no "Active filters" row (owner, Q10). */}
+        <PlatformQuickChips options={platformOptions(facets ?? null, filter.platforms)} selected={filter.platforms} onChange={(platforms) => set({ ...filter, platforms })} />
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {(count || ideas.updating) && (
             <span className="tabular-nums">
@@ -500,6 +528,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
                   onFocusCard={setActiveId}
                   snoozeMenuOpen={keySnooze === o.id}
                   onSnoozeMenuClosed={closeKeySnooze}
+                  compact={view === "lines"}
                 />
               ))}
             </ul>

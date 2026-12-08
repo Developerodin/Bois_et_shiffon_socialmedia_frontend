@@ -272,3 +272,37 @@ export function PlatformChips({ selected, onChange, fallback, className }: { sel
     </ul>
   );
 }
+
+/**
+ * One toggle per platform option, its logo and count (Scout's drawer, beside PlatformFilter): the same options, the same
+ * selection and the same setter as the menu (toggleValue), so the two can never disagree. Unassigned is a text chip and
+ * shows only when some rows are on no platform (platformOptions offers it only then, or while it is chosen). Scrolls
+ * sideways in its own row on a narrow drawer, never wrapping.
+ */
+export function PlatformQuickChips({ options, selected, onChange, className }: { options: readonly PlatformOption[]; selected: readonly string[]; onChange: (next: string[]) => void; className?: string }) {
+  if (!options.length) return null;
+  return (
+    <ul aria-label="Platforms" className={cn("-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5", className)}>
+      {options.map((o) => {
+        const on = selected.includes(o.value);
+        return (
+          <li key={o.value} className="shrink-0">
+            <button
+              type="button"
+              aria-pressed={on}
+              aria-label={`${o.label}, ${o.count} ${o.count === 1 ? "idea" : "ideas"}`}
+              onClick={() => onChange(toggleValue(selected, o.value))}
+              className={cn(
+                "inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center",
+                on ? "border-control bg-card text-foreground ring-1 ring-inset ring-control" : "border-input bg-card text-muted-foreground",
+              )}
+            >
+              {o.icon ? <o.icon aria-hidden className="size-3.5 shrink-0" /> : <span>{o.label}</span>}
+              <span className="tabular-nums">{o.count}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
