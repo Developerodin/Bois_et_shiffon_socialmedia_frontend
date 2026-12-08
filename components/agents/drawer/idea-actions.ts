@@ -457,3 +457,10 @@ export function filterConfirmText(action: IdeaActionKey, count: number, group: s
 /** After an apply: fewer changed than confirmed means someone else moved some first. */
 export const filterShortText = (changed: number, expected: number): string | null =>
   changed < expected ? `Someone else got there first: ${changed} of ${expected} changed` : null;
+
+/** The ideas Undo has put all the way back: those whose last step (by index in `steps`) was sent. */
+export function undoDoneIds(steps: readonly UndoStep[], sent: ReadonlySet<number>): string[] {
+  const last = new Map<string, number>();
+  steps.forEach((s, i) => s.ids.forEach((id) => last.set(id, i)));
+  return [...last].filter(([, i]) => sent.has(i)).map(([id]) => id);
+}

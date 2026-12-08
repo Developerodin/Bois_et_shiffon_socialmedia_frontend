@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { SnoozeMenu } from "@/components/agents/drawer/idea-card";
 import { filterConfirmText, filterGroupText, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
@@ -12,17 +13,21 @@ import { IDEA_FILTER_BULK_MAX, IDEA_REASON_MAX, type IdeaFilterPreview, type Ide
 
 type Item = { label: string; body: IdeaActionBody };
 
-/** The menu's items: the bulk bar's rules for the tab; on Window passed only Archive, then Dismiss (both final). */
+/**
+ * The menu's items: the bulk bar's rules for the tab; on Window passed only Archive, then Dismiss (both final). Snooze
+ * is the bulk bar's own snooze menu beside it (filterCanSnooze), with its date picker.
+ */
 export function filterBulkItems(tab: IdeaTab, expired: boolean): Item[] {
   if (expired) return [{ label: "Archive all", body: { action: "archive" } }, { label: "Dismiss all", body: { action: "dismiss" } }];
   return [
     ...(tab !== "shortlisted" ? [{ label: "Shortlist all", body: { action: "shortlist" } as IdeaActionBody }] : []),
     ...(tab !== "review" ? [{ label: "Move all back to review", body: { action: "restore" } as IdeaActionBody }] : []),
-    ...(tab !== "history" ? [{ label: "Snooze all until tomorrow", body: { action: "snooze", until: "tomorrow" } as IdeaActionBody }, { label: "Snooze all for a week", body: { action: "snooze", until: "next_week" } as IdeaActionBody }] : []),
     { label: "Dismiss all", body: { action: "dismiss" } },
     { label: "Archive all", body: { action: "archive" } },
   ];
 }
+/** As the bulk bar: the server snoozes only open ideas, so not from History. */
+export const filterCanSnooze = (tab: IdeaTab, expired: boolean) => !expired && tab !== "history";
 
 /** A refused preview or apply, in words: over the cap, a limit (the server says which and when), or the error. */
 function problemText(e: unknown): string {
@@ -40,7 +45,7 @@ type Confirm = { body: IdeaActionBody; count: number; digest: string; was?: numb
  * group or answers that it changed (the confirm then shows the new count to confirm again). `onDone`: the answer, for
  * the list (hide, read again, offer Undo unless final).
  */
-export function IdeasFilterBulk({ base, filter, total, onDone }: { base: string; filter: IdeasFilter; total: number; onDone: (body: IdeaActionBody, r: IdeaFilterResult, expected: number, final: boolean) => void }) {
+export function IdeasFilterBulk({ base, filter, total, zone, onDone }: { base: string; filter: IdeasFilter; total: number; zone: string; onDone: (body: IdeaActionBody, r: IdeaFilterResult, expected: number, final: boolean) => void }) {
   const tab = filter.status as IdeaTab;
   const final = filter.kind === "expired";
   const group = filterGroupText(filter);
@@ -50,13 +55,21 @@ export function IdeasFilterBulk({ base, filter, total, onDone }: { base: string;
   const [reason, setReason] = useState("");
   const applyRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const describedBy = useId();
+  /** Closes the confirm and puts focus back on the menu button, so keyboard and screen-reader users keep their place. */
+  const close = () => {
+    setConfirm(null);
+    requestAnimationFrame(() => triggerRef.current?.focus());
+  };
   const send = (body: IdeaActionBody, more: Record<string, unknown>) =>
     request<IdeaFilterPreview | IdeaFilterResult>(`${base}/opportunities/bulk-filter`, { method: "POST", body: JSON.stringify({ filter: Object.fromEntries(ideasFilterParams(filter)), ...body, ...more }) });
 
-  // The confirm's primary button takes focus when it opens or its count changes (Cancel when none can take it).
+  // Focus when the confirm opens or its count changes: Apply, but Cancel (the least destructive) when it can't be
+  // undone or none can take it.
   useEffect(() => {
-    if (confirm) (confirm.count ? applyRef : cancelRef).current?.focus();
-  }, [confirm]);
+    if (confirm) (confirm.count && !final ? applyRef : cancelRef).current?.focus();
+  }, [confirm, final]);
   // Another tab or filter is another group: a confirm for the old one goes.
   const key = JSON.stringify(ideasFilterParams(filter));
   useEffect(() => {
@@ -86,7 +99,7 @@ export function IdeasFilterBulk({ base, filter, total, onDone }: { base: string;
     setProblem(null);
     try {
       const r = (await send(body, { expectCount: confirm.count, digest: confirm.digest })) as IdeaFilterResult;
-      setConfirm(null);
+      close();
       onDone(body, r, confirm.count, final);
     } catch (e) {
       const d = e instanceof ApiError ? (e.data as { count?: unknown; digest?: unknown }) : null;
@@ -102,7 +115,7 @@ export function IdeasFilterBulk({ base, filter, total, onDone }: { base: string;
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" disabled={busy} className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-foreground disabled:opacity-50 pointer-coarse:min-h-11">
+          <button ref={triggerRef} type="button" disabled={busy} className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-foreground disabled:opacity-50 pointer-coarse:min-h-11">
             All {total} matching… <ChevronDown aria-hidden className="size-3" />
           </button>
         </DropdownMenuTrigger>
@@ -112,18 +125,28 @@ export function IdeasFilterBulk({ base, filter, total, onDone }: { base: string;
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+      {filterCanSnooze(tab, final) && <SnoozeMenu title={`all ${total} matching`} label="Snooze all" disabled={busy} busy={false} zone={zone} onSnooze={(until) => void choose({ action: "snooze", until })} />}
       {problem && <span role="alert" className="basis-full text-destructive">{problem}</span>}
       {confirm && text && (
-        <div role="alertdialog" aria-label="Change all matching ideas" className="flex basis-full flex-wrap items-center gap-2 rounded-md border border-border bg-card p-2 text-foreground">
-          <span>{text.question}</span>
-          {text.note && <span className="text-muted-foreground">{text.note}</span>}
+        <div
+          role="alertdialog"
+          aria-label="Change all matching ideas"
+          aria-describedby={`${describedBy}-q${text.note ? ` ${describedBy}-n` : ""}`}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            close();
+          }}
+          className="flex basis-full flex-wrap items-center gap-2 rounded-md border border-border bg-card p-2 text-foreground">
+          <span id={`${describedBy}-q`}>{text.question}</span>
+          {text.note && <span id={`${describedBy}-n`} className="text-muted-foreground">{text.note}</span>}
           {confirm.body.action === "dismiss" && confirm.count > 0 && (
             <Input aria-label="Why dismiss these? (optional, helps Scout)" placeholder="Why? (optional)" value={reason} maxLength={IDEA_REASON_MAX} onChange={(e) => setReason(e.target.value)} className="h-8 w-56" />
           )}
           <Button ref={applyRef} size="sm" onClick={() => void apply()} disabled={busy || confirm.count === 0}>
             {busy ? "Working…" : `Apply to ${confirm.count}`}
           </Button>
-          <Button ref={cancelRef} size="sm" variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
+          <Button ref={cancelRef} size="sm" variant="ghost" onClick={close}>Cancel</Button>
         </div>
       )}
     </>

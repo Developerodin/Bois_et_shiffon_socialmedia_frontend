@@ -10,7 +10,7 @@ import { JumpToTop } from "@/components/agents/drawer/jump-to-top";
 import { IdeasFilterBulk } from "@/components/agents/drawer/ideas-filter-bulk";
 import { IdeaReview, type ReviewLeft, type ReviewStart } from "@/components/agents/drawer/idea-review";
 import {
-  backInReviewText, chunkSteps, doneText, filterShortText, FRESH_LABEL, ideaPickable, keyDecision, leavesList, listKey, pickCapText, pickUpTo, planGate, plannableNow, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, TAB_LABEL, undoMissText, undoRefusal, undoSteps,
+  backInReviewText, chunkSteps, undoDoneIds, doneText, filterShortText, FRESH_LABEL, ideaPickable, keyDecision, leavesList, listKey, pickCapText, pickUpTo, planGate, plannableNow, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, TAB_LABEL, undoMissText, undoRefusal, undoSteps,
   type ActResult, type IdeaActionBody, type UndoChanged, type UndoStep,
 } from "@/components/agents/drawer/idea-actions";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
@@ -231,10 +231,12 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
    * Undo a done action: each idea back to its previous status, from the snapshot taken before it. Resolves true when
    * every idea went back (review mode then shows the idea again), false when any was left as it was or Undo stopped.
    */
-  const undo = useCallback(async (did: IdeaActionKey, changed: readonly UndoChanged[], before: ReadonlyMap<string, Opportunity>, only?: UndoStep[]): Promise<boolean> => {
-    // In requests of at most IDEA_BULK_MAX ideas (a bulk-filter group is up to 500). `only`: the steps left after a stop.
-    const planned = only ? { steps: only, skipped: [] } : undoSteps(did, changed, before, zones.brand, new Date());
-    const steps = only ?? chunkSteps(planned.steps, IDEA_BULK_MAX);
+  const undo = useCallback(async (did: IdeaActionKey, changed: readonly UndoChanged[], before: ReadonlyMap<string, Opportunity>, resume?: { steps: UndoStep[]; done: string[] }): Promise<boolean> => {
+    // In requests of at most IDEA_BULK_MAX ideas (a bulk-filter group is up to 500). `resume`: the steps left after a
+    // stop, and the ideas already all the way back, so the count goes on across Try again.
+    const planned = resume ? { steps: resume.steps, skipped: [] } : undoSteps(did, changed, before, zones.brand, new Date());
+    const steps = resume?.steps ?? chunkSteps(planned.steps, IDEA_BULK_MAX);
+    const sentAt = new Set<number>();
     const { skipped } = planned;
     let at = 0;
     // The steps the server took, for what a restore-then-snooze left half done.
@@ -248,6 +250,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
           at = steps.findIndex((x, i) => i >= at && x.ids.some((id) => s.ids.includes(id)));
           await request(`${base}/opportunities/bulk`, { method: "POST", body: JSON.stringify({ ids: s.ids, ...s.body, expect: s.expect }) });
           sent.push(s);
+          sentAt.add(at);
         },
         (e) => (e instanceof ApiError ? undoRefusal(e.status, e.data) : null),
       );
@@ -258,9 +261,11 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
       // The row budget between requests: the rest keep for a Try again.
       if (e instanceof ApiError && e.status === 429) {
         const rest = steps.slice(at);
-        const done = new Set(sent.flatMap((x) => x.ids)).size;
-        // The server's detail says which limit and when (a minute, or the 10-minute row budget).
-        toast({ tone: "warning", title: "Undo stopped", detail: `Undo stopped after ${done} of ${changed.length}. ${e.message}`, action: { label: "Try again", onAction: () => void undo(did, changed, before, rest) } });
+        // Counted once its last step went through (a restore-then-snooze isn't back after the restore).
+        const done = [...new Set([...(resume?.done ?? []), ...undoDoneIds(steps, sentAt)])];
+        // The server's detail says which limit and when (a minute, or the 10-minute row budget). The finally below
+        // still warns about ideas restored but not snoozed yet.
+        toast({ tone: "warning", title: "Undo stopped", detail: `Undo stopped after ${done.length} of ${changed.length}. ${e.message}`, action: { label: "Try again", onAction: () => void undo(did, changed, before, { steps: rest, done }) } });
         return false;
       }
       toast({ tone: "warning", title: "Undo stopped", detail: e instanceof ApiError && e.status === 409 ? "Someone changed one of these ideas meanwhile. The list is up to date now." : errorMessage(e, "Couldn't undo. Try again.") });
@@ -383,6 +388,9 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
    */
   const filterDone = (body: IdeaActionBody, r: IdeaFilterResult, expected: number, final: boolean) => {
     if (leavesList(tab, body.action)) hide(r.changed.map((c) => c.id));
+    // Out of the selection, as act and bulk do: the bulk bar would otherwise act on them again.
+    const gone = new Set(r.changed.map((c) => c.id));
+    setPicked((p) => ([...p.keys()].some((k) => gone.has(k)) ? new Map([...p].filter(([k]) => !gone.has(k))) : p));
     const short = filterShortText(r.changed.length, expected);
     if (short) toast({ tone: "warning", title: short });
     if (r.changed.length && (final || !offerUndo(body.action, r.changed, new Map()))) toast({ tone: "success", title: doneText(body.action, r.changed.length) });
@@ -611,7 +619,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
               Select visible
             </button>
           )}
-          {canDecide && tab !== "planned" && shownCount > 0 && <IdeasFilterBulk base={base} filter={filter} total={shownTotal} onDone={filterDone} />}
+          {canDecide && tab !== "planned" && shownCount > 0 && <IdeasFilterBulk base={base} filter={filter} total={shownTotal} zone={zones.brand} onDone={filterDone} />}
           {filtered && (
             <button type="button" className="underline underline-offset-2 hover:text-foreground pointer-coarse:min-h-11" onClick={clearFilters}>
               Clear filters
