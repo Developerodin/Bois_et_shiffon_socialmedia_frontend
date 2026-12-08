@@ -90,7 +90,8 @@ export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** Wha
                       <th scope="row" className={`${pin} z-10 min-w-[11rem] whitespace-nowrap px-5 py-2.5 text-left font-medium max-sm:px-3`}>
                         {weekly ? "Week of " : ""}{dayText(d.day, years.size > 1)}
                         {short ? (
-                          <span className="ml-2 inline-flex items-center gap-1.5 text-xs font-normal text-muted-foreground" title={d.state === "partial" ? partialNote(d.missing) : undefined}>
+                          // One line beside the day from sm; under it on a phone, so the pinned column stays 11rem wide.
+                          <span className="ml-2 inline-flex items-center gap-1.5 text-xs font-normal text-muted-foreground max-sm:ml-0 max-sm:mt-0.5 max-sm:flex" title={d.state === "partial" ? partialNote(d.missing) : undefined}>
                             <span className="rounded-sm border border-border px-1 text-xs font-medium">Partial</span>
                             {short}
                           </span>

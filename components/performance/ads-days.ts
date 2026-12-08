@@ -105,7 +105,7 @@ export function tableRows(c: AdsDaysCurrency): (AdsGridDay & { days?: number })[
 }
 
 /** The short partial tag text beside a row's day: "No Google Ads", or for a cut week "3 days" (both when both). */
-export function partialShort(d: AdsGridDay & { days?: number }): string | null {
+export function partialShort(d: Pick<AdsGridDay, "state" | "missing"> & { days?: number }): string | null {
   const parts = [
     ...(d.days !== undefined && d.days < 7 ? [`${d.days} ${d.days === 1 ? "day" : "days"}`] : []),
     ...(d.state === "partial" ? [`No ${d.missing.map((p) => AD_PLATFORMS[p].label).join(" or ")}`] : []),

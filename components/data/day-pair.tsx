@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { column, dayLabel, M } from "@/components/data/day-bars";
 import { money } from "@/components/data/shared";
-import { partialNote, type DayPoint } from "@/components/performance/ads-days";
+import { partialNote, partialShort, type DayPoint } from "@/components/performance/ads-days";
 import { AD_BUDGET_PLATFORMS, AD_PLATFORMS } from "@/shared";
 
 /**
@@ -23,8 +23,8 @@ import { AD_BUDGET_PLATFORMS, AD_PLATFORMS } from "@/shared";
 const SPEND_H = 136;
 const ROAS_H = 100;
 const ROAS_TOP = 12;
-/** The floating readout card's width (11rem) and its gap from the crosshair. */
-const TIP_W = 176;
+/** The floating readout card's width (12rem) and its gap from the crosshair. */
+const TIP_W = 192;
 const TIP_GAP = 12;
 /** Before the box is measured (server render, tests): a desktop-ish width. */
 const FALLBACK_W = 720;
@@ -119,10 +119,10 @@ function when(p: DayPoint, weekly: boolean, withYear: boolean) {
   return (withYear ? DAY_WEEKDAY_YEAR : DAY_WEEKDAY).format(new Date(`${p.day}T00:00:00Z`));
 }
 
-/** "ROAS (Meta Ads only)" on a partial point: its ROAS is only the synced platforms'. */
+/** "ROAS (Meta only)" on a partial point: its ROAS is only the synced platforms'. */
 const roasName = (p: DayPoint) => {
   const only = AD_BUDGET_PLATFORMS.filter((x) => !p.missing.includes(x));
-  return p.missing.length && only.length ? `ROAS (${only.map((x) => AD_PLATFORMS[x].label).join(" and ")} only)` : "ROAS";
+  return p.missing.length && only.length ? `ROAS (${only.map((x) => AD_PLATFORMS[x].label.replace(/ Ads$/, "")).join(" and ")} only)` : "ROAS";
 };
 
 /** What the readout says, in words: the docked line, and the screen-reader announcement. */
@@ -136,7 +136,7 @@ export function spoken(p: DayPoint, currency: string, weekly: boolean, withYear 
 function Readout({ p, currency, weekly, withYear }: { p: DayPoint | null; currency: string; weekly: boolean; withYear: boolean }) {
   const parts = !p ? null : p.state === "unsynced"
     ? [when(p, weekly, withYear), "Not synced yet"]
-    : [when(p, weekly, withYear), money(p.spend, currency), p.roas === null ? "no ROAS" : times(p.roas), ...(p.state === "partial" ? [partialNote(p.missing)] : [])];
+    : [when(p, weekly, withYear), money(p.spend, currency), p.roas === null ? "no ROAS" : times(p.roas), ...(partialShort(p) ? [partialShort(p)!] : [])];
   return (
     <p aria-hidden="true" className="h-5 truncate text-xs tabular-nums">
       {parts ? (
@@ -157,7 +157,7 @@ function Tip({ p, currency, weekly, withYear, left }: { p: DayPoint; currency: s
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute top-5 z-10 w-44 rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-md"
+      className="pointer-events-none absolute top-5 z-10 w-48 rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-md"
       style={{ left }}
     >
       <p className="font-medium">{when(p, weekly, withYear)}</p>

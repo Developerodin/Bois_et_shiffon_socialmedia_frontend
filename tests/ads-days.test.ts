@@ -110,12 +110,13 @@ describe("the pair's readout, ticks and line (UX review)", () => {
   it("floats beside the crosshair, never on it or over the y-ticks; docks on a plot too narrow for a card on either side", () => {
     // L 60, plot 600 wide, canvas 668: left 55 % → right of the crosshair; else left of it.
     expect(tipLeft(100, 60, 600, 668)).toBe(112);
-    expect(tipLeft(500, 60, 600, 668)).toBe(500 - 12 - 176);
+    expect(tipLeft(500, 60, 600, 668)).toBe(500 - 12 - 192);
     expect(tipLeft(300, 60, 600, 668)).toBe(312);
-    expect(tipLeft(400, 60, 600, 668)).toBe(212);
+    expect(tipLeft(400, 60, 600, 668)).toBe(196);
     expect(tipLeft(240, 200, 300, 520)).toBeGreaterThanOrEqual(200); // clamped to the plot's left edge
     expect(docked(250)).toBe(true); // a phone's plot
     expect(docked(440)).toBe(false); // the campaign panel's
+    expect(docked(380)).toBe(true);
   });
 
   it("names the year on the ticks only when the points span two calendar years", () => {
@@ -141,7 +142,7 @@ describe("the pair's readout, ticks and line (UX review)", () => {
 
   it("the readout names the weekday, and whose ROAS a partial day's is", () => {
     const [p] = chartPoints(eur([day("2026-11-22", "partial", "4.00", ["GOOGLE"])]));
-    expect(spoken(p, "EUR", false)).toMatch(/^Sun,? 22 Nov: spend €4.00, ROAS \(Meta Ads only\) 2.00×\. Partial: Google Ads not synced\.$/);
+    expect(spoken(p, "EUR", false)).toMatch(/^Sun,? 22 Nov: spend €4.00, ROAS \(Meta only\) 2.00×\. Partial: Google Ads not synced\.$/);
   });
 
   it("a weekly chart's key names cut weeks", () => {
