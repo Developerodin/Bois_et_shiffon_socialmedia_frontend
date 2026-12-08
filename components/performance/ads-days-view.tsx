@@ -238,7 +238,7 @@ function CampaignTotals({ t }: { t: AdsFigures }) {
  * One campaign's days, loaded when the panel opens (never by the page's poll); a range change reads again and a late
  * answer for another campaign or range is dropped (useLoad). The data goes with the panel once it has slid out.
  */
-function CampaignDays({ base, campaign, range }: { base: string; campaign: CampaignRef; range: DateRange }) {
+function CampaignDays({ base, campaign, range, listed }: { base: string; campaign: CampaignRef; range: DateRange; listed: boolean }) {
   const url = `${base}/ads/days?${rangeQuery(range.from, range.to)}&${campaignQuery(campaign)}`;
   const fetcher = useCallback(() => request<AdsDaysDto>(url), [url]);
   const { state, reload } = useLoad(fetcher);
@@ -247,7 +247,12 @@ function CampaignDays({ base, campaign, range }: { base: string; campaign: Campa
   if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t see ad results.</p>;
   if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
   const c = pickCurrency(state.data, wanted);
-  if (!c) return <EmptyState icon={Megaphone} title="No days for this campaign in these dates" description="Pick other dates, or check that its ad account is still connected." />;
+  // A campaign in the list without spend (a live one that didn't spend): no "still connected?" hint (review L10).
+  if (!c) {
+    return listed
+      ? <EmptyState icon={Megaphone} title="No spend in these dates" description="Pick other dates to see its days." />
+      : <EmptyState icon={Megaphone} title="No days for this campaign in these dates" description="Pick other dates, or check that its ad account is still connected." />;
+  }
   return (
     <div className="flex flex-col gap-4">
       <CurrencySwitch days={state.data} value={c.currency} onChange={setWanted} name="campaign-days-currency" />
@@ -264,8 +269,8 @@ function CampaignDays({ base, campaign, range }: { base: string; campaign: Campa
  * list (else "Campaign"), never the URL's text.
  */
 export function CampaignPeek({ base, range, campaigns, open, onClose }: { base: string; range: DateRange; campaigns: AdsCampaignDto[] | null; open: CampaignRef | null; onClose: () => void }) {
-  const name = open ? campaigns?.find((c) => c.platform === open.platform && c.accountId === open.accountId && c.campaignId === open.campaignId)?.campaignName : undefined;
-  const item: CampaignItem | null = open ? { ref: open, title: name ?? "Campaign", crumb: "Ads › Campaign" } : null;
+  const row = open ? campaigns?.find((c) => c.platform === open.platform && c.accountId === open.accountId && c.campaignId === open.campaignId) : undefined;
+  const item: CampaignItem | null = open ? { ref: open, title: row?.campaignName ?? "Campaign", crumb: "Ads › Campaign" } : null;
   const peek = usePeek(item, (i) => campaignParam(i.ref));
   if (!peek.shown) return null;
   const ref = peek.shown.ref;
@@ -275,7 +280,7 @@ export function CampaignPeek({ base, range, campaigns, open, onClose }: { base: 
         <p className="text-xs text-muted-foreground">{AD_PLATFORMS[ref.platform].label}</p>
       </PeekSlot>
       <div className="@container px-5 py-4 max-sm:px-3">
-        <CampaignDays key={campaignParam(ref)} base={base} campaign={ref} range={range} />
+        <CampaignDays key={campaignParam(ref)} base={base} campaign={ref} range={range} listed={!!row && row.campaignId === ref.campaignId} />
       </div>
     </Peek>
   );

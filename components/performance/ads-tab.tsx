@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Megaphone } from "lucide-react";
 import { request, settingsApi } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
@@ -140,6 +140,17 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   useReloadWhenSynced(sources, reload);
   useReloadOnFocus(reload, state);
   const campaignParam = useCampaignParam();
+  // A ?campaign= link to a campaign Ongoing leaves out (paused, ended): switch to All once, so the panel gets its name
+  // (review L10). Once per opened campaign, so pressing Ongoing again afterwards is respected.
+  const switchedFor = useRef<string | null>(null);
+  const openKey = campaignParam.open ? `${campaignParam.open.platform}|${campaignParam.open.accountId}|${campaignParam.open.campaignId}` : null;
+  const loaded = state.kind === "ready" ? state.data : null;
+  useEffect(() => {
+    const o = campaignParam.open;
+    if (!o || !loaded || loaded.filter !== "active" || switchedFor.current === openKey) return;
+    switchedFor.current = openKey;
+    if (!loaded.campaigns.some((c) => c.platform === o.platform && c.accountId === o.accountId && c.campaignId === o.campaignId)) setFilter("all");
+  }, [openKey, loaded, campaignParam.open]);
 
   let body: ReactNode;
   if (state.kind === "loading") body = <PanelSkeleton count={5} line="ads" label="Loading ad results" />;
@@ -306,7 +317,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
               </ScrollTable>
               </div>
               ) : (
-                <p className="text-sm text-muted-foreground">{filter === "active" ? "No ongoing campaigns in these dates." : "No campaigns in these dates."}</p>
+                <p className="text-sm text-muted-foreground">{filter === "active" ? "No campaigns running now." : "No campaigns in these dates."}</p>
               )}
             </PageSection>
         </>
