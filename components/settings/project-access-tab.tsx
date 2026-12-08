@@ -32,7 +32,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ id: string; label: string; invite: boolean } | null>(null);
   // The confirm dialogs open from code (no trigger), so Radix can't put focus back on close: remember the opener.
-  const restoreFocus = useRef<(() => void) | null>(null);
+  const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   const askRemove = (next: { id: string; label: string; invite: boolean }) => {
     restoreFocus.current = rememberFocus("settings-panel-project");
     setRemoving(next);
@@ -185,6 +185,9 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
           if (!removing) return;
           if (removing.invite) await settingsApi.revokeProjectInvitation(workspaceId, brandId, removing.id);
           else await settingsApi.removeFromProject(workspaceId, brandId, removing.id);
+          // The row goes away: focus its neighbour (or the heading) now, not the opener; nothing more on close.
+          restoreFocus.current?.({ removed: "project-h" });
+          restoreFocus.current = null;
           reload();
         }}
       />

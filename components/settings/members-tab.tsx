@@ -53,7 +53,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   const [removing, setRemoving] = useState<Member | null>(null);
   const [handingOver, setHandingOver] = useState<Member | null>(null);
   // The confirm dialogs open from code (no trigger), so Radix can't put focus back on close: remember the opener.
-  const restoreFocus = useRef<(() => void) | null>(null);
+  const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   const openDialog = (open: () => void) => {
     restoreFocus.current = rememberFocus("settings-panel-members");
     open();
@@ -263,6 +263,9 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
         onConfirm={async () => {
           if (!removing) return;
           await settingsApi.removeMember(workspaceId, removing.id);
+          // The row goes away: focus its neighbour (or the heading) now, not the opener; nothing more on close.
+          restoreFocus.current?.({ removed: "members-h" });
+          restoreFocus.current = null;
           setStatus({ ok: true, text: `${removing.name ?? removing.email} was removed.` });
           reload();
           onRolesChanged();

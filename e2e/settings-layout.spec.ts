@@ -204,6 +204,28 @@ test.describe("owner", () => {
     await expect(okNotice).toBeVisible();
   });
 
+  test("a confirm closed without acting puts focus back on the button that opened it", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const cases: [string, string, "Cancel" | "Escape"][] = [
+      ["members", "Remove Claire Dupont", "Cancel"],
+      ["members", "Make Claire Dupont the primary owner", "Escape"],
+      ["project", "Remove Marc Leroy from this project", "Cancel"],
+      ["connections", "Disconnect", "Escape"],
+    ];
+    for (const [tab, name, how] of cases) {
+      await openTab(page, tab);
+      const opener = page.locator(`#settings-panel-${tab}`).getByRole("button", { name, exact: true }).filter({ visible: true }).first();
+      await opener.focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      if (how === "Escape") await page.keyboard.press("Escape");
+      else await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(opener, `${tab}: ${name} after ${how}`).toBeFocused();
+    }
+  });
+
   for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     for (const page_ of ["/performance", "/crm"]) {
       test(`${page_} strip at ${w}×${h}`, async ({ page }) => {

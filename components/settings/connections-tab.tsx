@@ -68,7 +68,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Connection | null>(null);
   // The disconnect confirm opens from code (no trigger), so Radix can't put focus back on close: remember the opener.
-  const restoreFocus = useRef<(() => void) | null>(null);
+  const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   const [shopifyOpen, setShopifyOpen] = useState(false);
   const [systemOpen, setSystemOpen] = useState(false);
   const [shown, setShown] = useState(notice);
@@ -202,7 +202,8 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                       </Button>
                     )}
                     <Button size="sm" variant="ghost" onClick={() => {
-                      // On /connections there is no Settings panel to fall back to; the opener is kept unless a reload replaced it.
+                      // On /connections there is no Settings panel to fall back to; after Cancel the opener is still there,
+                      // and after a disconnect focus goes to a neighbour row or the card heading (both pages have them).
                       restoreFocus.current = rememberFocus("settings-panel-connections");
                       setRemoving(c);
                     }}>
@@ -264,6 +265,9 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
         onConfirm={async () => {
           const c = removing!;
           const { cancelled } = await settingsApi.disconnect(workspaceId, brandId, c.id);
+          // The row goes away: focus its neighbour (or the heading) now, not the opener; nothing more on close.
+          restoreFocus.current?.({ removed: "connections-h" });
+          restoreFocus.current = null;
           setGone((g) => new Set(g).add(c.id));
           setError(null);
           setShown({
