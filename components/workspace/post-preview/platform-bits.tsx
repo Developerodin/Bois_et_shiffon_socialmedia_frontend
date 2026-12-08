@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { VideoOff } from "lucide-react";
+import { PictureStage } from "@/components/workspace/picture-stage";
+import type { MockProps } from "@/components/workspace/post-preview/types";
 import { cn } from "@/lib/utils";
 
 /** The account's avatar: its initial on a neutral circle (owner, 2026-12-08 Q4: no stored account picture). */
@@ -20,15 +23,24 @@ export function Linked({ text, linkClass }: { text: string; linkClass: string })
 }
 
 /**
+ * Where a platform folds long text: the first `limit` characters, cut back to the last space when one falls in the last
+ * 40% (else mid-word), trailing space dropped; null when the text fits whole.
+ */
+export function foldText(text: string, limit: number): string | null {
+  if (text.length <= limit) return null;
+  const cut = text.slice(0, limit);
+  const at = cut.lastIndexOf(" ");
+  return (at > limit * 0.6 ? cut.slice(0, at) : cut).replace(/\s+$/, "");
+}
+
+/**
  * The platform's "… more" / "See more": the first `limit` characters (cut at a word), and the rest behind a button that
  * opens it here. Local only.
  */
 export function Expandable({ text, limit, more, render, moreClass }: { text: string; limit: number; more: string; render: (t: string) => ReactNode; moreClass: string }) {
   const [open, setOpen] = useState(false);
-  if (open || text.length <= limit) return <>{render(text)}</>;
-  const cut = text.slice(0, limit);
-  const at = cut.lastIndexOf(" ");
-  const short = (at > limit * 0.6 ? cut.slice(0, at) : cut).replace(/\s+$/, "");
+  const short = foldText(text, limit);
+  if (open || short === null) return <>{render(text)}</>;
   return (
     <>
       {render(short)}
@@ -41,3 +53,33 @@ export function Expandable({ text, limit, more, render, moreClass }: { text: str
 
 /** A platform's own type: system UI fonts, so the mock doesn't read as Espanda's own Inter. */
 export const PLATFORM_FONT = { fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" } as const;
+
+/**
+ * A post's own video (its first frame as the poster, `#t=0.1`), contained in its frame; no video, or one that can't
+ * play: a message in its place (a failure is reported once as "video", which re-signs then gives up).
+ */
+export function PostVideo({ video, failed, onFailed, label }: { video: { url: string | null } | null; failed: ReadonlySet<string>; onFailed: (key: string) => void; label: string }) {
+  const url = video?.url ?? null;
+  if (!url || failed.has("video")) {
+    return (
+      <div role="img" aria-label="The video couldn't be played" className="flex size-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-neutral-300">
+        <VideoOff aria-hidden className="size-7" />
+        {video ? "The video couldn't be played." : "This version has no video."}
+      </div>
+    );
+  }
+  return <video key={url} src={`${url}#t=0.1`} controls playsInline preload="metadata" onError={() => onFailed("video")} aria-label={label} className="size-full object-contain" />;
+}
+
+/**
+ * A post's one picture at its own shape, held between `min` and `max` (width / height) as the platform's feed holds it;
+ * none: nothing (a text post). Built on PictureStage: a missing or broken picture says so in place.
+ */
+export function SinglePicture({ view, pictureKey, label, min, max, frame, failed, onFailed, nonce }: Pick<MockProps, "view" | "failed" | "onFailed" | "nonce"> & { pictureKey: string | null; label: string; min: number; max: number; frame: string }) {
+  const [ratio, setRatio] = useState(Math.max(min, Math.min(max, 1)));
+  if (!pictureKey) return null;
+  const picture = view.pictures.find((p) => p.key === pictureKey) ?? { key: pictureKey, url: null };
+  return (
+    <PictureStage nonce={nonce} pictures={[picture]} at={0} onAt={() => undefined} failed={failed} onFailed={onFailed} frame={frame} frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label={label} onLoad={(_k, w, h) => w && h && setRatio(Math.max(min, Math.min(max, w / h)))} />
+  );
+}

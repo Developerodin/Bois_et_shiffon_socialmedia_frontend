@@ -11,12 +11,12 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import { editorRefusal, postDrawerHref, postEditorHref } from "@/components/workspace/post-editor/editor-access";
-import { PREVIEWS } from "@/components/workspace/post-preview/registry";
+import { formatOf, isVertical, PREVIEWS } from "@/components/workspace/post-preview/registry";
 import { DRAFT_KEY, readDraft, versionLabel, type Device, type PreviewResponse, type PreviewView, type SavedVersion } from "@/components/workspace/post-preview/types";
 import { CHANNEL_LABEL, STATUS_LABEL } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
-import type { SpecChannel } from "@/shared";
+import { CHANNEL_SPEC, type SpecChannel } from "@/shared";
 
 const DEVICES: { id: Device; label: string }[] = [{ id: "mobile", label: "Mobile" }, { id: "desktop", label: "Desktop" }, { id: "expanded", label: "Expanded" }];
 /**
@@ -123,6 +123,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   const saved: SavedVersion | null = data?.version ?? null;
   const item = data?.item;
   const entry = item ? PREVIEWS[item.channel as SpecChannel] : undefined;
+  const vertical = isVertical(entry, view);
   const account = data?.accounts.find((a) => a.id === accountParam) ?? data?.accounts.find((a) => a.id === item?.connectionId) ?? data?.accounts[0] ?? null;
   const name = account?.displayName ?? data?.brandName ?? "";
   const label = versionLabel(saved, unsaved);
@@ -150,7 +151,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
             <h1 className="text-xl font-semibold break-words">{item ? `Preview: ${item.title}` : "Post preview"}</h1>
             {item && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                <span>{[entry ? `${entry.platform} · ${entry.format}` : CHANNEL_LABEL[item.channel] ?? item.channel, name, view ? (unsaved ? "unsaved edit" : `draft v${saved?.version}`) : ""].filter(Boolean).join(" · ")}</span>
+                <span>{[entry ? `${entry.platform} · ${formatOf(entry, view)}` : CHANNEL_LABEL[item.channel] ?? item.channel, name, view ? (unsaved ? "unsaved edit" : `draft v${saved?.version}`) : ""].filter(Boolean).join(" · ")}</span>
                 <StatusBadge tone={label.tone} className="px-2">{label.text}</StatusBadge>
                 <StatusBadge status={item.status} quiet className="px-2">{STATUS_LABEL[item.status] ?? item.status}</StatusBadge>
               </div>
@@ -186,7 +187,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
           <Controls
             data={data}
             device={device}
-            vertical={!!entry?.vertical}
+            vertical={vertical}
             account={account?.id ?? null}
             unsaved={unsaved}
             onDevice={setDevice}
@@ -217,10 +218,10 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
             </div>
           )}
           {/* Expanded is a wide layout: the details go under it instead of beside it. */}
-          <div className={cn("grid gap-5", !(device === "expanded" && !entry?.vertical) && "lg:grid-cols-[minmax(0,1fr)_18rem]")}>
+          <div className={cn("grid gap-5", !(device === "expanded" && !vertical) && "lg:grid-cols-[minmax(0,1fr)_18rem]")}>
             {/* The canvas: a neutral a step darker than the page, so the white platform post stands on it. */}
             <div className="flex min-w-0 justify-center rounded-2xl border border-border bg-surface-canvas px-2 py-3 sm:px-6 sm:py-8">
-              <div className={cn("@container w-full", entry?.vertical ? "max-w-[min(420px,calc((100dvh-8rem)*9/16))] min-w-[280px] max-sm:max-w-full" : WIDTH[device])}>
+              <div className={cn("@container w-full", vertical ? "max-w-[min(420px,calc((100dvh-8rem)*9/16))] min-w-[280px] max-sm:max-w-full" : WIDTH[device])}>
                 {!view ? (
                   <p className="text-sm text-muted-foreground">This post has no draft yet. Its agents write the first one.</p>
                 ) : entry ? (
@@ -233,7 +234,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
                 )}
               </div>
             </div>
-            <DetailsPanel data={data} view={view} saved={saved} unsaved={unsaved} />
+            <DetailsPanel data={data} view={view} saved={saved} unsaved={unsaved} byHand={!!entry?.byHand} />
           </div>
         </>
       )}
@@ -293,6 +294,16 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
   );
 }
 
+/**
+ * The posted text's length against the channel's limit (CHANNEL_SPEC text.max), as the drawer counts it; null where
+ * there is none (a story) or it is counted otherwise (YouTube's 5000 bytes, which readiness checks).
+ */
+export function textCount(channel: string, text: string): { n: number; max: number; over: boolean } | null {
+  const max = CHANNEL_SPEC[channel as SpecChannel]?.text.max;
+  if (!max || channel === "YOUTUBE_VIDEO") return null;
+  return { n: text.length, max, over: text.length > max };
+}
+
 function Row({ term, children }: { term: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
@@ -306,7 +317,7 @@ function Row({ term, children }: { term: string; children: React.ReactNode }) {
  * Everything the simulation doesn't show, beside it: version, media, readiness (the server's own words), quality,
  * approval and the planned date in the brand's zone. Below lg it folds under the post.
  */
-function DetailsPanel({ data, view, saved, unsaved }: { data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean }) {
+function DetailsPanel({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
   const label = versionLabel(saved, unsaved);
   // Read once on mount: open beside the post from lg, folded below it.
   const [wide, setWide] = useState(true);
@@ -314,6 +325,7 @@ function DetailsPanel({ data, view, saved, unsaved }: { data: PreviewResponse; v
   const media = view ? (view.video ? 1 : 0) + (view.frames.length || view.pictures.length) : 0;
   const unit = view?.frames.length ? "frame" : view?.video ? "video" : "picture";
   const r = view?.readiness ?? null;
+  const count = view ? textCount(data.item.channel, view.text) : null;
   const zone = view?.timeZone ?? "UTC";
   const when = data.item.scheduledFor
     ? new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(new Date(data.item.scheduledFor))
@@ -323,6 +335,8 @@ function DetailsPanel({ data, view, saved, unsaved }: { data: PreviewResponse; v
       <Row term="Version">{unsaved ? "Unsaved edit (not a version yet)" : saved ? `v${saved.version}, ${label.text.toLowerCase()}` : "None"}</Row>
       {saved && !saved.latest && <p className="text-xs text-muted-foreground">Not what publishes: v{data.versions[0]?.version} is the latest draft.</p>}
       <Row term="Media">{media} {unit}{media === 1 ? "" : "s"}</Row>
+      {count && <Row term="Text"><span className={cn("tabular-nums", count.over && "font-medium text-destructive")}>{count.n} / {count.max} characters</span></Row>}
+      {byHand && <Row term="Posting">By hand: nothing goes out on its own. Copy the text and download the picture when you post it.</Row>}
       <Row term="Publishing">
         {!r ? (
           <span className="text-muted-foreground">Judged on the latest draft only.</span>
