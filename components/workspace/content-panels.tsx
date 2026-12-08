@@ -1020,8 +1020,8 @@ function DayPosts({ posts, accounts, onPick, zones, previewOn = false }: { posts
             status={<StatusBadge quiet status={i.publishIssue ?? i.status}>{statusText(i)}</StatusBadge>}
             title={i.title}
             trailing={previewOn && i.latest ? (
-              <Link href={postPreviewHref(i.id)} aria-label={`Preview ${i.title}`} title="Preview as it will look" className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11">
-                <Eye aria-hidden className="size-4" />
+              <Link href={postPreviewHref(i.id)} aria-label={`Preview ${i.title}`} className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+                <Eye aria-hidden className="size-3.5" /> Preview
               </Link>
             ) : undefined}
           />

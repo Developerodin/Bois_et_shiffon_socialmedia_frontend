@@ -491,13 +491,13 @@ export function CalendarCard({ form, tone, selected, about, onClick, top, lead, 
 }
 
 /** One row of a day's list (the popover's and the narrow agenda's): `meta` muted at the left, `status` at the right, the title below. */
-export function DayRow({ onClick, meta, status, title, thumb, trailing }: { onClick: () => void; meta: ReactNode; status: ReactNode; title: string; /** The post's picture (cover or first frame), beside the row. */ thumb?: ReactNode; /** A control of its own after the row (a post's Preview link), outside the row's button. */ trailing?: ReactNode }) {
+export function DayRow({ onClick, meta, status, title, thumb, trailing }: { onClick: () => void; meta: ReactNode; status: ReactNode; title: string; /** The post's picture (cover or first frame), beside the row. */ thumb?: ReactNode; /** A control of its own under the row (a post's Preview link), outside the row's button, lined up with the title. */ trailing?: ReactNode }) {
   return (
-    <li className={trailing ? "flex items-center gap-1" : undefined}>
+    <li>
       <button
         type="button"
         onClick={onClick}
-        className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11"
+        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11"
       >
         {thumb}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -508,7 +508,7 @@ export function DayRow({ onClick, meta, status, title, thumb, trailing }: { onCl
           <span className="text-sm">{title}</span>
         </span>
       </button>
-      {trailing}
+      {trailing && <div className={thumb ? "pl-14" : "pl-2"}>{trailing}</div>}
     </li>
   );
 }
