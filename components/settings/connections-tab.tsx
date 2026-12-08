@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -86,8 +86,12 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
 
   // The OAuth result arrives as one-time URL params; drop them so a refresh or a shared link
   // doesn't replay the message.
+  // Once per notice: React's dev double effect would otherwise run it again after the remembered page was removed, and
+  // its replaceState put the URL back on Settings under the router.replace to /connections.
+  const handledNotice = useRef<typeof notice>(null);
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || handledNotice.current === notice) return;
+    handledNotice.current = notice;
     const url = new URL(window.location.href);
     // The callback lands on Settings. If Connect started on the Connections page, go back there with the same result.
     // The remembered value is removed after one read, so a refresh does not bounce again.
