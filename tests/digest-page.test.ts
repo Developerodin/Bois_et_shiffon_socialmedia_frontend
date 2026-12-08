@@ -52,6 +52,28 @@ describe("digest page", () => {
     expect(html2.match(/No spend this week/g)).toHaveLength(1); // Google's, a real week without spend
   });
 
+  it("shows the week before as 'was' where it is covered, and one line saying why where it isn't (owner 2026-12-08)", () => {
+    const brand = digest.body.brands[0];
+    const row = (spend: string) => ({ currency: "EUR", spend, purchases: 4, purchaseValue: "300.00", roas: 2.5 });
+    const ads = { kind: "ads" as const, key: "ads.read" as const, data: [row("120.00")], google: [row("30.00")], was: { META: [row("100.00")], GOOGLE: null } };
+    const m = (clicks: number) => ({ clicks, impressions: 1000, ctr: 0.05, position: 3 });
+    const range = { from: "2026-11-14", to: "2026-11-20" };
+    const covered = { kind: "seo" as const, key: "analytics.read" as const, data: { range, totals: m(50), previous: m(40), previousCovered: true } };
+    const render = (sections: object[]) => renderToStaticMarkup(createElement(DigestView, { digests: [{ ...digest, body: { brands: [{ ...brand, sections }] } }] } as never));
+    const html = render([covered, ads]);
+    expect(html).toMatch(/120\.00<span[^>]*>was 100\.00<\/span>/);
+    expect(html).toMatch(/>50<span[^>]*>was 40<\/span>/);
+    expect(html.match(/No comparison with the week before/g)).toHaveLength(1); // Google's
+    expect(html).toContain("No comparison with the week before: it is before the synced ad history.");
+    const uncovered = render([{ ...covered, data: { range, totals: m(50), previousCovered: false, dataFrom: "2026-11-01" } }]);
+    expect(uncovered).toContain("No comparison with the week before: Search Console data starts 1 Nov 2026.");
+    expect(uncovered).not.toContain("was ");
+    // Stored before the coverage flag: no "was", no line.
+    const old = render([{ ...covered, data: { range, totals: m(50), previous: m(40) } }]);
+    expect(old).not.toContain("was ");
+    expect(old).not.toContain("No comparison");
+  });
+
   it("lists the week's ads alerts under the ads figures, as text", () => {
     const brand = digest.body.brands[0];
     const ads = {
