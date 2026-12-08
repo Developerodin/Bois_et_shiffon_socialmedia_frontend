@@ -1,14 +1,30 @@
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { EDITABLE } from "@/components/workspace/release";
+import { postHref } from "@/lib/workspace-view";
 
-/** The full-page editor's address for a post; the drawer's Open full page leads here when the flag is on. */
-export const postEditorHref = (id: string) => `/calendar/${encodeURIComponent(id)}/edit`;
+/** Where the full-page editor may say it was opened from, besides the Calendar (the default, no parameter). */
+export const EDITOR_FROM = ["overview"] as const;
+
+/**
+ * The full-page editor's address for a post; the drawer's Open full page leads here when the flag is on. `from`: the
+ * Overview's drawer, so Back, Save and Cancel return there.
+ */
+export const postEditorHref = (id: string, from?: (typeof EDITOR_FROM)[number]) => `/calendar/${encodeURIComponent(id)}/edit${from ? `?from=${from}` : ""}`;
 
 /** The Post Preview's address for a post (`v`: a version, else the latest). */
 export const postPreviewHref = (id: string, v?: number) => `/calendar/${encodeURIComponent(id)}/preview${v ? `?v=${v}` : ""}`;
 
 /** The drawer's address for a post: where the editor returns after saving or cancelling. */
 export const postDrawerHref = (id: string) => `/calendar?post=${encodeURIComponent(id)}`;
+
+/**
+ * Where the editor returns for a post: the Overview's drawer when opened from there, else the Calendar's. `from` is the
+ * raw query value: only the whitelisted literal counts, anything else goes to the Calendar (never an open redirect).
+ */
+export const editorBack = (id: string, from: unknown) => (from === "overview" ? postHref("/", "", id) : postDrawerHref(id));
+
+/** Where the editor's Back leads for a missing post: the page it was opened from. */
+export const editorHome = (from: unknown) => (from === "overview" ? "/" : "/calendar");
 
 export type EditorRefusal = "permission" | "story" | "studio" | "locked" | null;
 

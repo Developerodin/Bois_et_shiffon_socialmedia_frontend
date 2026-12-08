@@ -11,7 +11,7 @@ import { useBrandTimes } from "@/components/shell/brand-zone";
 import { DraftEditor } from "@/components/workspace/draft-editor";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import type { ContentItem } from "@/components/workspace/content-panels";
-import { editorRefusal, postDrawerHref, REFUSAL_TEXT } from "@/components/workspace/post-editor/editor-access";
+import { editorBack, editorHome, editorRefusal, REFUSAL_TEXT } from "@/components/workspace/post-editor/editor-access";
 import { OpenUnsavedPreview } from "@/components/workspace/post-preview/open-unsaved";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
@@ -19,10 +19,10 @@ import { brandBase } from "@/lib/tasks-api";
 /**
  * The full-page editor for one post: read by id (so a post outside the calendar's window opens too), refused when the
  * role or the post doesn't allow editing, then the channel's fields beside the preview. Saving or cancelling returns to
- * the post in the calendar's drawer. The draft is read once: the version the edit is based on stays fixed, and a newer
+ * the post in the drawer it was opened from (`from`: the Overview's, else the calendar's). The draft is read once: the version the edit is based on stays fixed, and a newer
  * one saved meanwhile meets the server's 409 with the typed text kept.
  */
-export function PostEditorPage({ workspaceId, brandId, postId, perms }: { workspaceId: string; brandId: string; postId: string; perms: string[] }) {
+export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { workspaceId: string; brandId: string; postId: string; perms: string[]; from?: unknown }) {
   const base = brandBase(workspaceId, brandId);
   const router = useRouter();
   const times = useBrandTimes(base);
@@ -46,15 +46,15 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms }: { worksp
     };
   }, [base, postId, tries]);
 
-  const back = postDrawerHref(postId);
+  const back = editorBack(postId, from);
   const refusal = item ? editorRefusal(item, perms) : null;
 
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-5">
       <div className="flex flex-col gap-2">
-        <Link href={state === "missing" ? "/calendar" : back} className="-ml-2 inline-flex min-h-11 w-fit items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Link href={state === "missing" ? editorHome(from) : back} className="-ml-2 inline-flex min-h-11 w-fit items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ChevronLeft aria-hidden className="size-4" />
-          {state === "missing" ? "Content calendar" : "Back to the post"}
+          {state === "missing" ? (editorHome(from) === "/" ? "Overview" : "Content calendar") : "Back to the post"}
         </Link>
         <h1 className="text-xl font-semibold break-words">{item ? `Edit: ${item.title}` : "Edit post"}</h1>
         {item && (

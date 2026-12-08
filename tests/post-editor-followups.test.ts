@@ -57,7 +57,7 @@ describe("Overview drawer: Open full page leads to the full-page editor", () => 
   it("takes the link from the listed post or the post the drawer read, with the Calendar's rule", () => {
     const s = src("components/workspace/workspace.tsx");
     expect(s).toContain("offersFullEditor(post ?? (readPost?.id === view.id ? readPost : undefined), perms, editorOn)");
-    expect(s).toContain("editable ? postEditorHref(view.id) : undefined");
+    expect(s).toContain('editable ? postEditorHref(view.id, "overview") : undefined');
     expect(s).toMatch(/setReadPost\(\(r\) => \(r && r\.id === p\.id && r\.channel === p\.channel && r\.status === p\.status && r\.studio === p\.studio \? r :/);
   });
 });
