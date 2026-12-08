@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { DayPair } from "@/components/data/day-pair";
+import { campaignParam, chartPoints, firstSyncRunning, parseCampaignParam, partialNote, pickCurrency, syncLines } from "@/components/performance/ads-days";
+import { DaysTable } from "@/components/performance/ads-days-view";
+import type { AdsDaysCurrency, AdsDaysDto, AdsFigures, AdsGridDay, DataSourceDto } from "@/shared";
+
+const fig = (spend: string, roas: number | null = 2): AdsFigures => ({
+  currency: "EUR", spend, purchases: 1, purchaseValue: "20.00", roas, costPerPurchase: "10.00", impressions: 1000, clicks: 12, ctr: 0.012, cpc: "0.83", cpm: "10.00",
+});
+const day = (d: string, state: AdsGridDay["state"], spend: string | null, missing: AdsGridDay["missing"] = []): AdsGridDay => ({
+  day: d, state, missing, figures: spend === null ? null : fig(spend),
+});
+const eur = (days: AdsGridDay[], weeks?: AdsDaysCurrency["weeks"]): AdsDaysCurrency => ({ currency: "EUR", totals: fig("30.00"), days, ...(weeks ? { weeks } : {}) });
+
+describe("?campaign= (owner B5)", () => {
+  it("reads PLATFORM.account.campaign with each part checked; anything else is null", () => {
+    expect(parseCampaignParam("META.act_123.456")).toEqual({ platform: "META", accountId: "act_123", campaignId: "456" });
+    expect(campaignParam({ platform: "GOOGLE", accountId: "1234567890", campaignId: "99" })).toBe("GOOGLE.1234567890.99");
+    for (const bad of [null, "", "META.act_1", "TIKTOK.a.b", "META.act 1.2", "META.a.b.c", `META.a.${"x".repeat(65)}`, "META.<script>.1"]) expect(parseCampaignParam(bad), String(bad)).toBeNull();
+  });
+});
+
+describe("day grid helpers", () => {
+  it("chart points: days, or weeks when the server sent them; unsynced has no value", () => {
+    const c = eur([day("2026-11-01", "full", "10.00"), day("2026-11-02", "unsynced", null, ["META"])]);
+    expect(chartPoints(c).map((p) => [p.day, p.spend, p.roas])).toEqual([["2026-11-01", 10, 2], ["2026-11-02", null, null]]);
+    const weekly = eur(c.days, [{ ...day("2026-10-26", "partial", "10.00", ["GOOGLE"]), days: 7 }]);
+    expect(chartPoints(weekly)).toEqual([{ day: "2026-10-26", days: 7, state: "partial", missing: ["GOOGLE"], spend: 10, roas: 2 }]);
+  });
+
+  it("partial note names the missing platforms; the most spent currency first unless one is picked", () => {
+    expect(partialNote(["GOOGLE"])).toBe("Partial: Google Ads not synced");
+    expect(partialNote(["META", "GOOGLE"])).toBe("Partial: Meta Ads and Google Ads not synced");
+    const dto: AdsDaysDto = { currencies: [eur([]), { ...eur([]), currency: "USD" }], synced: {} };
+    expect(pickCurrency(dto, null)?.currency).toBe("EUR");
+    expect(pickCurrency(dto, "USD")?.currency).toBe("USD");
+    expect(pickCurrency(dto, "GBP")?.currency).toBe("EUR");
+    expect(pickCurrency({ currencies: [], synced: {} }, null)).toBeNull();
+  });
+
+  it("sync lines: first sync, history still reading, synced short of the range; nothing when every platform covers it", () => {
+    const range = { from: "2026-11-01", to: "2026-11-30" };
+    const src = (kind: "META_ADS" | "GOOGLE_ADS", backfill: boolean) => ({ kind, sync: backfill ? { state: "running", since: null, backfill: true } : null }) as unknown as DataSourceDto;
+    expect(syncLines({ META: { from: "2026-06-01", through: "2026-11-30" } }, range, [])).toEqual([]);
+    expect(syncLines({ META: { from: "2026-06-01", through: "2026-11-27" }, GOOGLE: null }, range, [src("META_ADS", false)])).toEqual([
+      expect.stringMatching(/^Meta Ads synced through 27 Nov\.$/),
+      "Google Ads: reading the account's history. Its days show once the first sync is done.",
+    ]);
+    expect(syncLines({ META: { from: "2026-06-01", through: "2026-08-10" } }, range, [src("META_ADS", true)])).toEqual([expect.stringMatching(/^Meta Ads: reading the account's history, through 10 Aug so far\.$/)]);
+    expect(firstSyncRunning({ META: null })).toBe(true);
+    expect(firstSyncRunning({ META: { from: "2026-06-01", through: "2026-11-27" } })).toBe(false);
+  });
+});
+
+describe("Days table and the spend and ROAS pair", () => {
+  it("the table: synced days only, newest first, partial ones noted, CTR as a percent", () => {
+    const html = renderToStaticMarkup(createElement(DaysTable, { c: eur([day("2026-11-01", "full", "10.00"), day("2026-11-02", "partial", "4.00", ["GOOGLE"]), day("2026-11-03", "unsynced", null, ["META", "GOOGLE"])]) }));
+    expect(html.indexOf("2 Nov")).toBeLessThan(html.indexOf("1 Nov"));
+    expect(html).not.toContain("3 Nov");
+    expect(html).toContain("Partial: Google Ads not synced");
+    expect(html).toContain("1.20%");
+  });
+
+  it("the pair: one bar per day with spend, none for an unsynced day; a lighter partial bar is explained; no two y-scales on one plot", () => {
+    const points = chartPoints(eur([day("2026-11-01", "full", "10.00"), day("2026-11-02", "partial", "4.00", ["GOOGLE"]), day("2026-11-03", "unsynced", null, ["META"])]));
+    const html = renderToStaticMarkup(createElement(DayPair, { points, currency: "EUR", weekly: false, title: "Spend and ROAS" }));
+    expect(html.match(/<path d="M/g)?.length).toBe(2 * 2 + 2); // two bars on each of the two canvases, plus one ROAS line each
+    expect(html).toContain('opacity="0.4"');
+    expect(html).toContain("Lighter bars: a platform hasn&#x27;t synced that day yet.");
+    expect(html).toContain('role="group"');
+    expect(renderToStaticMarkup(createElement(DayPair, { points: [{ ...points[2] }], currency: "EUR", weekly: false, title: "x" }))).toContain("No synced days in these dates yet.");
+  });
+});

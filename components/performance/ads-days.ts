@@ -1,0 +1,59 @@
+import { AD_BUDGET_PLATFORMS, AD_ID, AD_PLATFORMS, type AdBudgetPlatform, type AdsDaysCurrency, type AdsDaysDto, type AdsGridDay, type DataSourceDto, type DateRange } from "@/shared";
+
+/** One campaign as ads/days and `?campaign=` name it. */
+export type CampaignRef = { platform: AdBudgetPlatform; accountId: string; campaignId: string };
+
+/**
+ * `?campaign=<PLATFORM>.<accountId>.<campaignId>` on the Performance page (owner B5). Each part is checked (a shown
+ * platform's name, ids of letters, digits, _ or -); anything else is null, and the page drops it from the URL. The
+ * title never comes from here: the panel names the campaign from the loaded list.
+ */
+export function parseCampaignParam(raw: string | null): CampaignRef | null {
+  if (!raw) return null;
+  const parts = raw.split(".");
+  if (parts.length !== 3) return null;
+  const [platform, accountId, campaignId] = parts;
+  if (!AD_BUDGET_PLATFORMS.includes(platform as AdBudgetPlatform) || !AD_ID.test(accountId) || !AD_ID.test(campaignId)) return null;
+  return { platform: platform as AdBudgetPlatform, accountId, campaignId };
+}
+export const campaignParam = (c: CampaignRef) => `${c.platform}.${c.accountId}.${c.campaignId}`;
+export const campaignQuery = (c: CampaignRef) =>
+  `platform=${c.platform}&accountId=${encodeURIComponent(c.accountId)}&campaignId=${encodeURIComponent(c.campaignId)}`;
+
+/** "Partial: Google Ads not synced" for a day or week some platforms haven't read yet (owner N3). */
+export const partialNote = (missing: AdBudgetPlatform[]) => `Partial: ${missing.map((p) => AD_PLATFORMS[p].label).join(" and ")} not synced`;
+
+/** One bar and one ROAS point of the day pair: a day, or a Monday week (`days` of it inside the range). */
+export type DayPoint = { day: string; days?: number; state: AdsGridDay["state"]; missing: AdBudgetPlatform[]; spend: number | null; roas: number | null };
+
+/** The chart's points for one currency: its days, or its weeks when the range is long (B2). Unsynced: no value. */
+export function chartPoints(c: AdsDaysCurrency): DayPoint[] {
+  const list: (AdsGridDay & { days?: number })[] = c.weeks ?? c.days;
+  return list.map((d) => ({ day: d.day, days: d.days, state: d.state, missing: d.missing, spend: d.figures ? Number(d.figures.spend) : null, roas: d.figures?.roas ?? null }));
+}
+
+/** The currency shown first: the one with the most spend (the server sends them in that order). */
+export const pickCurrency = (days: AdsDaysDto, wanted: string | null) => days.currencies.find((c) => c.currency === wanted) ?? days.currencies[0] ?? null;
+
+const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+const shortDay = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
+
+/**
+ * The lines above the chart saying how far each connected platform has read (C3): one still in its first sync, one
+ * reading its history (a backfill running) and one synced only to before the range's end. Nothing when every
+ * platform covers the range.
+ */
+export function syncLines(synced: AdsDaysDto["synced"], range: DateRange, sources: DataSourceDto[]): string[] {
+  return AD_BUDGET_PLATFORMS.flatMap((p) => {
+    if (!(p in synced)) return [];
+    const w = synced[p];
+    const label = AD_PLATFORMS[p].label;
+    if (!w) return [`${label}: reading the account's history. Its days show once the first sync is done.`];
+    if (w.through >= range.to) return [];
+    const backfilling = sources.some((s) => s.kind === AD_PLATFORMS[p].kind && s.sync?.backfill);
+    return [backfilling ? `${label}: reading the account's history, through ${shortDay(w.through)} so far.` : `${label} synced through ${shortDay(w.through)}.`];
+  });
+}
+
+/** True while some connected platform hasn't finished its first sync: the tab says so instead of "No ad spend". */
+export const firstSyncRunning = (synced: AdsDaysDto["synced"]) => Object.values(synced).some((w) => w === null);

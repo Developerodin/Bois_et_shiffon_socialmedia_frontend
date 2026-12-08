@@ -38,6 +38,15 @@ describe("digest page", () => {
     expect(html).not.toContain("Search");
   });
 
+  it("says through which day a platform is synced when it stops before the week's end (owner N5)", () => {
+    const brand = digest.body.brands[0];
+    const row = { currency: "EUR", spend: "120.00", purchases: 4, purchaseValue: "300.00", roas: 2.5 };
+    const ads = { kind: "ads" as const, key: "ads.read" as const, data: [row], google: [row], through: { GOOGLE: "2026-11-20" } };
+    const html = renderToStaticMarkup(createElement(DigestView, { digests: [{ ...digest, body: { brands: [{ ...brand, sections: [ads] }] } }] }));
+    expect(html.match(/Synced through/g)).toHaveLength(1);
+    expect(html.indexOf("Synced through")).toBeGreaterThan(html.indexOf("Google Ads"));
+  });
+
   it("lists the week's ads alerts under the ads figures, as text", () => {
     const brand = digest.body.brands[0];
     const ads = {

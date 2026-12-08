@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Megaphone } from "lucide-react";
 import { errorMessage, request, settingsApi, type Connection } from "@/components/settings/api";
@@ -13,10 +13,12 @@ import { cn } from "@/lib/utils";
 import { money, Stat } from "@/components/data/shared";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { AdBudgets } from "@/components/performance/ad-budgets";
+import { firstSyncRunning, syncLines } from "@/components/performance/ads-days";
+import { AdsDaysSection, CampaignPeek, useCampaignParam } from "@/components/performance/ads-days-view";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
 import {
-  AD_PLATFORMS, adAccountShown, purchasesShown, type AdBudgetPlatform, type AdsCampaignsDto, type AdsSummaryDto, type AdsTotals, type ChooseGoogleAdAccountBody,
+  AD_PLATFORMS, adAccountShown, purchasesShown, type AdBudgetPlatform, type AdsCampaignsDto, type AdsDaysDto, type AdsSummaryDto, type AdsTotals, type ChooseGoogleAdAccountBody,
   type ChooseMetaAdAccountBody, type DataSourceDto, type GoogleAdAccountsDto, type MetaAdAccountsDto, type ShopRevenueOverSpend,
 } from "@/shared";
 
@@ -25,6 +27,7 @@ import {
 const whole = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString());
 
 const num = (v: string | number | null | undefined) => (v == null ? null : Number(v));
+const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(2)}%`);
 /** Purchases as people read them: whole when whole, else 1 decimal (Google's conversions are fractional). */
 const purchases = (n: number | null | undefined) => (n == null ? "—" : purchasesShown(n).toLocaleString());
 
@@ -70,8 +73,9 @@ export function ratioLine(r: ShopRevenueOverSpend): string {
 // ---- the tab ------------------------------------------------------------------------------------------------------
 
 /**
- * Meta and Google Ads spend and results for the range ("YYYY-MM-DD"), per currency (all platforms, then per platform)
- * and per campaign. ads.read; the shell hides it otherwise. `sources`: the META_ADS and GOOGLE_ADS sources from
+ * Meta and Google Ads spend and results for the range ("YYYY-MM-DD"), per currency (all platforms, then per platform),
+ * per day (the spend and ROAS pair and the Days table) and per campaign; a campaign opens its days in a side panel
+ * (`?campaign=`). Connected ad accounts only, each platform up to its own synced day. ads.read; the shell hides it otherwise. `sources`: the META_ADS and GOOGLE_ADS sources from
  * PerformanceTabs' data-sources load (Google's only while the server has it switched on). `canManage`
  * (integrations.manage): a platform without an ad account chosen yet gets its picker; `onSourceChanged` reloads.
  */
@@ -84,21 +88,45 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
   const range = rangeQuery(from, to);
   const fetcher = useCallback(
     () =>
-      Promise.all([request<AdsSummaryDto>(`${base}/ads/summary?${range}`), request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}`)]).then(([summary, c]) => ({
+      Promise.all([
+        request<AdsSummaryDto>(`${base}/ads/summary?${range}`),
+        request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}`),
+        request<AdsDaysDto>(`${base}/ads/days?${range}`),
+      ]).then(([summary, c, daysView]) => ({
         summary,
         campaigns: [...c.campaigns].sort((a, b) => Number(b.spend) - Number(a.spend)),
+        days: daysView,
       })),
     [base, range],
   );
   const { state, reload } = useLoad(fetcher);
   useReloadWhenSynced(sources, reload);
   useReloadOnFocus(reload, state);
+  const campaignParam = useCampaignParam();
 
-  if (state.kind === "loading") return <ListSkeleton label="Loading ad results" />;
-  if (state.kind === "forbidden") return <EmptyState icon={Megaphone} title="You can't see ad results" description="Ask a workspace owner for access." />;
-  if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
+  let body: ReactNode;
+  if (state.kind === "loading") body = <ListSkeleton label="Loading ad results" />;
+  else if (state.kind === "forbidden") body = <EmptyState icon={Megaphone} title="You can't see ad results" description="Ask a workspace owner for access." />;
+  else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
+  else body = <AdsTabBody {...{ workspaceId, brandId, days, sources, canManage, canSetBudgets, onSourceChanged }} data={state.data} onOpenCampaign={campaignParam.show} />;
+  return (
+    <>
+      {body}
+      {/* Beside the body, so the tab's loading and error states never unmount an open panel. */}
+      <CampaignPeek base={base} range={days} campaigns={state.kind === "ready" ? state.data.campaigns : null} open={campaignParam.open} onClose={campaignParam.close} />
+    </>
+  );
+}
 
-  const { summary, campaigns } = state.data;
+function AdsTabBody({ workspaceId, brandId, days, sources, canManage, canSetBudgets, onSourceChanged, data, onOpenCampaign }: {
+  workspaceId: string; brandId: string; days: DateRange; sources: DataSourceDto[]; canManage: boolean; canSetBudgets: boolean; onSourceChanged: () => void;
+  data: { summary: AdsSummaryDto; campaigns: AdsCampaignsDto["campaigns"]; days: AdsDaysDto };
+  onOpenCampaign: (c: { platform: AdBudgetPlatform; accountId: string; campaignId: string }) => void;
+}) {
+  const base = brandApi(workspaceId, brandId);
+  const { from, to } = days;
+  const range = rangeQuery(from, to);
+  const { summary, campaigns, days: daysView } = data;
   // Budgets can be set before an ad account is connected (pacing then says there is no data yet).
   const budgets = <AdBudgets base={base} month={to.slice(0, 7)} canEdit={canSetBudgets} />;
   const platforms = PLATFORM_LIST.filter((p) => sources.some((s) => platformOf(s.kind) === p));
@@ -125,6 +153,7 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
   const zones = (p: AdBudgetPlatform) => [...new Set(sources.filter((s) => platformOf(s.kind) === p).map((s) => s.reportsInZone).filter(Boolean))].join(", ");
   const empty = !summary.totals.length && !campaigns.length;
   const split = platformSplit(summary);
+  const synced = syncLines(daysView.synced, days, sources);
 
   return (
     <div className="flex flex-col gap-4">
@@ -141,8 +170,12 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
           const name = platforms.length > 1 ? `${p.label}${s.label ? ` (${s.label})` : ""}` : sources.length > 1 && s.label ? s.label : undefined;
           return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${p.slug}/sync`} name={name} onChanged={onSourceChanged} />;
         })}
+        {synced.length ? (
+          <div className="flex flex-col gap-0.5 text-sm text-muted-foreground">{synced.map((l) => <p key={l}>{l}</p>)}</div>
+        ) : null}
         {empty ? (
-          <p className="text-sm text-muted-foreground">No ad spend in these dates.</p>
+          // A first sync still running reads as that, not as a period without spend.
+          firstSyncRunning(daysView.synced) ? null : <p className="text-sm text-muted-foreground">No ad spend in these dates.</p>
         ) : (
           <>
             {summary.totals.map((t) => (
@@ -158,6 +191,7 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
                 )}
               </div>
             ))}
+            <AdsDaysSection days={daysView} base={base} range={days} />
             {campaigns.length ? (
               <div className="-mx-5 overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -171,12 +205,24 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
                       <th scope="col" className="px-3 py-2 text-right font-medium">ROAS</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">Cost per purchase</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">Clicks</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium">CTR</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium">CPC</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {campaigns.map((c) => (
                       <tr key={`${c.platform}:${c.accountId}:${c.campaignId}:${c.currency}`}>
-                        <td className="max-w-72 truncate px-5 py-2.5 font-medium" title={adAccountShown(c.platform, c.accountId)}>{c.campaignName}</td>
+                        <td className="max-w-72 px-5 py-2.5 font-medium">
+                          {/* Opens the campaign's days in the side panel (`?campaign=`). */}
+                          <button
+                            type="button"
+                            onClick={() => onOpenCampaign({ platform: c.platform, accountId: c.accountId, campaignId: c.campaignId })}
+                            title={`${c.campaignName} (${adAccountShown(c.platform, c.accountId)}): open its days`}
+                            className="block max-w-full truncate rounded-sm text-left underline decoration-border underline-offset-4 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {c.campaignName}
+                          </button>
+                        </td>
                         {platforms.length > 1 ? <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{AD_PLATFORMS[c.platform].label}</td> : null}
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.spend, c.currency)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{purchases(c.purchases)}</td>
@@ -184,6 +230,8 @@ export function AdsTab({ workspaceId, brandId, range: days, sources, canManage, 
                         <td className="px-3 py-2.5 text-right tabular-nums">{roas(c.roas)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.costPerPurchase, c.currency)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{whole(c.clicks)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{pct(c.ctr)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{money(c.cpc, c.currency)}</td>
                       </tr>
                     ))}
                   </tbody>

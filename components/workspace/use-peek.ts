@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type RefObject } from "react";
 import { peekKey, type View } from "@/lib/workspace-view";
 
 export const PEEK_WIDTH = 560;
@@ -43,8 +43,10 @@ export function usePeekWidth() {
   return { width: viewport ? clampPeekWidth(wanted, viewport) : wanted, max: viewport ? peekMax(viewport) : 1000, resize };
 }
 
-/** What the peek shows: the open item, its title and breadcrumb, and a full page when there is one (studio reels). */
-export type PeekItem = { view: View; title: string; crumb: string; fullPageHref?: string };
+/** What any peek shows: its title and breadcrumb, and a full page when there is one (studio reels). */
+export type PeekBase = { title: string; crumb: string; fullPageHref?: string };
+/** What the Overview's (and the task and calendar pages') peek shows: the open item, keyed by its View. */
+export type PeekItem = PeekBase & { view: View };
 
 // The slide is 200 ms; if transitionend never comes (a tab in the background, a cancelled transition), this clears it.
 const EXIT_FALLBACK_MS = 300;
@@ -52,11 +54,14 @@ const EXIT_FALLBACK_MS = 300;
 /**
  * The peek for `item` (null when nothing is open). After closing, the last item stays as `shown` until the slide out
  * ends, then unmounts; `live` is false meanwhile, so the caller renders that snapshot without auto-run. Focus moves into
- * the peek's title on open and back to what opened it on close.
+ * the peek's title on open and back to what opened it on close. `keyOf`: for an item that isn't one of the Overview's
+ * Views (an ad campaign on Performance), the key that tells one item from another; without it the View's peekKey.
  */
-export function usePeek(item: PeekItem | null) {
+export function usePeek(item: PeekItem | null): { shown: PeekItem | null; live: boolean; ref: RefObject<HTMLElement | null>; onExited: () => void };
+export function usePeek<I extends PeekBase>(item: I | null, keyOf: (i: I) => string): { shown: I | null; live: boolean; ref: RefObject<HTMLElement | null>; onExited: () => void };
+export function usePeek<I extends PeekBase>(item: I | null, keyOf?: (i: I) => string) {
   const ref = useRef<HTMLElement | null>(null);
-  const last = useRef<PeekItem | null>(null);
+  const last = useRef<I | null>(null);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const live = item !== null;
   if (item) last.current = item;
@@ -71,7 +76,7 @@ export function usePeek(item: PeekItem | null) {
 
   // The element that opened the peek and its panel's header, for giving focus back on close.
   const opener = useRef<{ el: HTMLElement; head: string | null } | null>(null);
-  const key = item ? peekKey(item.view) : null;
+  const key = item ? (keyOf ? keyOf(item) : peekKey((item as unknown as PeekItem).view)) : null;
   useEffect(() => {
     if (!key) return;
     const a = document.activeElement;

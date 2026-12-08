@@ -80,11 +80,11 @@ function SectionBody({ s }: { s: DigestSection }) {
       return (
         <>
           {s.google === undefined ? (
-            <AdsBlock rows={s.data} />
+            <AdsBlock rows={s.data} through={s.through?.META} />
           ) : (
             <>
-              {s.hasMeta === false ? null : <AdsBlock label={AD_PLATFORMS.META.label} rows={s.data} />}
-              <AdsBlock label={AD_PLATFORMS.GOOGLE.label} rows={s.google} />
+              {s.hasMeta === false ? null : <AdsBlock label={AD_PLATFORMS.META.label} rows={s.data} through={s.through?.META} />}
+              <AdsBlock label={AD_PLATFORMS.GOOGLE.label} rows={s.google} through={s.through?.GOOGLE} />
             </>
           )}
           <AdAlerts alerts={s.alerts ?? []} more={s.moreAlerts ?? 0} />
@@ -93,9 +93,20 @@ function SectionBody({ s }: { s: DigestSection }) {
   }
 }
 
-/** One platform's week, per currency (never added across platforms or currencies). */
-function AdsBlock({ label, rows }: { label?: string; rows: DigestAds[] | null }) {
-  const body = !rows ? NO_DATA : rows.length ? <Figures items={rows.map((c) => [`${c.currency} spent (${n(purchasesShown(c.purchases))} purchases)`, c.spend])} /> : <p className="text-sm text-muted-foreground">No spend this week</p>;
+const THROUGH = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+
+/**
+ * One platform's week, per currency (never added across platforms or currencies). `through`: the platform is synced
+ * only to that day of the week, said under its figures (owner N5).
+ */
+function AdsBlock({ label, rows, through }: { label?: string; rows: DigestAds[] | null; through?: string }) {
+  const figures = !rows ? NO_DATA : rows.length ? <Figures items={rows.map((c) => [`${c.currency} spent (${n(purchasesShown(c.purchases))} purchases)`, c.spend])} /> : <p className="text-sm text-muted-foreground">No spend this week</p>;
+  const body = rows && through ? (
+    <>
+      {figures}
+      <p className="text-xs text-muted-foreground">Synced through {THROUGH.format(new Date(`${through}T00:00:00Z`))}.</p>
+    </>
+  ) : figures;
   if (!label) return body;
   return (
     <div className="mt-2 first:mt-0">
