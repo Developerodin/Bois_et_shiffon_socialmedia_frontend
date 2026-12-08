@@ -61,6 +61,9 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
   dataNow.current = data;
   const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
   const chain = useRef(0);
+  // The list URL now, for a Load more that answers after the filter changed (its outcome belongs to the old filter).
+  const urlNow = useRef(url);
+  urlNow.current = url;
 
   /** `count` ideas after `from`, in as few requests as the server allows (tailLimits); null when a newer chain started meanwhile. */
   const fetchChain = useCallback(async (from: string | null, count: number): Promise<IdeasPage<T>[] | null> => {
@@ -150,13 +153,16 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
     if (!data?.nextCursor || !nextCursor) return;
     setMore("loading");
     const start = data.nextCursor;
+    const before = tail;
     const current = tail?.url === url && !tail.stale && tail.from === start ? tail.pages : null;
     try {
       const pages = current ? await fetchChain(nextCursor, IDEAS_PAGE_SIZE) : await fetchChain(start, loaded + IDEAS_PAGE_SIZE);
-      if (pages) setTail({ url, from: start, total: data.total ?? null, pages: [...(current ?? []), ...pages] });
-      setMore("idle");
+      // A change here marked the pages stale while this page loaded: they stay stale, so they are fetched again.
+      if (pages) setTail((t) => ({ url, from: start, total: data.total ?? null, pages: [...(current ?? []), ...pages], ...(t !== before && t?.stale ? { stale: true, staleOf: t.staleOf } : {}) }));
+      if (urlNow.current === url) setMore("idle");
     } catch {
-      setMore("failed");
+      // Not for a newer filter: its list never asked for this page.
+      if (urlNow.current === url) setMore("failed");
     }
   }, [data, nextCursor, tail, url, loaded, fetchChain]);
 
@@ -184,15 +190,27 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
   const readNow = useRef(read);
   readNow.current = read;
   const [burst] = useState(() => createBurst(() => readNow.current(), REFRESH_DEBOUNCE_MS));
+  // Re-reads asked for (refresh) and not finished yet, succeeded or failed: the loaded pages are about to go stale.
+  const [pendingReads, setPendingReads] = useState(0);
+  // A hide() whose refresh() hasn't been called yet (the action's request is out): `hide` is always followed by
+  // `refresh` (idea-list.tsx act and bulk, in success and failure). For this list URL only, so a new filter clears it.
+  const [awaitingRead, setAwaitingRead] = useState<string | null>(null);
   /** `now`: read at once (a caller whose buttons wait for the read), else at the end of the burst. ponytail: delete `now` (refresh(true), burst.now) with the flag: only the flag-off panel buttons use it. */
-  const refresh = useCallback((now = false) => (now ? burst.now() : burst.call()), [burst]);
+  const refresh = useCallback((now = false) => {
+    setAwaitingRead(null);
+    setPendingReads((n) => n + 1);
+    return (now ? burst.now() : burst.call()).finally(() => setPendingReads((n) => n - 1));
+  }, [burst]);
   // Unmounting mid-burst: read now, so the shared lists other panels show still catch up.
   useEffect(() => () => void burst.flush(), [burst]);
 
   // Ideas an action moved out of this list: hidden at once, until the server's list agrees, `unhide`, or a new filter.
   const [hiddenState, setHidden] = useState<{ url: string; ids: ReadonlySet<string> }>({ url, ids: NO_IDS });
   const hidden = hiddenState.url === url ? hiddenState.ids : NO_IDS;
-  const hide = useCallback((ids: readonly string[]) => setHidden((h) => ({ url, ids: new Set([...(h.url === url ? h.ids : []), ...ids]) })), [url]);
+  const hide = useCallback((ids: readonly string[]) => {
+    setAwaitingRead(url);
+    setHidden((h) => ({ url, ids: new Set([...(h.url === url ? h.ids : []), ...ids]) }));
+  }, [url]);
   const unhide = useCallback((ids: readonly string[]) => setHidden((h) => (ids.some((id) => h.ids.has(id)) ? { url: h.url, ids: new Set([...h.ids].filter((id) => !ids.includes(id))) } : h)), []);
 
   const reloadAll = useCallback(async () => {
@@ -214,10 +232,13 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
     /** The ideas loaded, page 1 and the Load more pages, hidden ones included (what the load-on-scroll cap counts). */
     loaded: all?.length ?? 0,
     /**
-     * The Load more pages are out of date after a change here, or being fetched again: a Load more now would cancel
-     * that refetch and fetch them all again (load on scroll waits).
+     * A change here is settling: its request is out (hide, no refresh yet), its re-read is waiting or running
+     * (refresh, REFRESH_DEBOUNCE_MS), the Load more pages are stale, or they are being fetched again. A Load more now
+     * would race the change or cancel that refetch and fetch them all again (load on scroll waits). If the refetch of
+     * stale pages fails, they stay stale, so this stays true until a later page 1 answer refetches them (the drawer's
+     * next poll, 20 s); the Load more button still works meanwhile.
      */
-    settling: !!tail?.stale || refetchBusy,
+    settling: !!tail?.stale || refetchBusy || pendingReads > 0 || awaitingRead === url,
     hide,
     unhide,
     total: first?.total ?? null,

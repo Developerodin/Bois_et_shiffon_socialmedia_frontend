@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useBarHeightVar } from "@/components/agents/drawer/jump-to-top";
+import { useBarHeightVar } from "@/components/shell/use-bar-height-var";
 import { useLoadOnScroll } from "@/components/workspace/use-load-on-scroll";
 import { StubIntersectionObserver } from "./stubs/intersection-observer";
 
@@ -36,9 +36,11 @@ function deferred() {
   return { promise, resolve };
 }
 
+/** The hook, with its callback ref given the sentinel as React would on mount. */
 function setup(on: boolean, load: () => unknown) {
-  const ref = { current: sentinel };
-  return renderHook(({ on }) => useLoadOnScroll(ref, on, load), { initialProps: { on } });
+  const r = renderHook(({ on }) => useLoadOnScroll(on, load), { initialProps: { on } });
+  act(() => r.result.current(sentinel));
+  return r;
 }
 
 describe("useLoadOnScroll", () => {
@@ -89,13 +91,26 @@ describe("useLoadOnScroll", () => {
     await act(async () => pages[0]!.resolve());
     rerender({ on: true });
     expect(load).toHaveBeenCalledTimes(2);
-    // A page that answers while the hook stays on is re-checked too.
+    // Idle again before the page's promise settled: the newer check runs when it does.
+    rerender({ on: false });
+    rerender({ on: true });
+    expect(load).toHaveBeenCalledTimes(2);
     await act(async () => pages[1]!.resolve());
     expect(load).toHaveBeenCalledTimes(3);
-    // Out of view now: the third answer loads nothing more.
+    // Out of view now: idle again loads nothing more.
     place(sentinel, { top: 3000, height: 1 });
+    rerender({ on: false });
     await act(async () => pages[2]!.resolve());
+    rerender({ on: true });
     expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it("never repeats a load that settled without the list going busy (a no-op or an instant failure): no loop", async () => {
+    const load = vi.fn(() => Promise.reject(new Error("boom")));
+    place(sentinel, { top: 500, height: 1 });
+    setup(true, load);
+    await act(async () => {});
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it("a sentinel with no layout box (a hidden list) never loads", () => {
@@ -104,6 +119,20 @@ describe("useLoadOnScroll", () => {
     setup(true, load);
     act(() => StubIntersectionObserver.last().trigger([{ isIntersecting: true }]));
     expect(load).not.toHaveBeenCalled();
+  });
+
+  it("follows a sentinel that mounts again (the list going empty and back) while on stays true", () => {
+    const load = vi.fn(() => deferred().promise);
+    const { result } = setup(true, load);
+    const first = StubIntersectionObserver.last();
+    act(() => result.current(null));
+    expect(first.disconnected).toBe(true);
+    const again = document.createElement("div");
+    scroller.firstElementChild!.append(again);
+    place(again, { top: 500, height: 1 });
+    act(() => result.current(again));
+    expect(StubIntersectionObserver.last().targets.has(again)).toBe(true);
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it("does nothing where there is no IntersectionObserver (the button remains)", () => {
@@ -115,7 +144,7 @@ describe("useLoadOnScroll", () => {
   });
 });
 
-describe("useBarHeightVar (the drawer's bulk bar, copied from UnsavedHost)", () => {
+describe("useBarHeightVar (UnsavedHost's bar and Scout's bulk bar)", () => {
   class StubResizeObserver {
     static last: StubResizeObserver | null = null;
     constructor(readonly cb: ResizeObserverCallback) {
@@ -136,7 +165,7 @@ describe("useBarHeightVar (the drawer's bulk bar, copied from UnsavedHost)", () 
     document.body.append(host);
     let h = 52;
     Object.defineProperty(bar, "offsetHeight", { get: () => h });
-    const { rerender, unmount } = renderHook(({ shown }) => useBarHeightVar({ current: host }, { current: bar }, shown), { initialProps: { shown: true } });
+    const { rerender, unmount } = renderHook(({ shown }) => useBarHeightVar("--ideas-bar-h", { current: bar }, shown, { current: host }), { initialProps: { shown: true } });
     expect(host.style.getPropertyValue("--ideas-bar-h")).toBe("52px");
     expect(document.documentElement.style.getPropertyValue("--ideas-bar-h")).toBe("");
     h = 120; // the reason field opened
@@ -149,5 +178,18 @@ describe("useBarHeightVar (the drawer's bulk bar, copied from UnsavedHost)", () 
     unmount();
     expect(host.style.getPropertyValue("--ideas-bar-h")).toBe("0px");
     host.remove();
+  });
+
+  it("without a target, sets the variable on :root (UnsavedHost's --unsaved-bar-h)", () => {
+    vi.stubGlobal("ResizeObserver", StubResizeObserver);
+    const bar = document.createElement("div");
+    Object.defineProperty(bar, "offsetHeight", { get: () => 64 });
+    const root = document.documentElement.style;
+    const { rerender, unmount } = renderHook(({ shown }) => useBarHeightVar("--unsaved-bar-h", { current: bar }, shown), { initialProps: { shown: false } });
+    expect(root.getPropertyValue("--unsaved-bar-h")).toBe("0px");
+    rerender({ shown: true });
+    expect(root.getPropertyValue("--unsaved-bar-h")).toBe("64px");
+    unmount();
+    expect(root.getPropertyValue("--unsaved-bar-h")).toBe("0px");
   });
 });

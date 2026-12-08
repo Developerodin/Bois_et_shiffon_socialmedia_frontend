@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/settings/shared";
+import { useBarHeightVar } from "@/components/shell/use-bar-height-var";
 import {
   attachUnsavedHost,
   discardAndReload,
@@ -128,19 +129,7 @@ export function UnsavedHost() {
 
   useEffect(() => attachUnsavedHost((href) => router.push(href)), [router]);
 
-  useEffect(() => {
-    const root = document.documentElement.style;
-    const el = barRef.current;
-    if (!shown || !el) return void root.setProperty("--unsaved-bar-h", "0px");
-    const measure = () => root.setProperty("--unsaved-bar-h", `${el.offsetHeight}px`);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      root.setProperty("--unsaved-bar-h", "0px");
-    };
-  }, [shown]);
+  useBarHeightVar("--unsaved-bar-h", barRef, shown);
 
   // A new set of dirty editors starts without an old error.
   useEffect(() => setError(null), [entries]);

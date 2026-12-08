@@ -1,31 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
-
-/**
- * Publishes the drawer's sticky bulk bar height as `--ideas-bar-h` on the drawer's own element (not :root), so Jump to
- * top sits above the bar. Copied from UnsavedHost's `--unsaved-bar-h` (components/shell/unsaved-bar.tsx): measured on
- * every resize (the reason field and the Plan button change it), `0px` while the bar is hidden and on unmount. Inside the
- * drawer only this one applies: the peek already ends above `--unsaved-bar-h` (peek.tsx).
- */
-export function useBarHeightVar(host: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>, shown: boolean): void {
-  useEffect(() => {
-    const root = host.current?.style;
-    const el = bar.current;
-    if (!root) return;
-    if (!shown || !el) return void root.setProperty("--ideas-bar-h", "0px");
-    const measure = () => root.setProperty("--ideas-bar-h", `${el.offsetHeight}px`);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      root.setProperty("--ideas-bar-h", "0px");
-    };
-  }, [host, bar, shown]);
-}
 
 /** Shown once the drawer is scrolled down by more than this many of its own heights. */
 const SHOW_AFTER_SCREENS = 1.5;

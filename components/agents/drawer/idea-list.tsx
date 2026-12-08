@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, Check, ListFilter, Search, Undo2, X } from "lucide-react";
 import type { DrawerOutputsProps } from "@/components/agents/drawer/scout-outputs";
 import { IdeaCard, SnoozeMenu } from "@/components/agents/drawer/idea-card";
-import { JumpToTop, useBarHeightVar } from "@/components/agents/drawer/jump-to-top";
+import { JumpToTop } from "@/components/agents/drawer/jump-to-top";
 import {
   backInReviewText, doneText, ideaPickable, keyDecision, leavesList, listKey, pickCapText, pickUpTo, planGate, plannableNow, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, undoMissText, undoRefusal, undoSteps,
   type IdeaActionBody, type UndoStep,
@@ -15,6 +15,7 @@ import { translateIdeas, type TranslatedIdea } from "@/components/languages/lang
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
+import { useBarHeightVar } from "@/components/shell/use-bar-height-var";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -176,7 +177,6 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const listRef = useRef<HTMLUListElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const set = useCallback((f: IdeasFilter) => setFilter({ ...f, sort: f.sort === "overlooked" && f.status !== "review" ? "best" : f.sort }), [setFilter]);
   const setTab = (t: IdeaTab) => {
@@ -391,10 +391,12 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const firstId = items?.[0]?.id ?? null;
   const tabStop = activeId && shownIds.has(activeId) ? activeId : firstId;
   const barVisible = (barShown || wantBar) && (canDecide || canPlan);
-  useBarHeightVar(rootRef, barRef, barVisible);
+  // The bulk bar's height on the list's root: Jump to top sits above it (inside the drawer only this one applies: the
+  // peek already ends above --unsaved-bar-h).
+  useBarHeightVar("--ideas-bar-h", barRef, barVisible, rootRef);
 
   // Load on scroll: never moves focus; off while anything is loading or settling, and at AUTO_LOAD_MAX (the button stays).
-  useLoadOnScroll(sentinelRef, autoLoadOn({ hasMore: ideas.hasMore, more: ideas.more, updating: ideas.updating, settling: ideas.settling, loaded: ideas.loaded, failed: ideas.failed }), ideas.loadMore);
+  const sentinelRef = useLoadOnScroll(autoLoadOn({ hasMore: ideas.hasMore, more: ideas.more, updating: ideas.updating, settling: ideas.settling, loaded: ideas.loaded, failed: ideas.failed }), ideas.loadMore);
   const atCap = ideas.hasMore && ideas.loaded >= AUTO_LOAD_MAX;
   /**
    * After Jump to top: the first card becomes the list's tab stop and takes focus (a card focused further down would

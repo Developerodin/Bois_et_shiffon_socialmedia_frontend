@@ -30,7 +30,8 @@ describe("Scout's drawer list: the count, Load more and the scroll-loading stop 
     m.pages = pages({});
     const html = render();
     expect(html).toContain("Showing 40 of 151");
-    expect(html).toContain("Load more<span class=\"sr-only\"> ideas, showing 40 of 151</span>");
+    expect(html).toContain("Load more");
+    expect(html).toMatch(/class="sr-only"> ideas, showing 40 of 151</);
     expect(html).toContain("data-ideas-sentinel");
     expect(html).not.toContain("Scroll loading stops");
   });
