@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CircleAlert, CircleCheck, Plug, X } from "lucide-react";
+import { Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageSection } from "@/components/ui/page-section";
 import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import {
   errorMessage,
   settingsApi,
@@ -20,11 +20,11 @@ import { connectionBadge } from "@/lib/status";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   ConfirmDialog,
-  ListSkeleton,
-  LoadError,
+  LoadedSection,
   formatDate,
   useLoad,
 } from "@/components/settings/shared";
+import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { brandBase } from "@/lib/tasks-api";
 
@@ -59,7 +59,9 @@ type Props = {
 export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAds = false }: Props) {
   const fetcher = useCallback(() => settingsApi.connections(workspaceId, brandId), [workspaceId, brandId]);
   const { zones } = useBrandTimes(brandBase(workspaceId, brandId));
-  const { state, reload } = useLoad(fetcher);
+  // Cached per business inside Settings (a tab switch shows the last list, then refreshes quietly). The /connections
+  // page has no cache provider, so it always reads afresh.
+  const { state, reload } = useLoad(fetcher, { cacheKey: `connections:${workspaceId}:${brandId}` });
   const router = useRouter();
   const [busy, setBusy] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -126,135 +128,114 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     }
   }
 
-  // Empty and error states are boxes of their own, so only the skeleton and the list go in the card.
-  const inCard = state.kind === "loading" || state.kind === "ready";
-  let body: React.ReactNode;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading connections" />;
-  else if (state.kind === "forbidden")
-    body = <EmptyState icon={Plug} title="You can't see this brand's connections" description="Your role doesn't include access to this brand." />;
-  else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
-  else
-    body = (
-      <ul className="-mx-5 divide-y divide-border">
-        {state.data.providers.filter((p) => shownProvider(p, showAds)).map((p) => {
-          const accounts = state.data.connections.filter((c) => c.provider === p.provider && !gone.has(c.id));
-          return (
-            <li key={p.provider} className="flex flex-col gap-3 px-5 py-4">
-              {/* Stacked on a phone (description, then the action); side by side from 640 px. */}
-              <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
-                <div className="min-w-0">
-                  <p className="font-medium">{p.label}</p>
-                  <p className="mt-0.5 text-sm text-muted-foreground">{PURPOSE[p.provider]}</p>
-                  {/* Under the description, so it wraps with it instead of squeezing a narrow column beside it. */}
-                  {!p.configured ? (
-                    <p className="mt-1 text-xs text-muted-foreground">Needs app keys on the server. Ask your platform admin.</p>
-                  ) : null}
-                </div>
+  const list = (data: { providers: ProviderInfo[]; connections: Connection[] }) => (
+    <ul className="-mx-5 divide-y divide-border">
+      {data.providers.filter((p) => shownProvider(p, showAds)).map((p) => {
+        const accounts = data.connections.filter((c) => c.provider === p.provider && !gone.has(c.id));
+        return (
+          <li key={p.provider} className="flex flex-col gap-3 px-5 py-4">
+            {/* Stacked in a narrow tab (description, then the action); side by side from a 576 px tab. */}
+            <div className="flex flex-col items-start gap-3 @xl/settings:flex-row @xl/settings:justify-between @xl/settings:gap-4">
+              <div className="min-w-0">
+                <p className="font-medium">{p.label}</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">{PURPOSE[p.provider]}</p>
+                {/* Under the description, so it wraps with it instead of squeezing a narrow column beside it. */}
                 {!p.configured ? (
-                  <StatusBadge tone="muted" className="shrink-0">Not set up</StatusBadge>
-                ) : canManage ? (
-                  <div className="flex flex-wrap gap-2">
-                    {p.provider === "META_ADS" ? (
-                      <Button size="sm" variant="outline" onClick={() => setSystemOpen(true)} disabled={busy !== null}>
-                        Use a system user token
-                      </Button>
-                    ) : null}
-                    <Button
-                      size="sm"
-                      variant={accounts.length ? "outline" : "default"}
-                      onClick={() => connect(p)}
-                      disabled={busy !== null}
-                    >
-                      {busy === p.provider ? "Opening…" : accounts.length ? "Reconnect" : "Connect"}
-                    </Button>
-                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">Needs app keys on the server. Ask your platform admin.</p>
                 ) : null}
               </div>
-              {accounts.map((c) => (
-                <div
-                  key={c.id}
-                  className={
-                    fresh.has(c.displayName) && c.status === "ACTIVE"
-                      ? "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success/50 bg-success/10 px-4 py-2.5"
-                      : "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-transparent bg-muted/40 px-4 py-2.5"
-                  }
-                >
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                    <StatusBadge tone={connectionBadge(c.status).tone}>{connectionBadge(c.status).label}</StatusBadge>
-                    <span className="truncate text-sm">{c.displayName}</span>
-                    {c.via === "mcp" ? <span className="text-xs text-muted-foreground">Shopify MCP · products only</span> : null}
-                    <span className="text-xs text-muted-foreground">
-                      {fresh.has(c.displayName) && c.status === "ACTIVE" ? "just now" : `since ${formatDate(c.connectedAt, zones)}`}
-                    </span>
-                  </div>
-                  {c.status !== "ACTIVE" && (
-                    <p className="basis-full text-xs text-muted-foreground">
-                      {c.lastError ?? "This account's access stopped working."}
-                      {c.provider === "SHOPIFY" || c.provider === "META_ADS" || c.provider === "GOOGLE_ADS" ? "" : " Posts to it fail until you press Reconnect."}
-                    </p>
-                  )}
-                  {canManage && (
-                    <div className="flex gap-2">
-                      {c.status === "ERROR" && p.configured && (
-                        <Button size="sm" onClick={() => connect(p)} disabled={busy !== null}>
-                          {busy === c.provider ? "Opening…" : "Reconnect"}
-                        </Button>
-                      )}
-                      <Button size="sm" variant="ghost" onClick={() => setRemoving(c)}>
-                        Disconnect
-                      </Button>
-                    </div>
-                  )}
+              {!p.configured ? (
+                <StatusBadge tone="muted" className="shrink-0">Not set up</StatusBadge>
+              ) : canManage ? (
+                <div className="flex flex-wrap gap-2">
+                  {p.provider === "META_ADS" ? (
+                    <Button size="sm" variant="outline" onClick={() => setSystemOpen(true)} disabled={busy !== null}>
+                      Use a system user token
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="sm"
+                    variant={accounts.length ? "outline" : "default"}
+                    onClick={() => connect(p)}
+                    disabled={busy !== null}
+                  >
+                    {busy === p.provider ? "Opening…" : accounts.length ? "Reconnect" : "Connect"}
+                  </Button>
                 </div>
-              ))}
-            </li>
-          );
-        })}
-      </ul>
-    );
+              ) : null}
+            </div>
+            {accounts.map((c) => (
+              <div
+                key={c.id}
+                className={
+                  fresh.has(c.displayName) && c.status === "ACTIVE"
+                    ? "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success/50 bg-success/10 px-4 py-2.5"
+                    : "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-transparent bg-muted/40 px-4 py-2.5"
+                }
+              >
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <StatusBadge tone={connectionBadge(c.status).tone}>{connectionBadge(c.status).label}</StatusBadge>
+                  <span className="truncate text-sm">{c.displayName}</span>
+                  {c.via === "mcp" ? <span className="text-xs text-muted-foreground">Shopify MCP · products only</span> : null}
+                  <span className="text-xs text-muted-foreground">
+                    {fresh.has(c.displayName) && c.status === "ACTIVE" ? "just now" : `since ${formatDate(c.connectedAt, zones)}`}
+                  </span>
+                </div>
+                {c.status !== "ACTIVE" && (
+                  <p className="basis-full text-xs text-muted-foreground">
+                    {c.lastError ?? "This account's access stopped working."}
+                    {c.provider === "SHOPIFY" || c.provider === "META_ADS" || c.provider === "GOOGLE_ADS" ? "" : " Posts to it fail until you press Reconnect."}
+                  </p>
+                )}
+                {canManage && (
+                  <div className="flex gap-2">
+                    {c.status === "ERROR" && p.configured && (
+                      <Button size="sm" onClick={() => connect(p)} disabled={busy !== null}>
+                        {busy === c.provider ? "Opening…" : "Reconnect"}
+                      </Button>
+                    )}
+                    <Button size="sm" variant="ghost" onClick={() => setRemoving(c)}>
+                      Disconnect
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
-    <div className="flex flex-col gap-5">
+    <SettingsTab>
       {banner && (
-        <div
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={
-            banner.kind === "ok"
-              ? "flex items-start gap-3 rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-sm"
-              : "flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
-          }
+        <Notice
+          tone={banner.kind === "ok" ? "ok" : "error"}
+          onDismiss={() => {
+            setShown(null);
+            setError(null);
+          }}
         >
-          {banner.kind === "ok" ? (
-            <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
-          ) : (
-            <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
-          )}
-          <p className="flex-1">
-            {banner.text}
-            {banner.kind === "ok" && shown?.names && " Agents can now use this account for this brand."}
-          </p>
-          <button
-            type="button"
-            aria-label="Dismiss"
-            onClick={() => {
-              setShown(null);
-              setError(null);
-            }}
-            className="-m-2 grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <X aria-hidden className="size-4" />
-          </button>
-        </div>
+          {banner.text}
+          {banner.kind === "ok" && shown?.names && " Agents can now use this account for this brand."}
+        </Notice>
       )}
-      <PageSection
+      <LoadedSection
         id="connections"
         title="Connected accounts"
         description="This brand's own channel accounts. Tokens are stored encrypted and never shown."
-        className={state.kind === "ready" ? "pb-0" : undefined}
+        className="pb-0"
+        state={state}
+        onRetry={reload}
+        loadingLabel="Loading connections"
+        // Near the real rows (measured 2026-12-08): 78–207 px side by side, 123–311 px stacked, by provider and accounts.
+        rowClass="h-40 @xl/settings:h-28"
+        inset
+        forbidden={<EmptyState icon={Plug} title="You can't see this brand's connections" description="Your role doesn't include access to this brand." />}
       >
-        {inCard ? body : null}
-      </PageSection>
-      {inCard ? null : body}
+        {list}
+      </LoadedSection>
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
@@ -305,7 +286,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           }}
         />
       ) : null}
-    </div>
+    </SettingsTab>
   );
 }
 

@@ -37,9 +37,13 @@ const FRAMED = {
   "components/settings/invitations-tab.tsx": ["SettingsTab", "LoadedSection"],
   "components/settings/languages-tab.tsx": ["SettingsTab", "LoadedSection"],
   "components/settings/time-zone-tab.tsx": ["SettingsTab"],
+  // Phase 1b.
+  "components/settings/members-tab.tsx": ["SettingsTab", "LoadedSection", "Notice"],
+  "components/settings/project-access-tab.tsx": ["SettingsTab", "LoadedSection", "Notice"],
+  "components/settings/connections-tab.tsx": ["SettingsTab", "LoadedSection", "Notice"],
 } as const;
 
-describe("settings tabs on the frame (Phase 1a)", () => {
+describe("settings tabs on the frame (Phases 1a and 1b)", () => {
   it.each(Object.entries(FRAMED))("%s renders the frame", (file, parts) => {
     const src = noComments(read(file));
     for (const part of parts) expect(src).toContain(`<${part}`);

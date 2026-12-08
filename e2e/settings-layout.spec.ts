@@ -3,8 +3,8 @@ import { authFile } from "./global-setup";
 import { requireThrowawayPort, throwawayPort } from "./support/port-guard";
 
 /**
- * Settings on the shared frame (settings redesign, Phase 1a): Roles, Invitations, Languages and Time & scheduling at the
- * six sizes, the shared pill strip on Settings, Performance and CRM, the read-only user, the unsaved guard on a tab
+ * Settings on the shared frame (settings redesign, Phases 1a and 1b): every tab at the six sizes (and the 838×900 probe
+ * for the Members table), the shared pill strip on Settings, Performance and CRM, the read-only user, the unsaved guard on a tab
  * switch, and the tab cache. It only reads: nothing is saved (a picked time zone is left unsaved).
  * Run against the throwaway apps on 3900/3901 (fresh database, migrated, seeded, then the server repo's
  * `scripts/settings-fixture.ts`), with `-c playwright.t2.config.ts`, `PLAYWRIGHT_BASE_URL=http://localhost:3900`,
@@ -17,6 +17,21 @@ requireThrowawayPort(throwawayPort());
 
 const SIZES: [number, number][] = [[1722, 900], [1440, 900], [1280, 800], [1024, 768], [768, 1024], [390, 844]];
 const TABS = ["roles", "invitations", "languages", "timezone"] as const;
+/** Phase 1b's tabs, at the six sizes plus a 790 px tab (838×900: no docked assistant, board = viewport − 48). */
+const TABS_1B = ["members", "project", "connections"] as const;
+const SIZES_1B: [number, number][] = [...SIZES, [838, 900]];
+/** Members is a table where the tab is ≥ 768 px (@3xl/settings), cards below: 1280 (680 px tab), 768 and 390. */
+const MEMBERS_TABLE = new Set([1722, 1440, 1024, 838]);
+/** Tab label and a line its loaded data shows, for the tab cache check. */
+const CACHED: Record<string, { label: string; marker: string }> = {
+  invitations: { label: "Invitations", marker: "lea.moreau@example.com" },
+  languages: { label: "Languages", marker: "" },
+  members: { label: "Members", marker: "claire.dupont@example.com" },
+  project: { label: "Project access", marker: "Marc Leroy" },
+  connections: { label: "Connections", marker: "@boisetchiffons" },
+};
+/** The fixture's ACTIVE Instagram account, as the OAuth callback names it in `?connected=`. */
+const CONNECTED = "@boisetchiffons";
 /** The Time cards sit side by side only where the tab is ≥ 896 px and the viewport is xl (time-layout.spec.ts). */
 const TWO_COLUMNS = new Set([1722]);
 /** The page's own tab strip (PillTabs), not any other tablist on the page. */
@@ -72,6 +87,37 @@ async function expectChosenTabInView(page: Page) {
   }).toEqual([true, true]);
 }
 
+/** No sideways scroll, every card of the tab inside the board, each card's heading id there; returns the measures. */
+async function expectFramed(page: Page, tab: string) {
+  const m = await page.evaluate((tab) => {
+    const r = (el: Element | null) => {
+      if (!el) return null;
+      const b = el.getBoundingClientRect();
+      return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+    };
+    const content = document.getElementById("content")!;
+    const panel = document.getElementById(`settings-panel-${tab}`)!;
+    const sections = [...panel.querySelectorAll("section[aria-labelledby]")];
+    return {
+      board: r(content.firstElementChild)!,
+      sections: sections.map((s) => ({ id: s.getAttribute("aria-labelledby")!, box: r(s)!, heading: !!document.getElementById(s.getAttribute("aria-labelledby")!) })),
+      overflow: { content: content.scrollWidth - content.clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth },
+      zone: r(document.querySelector('section[aria-labelledby="time-zone-h"]')),
+      schedule: r(document.querySelector('section[aria-labelledby="posting-schedule-h"]')),
+    };
+  }, tab);
+  // No sideways scroll, every card inside the board, and each card's heading id there.
+  expect(m.overflow.content, `${tab} content overflow`).toBeLessThanOrEqual(0);
+  expect(m.overflow.doc, `${tab} page overflow`).toBeLessThanOrEqual(0);
+  expect(m.sections.length, `${tab} has cards`).toBeGreaterThan(0);
+  for (const s of m.sections) {
+    expect(s.heading, `${s.id} exists`).toBe(true);
+    expect(s.box.left, `${s.id} left`).toBeGreaterThanOrEqual(m.board.left - 0.5);
+    expect(s.box.right, `${s.id} right`).toBeLessThanOrEqual(m.board.right + 0.5);
+  }
+  return m;
+}
+
 test.describe("owner", () => {
   test.use({ storageState: authFile("owner"), timezoneId: "Europe/Paris", locale: "en-GB" });
 
@@ -80,32 +126,7 @@ test.describe("owner", () => {
       await page.setViewportSize({ width: w, height: h });
       for (const tab of TABS) {
         await openTab(page, tab);
-        const m = await page.evaluate((tab) => {
-          const r = (el: Element | null) => {
-            if (!el) return null;
-            const b = el.getBoundingClientRect();
-            return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
-          };
-          const content = document.getElementById("content")!;
-          const panel = document.getElementById(`settings-panel-${tab}`)!;
-          const sections = [...panel.querySelectorAll("section[aria-labelledby]")];
-          return {
-            board: r(content.firstElementChild)!,
-            sections: sections.map((s) => ({ id: s.getAttribute("aria-labelledby")!, box: r(s)!, heading: !!document.getElementById(s.getAttribute("aria-labelledby")!) })),
-            overflow: { content: content.scrollWidth - content.clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth },
-            zone: r(document.querySelector('section[aria-labelledby="time-zone-h"]')),
-            schedule: r(document.querySelector('section[aria-labelledby="posting-schedule-h"]')),
-          };
-        }, tab);
-        // No sideways scroll, every card inside the board, and each card's heading id there.
-        expect(m.overflow.content, `${tab} content overflow`).toBeLessThanOrEqual(0);
-        expect(m.overflow.doc, `${tab} page overflow`).toBeLessThanOrEqual(0);
-        expect(m.sections.length, `${tab} has cards`).toBeGreaterThan(0);
-        for (const s of m.sections) {
-          expect(s.heading, `${s.id} exists`).toBe(true);
-          expect(s.box.left, `${s.id} left`).toBeGreaterThanOrEqual(m.board.left - 0.5);
-          expect(s.box.right, `${s.id} right`).toBeLessThanOrEqual(m.board.right + 0.5);
-        }
+        const m = await expectFramed(page, tab);
         await expectChosenTabInView(page);
         if (tab === "invitations") {
           await expect(page.locator("#invitations-h")).toBeVisible();
@@ -130,6 +151,58 @@ test.describe("owner", () => {
       }
     });
   }
+
+  for (const [w, h] of SIZES_1B) {
+    test(`Members, Project access and Connections at ${w}×${h}`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      for (const tab of TABS_1B) {
+        await openTab(page, tab);
+        await expectFramed(page, tab);
+        await expectChosenTabInView(page);
+        await expect(page.locator(`#${tab}-h`)).toBeVisible();
+      }
+      // Members: a table from a 768 px tab, cards below it; never both.
+      await openTab(page, "members");
+      const panel = page.locator("#settings-panel-members");
+      const table = panel.locator("table");
+      const cards = panel.locator("ul").filter({ hasText: "claire.dupont@example.com" });
+      if (MEMBERS_TABLE.has(w)) {
+        await expect(table).toBeVisible();
+        await expect(cards).toBeHidden();
+        const t = await table.evaluate((el) => {
+          const wrap = el.parentElement!;
+          // Each row's action buttons (crown, bin) on one line: one distinct top per row.
+          const lines = [...el.querySelectorAll("tbody tr")].map((tr) => new Set([...tr.lastElementChild!.querySelectorAll("button")].map((b) => Math.round(b.getBoundingClientRect().top))).size);
+          return { scroll: wrap.scrollWidth - wrap.clientWidth, lines };
+        });
+        expect(t.scroll, "the table's wrapper scrolls sideways").toBeLessThanOrEqual(0);
+        expect(t.lines.every((n) => n <= 1), `action buttons on one line: ${t.lines}`).toBe(true);
+      } else {
+        await expect(table).toBeHidden();
+        await expect(cards).toBeVisible();
+      }
+    });
+  }
+
+  test("the OAuth return shows the ok notice on Settings and on /connections, and goes back to /connections when Connect started there", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const okNotice = page.getByRole("status").filter({ hasText: `Connected ${CONNECTED}.` });
+
+    await page.goto(`/settings?tab=connections&connected=${encodeURIComponent(CONNECTED)}`);
+    await expect(okNotice).toBeVisible();
+    await expect(okNotice).toContainText("Agents can now use this account for this brand.");
+    // The one-time params are dropped, so a refresh doesn't replay the message.
+    await expect(page).not.toHaveURL(/connected=/);
+
+    await page.goto(`/connections?connected=${encodeURIComponent(CONNECTED)}`);
+    await expect(okNotice).toBeVisible();
+
+    // Connect pressed on /connections: the callback lands on Settings and goes back there with the result.
+    await page.evaluate(() => window.sessionStorage.setItem("connect-return", "/connections"));
+    await page.goto(`/settings?tab=connections&connected=${encodeURIComponent(CONNECTED)}`);
+    await expect(page).toHaveURL(/\/connections\?/);
+    await expect(okNotice).toBeVisible();
+  });
 
   for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     for (const page_ of ["/performance", "/crm"]) {
@@ -182,7 +255,7 @@ test.describe("owner", () => {
     await timeShows();
   });
 
-  for (const tab of ["invitations", "languages"] as const) {
+  for (const tab of Object.keys(CACHED)) {
     test(`switching back to ${tab} shows its last data with no skeleton`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await openTab(page, tab);
@@ -197,10 +270,10 @@ test.describe("owner", () => {
       await page.getByRole("tab", { name: "Time & scheduling" }).click();
       await expect(page.locator("#settings-panel-timezone")).toBeVisible();
       await settled(page);
-      await page.getByRole("tab", { name: tab === "invitations" ? "Invitations" : "Languages" }).click();
+      await page.getByRole("tab", { name: CACHED[tab].label, exact: true }).click();
       await expect(page.locator(`#${tab}-h`)).toBeVisible();
-      if (tab === "invitations") await expect(page.getByText("lea.moreau@example.com")).toBeVisible();
-      else await expect(page.locator("#settings-panel-languages select").first()).toBeVisible();
+      if (tab === "languages") await expect(page.locator("#settings-panel-languages select").first()).toBeVisible();
+      else await expect(page.locator(`#settings-panel-${tab}`).getByText(CACHED[tab].marker).filter({ visible: true }).first()).toBeVisible();
       // Long enough for the quiet refresh to land.
       await page.waitForLoadState("networkidle");
       expect(await page.evaluate(() => (window as unknown as { skeletons: number }).skeletons)).toBe(0);
@@ -211,7 +284,7 @@ test.describe("owner", () => {
 test.describe("read-only user", () => {
   test.use({ storageState: authFile("readonly"), timezoneId: "Europe/Paris", locale: "en-GB" });
 
-  test("sees the tabs, no Invitations, and no enabled edit control in the 1a tabs", async ({ page }) => {
+  test("sees the tabs, no Invitations, and no enabled edit control in the 1a and 1b tabs", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openTab(page, "roles");
     for (const name of ["Project access", "Members", "Roles", "Connections", "Languages", "Time & scheduling"]) {
@@ -219,10 +292,11 @@ test.describe("read-only user", () => {
     }
     await expect(page.getByRole("tab", { name: "Invitations" })).toHaveCount(0);
 
-    for (const tab of ["roles", "languages", "timezone"]) {
+    for (const tab of ["roles", "languages", "timezone", ...TABS_1B]) {
       await openTab(page, tab);
       await expect(page.locator(`#settings-panel-${tab} section[aria-labelledby]`).first()).toBeVisible();
       // Only the named disclosure buttons, which open text and change nothing, may stay enabled (none in these tabs today).
+      await settled(page);
       let enabled = page.locator(`#settings-panel-${tab}`).locator("button:enabled, select:enabled, input:enabled, textarea:enabled");
       for (const name of DISCLOSURES) enabled = enabled.filter({ hasNotText: name });
       await expect(enabled, `${tab}: enabled edit controls`).toHaveCount(0);
