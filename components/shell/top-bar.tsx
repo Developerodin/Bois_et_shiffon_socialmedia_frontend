@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { usePathname } from "next/navigation";
 import { ChevronRight, ChevronUp, Coins, MessageCircle, MoreHorizontal, SquareTerminal } from "lucide-react";
 import { AgentLog } from "@/components/agents/agent-log";
@@ -47,23 +48,9 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
   const moreRef = useRef<HTMLButtonElement>(null);
   const creditsPicked = useRef(false);
   const tasksOn = features.includes("tasks");
-  const [logsOpen, setLogsOpen] = useState(false);
-  useEffect(() => {
-    try {
-      setLogsOpen(localStorage.getItem(LOGS_KEY) === "1");
-    } catch {
-      // storage blocked: default closed
-    }
-  }, []);
-  const toggleLogs = () =>
-    setLogsOpen((o) => {
-      try {
-        localStorage.setItem(LOGS_KEY, o ? "0" : "1");
-      } catch {
-        // ignore
-      }
-      return !o;
-    });
+  // Logs open or closed, remembered per browser ("1" open; nothing saved or blocked: closed).
+  const { value: logsOpen, pick: pickLogsOpen } = useStoredChoice(LOGS_KEY, (raw) => raw === "1", false, { serialize: (o) => (o ? "1" : "0") });
+  const toggleLogs = () => pickLogsOpen(!logsOpen);
 
   return (
     <div className="sticky top-0 z-30 bg-card">
