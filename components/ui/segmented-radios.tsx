@@ -20,7 +20,14 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
   scrollable?: boolean;
 }) {
   return (
-    <fieldset className={cn("flex gap-1 self-start rounded-full border border-border bg-card", size === "sm" ? "p-0.5" : "p-1", scrollable && "max-w-full overflow-x-auto")}>
+    <fieldset
+      className={cn(
+        "flex gap-1 self-start rounded-full border border-border bg-card",
+        size === "sm" ? "p-0.5" : "p-1",
+        // relative: the sr-only radios (absolutely placed) stay inside the scroller instead of widening the page.
+        scrollable && "relative min-w-0 max-w-full overflow-x-auto",
+      )}
+    >
       <legend className="sr-only">{label}</legend>
       {options.map((o) => (
         <label

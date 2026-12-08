@@ -68,7 +68,9 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
     () => settingsApi.invitations(workspaceId, { page, status: pill || undefined, q: q || undefined }),
     [workspaceId, page, pill, q],
   );
-  const { state, reload } = useLoad(fetcher, { cacheKey: `invitations:${workspaceId}:-:${pill}:${page}:${q}` });
+  // One key for every page, pill and search: a change refetches with the last rows still up, so the toolbar (in the
+  // loaded body) stays mounted and keeps focus while typing or arrowing through the pills.
+  const { state, reload } = useLoad(fetcher, { cacheKey: `invitations:${workspaceId}:-` });
   const [inviting, setInviting] = useState(false);
   const restoreFocus = useRef<(() => void) | null>(null);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
