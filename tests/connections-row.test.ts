@@ -34,7 +34,7 @@ vi.mock("@/components/settings/api", async (importOriginal) => {
 });
 
 const { ConnectionsTab } = await import("@/components/settings/connections-tab");
-const tab = () => createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage: true, notice: null });
+const tab = (canManage = true) => createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage, notice: null });
 
 afterEach(cleanup);
 
@@ -52,5 +52,18 @@ describe("Connections account row", () => {
     shopify.lastSyncAt = hoursAgo(2);
     render(tab());
     expect(await screen.findByText("Last product sync failed 2 h ago")).toBeTruthy();
+  });
+
+  it("read-only: no actions, and who to ask", async () => {
+    render(tab(false));
+    expect(await screen.findByText("Ask an owner or admin to connect or disconnect accounts.")).toBeTruthy();
+    await screen.findAllByText(/^Last updated /);
+    expect(screen.queryByRole("button", { name: /Disconnect|Connect|Reconnect/ })).toBeNull();
+  });
+
+  it("a manager doesn't see the ask line", async () => {
+    render(tab());
+    await screen.findAllByText(/^Last updated /);
+    expect(screen.queryByText(/Ask an owner or admin/)).toBeNull();
   });
 });

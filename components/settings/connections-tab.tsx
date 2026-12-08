@@ -246,6 +246,8 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
         title="Connected accounts"
         description="This brand's own channel accounts. Tokens are stored encrypted and never shown."
         className="pb-0"
+        // Read-only (A7): rows without actions, and who to ask.
+        intro={canManage ? undefined : "Ask an owner or admin to connect or disconnect accounts."}
         state={state}
         onRetry={reload}
         loadingLabel="Loading connections"
