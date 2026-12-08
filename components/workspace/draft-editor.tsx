@@ -220,9 +220,9 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
 
   return (
     // On the full page a focused field (the alt text last of all on a phone) scrolls clear of the sticky Save row.
-    <form onSubmit={save} className={cn("flex flex-col gap-4", !page && "mt-3", page && "[&_textarea]:scroll-mb-32 [&_input:not([type=checkbox])]:scroll-mb-32")} aria-label="Edit draft">
+    <form onSubmit={save} className={cn("post-fields flex flex-col gap-4", !page && "mt-3", page && "[&_textarea]:scroll-mb-32 [&_input:not([type=checkbox])]:scroll-mb-32")} aria-label="Edit draft">
       <div className={cn(page && "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start")}>
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className={cn("flex min-w-0 flex-col gap-4", page && "rounded-2xl border border-border bg-card p-4 sm:p-5 [&>section]:border-b [&>section]:border-border [&>section]:pb-4")}>
       {!page && (item.status === "AWAITING_APPROVAL" || item.status === "APPROVED") && (
         <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
           <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
@@ -305,7 +305,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
         </div>
       )}
       </div>
-      {preview && <div className="min-w-0 lg:sticky lg:top-4">{preview(posted, { baseVersion, body: { ...body, hashtags: asTags(body.hashtags), photoKeys, ...(typeof (start as { videoKey?: unknown }).videoKey === "string" ? { videoKey: (start as { videoKey?: unknown }).videoKey } : {}) } })}</div>}
+      {preview && <div className={cn("min-w-0 lg:sticky lg:top-4", page && "rounded-2xl border border-border bg-surface-canvas p-3 sm:p-4")}>{preview(posted, { baseVersion, body: { ...body, hashtags: asTags(body.hashtags), photoKeys, ...(typeof (start as { videoKey?: unknown }).videoKey === "string" ? { videoKey: (start as { videoKey?: unknown }).videoKey } : {}) } })}</div>}
       </div>
       {error && (
         <p role="alert" className="flex items-start gap-2 text-sm text-destructive">

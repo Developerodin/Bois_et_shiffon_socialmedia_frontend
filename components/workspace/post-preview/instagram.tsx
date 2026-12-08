@@ -75,7 +75,7 @@ export function InstagramPost({ view, name, device, failed, onFailed, nonce }: M
   );
   if (wide) {
     return (
-      <article aria-label="Instagram post preview" style={PLATFORM_FONT} className="flex w-full flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white text-neutral-900 @2xl:flex-row">
+      <article aria-label="Instagram post preview" style={PLATFORM_FONT} className="flex w-full flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white text-neutral-900 shadow-sm @2xl:flex-row">
         <div className="@2xl:hidden"><Header name={name} /></div>
         <div className="flex items-center bg-black @2xl:w-[60%]"><div className="w-full">{stage}</div></div>
         <div className="flex min-w-0 flex-col @2xl:w-[40%] @2xl:border-l @2xl:border-neutral-200">
@@ -87,7 +87,7 @@ export function InstagramPost({ view, name, device, failed, onFailed, nonce }: M
     );
   }
   return (
-    <article aria-label="Instagram post preview" style={PLATFORM_FONT} className="w-full overflow-hidden rounded-lg border border-neutral-200 bg-white text-neutral-900">
+    <article aria-label="Instagram post preview" style={PLATFORM_FONT} className="w-full overflow-hidden rounded-lg border border-neutral-200 bg-white text-neutral-900 shadow-sm">
       <Header name={name} />
       {stage}
       {actions}

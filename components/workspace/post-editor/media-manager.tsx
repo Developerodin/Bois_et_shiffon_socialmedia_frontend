@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from "lucide-react";
 import { LibraryPicker } from "@/components/library/library-picker";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { CHANNEL_SPEC, type SpecChannel } from "@/shared";
 
 /** A change to the pictures, so the editor can move a carousel's slide notes with their pictures (they pair by position). */
@@ -88,17 +89,18 @@ export function MediaManager({ channel, keys, previews, onChange, workspaceId, b
           {keys.map((k, n) => {
             const name = `picture ${n + 1}`;
             return (
-              <li key={k} className="flex min-w-0 items-center gap-2 rounded-lg border border-border p-2">
+              <li key={k} className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-background p-2 transition-colors hover:border-control focus-within:border-control">
                 {url(k) ? (
                   // eslint-disable-next-line @next/next/no-img-element -- a signed storage link
-                  <img src={url(k)} alt={`Picture ${n + 1}`} className="size-14 shrink-0 rounded-md object-cover" />
+                  <img src={url(k)} alt={`Picture ${n + 1}`} className="size-14 shrink-0 rounded-md object-cover ring-1 ring-border" />
                 ) : (
-                  <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-md bg-muted text-xs text-muted-foreground">{n + 1}</span>
+                  <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-md bg-muted text-xs text-muted-foreground ring-1 ring-border">{n + 1}</span>
                 )}
                 <span className="min-w-0 flex-1 truncate text-sm">
-                  {n === 0 ? "Cover" : `Picture ${n + 1}`}
+                  <span className={cn(n === 0 && "font-medium")}>{n === 0 ? "Cover" : `Picture ${n + 1}`}</span>
                   {!spec.types.includes("png") && !isJpeg(k) && <span className="block text-xs text-destructive">Not a JPEG: this channel can&rsquo;t post it.</span>}
                 </span>
+                <span className="flex shrink-0 items-center gap-0.5 border-l border-border pl-1.5">
                 <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" disabled={n === 0} aria-label={`Move ${name} up`} onClick={() => onChange(moveItem(keys, n, n - 1), { kind: "move", from: n, to: n - 1 })}>
                   <ArrowUp aria-hidden />
                 </Button>
@@ -108,6 +110,7 @@ export function MediaManager({ channel, keys, previews, onChange, workspaceId, b
                 <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" aria-label={`Remove ${name}`} onClick={() => onChange(keys.filter((_, i) => i !== n), { kind: "remove", at: n })}>
                   <Trash2 aria-hidden />
                 </Button>
+                </span>
               </li>
             );
           })}

@@ -72,7 +72,7 @@ export function ProductPicker<P extends PickedProduct>({ base, value, onChange, 
       {value.length > 0 && (
         <ul aria-label="Chosen products" className="flex flex-wrap gap-1.5">
           {value.map((p) => (
-            <li key={p.id} className="flex max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/40 py-0.5 pr-1 pl-0.5 text-xs">
+            <li key={p.id} className="flex max-w-full items-center gap-1.5 rounded-full border border-control/50 bg-accent py-0.5 pr-1 pl-0.5 text-xs font-medium">
               <Thumb url={p.imageUrl} />
               <span className="min-w-0 truncate">{productName(p.title)}</span>
               {p.sku && <span className="shrink-0 text-muted-foreground">{p.sku}</span>}
@@ -88,7 +88,7 @@ export function ProductPicker<P extends PickedProduct>({ base, value, onChange, 
         {value.length}/{max} chosen{full ? ` (${fullNote})` : ""}
         {total !== null && !loading ? ` · ${total} ${query ? (total === 1 ? "match" : "matches") : "in your catalogue"}` : ""}
       </p>
-      <div className="max-h-64 overflow-y-auto rounded-lg border border-border">
+      <div className="max-h-64 overflow-y-auto rounded-lg border border-border bg-card">
         {error ? (
           <div role="alert" className="flex items-center justify-between gap-3 p-3 text-sm">
             <span className="text-destructive">{error}</span>
@@ -102,7 +102,7 @@ export function ProductPicker<P extends PickedProduct>({ base, value, onChange, 
           <ul className="divide-y divide-border">
             {rows.map((p) => (
               <li key={p.id}>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-1.5 text-sm hover:bg-muted/50 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 border-l-2 border-transparent px-3 py-1.5 text-sm hover:bg-muted/60 has-[:checked]:border-primary has-[:checked]:bg-accent/70 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
                   <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={chosen.has(p.id)} disabled={!chosen.has(p.id) && full} onChange={() => toggle(p)} />
                   <Thumb url={p.imageUrl} />
                   <span className="flex min-w-0 flex-1 flex-col">

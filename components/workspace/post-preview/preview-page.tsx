@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, Copy, Pencil } from "lucide-react";
+import { ChevronLeft, Copy, History, Info, Pencil, TriangleAlert } from "lucide-react";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
@@ -139,7 +139,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   }
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-5">
+    <div className="post-fields mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-5">
       <div className="flex flex-col gap-2">
         <Link href={load.state === "missing" ? "/calendar" : back} className="-ml-2 inline-flex min-h-11 w-fit items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ChevronLeft aria-hidden className="size-4" />
@@ -194,24 +194,32 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
             onVersion={(n) => set("v", n)}
           />
           {saved && !saved.latest && (
-            <p role="status" className="rounded-2xl border border-border bg-card px-4 py-3 text-sm">
-              v{saved.version} is not what publishes: v{data.versions[0]?.version} is the latest draft{saved.state === "approvedEarlier" ? ", and v" + saved.version + "'s approval no longer holds" : ""}.
+            <p role="status" className="flex items-start gap-2.5 rounded-2xl border border-border bg-muted px-4 py-3 text-sm">
+              <History aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              <span>v{saved.version} is not what publishes: v{data.versions[0]?.version} is the latest draft{saved.state === "approvedEarlier" ? ", and v" + saved.version + "'s approval no longer holds" : ""}.</span>
             </p>
           )}
           {unsaved && (
-            <p role="status" className="rounded-2xl border border-border bg-card px-4 py-3 text-sm">Unsaved: your edit as typed in the editor. It isn&rsquo;t saved or approved.</p>
+            <p role="status" className="flex items-start gap-2.5 rounded-2xl border border-status-info/30 bg-status-info/10 px-4 py-3 text-sm">
+              <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-status-info" />
+              <span><span className="font-medium">Unsaved:</span> your edit as typed in the editor. It isn&rsquo;t saved or approved.</span>
+            </p>
           )}
           {view?.readiness && !view.readiness.ready && (
-            <div role="status" className="rounded-2xl border border-warning/40 bg-card px-4 py-3 text-sm">
-              <p className="font-medium">Publishing blocked{unsaved ? " (if saved as it is)" : ""}</p>
-              <ul className="mt-1 list-disc pl-5 text-muted-foreground">
-                {view.readiness.blockers.map((b) => <li key={b.code + b.message}>{b.message}</li>)}
-              </ul>
+            <div role="status" className="flex items-start gap-2.5 rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+              <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+              <div className="min-w-0">
+                <p className="font-medium text-warning-ink">Publishing blocked{unsaved ? " (if saved as it is)" : ""}</p>
+                <ul className="mt-1 list-disc pl-5">
+                  {view.readiness.blockers.map((b) => <li key={b.code + b.message}>{b.message}</li>)}
+                </ul>
+              </div>
             </div>
           )}
           {/* Expanded is a wide layout: the details go under it instead of beside it. */}
           <div className={cn("grid gap-5", !(device === "expanded" && !entry?.vertical) && "lg:grid-cols-[minmax(0,1fr)_18rem]")}>
-            <div className="flex min-w-0 justify-center sm:rounded-2xl sm:border sm:border-border sm:bg-[#fafafa] sm:px-6 sm:py-6">
+            {/* The canvas: a neutral a step darker than the page, so the white platform post stands on it. */}
+            <div className="flex min-w-0 justify-center rounded-2xl border border-border bg-surface-canvas px-2 py-3 sm:px-6 sm:py-8">
               <div className={cn("@container w-full", entry?.vertical ? "max-w-[min(420px,calc((100dvh-8rem)*9/16))] min-w-[280px] max-sm:max-w-full" : WIDTH[device])}>
                 {!view ? (
                   <p className="text-sm text-muted-foreground">This post has no draft yet. Its agents write the first one.</p>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye } from "lucide-react";
+import { ExternalLink, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { UnsavedDraft } from "@/components/workspace/draft-editor";
 import { DRAFT_KEY, type StoredDraft } from "@/components/workspace/post-preview/types";
@@ -25,8 +25,9 @@ export function OpenUnsavedPreview({ workspaceId, brandId, postId, channel, draf
   }
   return (
     <div className="flex flex-col gap-1">
-      <Button type="button" variant="outline" size="sm" onClick={open} className="w-fit">
-        <Eye aria-hidden /> Preview as it will look
+      {/* An action, not a field: the ink button on the preview canvas, with a new-tab mark. */}
+      <Button type="button" variant="secondary" size="sm" onClick={open} className="min-h-10 w-fit border border-control/40 bg-card shadow-sm hover:bg-accent pointer-coarse:min-h-11">
+        <Eye aria-hidden /> Preview as it will look <ExternalLink aria-hidden className="text-muted-foreground" />
       </Button>
       {blocked && <p role="alert" className="text-xs text-destructive">The browser blocked the new tab. Allow pop-ups for this site, then press Preview again.</p>}
     </div>
