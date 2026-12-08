@@ -258,8 +258,9 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
       // The row budget between requests: the rest keep for a Try again.
       if (e instanceof ApiError && e.status === 429) {
         const rest = steps.slice(at);
-        const left = new Set(rest.flatMap((x) => x.ids)).size;
-        toast({ tone: "warning", title: "Undo stopped", detail: `Undo stopped after ${changed.length - left} of ${changed.length}: try again in a minute`, action: { label: "Try again", onAction: () => void undo(did, changed, before, rest) } });
+        const done = new Set(sent.flatMap((x) => x.ids)).size;
+        // The server's detail says which limit and when (a minute, or the 10-minute row budget).
+        toast({ tone: "warning", title: "Undo stopped", detail: `Undo stopped after ${done} of ${changed.length}. ${e.message}`, action: { label: "Try again", onAction: () => void undo(did, changed, before, rest) } });
         return false;
       }
       toast({ tone: "warning", title: "Undo stopped", detail: e instanceof ApiError && e.status === 409 ? "Someone changed one of these ideas meanwhile. The list is up to date now." : errorMessage(e, "Couldn't undo. Try again.") });
@@ -273,9 +274,11 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     }
   }, [base, zones.brand, unhide, refresh]);
 
-  const offerUndo = useCallback((did: IdeaActionKey, changed: readonly UndoChanged[], before: ReadonlyMap<string, Opportunity>) => {
-    if (!changed.length || !undoSteps(did, changed, before, zones.brand, new Date()).steps.length) return;
+  /** Offers Undo of what an action moved; false (nothing shown) when nothing moved or nothing can go back. */
+  const offerUndo = useCallback((did: IdeaActionKey, changed: readonly UndoChanged[], before: ReadonlyMap<string, Opportunity>): boolean => {
+    if (!changed.length || !undoSteps(did, changed, before, zones.brand, new Date()).steps.length) return false;
     toast({ tone: "success", title: doneText(did, changed.length), action: { label: "Undo", onAction: () => void undo(did, changed, before) } });
+    return true;
   }, [undo, zones.brand]);
 
   /** Focus the card after this one (or before, at the end), so the keys go on with the next idea. */
@@ -382,8 +385,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     if (leavesList(tab, body.action)) hide(r.changed.map((c) => c.id));
     const short = filterShortText(r.changed.length, expected);
     if (short) toast({ tone: "warning", title: short });
-    if (final) toast({ tone: "success", title: doneText(body.action, r.changed.length) });
-    else offerUndo(body.action, r.changed, new Map());
+    if (r.changed.length && (final || !offerUndo(body.action, r.changed, new Map()))) toast({ tone: "success", title: doneText(body.action, r.changed.length) });
     void refresh();
   };
 

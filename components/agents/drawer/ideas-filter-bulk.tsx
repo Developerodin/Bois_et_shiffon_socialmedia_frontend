@@ -49,12 +49,13 @@ export function IdeasFilterBulk({ base, filter, total, onDone }: { base: string;
   const [problem, setProblem] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const applyRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const send = (body: IdeaActionBody, more: Record<string, unknown>) =>
     request<IdeaFilterPreview | IdeaFilterResult>(`${base}/opportunities/bulk-filter`, { method: "POST", body: JSON.stringify({ filter: Object.fromEntries(ideasFilterParams(filter)), ...body, ...more }) });
 
-  // The confirm's primary button takes focus when it opens or its count changes.
+  // The confirm's primary button takes focus when it opens or its count changes (Cancel when none can take it).
   useEffect(() => {
-    if (confirm) applyRef.current?.focus();
+    if (confirm) (confirm.count ? applyRef : cancelRef).current?.focus();
   }, [confirm]);
   // Another tab or filter is another group: a confirm for the old one goes.
   const key = JSON.stringify(ideasFilterParams(filter));
@@ -122,7 +123,7 @@ export function IdeasFilterBulk({ base, filter, total, onDone }: { base: string;
           <Button ref={applyRef} size="sm" onClick={() => void apply()} disabled={busy || confirm.count === 0}>
             {busy ? "Working…" : `Apply to ${confirm.count}`}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
+          <Button ref={cancelRef} size="sm" variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
         </div>
       )}
     </>
