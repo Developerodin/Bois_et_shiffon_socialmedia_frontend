@@ -11,4 +11,8 @@ describe("SegmentedRadios", () => {
     expect(html("sm")).toContain("pointer-coarse:min-h-11");
     expect(html()).not.toContain("pointer-coarse:min-h-11");
   });
+
+  it("keeps a small pill's label on one line (a toolbar row scrolls sideways instead)", () => {
+    expect(html("sm")).toContain("whitespace-nowrap");
+  });
 });
