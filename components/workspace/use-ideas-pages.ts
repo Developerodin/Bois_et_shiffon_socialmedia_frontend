@@ -244,6 +244,8 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
     total: first?.total ?? null,
     facets: facetsJob.data,
     hasMore: !!nextCursor,
+    /** The last loaded page's cursor: where review mode fetches on from (it pages on its own; the Ideas panel ignores it). */
+    nextCursor,
     more,
     loadMore,
     failed,

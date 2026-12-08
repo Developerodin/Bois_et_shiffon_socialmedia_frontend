@@ -155,6 +155,18 @@
   animation: line-in 240ms ease-out both;
 }
 
+/* Review mode's next idea: a short fade, never a slide; none under reduced motion (components/agents/drawer/idea-review.tsx). */
+@keyframes review-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.review-fade-in {
+  animation: review-fade 150ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-fade-in { animation: none; }
+}
+
 /* Page parts settling in on first paint (sign-in form): a short rise, staggered with animation-delay. */
 @keyframes rise-in {
   from { opacity: 0; transform: translateY(6px); }

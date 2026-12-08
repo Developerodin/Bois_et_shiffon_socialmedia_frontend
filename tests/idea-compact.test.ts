@@ -111,6 +111,10 @@ describe("IdeaCard in Lines (compact)", () => {
     const props = { o: { ...base, status: "NEW", updatedAt: "a" }, busy: null, selected: false, compact: false } as never;
     expect(sameCard(props, { ...(props as object) } as never)).toBe(true);
     expect(sameCard(props, { ...(props as object), compact: true } as never)).toBe(false);
+    // Review mode's props: the mode and review's own action handler.
+    expect(sameCard({ ...(props as object), mode: "review" } as never, { ...(props as object), mode: "review" } as never)).toBe(true);
+    expect(sameCard(props, { ...(props as object), mode: "review" } as never)).toBe(false);
+    expect(sameCard({ ...(props as object), onAction: () => {} } as never, { ...(props as object), onAction: () => {} } as never)).toBe(false);
   });
 });
 

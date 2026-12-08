@@ -307,3 +307,89 @@ export function refusalText(status: number, ids: readonly string[], titleOf: (id
     : "Nothing was changed: an idea changed meanwhile. The list is up to date now.";
   return "Couldn't update these ideas. Your role may not allow it.";
 }
+
+/*
+ * Review mode (plan 2026-12-07-scout-ideas-ux.md, Phase 4): one idea at a time, from the focused card.
+ */
+
+/** The server's detail on a 409 for an idea that can't take the action now (idea-lifecycle.ts applyIdeaAction). */
+export const REFUSED_NOW = "Planned, waiting in a workflow, or past its window";
+
+/** A review key's meaning. */
+export type ReviewKey = "next" | "prev" | "shortlist" | "dismiss" | "snooze" | "undo" | "leave";
+const REVIEW_KEYS: Record<string, ReviewKey> = { ArrowRight: "next", ArrowLeft: "prev", s: "shortlist", S: "shortlist", d: "dismiss", D: "dismiss", z: "snooze", Z: "snooze" };
+/**
+ * Review's keys, on its container. `where`: "target" when focus is on the container or the idea's title, "inside" on
+ * another of review's own elements (a button), "field" in a text field, a menu, a dialog or outside review.
+ * - The move and decision keys only on the target, never with Ctrl, Alt or Meta, never while composing (IME).
+ * - Ctrl+Z or Cmd+Z (not with Shift, the browser's redo, or Alt): undo, on the target only, so a field's own undo
+ *   works; the caller prevents the event only when there is a decision to undo.
+ * - Escape: leave review from anywhere in review's own elements (a button too: else the drawer would close), unless a
+ *   menu or dialog already took it (defaultPrevented) or focus is in a field.
+ */
+export function reviewKey(e: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey: boolean; isComposing?: boolean; defaultPrevented?: boolean }, where: "target" | "inside" | "field"): ReviewKey | null {
+  if (e.isComposing || where === "field") return null;
+  if (e.key === "Escape") return e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey ? null : "leave";
+  if ((e.key === "z" || e.key === "Z") && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) return where === "target" ? "undo" : null;
+  if (e.ctrlKey || e.altKey || e.metaKey || where !== "target") return null;
+  return REVIEW_KEYS[e.key] ?? null;
+}
+
+/** Review's queue with a fetched page appended: only the ideas it doesn't hold yet. */
+export function reviewQueue<T extends { id: string }>(rows: readonly T[], add: readonly T[]): T[] {
+  const held = new Set(rows.map((o) => o.id));
+  return [...rows, ...add.filter((o) => !held.has(o.id) && (held.add(o.id), true))];
+}
+
+/**
+ * The index to move to from `index`, past decided ideas: forward, the next undecided one, or `ids.length` (the end);
+ * back, the previous undecided one, or `index` when there is none.
+ */
+export function reviewNext(ids: readonly string[], index: number, decided: ReadonlySet<string>, step: 1 | -1 = 1): number {
+  for (let i = index + step; i >= 0 && i < ids.length; i += step) if (!decided.has(ids[i]!)) return i;
+  return step === 1 ? ids.length : index;
+}
+
+/**
+ * Review's progress: the place in the tab ("40 of 151": where review started, plus the queue index, against the total
+ * at entry, fixed), the tally, and the ideas that arrived meanwhile (the server's total now, against the one at entry
+ * less the decisions that left the tab). New ideas are not added to the queue.
+ */
+export function reviewProgress(p: { startOffset: number; index: number; totalAtEntry: number; decided: number; skipped: number; leftTab: number; totalNow: number }): { place: string; tally: string; arrived: string | null } {
+  const at = p.startOffset + p.index + 1;
+  const n = p.totalNow - (p.totalAtEntry - p.leftTab);
+  return {
+    place: `${at} of ${Math.max(p.totalAtEntry, at)}`,
+    tally: `${p.decided} decided · ${p.skipped} skipped`,
+    arrived: n > 0 ? `${n} new ${n === 1 ? "idea" : "ideas"} arrived: ${n === 1 ? "it's" : "they're"} at the end of the list` : null,
+  };
+}
+
+/** The end screen's count: "all 151" only for a walk from the top of the tab. */
+export function reviewEndText(p: { startOffset: number; totalAtEntry: number; decided: number; skipped: number }): string {
+  const walked = p.decided + p.skipped;
+  return `You've been through ${p.startOffset === 0 ? `all ${Math.max(walked, p.totalAtEntry)}` : `${walked} of ${p.totalAtEntry}`}: ${p.decided} decided, ${p.skipped} skipped.`;
+}
+
+/** What the drawer list's act answers: what the server moved, or why not. */
+export type ActResult = { ok: true; changed: { id: string; from: IdeaStatus }[] } | { ok: false; status: number; detail: string };
+
+/**
+ * What review does with a decision's answer: a success counts and moves on; a 409 moves on without counting (the
+ * refusal says why; any other 409 means someone changed the idea); any other failure keeps the idea, its error shown.
+ */
+export function reviewOutcome(r: ActResult): { decided: boolean; move: boolean; message: string | null } {
+  if (r.ok) return { decided: true, move: true, message: null };
+  if (r.status === 409) return { decided: false, move: true, message: r.detail === REFUSED_NOW ? "This idea can't take that now: planned, waiting in a workflow, or past its window." : "Someone changed this idea meanwhile." };
+  return { decided: false, move: false, message: r.detail };
+}
+
+/**
+ * The status an Undo of `did` leaves idea `id` in (its last step's target; none: where the action put it). Not always
+ * the status before: a re-check or a snooze whose day came goes back to New. Review mode keeps its row in step with it,
+ * so the next decision's `expect` is right.
+ */
+export function statusAfterUndo(did: IdeaActionKey, changed: readonly { id: string; from: IdeaStatus }[], before: ReadonlyMap<string, Pick<Row, "snoozedUntil" | "dismissReason">>, zone: string, now: Date, id: string): IdeaStatus {
+  const mine = undoSteps(did, changed, before, zone, now).steps.filter((s) => s.ids.includes(id));
+  return IDEA_ACTION_TARGET[mine.length ? mine[mine.length - 1]!.body.action : did];
+}

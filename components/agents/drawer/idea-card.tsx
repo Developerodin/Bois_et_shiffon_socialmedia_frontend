@@ -65,6 +65,12 @@ export type IdeaCardProps = {
    * full card ("Less" goes back). No product picture (non-Shopify images load at full size).
    */
   compact?: boolean;
+  /**
+   * Review mode (one idea at a time): a `<div>` root instead of the list's `<li>`, the details open with no Details
+   * toggle, the title an `<h3 tabIndex={-1}>` review focuses after each move, the action row sticky at the bottom
+   * (above the bulk bar) with 44 px buttons in thirds on a narrow drawer. Never compact.
+   */
+  mode?: "review";
 };
 
 /**
@@ -149,9 +155,12 @@ export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Sno
  * Details opens the rest: the whole summary, why Scout suggests it, each product's reason, sources and Scout's advice.
  * With `lifecycle`: what each status allows (idea-actions.ts ideaView), Snooze, Archive and Keep as is.
  */
-function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, canDecide, canRead, busy, locked = false, onAction, lifecycle = false, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts, fmt, zone, tabIndex, onFocusCard, snoozeMenuOpen = false, onSnoozeMenuClosed, compact = false }: IdeaCardProps) {
-  const self = useRef<HTMLLIElement>(null);
-  const [open, setOpen] = useState(false);
+function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, canDecide, canRead, busy, locked = false, onAction, lifecycle = false, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts, fmt, zone, tabIndex, onFocusCard, snoozeMenuOpen = false, onSnoozeMenuClosed, compact: compactProp = false, mode }: IdeaCardProps) {
+  const review = mode === "review";
+  const compact = compactProp && !review;
+  const self = useRef<HTMLElement>(null);
+  const [openState, setOpen] = useState(false);
+  const open = review || openState;
   // In Lines, opening swaps the line for the full card (and Less back), which unmounts the button just pressed: focus
   // goes to the new one (Less, or the line). Only after this card's own button (`refocus`), never on a mount, a new
   // page or the Lines switch; and the list's Enter, which clicks the button with focus on the card, leaves it there.
@@ -208,12 +217,11 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
     <span aria-hidden className="w-4 shrink-0" />
   ) : null;
   const rowProps = {
-    ref: self,
     "data-idea-id": o.id,
     // The actions the list's keys may take on this card (S, Z, D): what it offers this person.
     "data-idea-actions": canDecide ? [...actions].join(" ") : "",
     tabIndex,
-    onFocus: onFocusCard ? (e: React.FocusEvent<HTMLLIElement>) => e.target === e.currentTarget && onFocusCard(o.id) : undefined,
+    onFocus: onFocusCard ? (e: React.FocusEvent<HTMLElement>) => e.target === e.currentTarget && onFocusCard(o.id) : undefined,
     "aria-label": tabIndex !== undefined ? title : undefined,
   };
 
@@ -230,7 +238,7 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
       </Button>
     );
     return (
-      <li {...rowProps} className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <li {...rowProps} ref={self as React.RefObject<HTMLLIElement>} className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {pickBox}
         {/* Named title first (the marks and dates follow); no aria-controls: there is nothing to point at until it opens. */}
         <button
@@ -271,8 +279,9 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
     );
   }
 
+  const Root = review ? "div" : "li";
   return (
-    <li {...rowProps} className="flex gap-3 rounded-xl border border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <Root {...rowProps} ref={self as React.RefObject<HTMLLIElement & HTMLDivElement>} className="flex gap-3 rounded-xl border border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
       {pickBox}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -287,7 +296,11 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
           {o.timing && <span className="text-muted-foreground">{o.timing}</span>}
           {age && <span className="text-muted-foreground">· {age}</span>}
         </div>
-        <p className="break-words text-sm font-medium">{title}</p>
+        {review ? (
+          <h3 tabIndex={-1} data-review-title className="break-words text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">{title}</h3>
+        ) : (
+          <p className="break-words text-sm font-medium">{title}</p>
+        )}
         <p className={`break-words text-sm text-muted-foreground ${open ? "" : "line-clamp-3"}`}>{summary}</p>
         {lifecycle && view.kind === "snoozed" && o.snoozedUntil && (
           <p className="text-xs text-muted-foreground">Back in To review {fmt ? fmt(o.snoozedUntil, "dayTime") : new Date(o.snoozedUntil).toLocaleString()}</p>
@@ -376,7 +389,8 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
             )}
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        {/* Review: sticky above the bulk bar while the idea scrolls; on a narrow drawer, 44 px buttons in thirds. */}
+        <div className={review ? "sticky bottom-[var(--ideas-bar-h,0px)] z-[1] -mx-3 -mb-3 flex flex-wrap items-center gap-2 rounded-b-xl border-t border-border bg-card px-3 py-2 @max-md:[&>*]:flex-1 @max-md:[&_button]:min-h-11 @max-md:[&_button]:w-full" : "flex flex-wrap items-center gap-2 pt-0.5"}>
           {view.kind === "planned" ? (
             plannedPost ? (
               <Button size="sm" onClick={() => onOpenPost(plannedPost)}>Open post</Button>
@@ -401,13 +415,13 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
               {o.status !== "EXPIRED" && !!o.validUntil && Date.parse(o.validUntil) <= now && <span className="text-xs text-muted-foreground">Its window has passed.</span>}
             </>
           ) : null}
-          <Button size="sm" variant="ghost" data-idea-expand aria-expanded={open} aria-controls={open ? detailsId : undefined} onClick={() => {
+          {!review && <Button size="sm" variant="ghost" data-idea-expand aria-expanded={open} aria-controls={open ? detailsId : undefined} onClick={() => {
               if (compact) refocus.current = true;
               setOpen((v) => !v);
             }} className="ml-auto">
             <ChevronDown aria-hidden className={`transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
             {open ? "Less" : "Details"}
-          </Button>
+          </Button>}
           {/* Translate is an AI call behind agents.read: a client reviewer doesn't get it. */}
           {(canRead || (canDecide && more.length > 0)) && (
             <DropdownMenu>
@@ -430,7 +444,7 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
           )}
         </div>
       </div>
-    </li>
+    </Root>
   );
 }
 

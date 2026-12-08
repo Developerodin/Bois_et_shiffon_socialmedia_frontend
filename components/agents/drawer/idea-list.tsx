@@ -7,9 +7,10 @@ import { parseIdeasView, type IdeasView } from "@/components/agents/drawer/drawe
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { IdeaCard, SnoozeMenu } from "@/components/agents/drawer/idea-card";
 import { JumpToTop } from "@/components/agents/drawer/jump-to-top";
+import { IdeaReview, type ReviewLeft, type ReviewStart } from "@/components/agents/drawer/idea-review";
 import {
   backInReviewText, doneText, ideaPickable, keyDecision, leavesList, listKey, pickCapText, pickUpTo, planGate, plannableNow, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, undoMissText, undoRefusal, undoSteps,
-  type IdeaActionBody, type UndoStep,
+  type ActResult, type IdeaActionBody, type UndoStep,
 } from "@/components/agents/drawer/idea-actions";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { PlatformFilter, PlatformQuickChips } from "@/components/filters/platform-filter";
@@ -33,7 +34,7 @@ import type { Opportunity } from "@/components/workspace/content-panels";
 import { AUTO_LOAD_MAX, autoLoadOn, countText, ideasAnnouncement, jumpLabel, narrowCount, type IdeasFilter } from "@/lib/ideas-filter";
 import { platformOptions } from "@/lib/platform-filter";
 import { cn } from "@/lib/utils";
-import { IDEA_BULK_MAX, IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaTab } from "@/shared";
+import { IDEA_BULK_MAX, IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaStatus, type IdeaTab } from "@/shared";
 
 const TABS: readonly { value: IdeaTab; label: string }[] = [
   { value: "review", label: "To review" },
@@ -232,8 +233,11 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
 
   const titleOf = useCallback((id: string) => picked.get(id)?.title ?? items?.find((o) => o.id === id)?.title, [picked, items]);
 
-  /** Undo a done action: each idea back to its previous status, from the snapshot taken before it. */
-  const undo = useCallback(async (did: IdeaActionKey, changed: IdeaBulkResult["changed"], before: ReadonlyMap<string, Opportunity>) => {
+  /**
+   * Undo a done action: each idea back to its previous status, from the snapshot taken before it. Resolves true when
+   * every idea went back (review mode then shows the idea again), false when any was left as it was or Undo stopped.
+   */
+  const undo = useCallback(async (did: IdeaActionKey, changed: IdeaBulkResult["changed"], before: ReadonlyMap<string, Opportunity>): Promise<boolean> => {
     const { steps, skipped } = undoSteps(did, changed, before, zones.brand, new Date());
     // The steps the server took, for what a restore-then-snooze left half done.
     const sent: UndoStep[] = [];
@@ -250,8 +254,10 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
       );
       if (miss.changed.length || miss.blocked.length) toast({ tone: "warning", title: "Undo left some ideas as they were", detail: undoMissText(miss, titleBefore) });
       if (skipped.length) toast({ tone: "warning", title: `${skipped.length} ${skipped.length === 1 ? "idea" : "ideas"} couldn't go back`, detail: "Their window has passed." });
+      return !miss.changed.length && !miss.blocked.length && !skipped.length && !restoredNotSnoozed(steps, sent).length;
     } catch (e) {
       toast({ tone: "warning", title: "Undo stopped", detail: e instanceof ApiError && e.status === 409 ? "Someone changed one of these ideas meanwhile. The list is up to date now." : errorMessage(e, "Couldn't undo. Try again.") });
+      return false;
     } finally {
       // Shown again whatever Undo managed: the read below puts each one where the server has it.
       unhide(changed.map((c) => c.id));
@@ -277,30 +283,85 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     }
   };
 
-  // One card: PATCH (the server's cap, 120 a minute, is loose enough for quick triage); Undo from what it moved.
-  const act = useCallback(async (id: string, body: IdeaActionBody) => {
-    const o = itemsNow.current?.find((x) => x.id === id);
-    if (!o) return;
-    setError(null);
+  /**
+   * One card: PATCH (the server's cap, 120 a minute, is loose enough for quick triage); Undo from what it moved. The
+   * list calls act(id, body) and ignores the answer. Review mode passes:
+   * - `row`: the idea when it isn't among the list's loaded ones (review fetches its own pages);
+   * - `expect`: the status it saw, sent with the PATCH (a 409 when someone changed it meanwhile);
+   * - `quiet`: no list read after it and no list error line (review shows its own, and reads once on leaving): without
+   *   it every decision would refetch page 1, the counts, the loaded tail and the other lists for a list that is hidden.
+   */
+  const act = useCallback(async (id: string, body: IdeaActionBody, opts: { row?: Opportunity; expect?: IdeaStatus; quiet?: boolean } = {}): Promise<ActResult> => {
+    const o = opts.row ?? itemsNow.current?.find((x) => x.id === id);
+    if (!o) return { ok: false, status: 0, detail: "That idea isn't in the list any more." };
+    const quiet = !!opts.quiet;
+    if (!quiet) setError(null);
     setActing((m) => new Map(m).set(id, body.action));
     const leaves = leavesList(tab, body.action);
-    const focused = keySnoozeNow.current === id || !!listRef.current?.querySelector(`[data-idea-id="${CSS.escape(id)}"]`)?.contains(document.activeElement);
+    const focused = !quiet && (keySnoozeNow.current === id || !!listRef.current?.querySelector(`[data-idea-id="${CSS.escape(id)}"]`)?.contains(document.activeElement));
     keySnoozeNow.current = null;
     if (leaves && focused) focusNext(id);
     if (leaves) hide([id]);
     try {
       // Undo only what the server says it moved, from the status it had there (none: nothing to undo).
-      const r = await request<IdeaBulkResult>(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
+      const r = await request<IdeaBulkResult>(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(opts.expect ? { ...body, expect: opts.expect } : body) });
       offerUndo(body.action, r.changed ?? [], new Map([[id, o]]));
       setPicked((p) => (p.has(id) ? new Map([...p].filter(([k]) => k !== id)) : p));
+      return { ok: true, changed: r.changed ?? [] };
     } catch (e) {
       if (leaves) unhide([id]);
-      setError(e instanceof ApiError && e.status === 409 ? "That idea changed meanwhile (planned, waiting in a workflow, or past its window). The list is up to date now." : errorMessage(e, "Couldn't update that idea. Your role may not allow it."));
+      const conflict = e instanceof ApiError && e.status === 409;
+      if (!quiet) setError(conflict ? "That idea changed meanwhile (planned, waiting in a workflow, or past its window). The list is up to date now." : errorMessage(e, "Couldn't update that idea. Your role may not allow it."));
+      return { ok: false, status: e instanceof ApiError ? e.status : 0, detail: conflict ? (e as ApiError).message : errorMessage(e, "Couldn't update that idea. Your role may not allow it.") };
     } finally {
       setActing((m) => { const n = new Map(m); n.delete(id); return n; });
-      void refresh();
+      if (!quiet) void refresh();
     }
   }, [tab, base, hide, unhide, refresh, offerUndo]);
+
+  /*
+   * Review mode: in place of the toolbar and the list, which stay mounted and hidden (their pages, the poll and the
+   * scroll offset survive; the bulk bar stays, so Plan's open dialog does too). Its decisions are quiet (no list read
+   * each); leaving reads once, restores the scroll offset and focuses the card review was on. Closing the drawer
+   * mid-review reads at once instead, so the other panels catch up.
+   */
+  const [review, setReview] = useState<ReviewStart | null>(null);
+  // The drawer's scroll offset when review opened, put back on leaving.
+  const savedScroll = useRef<number | null>(null);
+  const reviewBtnRef = useRef<HTMLButtonElement>(null);
+  const reviewDirty = useRef(false);
+  const leftReview = useRef<ReviewLeft | null>(null);
+  const reviewAct = useCallback((id: string, body: IdeaActionBody, opts: { row: Opportunity; expect: IdeaStatus; quiet: true }) => {
+    reviewDirty.current = true;
+    return act(id, body, opts);
+  }, [act]);
+  const refreshNow = useRef(refresh);
+  refreshNow.current = refresh;
+  useEffect(() => () => {
+    if (reviewDirty.current) void refreshNow.current(true);
+  }, []);
+  const leaveReview = useCallback((left: ReviewLeft) => {
+    leftReview.current = left;
+    reviewDirty.current = false;
+    setReview(null);
+    void refresh();
+  }, [refresh]);
+  const peekBody = () => rootRef.current?.closest<HTMLElement>("[data-peek-body]") ?? null;
+  useEffect(() => {
+    const left = leftReview.current;
+    if (review || !left) return;
+    leftReview.current = null;
+    const scroller = peekBody();
+    if (scroller && savedScroll.current !== null) scroller.scrollTop = savedScroll.current;
+    // The idea review was on, else the next one after it still in the list, else the Review button.
+    const cards = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-idea-id]") ?? [])];
+    const card = [left.id, ...left.after].map((id) => cards.find((c) => c.dataset.ideaId === id)).find(Boolean);
+    if (!card) return reviewBtnRef.current?.focus();
+    setActiveId(card.dataset.ideaId ?? null);
+    card.focus({ preventScroll: true });
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [review]);
 
   const shownIds = useMemo(() => new Set((items ?? []).map((o) => o.id)), [items]);
   const hiddenPicked = [...picked.keys()].filter((id) => !shownIds.has(id)).length;
@@ -398,6 +459,13 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const shownTotal = Math.max(total - ideas.hiddenCount, shownCount);
   const count = countText(shownCount, shownTotal, ideas.hasMore);
   const filtered = !!(filter.q || narrowCount(filter) || filter.platforms.length);
+  /** Review from the focused card (the list's tab stop), else the first; the tab's total at entry stays fixed. */
+  const startReview = () => {
+    if (!items?.length) return;
+    const from = Math.max(0, items.findIndex((o) => o.id === activeId));
+    savedScroll.current = peekBody()?.scrollTop ?? null;
+    setReview({ rows: items.slice(from), startOffset: from, cursor: ideas.nextCursor, total: shownTotal });
+  };
   const clearFilters = () => set({ status: filter.status, platforms: [], sort: filter.sort });
 
   // Plan: the selection's plannable ideas, else the shortlisted ones no workflow holds (facets, never the loaded rows).
@@ -433,7 +501,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   useBarHeightVar("--ideas-bar-h", barRef, barVisible, rootRef);
 
   // Load on scroll: never moves focus; off while anything is loading or settling, and at AUTO_LOAD_MAX (the button stays).
-  const sentinelRef = useLoadOnScroll(autoLoadOn({ hasMore: ideas.hasMore, more: ideas.more, updating: ideas.updating, settling: ideas.settling, loaded: ideas.loaded, failed: ideas.failed }), ideas.loadMore);
+  // Off during review: review fetches its own pages, and every list page would make each later action refetch the tail.
+  const sentinelRef = useLoadOnScroll(!review && autoLoadOn({ hasMore: ideas.hasMore, more: ideas.more, updating: ideas.updating, settling: ideas.settling, loaded: ideas.loaded, failed: ideas.failed }), ideas.loadMore);
   const atCap = ideas.hasMore && ideas.loaded >= AUTO_LOAD_MAX;
   /**
    * After Jump to top: the first card becomes the list's tab stop and takes focus (a card focused further down would
@@ -447,8 +516,31 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
 
   return (
     <div ref={rootRef} className="flex min-h-full flex-col">
-      {/* Pinned inside the drawer's scroll: the tabs, counts, search and filters stay in view. */}
-      <div className="sticky top-0 z-10 flex flex-col gap-2 bg-card pb-2">
+      {review && (
+        <IdeaReview
+          base={base}
+          filter={filter}
+          tab={tab}
+          start={review}
+          rowsNow={items}
+          totalNow={ideas.total === null ? null : Math.max(ideas.total - ideas.hiddenCount, 0)}
+          act={reviewAct}
+          undo={undo}
+          onLeave={leaveReview}
+          canDecide={canDecide}
+          canRead={canRead}
+          zone={zones.brand}
+          fmt={fmt}
+          translations={translations}
+          shownTranslated={shownTranslated}
+          translating={translating}
+          onTranslate={translate}
+          onShowOriginal={showOriginal}
+          onOpenPost={openPost}
+        />
+      )}
+      {/* Pinned inside the drawer's scroll: the tabs, counts, search and filters stay in view. Hidden during review. */}
+      <div hidden={!!review} className="sticky top-0 z-10 flex flex-col gap-2 bg-card pb-2">
         <div className="-mx-1 overflow-x-auto px-1 pb-0.5">
           <SegmentedRadios label="Ideas" name="scout-ideas-tab" size="sm" value={tab} onChange={setTab} options={TABS.map((t) => ({ ...t, count: tabs?.[t.value] }))} />
         </div>
@@ -479,6 +571,12 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
         {/* The logo chips show the selection (pressed), so the drawer has no "Active filters" row (owner, Q10). */}
         <PlatformQuickChips options={platformOptions(facets ?? null, filter.platforms)} selected={filter.platforms} onChange={(platforms) => set({ ...filter, platforms })} />
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {/* Its own row, under the toolbar: it never squeezes the search field (phone toolbar pass). */}
+          {canDecide && shownCount > 0 && (
+            <Button ref={reviewBtnRef} size="sm" variant="secondary" onClick={startReview} className="pointer-coarse:min-h-11">
+              Review ideas ({shownTotal})
+            </Button>
+          )}
           {(count || ideas.updating) && (
             <span className="tabular-nums">
               {items && count}
@@ -502,7 +600,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
 
-      <div className="flex-1">
+      <div hidden={!!review} className="flex-1">
         {!items ? (
           ideas.failed ? <LoadFailed what="ideas" onRetry={ideas.reload} /> : <ListSkeleton label="Loading ideas" rows={3} />
         ) : ideas.failed && ideas.updating ? (
