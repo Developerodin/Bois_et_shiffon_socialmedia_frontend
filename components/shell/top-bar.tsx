@@ -16,6 +16,7 @@ import { UntilHydrated } from "@/components/shell/until-hydrated";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { assistantDocks, navFor } from "@/lib/nav";
 import { brandBase } from "@/lib/tasks-api";
+import { takePickedFromMore, useTopBarMoreItem } from "@/components/shell/top-bar-more";
 import { cn } from "@/lib/utils";
 
 /**
@@ -46,6 +47,8 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
   const { open: assistantOpen, setOpen: setAssistantOpen } = useAssistant();
   // The More menu's trigger (Radix owns its id): where focus goes back to from Logs and Credits opened through it.
   const moreRef = useRef<HTMLButtonElement>(null);
+  // A page's extra More entry (the Overview's Recent on a narrow phone: top-bar-more.ts).
+  const moreItem = useTopBarMoreItem();
   const creditsPicked = useRef(false);
   const tasksOn = features.includes("tasks");
   // Logs open or closed, remembered per browser ("1" open; nothing saved or blocked: closed).
@@ -108,6 +111,7 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
               <DropdownMenuContent
                 align="end"
                 onCloseAutoFocus={(e) => {
+                  if (takePickedFromMore()) return e.preventDefault();
                   if (!creditsPicked.current) return;
                   creditsPicked.current = false;
                   // Instead of focus going back to More: open the chip's own popover (hidden chip, so no invoker) and
@@ -131,6 +135,7 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
                   <Coins className="size-4" strokeWidth={SHELL_STROKE} aria-hidden="true" />
                   Credits
                 </DropdownMenuItem>
+                {moreItem}
                 {brandId && agents && (
                   <DropdownMenuCheckboxItem checked={logsOpen} onCheckedChange={toggleLogs} aria-controls="agent-log-drawer">
                     Logs
