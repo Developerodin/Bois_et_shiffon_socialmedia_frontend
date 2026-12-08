@@ -52,3 +52,6 @@ next-env.d.ts
 /dist/
 .superpowers/
 *.log
+
+# Docs (plans, handover, design notes) stay local, not in git
+docs/
