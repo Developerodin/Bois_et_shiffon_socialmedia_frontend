@@ -27,7 +27,8 @@ type Props = {
 export function RolesTab({ workspaceId, can, roles }: Props) {
   const manage = can.has("roles.manage");
   // Owners can change a built-in role's permissions too; the Owner role itself always keeps everything.
-  const editBuiltIn = manage && can.has("workspace.manage");
+  const owner = can.has("workspace.manage");
+  const editBuiltIn = manage && owner;
   const catalogFetcher = useCallback(
     () => settingsApi.permissions().then((d) => d.permissions ?? []),
     [],
@@ -55,7 +56,9 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
           {rows.map((r) => {
             const fixed = r.isSystem && (r.slug === "owner" || r.slug === "admin");
             const mayEdit = !fixed && (r.isSystem ? editBuiltIn : manage);
-            const editable = mayEdit && !r.heldByMe;
+            // Holding a role blocks editing it, except for owners (workspace.manage), as the server allows.
+            const blockedByHolding = !!r.heldByMe && !owner;
+            const editable = mayEdit && !blockedByHolding;
             return (
               <RoleCard
                 key={r.id}
@@ -63,7 +66,7 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
                 role={r}
                 canEdit={editable}
                 canDelete={manage && !r.isSystem}
-                heldNote={mayEdit && !!r.heldByMe}
+                heldNote={mayEdit && blockedByHolding}
                 canSeeHolders={seeHolders}
                 onEdit={() => setEditing(r)}
                 onDelete={() => setDeleting(r)}
