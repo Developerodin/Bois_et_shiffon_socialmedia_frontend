@@ -14,16 +14,10 @@ import { useGuardedPeekParam } from "@/components/workspace/use-guarded-peek-par
 import { usePeek, type PeekItem } from "@/components/workspace/use-peek";
 import { useWorkflowPeek, WorkflowPeekBody } from "@/components/workspace/workflow-peek";
 import { filterFromSearch, withFilter, type CalendarFilter } from "@/lib/calendar-filter";
-import { peekInset } from "@/lib/calendar-month";
+import { CALENDAR_BESIDE_MIN, peekInset } from "@/lib/calendar-month";
 import { recentKey } from "@/lib/recent";
 import { namesItem, navigate, peekCrumb, peekKey, peekTitle, viewToSearch, type View, type WorkflowPeekView } from "@/lib/workspace-view";
 import { CONNECTIONS_READ } from "@/shared";
-
-/**
- * The narrowest the calendar may get beside the inspector (px). Narrower than this (a smaller desktop) the inspector
- * slides over the calendar as a drawer instead of squeezing its seven columns.
- */
-const CALENDAR_BESIDE_MIN = 720;
 
 /**
  * The /calendar page's content calendar and its side peek, which opens a post (?post=) over the calendar, as /tasks does
