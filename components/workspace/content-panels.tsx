@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { postPreviewHref } from "@/components/workspace/post-editor/editor-access";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Eye, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -1295,11 +1296,40 @@ function RunWatch({ base, runId, onFailed, onDone }: { base: string; runId: stri
   return null;
 }
 
-type StoryFrameView = { n: number; url: string | null; kind: "photo" | "video" | null; headline: string };
+export type StoryFrameView = { n: number; url: string | null; kind: "photo" | "video" | null; headline: string };
 type StoryView = { rendering: boolean; renderError: string | null; frames: StoryFrameView[] };
 
 const pickStoryView = (d: Partial<StoryView>): StoryView => ({ rendering: d.rendering ?? false, renderError: d.renderError ?? null, frames: d.frames ?? [] });
 const storyDone = (v: StoryView) => !v.rendering;
+
+/**
+ * A story's frames in order, 9:16, as rendered: a clip plays in place, a picture opens full size (`onZoom`), a frame not
+ * rendered yet says so in its place. Shared by the drawer (StoryFrames, the latest version) and the Post Preview (the
+ * chosen version's own frames, never the latest's).
+ */
+export function StoryFrameStrip({ frames, onZoom, className }: { frames: readonly StoryFrameView[]; onZoom: (f: StoryFrameView) => void; className?: string }) {
+  return (
+    <ol className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5", className)}>
+      {frames.map((f) => (
+        <li key={f.n} className="flex flex-col gap-1.5">
+          {f.url && f.kind === "video" ? (
+            <video controls preload="metadata" src={f.url} aria-label={`Frame ${f.n}`} className="aspect-[9/16] w-full rounded-lg bg-muted object-cover" />
+          ) : f.url ? (
+            <button type="button" onClick={() => onZoom(f)} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Frame ${f.n}, full size`}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a signed storage link */}
+              <img src={f.url} alt={`Frame ${f.n}${f.headline ? `: ${f.headline}` : ""}`} className="aspect-[9/16] w-full rounded-lg bg-muted object-cover" />
+            </button>
+          ) : (
+            <div className="flex aspect-[9/16] w-full items-center justify-center rounded-lg bg-muted p-2 text-center text-xs text-muted-foreground">Frame {f.n}: no picture yet</div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {f.n}. {f.headline || "No headline"}
+          </p>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 /** A story's rendered frames, read-only: 9:16 thumbnails (click for full size), clips play in place. Stories are edited on the phone. */
 function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
@@ -1345,25 +1375,7 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
           )}
           {data.renderError && <p role="alert" className="mt-2 text-sm text-destructive">{data.renderError}</p>}
           {data.frames.length === 0 && !data.rendering && <p className="mt-2 text-sm text-muted-foreground">No frames yet.</p>}
-          <ol className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {data.frames.map((f) => (
-              <li key={f.n} className="flex flex-col gap-1.5">
-                {f.url && f.kind === "video" ? (
-                  <video controls preload="metadata" src={f.url} aria-label={`Frame ${f.n}`} className="aspect-[9/16] w-full rounded-lg bg-muted object-cover" />
-                ) : f.url ? (
-                  <button type="button" onClick={() => setZoom(f)} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Frame ${f.n}, full size`}>
-                    {/* eslint-disable-next-line @next/next/no-img-element -- a signed storage link */}
-                    <img src={f.url} alt={`Frame ${f.n}${f.headline ? `: ${f.headline}` : ""}`} className="aspect-[9/16] w-full rounded-lg bg-muted object-cover" />
-                  </button>
-                ) : (
-                  <div className="flex aspect-[9/16] w-full items-center justify-center rounded-lg bg-muted p-2 text-center text-xs text-muted-foreground">Frame {f.n}: no picture yet</div>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  {f.n}. {f.headline || "No headline"}
-                </p>
-              </li>
-            ))}
-          </ol>
+          <StoryFrameStrip frames={data.frames} onZoom={setZoom} className="mt-3" />
         </>
       )}
       {body?.cta && <p className="mt-3 text-sm"><span className="text-muted-foreground">Button: </span>{body.cta}</p>}
@@ -1460,7 +1472,7 @@ export function StageQueue({ base, agentKey, exclude, onOpenPost, title = "Still
   );
 }
 
-export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; /** Told the post once it is found (listed or read by id): a studio reel opened by link gets its Open full page. */ onLoaded?: (item: ContentItem) => void }) {
+export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previewOn = false }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; /** Flag `posteditor`: the Post Preview page is on, so the drawer links to it beside Approve and Schedule. */ previewOn?: boolean; /** Told the post once it is found (listed or read by id): a studio reel opened by link gets its Open full page. */ onLoaded?: (item: ContentItem) => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
   // The header's day in the brand's zone, as the calendar and the Date and time row show it.
@@ -1660,6 +1672,14 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} />
 
           <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} />
+
+          {previewOn && item.latest && (
+            // The full Post Preview: the post as its platform shows it, before approving or scheduling. Its own page;
+            // this drawer stays the review.
+            <Link href={postPreviewHref(item.id)} className="-mb-2 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-md text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <Eye aria-hidden className="size-4" /> Preview as it will look on {CHANNEL_LABEL[item.channel] ?? "its channel"}
+            </Link>
+          )}
 
           <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
 

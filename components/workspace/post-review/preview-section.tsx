@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronLeft, ChevronRight, ImageOff, Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useUnsavedGuard } from "@/components/context/unsaved";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { AddPictures, type Release } from "@/components/workspace/release-panel";
 import { addPhotosEdit, altTextEdit, draftPictureCount, EDITABLE, photoShortfall, removePhotoEdit } from "@/components/workspace/release";
-import { useStableSignedUrl } from "@/components/workspace/post-thumb";
+import { PictureStage, StablePicture } from "@/components/workspace/picture-stage";
 import { fetchShared } from "@/components/workspace/use-job";
 import { pictureChips, previewPictures, slideNotes } from "@/components/workspace/post-review/review-state";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
@@ -138,14 +137,6 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
   );
 }
 
-/** One picture, its signed link kept steady across the list's polls (a new link per read would reload it). */
-function StablePicture({ url, alt, className, eager, onError }: { url: string; alt: string; className: string; eager?: boolean; onError: () => void }) {
-  const src = useStableSignedUrl(url);
-  if (!src) return null;
-  // eslint-disable-next-line @next/next/no-img-element -- a signed storage link
-  return <img src={src} alt={alt} loading={eager ? "eager" : "lazy"} decoding="async" onError={onError} className={className} />;
-}
-
 /**
  * The picture stage: the active picture large at Instagram's 4:5 (contained, so nothing is cropped away), ‹ › and the
  * arrow keys, "n / total", numbered thumbnails, chips per picture, the active slide's note, and Remove with a confirm
@@ -167,7 +158,6 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
   version: number | null;
 }) {
   const [active, setActive] = useState(0);
-  const [zoom, setZoom] = useState(false);
   // The picture the confirm box asks about, pinned when it opens: its position (for the words), key and draft version.
   const [confirm, setConfirm] = useState<{ index: number; key: string; version: number } | null>(null);
   const [pending, setPending] = useState(false);
@@ -204,14 +194,7 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
       </div>
     );
   }
-  const go = (n: number) => setActive((n + total) % total);
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault();
-    go(e.key === "ArrowLeft" ? at - 1 : at + 1);
-  };
   const p = pictures[at]!;
-  const shown = p.url && !failed.has(p.key);
   async function doRemove(c: { key: string; version: number }) {
     if (!remove || c.version !== version) return;
     setPending(true);
@@ -229,24 +212,8 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
   }
   return (
     <div className="flex flex-col gap-2">
-      {/* The stage takes the arrow keys while it (or a control in it) has focus. */}
-      <div role="group" aria-roledescription="carousel" aria-label="Pictures on this draft" tabIndex={0} onKeyDown={onKey} className="flex flex-col gap-2 rounded-xl border border-border bg-muted/40 p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <div className="relative mx-auto aspect-[4/5] w-full max-w-sm overflow-hidden rounded-lg bg-muted">
-          {shown ? (
-            <button type="button" onClick={() => setZoom(true)} className="size-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" aria-label={`Picture ${at + 1}, full size`}>
-              <StablePicture key={p.key} url={p.url!} alt={`Picture ${at + 1} of ${total}`} eager onError={() => onFailed(p.key)} className="size-full object-contain" />
-            </button>
-          ) : (
-            <div className="flex size-full flex-col items-center justify-center gap-2 p-4 text-center text-sm text-muted-foreground">
-              <ImageOff aria-hidden className="size-6" /> Picture {at + 1} couldn&rsquo;t be shown
-            </div>
-          )}
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <Button type="button" size="icon" variant="outline" onClick={() => go(at - 1)} disabled={total < 2} aria-label="Previous picture"><ChevronLeft aria-hidden /></Button>
-          <p className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{at + 1} / {total}</p>
-          <Button type="button" size="icon" variant="outline" onClick={() => go(at + 1)} disabled={total < 2} aria-label="Next picture"><ChevronRight aria-hidden /></Button>
-        </div>
+      <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/40 p-2">
+        <PictureStage pictures={pictures} at={at} onAt={setActive} failed={failed} onFailed={onFailed} frame="mx-auto aspect-[4/5] w-full max-w-sm rounded-lg bg-muted" label="Pictures on this draft" />
         {pictureChips(p.key, at, total, provider, maxImages).length > 0 && (
           <ul aria-label={`About picture ${at + 1}`} className="flex flex-wrap gap-1">
             {pictureChips(p.key, at, total, provider, maxImages).map((c) => (
@@ -301,12 +268,6 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
       {editing && remove && <p className="text-xs text-muted-foreground">Save or cancel your edit first: removing a picture saves a new draft.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <ExtraNotes notes={notes.extra} />
-      <Dialog open={zoom && !!shown} onOpenChange={setZoom}>
-        <DialogContent aria-describedby={undefined} className="w-auto max-w-[calc(100%-2rem)] p-3 sm:p-3">
-          <DialogTitle className="sr-only">Picture {at + 1}</DialogTitle>
-          {shown && <StablePicture url={p.url!} alt={`Picture ${at + 1} full size`} eager onError={() => onFailed(p.key)} className="max-h-[85vh] w-auto rounded-lg" />}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

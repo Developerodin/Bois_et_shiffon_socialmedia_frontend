@@ -118,7 +118,7 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, ed
             // While it slides out, the closed post's editors no longer count as unsaved: the person already agreed.
             <UnsavedGuardOff value={!peek.live}>
               {/* Keyed by post: a replaced post remounts fresh, never carrying one post's edits into another. */}
-              <ContentView key={peekKey(peekPost)} base={base} perms={perms} id={peekPost.id} reelsOn={reelsOn} brandId={brandId} onLoaded={(p) => { recordLoaded(peekPost.id); if (p.studio) setStudioId(p.id); }} />
+              <ContentView key={peekKey(peekPost)} base={base} perms={perms} id={peekPost.id} reelsOn={reelsOn} brandId={brandId} previewOn={editorOn} onLoaded={(p) => { recordLoaded(peekPost.id); if (p.studio) setStudioId(p.id); }} />
             </UnsavedGuardOff>
           ) : (
             peekWf && (
