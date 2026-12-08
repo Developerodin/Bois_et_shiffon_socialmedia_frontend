@@ -49,13 +49,18 @@ export function DateRangeFilter({ range, end, onChange }: { range: DateRange; en
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <SegmentedRadios
-          label="Date range"
-          name="date-range"
-          value={custom ? "custom" : String(preset)}
-          onChange={choose}
-          options={[...PRESETS.map((n) => ({ value: String(n), label: n === 365 ? "12 months" : `${n} days` })), { value: "custom", label: "Custom" }]}
-        />
+        {/* Five choices don't fit a phone: the control keeps its width (labels on one line) and scrolls sideways. */}
+        <div className="max-w-full overflow-x-auto overscroll-x-contain">
+          <div className="w-max">
+            <SegmentedRadios
+              label="Date range"
+              name="date-range"
+              value={custom ? "custom" : String(preset)}
+              onChange={choose}
+              options={[...PRESETS.map((n) => ({ value: String(n), label: n === 365 ? "12 months" : `${n} days` })), { value: "custom", label: "Custom" }]}
+            />
+          </div>
+        </div>
         <span className="text-sm text-muted-foreground">{rangeLabel(range)}</span>
       </div>
       {editing && (
