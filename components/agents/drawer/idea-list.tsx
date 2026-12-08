@@ -208,7 +208,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   // cached never shows a frame of Cards first.
   const { value: view, pick: pickView, loaded: viewRead } = useStoredChoice<IdeasView>(VIEW_KEY, parseIdeasView, "cards");
 
-  const set = useCallback((f: IdeasFilter) => setFilter({ ...f, sort: f.sort === "overlooked" && f.status !== "review" ? "best" : f.sort }), [setFilter]);
+  // Overlooked off To review falls back to the default sort in cleanIdeasFilter (writeIdeasFilter), the one copy of that rule.
+  const set = setFilter;
   const setTab = (t: IdeaTab) => {
     setPicked(new Map());
     setCapNote(null);
