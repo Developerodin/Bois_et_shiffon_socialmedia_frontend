@@ -11,7 +11,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
   onChange: (v: T) => void;
   /** `count` shows after the label: "Uploads (3)". */
   options: readonly { value: T; label: string; count?: number }[];
-  /** "sm": as tall as a small Button (32 px), for a toolbar beside one. */
+  /** "sm": as tall as a small Button (32 px), for a toolbar beside one; 44 px on touch screens. */
   size?: "default" | "sm";
 }) {
   return (
@@ -22,7 +22,8 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
           key={o.value}
           className={cn(
             "cursor-pointer rounded-full font-medium text-muted-foreground transition-colors hover:text-foreground has-[:checked]:bg-accent has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-control has-[:checked]:text-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-card",
-            size === "sm" ? "px-3 py-1 text-xs" : "px-4 py-1.5 text-sm",
+            // sm: 44 px tall on touch screens (pointer-coarse), as the small Button.
+            size === "sm" ? "px-3 py-1 text-xs pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center" : "px-4 py-1.5 text-sm",
           )}
         >
           <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="peer sr-only" />
