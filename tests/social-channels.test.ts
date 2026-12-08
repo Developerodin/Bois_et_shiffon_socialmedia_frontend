@@ -11,7 +11,7 @@ const summary: ChannelSummary[] = [
   { channel: "PINTEREST_PIN", awaiting: 4, next: next("pin", "2026-11-30T10:00:00Z") },
   { channel: "LINKEDIN_POST", awaiting: 0, next: null },
 ];
-const conn = (provider: Connection["provider"], status: Connection["status"]): Connection => ({ id: `${provider}-${status}`, provider, displayName: "x", status, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z" });
+const conn = (provider: Connection["provider"], status: Connection["status"]): Connection => ({ id: `${provider}-${status}`, provider, displayName: "x", status, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" });
 const names = new Map([["META", "Facebook Pages"], ["INSTAGRAM", "Instagram"]]);
 
 describe("SOCIAL_ROWS", () => {

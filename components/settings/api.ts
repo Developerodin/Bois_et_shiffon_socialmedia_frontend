@@ -345,8 +345,13 @@ export type Connection = {
   lastError: string | null;
   tokenExpiresAt: string | null;
   connectedAt: string;
+  /** Moves on status changes and token refreshes too: the last time anything changed on this connection. */
+  updatedAt: string;
   /** A Shopify store read through Shopify MCP: products only, no orders. */
   via?: "mcp";
+  /** Shopify only, when the brand's last product sync read Shopify: when it ran and whether it worked. */
+  lastSyncAt?: string;
+  lastSyncOk?: boolean;
 };
 
 export const authApi = {
