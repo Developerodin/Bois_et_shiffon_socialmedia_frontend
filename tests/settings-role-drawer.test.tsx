@@ -111,6 +111,27 @@ describe("RoleDrawer", () => {
     expect(screen.queryByText("Their version matches yours.")).toBeNull();
   });
 
+  it("closing with unsaved changes asks first; Keep editing stays, Discard closes", async () => {
+    const { onClose } = open(role());
+    fireEvent.click(await screen.findByLabelText(/Approve content for publishing/));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("Discard your changes to this role?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByText("Discard your changes to this role?")).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("closing with nothing changed closes at once", async () => {
+    const { onClose } = open(role());
+    await screen.findByLabelText(/Approve content for publishing/);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByText("Discard your changes to this role?")).toBeNull();
+  });
+
   it("Use their version loads theirs and keeps the drawer open", async () => {
     const theirs = role({ permissions: ["tasks.read"], updatedAt: "2026-12-08T11:00:00.000Z" });
     vi.spyOn(settingsApi, "updateRole").mockRejectedValueOnce(new ApiError(409, "x", "role.stale", { role: theirs }));
