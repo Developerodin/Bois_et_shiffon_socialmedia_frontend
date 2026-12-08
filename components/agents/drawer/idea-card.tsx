@@ -211,8 +211,9 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
   };
 
   if (compact && !open) {
-    // Wide: up to 4 marks and the dates beside the title. Narrow drawer (a container step on the drawer's @container,
-    // not the window): 2 marks, the dates on a second line.
+    // Wide: up to 4 marks and the dates beside the title. Narrow drawer or phone: 2 marks, the dates on a second line.
+    // A step on the drawer body's @container, never the window's: under 28rem (@max-md), as the narrowest drawer is
+    // 400 px and @max-sm (under 24rem) would never fire.
     const wide = compactMarks(o.channels, 4);
     const all = wide.marks.length + wide.more;
     const dates = compactDate(o, o.status === "SNOOZED" ? "snoozed" : "review", now, zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone).join(" · ");
@@ -228,13 +229,13 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
           {all > 0 && (
             <span role="img" aria-label={`Platforms: ${wide.label}`} className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
               {wide.marks.map((m, i) => (
-                <m.icon key={m.channel} className={`size-3.5 shrink-0${i >= 2 ? " @max-sm:hidden" : ""}`} />
+                <m.icon key={m.channel} className={`size-3.5 shrink-0${i >= 2 ? " @max-md:hidden" : ""}`} />
               ))}
-              {wide.more > 0 && <span className="@max-sm:hidden">+{wide.more}</span>}
-              {all > 2 && <span className="hidden @max-sm:inline">+{all - 2}</span>}
+              {wide.more > 0 && <span className="@max-md:hidden">+{wide.more}</span>}
+              {all > 2 && <span className="hidden @max-md:inline">+{all - 2}</span>}
             </span>
           )}
-          <span className="flex min-w-0 flex-1 items-baseline gap-2 @max-sm:flex-col @max-sm:gap-0">
+          <span className="flex min-w-0 flex-1 items-baseline gap-2 @max-md:flex-col @max-md:gap-0">
             <span className="min-w-0 max-w-full truncate text-sm font-medium">{title}</span>
             {dates && <span className="shrink-0 text-xs text-muted-foreground">{dates}</span>}
           </span>
