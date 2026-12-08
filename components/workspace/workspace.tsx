@@ -50,6 +50,7 @@ import { PerformanceSummary } from "@/components/workspace/performance-summary";
 import { FollowUpCounts } from "@/components/crm/follow-up-counts";
 import { RecentMenu } from "@/components/workspace/recent-menu";
 import { TOPBAR_SLOT_ID } from "@/components/shell/top-bar";
+import { setTopBarMoreItem } from "@/components/shell/top-bar-more";
 import { usePeek, type PeekItem } from "@/components/workspace/use-peek";
 import { reelHref } from "@/components/reels/href";
 import { Markdown } from "@/components/context/markdown";
@@ -369,6 +370,16 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
   }, [rKey, viewId, resolved]);
   const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
   useEffect(() => setTopSlot(document.getElementById(TOPBAR_SLOT_ID)), []);
+  // Recent, opened from its button or from More on a narrow phone. A competitor opens on its own page; the rest in the peek.
+  const openRecentRef = useRef<(v: View) => void>(() => {});
+  openRecentRef.current = (v) => (v.kind === "competitor" ? router.push(`/competitors?competitor=${encodeURIComponent(v.id)}`) : open(v));
+  const openRecent = useCallback((v: View) => openRecentRef.current(v), []);
+  // Below 380 px Recent's button gives way and Recent shows in the top bar's More menu (RecentMenu's variants).
+  useEffect(() => {
+    if (!rKey) return;
+    setTopBarMoreItem(<RecentMenu variant="sub" storageKey={rKey} base={base} docs={docs} agents={agents} canAgents={canAgents} onOpen={openRecent} />);
+    return () => setTopBarMoreItem(null);
+  }, [rKey, base, docs, agents, canAgents, openRecent]);
   // Buttons that point at a panel bring it into view: a collapsed or absent one is expanded or added (saved), then
   // scrolled to and flashed (panel-layout's reveal; the sidebar's ?panel= goes through `focus`). A revealed panel can sit under the peek, so an open peek closes first (asking about unsaved work).
   const revealRef = useRef<((id: PanelId) => void) | null>(null);
@@ -554,7 +565,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
       {/* The Overview's heading whichever panels are on the board (the greeting in Home is a paragraph). */}
       <h1 className="sr-only">Overview</h1>
       {/* A competitor opens on the Competitors page, its home now; the rest open in this peek. */}
-      {rKey && topSlot && createPortal(<RecentMenu storageKey={rKey} base={base} docs={docs} agents={agents} canAgents={canAgents} onOpen={(v) => (v.kind === "competitor" ? router.push(`/competitors?competitor=${encodeURIComponent(v.id)}`) : open(v))} />, topSlot)}
+      {rKey && topSlot && createPortal(<RecentMenu storageKey={rKey} base={base} docs={docs} agents={agents} canAgents={canAgents} onOpen={openRecent} />, topSlot)}
       <div className="relative min-h-0 flex-1">
         <PanelLayout panels={panels} presets={PRESETS} storageKey="ws.layout.v1" focus={focus} revealRef={revealRef} onOpenInPeek={(id) => open({ kind: "panel", id })} previewing={view.kind === "panel" ? view.id : null} />
         {peek.shown && (

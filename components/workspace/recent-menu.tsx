@@ -1,15 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { History } from "lucide-react";
 import type { AgentSummary } from "@/components/agents/api";
 import type { ContextDocsResponse } from "@/components/context/api";
 import { knownName } from "@/components/workspace/known-name";
 import { fetchShared } from "@/components/workspace/use-job";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { pickedFromMore } from "@/components/shell/top-bar-more";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { entryToView, readRecent, type RecentEntry } from "@/lib/recent";
+import { useMediaQuery } from "@/lib/media-query";
 import { timeAgo } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import { peekTitle, type View } from "@/lib/workspace-view";
 
 type Competitors = { state: "loading" } | { state: "failed" } | { state: "loaded"; names: Map<string, string> };
@@ -22,9 +25,19 @@ type Props = {
   /** Documents and agents are for roles that may read agents; for others their lists are never loaded. */
   canAgents: boolean;
   onOpen: (v: View) => void;
+  /**
+   * "button" (default): its own button in the top bar, hidden below 380 px. "sub": its rows as a group inside the top
+   * bar's More menu (top-bar-more.ts), only below 380 px; inline, since a submenu beside a menu at the screen's right
+   * edge has no room on a phone. 380 = the width where the phone header's 8 controls (40 px each, 16 px padding a side)
+   * still fit with 4 px between them; narrower, Recent moves into More (R11, 2026-12-08).
+   */
+  variant?: "button" | "sub";
 };
 
 type Row = { entry: RecentEntry; title: string; gone: boolean };
+
+/** From this width Recent has its own top bar button; below it, its rows sit in More (Props.variant). */
+const RECENT_BUTTON_MIN = "(min-width: 380px)";
 
 const KIND_LABEL: Record<RecentEntry["kind"], string> = { post: "Post", doc: "Document", agent: "Agent", competitor: "Competitor", task: "Task" };
 
@@ -75,35 +88,59 @@ export function RecentMenu(p: Props) {
     }
   };
 
+  const rows =
+    list.length === 0 ? (
+      <p className="px-2 py-2 text-sm text-muted-foreground">Nothing opened yet.</p>
+    ) : (
+      list.map((e) => {
+        const r = rowFor(e, p, competitors);
+        return (
+          <DropdownMenuItem key={`${e.kind}:${e.id}`} disabled={r.gone} onSelect={() => {
+              picked.current = true;
+              if (p.variant === "sub") pickedFromMore();
+              p.onOpen(entryToView(e));
+            }} className="flex-col items-start gap-0">
+            <span className="max-w-full truncate">{r.title}</span>
+            <span className="text-xs text-muted-foreground">
+              {KIND_LABEL[e.kind]} · {r.gone ? "No longer available" : timeAgo(e.at, now)}
+            </span>
+          </DropdownMenuItem>
+        );
+      })
+    );
+
+  if (p.variant === "sub") return <RecentGroup load={onOpenChange} rows={rows} />;
+
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <button type="button" id="recent-menu" className={tool}>
+        <button type="button" id="recent-menu" className={cn(tool, "max-[380px]:hidden")}>
           <History className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
           <span className="sr-only sm:not-sr-only">Recent</span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent data-recent align="end" className="w-72" onCloseAutoFocus={(e) => picked.current && e.preventDefault()}>
         <DropdownMenuLabel>Recently opened</DropdownMenuLabel>
-        {list.length === 0 ? (
-          <p className="px-2 py-2 text-sm text-muted-foreground">Nothing opened yet.</p>
-        ) : (
-          list.map((e) => {
-            const r = rowFor(e, p, competitors);
-            return (
-              <DropdownMenuItem key={`${e.kind}:${e.id}`} disabled={r.gone} onSelect={() => {
-                  picked.current = true;
-                  p.onOpen(entryToView(e));
-                }} className="flex-col items-start gap-0">
-                <span className="max-w-full truncate">{r.title}</span>
-                <span className="text-xs text-muted-foreground">
-                  {KIND_LABEL[e.kind]} · {r.gone ? "No longer available" : timeAgo(e.at, now)}
-                </span>
-              </DropdownMenuItem>
-            );
-          })
-        )}
+        {rows}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Recent inside More (variant "sub"): read when More opens (this mounts with its content), only below 380 px. */
+function RecentGroup({ load, rows }: { load: (open: boolean) => void; rows: ReactNode }) {
+  const wide = useMediaQuery(RECENT_BUTTON_MIN);
+  useEffect(() => {
+    if (!wide) load(true);
+    // Once per opening of More: `load` is a new function each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wide]);
+  if (wide) return null;
+  return (
+    <DropdownMenuGroup data-recent>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel>Recently opened</DropdownMenuLabel>
+      {rows}
+    </DropdownMenuGroup>
   );
 }

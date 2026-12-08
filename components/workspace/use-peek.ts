@@ -14,6 +14,17 @@ const parseWidth = (raw: string | null) => (raw ? clampPeekWidth(Number(raw), In
 export const clampPeekWidth = (w: number, viewport: number) => Math.round(Math.min(peekMax(viewport), Math.max(400, Number.isFinite(w) ? w : PEEK_WIDTH)));
 
 /**
+ * Where focus goes back to after a peek opened from Recent: Recent's own top bar button when it shows, else the More
+ * button (data-top-more), which holds Recent below 380 px while the button is hidden (recent-menu.tsx). A hidden button
+ * would take no focus and leave it on the page body.
+ */
+export function recentOpener(): HTMLElement | null {
+  const button = document.getElementById("recent-menu");
+  const shown = button && (typeof button.checkVisibility === "function" ? button.checkVisibility() : button.getClientRects().length > 0);
+  return shown ? button : document.querySelector<HTMLElement>("[data-top-more]");
+}
+
+/**
  * The peek's width on wide screens, remembered per browser (read after mount, so the first render matches the server's).
  * `width` is the saved width clamped to the current window (re-clamped when it resizes; the saved one is kept, so a
  * window made wide again gets it back), `max` the real cap. `resize` clamps and saves, unless `save` is false (mid-drag).
@@ -69,8 +80,8 @@ export function usePeek(item: PeekItem | null) {
     const a = document.activeElement;
     // Opening another item from inside the peek keeps the first opener.
     if (a instanceof HTMLElement && a !== document.body && !ref.current?.contains(a)) {
-      // From the Recent menu the focused element is a menu item that is about to unmount: the opener is the Recent button.
-      const el = a.closest("[data-recent]") ? document.getElementById("recent-menu") : a;
+      // From Recent the focused element is a menu item that is about to unmount: the opener is Recent's button, or More.
+      const el = a.closest("[data-recent]") ? recentOpener() : a;
       const panel = a.closest<HTMLElement>("[data-panel]")?.dataset.panel;
       opener.current = { el: el ?? a, head: panel ? "panel-head-" + panel : null };
     }
