@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { Crown, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageSection } from "@/components/ui/page-section";
+import { Notice } from "@/components/ui/notice";
 import {
   errorMessage,
   settingsApi,
@@ -17,12 +17,13 @@ import { toast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   ConfirmDialog,
-  ListSkeleton,
-  LoadError,
+  LoadedSection,
   formatDate,
   selectClass,
   useLoad,
+  type Load,
 } from "@/components/settings/shared";
+import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 
 const STATUS: Record<MemberStatus, { label: string }> = {
@@ -45,7 +46,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
     () => settingsApi.members(workspaceId).then((d) => ({ members: d.members ?? [], me: d.me })),
     [workspaceId],
   );
-  const { state, reload } = useLoad(fetcher);
+  const { state, reload } = useLoad(fetcher, { cacheKey: `members:${workspaceId}:-` });
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
@@ -59,7 +60,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   async function changeRole(member: Member, roleId: string, offerUndo = true) {
     if (roleId === member.role.id) return;
     setPending(member.id);
-    setStatus(null);
+    // The last line stays until this one's result replaces it (no jump while the request runs).
     try {
       await settingsApi.updateMember(workspaceId, member.id, roleId);
       const role = roles.find((r) => r.id === roleId);
@@ -135,90 +136,87 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
     );
   }
 
-  // Empty and error states are boxes of their own, so only the skeleton and the list go in the card.
-  const inCard = state.kind === "loading" || (state.kind === "ready" && state.data.members.length > 0);
-  let body: React.ReactNode;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading members" />;
-  else if (state.kind === "forbidden")
-    body = <EmptyState icon={Users} title="You can't view members" description="Your role can't see the member list." />;
-  else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
-  else if (state.data.members.length === 0)
-    body = <EmptyState icon={Users} title="No members yet" description="Invite someone from the Invitations tab." />;
-  else {
-    const members = state.data.members;
-    body = (
-      <>
-        {/* Desktop: table */}
-        <div className="-mx-5 hidden overflow-x-auto md:block">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border text-xs text-muted-foreground">
-              <tr>
-                <th scope="col" className="px-5 py-3 font-medium">Member</th>
-                <th scope="col" className="px-5 py-3 font-medium">Status</th>
-                <th scope="col" className="w-56 px-5 py-3 font-medium">Role</th>
-                <th scope="col" className="px-5 py-3 font-medium">Joined</th>
-                <th scope="col" className="w-14 px-5 py-3"><span className="sr-only">Actions</span></th>
+  // The list is the card's body; `me` rides along for the primary-owner check above.
+  const list: Load<Member[]> = state.kind === "ready" ? { kind: "ready", data: state.data.members } : state;
+  const body = (members: Member[]) => (
+    <>
+      {/* Table where the tab is 768 px or wider (1722, 1440, 1024), cards below (1280 with the assistant docked, 768, phones). */}
+      <div className="-mx-5 hidden overflow-x-auto @3xl/settings:block">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-border text-xs text-muted-foreground">
+            <tr>
+              <th scope="col" className="px-5 py-3 font-medium">Member</th>
+              <th scope="col" className="px-5 py-3 font-medium">Status</th>
+              <th scope="col" className="w-44 px-5 py-3 font-medium">Role</th>
+              <th scope="col" className="px-5 py-3 font-medium">Joined</th>
+              <th scope="col" className="w-24 px-5 py-3"><span className="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {members.map((m) => (
+              <tr key={m.id}>
+                <td className="px-5 py-4">
+                  <p className="font-medium text-foreground">{m.name ?? "—"}</p>
+                  <p className="text-xs text-muted-foreground">{m.email}</p>
+                </td>
+                <td className="px-5 py-4">
+                  <StatusBadge status={m.status}>{STATUS[m.status].label}</StatusBadge>
+                </td>
+                <td className="px-5 py-4">{roleControl(m)}</td>
+                <td className="px-5 py-4 text-muted-foreground">{formatDate(m.joinedAt, zones)}</td>
+                <td className="px-5 py-4">
+                  {/* Crown and bin side by side: a row stays one control tall. */}
+                  <div className="flex justify-end gap-1">{removeControl(m)}</div>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {members.map((m) => (
-                <tr key={m.id}>
-                  <td className="px-5 py-4">
-                    <p className="font-medium text-foreground">{m.name ?? "—"}</p>
-                    <p className="text-xs text-muted-foreground">{m.email}</p>
-                  </td>
-                  <td className="px-5 py-4">
-                    <StatusBadge status={m.status}>{STATUS[m.status].label}</StatusBadge>
-                  </td>
-                  <td className="px-5 py-4">{roleControl(m)}</td>
-                  <td className="px-5 py-4 text-muted-foreground">{formatDate(m.joinedAt, zones)}</td>
-                  <td className="px-5 py-4 text-right">{removeControl(m)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
-        {/* Mobile: cards */}
-        <ul className="-mx-5 divide-y divide-border md:hidden">
-          {members.map((m) => (
-            <li key={m.id} className="flex flex-col gap-4 px-5 py-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-foreground">{m.name ?? m.email}</p>
-                  {m.name ? <p className="truncate text-xs text-muted-foreground">{m.email}</p> : null}
-                </div>
-                <StatusBadge status={m.status}>{STATUS[m.status].label}</StatusBadge>
+      <ul className="-mx-5 divide-y divide-border @3xl/settings:hidden">
+        {members.map((m) => (
+          <li key={m.id} className="flex flex-col gap-4 px-5 py-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-medium text-foreground">{m.name ?? m.email}</p>
+                {m.name ? <p className="truncate text-xs text-muted-foreground">{m.email}</p> : null}
               </div>
-              <div className="flex items-center gap-2">
-                <div className="flex-1">{roleControl(m)}</div>
-                {removeControl(m)}
-              </div>
-              <p className="text-xs text-muted-foreground">Joined {formatDate(m.joinedAt, zones)}</p>
-            </li>
-          ))}
-        </ul>
-      </>
-    );
-  }
+              <StatusBadge status={m.status}>{STATUS[m.status].label}</StatusBadge>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="flex-1">{roleControl(m)}</div>
+              {removeControl(m)}
+            </div>
+            <p className="text-xs text-muted-foreground">Joined {formatDate(m.joinedAt, zones)}</p>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 
   return (
-    <div className="flex flex-col gap-5">
-      <p
-        aria-live="polite"
-        className={status?.ok ? "text-sm text-success empty:hidden" : "text-sm text-destructive empty:hidden"}
-      >
-        {status?.text}
-      </p>
-      <PageSection
+    <SettingsTab>
+      {/* Always mounted, so a screen reader hears each new line; the notice shows only when there is one. */}
+      <div aria-live="polite" className="empty:hidden">
+        {status ? <Notice tone={status.ok ? "ok" : "error"}>{status.text}</Notice> : null}
+      </div>
+      <LoadedSection
         id="members"
         title="Members"
         description="Everyone in this workspace and their workspace role. The primary owner created the workspace; only they can hand that over."
-        className={state.kind === "ready" ? "pb-0" : undefined}
+        className="pb-0"
+        state={list}
+        onRetry={reload}
+        loadingLabel="Loading members"
+        // The real rows (measured 2026-12-08): 69 px in the table, about 157 px as cards.
+        rowClass="h-40 @3xl/settings:h-[69px]"
+        inset
+        empty={<EmptyState icon={Users} title="No members yet" description="Invite someone from the Invitations tab." />}
+        forbidden={<EmptyState icon={Users} title="You can't view members" description="Your role can't see the member list." />}
       >
-        {inCard ? body : null}
-      </PageSection>
-      {inCard ? null : body}
+        {body}
+      </LoadedSection>
       <ConfirmDialog
         open={handingOver !== null}
         onOpenChange={(open) => !open && setHandingOver(null)}
@@ -229,6 +227,8 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
             : ""
         }
         confirmLabel="Hand over"
+        // Hand-over loses nothing (you stay an Owner): ink, not red (owner A5).
+        confirmVariant="default"
         onConfirm={async () => {
           if (!handingOver) return;
           await settingsApi.transferPrimaryOwner(workspaceId, handingOver.id);
@@ -255,6 +255,6 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
           onRolesChanged();
         }}
       />
-    </div>
+    </SettingsTab>
   );
 }
