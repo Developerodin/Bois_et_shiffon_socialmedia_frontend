@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settingsApi, type Role } from "@/components/settings/api";
+import { Holders } from "@/components/settings/role-card";
 import { RolesTab } from "@/components/settings/roles-tab";
 
 const held: Role = {
@@ -36,5 +37,19 @@ describe("RolesTab, a role the viewer holds", () => {
     show(["roles.read"]);
     expect(screen.queryByRole("button", { name: "Edit Lead" })).toBeNull();
     expect(screen.queryByText("You hold this role, so you can't edit it.")).toBeNull();
+  });
+});
+
+describe("Holders", () => {
+  it("people only on other projects read without a leading 'and'", async () => {
+    vi.spyOn(settingsApi, "roleHolders").mockResolvedValue({ total: 3, projects: [], otherPeople: 3 });
+    render(<Holders workspaceId="w" roleId="r1" />);
+    expect(await screen.findByText("3 people on other projects")).toBeTruthy();
+  });
+
+  it("after a listed project it reads 'and N people'", async () => {
+    vi.spyOn(settingsApi, "roleHolders").mockResolvedValue({ total: 2, projects: [{ brandId: "b", brandName: "B", count: 1, people: [] }], otherPeople: 1 });
+    render(<Holders workspaceId="w" roleId="r1" />);
+    expect(await screen.findByText("and 1 person on other projects")).toBeTruthy();
   });
 });

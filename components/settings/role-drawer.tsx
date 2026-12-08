@@ -51,7 +51,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
   const builtIn = !!base?.isSystem;
 
   const dirty = base
-    ? draft.name !== base.name || draft.description !== (base.description ?? "") || !sameSet(draft.selected, base.permissions)
+    ? draft.name.trim() !== base.name || draft.description.trim() !== (base.description ?? "") || !sameSet(draft.selected, base.permissions)
     : draft.name.trim() !== "" || draft.description.trim() !== "" || draft.selected.size > 0;
   useUnsavedGuard(dirty, { label: "the role" });
   const [askDiscard, setAskDiscard] = useState(false);
@@ -72,6 +72,8 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
     groups.set(p.category, [...(groups.get(p.category) ?? []), p]);
   }
   const diff = base ? permissionDiff(base.permissions, permissions) : [];
+  const [affectedShown, setAffectedShown] = useState(false);
+  if (diff.length && !affectedShown) setAffectedShown(true);
 
   function setSelected(update: (s: Set<string>) => void) {
     setDraft((d) => {
@@ -91,7 +93,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
     setError(null);
     try {
       if (base) {
-        const body = builtIn ? { permissions } : { name: draft.name.trim(), description: draft.description.trim() || undefined, permissions };
+        const body = builtIn ? { permissions } : { name: draft.name.trim(), description: draft.description.trim(), permissions }; // "" clears it
         // Only when the server sent updatedAt (an older one would ignore it).
         await settingsApi.updateRole(workspaceId, base.id, expectedUpdatedAt ? { ...body, expectedUpdatedAt } : body);
       } else {
@@ -249,8 +251,9 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
                   );
                 })
               )}
-              {base && diff.length ? (
-                <section aria-labelledby={`${id}-affected`} className="flex flex-col gap-2">
+              {base && affectedShown ? (
+                // Stays mounted once shown (hidden while nothing changes), so ticking a key back doesn't refetch the holders.
+                <section aria-labelledby={`${id}-affected`} className={cn("flex flex-col gap-2", !diff.length && "hidden")}>
                   <h3 id={`${id}-affected`} className="text-sm font-medium">Before you save</h3>
                   <DiffLines diff={diff} />
                   {canSeeHolders ? <Holders workspaceId={workspaceId} roleId={base.id} title="Who is affected" /> : null}

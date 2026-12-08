@@ -164,7 +164,8 @@ function HolderList({ data }: { data: RoleHolders }) {
       {!named && !data.projects ? <p>{peopleLabel(data.total)}</p> : null}
       {data.otherPeople ? (
         <p className="text-muted-foreground">
-          and {peopleLabel(data.otherPeople)} on other projects
+          {data.projects?.length ? "and " : ""}
+          {peopleLabel(data.otherPeople)} on other projects
         </p>
       ) : null}
       {named && shown < listable ? (

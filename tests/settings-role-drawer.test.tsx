@@ -132,6 +132,33 @@ describe("RoleDrawer", () => {
     expect(screen.queryByText("Discard your changes to this role?")).toBeNull();
   });
 
+  it("an emptied description is sent as \"\", so it clears", async () => {
+    const update = vi.spyOn(settingsApi, "updateRole").mockResolvedValue({ role: role() });
+    open(role({ description: "Old text" }));
+    fireEvent.change(await screen.findByLabelText("Description (optional)"), { target: { value: "  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0]![2]).toMatchObject({ description: "" });
+  });
+
+  it("spaces alone don't count as a change, so closing doesn't ask", async () => {
+    const { onClose } = open(role());
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Lead " } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("ticking a key back keeps Who is affected mounted: one holders fetch", async () => {
+    open(role());
+    const approve = await screen.findByLabelText(/Approve content for publishing/);
+    fireEvent.click(approve);
+    await screen.findByText("Who is affected");
+    fireEvent.click(approve);
+    fireEvent.click(approve);
+    await screen.findByText("Who is affected");
+    expect(settingsApi.roleHolders).toHaveBeenCalledTimes(1);
+  });
+
   it("Use their version loads theirs and keeps the drawer open", async () => {
     const theirs = role({ permissions: ["tasks.read"], updatedAt: "2026-12-08T11:00:00.000Z" });
     vi.spyOn(settingsApi, "updateRole").mockRejectedValueOnce(new ApiError(409, "x", "role.stale", { role: theirs }));
