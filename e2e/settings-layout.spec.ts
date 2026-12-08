@@ -200,7 +200,8 @@ test.describe("owner", () => {
     // Connect pressed on /connections: the callback lands on Settings and goes back there with the result.
     await page.evaluate(() => window.sessionStorage.setItem("connect-return", "/connections"));
     await page.goto(`/settings?tab=connections&connected=${encodeURIComponent(CONNECTED)}`);
-    await expect(page).toHaveURL(/\/connections\?/);
+    // /connections then drops the one-time ?connected= itself, so match the path only (the query may already be gone).
+    await expect(page).toHaveURL(/\/connections(\?|$)/);
     await expect(okNotice).toBeVisible();
   });
 
