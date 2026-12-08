@@ -94,7 +94,7 @@ export function InstagramReel({ view, name, failed, onFailed }: MockProps) {
   const url = view.video?.url ?? null;
   const broken = !url || failed.has("video");
   return (
-    <article aria-label="Instagram Reel preview" style={PLATFORM_FONT} className="relative mx-auto aspect-[9/16] w-full max-w-[420px] overflow-hidden rounded-lg bg-black text-white">
+    <article aria-label="Instagram Reel preview" style={PLATFORM_FONT} className="relative mx-auto aspect-[9/16] w-full overflow-hidden rounded-lg bg-black text-white">
       {broken ? (
         <div role="img" aria-label="The video couldn't be played" className="flex size-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-neutral-300">
           <VideoOff aria-hidden className="size-7" />
@@ -130,7 +130,7 @@ export function InstagramStory({ view, name, failed, onFailed }: MockProps) {
   const shown = !!f?.url && !failed.has(key);
   return (
     <div className="flex w-full flex-col gap-4">
-      <article aria-label="Instagram Story preview" style={PLATFORM_FONT} className="relative mx-auto aspect-[9/16] w-full max-w-[420px] overflow-hidden rounded-lg bg-neutral-900 text-white">
+      <article aria-label="Instagram Story preview" style={PLATFORM_FONT} className="relative mx-auto aspect-[9/16] w-full overflow-hidden rounded-lg bg-neutral-900 text-white">
         {!f ? (
           <p className="flex size-full items-center justify-center p-6 text-center text-sm text-neutral-300">This story has no frames yet.</p>
         ) : shown && f.kind === "video" ? (

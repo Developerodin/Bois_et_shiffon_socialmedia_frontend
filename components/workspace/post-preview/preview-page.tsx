@@ -23,6 +23,12 @@ const DEVICES: { id: Device; label: string }[] = [{ id: "mobile", label: "Mobile
 const WIDTH: Record<Device, string> = { mobile: "max-w-[400px]", desktop: "max-w-[540px]", expanded: "max-w-[820px]" };
 const QUALITY: Record<string, string> = { PASS: "Passed", WARN: "Passed with warnings", BLOCKER: "Has blockers" };
 
+/**
+ * What a media load error does: the first one in a view fetches the same version again (its keys newly signed: an
+ * expired link is the usual cause); any after that shows the placeholder.
+ */
+export const mediaFailure = (resignedAlready: boolean): "resign" | "placeholder" => (resignedAlready ? "placeholder" : "resign");
+
 type Load = { state: "loading" } | { state: "failed"; message?: string } | { state: "missing" } | { state: "draftGone" } | { state: "ok"; data: PreviewResponse };
 
 /**
@@ -81,7 +87,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   }, [fetchView, tries]);
 
   const onFailed = useCallback((key: string) => {
-    if (!resigned.current) {
+    if (mediaFailure(resigned.current) === "resign") {
       resigned.current = true;
       // The same version again: the same keys, newly signed. Its links replace the old ones in place.
       void fetchView().then((r) => (r.state === "ok" ? setLoad(r) : setFailed((f) => new Set(f).add(key))));
@@ -124,9 +130,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
             <h1 className="text-xl font-semibold break-words">{item ? `Preview: ${item.title}` : "Post preview"}</h1>
             {item && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                <span>{entry ? `${entry.platform} · ${entry.format}` : CHANNEL_LABEL[item.channel] ?? item.channel}</span>
-                {name && <span>· {name}</span>}
-                {view && <span>· {unsaved ? "unsaved edit" : `draft v${saved?.version}`}</span>}
+                <span>{[entry ? `${entry.platform} · ${entry.format}` : CHANNEL_LABEL[item.channel] ?? item.channel, name, view ? (unsaved ? "unsaved edit" : `draft v${saved?.version}`) : ""].filter(Boolean).join(" · ")}</span>
                 <StatusBadge tone={label.tone} className="px-2">{label.text}</StatusBadge>
                 <StatusBadge status={item.status} quiet className="px-2">{STATUS_LABEL[item.status] ?? item.status}</StatusBadge>
               </div>
@@ -166,6 +170,14 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
             onAccount={(id) => set("account", id)}
             onVersion={(n) => set("v", n)}
           />
+          {saved && !saved.latest && (
+            <p role="status" className="rounded-2xl border border-border bg-card px-4 py-3 text-sm">
+              v{saved.version} is not what publishes: v{data.versions[0]?.version} is the latest draft{saved.state === "approvedEarlier" ? ", and v" + saved.version + "'s approval no longer holds" : ""}.
+            </p>
+          )}
+          {unsaved && (
+            <p role="status" className="rounded-2xl border border-border bg-card px-4 py-3 text-sm">Unsaved: your edit as typed in the editor. It isn&rsquo;t saved or approved.</p>
+          )}
           {view?.readiness && !view.readiness.ready && (
             <div role="status" className="rounded-2xl border border-warning/40 bg-card px-4 py-3 text-sm">
               <p className="font-medium">Publishing blocked{unsaved ? " (if saved as it is)" : ""}</p>
@@ -175,8 +187,8 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
             </div>
           )}
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <div className="flex min-w-0 justify-center rounded-2xl border border-border bg-[#fafafa] px-3 py-6 sm:px-6">
-              <div className={cn("w-full", entry?.vertical ? "max-w-[420px]" : WIDTH[device])}>
+            <div className="flex min-w-0 justify-center sm:rounded-2xl sm:border sm:border-border sm:bg-[#fafafa] sm:px-6 sm:py-6">
+              <div className={cn("w-full", entry?.vertical ? "max-w-[min(420px,calc((100dvh-8rem)*9/16))] min-w-[280px] max-sm:max-w-full" : WIDTH[device])}>
                 {!view ? (
                   <p className="text-sm text-muted-foreground">This post has no draft yet. Its agents write the first one.</p>
                 ) : entry ? (
@@ -239,8 +251,9 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
           </select>
         </label>
       )}
-      <div className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-        <span id="device-label">View</span>
+      {/* A phone already is the mobile view: no Desktop or Expanded there. */}
+      <div className="flex flex-col gap-1 text-xs font-medium text-muted-foreground max-sm:hidden">
+        <span>View</span>
         <Segmented label="View" value={vertical ? "mobile" : device} onChange={onDevice} options={DEVICES.map((d) => ({ ...d, disabled: vertical && d.id !== "mobile" }))} />
       </div>
     </div>
