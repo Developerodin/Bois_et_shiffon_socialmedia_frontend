@@ -86,14 +86,22 @@ export const sortRefused = (f: IdeasFilter, status: number | null, detail: strin
 
 const memoryKey = (base: string, kind: IdeasFilterKind) => `${kind}:${base}`;
 
+/**
+ * The drawer's saved filter carries `v`. Before Best first (v absent) a saved sort=best was only the old default, so
+ * it is read as Best first, once: every write since stores v 2, so Scout's ranking chosen after the change sticks
+ * (owner, Phase 3 answer 1). Recently found and Previously overlooked were always a choice and stay.
+ */
+const DRAWER_FILTER_VERSION = 2;
+const fromBeforeBestFirst = (raw: Partial<Record<keyof IdeasFilter | "v", unknown>>) => raw.v !== DRAWER_FILTER_VERSION && raw.sort === "best";
+
 /** The saved filter for a brand, cleaned; one object per change, so React sees no change between. */
 export function readIdeasFilter(base: string, kind: IdeasFilterKind = "panel"): IdeasFilter {
   const known = memory.get(memoryKey(base, kind));
   if (known) return known;
   let saved: IdeasFilter = DEFAULTS[kind];
   try {
-    const raw = JSON.parse(window.sessionStorage.getItem(storageKey(base, kind)) ?? "null") as Partial<Record<keyof IdeasFilter, unknown>> | null;
-    if (raw) saved = cleanIdeasFilter(raw, kind);
+    const raw = JSON.parse(window.sessionStorage.getItem(storageKey(base, kind)) ?? "null") as Partial<Record<keyof IdeasFilter | "v", unknown>> | null;
+    if (raw) saved = cleanIdeasFilter(kind === "drawer" && fromBeforeBestFirst(raw) ? { ...raw, sort: undefined } : raw, kind);
   } catch {
     // No storage (private window, server render) or a bad entry: the default.
   }
@@ -105,7 +113,7 @@ export function writeIdeasFilter(base: string, next: IdeasFilter, kind: IdeasFil
   const clean = cleanIdeasFilter(next, kind);
   memory.set(memoryKey(base, kind), clean);
   try {
-    window.sessionStorage.setItem(storageKey(base, kind), JSON.stringify(clean));
+    window.sessionStorage.setItem(storageKey(base, kind), JSON.stringify(kind === "drawer" ? { ...clean, v: DRAWER_FILTER_VERSION } : clean));
   } catch {
     // Storage full or blocked: the filter still holds for this page's life.
   }
