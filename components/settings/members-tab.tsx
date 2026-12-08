@@ -82,6 +82,10 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
     open();
   };
   const data = state.kind === "ready" ? state.data : null;
+  // The list as it is now, for a role change that resolves after another one (or an Undo): never the list of the
+  // render the click came from.
+  const latest = useRef(data);
+  latest.current = data;
   const me = data?.me ?? null;
   const iAmPrimary = !!data?.members.some((m) => m.isPrimaryOwner && m.userId === me);
   const manage = can.has("members.manage") && roles.length > 0;
@@ -95,7 +99,8 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
     try {
       const { member: updated } = await settingsApi.updateMember(workspaceId, member.id, roleId);
       // The answer is the changed row: put it in place, no second read of the list.
-      if (data && updated) set({ ...data, members: data.members.map((m) => (m.id === updated.id ? updated : m)) });
+      const now = latest.current;
+      if (now && updated) set({ ...now, members: now.members.map((m) => (m.id === updated.id ? updated : m)) });
       else reload();
       const role = roles.find((r) => r.id === roleId);
       const who = nameOf(member);
