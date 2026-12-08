@@ -57,7 +57,11 @@ export function SocialLanding({ workspaceId, brandId, canSeeConnections, canMana
     <>
       {/* One row: the figures fill the width, the page's buttons at its right end; under each other on a narrow page. */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-[min(100%,30rem)] flex-1">{data && <Figures summary={data} items={posts.data} conns={conns} />}</div>
+        {/* While the summary loads, a placeholder the figures' height (4.5rem: a label and a number in a card), so the
+            workflow card below doesn't jump 72 px when they arrive (R11). A failed load says so in Your channels. */}
+        <div className="min-w-[min(100%,30rem)] flex-1">
+          {data ? <Figures summary={data} items={posts.data} conns={conns} /> : !failed && <ListSkeleton label="Loading the figures" rows={1} rowClass="h-[4.5rem]" />}
+        </div>
         <div className="flex max-w-full flex-wrap gap-2">
           <PlanWithAgents base={base} perms={perms} conns={conns} label="Create with agents" variant="outline" />
           {actions}
