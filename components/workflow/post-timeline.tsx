@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
  * drawer's section strip lists it only then); its heading (tabIndex -1) takes focus when the strip goes to it
  * (SectionStrip, through goToSection).
  */
-export function PostTimeline({ base, itemId, refreshKey, onShown }: { base: string; itemId: string; refreshKey: string; onShown?: (shown: boolean) => void }) {
+export function PostTimeline({ base, itemId, refreshKey, onShown, needsPerson = false }: { base: string; itemId: string; refreshKey: string; onShown?: (shown: boolean) => void; /** The draft waits for a person (timelineSteps). */ needsPerson?: boolean }) {
   const times = useBrandTimes(base);
   const [data, setData] = useState<Timeline | null>(null);
   useEffect(() => {
@@ -37,7 +37,7 @@ export function PostTimeline({ base, itemId, refreshKey, onShown }: { base: stri
     return () => onShown?.(false);
   }, [shown, onShown]);
   if (!data || !shown) return null;
-  const steps = timelineSteps(data);
+  const steps = timelineSteps(data, needsPerson);
 
   return (
     <section aria-labelledby="timeline-h" className="border-t border-border pt-5">

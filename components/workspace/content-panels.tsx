@@ -1653,7 +1653,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded }: { b
           <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
 
           {/* Last, after the approvals and posting tries: the post's steps from idea to published and the agents' runs. */}
-          <PostTimeline base={base} itemId={item.id} refreshKey={`${item.status}:${item.latest?.version ?? 0}:${item.latest?.check?.overall ?? ""}`} onShown={setTimelineShown} />
+          <PostTimeline base={base} itemId={item.id} refreshKey={`${item.status}:${item.latest?.version ?? 0}:${item.latest?.check?.overall ?? ""}`} onShown={setTimelineShown} needsPerson={item.status === "BLOCKED" || (item.status === "DRAFT_REVIEW" && !!item.needsAttention)} />
         </div>
       )}
     </div>

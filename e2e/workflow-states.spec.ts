@@ -18,18 +18,20 @@ const seed = process.env.E2E_WF_SEED ? (JSON.parse(readFileSync(process.env.E2E_
  * What each seeded state's dialog says: the headline (role=status), the status pill beside the title, and the buttons
  * it offers or must not. `badgeNot`: words the pill must not say in that state (a soft check, so the rest still runs).
  */
-const EXPECT: Record<string, { title: RegExp; badge: RegExp; badgeNot?: RegExp; buttons: string[]; absent?: string[] }> = {
+/** A paid stage's button: its label, then its price (" · 5 credits") unless the workspace never runs out of credits. */
+const paid = (label: string) => new RegExp(String.raw`^${label}( · \d+ credits?)?$`);
+const EXPECT: Record<string, { title: RegExp; badge: RegExp; badgeNot?: RegExp; buttons: (string | RegExp)[]; absent?: (string | RegExp)[] }> = {
   scouting: { title: /^Scout is discovering content ideas$/, badge: /^Scout is finding ideas$/, buttons: ["Continue in background", "Cancel workflow"] },
   planning: { title: /^Planner is building your content plan$/, badge: /^Planning posts$/, buttons: ["Continue in background", "Cancel workflow"] },
   // The Brief writer at work: the pill must not say drafts are being written.
   briefing: { title: /^Brief writer is writing the post briefs$/, badge: /./, badgeNot: /drafts/i, buttons: ["Continue in background", "Cancel workflow"] },
   creating: { title: /^Creator is writing the drafts$/, badge: /^Writing drafts$/, buttons: ["Continue in background", "Cancel workflow"] },
   checking: { title: /^Quality is checking the drafts$/, badge: /^Checking drafts$/, buttons: ["Continue in background", "Cancel workflow"] },
-  "review-ideas": { title: /^Waiting for your approval$/, badge: /^Ideas ready for your review$/, buttons: ["Review later", "Cancel workflow", "Plan 2 ideas"] },
+  "review-ideas": { title: /^Waiting for your approval$/, badge: /^Ideas ready for your review$/, buttons: ["Review later", "Cancel workflow", paid("Plan 2 ideas")] },
   "review-plan": { title: /^Waiting for your approval$/, badge: /^Plan ready for your review$/, buttons: ["Review later", "Cancel workflow", "Approve the plan (3 posts)"] },
   "review-briefs": { title: /^Waiting for your approval$/, badge: /^Briefs ready for your review$/, buttons: ["Review later", "Cancel workflow", "Approve the briefs"] },
-  failed: { title: /^Planner failed$/, badge: /^A step failed$/, buttons: ["Close", "Cancel workflow", "Try again"] },
-  cancelled: { title: /^Workflow cancelled$/, badge: /^Cancelled$/, buttons: ["Close"], absent: ["Cancel workflow", "Try again"] },
+  failed: { title: /^Planner failed$/, badge: /^A step failed$/, buttons: ["Close", "Cancel workflow", paid("Try again")] },
+  cancelled: { title: /^Workflow cancelled$/, badge: /^Cancelled$/, buttons: ["Close"], absent: ["Cancel workflow", paid("Try again")] },
   done: { title: /^3 drafts ready · 1 needs attention · 1 approved$/, badge: /^Done/, buttons: ["Close", "Review drafts"], absent: ["Cancel workflow"] },
   // Nothing was made: the pill must not say posts await approval.
   "done-empty": { title: /^No drafts were made$/, badge: /^Done/, badgeNot: /await approval/i, buttons: ["Close"], absent: ["Review drafts", "Cancel workflow"] },
@@ -81,7 +83,7 @@ for (const width of [1440, 390]) {
         await expect(badge).toHaveText(want.badge);
         if (want.badgeNot) expect.soft(await badge.innerText(), "status pill wording").not.toMatch(want.badgeNot);
         // The footer's buttons (the dialog's X is also named Close, so the last match is the footer's).
-        const action = (b: string) => dialog.getByRole("button", { name: b, exact: true }).or(dialog.getByRole("link", { name: b, exact: true }));
+        const action = (b: string | RegExp) => dialog.getByRole("button", { name: b, exact: true }).or(dialog.getByRole("link", { name: b, exact: true }));
         for (const b of want.buttons) await expect(action(b).last()).toBeVisible();
         for (const b of want.absent ?? []) await expect(action(b)).toHaveCount(0);
         // Let the entrance and one-shots settle before the picture.

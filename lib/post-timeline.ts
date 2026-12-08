@@ -30,14 +30,20 @@ const RUN_LABEL: Record<string, string> = { QUEUED: "Queued", RUNNING: "Running"
  */
 const ENDED = ["CANCELLED", "REJECTED", "PUBLISHED", "REVIEWED"];
 
+/** The next step of a draft the agents left to a person: blocked, or out of automatic rewrites (Needs attention). */
+export const NEEDS_PERSON = "Needs a person";
+
 /**
  * The steps to list: every step reached (an idea-less post has no Idea), then the next one as "next" unless the post
- * was cancelled or rejected, or has gone out. `at`: null when no row dates the step (shown undated).
+ * was cancelled or rejected, or has gone out. `at`: null when no row dates the step (shown undated). `needsPerson`: the
+ * draft is blocked and waits for a person (a BLOCKED post, or a Needs-attention draft), so the next step says so
+ * instead of naming the stage it can't reach on its own.
  */
-export function timelineSteps(t: Pick<PostTimeline, "status" | "stages">): { key: string; label: string; at: string | null; next: boolean }[] {
+export function timelineSteps(t: Pick<PostTimeline, "status" | "stages">, needsPerson = false): { key: string; label: string; at: string | null; next: boolean }[] {
   const reached = t.stages.filter((s) => s.reached).map((s) => ({ key: s.key, label: TIMELINE_STEP_LABEL[s.key] ?? s.key, at: s.at, next: false }));
   const upcoming = ENDED.includes(t.status) ? undefined : t.stages.find((s) => !s.reached && s.key !== "idea");
-  return upcoming ? [...reached, { key: upcoming.key, label: TIMELINE_STEP_LABEL[upcoming.key] ?? upcoming.key, at: null, next: true }] : reached;
+  if (!upcoming) return reached;
+  return [...reached, { key: upcoming.key, label: needsPerson ? NEEDS_PERSON : (TIMELINE_STEP_LABEL[upcoming.key] ?? upcoming.key), at: null, next: true }];
 }
 
 /** An agent run's row: the agent's name and its run's state in words. */

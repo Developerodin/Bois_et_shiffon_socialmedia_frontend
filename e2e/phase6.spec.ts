@@ -17,9 +17,9 @@ import { SHELL_COOKIE_BRAND, SHELL_COOKIE_WORKSPACE } from "@/shared";
  * named by E2E_PHASE6_SIBLING_POST=<post title>), E2E_PHASE6_CAMPAIGN=<campaign name>, E2E_PHASE6_PIN=<pin post id>,
  * E2E_PHASE6_OWN=<post id of a draft the owner wrote>. The wizard test starts one workflow (mock AI) and cancels it.
  * It reads the seed's own titles and dates (2026-12-10 "Le tabouret Oscar pour Noël", "Commode Lucie — à revoir", the
- * December month), so it fits that seed only: see the run notes. The India-midnight test fails while the bug it shows is
- * open (Create with agents offered on the person's own today). Screenshots go to E2E_SHOT_DIR (default e2e/screenshots/,
- * git-ignored).
+ * December month), so it fits that seed only: see the run notes. The India-midnight test answers the brand's zone read
+ * with Asia/Kolkata in the browser, so it passes whatever zone the seeded brand has. Screenshots go to E2E_SHOT_DIR
+ * (default e2e/screenshots/, git-ignored).
  */
 test.setTimeout(240_000);
 const SHOTS = process.env.E2E_SHOT_DIR ?? path.join(__dirname, "screenshots");
@@ -664,8 +664,13 @@ test.describe("hydration", () => {
 
 test.describe("day presets just after local midnight east of UTC", () => {
   // 00:30 in India on Dec 1 is still Nov 30 in UTC: the person's today is Dec 1, the server's "tomorrow" is Dec 1 too.
+  // "Today" follows the brand's zone, not the browser's, so the brand is pinned to India here too: the brand's zone
+  // read is answered in the browser (nothing is written), whatever zone the seeded brand has.
   test.use({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Kolkata" });
   test("today's cell does not offer Create with agents", async ({ page }) => {
+    await page.route(`**/api/v1/workspaces/${pick![0]}/brands/${pick![1]}/time-zone`, (route) =>
+      route.request().method() === "GET" ? route.fulfill({ json: { timeZone: "Asia/Kolkata", timeZoneSet: true } }) : route.fallback(),
+    );
     await page.clock.install({ time: new Date("2026-11-30T19:00:00Z") });
     await calendar(page);
     await toMonth(page);

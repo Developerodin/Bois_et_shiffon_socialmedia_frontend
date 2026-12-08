@@ -18,6 +18,14 @@ describe("a post's timeline steps", () => {
     expect(steps.find((s) => s.key === "awaiting")!.at).toBeNull();
   });
 
+  it("a draft left to a person (blocked, or out of automatic rewrites) reads Next: Needs a person", () => {
+    const steps = timelineSteps({ status: "DRAFT_REVIEW", stages: stages(["planned", "brief", "draft", "checked"]) }, true);
+    expect(steps.at(-1)).toMatchObject({ key: "awaiting", label: "Needs a person", next: true });
+    expect(timelineSteps({ status: "DRAFT_REVIEW", stages: stages(["planned", "brief", "draft", "checked"]) }).at(-1)!.label).toBe("Awaiting approval");
+    // Nothing left to do: no next step to reword.
+    expect(timelineSteps({ status: "CANCELLED", stages: stages(["planned"]) }, true).some((s) => s.next)).toBe(false);
+  });
+
   it("shows no next step once cancelled or rejected, nor after Published", () => {
     expect(timelineSteps({ status: "CANCELLED", stages: stages(["planned"]) }).map((s) => s.key)).toEqual(["planned"]);
     expect(timelineSteps({ status: "PUBLISHED", stages: stages(["idea", "planned", "brief", "draft", "checked", "awaiting", "approved", "scheduled", "published"]) }).some((s) => s.next)).toBe(false);
