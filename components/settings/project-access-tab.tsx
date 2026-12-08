@@ -4,17 +4,17 @@ import { useCallback, useState } from "react";
 import { FolderLock, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageSection } from "@/components/ui/page-section";
 import { Input } from "@/components/ui/input";
-import { errorMessage, settingsApi } from "@/components/settings/api";
+import { Notice } from "@/components/ui/notice";
+import { errorMessage, settingsApi, type ProjectPeople } from "@/components/settings/api";
 import {
   ConfirmDialog,
-  ListSkeleton,
-  LoadError,
+  LoadedSection,
   formatDate,
   selectClass,
   useLoad,
 } from "@/components/settings/shared";
+import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { brandBase } from "@/lib/tasks-api";
 
@@ -24,7 +24,7 @@ type Props = { workspaceId: string; brandId: string; canManage: boolean };
 export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
   const fetcher = useCallback(() => settingsApi.projectPeople(workspaceId, brandId), [workspaceId, brandId]);
   const { zones } = useBrandTimes(brandBase(workspaceId, brandId));
-  const { state, reload } = useLoad(fetcher);
+  const { state, reload } = useLoad(fetcher, { cacheKey: `project:${workspaceId}:${brandId}` });
   const [status, setStatus] = useState<{ ok: boolean; text: string; link?: string } | null>(null);
   const [email, setEmail] = useState("");
   const [roleId, setRoleId] = useState("");
@@ -36,7 +36,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
 
   async function run(key: string, fn: () => Promise<void>) {
     setBusy(key);
-    setStatus(null);
+    // The last line stays until this one's result replaces it (no jump while the request runs).
     try {
       await fn();
       reload();
@@ -62,17 +62,9 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
     });
   }
 
-  // Empty and error states are boxes of their own, so only the skeleton and the list go in the card.
-  const inCard = state.kind === "loading" || state.kind === "ready";
-  let body: React.ReactNode;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading project access" />;
-  else if (state.kind === "forbidden")
-    body = <EmptyState icon={FolderLock} title="You can't see this project's people" description="Ask a project admin for access." />;
-  else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
-  else {
-    const { viaWorkspace, people, invitations } = state.data;
-    const row = "flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between";
-    body = (
+  const list = ({ viaWorkspace, people, invitations }: ProjectPeople) => {
+    const row = "flex flex-col gap-3 px-5 py-4 @2xl/settings:flex-row @2xl/settings:items-center @2xl/settings:justify-between";
+    return (
       <ul className="-mx-5 divide-y divide-border">
         {people.map((p) => (
           <li key={p.id} className={row}>
@@ -123,50 +115,57 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
         ))}
       </ul>
     );
-  }
+  };
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageSection
+    <SettingsTab>
+      <LoadedSection
         id="project"
         title="Project access"
         description="People working on this project. Someone invited here sees only this project, with the role you pick. Workspace owners and admins reach every project."
-        className={state.kind === "ready" ? "pb-0" : undefined}
+        className="pb-0"
+        state={state}
+        onRetry={reload}
+        loadingLabel="Loading project access"
+        // The real rows (measured 2026-12-08): 73 px side by side, 105–121 px stacked.
+        rowClass="h-28 @2xl/settings:h-[73px]"
+        inset
+        forbidden={<EmptyState icon={FolderLock} title="You can't see this project's people" description="Ask a project admin for access." />}
       >
-        {inCard ? (
+        {(data) => (
           <>
-      {canManage && state.kind === "ready" ? (
-        <form onSubmit={add} className="flex flex-col gap-2 pb-4 sm:flex-row sm:items-end">
-          <label className="flex flex-1 flex-col gap-1.5 text-sm">
-            <span className="text-muted-foreground">Colleague&apos;s email</span>
-            <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" />
-          </label>
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span className="text-muted-foreground">Project role</span>
-            <select value={pickedRole} onChange={(e) => setRoleId(e.target.value)} className={selectClass}>
-              {roles.map((r) => (
-                <option key={r.id} value={r.id} title={r.description ?? undefined}>{r.name}</option>
-              ))}
-            </select>
-          </label>
-          <Button type="submit" disabled={busy === "add" || !pickedRole}>
-            <UserPlus /> {busy === "add" ? "Adding…" : "Add to project"}
-          </Button>
-        </form>
-      ) : null}
-      <div aria-live="polite" className="empty:hidden pb-4">
-        {status ? (
-          <p className={status.ok ? "text-sm text-success" : "text-sm text-destructive"}>
-            {status.text}
-            {status.link ? <Input readOnly value={status.link} onFocus={(e) => e.currentTarget.select()} className="mt-2 font-mono text-xs" /> : null}
-          </p>
-        ) : null}
-      </div>
-      {body}
+            {canManage ? (
+              <form onSubmit={add} className="flex max-w-3xl flex-col gap-2 pb-4 @2xl/settings:flex-row @2xl/settings:items-end">
+                <label className="flex flex-1 flex-col gap-1.5 text-sm">
+                  <span className="text-muted-foreground">Colleague&apos;s email</span>
+                  <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" />
+                </label>
+                <label className="flex flex-col gap-1.5 text-sm">
+                  <span className="text-muted-foreground">Project role</span>
+                  <select value={pickedRole} onChange={(e) => setRoleId(e.target.value)} className={selectClass}>
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id} title={r.description ?? undefined}>{r.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <Button type="submit" disabled={busy === "add" || !pickedRole}>
+                  <UserPlus /> {busy === "add" ? "Adding…" : "Add to project"}
+                </Button>
+              </form>
+            ) : null}
+            {/* Always mounted, so a screen reader hears each new line; the notice shows only when there is one. */}
+            <div aria-live="polite" className="pb-4 empty:hidden">
+              {status ? (
+                <Notice tone={status.ok ? "ok" : "error"}>
+                  {status.text}
+                  {status.link ? <Input readOnly value={status.link} onFocus={(e) => e.currentTarget.select()} className="mt-2 font-mono text-xs" /> : null}
+                </Notice>
+              ) : null}
+            </div>
+            {list(data)}
           </>
-        ) : null}
-      </PageSection>
-      {inCard ? null : body}
+        )}
+      </LoadedSection>
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
@@ -180,7 +179,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage }: Props) {
           reload();
         }}
       />
-    </div>
+    </SettingsTab>
   );
 }
 
