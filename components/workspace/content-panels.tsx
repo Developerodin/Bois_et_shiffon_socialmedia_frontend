@@ -545,6 +545,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   }, [base]);
   // List or Month, remembered per browser; read after mount so the server render and the first client render agree.
   // A link's ?at= opens Month for this visit only (set, not saved).
+  // Keep this call above the ?at= effect below: the hook sets the saved view first, then that effect overrides it for the visit.
   const { value: view, set: setView, pick: pickView } = useStoredChoice<CalendarView>(VIEW_KEY, parseCalendarView, "list");
   const viewSwitch = (
     // One height with the toolbar's buttons and selects (32 px); the chosen view carries the --control outline chosen tabs use.
