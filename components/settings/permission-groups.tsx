@@ -76,3 +76,40 @@ export function PermissionGroups({ permissions, showKeys }: { permissions: reado
     </div>
   );
 }
+
+const KEYS = new Set<string>(PERMISSIONS.map(([key]) => key));
+const DESCRIPTION = new Map<string, string>(PERMISSIONS.map(([key, , description]) => [key, description]));
+
+/**
+ * Why the editor can't give a key, or null. From the editor's workspace permissions (my-permissions without a
+ * project), as the server's checks run: holding workspace.manage (an owner) gives anything; otherwise ownership powers
+ * never, and nothing you don't hold yourself.
+ */
+export function cantGiveReason(key: string, mine: ReadonlySet<string>) {
+  if (mine.has("workspace.manage")) return null;
+  if (key === "workspace.manage") return "Only owners can give ownership powers";
+  if (!mine.has(key)) return "You don't have this permission yourself";
+  return null;
+}
+
+/**
+ * The dependency hint (A19, a hint only: nothing ticks itself): a ticked `<group>.<verb>` (verb not `read`) whose
+ * `<group>.read` exists and isn't ticked names that key's description.
+ */
+export function alsoNeeds(key: string, selected: ReadonlySet<string>) {
+  const dot = key.lastIndexOf(".");
+  if (dot < 0 || key.slice(dot + 1) === "read" || !selected.has(key)) return null;
+  const read = `${key.slice(0, dot)}.read`;
+  return KEYS.has(read) && !selected.has(read) ? `Also needs: ${DESCRIPTION.get(read)}` : null;
+}
+
+/** What a save changes, by module: the keys added and removed, as verbs. Modules with no change are left out. */
+export function permissionDiff(before: readonly string[], after: readonly string[]) {
+  const was = new Set(before);
+  const now = new Set(after);
+  return MODULES.flatMap(({ category, keys }) => {
+    const added = keys.filter((k) => now.has(k.key) && !was.has(k.key)).map((k) => permissionVerb(k.key));
+    const removed = keys.filter((k) => was.has(k.key) && !now.has(k.key)).map((k) => permissionVerb(k.key));
+    return added.length || removed.length ? [{ category, label: moduleLabel(category), added, removed }] : [];
+  });
+}
