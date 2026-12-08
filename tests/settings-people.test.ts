@@ -52,6 +52,9 @@ describe("ownRoleChange", () => {
     expect(ownRoleChange("owner", "admin")).toBe("stepDown");
     expect(ownRoleChange("owner", "member")).toBe("stepDown");
     expect(ownRoleChange("owner", "owner")).toBe("refused");
+    // No target yet (is the own row's select enabled?): only an Owner's.
+    expect(ownRoleChange("owner", undefined)).toBe("stepDown");
+    expect(ownRoleChange("admin", undefined)).toBe("refused");
   });
   it("anyone else can't change their own role", () => {
     expect(ownRoleChange("admin", "member")).toBe("refused");

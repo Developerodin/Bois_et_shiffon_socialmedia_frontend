@@ -71,6 +71,8 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   const [pending, setPending] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [handingOver, setHandingOver] = useState<Member | null>(null);
+  // An Owner stepping down from their own row: confirmed first, because only an owner can undo it.
+  const [steppingDown, setSteppingDown] = useState<{ member: Member; roleId: string } | null>(null);
   // Filters over the loaded list (up to ~500 members, the server's ceiling for an unpaged list).
   const [q, setQ] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
@@ -143,7 +145,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
     if (!manage) return <span className="text-sm text-foreground">{m.role.name}</span>;
     // Your own row: only an Owner may change it, and only to step down (the server refuses anything else).
     const own = m.userId === me;
-    const locked = own && m.role.slug !== "owner";
+    const locked = own && ownRoleChange(m.role.slug, undefined) === "refused";
     return (
       <div className="flex flex-col gap-1">
         {/* The reason is in the name, not linked by id: a cell renders twice (table and card), and an id can't. */}
@@ -151,7 +153,13 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
           aria-label={locked ? `Your role: ${m.role.name}. ${SELF_ROLE}` : own ? `Your role: ${m.role.name}` : `Role for ${nameOf(m)}`}
           value={m.role.id}
           disabled={locked || pending === m.id}
-          onChange={(e) => void changeRole(m, e.target.value)}
+          onChange={(e) => {
+            const roleId = e.target.value;
+            const target = roles.find((r) => r.id === roleId);
+            // The select is controlled: it shows the current role until the step-down is confirmed; Cancel leaves it.
+            if (own && ownRoleChange(m.role.slug, target?.slug) === "stepDown") openDialog(() => setSteppingDown({ member: m, roleId }));
+            else void changeRole(m, roleId);
+          }}
           className={selectClass}
         >
           {roles.map((r) => (
@@ -304,6 +312,21 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
           setStatus({ ok: true, text: `${nameOf(handingOver)} is now the primary owner.` });
           reload();
           onRolesChanged();
+        }}
+      />
+      <ConfirmDialog
+        open={steppingDown !== null}
+        onOpenChange={(open) => {
+          if (open) return;
+          setSteppingDown(null);
+          restoreFocus.current?.();
+        }}
+        title={steppingDown ? `Step down to ${roles.find((r) => r.id === steppingDown.roleId)?.name ?? "this role"}?` : ""}
+        description="Only an owner can make you Owner again."
+        confirmLabel="Step down"
+        onConfirm={async () => {
+          if (!steppingDown) return;
+          await changeRole(steppingDown.member, steppingDown.roleId);
         }}
       />
       <ConfirmDialog
