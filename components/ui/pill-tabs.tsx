@@ -14,7 +14,9 @@ export type PillTab<K extends string> = { key: K; label: ReactNode };
  * A click or a key calls `onPick(key)`; a key also focuses that tab once `current` equals it, so a page that holds the
  * switch back (Settings' unsaved guard) keeps focus where it was. On a narrow screen the strip scrolls sideways: the
  * chosen tab is brought into view by setting the strip's own `scrollLeft` (never `scrollIntoView`, which also scrolls
- * the page), and an edge fades only on a side that has more tabs past it (two 1 px sentinels, one IntersectionObserver).
+ * the page), and an edge fades only on a side that has more tabs past it (two 1 px sentinels, one IntersectionObserver). No
+ * scrollbar: Windows draws a full bar under the pill even for a sub-pixel overflow; touch, trackpad, wheel and the
+ * Arrow keys still scroll it, and the fade shows when tabs are past an edge.
  */
 export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, label }: {
   tabs: readonly PillTab<K>[];
@@ -98,7 +100,7 @@ export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, la
       data-fade-start={fade.start || undefined}
       data-fade-end={fade.end || undefined}
       style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
-      className="relative flex max-w-full gap-1 self-start overflow-x-auto rounded-full border border-border bg-card p-1"
+      className="relative flex max-w-full gap-1 self-start overflow-x-auto rounded-full border border-border bg-card p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {/* Sentinels: 1 px wide, their negative margin cancels the 4 px gap, so the tabs sit exactly as without them. */}
       <span ref={startRef} aria-hidden="true" data-edge="start" className="-mr-[5px] w-px shrink-0" />
