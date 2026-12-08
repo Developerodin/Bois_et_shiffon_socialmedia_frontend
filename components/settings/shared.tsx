@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
 import {
@@ -18,15 +17,6 @@ import { cn } from "@/lib/utils";
 
 export const selectClass =
   "h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
-
-export function SystemLock() {
-  return (
-    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-      <Lock className="size-3" aria-hidden="true" />
-      System role
-    </span>
-  );
-}
 
 /**
  * `rowClass`: each row's height (default h-16), as tall as the rows the list will show. `inset`: placeholders for an

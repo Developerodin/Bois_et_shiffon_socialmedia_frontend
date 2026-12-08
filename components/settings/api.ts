@@ -28,6 +28,22 @@ export type Role = {
   scope: RoleScope;
   permissions: string[];
   memberCount: number;
+  /** Sent by servers from Phase 3 on: the stale-edit check is offered only when present. */
+  updatedAt?: string;
+  /** Distinct people holding it: workspace members for a workspace role, project grants for a project role. */
+  peopleCount?: number;
+  /** The viewer holds it (their workspace role or a project grant), so they can't edit it. */
+  heldByMe?: boolean;
+};
+
+type HolderPerson = { name: string | null; email: string };
+/** Who holds a role: `people` only for callers with members.read; counts only for roles.manage alone. */
+export type RoleHolders = {
+  total: number;
+  people?: (HolderPerson & { memberId: string })[];
+  projects?: { brandId: string; brandName: string; count: number; people?: (HolderPerson & { grantId: string })[] }[];
+  /** People holding it only on projects the viewer can't open: never named. */
+  otherPeople?: number;
 };
 
 /** WORKSPACE roles go on workspace members; PROJECT roles on one project (brand). */
@@ -212,10 +228,11 @@ export const settingsApi = {
   updateRole: (
     w: string,
     id: string,
-    body: { name?: string; description?: string; permissions?: string[] },
+    body: { name?: string; description?: string; permissions?: string[]; expectedUpdatedAt?: string },
   ) => request<{ role: Role }>(`${ws(w)}/roles/${encodeURIComponent(id)}`, json("PATCH", body)),
   deleteRole: (w: string, id: string) =>
     request<void>(`${ws(w)}/roles/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  roleHolders: (w: string, id: string) => request<RoleHolders>(`${ws(w)}/roles/${encodeURIComponent(id)}/holders`),
 
   /** `lastActiveSince`: when Last active started being recorded (older members without one: "Not recorded yet"). */
   members: (w: string) => request<{ members: Member[]; me: string; lastActiveSince?: string | null }>(`${ws(w)}/members`),
