@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Bookmark, Heart, MessageCircle, MoreHorizontal, Send, VideoOff } from "lucide-react";
+import { Bookmark, Heart, MessageCircle, MoreHorizontal, Send } from "lucide-react";
 import { PictureStage } from "@/components/workspace/picture-stage";
 import { StoryFrameStrip, type StoryFrameView } from "@/components/workspace/content-panels";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Avatar, Expandable, Linked, PLATFORM_FONT } from "@/components/workspace/post-preview/platform-bits";
+import { Avatar, Expandable, Linked, PLATFORM_FONT, PostVideo } from "@/components/workspace/post-preview/platform-bits";
 import type { MockProps } from "@/components/workspace/post-preview/types";
 import { cn } from "@/lib/utils";
 
@@ -112,19 +112,9 @@ function Caption({ name, text }: { name: string; text: string }) {
  */
 export function InstagramReel({ view, name, failed, onFailed }: MockProps) {
   const f = view.fields.platform === "instagram" ? view.fields : null;
-  const url = view.video?.url ?? null;
-  const broken = !url || failed.has("video");
   return (
     <article aria-label="Instagram Reel preview" style={PLATFORM_FONT} className="relative mx-auto aspect-[9/16] w-full overflow-hidden rounded-lg bg-black text-white">
-      {broken ? (
-        <div role="img" aria-label="The video couldn't be played" className="flex size-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-neutral-300">
-          <VideoOff aria-hidden className="size-7" />
-          {view.video ? "The video couldn't be played." : "This version has no video."}
-        </div>
-      ) : (
-        // #t=0.1: the browser shows the video's own first frame as its poster.
-        <video key={url} src={`${url}#t=0.1`} controls playsInline preload="metadata" onError={() => onFailed("video")} aria-label="The reel's video" className="size-full object-contain" />
-      )}
+      <PostVideo video={view.video} failed={failed} onFailed={onFailed} label="The reel's video" />
       <div className="pointer-events-none absolute inset-x-0 bottom-12 bg-gradient-to-t from-black/60 to-transparent px-3 pb-2 pt-10">
         <p className="flex items-center gap-2 text-sm font-semibold">
           <Avatar name={name} className="size-7 text-xs" />
