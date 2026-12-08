@@ -88,6 +88,29 @@ describe("RoleDrawer", () => {
     expect(update.mock.calls[1]![2]).toMatchObject({ permissions: ["content.create", "content.approve"], expectedUpdatedAt: "2026-12-08T11:00:00.000Z" });
   });
 
+  it("the stale notice lists name, description and permission differences", async () => {
+    const theirs = role({ name: "Lead editor", description: "Runs content", updatedAt: "2026-12-08T11:00:00.000Z" });
+    vi.spyOn(settingsApi, "updateRole").mockRejectedValueOnce(new ApiError(409, "x", "role.stale", { role: theirs }));
+    open(role());
+    fireEvent.click(await screen.findByLabelText(/Approve content for publishing/));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Name: theirs “Lead editor”, yours “Lead”")).toBeTruthy();
+    expect(screen.getByText("Description: theirs “Runs content”, yours none")).toBeTruthy();
+    expect(screen.getByText(/you add approve/)).toBeTruthy();
+  });
+
+  it("only a name change still shows in the stale notice", async () => {
+    const theirs = role({ name: "Renamed", updatedAt: "2026-12-08T11:00:00.000Z" });
+    vi.spyOn(settingsApi, "updateRole").mockRejectedValueOnce(new ApiError(409, "x", "role.stale", { role: theirs }));
+    open(role());
+    fireEvent.click(await screen.findByLabelText(/Approve content for publishing/));
+    fireEvent.click(await screen.findByLabelText(/Approve content for publishing/));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Lead!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Name: theirs “Renamed”, yours “Lead!”")).toBeTruthy();
+    expect(screen.queryByText("Their version matches yours.")).toBeNull();
+  });
+
   it("Use their version loads theirs and keeps the drawer open", async () => {
     const theirs = role({ permissions: ["tasks.read"], updatedAt: "2026-12-08T11:00:00.000Z" });
     vi.spyOn(settingsApi, "updateRole").mockRejectedValueOnce(new ApiError(409, "x", "role.stale", { role: theirs }));

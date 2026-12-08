@@ -146,7 +146,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
                   </div>
                 }
               >
-                <DiffLines diff={permissionDiff(theirs.permissions, permissions)} from="Theirs" />
+                <StaleDiff theirs={theirs} name={builtIn ? theirs.name : draft.name.trim()} description={builtIn ? (theirs.description ?? "") : draft.description.trim()} permissions={permissions} />
               </Notice>
             ) : null}
             {builtIn ? (
@@ -265,8 +265,27 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
   );
 }
 
+/** Their saved version against what you would save: name, description and permissions, each only when it differs. */
+function StaleDiff({ theirs, name, description, permissions }: { theirs: Role; name: string; description: string; permissions: string[] }) {
+  const quote = (s: string) => (s ? `“${s}”` : "none");
+  const lines = [
+    theirs.name !== name ? `Name: theirs ${quote(theirs.name)}, yours ${quote(name)}` : null,
+    (theirs.description ?? "") !== description ? `Description: theirs ${quote(theirs.description ?? "")}, yours ${quote(description)}` : null,
+  ].filter((l): l is string => !!l);
+  const diff = permissionDiff(theirs.permissions, permissions);
+  if (!lines.length && !diff.length) return <p className="text-sm text-muted-foreground">Their version matches yours.</p>;
+  return (
+    <div className="flex flex-col gap-0.5">
+      {lines.map((l) => (
+        <p key={l} className="text-sm">{l}</p>
+      ))}
+      {diff.length ? <DiffLines diff={diff} from="Theirs" /> : null}
+    </div>
+  );
+}
+
 function DiffLines({ diff, from }: { diff: ReturnType<typeof permissionDiff>; from?: string }) {
-  if (!diff.length) return <p className="text-sm text-muted-foreground">{from ? "Their permissions match yours." : "No permission changes."}</p>;
+  if (!diff.length) return <p className="text-sm text-muted-foreground">No permission changes.</p>;
   return (
     <ul className="space-y-0.5 text-sm">
       {diff.map((m) => (
