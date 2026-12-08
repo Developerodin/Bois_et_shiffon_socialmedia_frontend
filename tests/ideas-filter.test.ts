@@ -100,18 +100,43 @@ describe("Load more pages after page 1 answers again", () => {
 describe("Scout drawer's filter (flag scout-ideas)", () => {
   it("sends only what is set: sort when not best, search, product, formats, freshness, evergreen", async () => {
     const { DEFAULT_DRAWER_FILTER } = await import("@/lib/ideas-filter");
-    expect(ideasPageUrl(base, DEFAULT_DRAWER_FILTER)).toBe(`${base}/opportunities?status=review&limit=20&facets=0`);
+    // Best first (sort=fit) is the drawer's default; Scout's ranking (best) is the server's, so it is the one left out.
+    expect(ideasPageUrl(base, DEFAULT_DRAWER_FILTER)).toBe(`${base}/opportunities?status=review&sort=fit&limit=20&facets=0`);
+    expect(ideasPageUrl(base, { status: "review", platforms: [], sort: "best" })).toBe(`${base}/opportunities?status=review&limit=20&facets=0`);
     const url = new URL(ideasPageUrl(base, { status: "review", platforms: [], sort: "overlooked", q: "oak bed", product: "p1", format: ["reel", "pin"], fresh: "stale", timing: "evergreen" }, "C", 60), "http://x");
     expect(Object.fromEntries(url.searchParams)).toEqual({ status: "review", sort: "overlooked", q: "oak bed", product: "p1", format: "reel,pin", fresh: "stale", timing: "evergreen", limit: "60", facets: "0", cursor: "C" });
   });
 
   it("cleans a kept filter: unknown values dropped, overlooked only on To review, the panel keeps status and platforms", async () => {
     const { cleanIdeasFilter } = await import("@/lib/ideas-filter");
-    expect(cleanIdeasFilter({ status: "nope", sort: "worst", format: ["reel", "tv"], fresh: "old", timing: "timely", q: "  x  ", product: "" }, "drawer")).toEqual({ status: "review", platforms: [], sort: "best", q: "x", format: ["reel"] });
-    expect(cleanIdeasFilter({ status: "snoozed", sort: "overlooked" }, "drawer").sort).toBe("best");
+    expect(cleanIdeasFilter({ status: "nope", sort: "worst", format: ["reel", "tv"], fresh: "old", timing: "timely", q: "  x  ", product: "", signal: "viral", kind: "expired" }, "drawer")).toEqual({ status: "review", platforms: [], sort: "fit", q: "x", format: ["reel"] });
+    expect(cleanIdeasFilter({ status: "snoozed", sort: "overlooked" }, "drawer").sort).toBe("fit");
+    expect(cleanIdeasFilter({ status: "snoozed", sort: "best" }, "drawer").sort).toBe("best");
     expect(cleanIdeasFilter({ status: "review", sort: "overlooked" }, "drawer").sort).toBe("overlooked");
     expect(cleanIdeasFilter({ status: "history", q: "a".repeat(300) }, "drawer").q).toHaveLength(200);
-    expect(cleanIdeasFilter({ status: "review", sort: "recent", q: "x" }, "panel")).toEqual({ status: "open", platforms: [] });
+    expect(cleanIdeasFilter({ status: "review", sort: "recent", q: "x", signal: "product_fit" }, "panel")).toEqual({ status: "open", platforms: [] });
+  });
+
+  it("keeps Strong product fit on every tab and Window passed on History only (leaving History drops it)", async () => {
+    const { cleanIdeasFilter } = await import("@/lib/ideas-filter");
+    expect(cleanIdeasFilter({ status: "shortlisted", signal: "product_fit" }, "drawer").signal).toBe("product_fit");
+    expect(cleanIdeasFilter({ status: "history", kind: "expired" }, "drawer").kind).toBe("expired");
+    expect(cleanIdeasFilter({ status: "review", kind: "expired" }, "drawer")).not.toHaveProperty("kind");
+    const url = new URL(ideasPageUrl(base, { status: "history", platforms: [], sort: "fit", signal: "product_fit", kind: "expired" }), "http://x");
+    expect(url.searchParams.get("signal")).toBe("product_fit");
+    expect(url.searchParams.get("kind")).toBe("expired");
+  });
+
+  it("falls back to Scout's ranking only when a server refuses Best first (an older server: sort or cursor)", async () => {
+    const { sortRefused } = await import("@/lib/ideas-filter");
+    const fit = { status: "review" as const, platforms: [], sort: "fit" as const };
+    expect(sortRefused(fit, 400, "sort: best, recent, overlooked")).toBe(true);
+    expect(sortRefused(fit, 400, "cursor: invalid")).toBe(true);
+    expect(sortRefused(fit, 400, "q: up to 200 characters")).toBe(false);
+    expect(sortRefused(fit, 500, "sort: x")).toBe(false);
+    expect(sortRefused(fit, null, null)).toBe(false);
+    // Once: on Scout's ranking a refusal is a real error, shown as one.
+    expect(sortRefused({ ...fit, sort: "best" }, 400, "sort: best, recent, overlooked")).toBe(false);
   });
 
   it("keeps the drawer's filter apart from the panel's, per brand", () => {
@@ -125,6 +150,7 @@ describe("Scout drawer's filter (flag scout-ideas)", () => {
     const { narrowCount, tailLimits } = await import("@/lib/ideas-filter");
     expect(narrowCount({ status: "review", platforms: ["instagram"], q: "x" })).toBe(0);
     expect(narrowCount({ status: "review", platforms: [], product: "p", format: ["reel", "pin"], fresh: "new", timing: "evergreen" })).toBe(4);
+    expect(narrowCount({ status: "history", platforms: [], signal: "product_fit", kind: "expired" })).toBe(2);
     expect(tailLimits(0)).toEqual([]);
     expect(tailLimits(60)).toEqual([60]);
     expect(tailLimits(100)).toEqual([100]);
@@ -141,7 +167,7 @@ describe("signing out", () => {
     const s = { get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, removeItem: (k: string) => void m.delete(k) };
     clearIdeasFilters(s);
     expect([...m.keys()].sort()).toEqual(["connect-return", "other"]);
-    expect(readIdeasFilter("/b1", "drawer")).toEqual({ status: "review", platforms: [], sort: "best" });
+    expect(readIdeasFilter("/b1", "drawer")).toEqual({ status: "review", platforms: [], sort: "fit" });
   });
 });
 

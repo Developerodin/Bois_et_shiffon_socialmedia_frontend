@@ -1,5 +1,5 @@
 import { cleanSelection, platformParams } from "@/lib/platform-filter";
-import { IDEA_FORMATS, IDEA_FRESHNESS, IDEA_SORTS, IDEA_TABS, IDEAS_MAX_PAGE, IDEAS_PAGE_SIZE, MAX_WORKFLOW_IDEAS, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaTab } from "@/shared";
+import { IDEA_FORMATS, IDEA_FRESHNESS, IDEA_HISTORY_KINDS, IDEA_SIGNAL_FILTERS, IDEA_SORTS, IDEA_TABS, IDEAS_MAX_PAGE, IDEAS_PAGE_SIZE, MAX_WORKFLOW_IDEAS, type IdeaFormat, type IdeaFreshness, type IdeaHistoryKind, type IdeaSignalFilter, type IdeaSort, type IdeaTab } from "@/shared";
 
 /**
  * The Ideas panel's filters: the status (To decide / All) and the platforms. Kept per brand at panel level, outside
@@ -12,7 +12,8 @@ import { IDEA_FORMATS, IDEA_FRESHNESS, IDEA_SORTS, IDEA_TABS, IDEAS_MAX_PAGE, ID
 export type IdeasStatus = "open" | "all" | IdeaTab;
 /**
  * The status set and platforms (both lists), then what only Scout's drawer sets (flag scout-ideas): the sort, a title
- * search, one product, formats, freshness and evergreen timing (server/content/opportunity-list.ts parseIdeasQuery).
+ * search, one product, formats, freshness, evergreen timing, Strong product fit only (signal) and, on History only,
+ * Window passed (kind) (server/content/opportunity-list.ts parseIdeasQuery).
  */
 export type IdeasFilter = {
   status: IdeasStatus;
@@ -23,10 +24,15 @@ export type IdeasFilter = {
   format?: IdeaFormat[];
   fresh?: IdeaFreshness;
   timing?: "evergreen";
+  signal?: IdeaSignalFilter;
+  kind?: IdeaHistoryKind;
 };
 export const DEFAULT_IDEAS_FILTER: IdeasFilter = { status: "open", platforms: [] };
-/** Scout's drawer starts on To review, best first. */
-export const DEFAULT_DRAWER_FILTER: IdeasFilter = { status: "review", platforms: [], sort: "best" };
+/**
+ * Scout's drawer starts on To review, Best first (sort=fit: advice, then a live product; owner Q2). Scout's ranking
+ * (sort=best) stays in the menu, and is where a server that refuses fit sends the drawer (sortRefused).
+ */
+export const DEFAULT_DRAWER_FILTER: IdeasFilter = { status: "review", platforms: [], sort: "fit" };
 export { IDEAS_PAGE_SIZE };
 
 /** Whose filter: the Ideas panel's or Scout's drawer's; each keeps its own per brand (plan 1c). */
@@ -40,29 +46,43 @@ const oneOf = <T extends string>(values: readonly T[], v: unknown): T | undefine
 
 /**
  * A filter as it may be kept and sent: only values this web knows (a value a newer server dropped is never sent). The
- * panel keeps status and platforms only; the drawer a tab, and "overlooked" only on To review (the server returns NEW
- * ideas only for it, so it would empty every other tab).
+ * panel keeps status and platforms only; the drawer a tab, "overlooked" only on To review (the server returns NEW
+ * ideas only for it, so it would empty every other tab), and Window passed (kind) only on History (the server refuses
+ * it elsewhere), so leaving History drops it.
  */
 export function cleanIdeasFilter(raw: Partial<Record<keyof IdeasFilter, unknown>> | null, kind: IdeasFilterKind): IdeasFilter {
   const platforms = Array.isArray(raw?.platforms) ? cleanSelection(raw.platforms) : [];
   if (kind === "panel") return { status: raw?.status === "all" ? "all" : "open", platforms };
   const status = oneOf(IDEA_TABS, raw?.status) ?? "review";
-  const sort = oneOf(IDEA_SORTS, raw?.sort) ?? "best";
+  const sort = oneOf(IDEA_SORTS, raw?.sort) ?? DEFAULT_DRAWER_FILTER.sort!;
   const q = typeof raw?.q === "string" ? raw.q.trim().slice(0, 200) : "";
   const product = typeof raw?.product === "string" && raw.product.length > 0 && raw.product.length <= 64 ? raw.product : undefined;
   const format = Array.isArray(raw?.format) ? IDEA_FORMATS.filter((f) => (raw.format as unknown[]).includes(f)) : [];
   const fresh = oneOf(IDEA_FRESHNESS, raw?.fresh);
+  const signal = oneOf(IDEA_SIGNAL_FILTERS, raw?.signal);
+  const historyKind = status === "history" ? oneOf(IDEA_HISTORY_KINDS, raw?.kind) : undefined;
   return {
     status,
     platforms,
-    sort: sort === "overlooked" && status !== "review" ? "best" : sort,
+    sort: sort === "overlooked" && status !== "review" ? DEFAULT_DRAWER_FILTER.sort! : sort,
     ...(q ? { q } : {}),
     ...(product ? { product } : {}),
     ...(format.length ? { format } : {}),
     ...(fresh ? { fresh } : {}),
     ...(raw?.timing === "evergreen" ? { timing: "evergreen" as const } : {}),
+    ...(signal ? { signal } : {}),
+    ...(historyKind ? { kind: historyKind } : {}),
   };
 }
+
+/**
+ * Whether a server refused Best first: a 400 on sort=fit whose detail names the sort or the cursor, which an older
+ * server says (EC2 deploys first, owner Q18, but a web ahead of it must still list). The drawer then switches to
+ * Scout's ranking, once: on best a refusal is a real error. Its signal and kind an older server ignores (unknown
+ * parameters), so those just don't narrow until it updates.
+ */
+export const sortRefused = (f: IdeasFilter, status: number | null, detail: string | null): boolean =>
+  f.sort === "fit" && status === 400 && /^(sort|cursor):/.test(detail ?? "");
 
 const memoryKey = (base: string, kind: IdeasFilterKind) => `${kind}:${base}`;
 
@@ -109,8 +129,9 @@ export function clearIdeasFilters(s: Store | null = typeof window === "undefined
   listeners.forEach((fn) => fn());
 }
 
-/** How many of the drawer's Filters popover values are set (product, formats, freshness, evergreen): "Filters (n)". */
-export const narrowCount = (f: IdeasFilter): number => (f.product ? 1 : 0) + (f.format?.length ? 1 : 0) + (f.fresh ? 1 : 0) + (f.timing ? 1 : 0);
+/** How many of the drawer's Filters popover values are set (product, formats, freshness, evergreen, product fit, Window passed): "Filters (n)". */
+export const narrowCount = (f: IdeasFilter): number =>
+  (f.product ? 1 : 0) + (f.format?.length ? 1 : 0) + (f.fresh ? 1 : 0) + (f.timing ? 1 : 0) + (f.signal ? 1 : 0) + (f.kind ? 1 : 0);
 
 export function subscribeIdeasFilter(fn: () => void): () => void {
   listeners.add(fn);
@@ -122,8 +143,8 @@ export function subscribeIdeasFilter(fn: () => void): () => void {
  * counts either. The counts come from ideasFacetsUrl.
  */
 export function ideasPageUrl(base: string, f: IdeasFilter, cursor?: string, limit = IDEAS_PAGE_SIZE): string {
-  // Only what is set: the sort is in the URL whenever it isn't the default, so a new sort is a new URL and its pages
-  // start over without the old sort's cursor (the server refuses a cursor from another sort).
+  // Only what is set: the sort is in the URL whenever it isn't the server's default (best), so a new sort is a new URL
+  // and its pages start over without the old sort's cursor (the server refuses a cursor from another sort).
   const narrow: [string, string][] = [
     ...(f.sort && f.sort !== "best" ? [["sort", f.sort] as [string, string]] : []),
     ...(f.q ? [["q", f.q] as [string, string]] : []),
@@ -131,6 +152,8 @@ export function ideasPageUrl(base: string, f: IdeasFilter, cursor?: string, limi
     ...(f.format?.length ? [["format", f.format.join(",")] as [string, string]] : []),
     ...(f.fresh ? [["fresh", f.fresh] as [string, string]] : []),
     ...(f.timing ? [["timing", f.timing] as [string, string]] : []),
+    ...(f.signal ? [["signal", f.signal] as [string, string]] : []),
+    ...(f.kind ? [["kind", f.kind] as [string, string]] : []),
   ];
   const q = new URLSearchParams([["status", f.status], ...platformParams(f.platforms), ...narrow, ["limit", String(limit)], ["facets", "0"], ...(cursor ? [["cursor", cursor] as [string, string]] : [])]);
   return `${base}/opportunities?${q}`;
