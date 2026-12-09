@@ -349,9 +349,14 @@ export type Connection = {
   updatedAt: string;
   /** A Shopify store read through Shopify MCP: products only, no orders. */
   via?: "mcp";
-  /** Shopify only, when the brand's last product sync read Shopify: when it ran and whether it worked. */
+  /**
+   * Only on the Shopify store products are read from, when the brand's last product sync read it: when it ran and how
+   * it went ("incomplete": only part was read, or the store listed nothing once).
+   */
   lastSyncAt?: string;
-  lastSyncOk?: boolean;
+  lastSyncState?: "ok" | "incomplete" | "failed";
+  /** On that same store while a product sync is queued or running, also before a first sync is on record. */
+  syncRunning?: true;
 };
 
 export const authApi = {

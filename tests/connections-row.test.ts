@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** An account row says when the connection last changed (A25) and, for Shopify, how the last product sync went. */
+/**
+ * The Connections list: groups, each provider's row with its accounts beneath, and on an account row when the
+ * connection last changed (A25) and, for the Shopify store products are read from, how the last product sync went.
+ */
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams("tab=connections"),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
@@ -12,46 +15,79 @@ vi.mock("@/components/shell/brand-zone", () => ({
   useBrandTimes: () => ({ zones: { brand: "UTC", viewer: "UTC" }, fmt: () => "", yours: () => "", hint: () => "" }),
 }));
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-const shopify = vi.hoisted(() => ({ lastSyncOk: true as boolean, lastSyncAt: "" }));
+const base = { status: "ACTIVE", lastError: null, tokenExpiresAt: null, connectedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-03T09:00:00Z" };
+const PROVIDERS = [
+  { provider: "META", label: "Facebook Pages", configured: true, kind: "oauth" },
+  { provider: "INSTAGRAM", label: "Instagram", configured: true, kind: "oauth" },
+  { provider: "THREADS", label: "Threads", configured: false, kind: "oauth" },
+  { provider: "GOOGLE", label: "Google", configured: false, kind: "oauth" },
+  { provider: "GOOGLE_BUSINESS", label: "Google Business Profile", configured: false, kind: "oauth" },
+  { provider: "YOUTUBE", label: "YouTube", configured: false, kind: "oauth" },
+  { provider: "META_ADS", label: "Meta Ads", configured: true, kind: "oauth" },
+  { provider: "SHOPIFY", label: "Shopify", configured: true, kind: "token", askCart: null, mcp: false },
+];
+const api = vi.hoisted(() => ({ shopify: {} as Record<string, unknown>, extra: [] as object[], connections: null as unknown as ReturnType<typeof import("vitest").vi.fn> }));
 vi.mock("@/components/settings/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/components/settings/api")>();
-  const base = { lastError: null, tokenExpiresAt: null, connectedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-03T09:00:00Z" };
-  return {
-    ...real,
-    settingsApi: {
-      connections: async () => ({
-        providers: [
-          { provider: "INSTAGRAM", label: "Instagram", configured: true, kind: "oauth" },
-          { provider: "SHOPIFY", label: "Shopify", configured: true, kind: "token", askCart: null, mcp: false },
-        ],
-        connections: [
-          { id: "c1", provider: "INSTAGRAM", displayName: "@shop", status: "ACTIVE", ...base },
-          { id: "c2", provider: "SHOPIFY", displayName: "shop.myshopify.com", status: "ACTIVE", ...base, ...shopify },
-        ],
-      }),
-    },
-  };
+  return { ...real, settingsApi: { connections: (...args: unknown[]) => api.connections(...args) } };
+});
+const answer = () => ({
+  providers: PROVIDERS,
+  connections: [
+    { id: "c1", provider: "INSTAGRAM", displayName: "@shop", ...base },
+    { id: "c2", provider: "SHOPIFY", displayName: "shop.myshopify.com", ...base, ...api.shopify },
+    ...api.extra,
+  ],
 });
 
-const { ConnectionsTab } = await import("@/components/settings/connections-tab");
-const tab = (canManage = true) => createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage, notice: null });
+const { ConnectionsTab, groupOf, groupProviders } = await import("@/components/settings/connections-tab");
+const tab = (canManage = true, showAds = false) => createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage, notice: null, showAds });
 
-afterEach(cleanup);
+beforeEach(() => {
+  api.shopify = {};
+  api.extra = [];
+  api.connections = vi.fn(async () => answer());
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("Connections account row", () => {
   it("shows Last updated on every account and Shopify's last product sync", async () => {
-    shopify.lastSyncOk = true;
-    shopify.lastSyncAt = hoursAgo(2);
+    api.shopify = { lastSyncState: "ok", lastSyncAt: hoursAgo(2) };
     render(tab());
     expect(await screen.findAllByText(/^Last updated /)).toHaveLength(2);
     expect(screen.getByText("Products synced 2 h ago")).toBeTruthy();
   });
 
-  it("a failed sync says so", async () => {
-    shopify.lastSyncOk = false;
-    shopify.lastSyncAt = hoursAgo(2);
+  it.each([
+    ["incomplete", "Product sync incomplete 2 h ago"],
+    ["failed", "Last product sync failed 2 h ago"],
+  ])("a sync that ended %s says so", async (lastSyncState, line) => {
+    api.shopify = { lastSyncState, lastSyncAt: hoursAgo(2) };
     render(tab());
-    expect(await screen.findByText("Last product sync failed 2 h ago")).toBeTruthy();
+    expect(await screen.findByText(line)).toBeTruthy();
+  });
+
+  it("a running sync says so instead of the last one", async () => {
+    api.shopify = { lastSyncState: "failed", lastSyncAt: hoursAgo(2), syncRunning: true };
+    render(tab());
+    expect(await screen.findByText("Product sync running")).toBeTruthy();
+    expect(screen.queryByText(/sync failed/)).toBeNull();
+  });
+
+  it("no sync line for a state this build doesn't know, or the old yes/no", async () => {
+    api.shopify = { lastSyncState: "paused", lastSyncAt: hoursAgo(2), lastSyncOk: false };
+    render(tab());
+    await screen.findAllByText(/^Last updated /);
+    expect(screen.queryByText(/Products synced|sync incomplete|sync failed|sync running/)).toBeNull();
+  });
+
+  it("no Last updated line when the server doesn't send the date", async () => {
+    api.shopify = { updatedAt: undefined };
+    render(tab());
+    expect(await screen.findAllByText(/^Last updated /)).toHaveLength(1);
   });
 
   it("read-only: no actions, and who to ask", async () => {
@@ -65,5 +101,132 @@ describe("Connections account row", () => {
     render(tab());
     await screen.findAllByText(/^Last updated /);
     expect(screen.queryByText(/Ask an owner or admin/)).toBeNull();
+  });
+});
+
+describe("Connections groups", () => {
+  it("an unknown provider goes under Other", () => {
+    expect(groupOf("REDDIT")).toBe("Social");
+    expect(groupOf("GOOGLE_BUSINESS")).toBe("Search");
+    expect(groupOf("SOMETHING_NEW")).toBe("Other");
+  });
+
+  it("in a group: providers with accounts, then set-up ones without, and the rest only named", () => {
+    const p = (provider: string, configured: boolean) => ({ provider, configured });
+    const groups = groupProviders(
+      [p("META", true), p("INSTAGRAM", true), p("THREADS", false), p("PINTEREST", false), p("GOOGLE", false), p("SHOPIFY", true), p("NEW_ONE", true)],
+      (x) => x.provider === "INSTAGRAM" || x.provider === "PINTEREST",
+    );
+    expect(groups.map((g) => [g.group, g.rows.map((r) => r.provider), g.notSetUp.map((r) => r.provider)])).toEqual([
+      // Pinterest isn't set up but still has an account: it keeps its row.
+      ["Social", ["INSTAGRAM", "PINTEREST", "META"], ["THREADS"]],
+      ["Commerce", ["SHOPIFY"], []],
+      ["Search", [], ["GOOGLE"]],
+      ["Other", ["NEW_ONE"], []],
+    ]);
+  });
+
+  it("shows the groups in order, each provider with its buttons and its accounts beneath", async () => {
+    api.extra = [{ id: "c3", provider: "META_ADS", displayName: "Ads account", ...base }];
+    render(tab(true, true));
+    await screen.findAllByText(/^Last updated /);
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Social", "Commerce", "Insights & ads", "Search"]);
+
+    const social = within(screen.getByRole("region", { name: "Social" }));
+    const rows = social.getAllByRole("listitem");
+    expect(rows.map((r) => r.querySelector("p")?.textContent)).toEqual(["Instagram", "Facebook Pages"]);
+    expect(within(rows[0]).getByText("@shop")).toBeTruthy();
+    expect(within(rows[0]).getByRole("button", { name: "Reconnect" })).toBeTruthy();
+    expect(within(rows[1]).getByRole("button", { name: "Connect" })).toBeTruthy();
+    expect(social.getByText("Not set up on this server: Threads, YouTube")).toBeTruthy();
+
+    const ads = within(screen.getByRole("region", { name: "Insights & ads" }));
+    expect(ads.getByRole("button", { name: "Use a system user token" })).toBeTruthy();
+    expect(ads.getByText("Ads account")).toBeTruthy();
+
+    const search = within(screen.getByRole("region", { name: "Search" }));
+    expect(search.queryAllByRole("listitem")).toHaveLength(0);
+    expect(search.getByText("Not set up on this server: Google, Google Business Profile")).toBeTruthy();
+    expect(screen.getAllByText(/need app keys on the server/)).toHaveLength(1);
+  });
+});
+
+describe("Connections: polling while a product sync runs", () => {
+  const hidden = (value: boolean) => Object.defineProperty(document, "hidden", { configurable: true, get: () => value });
+  const start = async () => {
+    vi.useFakeTimers();
+    api.shopify = { syncRunning: true };
+    const view = render(tab());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByText("Product sync running")).toBeTruthy();
+    expect(api.connections).toHaveBeenCalledTimes(1);
+    return view;
+  };
+  afterEach(() => hidden(false));
+
+  it("reads again every 5 s, shows the new line when the sync ends, and then stops", async () => {
+    await start();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(api.connections).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Product sync running")).toBeTruthy();
+
+    api.shopify = { lastSyncState: "ok", lastSyncAt: new Date().toISOString() };
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(api.connections).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText("Product sync running")).toBeNull();
+    expect(screen.getByText("Products synced just now")).toBeTruthy();
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(api.connections).toHaveBeenCalledTimes(3);
+  });
+
+  it("no polling without a running sync", async () => {
+    vi.useFakeTimers();
+    api.shopify = { lastSyncState: "ok", lastSyncAt: hoursAgo(2) };
+    render(tab());
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(api.connections).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits while the browser tab is hidden, and carries on when it is back", async () => {
+    await start();
+    hidden(true);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(api.connections).toHaveBeenCalledTimes(1);
+    hidden(false);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(api.connections).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't start a read on top of a slow one", async () => {
+    await start();
+    let finish: (v: unknown) => void = () => {};
+    api.connections.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(api.connections).toHaveBeenCalledTimes(2);
+    api.shopify = { lastSyncState: "incomplete", lastSyncAt: new Date().toISOString() };
+    await act(async () => {
+      finish(answer());
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText("Product sync incomplete just now")).toBeTruthy();
+  });
+
+  it("a failed read keeps the list and the next one tries again", async () => {
+    await start();
+    api.connections.mockImplementationOnce(async () => {
+      throw new Error("offline");
+    });
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.getByText("Product sync running")).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(api.connections).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops when the tab is left", async () => {
+    const view = await start();
+    view.unmount();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(api.connections).toHaveBeenCalledTimes(1);
   });
 });

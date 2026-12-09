@@ -333,5 +333,12 @@ test.describe("read-only user", () => {
     await expect(page.getByText("Ask an owner or admin to change these.")).toBeVisible();
     await openTab(page, "timezone");
     await expect(page.getByText("Ask someone who edits the business context or manages campaigns to change these.")).toBeVisible();
+    await openTab(page, "connections");
+    await expect(page.getByText("Ask an owner or admin to connect or disconnect accounts.")).toBeVisible();
+    // Shopify and the ad providers are only for people who manage connections: not listed for anyone else, though the
+    // fixture has two Shopify stores.
+    const connections = page.locator("#settings-panel-connections");
+    await expect(connections.getByRole("heading", { name: "Social" })).toBeVisible();
+    await expect(connections).not.toContainText(/Shopify|Meta Ads|Google Ads|Commerce/);
   });
 });
