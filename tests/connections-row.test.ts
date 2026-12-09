@@ -92,7 +92,7 @@ describe("Connections account row", () => {
 
   it("read-only: no actions, and who to ask", async () => {
     render(tab(false));
-    expect(await screen.findByText("Ask an owner or admin to connect or disconnect accounts.")).toBeTruthy();
+    expect(await screen.findByText("Ask someone who manages connections to connect or disconnect accounts.")).toBeTruthy();
     await screen.findAllByText(/^Last updated /);
     expect(screen.queryByRole("button", { name: /Disconnect|Connect|Reconnect/ })).toBeNull();
   });
@@ -100,7 +100,7 @@ describe("Connections account row", () => {
   it("a manager doesn't see the ask line", async () => {
     render(tab());
     await screen.findAllByText(/^Last updated /);
-    expect(screen.queryByText(/Ask an owner or admin/)).toBeNull();
+    expect(screen.queryByText(/Ask someone who manages connections/)).toBeNull();
   });
 });
 
@@ -155,6 +155,7 @@ describe("Connections: polling while a product sync runs", () => {
   const hidden = (value: boolean) => Object.defineProperty(document, "hidden", { configurable: true, get: () => value });
   const start = async () => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-09T10:00:00Z")); // well inside one UTC day: the rule also stops at the day change
     api.shopify = { syncRunning: true };
     const view = render(tab());
     await act(() => vi.advanceTimersByTimeAsync(0));
@@ -164,14 +165,14 @@ describe("Connections: polling while a product sync runs", () => {
   };
   afterEach(() => hidden(false));
 
-  it("reads again every 5 s, shows the new line when the sync ends, and then stops", async () => {
+  it("reads again every 4 s, shows the new line when the sync ends, and then stops", async () => {
     await start();
-    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(api.connections).toHaveBeenCalledTimes(2);
     expect(screen.getByText("Product sync running")).toBeTruthy();
 
     api.shopify = { lastSyncState: "ok", lastSyncAt: new Date().toISOString() };
-    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(api.connections).toHaveBeenCalledTimes(3);
     expect(screen.queryByText("Product sync running")).toBeNull();
     expect(screen.getByText("Products synced just now")).toBeTruthy();
@@ -194,7 +195,7 @@ describe("Connections: polling while a product sync runs", () => {
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     expect(api.connections).toHaveBeenCalledTimes(1);
     hidden(false);
-    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(api.connections).toHaveBeenCalledTimes(2);
   });
 
@@ -217,10 +218,52 @@ describe("Connections: polling while a product sync runs", () => {
     api.connections.mockImplementationOnce(async () => {
       throw new Error("offline");
     });
-    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(screen.getByText("Product sync running")).toBeTruthy();
-    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(api.connections).toHaveBeenCalledTimes(3);
+  });
+
+  it("slows to every 30 s after 3 minutes and stops after an hour, until the tab is shown again", async () => {
+    const view = await start();
+    // In steps, so each read is sent and answered before the next is due, as in a browser.
+    const pass = async (ms: number, step: number) => {
+      for (let t = 0; t < ms; t += step) await act(() => vi.advanceTimersByTimeAsync(step));
+    };
+    await pass(180_000, 2000);
+    expect(api.connections).toHaveBeenCalledTimes(1 + 45);
+    await pass(60_000, 2000);
+    expect(api.connections).toHaveBeenCalledTimes(1 + 45 + 2);
+    await pass(3_600_000, 10_000);
+    const atStop = api.connections.mock.calls.length;
+    expect(atStop).toBeLessThan(1 + 45 + 120);
+    await pass(600_000, 10_000);
+    expect(api.connections).toHaveBeenCalledTimes(atStop);
+    expect(screen.getByText("Product sync running")).toBeTruthy();
+
+    // Shown again (the tab is mounted anew): it reads, and follows the sync from the start of the rule.
+    view.unmount();
+    render(tab());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await act(() => vi.advanceTimersByTimeAsync(4000));
+    expect(api.connections).toHaveBeenCalledTimes(atStop + 2);
+  });
+
+  it("a reload on top of a poll: the first answer doesn't let the next poll start over the read still out", async () => {
+    await start();
+    const out: ((v: unknown) => void)[] = [];
+    api.connections.mockImplementation(() => new Promise((resolve) => out.push(resolve)));
+    await act(() => vi.advanceTimersByTimeAsync(4000)); // the poll's read, still out
+    expect(out).toHaveLength(1);
+    await act(async () => {
+      out[0](answer()); // it answers while...
+      api.connections.mockImplementation(() => new Promise((resolve) => out.push(resolve)));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(4000)); // ...the next read goes out and stays out
+    expect(out).toHaveLength(2);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(out).toHaveLength(2);
   });
 
   it("stops when the tab is left", async () => {

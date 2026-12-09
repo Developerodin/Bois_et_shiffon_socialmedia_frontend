@@ -346,7 +346,7 @@ export type Connection = {
   tokenExpiresAt: string | null;
   connectedAt: string;
   /** Moves on status changes and token refreshes too: the last time anything changed on this connection. */
-  updatedAt: string;
+  updatedAt?: string;
   /** A Shopify store read through Shopify MCP: products only, no orders. */
   via?: "mcp";
   /**

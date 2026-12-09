@@ -3,7 +3,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { CatalogSync } from "@/shared";
 import { ApiError } from "@/components/settings/api";
-import { pollDelay, syncBanner, syncNowError } from "@/components/products/products-board";
+import { syncBanner, syncNowError } from "@/components/products/products-board";
+import { pollDelay } from "@/lib/sync-poll";
 
 const n = (v: number) => v.toLocaleString();
 const site = (over: Partial<CatalogSync> = {}): CatalogSync => ({

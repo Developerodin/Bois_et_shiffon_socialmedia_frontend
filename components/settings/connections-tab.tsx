@@ -28,6 +28,7 @@ import {
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { brandBase } from "@/lib/tasks-api";
+import { pollDelay } from "@/lib/sync-poll";
 import { timeAgo } from "@/lib/time";
 
 const PURPOSE: Record<Provider, string> = {
@@ -86,10 +87,6 @@ const SYNC_LINE: Record<NonNullable<Connection["lastSyncState"]>, string> = {
   incomplete: "Product sync incomplete",
   failed: "Last product sync failed",
 };
-// ponytail: while a product sync runs the list is read again every 5 s, until the server says it ended. A sync job
-// that never ends (no worker running) keeps one small read going for as long as the tab is open and in view. Upgrade
-// path: a longer interval after the first minute, or the server pushing the end.
-const SYNC_POLL_MS = 5000;
 // The same look as Project access's group headings.
 const GROUP_HEADING = "px-5 pb-2 pt-5 text-xs font-medium uppercase tracking-wide text-muted-foreground";
 
@@ -108,13 +105,13 @@ type Props = {
 };
 
 export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAds = false }: Props) {
-  // True from a read's start to its answer, so the sync poll never starts a read on top of a slow one (a new read
-  // drops the one before it).
-  const reading = useRef(false);
+  // The reads under way, so the sync poll never starts one on top of a slow one (a new read drops the one before it).
+  // A count, not a flag: a reload on top of a poll leaves two out, and the first to answer mustn't clear the other.
+  const reading = useRef(0);
   const fetcher = useCallback(() => {
-    reading.current = true;
+    reading.current += 1;
     return settingsApi.connections(workspaceId, brandId).finally(() => {
-      reading.current = false;
+      reading.current -= 1;
     });
   }, [workspaceId, brandId]);
   const { zones } = useBrandTimes(brandBase(workspaceId, brandId));
@@ -122,14 +119,25 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   // page has no cache provider, so it always reads afresh.
   const { state, reload, poll } = useLoad(fetcher, { cacheKey: `connections:${workspaceId}:${brandId}` });
   // "Product sync running" changes by itself when the sync ends: the quiet refresh, repeated only while a sync runs and
-  // the browser tab is in view; the answer without `syncRunning` ends it. A failed read keeps the list (poll).
+  // the browser tab is in view; the answer without `syncRunning` ends it. The Products page's rule (pollDelay): every
+  // 4 s, every 30 s after 3 minutes, and no more after an hour (a job that never ends, a store that stays down); the
+  // line then updates when the tab is shown again. A failed read keeps the list (poll) and the next one comes by the
+  // same rule: the steps follow the clock, not the answers.
   const syncRunning = state.kind === "ready" && state.data.connections.some((c) => c.syncRunning);
   useEffect(() => {
     if (!syncRunning) return;
-    const t = window.setInterval(() => {
-      if (!document.hidden && !reading.current) poll();
-    }, SYNC_POLL_MS);
-    return () => window.clearInterval(t);
+    const started = Date.now();
+    let timer: number | undefined;
+    const next = () => {
+      const delay = pollDelay(started, Date.now());
+      if (delay === null) return;
+      timer = window.setTimeout(() => {
+        if (!document.hidden && reading.current === 0) poll();
+        next();
+      }, delay);
+    };
+    next();
+    return () => window.clearTimeout(timer);
   }, [syncRunning, poll]);
   const router = useRouter();
   const [busy, setBusy] = useState<Provider | null>(null);
@@ -215,10 +223,6 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
               <div className="min-w-0">
                 <p className="font-medium">{p.label}</p>
                 <p className="mt-0.5 text-sm text-muted-foreground">{PURPOSE[p.provider]}</p>
-                {/* Under the description, so it wraps with it instead of squeezing a narrow column beside it. */}
-                {!p.configured ? (
-                  <p className="mt-1 text-xs text-muted-foreground">Needs app keys on the server. Ask your platform admin.</p>
-                ) : null}
               </div>
               {!p.configured ? (
                 <StatusBadge tone="muted" className="shrink-0">Not set up</StatusBadge>
@@ -307,7 +311,8 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
             ) : null}
           </section>
         ))}
-        {groups.some((g) => g.notSetUp.length) ? (
+        {/* Once, for the folded providers and for a "Not set up" row that still has accounts. */}
+        {groups.some((g) => g.notSetUp.length || g.rows.some((p) => !p.configured)) ? (
           <p className="border-t border-border px-5 py-4 text-xs text-muted-foreground">
             Providers that aren&apos;t set up need app keys on the server. Ask your platform admin.
           </p>
@@ -336,7 +341,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
         description="This brand's own channel accounts. Tokens are stored encrypted and never shown."
         className="pb-0"
         // Read-only (A7): rows without actions, and who to ask.
-        intro={canManage ? undefined : "Ask an owner or admin to connect or disconnect accounts."}
+        intro={canManage ? undefined : "Ask someone who manages connections to connect or disconnect accounts."}
         state={state}
         onRetry={reload}
         loadingLabel="Loading connections"
