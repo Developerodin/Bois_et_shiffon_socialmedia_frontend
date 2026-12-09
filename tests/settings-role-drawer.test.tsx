@@ -37,6 +37,18 @@ describe("RoleDrawer", () => {
     expect(document.getElementById(approve.getAttribute("aria-describedby")!)!.textContent).toBe("You don't have this permission yourself");
   });
 
+  it("a key the server keeps on the role (fixedPermissions) has no checkbox and is still sent on save", async () => {
+    const update = vi.spyOn(settingsApi, "updateRole").mockResolvedValue({ role: role() });
+    open(role({ isSystem: true, permissions: ["content.create", "content.approve"], fixedPermissions: ["content.approve"] }));
+    await screen.findByLabelText(/Create and edit briefs and drafts/);
+    expect(screen.queryByLabelText(/Approve content for publishing/)).toBeNull();
+    // The module checkbox leaves the hidden key alone.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Content" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0]![2].permissions).toEqual(["content.approve"]);
+  });
+
   it("a ticked key whose read key is unticked shows Also needs, and ticks nothing", async () => {
     open(role());
     fireEvent.click(await screen.findByLabelText(/Create tasks and edit your own/));

@@ -68,6 +68,8 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
   const needle = q.trim().toLowerCase();
   const groups = new Map<string, Permission[]>();
   for (const p of visible) {
+    // A key the server keeps on this role: no checkbox (so the module toggle leaves it alone); it stays in what is sent.
+    if (base?.fixedPermissions?.includes(p.key)) continue;
     if (needle && !p.description.toLowerCase().includes(needle) && !p.key.includes(needle)) continue;
     groups.set(p.category, [...(groups.get(p.category) ?? []), p]);
   }
