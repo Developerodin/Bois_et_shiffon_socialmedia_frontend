@@ -17,6 +17,7 @@ import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { ConfirmDialog, ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
 import { Pagination } from "@/components/ui/pagination";
+import { pollDelay } from "@/lib/sync-poll";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { personOwned, safeHttpUrl } from "@/shared";
@@ -39,15 +40,6 @@ export function syncBanner(sync: CatalogSync | null): { text: string; tone: "inf
   const cap = capped ? `Your sitemap lists more than ${count(total)} product pages, so we read the newest ${count(total)}.` : "";
   if (sync.reason === "reading") return { text: `Reading your website's product pages: ${count(read)} of ${count(total)} so far. More each day. ${cap}`.trim(), tone: "info" };
   return cap ? { text: cap, tone: "info" } : null;
-}
-
-/**
- * When the board next asks for the sync status: every 4 s, every 30 s after 3 minutes (the site reader's daily chain
- * can run for half an hour), and never after 60 minutes or once the UTC day has changed (null: stop and offer Refresh).
- */
-export function pollDelay(startedAt: number, now: number): number | null {
-  if (now - startedAt > 3_600_000 || new Date(now).toISOString().slice(0, 10) !== new Date(startedAt).toISOString().slice(0, 10)) return null;
-  return now - startedAt > 180_000 ? 30_000 : 4000;
 }
 
 /** Sync now's own limit (the server allows 6 an hour per person and business) said plainly; other errors as sent. */

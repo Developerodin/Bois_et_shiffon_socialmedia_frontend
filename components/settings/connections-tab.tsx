@@ -28,6 +28,8 @@ import {
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { brandBase } from "@/lib/tasks-api";
+import { pollDelay } from "@/lib/sync-poll";
+import { timeAgo } from "@/lib/time";
 
 const PURPOSE: Record<Provider, string> = {
   META: "Publish to your Facebook Pages and read Page insights.",
@@ -43,6 +45,51 @@ const PURPOSE: Record<Provider, string> = {
   // Disconnecting doesn't revoke at Google: the grant is shared with the login's other Google connections.
   GOOGLE_ADS: "Read ad spend, purchases and ROAS from your Google Ads accounts. We only read; nothing is changed. To remove our access entirely, also remove it at myaccount.google.com.",
 };
+/**
+ * The list's groups, in the order shown (A26). Not lib/social-channels' SOCIAL_PROVIDERS: that one answers "which
+ * connections does a channel row publish through" (no Reddit); this one only says where a provider sits on this page.
+ */
+const GROUPS = ["Social", "Commerce", "Insights & ads", "Search", "Other"] as const;
+type Group = (typeof GROUPS)[number];
+const GROUP: Record<Provider, Group> = {
+  INSTAGRAM: "Social",
+  META: "Social",
+  THREADS: "Social",
+  PINTEREST: "Social",
+  YOUTUBE: "Social",
+  REDDIT: "Social",
+  SHOPIFY: "Commerce",
+  META_ADS: "Insights & ads",
+  GOOGLE_ADS: "Insights & ads",
+  GOOGLE: "Search",
+  GOOGLE_BUSINESS: "Search",
+};
+/** A provider this build doesn't know yet (a newer server) goes under Other. */
+export const groupOf = (provider: string): Group => (GROUP as Record<string, Group | undefined>)[provider] ?? "Other";
+
+/**
+ * A group's providers in the order shown: those with accounts, then those set up on the server but not connected.
+ * A provider that isn't set up and has no account is only named, in the group's folded line (`notSetUp`); one that
+ * still has accounts keeps its row, so the accounts stay in view.
+ */
+export function groupProviders<P extends { provider: string; configured: boolean }>(providers: P[], hasAccounts: (p: P) => boolean) {
+  return GROUPS.flatMap((group) => {
+    const mine = providers.filter((p) => groupOf(p.provider) === group);
+    const connected = mine.filter(hasAccounts);
+    const rest = mine.filter((p) => !hasAccounts(p));
+    return mine.length ? [{ group, rows: [...connected, ...rest.filter((p) => p.configured)], notSetUp: rest.filter((p) => !p.configured) }] : [];
+  });
+}
+
+/** How the last product sync went, in words; the time follows ("Products synced 2 h ago"). */
+const SYNC_LINE: Record<NonNullable<Connection["lastSyncState"]>, string> = {
+  ok: "Products synced",
+  incomplete: "Product sync incomplete",
+  failed: "Last product sync failed",
+};
+// The same look as Project access's group headings.
+const GROUP_HEADING = "px-5 pb-2 pt-5 text-xs font-medium uppercase tracking-wide text-muted-foreground";
+
 /** Ad providers: listed only with the `ads` flag; Google Ads also only while the server has it switched on. */
 const shownProvider = (p: ProviderInfo, showAds: boolean) =>
   p.provider === "GOOGLE_ADS" ? showAds && p.configured : showAds || p.provider !== "META_ADS";
@@ -58,11 +105,40 @@ type Props = {
 };
 
 export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAds = false }: Props) {
-  const fetcher = useCallback(() => settingsApi.connections(workspaceId, brandId), [workspaceId, brandId]);
+  // The reads under way, so the sync poll never starts one on top of a slow one (a new read drops the one before it).
+  // A count, not a flag: a reload on top of a poll leaves two out, and the first to answer mustn't clear the other.
+  const reading = useRef(0);
+  const fetcher = useCallback(() => {
+    reading.current += 1;
+    return settingsApi.connections(workspaceId, brandId).finally(() => {
+      reading.current -= 1;
+    });
+  }, [workspaceId, brandId]);
   const { zones } = useBrandTimes(brandBase(workspaceId, brandId));
   // Cached per business inside Settings (a tab switch shows the last list, then refreshes quietly). The /connections
   // page has no cache provider, so it always reads afresh.
-  const { state, reload } = useLoad(fetcher, { cacheKey: `connections:${workspaceId}:${brandId}` });
+  const { state, reload, poll } = useLoad(fetcher, { cacheKey: `connections:${workspaceId}:${brandId}` });
+  // "Product sync running" changes by itself when the sync ends: the quiet refresh, repeated only while a sync runs and
+  // the browser tab is in view; the answer without `syncRunning` ends it. The Products page's rule (pollDelay): every
+  // 4 s, every 30 s after 3 minutes, and no more after an hour (a job that never ends, a store that stays down); the
+  // line then updates when the tab is shown again. A failed read keeps the list (poll) and the next one comes by the
+  // same rule: the steps follow the clock, not the answers.
+  const syncRunning = state.kind === "ready" && state.data.connections.some((c) => c.syncRunning);
+  useEffect(() => {
+    if (!syncRunning) return;
+    const started = Date.now();
+    let timer: number | undefined;
+    const next = () => {
+      const delay = pollDelay(started, Date.now());
+      if (delay === null) return;
+      timer = window.setTimeout(() => {
+        if (!document.hidden && reading.current === 0) poll();
+        next();
+      }, delay);
+    };
+    next();
+    return () => window.clearTimeout(timer);
+  }, [syncRunning, poll]);
   const router = useRouter();
   const [busy, setBusy] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,10 +211,11 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     }
   }
 
-  const list = (data: { providers: ProviderInfo[]; connections: Connection[] }) => (
-    <ul className="-mx-5 divide-y divide-border">
-      {data.providers.filter((p) => shownProvider(p, showAds)).map((p) => {
-        const accounts = data.connections.filter((c) => c.provider === p.provider && !gone.has(c.id));
+  const list = (data: { providers: ProviderInfo[]; connections: Connection[] }) => {
+    const accountsOf = (p: ProviderInfo) => data.connections.filter((c) => c.provider === p.provider && !gone.has(c.id));
+    const groups = groupProviders(data.providers.filter((p) => shownProvider(p, showAds)), (p) => accountsOf(p).length > 0);
+    const providerRow = (p: ProviderInfo) => {
+        const accounts = accountsOf(p);
         return (
           <li key={p.provider} className="flex flex-col gap-3 px-5 py-4">
             {/* Stacked in a narrow tab (description, then the action); side by side from a 576 px tab. */}
@@ -146,10 +223,6 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
               <div className="min-w-0">
                 <p className="font-medium">{p.label}</p>
                 <p className="mt-0.5 text-sm text-muted-foreground">{PURPOSE[p.provider]}</p>
-                {/* Under the description, so it wraps with it instead of squeezing a narrow column beside it. */}
-                {!p.configured ? (
-                  <p className="mt-1 text-xs text-muted-foreground">Needs app keys on the server. Ask your platform admin.</p>
-                ) : null}
               </div>
               {!p.configured ? (
                 <StatusBadge tone="muted" className="shrink-0">Not set up</StatusBadge>
@@ -187,6 +260,17 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                   <span className="text-xs text-muted-foreground">
                     {fresh.has(c.displayName) && c.status === "ACTIVE" ? "just now" : `since ${formatDate(c.connectedAt, zones)}`}
                   </span>
+                  {/* updatedAt also moves on status changes and token refreshes: the last time anything changed here (A25). */}
+                  {/* An older server doesn't send it: no line rather than "Last updated —". */}
+                  {c.updatedAt ? <span className="text-xs text-muted-foreground">Last updated {formatDate(c.updatedAt, zones)}</span> : null}
+                  {/* A state this build doesn't know (or none, from an older server): no line rather than a wrong one. */}
+                  {c.syncRunning ? (
+                    <span className="text-xs text-muted-foreground">Product sync running</span>
+                  ) : c.lastSyncAt && c.lastSyncState && SYNC_LINE[c.lastSyncState] ? (
+                    <span className="text-xs text-muted-foreground">
+                      {SYNC_LINE[c.lastSyncState]} {timeAgo(c.lastSyncAt)}
+                    </span>
+                  ) : null}
                 </div>
                 {c.status !== "ACTIVE" && (
                   <p className="basis-full text-xs text-muted-foreground">
@@ -215,9 +299,27 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
             ))}
           </li>
         );
-      })}
-    </ul>
-  );
+    };
+    return (
+      <div className="-mx-5">
+        {groups.map(({ group, rows, notSetUp }, i) => (
+          <section key={group} aria-labelledby={`connections-group-${i}`}>
+            <h3 id={`connections-group-${i}`} className={GROUP_HEADING}>{group}</h3>
+            {rows.length ? <ul className="divide-y divide-border">{rows.map(providerRow)}</ul> : null}
+            {notSetUp.length ? (
+              <p className="px-5 pb-4 pt-2 text-xs text-muted-foreground">Not set up on this server: {notSetUp.map((p) => p.label).join(", ")}</p>
+            ) : null}
+          </section>
+        ))}
+        {/* Once, for the folded providers and for a "Not set up" row that still has accounts. */}
+        {groups.some((g) => g.notSetUp.length || g.rows.some((p) => !p.configured)) ? (
+          <p className="border-t border-border px-5 py-4 text-xs text-muted-foreground">
+            Providers that aren&apos;t set up need app keys on the server. Ask your platform admin.
+          </p>
+        ) : null}
+      </div>
+    );
+  };
 
   return (
     <SettingsTab>
@@ -238,6 +340,8 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
         title="Connected accounts"
         description="This brand's own channel accounts. Tokens are stored encrypted and never shown."
         className="pb-0"
+        // Read-only (A7): rows without actions, and who to ask.
+        intro={canManage ? undefined : "Ask someone who manages connections to connect or disconnect accounts."}
         state={state}
         onRetry={reload}
         loadingLabel="Loading connections"

@@ -49,7 +49,7 @@ describe("sameSignedObject", () => {
 });
 
 describe("facebookPage", () => {
-  const conn = (id: string, displayName: string, over: Partial<Connection> = {}): Connection => ({ id, provider: "META", displayName, status: "ACTIVE", lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z", ...over });
+  const conn = (id: string, displayName: string, over: Partial<Connection> = {}): Connection => ({ id, provider: "META", displayName, status: "ACTIVE", lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z", ...over });
   const fb = (publishConnectionId?: string | null) => ({ channel: "FACEBOOK_POST", publishConnectionId });
   it("names the Page of the scheduled or published attempt", () => {
     expect(facebookPage(fb("c2"), [conn("c1", "Oak"), conn("c2", "Oak Outlet")])).toBe("Oak Outlet");
