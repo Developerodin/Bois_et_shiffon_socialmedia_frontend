@@ -23,7 +23,7 @@ import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
 import {
   AD_PLATFORMS, adAccountShown, purchasesShown, type AdBudgetPlatform, type AdCampaignFilter, type AdCampaignState, type AdsCampaignDto, type AdsCampaignsDto, type AdsDaysDto, type AdsEuros, type AdsSummaryDto, type AdsTotals,
-  type DataSourceDto, type ShopRevenueOverSpend,
+  type DataSourceDto, type GoogleDeliveryStatus, type ShopRevenueOverSpend,
 } from "@/shared";
 
 // ---- formatting ---------------------------------------------------------------------------------------------------
@@ -39,6 +39,12 @@ const PLATFORM_LIST = Object.keys(AD_PLATFORMS) as AdBudgetPlatform[];
 /** A campaign's state from its last campaign read; a dash before one (owner, 2026-12-08). */
 const STATE_LABEL: Record<AdCampaignState, string> = { ACTIVE: "Active", PAUSED: "Paused", ENDED: "Ended", REMOVED: "Removed" };
 export const stateLabel = (s: AdCampaignState | null) => (s ? STATE_LABEL[s] : "—");
+const DELIVERY_LABEL: Record<GoogleDeliveryStatus, string> = {
+  ELIGIBLE: "Eligible", LIMITED: "Limited", LEARNING: "Learning", PENDING: "Pending", NOT_ELIGIBLE: "Not eligible", MISCONFIGURED: "Misconfigured",
+  PAUSED: "Paused", ENDED: "Ended", REMOVED: "Removed", UNKNOWN: "Unknown",
+};
+/** Google's own delivery status, on every Google campaign that was read, "Eligible" included (owner, 2026-12-09); empty for Meta. No reasons. */
+export const deliveryLabel = (c: Pick<AdsCampaignDto, "deliveryStatus">) => (c.deliveryStatus ? `Delivery: ${DELIVERY_LABEL[c.deliveryStatus]}` : "");
 /** "€25.00 / day" or "€1,000.00 lifetime"; empty when the budget sits on the ad sets (Meta). Google's shared ones say so. */
 export const budgetLabel = (c: AdsCampaignDto) =>
   c.budget ? `${money(c.budget.amount, c.currency)}${c.budget.period === "DAILY" ? " / day" : " lifetime"}${c.budget.shared ? " (shared)" : ""}` : "";
@@ -305,7 +311,10 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
                             {c.campaignName}
                           </button>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{stateLabel(c.status)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">
+                          {stateLabel(c.status)}
+                          {c.deliveryStatus ? <span className="block text-xs">{deliveryLabel(c)}</span> : null}
+                        </td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{budgetLabel(c)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.spend, c.currency)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{campaignPurchases(c.purchases)}</td>
