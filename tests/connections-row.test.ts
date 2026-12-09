@@ -26,10 +26,10 @@ const PROVIDERS = [
   { provider: "META_ADS", label: "Meta Ads", configured: true, kind: "oauth" },
   { provider: "SHOPIFY", label: "Shopify", configured: true, kind: "token", askCart: null, mcp: false },
 ];
-const api = vi.hoisted(() => ({ shopify: {} as Record<string, unknown>, extra: [] as object[], connections: null as unknown as ReturnType<typeof import("vitest").vi.fn> }));
+const api = vi.hoisted(() => ({ shopify: {} as Record<string, unknown>, extra: [] as object[], connections: vi.fn<() => Promise<unknown>>() }));
 vi.mock("@/components/settings/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/components/settings/api")>();
-  return { ...real, settingsApi: { connections: (...args: unknown[]) => api.connections(...args) } };
+  return { ...real, settingsApi: { connections: () => api.connections() } };
 });
 const answer = () => ({
   providers: PROVIDERS,
