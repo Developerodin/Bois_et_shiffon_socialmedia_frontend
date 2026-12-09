@@ -16,6 +16,7 @@ import { alsoNeeds, cantGiveReason, moduleLabel, permissionDiff } from "@/compon
 import { Holders } from "@/components/settings/role-card";
 import { ConfirmDialog, LoadError, useLoad, type Load } from "@/components/settings/shared";
 import { cn } from "@/lib/utils";
+import { CLIENT_KEY } from "@/shared";
 
 type Props = {
   workspaceId: string;
@@ -76,6 +77,8 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
     groups.set(p.category, [...(groups.get(p.category) ?? []), p]);
   }
   const diff = base ? permissionDiff(base.permissions, permissions) : [];
+  // The save would put the client key on a project role people hold: say what it does to them before it is saved.
+  const makesClients = !!base && base.scope === "PROJECT" && (base.peopleCount ?? 0) > 0 && !base.permissions.includes(CLIENT_KEY) && permissions.includes(CLIENT_KEY);
   const [affectedShown, setAffectedShown] = useState(false);
   if (diff.length && !affectedShown) setAffectedShown(true);
 
@@ -192,7 +195,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
               )}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <SearchField value={q} onChange={setQ} label="Search permissions" placeholder="Search permissions" debounceMs={0} className="flex-1 basis-56" />
-                <span className="text-xs text-muted-foreground" aria-live="polite">{permissions.length} selected</span>
+                <span className="text-xs text-muted-foreground" aria-live="polite">{permissions.filter((k) => !base?.fixedPermissions?.includes(k)).length} selected</span>
               </div>
               {catalog.kind === "loading" || mine.state.kind === "loading" ? (
                 <p className="text-sm text-muted-foreground" aria-busy="true">Loading permissions…</p>
@@ -205,9 +208,11 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
               ) : (
                 [...groups.entries()].map(([category, perms]) => {
                   // All / some / none over the keys the editor can give, so the toggle never sticks on keys they can't.
-                  const givable = perms.filter((p) => !reasonOf(p.key));
+                  // The client key is left out: it turns the role's people into clients, so only its own checkbox ticks it.
+                  const own = perms.filter((p) => p.key !== CLIENT_KEY);
+                  const givable = own.filter((p) => !reasonOf(p.key));
                   const givableOn = givable.filter((p) => draft.selected.has(p.key)).length;
-                  const anyOn = perms.some((p) => draft.selected.has(p.key));
+                  const anyOn = own.some((p) => draft.selected.has(p.key));
                   const state = givable.length && givableOn === givable.length ? "true" : anyOn ? "mixed" : "false";
                   return (
                     <fieldset key={category} className="rounded-xl border border-border p-4">
@@ -260,6 +265,9 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
                 <section aria-labelledby={`${id}-affected`} className={cn("flex flex-col gap-2", !diff.length && "hidden")}>
                   <h3 id={`${id}-affected`} className="text-sm font-medium">Before you save</h3>
                   <DiffLines diff={diff} />
+                  {makesClients ? (
+                    <p className="text-sm">People with this role will become clients: their approvals count as the client&apos;s, and they stop seeing the team&apos;s tasks.</p>
+                  ) : null}
                   {canSeeHolders ? <Holders workspaceId={workspaceId} roleId={base.id} title="Who is affected" /> : null}
                 </section>
               ) : null}
