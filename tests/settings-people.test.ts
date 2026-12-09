@@ -44,6 +44,13 @@ describe("projectRoleRefusal (mirror of the server's rule)", () => {
   it("incomparable: refused", () => expect(ask(["brand.read", "content.approve"])).toBe(PEER_PROJECT_ROLE));
   it("workspace-only keys don't count toward the actor's", () =>
     expect(ask([...lead], { projectPerms: new Set([...lead, "members.read"]) })).toBe(PEER_PROJECT_ROLE));
+  it("the client key restricts and gives nothing: it counts on neither side", () => {
+    const keys = new Set([...projectKeys, "content.approveAsClient"]);
+    // A Client reviewer's role is weaker than the lead's although the lead doesn't hold the client key.
+    expect(ask(["brand.read", "tasks.read", "content.approveAsClient"], { projectKeys: keys })).toBeNull();
+    // Holding only the client key more than the target is not outranking it.
+    expect(ask([...lead], { projectKeys: keys, projectPerms: new Set([...lead, "content.approveAsClient"]) })).toBe(PEER_PROJECT_ROLE);
+  });
   it("your own grant: refused first", () => expect(ask([], { self: true, wsPerms: new Set(["workspace.manage"]) })).toBe(SELF_PROJECT_ROLE));
 });
 
