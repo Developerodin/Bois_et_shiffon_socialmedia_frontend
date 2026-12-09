@@ -268,11 +268,16 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
               {campaigns.length ? (
               <div className="-mx-5">
               <ScrollTable label="Campaigns table, scrolls">
-                {() => (
+                {(scrolled) => {
+                // The name column stays in view while the figures scroll under it (owner, 2026-12-09), as the Days
+                // table pins its day: the card's own surface, and an edge only once something is under it. The edge is
+                // a line drawn inside the cell: a box-shadow on a cell of a collapsed-border table isn't painted.
+                const pin = `sticky left-0 z-10 bg-card ${scrolled ? "after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-border" : ""}`;
+                return (
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-border text-xs text-muted-foreground">
                     <tr className="[&>th]:whitespace-nowrap">
-                      <th scope="col" className="px-5 py-2.5 font-medium">Campaign</th>
+                      <th scope="col" className={`${pin} px-5 py-2.5 font-medium max-sm:pr-3`}>Campaign</th>
                       <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
                       <th scope="col" className="px-3 py-2.5 text-right font-medium">Budget</th>
                       <th scope="col" className="px-3 py-2.5 text-right font-medium">Spend</th>
@@ -288,7 +293,8 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
                   <tbody className="divide-y divide-border">
                     {campaigns.map((c) => (
                       <tr key={`${c.platform}:${c.accountId}:${c.campaignId}:${c.currency}`}>
-                        <td className="max-w-72 px-5 py-2.5 font-medium">
+                        {/* On a phone the pinned name takes at most about half the width; the panel it opens names it whole. */}
+                        <td className={`${pin} max-w-72 px-5 py-2.5 font-medium max-sm:max-w-44 max-sm:pr-3`}>
                           {/* Opens the campaign's days in the side panel (`?campaign=`). */}
                           <button
                             type="button"
@@ -313,7 +319,8 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
                     ))}
                   </tbody>
                 </table>
-                )}
+                );
+                }}
               </ScrollTable>
               </div>
               ) : (
