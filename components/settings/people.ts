@@ -1,5 +1,6 @@
 import type { InvitationStatus } from "@/components/settings/api";
 import { timeAgo } from "@/lib/time";
+import { CLIENT_KEY } from "@/shared";
 
 /**
  * Members' Last active. No record: "Not recorded yet" for people who joined before recording started (`since`),
@@ -58,7 +59,8 @@ export function projectRoleRefusal(a: {
   if (a.self) return SELF_PROJECT_ROLE;
   // Owners (workspace.manage) and workspace roles holding project.members.manage manage every project.
   if (a.wsPerms.has("workspace.manage") || a.wsPerms.has("project.members.manage")) return null;
-  const held = [...a.projectPerms].filter((k) => a.projectKeys.has(k));
-  const target = new Set(a.target);
+  // The client key restricts and gives nothing: it counts on neither side.
+  const held = [...a.projectPerms].filter((k) => a.projectKeys.has(k) && k !== CLIENT_KEY);
+  const target = new Set(a.target.filter((k) => k !== CLIENT_KEY));
   return [...target].every((k) => held.includes(k)) && held.some((k) => !target.has(k)) ? null : PEER_PROJECT_ROLE;
 }

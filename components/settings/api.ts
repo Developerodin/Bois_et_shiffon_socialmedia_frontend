@@ -34,6 +34,8 @@ export type Role = {
   peopleCount?: number;
   /** The viewer holds it (their workspace role or a project grant), so they can't edit it. */
   heldByMe?: boolean;
+  /** Keys the server keeps on this role whatever a save sends: the editor shows no checkbox for them. */
+  fixedPermissions?: string[];
 };
 
 type HolderPerson = { name: string | null; email: string };

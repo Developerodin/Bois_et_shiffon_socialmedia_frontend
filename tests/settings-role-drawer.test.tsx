@@ -16,12 +16,14 @@ const role = (over: Partial<Role> = {}): Role => ({
   permissions: ["content.create"], memberCount: 1, peopleCount: 1, heldByMe: false, updatedAt: "2026-12-08T10:00:00.000Z", ...over,
 });
 
-function open(r: Role | null, mine = ["roles.manage", "content.create", "content.approve", "tasks.read", "tasks.manage"]) {
+const CLIENT: Permission = { key: "content.approveAsClient", category: "content", description: "Approves as the client", scope: "PROJECT" };
+
+function open(r: Role | null, mine = ["roles.manage", "content.create", "content.approve", "tasks.read", "tasks.manage"], catalog = CATALOG) {
   vi.spyOn(settingsApi, "myPermissions").mockResolvedValue({ permissions: mine });
   vi.spyOn(settingsApi, "roleHolders").mockResolvedValue({ total: 0 });
   const onClose = vi.fn();
   const onSaved = vi.fn();
-  render(<RoleDrawer workspaceId="w" role={r} catalog={{ kind: "ready", data: CATALOG }} onRetryCatalog={() => {}} canSeeHolders onClose={onClose} onSaved={onSaved} />);
+  render(<RoleDrawer workspaceId="w" role={r} catalog={{ kind: "ready", data: catalog }} onRetryCatalog={() => {}} canSeeHolders onClose={onClose} onSaved={onSaved} />);
   return { onClose, onSaved };
 }
 
@@ -35,6 +37,78 @@ describe("RoleDrawer", () => {
     expect((approve as HTMLInputElement).disabled).toBe(true);
     expect(approve.getAttribute("aria-describedby")).toBeTruthy();
     expect(document.getElementById(approve.getAttribute("aria-describedby")!)!.textContent).toBe("You don't have this permission yourself");
+  });
+
+  it("a key the server keeps on the role (fixedPermissions) has no checkbox and is still sent on save", async () => {
+    const update = vi.spyOn(settingsApi, "updateRole").mockResolvedValue({ role: role() });
+    open(role({ isSystem: true, permissions: ["content.create", "content.approve"], fixedPermissions: ["content.approve"] }));
+    await screen.findByLabelText(/Create and edit briefs and drafts/);
+    expect(screen.queryByLabelText(/Approve content for publishing/)).toBeNull();
+    // The module checkbox leaves the hidden key alone.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Content" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0]![2].permissions).toEqual(["content.approve"]);
+  });
+
+  it("a key the saved role already holds can be unticked and ticked back by an editor who doesn't hold it", async () => {
+    // As the server: only keys being added need giving; keeping or removing one gives nothing to anyone.
+    open(role({ permissions: ["content.create", "content.approve"] }), ["roles.manage", "content.create"]);
+    const approve = (await screen.findByLabelText(/Approve content for publishing/)) as HTMLInputElement;
+    expect(approve.disabled).toBe(false);
+    fireEvent.click(approve);
+    expect(approve.checked).toBe(false);
+    expect(approve.disabled).toBe(false);
+    // A key the role doesn't hold stays out of reach.
+    expect((screen.getByLabelText(/Create tasks and edit your own/) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("the module checkbox never ticks or unticks the client key, and leaves it out of all / some / none", async () => {
+    open(role({ permissions: [] }), ["workspace.manage"], [...CATALOG, CLIENT]);
+    const content = await screen.findByRole("checkbox", { name: "Content" });
+    const key = screen.getByLabelText("Approves as the client") as HTMLInputElement;
+    fireEvent.click(content);
+    expect(content.getAttribute("aria-checked")).toBe("true");
+    expect((screen.getByLabelText(/Approve content for publishing/) as HTMLInputElement).checked).toBe(true);
+    expect(key.checked).toBe(false);
+    // Only its own checkbox ticks it; the module checkbox then clears the others and leaves it.
+    fireEvent.click(key);
+    fireEvent.click(content);
+    expect(content.getAttribute("aria-checked")).toBe("false");
+    expect(key.checked).toBe(true);
+    expect((screen.getByLabelText(/Approve content for publishing/) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("someone who edits roles without holding the client key (nobody holds it) can tick it on a custom role", async () => {
+    open(role(), ["roles.manage", "content.create"], [...CATALOG, CLIENT]);
+    const key = (await screen.findByLabelText("Approves as the client")) as HTMLInputElement;
+    expect(key.disabled).toBe(false);
+    fireEvent.click(key);
+    expect(key.checked).toBe(true);
+  });
+
+  it("ticking the client key on a project role people hold says, before the save, that they become clients", async () => {
+    const line = "People with this role will become clients: their approvals count as the client's, and they stop seeing the team's tasks.";
+    open(role({ peopleCount: 2 }), ["workspace.manage"], [...CATALOG, CLIENT]);
+    fireEvent.click(await screen.findByLabelText("Approves as the client"));
+    expect(screen.getByText(line)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Approves as the client"));
+    expect(screen.queryByText(line)).toBeNull();
+    cleanup();
+    // Nobody holds it, or it is a workspace role (the key makes nobody a client there): no line.
+    open(role({ peopleCount: 0 }), ["workspace.manage"], [...CATALOG, CLIENT]);
+    fireEvent.click(await screen.findByLabelText("Approves as the client"));
+    expect(screen.queryByText(line)).toBeNull();
+    cleanup();
+    open(role({ peopleCount: 2, scope: "WORKSPACE" }), ["workspace.manage"], [...CATALOG, CLIENT]);
+    fireEvent.click(await screen.findByLabelText("Approves as the client"));
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  it("the selected count leaves out a key that has no checkbox", async () => {
+    open(role({ isSystem: true, permissions: ["content.create", "content.approve", "content.approveAsClient"], fixedPermissions: ["content.approveAsClient"] }), ["workspace.manage"], [...CATALOG, CLIENT]);
+    await screen.findByLabelText(/Create and edit briefs and drafts/);
+    expect(screen.getByText("2 selected")).toBeTruthy();
   });
 
   it("a ticked key whose read key is unticked shows Also needs, and ticks nothing", async () => {

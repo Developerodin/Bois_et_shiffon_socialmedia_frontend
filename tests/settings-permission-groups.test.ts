@@ -17,9 +17,11 @@ describe("roleSummary", () => {
     ]);
   });
 
-  it("a module with every key says All", () => {
+  it("a module with every key says All; the client key, which staff roles never hold, isn't needed for it and is named when held", () => {
     const content = PERMISSIONS.filter(([, c]) => c === "content").map(([k]) => k);
-    expect(roleSummary(content)).toEqual([{ category: "content", label: "Content", text: "All" }]);
+    expect(roleSummary(content.filter((k) => k !== "content.approveAsClient"))).toEqual([{ category: "content", label: "Content", text: "All" }]);
+    expect(roleSummary(content)).toEqual([{ category: "content", label: "Content", text: "All, approve as client" }]);
+    expect(roleSummary(["content.create", "content.approveAsClient"])).toEqual([{ category: "content", label: "Content", text: "create, approve as client" }]);
   });
 
   it("ignores unknown keys", () => {
@@ -41,6 +43,9 @@ describe("cantGiveReason", () => {
     expect(cantGiveReason("workspace.manage", mine)).toBe("Only owners can give ownership powers");
     expect(cantGiveReason("content.approve", mine)).toBe("You don't have this permission yourself");
     expect(cantGiveReason("content.create", mine)).toBeNull();
+  });
+  it("the client key needs no holding: anyone editing a role can give it", () => {
+    expect(cantGiveReason("content.approveAsClient", new Set(["roles.manage"]))).toBeNull();
   });
 });
 

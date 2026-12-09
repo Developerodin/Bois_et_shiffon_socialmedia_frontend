@@ -1,4 +1,4 @@
-import { PERMISSIONS } from "@/shared";
+import { CLIENT_KEY, PERMISSIONS } from "@/shared";
 
 /** A module's label, keyed by the catalogue's `category` (a test checks every category has one). */
 export const MODULE_LABELS: Record<string, string> = {
@@ -42,14 +42,18 @@ export function permissionVerb(key: string) {
 
 /**
  * One line per module the role touches: "Content: create, approve" or "Tasks: All" when it holds every key of the
- * module. Modules with none are left out. Unknown keys are ignored.
+ * module. Modules with none are left out. Unknown keys are ignored. The client key isn't needed for "All" (staff roles
+ * never hold it) and is named when held.
  */
 export function roleSummary(permissions: readonly string[]) {
   const held = new Set(permissions);
   return MODULES.flatMap(({ category, keys }) => {
     const mine = keys.filter((k) => held.has(k.key));
     if (!mine.length) return [];
-    return [{ category, label: moduleLabel(category), text: mine.length === keys.length ? "All" : mine.map((k) => permissionVerb(k.key)).join(", ") }];
+    const staff = mine.filter((k) => k.key !== CLIENT_KEY);
+    const all = staff.length > 0 && staff.length === keys.filter((k) => k.key !== CLIENT_KEY).length;
+    const verbs = (all ? mine.filter((k) => k.key === CLIENT_KEY) : mine).map((k) => permissionVerb(k.key));
+    return [{ category, label: moduleLabel(category), text: [...(all ? ["All"] : []), ...verbs].join(", ") }];
   });
 }
 
@@ -83,10 +87,10 @@ const DESCRIPTION = new Map<string, string>(PERMISSIONS.map(([key, , description
 /**
  * Why the editor can't give a key, or null. From the editor's workspace permissions (my-permissions without a
  * project), as the server's checks run: holding workspace.manage (an owner) gives anything; otherwise ownership powers
- * never, and nothing you don't hold yourself.
+ * never, and nothing you don't hold yourself. The client key needs no holding (nobody holds it; it restricts).
  */
 export function cantGiveReason(key: string, mine: ReadonlySet<string>) {
-  if (mine.has("workspace.manage")) return null;
+  if (mine.has("workspace.manage") || key === CLIENT_KEY) return null;
   if (key === "workspace.manage") return "Only owners can give ownership powers";
   if (!mine.has(key)) return "You don't have this permission yourself";
   return null;
