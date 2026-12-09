@@ -64,7 +64,9 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
   const visible = catalog.kind === "ready" ? catalog.data.filter((p) => scope === "WORKSPACE" || p.scope === "PROJECT") : [];
   const allowed = new Set(visible.map((p) => p.key));
   const permissions = [...draft.selected].filter((k) => allowed.has(k));
-  const reasonOf = (key: string) => (mine.state.kind === "ready" ? cantGiveReason(key, mine.state.data) : null);
+  // A key the saved role already holds needs no giving (the server checks only keys being added): anyone editing the
+  // role may untick it, and tick it back.
+  const reasonOf = (key: string) => (mine.state.kind === "ready" && !base?.permissions.includes(key) ? cantGiveReason(key, mine.state.data) : null);
   const needle = q.trim().toLowerCase();
   const groups = new Map<string, Permission[]>();
   for (const p of visible) {

@@ -49,6 +49,18 @@ describe("RoleDrawer", () => {
     expect(update.mock.calls[0]![2].permissions).toEqual(["content.approve"]);
   });
 
+  it("a key the saved role already holds can be unticked and ticked back by an editor who doesn't hold it", async () => {
+    // As the server: only keys being added need giving; keeping or removing one gives nothing to anyone.
+    open(role({ permissions: ["content.create", "content.approve"] }), ["roles.manage", "content.create"]);
+    const approve = (await screen.findByLabelText(/Approve content for publishing/)) as HTMLInputElement;
+    expect(approve.disabled).toBe(false);
+    fireEvent.click(approve);
+    expect(approve.checked).toBe(false);
+    expect(approve.disabled).toBe(false);
+    // A key the role doesn't hold stays out of reach.
+    expect((screen.getByLabelText(/Create tasks and edit your own/) as HTMLInputElement).disabled).toBe(true);
+  });
+
   it("a ticked key whose read key is unticked shows Also needs, and ticks nothing", async () => {
     open(role());
     fireEvent.click(await screen.findByLabelText(/Create tasks and edit your own/));
