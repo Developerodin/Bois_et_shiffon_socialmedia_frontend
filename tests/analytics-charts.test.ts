@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement as h, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lineRuns } from "@/components/data/day-axis";
@@ -9,7 +9,7 @@ import { averageMoney, COUNT, moneyFormat, percentFormat, POSITION, TIMES, Trend
 import { TrendPanel } from "@/components/data/trend-panel";
 import { BudgetBar } from "@/components/performance/ad-budgets";
 import { adsTrend } from "@/components/performance/ads-days-view";
-import { CurrencyBlock, salesHeld, SalesTab, salesTrend } from "@/components/performance/sales-tab";
+import { CurrencyBlock, SalesTab, salesTrend } from "@/components/performance/sales-tab";
 import { SearchTab, searchTrend, unreported } from "@/components/performance/search-tab";
 import { siteTrend, WebsiteReport } from "@/components/performance/website-tab";
 import { channelTrend } from "@/components/social/analytics/analytics-chart-card";
@@ -286,51 +286,33 @@ describe("the By day table", () => {
 
 describe("the pages' days", () => {
   const source = (over: Partial<DataSourceDto> = {}) => ({ id: "s", kind: "SHOPIFY_ORDERS", label: "shop", status: "ACTIVE", sync: null, syncedThrough: null, history: null, lastResult: { at: "2026-12-11T04:00:00Z", startedAt: null, okAt: "2026-12-11T04:00:00Z", reason: null, count: 1, error: null }, ...over }) as unknown as DataSourceDto;
-  const held = (day: string, over: Partial<DataSourceDto> = {}) => salesHeld(source(over), "Europe/Paris")(day);
-  const history = (over: object) => ({ allOrders: true, visibleSince: null, through: null, loading: false, ...over }) as DataSourceDto["history"];
-
-  it("sales: sure of the 60 days up to the last sync, unsure past them", () => {
-    expect([held("2026-12-12"), held("2026-12-11"), held("2026-12-10"), held("2026-10-13"), held("2026-10-12")]).toEqual(["no", "part", "full", "full", "no"]);
-    expect(held("2026-12-10", { lastResult: null })).toBe("no");
-  });
-
-  it("sales: the history counts as far as it has been read", () => {
-    const loading = { syncedThrough: "2025-06-01", history: history({ loading: true, through: "2025-06-01" }) };
-    expect([held("2025-05-01", loading), held("2025-08-01", loading)]).toEqual(["full", "no"]);
-    const done = { syncedThrough: "2026-10-12", history: history({}) };
-    expect([held("2025-08-01", done), held("2024-12-12", done), held("2024-12-10", done)]).toEqual(["full", "full", "no"]);
-    expect(held("2026-08-01", { history: history({ allOrders: false, visibleSince: "2026-10-12T00:00:00Z" }) })).toBe("no");
-  });
-
   const t = (orders: number, net: string) => ({ orders, gross: net, discounts: "0.00", netSales: net, total: net, refunded: "0.00" });
   const sales = (currency: string): SalesCurrency => ({ currency, totals: t(3, "300.00"), previous: t(0, "0.00"), days: [{ day: "2026-12-09", ...t(3, "300.00") }], netExVat: "250.00", exVatFrom: null, exVatMissing: 0 }) as SalesCurrency;
 
-  it("sales: while the history loads, a window's success doesn't vouch for the day before", () => {
-    const loading = { syncedThrough: "2025-06-01", history: history({ loading: true }) };
-    expect([held("2026-12-11", loading), held("2026-12-10", loading), held("2026-12-09", loading)]).toEqual(["part", "part", "full"]);
-  });
-
-  it("sales: the days are judged by what was read when the numbers were asked for, not by a later poll", async () => {
-    const at = (through: string) => source({ syncedThrough: through, history: history({ loading: true, through }) });
-    const row = { ...sales("EUR"), days: [{ day: "2025-06-29", ...t(1, "10.00") }] };
-    const fetched = vi.fn<(url: string) => Promise<Response>>(async () => new Response(JSON.stringify({ currencies: [row] }), { status: 200, headers: { "content-type": "application/json" } }));
-    vi.stubGlobal("fetch", fetched);
-    const tab = (s: DataSourceDto) => h(SalesTab, { workspaceId: "w", brandId: "b", range: { from: "2025-06-28", to: "2025-07-02" }, timeZone: "Europe/Paris", source: s, canManage: false, onSourceChanged: () => {} });
-    const view = render(tab(at("2025-06-30")));
+  it("sales: the days the server isn't sure of are blank; from a server that doesn't say, all of them", async () => {
+    const summary = vi.fn<(url: string) => Promise<Response>>();
+    vi.stubGlobal("fetch", summary);
+    const show = (body: object) => {
+      summary.mockImplementation(async () => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }));
+      return render(h(SalesTab, { workspaceId: "w", brandId: "b", range: { from: "2026-12-08", to: "2026-12-10" }, source: source(), canManage: false, onSourceChanged: () => {} })).container;
+    };
     const note = /not all be read yet/;
-    await waitFor(() => expect(view.container.textContent).toMatch(note));
-    await act(async () => { view.rerender(tab(at("2025-07-14"))); });
-    expect(fetched.mock.calls.filter(([url]) => String(url).includes("/sales/summary"))).toHaveLength(1);
-    expect(view.container.textContent).toMatch(note);
+    const sure = show({ currencies: [sales("EUR")], unread: [] });
+    await waitFor(() => expect(sure.textContent).toContain("Orders per day"));
+    expect(sure.textContent).not.toMatch(note);
+    const some = show({ currencies: [sales("EUR")], unread: ["2026-12-10"] });
+    await waitFor(() => expect(some.textContent).toMatch(note));
+    const old = show({ currencies: [sales("EUR")] });
+    await waitFor(() => expect(old.textContent).toMatch(note));
   });
 
   it("sales: a day without orders is 0 inside the read days and a gap outside", () => {
-    const { figures } = salesTrend(sales("EUR"), { from: "2026-12-08", to: "2026-12-12" }, (d) => held(d));
+    const { figures } = salesTrend(sales("EUR"), { from: "2026-12-08", to: "2026-12-12" }, ["2026-12-11", "2026-12-12"]);
     expect(figures.find((f) => f.key === "orders")!.values).toEqual([0, 3, 0, null, null]);
   });
 
   it("sales: two currencies are two blocks, each in its own money and with its own remembered figure", () => {
-    const props = { range: { from: "2026-12-08", to: "2026-12-10" }, source: source(), timeZone: "Europe/Paris", several: true };
+    const props = { range: { from: "2026-12-08", to: "2026-12-10" }, unread: [], several: true };
     render(h("div", null, h(CurrencyBlock, { c: sales("EUR"), ...props }), h(CurrencyBlock, { c: sales("USD"), ...props })));
     const [eur, usd] = ["EUR", "USD"].map((c) => screen.getByRole("region", { name: `Sales in ${c}` }));
     expect(eur.textContent).not.toContain("$");
@@ -399,7 +381,7 @@ describe("the pages' days", () => {
     });
 
     it("sales add up, with the unread days out of them; the website's weeks keep its table in days", () => {
-      const { figures, days } = salesTrend({ ...sales("EUR"), days: [{ day: "2026-08-17", ...t(1, "10.50") }, { day: "2026-08-19", ...t(2, "20.25") }] }, range, (d) => (d === "2026-08-20" ? "no" : "full"));
+      const { figures, days } = salesTrend({ ...sales("EUR"), days: [{ day: "2026-08-17", ...t(1, "10.50") }, { day: "2026-08-19", ...t(2, "20.25") }] }, range, ["2026-08-20"]);
       expect(figures.find((f) => f.key === "netSales")!.values.slice(0, 3)).toEqual([0, 30.75, 0]);
       expect(days[1].partial).toBe("1 day missing");
       const r = { ...site(true), range, days: each.map((day) => ({ day, sessions: 2, purchases: 1, revenue: 5 })) };

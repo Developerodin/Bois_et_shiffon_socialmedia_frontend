@@ -29,7 +29,7 @@ const currency = (p: Partial<SalesCurrency> & { orders?: number }): SalesCurrenc
   exVatMissing: 0,
   ...p,
 });
-const sales = (c: SalesCurrency[]): SalesSummaryDto => ({ currencies: c });
+const sales = (c: SalesCurrency[]): SalesSummaryDto => ({ currencies: c, unread: [] });
 
 it("the ad figures link to each platform in use", () => {
   const google = source({ kind: "GOOGLE_ADS" });
