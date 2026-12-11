@@ -32,15 +32,26 @@ export function AnalyticsMetricGrid({ count, children, label }: { count: number;
  * lib/analytics-channels previousPeriod) and a line on what it counts. Three looks that never mix: a number (0 is a
  * real 0), "—" with "Not available" when the platform gave none, and the grid's skeleton while loading.
  * `plain`: no card of its own, for a figure inside another card.
+ *
+ * The report tabs' figures (website, search, ads, sales) add: `format` (money, a rate), `about` (the same amount in
+ * another currency), `before` with `delta` (the previous period, in neutral ink: "+12% · was 1,234"), `missing` (why
+ * there is no number), and `fit`: the figure's size follows the card's width, so a large rupee amount stays on one line.
  */
-export function AnalyticsMetricCard({ label, value, hint, comparison, days, plain = false }: { label: string; value: number | null; hint?: string; comparison?: Comparison | null; days?: number; plain?: boolean }) {
+export function AnalyticsMetricCard({ label, value, hint, comparison, days, plain = false, format = fmt, about, before, delta, missing: why = "Not available", fit = false }: {
+  label: string; value: number | null; hint?: string; comparison?: Comparison | null; days?: number; plain?: boolean;
+  format?: (v: number) => string; about?: string; before?: string; delta?: string | null; missing?: string; fit?: boolean;
+}) {
   const missing = value == null;
   return (
     <div className={cn("flex min-w-0 flex-col", plain ? "" : "rounded-2xl border border-border bg-card px-4 py-3.5")} title={hint || undefined}>
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className={cn("mt-1 text-2xl font-semibold leading-tight tracking-tight tabular-nums", missing && "text-muted-foreground")}>{fmt(value)}</dd>
+      <dd className={cn("mt-1 font-semibold leading-tight tracking-tight tabular-nums", fit ? "[container-type:inline-size]" : "text-2xl", missing && "text-muted-foreground")}>
+        {fit ? <span className="block text-[clamp(1.125rem,16cqi,1.5rem)] [overflow-wrap:anywhere]">{missing ? "—" : format(value)}</span> : missing ? "—" : format(value)}
+      </dd>
+      {about ? <dd className="text-sm tabular-nums text-muted-foreground">about {about}</dd> : null}
       {comparison && !missing && days ? <Change value={value} comparison={comparison} days={days} /> : null}
-      {missing ? <dd className="mt-1 text-xs text-muted-foreground">Not available</dd> : hint && !plain ? <dd className="mt-1 text-xs leading-snug text-muted-foreground text-pretty">{hint}</dd> : null}
+      {missing ? <dd className="mt-1 text-xs text-muted-foreground">{why}</dd> : hint && !plain ? <dd className="mt-1 text-xs leading-snug text-muted-foreground text-pretty">{hint}</dd> : null}
+      {before !== undefined ? <dd className="mt-1 text-xs tabular-nums text-muted-foreground">{delta ? `${delta} · ` : ""}was {before}</dd> : null}
     </div>
   );
 }
