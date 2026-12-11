@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { PageSection } from "@/components/ui/page-section";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
+import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { cn } from "@/lib/utils";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { urlHistoryHref } from "@/lib/seo-links";
@@ -175,7 +176,7 @@ function SearchNumbers({ base, range, source, onSourceChanged }: { base: string;
   useReloadWhenSynced([source], reload);
 
   const header = (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SEARCH_CONSOLE}/sync`} onChanged={onSourceChanged} />
       <p className="text-xs text-muted-foreground">
         {source.label ? `${source.label} · ` : ""}
@@ -185,9 +186,9 @@ function SearchNumbers({ base, range, source, onSourceChanged }: { base: string;
     </div>
   );
 
-  let body: React.ReactNode;
+  let body: React.ReactNode = null;
   let report: React.ReactNode = null;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading search numbers" />;
+  if (state.kind === "loading") report = <PanelSkeleton count={4} label="Loading search numbers" />;
   else if (state.kind === "forbidden") body = <p className="text-sm text-muted-foreground">You can&apos;t see search numbers.</p>;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
   else {
@@ -224,7 +225,7 @@ function SearchNumbers({ base, range, source, onSourceChanged }: { base: string;
 
   return (
     <>
-      <PageSection id="search" title="Search" description={header}>{body}</PageSection>
+      <PageSection quiet id="search" title="Search" description={header}>{body}</PageSection>
       {report}
     </>
   );

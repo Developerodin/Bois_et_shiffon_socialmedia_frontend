@@ -8,8 +8,24 @@ export function focusSectionHeading(id: string) {
   heading?.focus();
 }
 
-/** A titled card on the page: h2, optional description and actions, then the body inset by px-5 (no body, no padding). */
-export function PageSection({ id, title, description, actions, className, children }: { id: string; title: string; description?: ReactNode; actions?: ReactNode; className?: string; children?: ReactNode }) {
+/**
+ * A titled card on the page: h2, optional description and actions, then the body inset by px-5 (no body, no padding).
+ * `quiet`: no card, for what a page says above its figures: the title for screen readers only, the description small on
+ * one line with the actions.
+ */
+export function PageSection({ id, title, description, actions, className, children, quiet = false }: { id: string; title: string; description?: ReactNode; actions?: ReactNode; className?: string; children?: ReactNode; quiet?: boolean }) {
+  if (quiet) {
+    return (
+      <section aria-labelledby={`${id}-h`} className="relative flex min-w-0 flex-col gap-2 px-1">
+        <h2 id={`${id}-h`} className="sr-only">{title}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0 flex-1 basis-64 text-xs text-muted-foreground [&_.text-sm]:text-xs">{description}</div>
+          {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+        </div>
+        {children ? <div className={className}>{children}</div> : null}
+      </section>
+    );
+  }
   return (
     <section aria-labelledby={`${id}-h`} data-card className="rounded-2xl border border-border bg-card shadow-sm">
       <div className={cn("flex flex-wrap items-start justify-between gap-4 px-5 pt-4", !children && "pb-4")}>

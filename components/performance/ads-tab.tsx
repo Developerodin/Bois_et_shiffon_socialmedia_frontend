@@ -17,6 +17,7 @@ import { firstSyncRunning, notSyncedFor, purchasesFormat, syncLines } from "@/co
 import { ScrollTable } from "@/components/ui/scroll-table";
 import { AdsBreakdownSections } from "@/components/performance/ads-breakdown";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
+import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { AdsDaysSection, CampaignPeek, useCampaignParam } from "@/components/performance/ads-days-view";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
@@ -130,7 +131,7 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   const campaignParam = useCampaignParam();
 
   let body: ReactNode;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading ad results" />;
+  if (state.kind === "loading") body = <PanelSkeleton count={5} line="ads" label="Loading ad results" />;
   else if (state.kind === "forbidden") body = <EmptyState icon={Megaphone} title="You can't see ad results" description="Ask a workspace owner for access." />;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
   else {
@@ -184,30 +185,30 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         <ChooseInConnections pick={platform === "GOOGLE" ? "GOOGLE_ADS" : "META_ADS"} canManage={canManage}>The ad account behind these numbers was disconnected, so nothing new arrives.</ChooseInConnections>
       ) : null}
       <PageSection
+        quiet
         id="ads"
         title={AD_PLATFORMS[platform].label}
-        description={currencies ? `${ADS_CURRENCY_NOTE}: ${currencies}.` : undefined}
+        description={
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {sources.map((s) => {
+              const name = sources.length > 1 && s.label ? s.label : undefined;
+              // "First sync running" rather than "Not synced yet", so it doesn't repeat the line below (S11).
+              return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${AD_PLATFORMS[platform].slug}/sync`} name={name} onChanged={onSourceChanged} neverSynced="First sync running"
+                problem={platform === "META" && s.lastResult?.reason === "permission" && !s.disconnected ? (sync) => <MetaAccessFix workspaceId={workspaceId} brandId={brandId} account={s.label ?? null} canManage={canManage} onSync={sync} /> : undefined} />;
+            })}
+            {synced.map((l) => <p key={l}>{l}</p>)}
+            {empty ? null : (
+              <p>
+                {currencies ? `${beforeNote(summary, daysView.synced)} ${ADS_CURRENCY_NOTE}: ${currencies}.` : null}
+                {summary.euros?.length ? ` ${eurosNote(summary.euros)}` : null}
+              </p>
+            )}
+          </div>
+        }
         actions={empty ? undefined : <ExportCsvButton url={`${base}/ads/export?format=xlsx&${range}`} label="Export campaign days to Excel" filename={`${AD_PLATFORMS[platform].slug}-${from}-${to}.xlsx`} />}
-        className="flex flex-col gap-3"
       >
-        {sources.map((s) => {
-          const name = sources.length > 1 && s.label ? s.label : undefined;
-          // "First sync running" rather than "Not synced yet", so it doesn't repeat the line below (S11).
-          return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${AD_PLATFORMS[platform].slug}/sync`} name={name} onChanged={onSourceChanged} neverSynced="First sync running"
-            problem={platform === "META" && s.lastResult?.reason === "permission" && !s.disconnected ? (sync) => <MetaAccessFix workspaceId={workspaceId} brandId={brandId} account={s.label ?? null} canManage={canManage} onSync={sync} /> : undefined} />;
-        })}
-        {synced.length ? (
-          <div className="flex flex-col gap-0.5 text-sm text-muted-foreground">{synced.map((l) => <p key={l}>{l}</p>)}</div>
-        ) : null}
-        {empty ? (
-          // A first sync still running reads as that, not as a period without spend.
-          firstSyncRunning(daysView.synced) ? null : <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[platform], from) ? "Not synced for these dates yet." : "No ad spend in these dates."}</p>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            {currencies ? beforeNote(summary, daysView.synced) : null}
-            {summary.euros?.length ? ` ${eurosNote(summary.euros)}` : null}
-          </p>
-        )}
+        {/* A first sync still running reads as that, not as a period without spend. */}
+        {empty && !firstSyncRunning(daysView.synced) ? <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[platform], from) ? "Not synced for these dates yet." : "No ad spend in these dates."}</p> : null}
       </PageSection>
       {empty ? null : (
         <>

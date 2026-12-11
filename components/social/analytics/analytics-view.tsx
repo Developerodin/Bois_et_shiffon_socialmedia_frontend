@@ -25,7 +25,7 @@ import { TopPerformingPosts } from "./top-performing-posts";
 import { useChannelAnalytics, useWideRead } from "./use-channel-analytics";
 
 /** The account's working connection name ("@handle", the Page), or why there is none; "unknown" while loading or hidden. */
-function connected(conns: Conns, provider: Provider | null): { name: string | null; state: ConnState } {
+export function connected(conns: Conns, provider: Provider | null): { name: string | null; state: ConnState } {
   if (!provider) return { name: null, state: "off" };
   if (!conns || typeof conns !== "object") return { name: null, state: "unknown" };
   const mine = conns.list.filter((c: Connection) => c.provider === provider);
@@ -81,9 +81,10 @@ export function AnalyticsView({ base, workspaceId, brandId, canSeeConnections, a
 
 /**
  * One channel's header, period and numbers. On the Analytics page under its rail, and on its own as a tab of the Growth
- * reports page (performance-tabs.tsx). `conns`: useChannelConnections' answer, held by the page.
+ * reports page (performance-tabs.tsx), which holds the period in its own header: without `onDays` the report has none,
+ * and its header is one small line; `onUnread` hears the channel's id while there is nothing to read, else null. `conns`: useChannelConnections' answer, held by the page.
  */
-export function ChannelReport({ base, conns, id, days, onDays }: { base: string; conns: Conns; id: string; days: Range; onDays: (days: Range) => void }) {
+export function ChannelReport({ base, conns, id, days, onDays, onUnread }: { base: string; conns: Conns; id: string; days: Range; onDays?: (days: Range) => void; onUnread?: (id: string | null) => void }) {
   const times = useBrandTimes(base);
   const channel = channelById(id)!;
   const provider = channel.kind === "read" ? channel.provider : null;
@@ -96,7 +97,8 @@ export function ChannelReport({ base, conns, id, days, onDays }: { base: string;
   const wide = useWideRead(base, id, shownDays, state.kind === "ok" && state.pendingDays === 0);
   const data = "data" in state ? state.data : null;
   const Icon = CHANNEL_ICON[channel.id];
-  const showRange = channel.kind === "read" && state.kind !== "disconnected" && state.kind !== "reconnect" && state.kind !== "unavailable";
+  const readable = channel.kind === "read" && state.kind !== "disconnected" && state.kind !== "reconnect" && state.kind !== "unavailable";
+  useEffect(() => onUnread?.(readable ? null : id), [onUnread, readable, id]);
 
   return (
     <section aria-label={`${channel.label} analytics`} className="flex min-w-0 flex-col gap-4">
@@ -106,8 +108,9 @@ export function ChannelReport({ base, conns, id, days, onDays }: { base: string;
         identity={channel.kind === "manual" ? "Published by hand" : data?.account?.name ?? conn.name ?? " "}
         status={headerStatus(channel, conn.state, state)}
         freshness={data && channel.kind === "read" ? `Updated ${times.fmt(data.readAt, "clock")} from ${channel.source}` : null}
-        controls={showRange ? <DateRangeSelector value={days} onChange={onDays} /> : null}
+        controls={readable && onDays ? <DateRangeSelector value={days} onChange={onDays} /> : null}
         calendar={channel.calendar}
+        compact={!onDays}
       />
       {/* The container for the panel's own layout (two insight columns once it has room). */}
       <div className="@container/panel min-w-0">
@@ -268,9 +271,19 @@ function Numbers({ channel, a, wide, days, pendingDays }: { channel: ReadChannel
   );
 }
 
-function PanelSkeleton({ count }: { count: number }) {
+/** About how tall the small line above each report tab's figures is, by the width it has, so they hardly move when it comes. */
+const LINE = {
+  website: "h-8 @min-[30rem]:h-4",
+  search: "h-21 @min-[30rem]:h-13 @min-[52rem]:h-8",
+  ads: "h-36 @min-[30rem]:h-13 @min-[70rem]:h-8",
+  sales: "h-29 @min-[30rem]:h-17 @min-[56rem]:h-13",
+};
+
+/** A report's loading look: the figures and the chart to come; `line`: the report tab whose small line comes above them. */
+export function PanelSkeleton({ count, label = "Loading numbers", line }: { count: number; label?: string; line?: keyof typeof LINE }) {
   return (
-    <div aria-busy="true" aria-label="Loading numbers" className="flex flex-col gap-4">
+    <div aria-busy="true" aria-label={label} role="status" className="@container flex flex-col gap-4">
+      {line ? <div className={LINE[line]}><div className="h-4 w-full max-w-md animate-pulse rounded-full bg-muted" /></div> : null}
       <AnalyticsMetricGridSkeleton count={count} />
       <div className="h-72 animate-pulse rounded-2xl bg-muted" />
     </div>
