@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Clock, LoaderCircle, RefreshCw } from "lucide-react";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
@@ -88,10 +88,10 @@ export function useReloadWhenSynced(sources: (DataSourceDto | undefined)[], relo
  * `queued: false` = synced in the last 5 minutes or already queued; 429 = 3 presses this hour (the server says so).
  * `name` tells several sources of one kind apart (two ad accounts). The reason's text is the server's fixed one
  * (`lastResult.error`, shared DATA_SYNC_ERRORS); `reason` only picks the tone and the Connections link. `base`: the
- * brand's API path, for its time zone.
+ * brand's API path, for its time zone. `problem`: said in place of the reason's text and link, given the Sync now action.
  */
 /** `neverSynced`: what an idle source that has never synced says instead of "Not synced yet" (the Ads tab's first sync). */
-export function SyncedAt({ base, source, syncUrl, name, onChanged, neverSynced }: { base: string; source: DataSourceDto; syncUrl: string; name?: string; onChanged: () => void; neverSynced?: string }) {
+export function SyncedAt({ base, source, syncUrl, name, onChanged, neverSynced, problem }: { base: string; source: DataSourceDto; syncUrl: string; name?: string; onChanged: () => void; neverSynced?: string; problem?: (sync: () => void) => ReactNode }) {
   const { zones } = useBrandTimes(base);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
@@ -155,7 +155,7 @@ export function SyncedAt({ base, source, syncUrl, name, onChanged, neverSynced }
           {busy ? "Starting…" : run?.state === "running" ? "Syncing…" : run ? "Queued" : "Sync now"}
         </Button>
       </div>
-      {reason && last?.error && !run ? (
+      {reason && last?.error && !run && problem ? problem(() => void sync()) : reason && last?.error && !run ? (
         <p className={reason === "partial" ? "text-muted-foreground" : "text-warning"}>
           {last.error}{" "}
           {reason === "reconnect" || reason === "permission" ? (
