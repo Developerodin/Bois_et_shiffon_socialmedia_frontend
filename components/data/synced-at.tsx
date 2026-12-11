@@ -131,7 +131,8 @@ export function SyncedAt({ base, source, syncUrl, name, onChanged, neverSynced, 
       <span className="text-muted-foreground">
         {label}
         {neverSynced && !last?.okAt ? neverSynced : shown.text}
-        {shown.lastSync ? <span className="whitespace-nowrap"> · {shown.lastSync}</span> : null}
+        {/* Kept together on one line where it fits; on a phone it wraps inside the card. */}
+        {shown.lastSync ? <> · <span className="inline-block max-w-full">{shown.lastSync}</span></> : null}
       </span>
     ) : (
       <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
