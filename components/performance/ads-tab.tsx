@@ -177,6 +177,8 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
     );
   }
 
+  // Its login was disconnected: the figures held so far stay, with the choice of another account above them.
+  const lost = !sources.some((s) => s.status !== "OFF" && !s.disconnected);
   const currencies = summary.totals.map((t) => t.currency).join(", ");
   const zones = (p: AdBudgetPlatform) => [...new Set(sources.filter((s) => platformOf(s.kind) === p).map((s) => s.reportsInZone).filter(Boolean))].join(", ");
   const empty = !summary.totals.length && !campaigns.length;
@@ -186,6 +188,12 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
 
   return (
     <div className="flex flex-col gap-4">
+      {lost ? (
+        <>
+          <p className="text-sm text-muted-foreground">The ad account behind these numbers was disconnected, so nothing new arrives. {canManage ? "Choose another account below, or reconnect it in Connections." : "Ask a workspace owner to reconnect it."}</p>
+          {canManage ? <AdPicker workspaceId={workspaceId} brandId={brandId} platform={platform} onSaved={onSourceChanged} /> : null}
+        </>
+      ) : null}
       <PageSection
         id="ads"
         title={adsTitle(platforms)}
