@@ -1,16 +1,15 @@
 "use client";
 
-import { useCallback, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+import { useCallback, type ReactNode } from "react";
 import { Megaphone } from "lucide-react";
-import { errorMessage, request, settingsApi, type Connection } from "@/components/settings/api";
-import { ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
-import { Button } from "@/components/ui/button";
+import { request, settingsApi } from "@/components/settings/api";
+import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
 import { PageSection } from "@/components/ui/page-section";
 import { cn } from "@/lib/utils";
 import { headlineMoney, money, Stat } from "@/components/data/shared";
+import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { MetaAccessFix } from "@/components/performance/meta-access-fix";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { AdBudgets } from "@/components/performance/ad-budgets";
@@ -21,8 +20,8 @@ import { AdsDaysSection, CampaignPeek, useCampaignParam } from "@/components/per
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
 import {
-  AD_PLATFORMS, adAccountShown, purchasesShown, type AdBudgetPlatform, type AdsCampaignsDto, type AdsDaysDto, type AdsEuros, type AdsSummaryDto, type AdsTotals, type ChooseGoogleAdAccountBody,
-  type ChooseMetaAdAccountBody, type DataSourceDto, type GoogleAdAccountsDto, type MetaAdAccountsDto, type ShopRevenueOverSpend,
+  AD_PLATFORMS, adAccountShown, purchasesShown, type AdBudgetPlatform, type AdsCampaignsDto, type AdsDaysDto, type AdsEuros, type AdsSummaryDto, type AdsTotals,
+  type DataSourceDto, type ShopRevenueOverSpend,
 } from "@/shared";
 
 // ---- formatting ---------------------------------------------------------------------------------------------------
@@ -165,17 +164,13 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
   if (!sources.length) {
     return (
       <div className="flex flex-col gap-4">
-        {canManage ? (
-          <AdPicker workspaceId={workspaceId} brandId={brandId} platform={platform} onSaved={onSourceChanged} />
-        ) : (
-          <EmptyState icon={Megaphone} title={`No ${AD_PLATFORMS[platform].label} account connected`} description={platform === "GOOGLE" ? "It may still have to be switched on for this app. Ask a workspace owner." : "Ask a workspace owner to connect one to see spend, purchases and ROAS here."} />
-        )}
+        <NoAdAccount workspaceId={workspaceId} brandId={brandId} platform={platform} canManage={canManage} />
         {budgets}
       </div>
     );
   }
 
-  // Its login was disconnected: the figures held so far stay, with the choice of another account above them.
+  // Its login was disconnected: the figures held so far stay, with where to choose another above them.
   const lost = !sources.some((s) => !s.disconnected);
   const currencies = summary.totals.map((t) => t.currency).join(", ");
   const zones = [...new Set(sources.map((s) => s.reportsInZone).filter(Boolean))].join(", ");
@@ -186,10 +181,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
   return (
     <div className="flex flex-col gap-4">
       {lost ? (
-        <>
-          <p className="text-sm text-muted-foreground">The ad account behind these numbers was disconnected, so nothing new arrives. {canManage ? "Choose another account below, or reconnect it in Connections." : "Ask a workspace owner to reconnect it."}</p>
-          {canManage ? <AdPicker workspaceId={workspaceId} brandId={brandId} platform={platform} onSaved={onSourceChanged} /> : null}
-        </>
+        <ChooseInConnections pick={platform === "GOOGLE" ? "GOOGLE_ADS" : "META_ADS"} canManage={canManage}>The ad account behind these numbers was disconnected, so nothing new arrives.</ChooseInConnections>
       ) : null}
       <PageSection
         id="ads"
@@ -286,197 +278,22 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
   );
 }
 
-/**
- * The platform's ad account picker, for people who manage connections: the brand's logins and whether Google Ads is
- * switched on come from GET connections.
- */
-function AdPicker({ workspaceId, brandId, platform, onSaved }: { workspaceId: string; brandId: string; platform: AdBudgetPlatform; onSaved: () => void }) {
+/** Nothing to show yet: where to choose the ad account. Google Ads may still have to be switched on for the app (GET connections says). */
+function NoAdAccount({ workspaceId, brandId, platform, canManage }: { workspaceId: string; brandId: string; platform: AdBudgetPlatform; canManage: boolean }) {
+  const google = canManage && platform === "GOOGLE";
   const fetcher = useCallback(() => settingsApi.connections(workspaceId, brandId), [workspaceId, brandId]);
-  const { state, reload } = useLoad(fetcher);
-  if (state.kind === "loading") return <ListSkeleton label="Loading ad accounts" rows={1} />;
-  if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t choose the ad account.</p>;
-  if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
-  const active = (provider: Connection["provider"]) => state.data.connections.filter((c) => c.provider === provider && c.status === "ACTIVE");
-  if (platform === "META") {
-    return (
-      <PageSection id="ads-account" title={AD_PLATFORMS.META.label} description="Spend, purchases and ROAS from one Meta ad account.">
-        <MetaAdAccountPicker workspaceId={workspaceId} brandId={brandId} accounts={active("META_ADS")} onSaved={onSaved} />
-      </PageSection>
-    );
-  }
-  if (!state.data.providers.some((p) => p.provider === "GOOGLE_ADS" && p.configured)) {
+  const { state, reload } = useLoad(google ? fetcher : null);
+  if (google && state.kind === "loading") return <ListSkeleton label="Loading ad accounts" rows={1} />;
+  if (google && state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
+  if (google && state.kind === "ready" && !state.data.providers.some((p) => p.provider === "GOOGLE_ADS" && p.configured)) {
     return <EmptyState icon={Megaphone} title="Google Ads isn't available yet" description="It still has to be switched on for this app." />;
   }
   return (
-    <PageSection id="google-ads-account" title={AD_PLATFORMS.GOOGLE.label} description="Spend, purchases and ROAS from one Google Ads account.">
-      <GoogleAdsPicker workspaceId={workspaceId} brandId={brandId} logins={active("GOOGLE_ADS")} onSaved={onSaved} />
+    <PageSection id="ads-account" title={AD_PLATFORMS[platform].label} description={`Spend, purchases and ROAS from one ${AD_PLATFORMS[platform].label} account.`}>
+      <ChooseInConnections pick={platform === "GOOGLE" ? "GOOGLE_ADS" : "META_ADS"} canManage={canManage}>
+        No ad account chosen yet.{!canManage && platform === "GOOGLE" ? " It may still have to be switched on for this app." : ""}
+      </ChooseInConnections>
     </PageSection>
   );
 }
 
-/**
- * Owners choose which connected Meta ad account (one connection per account) feeds the tab. GET meta-ads/accounts
- * reads Meta's live list so the choice shows its currency and zone, or that it is no longer readable; PUT data-sources/meta-ads checks it
- * again. 409 (reconnect, not readable) and 429 (too many tries) show the server's message.
- */
-function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved }: { workspaceId: string; brandId: string; accounts: Connection[]; onSaved: () => void }) {
-  const base = brandApi(workspaceId, brandId);
-  const [picked, setPicked] = useState("");
-  const [live, setLive] = useState<{ id: string; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  if (!accounts.length) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Connect a Meta ad account first. <Link href="/connections" className="font-medium text-foreground underline underline-offset-2">Open Connections</Link>
-      </p>
-    );
-  }
-
-  const pick = async (id: string) => {
-    setPicked(id);
-    setLive(null);
-    setError("");
-    if (!id) return;
-    try {
-      // The login can read several accounts; the connection is one of them (`connectionAccountId`).
-      const d = await request<MetaAdAccountsDto>(`${base}/meta-ads/accounts?connectionId=${encodeURIComponent(id)}`);
-      const a = d.accounts.find((x) => x.id === d.connectionAccountId);
-      setLive({ id, text: a ? `Reports in ${a.currency}, ${a.timeZone} days.` : "Meta doesn't list this account as active any more." });
-    } catch (e) {
-      setError(errorMessage(e, "Couldn't read the ad accounts. Try again."));
-    }
-  };
-  const save = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await request<{ source: DataSourceDto }>(`${base}/data-sources/${AD_PLATFORMS.META.slug}`, { method: "PUT", body: JSON.stringify({ connectionId: picked } satisfies ChooseMetaAdAccountBody) });
-      onSaved();
-    } catch (e) {
-      setError(errorMessage(e, "Couldn't choose the ad account. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor="ads-account-pick" className="text-sm font-medium">Ad account</label>
-      <div className="flex flex-wrap items-center gap-2">
-        <select id="ads-account-pick" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={picked} onChange={(e) => void pick(e.target.value)}>
-          <option value="">Pick an ad account</option>
-          {accounts.map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
-        </select>
-        <Button size="sm" disabled={busy || !picked} onClick={() => void save()}>{busy ? "Saving…" : "Use this account"}</Button>
-      </div>
-      {live?.id === picked ? <p className="text-xs text-muted-foreground">{live.text}</p> : null}
-      <p className="text-xs text-muted-foreground">The first sync reads the last 180 days.</p>
-      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
-    </div>
-  );
-}
-
-/**
- * Owners choose one Google Ads account for the brand: a connected Google login, then one of the accounts it reaches
- * (GET google-ads/accounts, cached on the server for 10 minutes; "Refresh list" sends refresh=1, which the server
- * honours once the list is a minute old), then Save (PUT data-sources/google-ads). An answer for a login picked
- * earlier is dropped when a later pick's lands first. The server's own messages (not set up yet, too many accounts,
- * reconnect, too many tries) are shown as given.
- */
-export function GoogleAdsPicker({ workspaceId, brandId, logins, onSaved }: { workspaceId: string; brandId: string; logins: Connection[]; onSaved: () => void }) {
-  const base = brandApi(workspaceId, brandId);
-  const [login, setLogin] = useState("");
-  const [list, setList] = useState<GoogleAdAccountsDto["accounts"] | null>(null);
-  const [account, setAccount] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const asked = useRef(0);
-
-  if (!logins.length) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Connect a Google Ads login first. <Link href="/connections" className="font-medium text-foreground underline underline-offset-2">Open Connections</Link>
-      </p>
-    );
-  }
-
-  const read = async (id: string, refresh = false) => {
-    const mine = ++asked.current;
-    setLogin(id);
-    setAccount("");
-    setError("");
-    if (!refresh) setList(null);
-    if (!id) return;
-    setLoading(true);
-    try {
-      const d = await request<GoogleAdAccountsDto>(`${base}/google-ads/accounts?connectionId=${encodeURIComponent(id)}${refresh ? "&refresh=1" : ""}`);
-      if (mine === asked.current) setList(d.accounts);
-    } catch (e) {
-      if (mine === asked.current) setError(errorMessage(e, "Couldn't read the Google Ads accounts. Try again."));
-    } finally {
-      if (mine === asked.current) setLoading(false);
-    }
-  };
-  const save = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await request<{ source: DataSourceDto }>(`${base}/data-sources/${AD_PLATFORMS.GOOGLE.slug}`, {
-        method: "PUT",
-        body: JSON.stringify({ connectionId: login, customerId: account } satisfies ChooseGoogleAdAccountBody),
-      });
-      onSaved();
-    } catch (e) {
-      setError(errorMessage(e, "Couldn't choose the Google Ads account. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor="google-ads-login" className="text-sm font-medium">Google login</label>
-      <select id="google-ads-login" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={login} onChange={(e) => void read(e.target.value)}>
-        <option value="">Pick a login</option>
-        {logins.map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
-      </select>
-      {loading && !list ? <ListSkeleton label="Loading Google Ads accounts" rows={1} /> : null}
-      {list ? (
-        list.length ? (
-          <>
-            <label htmlFor="google-ads-account" className="text-sm font-medium">Ad account</label>
-            <div className="flex flex-wrap items-center gap-2">
-              <select id="google-ads-account" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={account} onChange={(e) => setAccount(e.target.value)}>
-                <option value="">Pick an ad account</option>
-                {list.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {googleAccountLabel(a)}
-                  </option>
-                ))}
-              </select>
-              <Button size="sm" disabled={busy || !account} onClick={() => void save()}>{busy ? "Saving…" : "Use this account"}</Button>
-            </div>
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">This login reaches no active Google Ads account.</p>
-        )
-      ) : null}
-      {list ? (
-        <Button size="sm" variant="ghost" className="self-start" disabled={loading} onClick={() => void read(login, true)}>
-          {loading ? "Refreshing…" : "Refresh list"}
-        </Button>
-      ) : null}
-      <p className="text-xs text-muted-foreground">The first sync reads the last 180 days.</p>
-      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
-    </div>
-  );
-}
-
-/** One Google Ads account in the picker: name, id, currency, zone, the manager it is reached through, test. */
-export function googleAccountLabel(a: GoogleAdAccountsDto["accounts"][number]): string {
-  const via = a.viaManager ? `, via manager ${adAccountShown("GOOGLE", a.viaManager)}` : "";
-  return `${a.name || "Unnamed"} (${adAccountShown("GOOGLE", a.id)}), ${a.currency}, ${a.timeZone}${via}${a.testAccount ? ", test account" : ""}`;
-}

@@ -1,17 +1,17 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import Link from "next/link";
 import { DayBars } from "@/components/data/day-bars";
 import { headlineMoney, money, Stat } from "@/components/data/shared";
 import { SplitTable, type SplitRow } from "@/components/data/split-table";
-import { errorMessage, request, settingsApi } from "@/components/settings/api";
-import { ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
-import { Button } from "@/components/ui/button";
+import { request } from "@/components/settings/api";
+import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { PageSection } from "@/components/ui/page-section";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
-import type { ChooseSitePropertyBody, SiteAnalytics, SiteAnalyticsDto, SitePropertiesDto, SiteRow, SiteStep } from "@/shared";
+import type { SiteAnalytics, SiteAnalyticsDto, SiteRow, SiteStep } from "@/shared";
 
 const num = (n: number | null) => (n === null ? "—" : n.toLocaleString());
 const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(1)}%`);
@@ -28,54 +28,41 @@ const span = (r: DateRange) => DAY.formatRange(new Date(`${r.from}T00:00:00Z`), 
 export function WebsiteTab({ workspaceId, brandId, range, canManage }: { workspaceId: string; brandId: string; range: DateRange; canManage: boolean }) {
   const base = brandApi(workspaceId, brandId);
   const { from, to } = range;
-  // Counts the choices made here: the numbers of the property before are then the last range's, not this one's.
-  const [choices, setChoices] = useState(0);
-  const asked = `${from}:${to}:${choices}`;
+  const asked = `${from}:${to}`;
   const fetcher = useCallback(() => request<SiteAnalyticsDto>(`${base}/google/analytics?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked })), [base, from, to, asked]);
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
-  const [picking, setPicking] = useState(false);
-  const picker = <PropertyPicker workspaceId={workspaceId} brandId={brandId} onSaved={() => { setPicking(false); setChoices((n) => n + 1); }} onCancel={() => setPicking(false)} />;
-  const change_ = canManage && !picking ? <Button size="sm" variant="outline" className="print:hidden" onClick={() => setPicking(true)}>Change property</Button> : undefined;
 
   if (state.kind === "loading") return <ListSkeleton label="Loading website numbers" />;
   if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t see website numbers.</p>;
   if (state.kind === "error") {
     return (
-      <PageSection id="website" title="Website" actions={change_} className="flex flex-col gap-4">
-        {picking ? picker : <LoadError message={state.message} onRetry={reload} />}
+      <PageSection id="website" title="Website" className="flex flex-col gap-4">
+        <LoadError message={state.message} onRetry={reload} />
+        {/* Also the way on when the login was disconnected or lost the website. */}
+        {canManage ? <p className="text-sm text-muted-foreground">The website is chosen in <Link href="/connections?pick=GOOGLE" className="font-medium text-foreground underline underline-offset-2">Connections</Link>.</p> : null}
       </PageSection>
     );
   }
   const { property, report } = state.data;
-  // A new range or property keeps the last figures, dimmed, until its own arrive (as the ads tabs).
-  const stale = state.data.asked !== asked;
-  if (stale && !report && !picking) return <ListSkeleton label="Loading website numbers" />;
-  if (!property || !report || picking) {
+  if (!property || !report) {
     return (
       <PageSection id="website" title="Website" description="Visits, where they came from, and what they bought, from Google Analytics.">
-        {!canManage ? (
-          <p className="text-sm text-muted-foreground">No Google Analytics property chosen yet. Ask a workspace owner to choose the brand&apos;s.</p>
-        ) : picking ? (
-          picker
-        ) : (
-          <div className="flex flex-col items-start gap-2">
-            <p className="text-sm text-muted-foreground">No Google Analytics property chosen yet.</p>
-            <Button size="sm" onClick={() => setPicking(true)}>Choose property</Button>
-          </div>
-        )}
+        <ChooseInConnections pick="GOOGLE" canManage={canManage}>No website chosen yet.</ChooseInConnections>
       </PageSection>
     );
   }
+  // A new range keeps the last figures, dimmed, until its own arrive (as the ads tabs).
+  const stale = state.data.asked !== asked;
   return (
     <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
-      <WebsiteReport name={property.name} r={report} actions={change_} />
+      <WebsiteReport name={property.name} r={report} />
     </div>
   );
 }
 
 /** The report itself: pure given its numbers (exported for tests). Sales figures are null for people who can't see sales. */
-export function WebsiteReport({ name, r, actions }: { /** Only for people who manage connections. */ name: string | null; r: SiteAnalytics; actions?: React.ReactNode }) {
+export function WebsiteReport({ name, r }: { /** Only for people who manage connections. */ name: string | null; r: SiteAnalytics }) {
   const { totals: t, currency } = r;
   // No visits at all before: the property hadn't started counting, so there is nothing to compare with (as the ads tabs).
   const p = r.previous.sessions ? r.previous : null;
@@ -89,7 +76,7 @@ export function WebsiteReport({ name, r, actions }: { /** Only for people who ma
 
   return (
     <>
-      <PageSection id="website" title="Website" description={name ? `${name}, from Google Analytics.` : "From Google Analytics."} actions={actions} className="flex flex-col gap-6">
+      <PageSection id="website" title="Website" description={name ? `${name}, from Google Analytics.` : "From Google Analytics."} className="flex flex-col gap-6">
         <p className="-mb-4 text-xs text-muted-foreground">{p ? `Compared with ${span(r.previousRange)}.` : `No visits were counted in ${span(r.previousRange)}, so there's no comparison.`}</p>
         <div className={cn("grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 [overflow-wrap:anywhere] max-sm:[&_.text-2xl]:text-xl [&>*]:min-w-0", sales ? "sm:grid-cols-3 lg:grid-cols-5" : "sm:grid-cols-3")}>
           <Stat label="Visits" value={num(t.sessions)} before={p ? num(p.sessions) : undefined} delta={change(t.sessions, p?.sessions)} />
@@ -145,75 +132,5 @@ export function WebsiteReport({ name, r, actions }: { /** Only for people who ma
         </PageSection>
       </div>
     </>
-  );
-}
-
-/** Choose the Google login, then one of its properties (GET google/analytics/properties), each named with its account. */
-function PropertyPicker({ workspaceId, brandId, onSaved, onCancel }: { workspaceId: string; brandId: string; onSaved: () => void; onCancel: () => void }) {
-  const base = brandApi(workspaceId, brandId);
-  const [login, setLogin] = useState<string | null>(null);
-  const [property, setProperty] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const fetcher = useCallback(async () => {
-    const google = (await settingsApi.connections(workspaceId, brandId)).connections.filter((c) => c.provider === "GOOGLE" && c.status === "ACTIVE");
-    const id = login ?? google[0]?.id;
-    const list = id ? await request<SitePropertiesDto>(`${base}/google/analytics/properties?connectionId=${encodeURIComponent(id)}`) : null;
-    return { google, id, list };
-  }, [base, workspaceId, brandId, login]);
-  const { state, reload } = useLoad(fetcher);
-
-  if (state.kind === "loading") return <ListSkeleton label="Loading your Google Analytics properties" rows={1} />;
-  if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t choose the property.</p>;
-  if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
-  const { google, id, list } = state.data;
-  if (!id || !list) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Connect Google first. <Link href="/connections" className="font-medium text-foreground underline underline-offset-2">Open Connections</Link>
-      </p>
-    );
-  }
-  const save = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await request(`${base}/google/analytics`, { method: "PUT", body: JSON.stringify({ connectionId: id, propertyId: property } satisfies ChooseSitePropertyBody) });
-      onSaved();
-    } catch (e) {
-      setError(errorMessage(e, "Couldn't save the property. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const chosen = list.properties.find((p) => p.id === list.chosen);
-  return (
-    <div className="flex flex-col gap-2">
-      {google.length > 1 ? (
-        <>
-          <label htmlFor="website-login" className="text-sm font-medium">Google login</label>
-          <select id="website-login" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={id} onChange={(e) => { setProperty(""); setLogin(e.target.value); }}>
-            {google.map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
-          </select>
-        </>
-      ) : null}
-      {list.properties.length ? (
-        <>
-          <label htmlFor="website-property" className="text-sm font-medium">Google Analytics property</label>
-          <div className="flex flex-wrap items-center gap-2">
-            <select id="website-property" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={property} onChange={(e) => setProperty(e.target.value)}>
-              <option value="">Pick a property</option>
-              {list.properties.map((p) => <option key={p.id} value={p.id}>{`${p.name} (${[p.account, p.id.replace("properties/", "")].filter(Boolean).join(", ")})`}</option>)}
-            </select>
-            <Button size="sm" disabled={busy || !property || property === list.chosen} onClick={() => void save()}>{busy ? "Saving…" : "Use this property"}</Button>
-            <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
-          </div>
-          <p className="text-xs text-muted-foreground">{chosen ? `Now: ${chosen.name}. ` : ""}This login may also see other companies&apos; websites, so check the name.</p>
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">This Google login has no Google Analytics property. <button type="button" className="font-medium underline underline-offset-2" onClick={onCancel}>Back</button></p>
-      )}
-      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
-    </div>
   );
 }

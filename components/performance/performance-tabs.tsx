@@ -49,7 +49,7 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
   tabs: ReportView[];
   /** ?from&to as they came; checked once the brand's "today" is known. */
   initialRange: { from?: string; to?: string };
-  /** integrations.manage: the site picker and turning on orders. */
+  /** integrations.manage: the links to choose in Connections, and turning on orders. */
   canManage: boolean;
   /** May read the brand's connections: the Facebook, Instagram and Threads views say whether the account is connected. */
   canSeeConnections: boolean;

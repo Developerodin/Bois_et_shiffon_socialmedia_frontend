@@ -1,47 +1,55 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { useRef } from "react";
 import type { Connection } from "@/components/settings/api";
-import { ListSkeleton } from "@/components/settings/shared";
+import { GoogleAdsPicker, GoogleSourcesPicker, MetaAdAccountPicker } from "@/components/settings/source-pickers";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-const loading = () => <ListSkeleton label="Loading" rows={1} />;
-// Performance's own pickers, loaded only when one opens: their files carry the tabs' charts.
-const GoogleAdsPicker = dynamic(() => import("@/components/performance/ads-tab").then((m) => m.GoogleAdsPicker), { loading });
-const SitePicker = dynamic(() => import("@/components/performance/search-tab").then((m) => m.SitePicker), { loading });
+const WORDS = {
+  GOOGLE: { title: "Choose your website", change: "Change website", what: "Analytics shows visits from one website and clicks from one search site.", saved: "" },
+  META_ADS: { title: "Choose your Meta ad account", change: "Change ad account", what: "Analytics shows spend and purchases from one of the connected accounts.", saved: "Meta Ads account chosen. Analytics shows its numbers after the first sync." },
+  GOOGLE_ADS: { title: "Choose your Google Ads account", change: "Change ad account", what: "Analytics shows spend and purchases from one account.", saved: "Google Ads account chosen. Analytics shows its numbers after the first sync." },
+};
+/** The logins Analytics reads one website or ad account through. */
+export type PickProvider = keyof typeof WORDS;
+export const isPickProvider = (p: string | null): p is PickProvider => p !== null && Object.hasOwn(WORDS, p);
+export const changeLabel = (p: PickProvider) => WORDS[p].change;
 
 /**
- * After a Google Ads or Google login, while the brand has no ad account or site yet: Performance's picker, here, so the
- * person needn't go and find it. The login is connected already; closing this only leaves the choice for Performance.
+ * What Analytics reads from a connected login, asked after the login while nothing is chosen, and again from the
+ * provider's "Change" button. The login is connected already: closing this only leaves the choice as it was.
  */
 export function PickSourceDialog({ workspaceId, brandId, provider, logins, onClose, onSaved }: {
   workspaceId: string;
   brandId: string;
-  provider: "GOOGLE_ADS" | "GOOGLE";
-  /** The brand's working logins of `provider`, the one just connected first. */
+  provider: PickProvider;
+  /** The brand's working logins of `provider`, the one just connected first. At least one. */
   logins: Connection[];
   onClose: () => void;
-  onSaved: () => void;
+  /** What was chosen, in words. */
+  onSaved: (text: string) => void;
 }) {
-  const ads = provider === "GOOGLE_ADS";
+  const partial = useRef(""); // the website saved, the search site not (or the other way round)
+  const close = () => (partial.current ? onSaved(partial.current) : onClose());
+  const props = { workspaceId, brandId };
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{ads ? "Choose your Google Ads account" : "Choose your site"}</DialogTitle>
-          <DialogDescription>
-            {ads ? "Performance reads spend and purchases from one account." : "Performance reads clicks and positions from Google Search for one site."} You can also do this later in Performance.
-          </DialogDescription>
+          <DialogTitle>{WORDS[provider].title}</DialogTitle>
+          <DialogDescription>{WORDS[provider].what} You can change it here, in Connections.</DialogDescription>
         </DialogHeader>
-        {ads ? (
+        {provider === "GOOGLE" ? (
+          <GoogleSourcesPicker {...props} logins={logins} onSaved={(text) => onSaved([partial.current, text].filter(Boolean).join(" "))} onPartial={(text) => { partial.current = text; }} onCancel={close} />
+        ) : (
           <>
-            <GoogleAdsPicker workspaceId={workspaceId} brandId={brandId} logins={logins} onSaved={onSaved} />
+            {provider === "META_ADS" ? <MetaAdAccountPicker {...props} accounts={logins} onSaved={() => onSaved(WORDS[provider].saved)} /> : <GoogleAdsPicker {...props} logins={logins} onSaved={() => onSaved(WORDS[provider].saved)} />}
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose}>Later</Button>
+              <Button type="button" variant="outline" onClick={close}>Cancel</Button>
             </DialogFooter>
           </>
-        ) : <SitePicker workspaceId={workspaceId} brandId={brandId} connectionId={logins[0]?.id} onSaved={onSaved} onCancel={onClose} />}
+        )}
       </DialogContent>
     </Dialog>
   );

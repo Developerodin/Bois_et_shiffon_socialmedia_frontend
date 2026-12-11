@@ -144,6 +144,64 @@ describe("choosing ad accounts", () => {
   });
 });
 
+describe("the account Analytics shows", () => {
+  const marked = () => screen.queryByRole("combobox", { name: "Show in Analytics" }) as HTMLSelectElement | null;
+  const three = (analytics: string | null | undefined) => api.login.mockResolvedValue({ max: 50, others: [], analytics, accounts: [acc("act_1", "Shop", true), acc("act_2", "Shop", true), acc("act_3")] });
+  const sent = () => api.saveLogin.mock.calls[0][2].analytics;
+
+  it("opens on the one it shows now; another one can be marked", async () => {
+    three("act_2");
+    api.saveLogin.mockResolvedValue({ connected: 2, kept: 0, disconnected: 0, cancelledPosts: 0, analytics: true });
+    open();
+    await screen.findByText("act_3 · EUR");
+    expect(marked()!.value).toBe("act_2");
+    expect([...marked()!.options].map((o) => o.value)).toEqual(["act_1", "act_2"]); // only ticked ones
+    fireEvent.change(marked()!, { target: { value: "act_1" } });
+    fireEvent.click(button("Save"));
+    await screen.findByText("Connected 2 Meta Ads accounts.");
+    expect(sent()).toBe("act_1");
+  });
+
+  it("several ticked and none shown yet, or the marked one unticked: Save waits for the choice", async () => {
+    three(null);
+    open();
+    await screen.findByText("act_3 · EUR");
+    expect(button("Save").disabled).toBe(true);
+    expect(screen.getByText(/Choose the account Analytics shows\./)).toBeTruthy();
+    fireEvent.change(marked()!, { target: { value: "act_2" } });
+    expect(button("Save").disabled).toBe(false);
+    fireEvent.click(box("act_3"));
+    fireEvent.click(box("act_2"));
+    expect(button("Save").disabled).toBe(true);
+  });
+
+  it("one ticked: it is that one, without asking", async () => {
+    three(null);
+    api.saveLogin.mockResolvedValue({ connected: 1, kept: 0, disconnected: 1, cancelledPosts: 0, analytics: false });
+    open();
+    await screen.findByText("act_3 · EUR");
+    fireEvent.click(box("act_2"));
+    expect(marked()).toBeNull();
+    expect(screen.getByText("Analytics will show Shop.")).toBeTruthy();
+    fireEvent.click(button("Save"));
+    // The connections were saved and this part failed: said as a problem, with what to press.
+    const said = await screen.findByText("Connected 1 Meta Ads account. Disconnected 1 Meta Ads account. Analytics couldn't be set to show the chosen account. Press Change ad account below to choose it.");
+    expect(said.closest('[role="alert"]')).toBeTruthy();
+    expect(sent()).toBe("act_1");
+  });
+
+  it("an older server, or another provider, isn't asked or sent it", async () => {
+    three(undefined);
+    api.saveLogin.mockResolvedValue({ connected: 2, kept: 0, disconnected: 0, cancelledPosts: 0 });
+    open();
+    await screen.findByText("act_3 · EUR");
+    expect(marked()).toBeNull();
+    fireEvent.click(button("Save"));
+    await screen.findByText("Connected 2 Meta Ads accounts.");
+    expect(Object.keys(api.saveLogin.mock.calls[0][2])).not.toContain("analytics");
+  });
+});
+
 describe("where it opens", () => {
   it("goes back to /connections first when Connect started there, with the login", async () => {
     window.sessionStorage.setItem("connect-return", "/connections");
@@ -256,27 +314,22 @@ describe("after a Google Ads or Google login", () => {
     return (over: object = {}) => render(createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage: true, notice: { kind: "ok", text: `Connected ${name}.`, names: [name] }, showAds: true, showSearch: true, ...over }));
   };
 
-  it("opens Performance's Google Ads picker once, with the new login to pick", async () => {
+  it("opens the Google Ads picker once, with the new login to pick", async () => {
     google("GOOGLE_ADS", "Google Ads")();
     const dialog = await screen.findByRole("dialog", { name: "Choose your Google Ads account" });
     await within(dialog).findByRole("option", { name: "ads@shop.test" }, { timeout: 5000 });
     expect(window.location.search).toBe("");
     expect(screen.queryByText(/did not show up/)).toBeNull();
-    fireEvent.click(button("Later"));
+    fireEvent.click(button("Cancel"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByText(/Connected Google Ads\./)).toBeTruthy();
-  });
-
-  it("opens Performance's site picker", async () => {
-    google("GOOGLE", "Google")();
-    expect(await screen.findByRole("dialog", { name: "Choose your site" })).toBeTruthy();
   });
 
   it("with two Google logins, lists the new one's sites, not the older one's", async () => {
     const mount = google("GOOGLE", "Google");
     const connections = [{ id: "old", provider: "GOOGLE", displayName: "old@shop.test", ...base }, { id: "new", provider: "GOOGLE", displayName: "ads@shop.test", ...base }];
     api.connections.mockResolvedValue({ providers: [], connections });
-    const fetched = vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("/google/sites") ? { sites: [{ siteUrl: "https://shop.test/" }] } : { connections }), { headers: { "content-type": "application/json" } }));
+    const fetched = vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("/google/sites") ? { sites: [{ siteUrl: "https://shop.test/" }], chosen: null } : { properties: [], chosen: null }), { headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetched);
     mount();
     await screen.findByRole("option", { name: "https://shop.test/" }, { timeout: 5000 });
@@ -284,9 +337,106 @@ describe("after a Google Ads or Google login", () => {
     expect(fetched.mock.calls.map(([url]) => String(url)).filter((u) => u.includes("/google/sites"))).toEqual([expect.stringContaining("connectionId=new")]);
   });
 
-  it("not when Performance doesn't show that tab", async () => {
+  it("not when Analytics doesn't show those views", async () => {
     google("GOOGLE", "Google")({ showSearch: false });
     await screen.findByText(/Connected ads@shop\.test\./);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("choosing again, in Connections", () => {
+  const rows = (provider: string, over: object = {}) => ({ providers: [{ provider, label: provider === "GOOGLE" ? "Google" : "Meta Ads", configured: true, kind: "oauth" }], connections: [{ id: "g1", provider, displayName: "Shop", ...base, ...over }] });
+  const show = (path: string, over: object = {}) => {
+    window.history.replaceState(null, "", path);
+    return render(createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage: true, notice: null, showAds: true, showSearch: true, ...over }));
+  };
+  /** Google's two lists and the two saves; `fail` answers 502 to paths that include one of them. */
+  const google = (fail: string[] = [], chosen: { website?: string; site?: string } = {}) => {
+    const calls: { path: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") calls.push({ path: String(url).split("/brands/b1/")[1], body: JSON.parse(String(init.body)) });
+      if (fail.some((f) => `${init?.method ?? "GET"} ${url}`.includes(f))) return new Response(JSON.stringify({ detail: "Google didn't answer." }), { status: 502, headers: { "content-type": "application/problem+json" } });
+      const body = url.includes("/properties") ? { properties: [{ id: "properties/1", name: "Shop", account: "Acme" }, { id: "properties/2", name: "Other", account: "Other Co" }], chosen: chosen.website ?? null }
+        : url.includes("/google/sites") ? { sites: [{ siteUrl: "https://shop.test/" }, { siteUrl: "https://other.test/" }], chosen: chosen.site ?? null } : {};
+      return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+    }));
+    return calls;
+  };
+  const select = (name: RegExp) => screen.findByRole("combobox", { name }) as Promise<HTMLSelectElement>;
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("Google: both lists in one step, nothing suggested, each saved only when picked", async () => {
+    api.connections.mockResolvedValue(rows("GOOGLE"));
+    const calls = google();
+    show("/connections?pick=GOOGLE");
+    const website = await select(/Website/);
+    const site = await select(/Search site/);
+    expect([website.value, site.value, window.location.search]).toEqual(["", "", ""]);
+    expect(button("Save").disabled).toBe(true);
+    fireEvent.change(website, { target: { value: "properties/1" } });
+    fireEvent.click(button("Save"));
+    await screen.findByText("Website chosen.");
+    expect(calls).toEqual([{ path: "google/analytics", body: { connectionId: "g1", propertyId: "properties/1" } }]);
+  });
+
+  it("Google: one save fails: says which, and Save then sends only that one", async () => {
+    api.connections.mockResolvedValue(rows("GOOGLE"));
+    const calls = google(["PUT /api/v1/workspaces/w1/brands/b1/data-sources"]);
+    show("/connections?pick=GOOGLE");
+    fireEvent.change(await select(/Website/), { target: { value: "properties/1" } });
+    fireEvent.change(await select(/Search site/), { target: { value: "https://shop.test/" } });
+    fireEvent.click(button("Save"));
+    fireEvent.click(button("Saving…")); // a second press while it saves does nothing
+    await screen.findByText("Website chosen. The search site wasn't saved. Google didn't answer.");
+    fireEvent.click(button("Save"));
+    await waitFor(() => expect(calls.map((c) => c.path)).toEqual(["google/analytics", "data-sources/search-console", "data-sources/search-console"]));
+    await waitFor(() => expect(button("Cancel").disabled).toBe(false));
+    fireEvent.click(button("Cancel"));
+    expect(await screen.findByText("Website chosen.")).toBeTruthy(); // what was saved is still said
+  });
+
+  it("Google: a list that can't be read leaves the other usable", async () => {
+    api.connections.mockResolvedValue(rows("GOOGLE"));
+    google(["/google/analytics/properties"]);
+    show("/connections?pick=GOOGLE");
+    await screen.findByText("Google didn't answer.");
+    fireEvent.change(await select(/Search site/), { target: { value: "https://shop.test/" } });
+    expect(button("Save").disabled).toBe(false);
+  });
+
+  it("the Change button opens it on what is chosen, and takes the focus back", async () => {
+    api.connections.mockResolvedValue(rows("GOOGLE"));
+    google([], { website: "properties/2", site: "https://gone.test/" });
+    show("/connections");
+    const change = await screen.findByRole("button", { name: "Change website" });
+    change.focus();
+    fireEvent.click(change);
+    expect((await select(/Website/)).value).toBe("properties/2");
+    expect((await select(/Search site/)).selectedOptions[0].textContent).toBe("https://gone.test/ (another login)");
+    expect(button("Save").disabled).toBe(true);
+    fireEvent.click(button("Cancel"));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Change website"));
+  });
+
+  it("Meta Ads: opens on the account Analytics shows, which the list marks", async () => {
+    const two = rows("META_ADS", { accountId: "act_1", inAnalytics: true });
+    api.connections.mockResolvedValue({ ...two, connections: [...two.connections, { id: "g2", provider: "META_ADS", displayName: "Shop", accountId: "act_2", ...base }] });
+    show("/connections?pick=META_ADS");
+    const pick = await select(/Ad account/);
+    expect([pick.value, pick.selectedOptions[0].textContent, button("Use this account").disabled]).toEqual(["g1", "Shop (act_1)", true]);
+    expect(screen.getAllByText("Shown in Analytics")).toHaveLength(1);
+    expect(screen.getAllByText("Change ad account")).toHaveLength(1); // one per provider, not one per account
+  });
+
+  it("nothing connected yet: says to connect first; without the right to manage, nothing is offered", async () => {
+    api.connections.mockResolvedValue({ ...rows("GOOGLE"), connections: [] });
+    show("/connections?pick=GOOGLE");
+    await screen.findByText("Connect Google first. Then you choose what Analytics shows.");
+    cleanup();
+    api.connections.mockResolvedValue(rows("GOOGLE"));
+    show("/connections?pick=GOOGLE", { canManage: false });
+    await screen.findByText("Shop");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change website" })).toBeNull();
   });
 });

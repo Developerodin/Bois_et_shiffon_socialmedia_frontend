@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pacingLine } from "@/components/performance/ad-budgets";
-import { googleAccountLabel, PLATFORM_NOTE, ratioLine } from "@/components/performance/ads-tab";
+import { PLATFORM_NOTE, ratioLine } from "@/components/performance/ads-tab";
+import { googleAccountLabel } from "@/components/settings/source-pickers";
 
 describe("ad budgets", () => {
   it("pacing: on, under and over with the stale-rate note; no data, no rate; Google's paced like Meta's", () => {

@@ -5,18 +5,18 @@ import Link from "next/link";
 import { Table } from "@/components/ui/responsive-table";
 import { Stat } from "@/components/data/shared";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
-import { connectionsUrl, errorMessage, request, type Connection } from "@/components/settings/api";
-import { ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
+import { errorMessage, request } from "@/components/settings/api";
+import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
+import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { PageSection } from "@/components/ui/page-section";
-import { cn } from "@/lib/utils";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { urlHistoryHref } from "@/lib/seo-links";
 import { tasksApi } from "@/lib/tasks-api";
 import { WriteBrief } from "@/components/performance/seo-brief";
 import {
-  DATA_SOURCE_SLUGS, type ChooseSearchSiteBody, type DataSourceDto, type SearchMetrics, type SearchPageRow, type SearchPagesDto, type SearchQueriesDto, type SearchQueryRow,
-  type SearchSiteDto, type SearchSitesDto, type SearchSummaryDto, type SeoAlertView, type SeoDeclinesDto,
+  DATA_SOURCE_SLUGS, type DataSourceDto, type SearchMetrics, type SearchPageRow, type SearchPagesDto, type SearchQueriesDto, type SearchQueryRow,
+  type SearchSummaryDto, type SeoAlertView, type SeoDeclinesDto,
 } from "@/shared";
 
 const num = (n: number) => n.toLocaleString();
@@ -27,32 +27,21 @@ const dayLabel = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
 
 /**
  * Search Console for the brand's site: totals against the previous equal-length period, every day, and the top pages.
- * `source` undefined = no site picked yet. `canManage` (integrations.manage) gets the site picker.
+ * `source` undefined = no site chosen yet: `canManage` (integrations.manage) gets the link to choose it in Connections.
  */
 export function SearchTab({ workspaceId, brandId, range, source, canManage, canMakeTasks, canWriteArticles, onSourceChanged }: { workspaceId: string; brandId: string; range: DateRange; source: DataSourceDto | undefined; canManage: boolean; canMakeTasks: boolean; canWriteArticles: boolean; onSourceChanged: () => void }) {
   const base = brandApi(workspaceId, brandId);
-  const [picking, setPicking] = useState(false);
-
-  if (!source || picking) {
+  if (!source) {
     return (
       <PageSection id="search-site" title="Search Console" description="Clicks and positions from Google Search, for one site.">
-        {!canManage ? (
-          <p className="text-sm text-muted-foreground">No site picked yet. Ask a workspace owner to pick the brand&apos;s site.</p>
-        ) : picking ? (
-          <SitePicker workspaceId={workspaceId} brandId={brandId} current={source?.label ?? undefined} onSaved={() => { setPicking(false); onSourceChanged(); }} onCancel={() => setPicking(false)} />
-        ) : (
-          // The picker asks Google for the sites, so it opens on a press, not on every visit to the tab.
-          <div className="flex flex-col items-start gap-2">
-            <p className="text-sm text-muted-foreground">No site picked yet.</p>
-            <Button size="sm" onClick={() => setPicking(true)}>Choose site</Button>
-          </div>
-        )}
+        <ChooseInConnections pick="GOOGLE" canManage={canManage}>No search site chosen yet.</ChooseInConnections>
       </PageSection>
     );
   }
   return (
     <>
-      <SearchNumbers base={base} range={range} source={source} onSourceChanged={onSourceChanged} onChangeSite={canManage ? () => setPicking(true) : undefined} />
+      {source.disconnected ? <ChooseInConnections pick="GOOGLE" canManage={canManage}>The Google login behind these numbers was disconnected, so nothing new arrives.</ChooseInConnections> : null}
+      <SearchNumbers base={base} range={range} source={source} onSourceChanged={onSourceChanged} />
       <Declines base={base} source={source} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
     </>
   );
@@ -165,7 +154,7 @@ function DeclineTask({ base, alert }: { base: string; alert: SeoAlertView }) {
   );
 }
 
-function SearchNumbers({ base, range, source, onSourceChanged, onChangeSite }: { base: string; range: DateRange; source: DataSourceDto; onSourceChanged: () => void; onChangeSite?: () => void }) {
+function SearchNumbers({ base, range, source, onSourceChanged }: { base: string; range: DateRange; source: DataSourceDto; onSourceChanged: () => void }) {
   const { from, to } = range; // the parent makes a new range object each render; refetch on its days only
   const fetcher = useCallback(
     () =>
@@ -187,12 +176,6 @@ function SearchNumbers({ base, range, source, onSourceChanged, onChangeSite }: {
         {source.label ? `${source.label} · ` : ""}
         {source.reportsInZone ? "Google's days (Pacific time). " : ""}
         The last 2–3 days are still settling at Google.
-        {onChangeSite ? (
-          <>
-            {" "}
-            <button type="button" onClick={onChangeSite} className="font-medium underline underline-offset-2 print:hidden">Change site</button>
-          </>
-        ) : null}
       </p>
     </div>
   );
@@ -340,64 +323,6 @@ function MoreRows<R extends SearchMetrics>({ base, range, list, first, rowsOf, t
           {busy ? "Loading…" : `Show more ${list}`}
         </Button>
       ) : null}
-      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
-    </div>
-  );
-}
-
-/** Owners pick the site from the Google account's verified sites; saving starts a 90-day backfill on the server. `connectionId`: which Google login; else the first working one. */
-export function SitePicker({ workspaceId, brandId, connectionId, current, onSaved, onCancel }: { workspaceId: string; brandId: string; connectionId?: string; current?: string; onSaved: () => void; onCancel: () => void }) {
-  const base = brandApi(workspaceId, brandId);
-  const fetcher = useCallback(async () => {
-    const { connections } = await request<{ connections: Connection[] }>(connectionsUrl(workspaceId, brandId));
-    const google = connections.find((c) => c.provider === "GOOGLE" && c.status === "ACTIVE" && (!connectionId || c.id === connectionId));
-    if (!google) return { google: null, sites: [] as SearchSiteDto[] };
-    const { sites } = await request<SearchSitesDto>(`${base}/google/sites?connectionId=${encodeURIComponent(google.id)}`);
-    return { google, sites };
-  }, [workspaceId, brandId, connectionId, base]);
-  const { state, reload } = useLoad(fetcher);
-  const [site, setSite] = useState(current ?? "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  if (state.kind === "loading") return <ListSkeleton label="Loading your sites" rows={1} />;
-  if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t pick the site.</p>;
-  if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
-  const { google, sites } = state.data;
-  if (!google) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Connect Google first. <Link href="/connections" className="font-medium text-foreground underline underline-offset-2">Open Connections</Link>
-      </p>
-    );
-  }
-  if (!sites.length) return <p className="text-sm text-muted-foreground">This Google account has no verified sites in Search Console.</p>;
-
-  const save = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await request<{ source: DataSourceDto }>(`${base}/data-sources/${DATA_SOURCE_SLUGS.SEARCH_CONSOLE}`, { method: "PUT", body: JSON.stringify({ connectionId: google.id, siteUrl: site } satisfies ChooseSearchSiteBody) });
-      onSaved();
-    } catch (e) {
-      setError(errorMessage(e, "Couldn't save the site. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor="search-site-pick" className="text-sm font-medium">Site</label>
-      <div className="flex flex-wrap items-center gap-2">
-        <select id="search-site-pick" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={site} onChange={(e) => setSite(e.target.value)}>
-          <option value="" disabled>Pick a site</option>
-          {sites.map((s) => <option key={s.siteUrl} value={s.siteUrl}>{s.siteUrl}</option>)}
-        </select>
-        <Button size="sm" disabled={busy || !site || site === current} onClick={() => void save()}>{busy ? "Saving…" : "Use this site"}</Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
-      </div>
-      <p className="text-xs text-muted-foreground">The first sync reads the last 90 days. A new site starts fresh; the old site&apos;s numbers are kept.</p>
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     </div>
   );
