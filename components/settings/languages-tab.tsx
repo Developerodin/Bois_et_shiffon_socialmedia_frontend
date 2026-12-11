@@ -4,42 +4,51 @@ import { useCallback, useState } from "react";
 import { LanguagesIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { useUnsavedGuard } from "@/components/context/unsaved";
 import { brandBase, LanguageSelects, languagesApi, rememberLanguages } from "@/components/languages/languages";
-import { errorMessage } from "@/components/settings/api";
-import { LoadedSection, useLoad } from "@/components/settings/shared";
+import { LoadedSection, SaveRow, useLoad, useSingleSave } from "@/components/settings/shared";
 import { SettingsTab } from "@/components/settings/settings-frame";
-import type { ContentLanguage } from "@/shared";
+import { languageName, type ContentLanguage } from "@/shared";
 
 type Choice = { work: ContentLanguage; post: ContentLanguage };
+const same = (a: Choice, b: Choice) => a.work === b.work && a.post === b.post;
+/** Who can change these (context.edit), for read-only roles: Time & scheduling's words for the same permission. */
+const ASK = "Ask someone who edits the business context to change these.";
 
 /**
  * Settings → Languages: the business's team working language (what agents write for the team) and post language (what
  * customers read). One pair per business, so changing it changes it for the whole team; agents use it from their next run.
+ * Two people saving different pairs: the last save wins.
  */
 export function LanguagesTab({ workspaceId, brandId, canEdit }: { workspaceId: string; brandId: string; canEdit: boolean }) {
   const base = brandBase(workspaceId, brandId);
   const fetcher = useCallback(() => languagesApi.get(base), [base]);
   const { state, reload, set } = useLoad(fetcher, { cacheKey: `languages:${workspaceId}:${brandId}` });
   const [choice, setChoice] = useState<Choice | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const saved = state.kind === "ready" ? state.data : null;
+  // What shows untouched: the saved pair, English and French where the business never chose.
+  const start: Choice = { work: saved?.workLanguage ?? "en", post: saved?.contentLanguage ?? "fr" };
+  const shown = choice ?? start;
+  // Two questions, not one: `dirty` is the person's own change (Cancel, the unsaved guard); `canSave` is whether a save
+  // would store anything new, so a business that never chose can save the pair it is shown without having touched it.
+  const dirty = !!saved && !same(shown, start);
+  const canSave = !!saved && (shown.work !== saved.workLanguage || shown.post !== saved.contentLanguage);
 
-  async function save(shown: Choice) {
-    setSaving(true);
+  const { save: patch, saving, note, setNote } = useSingleSave(async () => {
+    const next = await languagesApi.save(base, { workLanguage: shown.work, contentLanguage: shown.post });
+    rememberLanguages(base, next);
+    setChoice(null);
+    // The answer is the saved pair: shown and cached now, no second read.
+    set(next);
+    return "Saved. Agents use these languages from their next run.";
+  }, "Couldn't save the languages. Try again.");
+  // Nothing new to store: nothing to send.
+  const save = (): Promise<boolean> => (canSave ? patch() : Promise.resolve(true));
+  const cancel = () => {
+    setChoice(null);
     setNote(null);
-    try {
-      const next = await languagesApi.save(base, { workLanguage: shown.work, contentLanguage: shown.post });
-      rememberLanguages(base, next);
-      setChoice(null);
-      // The answer is the saved pair: shown and cached now, no second read.
-      set(next);
-      setNote({ ok: true, text: "Saved. Agents use these languages from their next run." });
-    } catch (e) {
-      setNote({ ok: false, text: errorMessage(e, "Couldn't save the languages. Try again.") });
-    } finally {
-      setSaving(false);
-    }
-  }
+  };
+  useUnsavedGuard(canEdit && dirty, { label: "the languages", save, discard: cancel });
 
   return (
     <SettingsTab>
@@ -59,29 +68,44 @@ export function LanguagesTab({ workspaceId, brandId, canEdit }: { workspaceId: s
           />
         }
       >
-        {(saved) => {
-          const shown = choice ?? { work: saved.workLanguage ?? "en", post: saved.contentLanguage ?? "fr" };
-          const changed = shown.work !== saved.workLanguage || shown.post !== saved.contentLanguage;
-          return (
-            <div className="flex max-w-xl flex-col gap-5">
-              <LanguageSelects work={shown.work} post={shown.post} onChange={setChoice} disabled={!canEdit || saving} />
-              {canEdit ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button onClick={() => void save(shown)} disabled={saving || !changed}>
-                    {saving ? "Saving…" : "Save languages"}
+        {() =>
+          canEdit ? (
+            <div className="max-w-xl">
+              <LanguageSelects
+                work={shown.work}
+                post={shown.post}
+                onChange={(next) => {
+                  setNote(null);
+                  // Picked back to what was there: no choice left.
+                  setChoice(same(next, start) ? null : next);
+                }}
+                disabled={saving}
+              />
+              <SaveRow
+                label="Save languages"
+                onSave={() => void save()}
+                saving={saving}
+                canSave={canSave}
+                showWhy={!canSave}
+                why="Change a language to save."
+                whyId="languages-why"
+                note={note}
+              >
+                {dirty && (
+                  <Button variant="ghost" onClick={cancel} disabled={saving}>
+                    Cancel
                   </Button>
-                  {note ? (
-                    <p role={note.ok ? "status" : "alert"} className={note.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>
-                      {note.text}
-                    </p>
-                  ) : null}
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">Ask an owner or admin to change these.</p>
-              )}
+                )}
+              </SaveRow>
             </div>
-          );
-        }}
+          ) : (
+            <div className="flex flex-col gap-1.5 text-sm">
+              <p>Team language: {languageName(shown.work)}</p>
+              <p>Post language: {languageName(shown.post)}</p>
+              <p className="mt-2.5 text-muted-foreground">{ASK}</p>
+            </div>
+          )
+        }
       </LoadedSection>
     </SettingsTab>
   );

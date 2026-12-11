@@ -321,28 +321,30 @@ export function useSingleSave(run: () => Promise<string>, errorText: string) {
 }
 
 /**
- * A section's Save button, then `children` (Cancel and the like), then either why Save is off (`why`, while nothing
- * changed and no note shows; the button points at it) or the last save's note.
+ * A section's Save button, then `children` (Cancel and the like), then either why Save is off (`why`, with `showWhy` and
+ * no note to show; the button points at it while it shows) or the last save's note.
  */
-export function SaveRow({ label, onSave, saving, canSave, dirty, why, whyId, note, children }: {
+export function SaveRow({ label, onSave, saving, canSave, showWhy, why, whyId, note, children }: {
   label: string;
   onSave: () => void;
   saving: boolean;
-  /** Something changed and can be saved. */
+  /** A save would store something new, and what is typed is valid. */
   canSave: boolean;
-  dirty: boolean;
+  /** Save is off because there is nothing new to store (not because a field is wrong, which says so itself). */
+  showWhy: boolean;
   why: string;
   whyId: string;
   note: SaveNote | null;
   children?: ReactNode;
 }) {
+  const whyShows = showWhy && !note;
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3">
-      <Button onClick={onSave} disabled={saving || !canSave} aria-describedby={!dirty ? whyId : undefined}>
+      <Button onClick={onSave} disabled={saving || !canSave} aria-describedby={whyShows ? whyId : undefined}>
         {saving ? "Saving…" : label}
       </Button>
       {children}
-      {!dirty && !note && (
+      {whyShows && (
         <p id={whyId} className="text-xs text-muted-foreground">
           {why}
         </p>
