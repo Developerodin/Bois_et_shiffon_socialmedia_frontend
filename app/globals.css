@@ -48,6 +48,14 @@
   /* The preview canvas a platform post stands on: a step darker than the page (--background) and the cards. */
   --surface-canvas: #ebe8e3;
   --chart-1: #44403c;
+  /* An ordered stone ramp for the slices of one whole, largest first (components/data/share-donut.tsx): one hue, even
+     lightness steps, the lightest 2.2:1 on the card. Never for telling unordered things apart. */
+  --chart-ramp-1: #26201b;
+  --chart-ramp-2: #423c36;
+  --chart-ramp-3: #5d5751;
+  --chart-ramp-4: #7a736d;
+  --chart-ramp-5: #98918a;
+  --chart-ramp-6: #b6aea7;
   --terminal: #191620;
   --terminal-foreground: #e8e6ee;
   --terminal-accent: #b7aef5;
