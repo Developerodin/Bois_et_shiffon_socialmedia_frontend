@@ -3,13 +3,18 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Table } from "@/components/ui/responsive-table";
-import { Stat } from "@/components/data/shared";
+import { RowBar } from "@/components/data/split-table";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
+import { COUNT, percentFormat, POSITION } from "@/components/data/trend-chart";
+import { trendPoints } from "@/components/data/trend-days";
+import { ChartCard, TrendPanel, type Trend } from "@/components/data/trend-panel";
 import { errorMessage, request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { PageSection } from "@/components/ui/page-section";
+import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
+import { cn } from "@/lib/utils";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { urlHistoryHref } from "@/lib/seo-links";
 import { tasksApi } from "@/lib/tasks-api";
@@ -39,11 +44,11 @@ export function SearchTab({ workspaceId, brandId, range, source, canManage, canM
     );
   }
   return (
-    <>
+    <div className="flex flex-col gap-4">
       {source.disconnected ? <ChooseInConnections pick="GOOGLE" canManage={canManage}>The Google login behind these numbers was disconnected, so nothing new arrives.</ChooseInConnections> : null}
       <SearchNumbers base={base} range={range} source={source} onSourceChanged={onSourceChanged} />
       <Declines base={base} source={source} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
-    </>
+    </div>
   );
 }
 
@@ -162,7 +167,7 @@ function SearchNumbers({ base, range, source, onSourceChanged }: { base: string;
         request<SearchSummaryDto>(`${base}/search/summary?${rangeQuery(from, to)}`),
         request<SearchPagesDto>(`${base}/search/pages?${rangeQuery(from, to)}&sort=clicks`),
         request<SearchQueriesDto>(`${base}/search/queries?${rangeQuery(from, to)}&sort=clicks`),
-      ]),
+      ]).then(([summary, pages, queries]) => ({ range: { from, to }, summary, pages, queries })),
     [base, from, to],
   );
   const { state, reload } = useLoad(fetcher);
@@ -181,52 +186,99 @@ function SearchNumbers({ base, range, source, onSourceChanged }: { base: string;
   );
 
   let body: React.ReactNode;
+  let report: React.ReactNode = null;
   if (state.kind === "loading") body = <ListSkeleton label="Loading search numbers" />;
   else if (state.kind === "forbidden") body = <p className="text-sm text-muted-foreground">You can&apos;t see search numbers.</p>;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
   else {
-    const [summary, pages, queries] = state.data;
-    body = !summary.days.length && !summary.totals.impressions ? (
+    const { summary, pages, queries, range: read } = state.data;
+    const none = !summary.days.length && !summary.totals.impressions;
+    // Until a new range's numbers land the last ones stay, dimmed and on their own days (as the ads tabs).
+    const stale = read.from !== from || read.to !== to;
+    body = none ? (
       <p className="text-sm text-muted-foreground">No numbers for these days yet. The first sync reads the last 90 days and takes a few minutes.</p>
-    ) : (
-      <div className="flex flex-col gap-6">
-        {!summary.previousCovered && summary.dataFrom ? (
-          <p className="text-xs text-muted-foreground">Search Console data from {dayLabel(summary.dataFrom)}, so there&apos;s no comparison with the days before.</p>
-        ) : null}
+    ) : !summary.previousCovered && summary.dataFrom ? (
+      <p className="text-xs text-muted-foreground">Search Console data from {dayLabel(summary.dataFrom)}, so there&apos;s no comparison with the days before.</p>
+    ) : null;
+    const late = unreported(summary.days);
+    const trend = none ? null : searchTrend(summary, read);
+    report = none ? null : (
+      <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
         <Totals now={summary.totals} before={summary.previousCovered ? summary.previous : undefined} />
-        <details className="text-sm" open>
-          <summary className="cursor-pointer py-1 text-xs text-muted-foreground hover:text-foreground print:hidden">By day</summary>
-          <div className="mt-2">
-            <Table
-              head={["Day", "Clicks", "Impressions", "CTR", "Position"]}
-              numeric={[1, 2, 3, 4]}
-              empty="No days in this range."
-              rows={summary.days.map((d) => [dayLabel(d.day), num(d.clicks), num(d.impressions), pct(d.ctr), pos(d.position)])}
-            />
-          </div>
-        </details>
-        <TopQueries base={base} range={range} first={queries} />
-        <TopPages base={base} range={range} first={pages} />
+        <ChartCard label={`Search numbers per ${trend!.weekly ? "week" : "day"}`}>
+          <TrendPanel
+            id="search"
+            heading="h2"
+            {...trend!}
+            table={trend!.weekly ? searchTrend(summary, read, false) : trend!}
+            dataFrom={summary.dataFrom}
+            partialKey="Lighter: a week not all in range, or with days missing"
+            note={late.size ? `The last ${late.size === 1 ? "day isn't" : `${late.size} days aren't`} reported by Google yet, so ${late.size === 1 ? "it is" : "they are"} left out.` : undefined}
+          />
+        </ChartCard>
+        <TopQueries base={base} range={read} first={queries} />
+        <TopPages base={base} range={read} first={pages} />
       </div>
     );
   }
 
   return (
-    <PageSection id="search" title="Search" description={header} className="flex flex-col gap-4">
-      {body}
-    </PageSection>
+    <>
+      <PageSection id="search" title="Search" description={header}>{body}</PageSection>
+      {report}
+    </>
   );
+}
+
+/**
+ * The days at the end without an impression, after the last day that has some: Google is 2 to 3 days late, and the server
+ * stores zeros for a day Google has no row for yet. Empty when no day has any: then the zeros are all there is to show.
+ * Ceiling: a site that really dropped out of Google on the range's last days reads as not reported too.
+ */
+export function unreported(days: SearchSummaryDto["days"]): Set<string> {
+  const last = days.findLastIndex((d) => d.impressions > 0);
+  return new Set(last < 0 ? [] : days.slice(last + 1).map((d) => d.day));
+}
+
+/**
+ * The range's days (or weeks, when it is long) as the trend charts draw them: a day Google's numbers aren't stored for, or
+ * aren't in yet, is a gap, never a 0. A week's click rate and position come from its sums, the position weighted by impressions.
+ */
+export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range: DateRange, weeks?: boolean): Trend & { weekly: boolean } {
+  const held = new Map(s.days.map((d) => [d.day, d]));
+  const late = unreported(s.days);
+  const { weekly, days, rows } = trendPoints<SearchMetrics>(
+    range,
+    (day) => ({ row: late.has(day) ? null : held.get(day) ?? null, missing: late.has(day) ? "Not reported by Google yet" : held.has(day) ? "No searches showed the site" : "Not synced" }),
+    (list) => {
+      const add = (v: (d: SearchMetrics) => number) => list.reduce((t, d) => t + v(d), 0);
+      const [clicks, impressions] = [add((d) => d.clicks), add((d) => d.impressions)];
+      return { clicks, impressions, ctr: impressions ? clicks / impressions : null, position: impressions ? add((d) => (d.position ?? 0) * d.impressions) / impressions : null };
+    },
+    weeks,
+  );
+  const of = (v: (d: SearchMetrics) => number | null) => rows.map((d) => d && v(d));
+  return {
+    weekly,
+    days,
+    figures: [
+      { key: "clicks", label: "Clicks", values: of((d) => d.clicks), total: `${num(s.totals.clicks)} in all`, ...COUNT },
+      { key: "impressions", label: "Impressions", values: of((d) => d.impressions), total: `${num(s.totals.impressions)} in all`, ...COUNT },
+      { key: "ctr", label: "Click-through rate", values: of((d) => d.ctr), total: `${pct(s.totals.ctr)} overall`, ...percentFormat() },
+      { key: "position", label: "Average position", values: of((d) => d.position), total: `${pos(s.totals.position)} overall, 1 is best`, ...POSITION },
+    ],
+  };
 }
 
 /** `before` undefined: the previous period starts before the site's stored history, so no "was" figures (owner). */
 export function Totals({ now, before }: { now: SearchMetrics; before: SearchMetrics | undefined }) {
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 sm:grid-cols-4">
-      <Stat label="Clicks" value={num(now.clicks)} before={before && num(before.clicks)} delta={before && change(now.clicks, before.clicks)} />
-      <Stat label="Impressions" value={num(now.impressions)} before={before && num(before.impressions)} delta={before && change(now.impressions, before.impressions)} />
-      <Stat label="Click-through rate" value={pct(now.ctr)} before={before && pct(before.ctr)} />
-      <Stat label="Average position (lower is better)" value={pos(now.position)} before={before && pos(before.position)} />
-    </div>
+    <AnalyticsMetricGrid count={4} label="Search figures">
+      <AnalyticsMetricCard fit label="Clicks" value={now.clicks} before={before && num(before.clicks)} delta={before && change(now.clicks, before.clicks)} />
+      <AnalyticsMetricCard fit label="Impressions" value={now.impressions} before={before && num(before.impressions)} delta={before && change(now.impressions, before.impressions)} />
+      <AnalyticsMetricCard fit label="Click-through rate" value={now.ctr} format={pct} missing="No impressions" before={before && pct(before.ctr)} />
+      <AnalyticsMetricCard fit label="Average position" value={now.position} format={pos} missing="No impressions" hint="Lower is better" before={before && pos(before.position)} />
+    </AnalyticsMetricGrid>
   );
 }
 
@@ -307,16 +359,17 @@ function MoreRows<R extends SearchMetrics>({ base, range, list, first, rowsOf, t
     }
   };
 
+  const top = Math.max(...rows.map((r) => r.clicks), 0);
+
   return (
-    <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-medium">{title}</h3>
-      <p className="text-xs text-muted-foreground">{note}</p>
+    <PageSection id={`search-${list}`} title={title} description={note} className="flex flex-col gap-3">
       <Table
         head={[list === "pages" ? "Page" : "Query", "Clicks", "Impressions", "CTR", "Position"]}
         numeric={[1, 2, 3, 4]}
-        wide
         empty={empty}
-        rows={rows.map((r) => [label(r), num(r.clicks), num(r.impressions), pct(r.ctr), pos(r.position)])}
+        // The name's column takes what room is left, so the bars (clicks) share one scale.
+        columnClass={["w-full"]}
+        rows={rows.map((r) => [<div key="n" className="[overflow-wrap:anywhere]">{label(r)}<RowBar value={r.clicks} top={top} /></div>, num(r.clicks), num(r.impressions), pct(r.ctr), pos(r.position)])}
       />
       {next ? (
         <Button size="sm" variant="outline" className="self-start print:hidden" disabled={busy} onClick={() => void loadMore()}>
@@ -324,6 +377,6 @@ function MoreRows<R extends SearchMetrics>({ base, range, list, first, rowsOf, t
         </Button>
       ) : null}
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
-    </div>
+    </PageSection>
   );
 }

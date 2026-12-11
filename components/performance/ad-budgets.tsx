@@ -31,6 +31,35 @@ export function pacingLine(p: PacingDto | undefined): string {
 }
 
 /**
+ * What is spent of the month's budget, as a bar with a mark where the spending should be by the same day. Over the
+ * budget the bar is full and the words say by how much. Nothing without figures to compare (pacingLine says why).
+ */
+export function BudgetBar({ amount, pacing: p }: { amount: number; pacing: PacingDto | undefined }) {
+  if (!p || p.state !== "ok" || !(amount > 0)) return null;
+  const spent = Number(p.spent) / amount;
+  const mark = Math.min(1, Math.max(0, Number(p.expected) / amount)) * 100;
+  const over = Number(p.spent) - amount;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-xs">
+        <span className="font-medium">{Math.round(spent * 100)}% of the budget spent</span>
+        {over > 0 ? `, ${money(over, p.currency)} over it` : ""}
+      </p>
+      <div aria-hidden="true">
+        <div className="relative h-3 rounded-full bg-muted">
+          {spent > 0 ? <div className="h-full min-w-1 rounded-full bg-[var(--chart-1)]" style={{ width: `${Math.min(1, spent) * 100}%` }} /> : null}
+          <div className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground ring-2 ring-card" style={{ left: `${mark}%` }} />
+        </div>
+        {/* Its words run towards the side with room. */}
+        <p className="mt-2 text-xs text-muted-foreground" style={mark > 50 ? { textAlign: "right", paddingRight: `${100 - mark}%` } : { paddingLeft: `${mark}%` }}>
+          Should be here by {dayLabel(p.through)}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
  * The month's ad budget of one platform (each has its own tab), with its pacing (GET ads/budgets; ads.read). `canEdit`
  * (commercial.manage; the server also needs ads.read) shows the form: an amount of 0 removes a budget.
  */
@@ -48,10 +77,11 @@ export function AdBudgets({ base, month, platform, canEdit }: { base: string; mo
     body = (
       <div className="flex flex-col gap-3">
         {b ? (
-          <p className="text-sm">
-            <span className="font-medium">{money(b.amount, b.currency)}</span>
-            <span className="block text-xs text-muted-foreground">{pacingLine(d.pacing.find((p) => p.platform === platform))}</span>
-          </p>
+          <div className="flex flex-col gap-2 text-sm">
+            <p className="font-medium">{money(b.amount, b.currency)}</p>
+            <BudgetBar amount={Number(b.amount)} pacing={d.pacing.find((p) => p.platform === platform)} />
+            <p className="text-xs text-muted-foreground">{pacingLine(d.pacing.find((p) => p.platform === platform))}</p>
+          </div>
         ) : (
           <p className="text-sm text-muted-foreground">No budget set for {monthLabel(month)}.</p>
         )}

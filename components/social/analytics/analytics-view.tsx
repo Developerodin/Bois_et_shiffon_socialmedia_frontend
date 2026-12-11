@@ -202,7 +202,7 @@ function Numbers({ channel, a, wide, days, pendingDays }: { channel: ReadChannel
   const more = channel.more.filter((m) => t[m.key] != null);
   const series = channel.series.flatMap((s) => {
     const d = seriesOf(a, s.key);
-    return d ? [{ key: s.key, label: s.label, what: s.what, days: d }] : [];
+    return d ? [{ key: s.key, label: s.label, total: t[s.total] ?? null, days: d }] : [];
   });
   const countries = a.countries && a.countries.length > 0 ? a.countries : null;
   const posts = a.posts && a.posts.length > 0 && channel.posts ? a.posts : null;
@@ -243,10 +243,11 @@ function Numbers({ channel, a, wide, days, pendingDays }: { channel: ReadChannel
       )}
       {series.length > 0 && (
         <AnalyticsChartCard
+          channel={channel.id}
           series={series}
           from={a.from}
           to={a.to}
-          note={pendingDays > 0 ? `${channel.source} is still counting the last ${pendingDays === 1 ? "day" : `${pendingDays} days`}; ${pendingDays === 1 ? "its bar fills" : "their bars fill"} in later.` : undefined}
+          note={pendingDays > 0 ? `${channel.source} is still counting the last ${pendingDays === 1 ? "day" : `${pendingDays} days`}; ${pendingDays === 1 ? "it fills" : "they fill"} in later.` : undefined}
         />
       )}
 

@@ -44,6 +44,9 @@ export { addDays };
 /** Days in the range, both ends counted. */
 export const rangeDays = (r: DateRange) => Math.round((ms(r.to) - ms(r.from)) / 86_400_000) + 1;
 
+/** Every day of the range, in order. */
+export const daysOf = (r: DateRange): string[] => Array.from({ length: rangeDays(r) }, (_, i) => addDays(r.from, i));
+
 /** Today's date in `timeZone` (an unknown zone falls back to UTC). */
 export function zoneToday(timeZone: string | null | undefined, now = new Date()): string {
   try {

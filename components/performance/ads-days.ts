@@ -20,8 +20,11 @@ export const campaignParam = (c: CampaignRef) => `${c.platform}.${c.accountId}.$
 export const campaignQuery = (c: CampaignRef) =>
   `platform=${c.platform}&accountId=${encodeURIComponent(c.accountId)}&campaignId=${encodeURIComponent(c.campaignId)}`;
 
-/** "Partial: Google Ads not synced" for a day or week some platforms haven't read yet (owner N3). */
-export const partialNote = (missing: AdBudgetPlatform[]) => `Partial: ${missing.map((p) => AD_PLATFORMS[p].label).join(" and ")} not synced`;
+/** "Partial: Google Ads not all synced" for a day or week some platforms haven't read, or not all of (owner N3). */
+export const partialNote = (missing: AdBudgetPlatform[]) => `Partial: ${missing.map((p) => AD_PLATFORMS[p].label).join(" and ")} not all synced`;
+
+/** What lighter ink means under a chart of ad days or weeks: the tab's and the campaign panel's. */
+export const partialKey = (weekly: boolean) => (weekly ? "Lighter: a week not all in range, or not all synced" : "Lighter: a day not all synced");
 
 /** One bar and one ROAS point of the day pair: a day, or a Monday week (`days` of it inside the range). */
 export type DayPoint = { day: string; days?: number; state: AdsGridDay["state"]; missing: AdBudgetPlatform[]; spend: number | null; roas: number | null };
@@ -80,7 +83,7 @@ export function notSyncedFor(w: AdsDaysDto["synced"][AdBudgetPlatform], from: st
   return w === null || (w !== undefined && w.through < from);
 }
 
-/** The first day any connected platform's synced history holds (the chart's "Synced from"); null when none has one. */
+/** The first day any connected platform's synced history holds (the chart's "Data from"); null when none has one. */
 export function syncedFrom(synced: AdsDaysDto["synced"]): string | null {
   const froms = Object.values(synced).flatMap((w) => (w ? [w.from] : []));
   return froms.length ? froms.reduce((a, b) => (a < b ? a : b)) : null;
@@ -91,11 +94,11 @@ export function tableRows(c: AdsDaysCurrency): (AdsGridDay & { days?: number })[
   return (c.weeks ?? c.days).filter((d) => d.figures).reverse();
 }
 
-/** The short partial tag text beside a row's day: "No Google Ads", or for a cut week "3 days" (both when both). */
-export function partialShort(d: Pick<AdsGridDay, "state" | "missing"> & { days?: number }): string | null {
+/** The short partial tag text beside a row's day: "not all synced", or for a cut week "3 days" (both when both). */
+export function partialShort(d: Pick<AdsGridDay, "state"> & { days?: number }): string | null {
   const parts = [
     ...(d.days !== undefined && d.days < 7 ? [`${d.days} ${d.days === 1 ? "day" : "days"}`] : []),
-    ...(d.state === "partial" ? [`No ${d.missing.map((p) => AD_PLATFORMS[p].label).join(" or ")}`] : []),
+    ...(d.state === "partial" ? ["not all synced"] : []),
   ];
   return parts.length ? parts.join(", ") : null;
 }

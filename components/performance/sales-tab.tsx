@@ -1,16 +1,22 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Table } from "@/components/ui/responsive-table";
-import { money, Stat } from "@/components/data/shared";
+import { spansYears, when } from "@/components/data/day-axis";
+import { headlineMoney, money } from "@/components/data/shared";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
+import { COUNT, moneyFormat } from "@/components/data/trend-chart";
+import { trendPoints } from "@/components/data/trend-days";
+import { ByDay, ChartCard, TrendPanel, type Trend } from "@/components/data/trend-panel";
 import { connectionsUrl, errorMessage, request, type Connection } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
-import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
+import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
+import { addDays, brandApi, change, daysOf, rangeQuery, useReloadOnFocus, zoneToday, type DateRange } from "@/lib/data-api";
 import { exVatNotes } from "@/lib/performance-summary";
+import { cn } from "@/lib/utils";
 import { DATA_SOURCE_SLUGS, type DataSourceDto, type SalesCurrency, type SalesSummaryDto, type SalesTotals, type TurnOnShopifyOrdersBody } from "@/shared";
 
 const aov = (t: SalesTotals) => (t.orders ? Number(t.netSales) / t.orders : 0);
@@ -18,11 +24,11 @@ const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short",
 const dayLabel = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
 
 /**
- * Shopify orders and revenue per brand-local day, one block per currency (never added across currencies). The headline
+ * Shopify orders and revenue per brand-local day, one block per currency (never added across currencies). The first tile
  * is net sales without VAT (from each order's own tax lines); the figures below are as Shopify reports them, VAT
  * included where the shop's prices include it. `source` undefined = orders not turned on.
  */
-export function SalesTab({ workspaceId, brandId, range, source, canManage, onSourceChanged }: { workspaceId: string; brandId: string; range: DateRange; source: DataSourceDto | undefined; canManage: boolean; onSourceChanged: () => void }) {
+export function SalesTab({ workspaceId, brandId, range, timeZone, source, canManage, onSourceChanged }: { workspaceId: string; brandId: string; range: DateRange; /** The brand's: the days' zone. */ timeZone: string; source: DataSourceDto | undefined; canManage: boolean; onSourceChanged: () => void }) {
   const base = brandApi(workspaceId, brandId);
   if (!source) {
     return (
@@ -31,72 +37,167 @@ export function SalesTab({ workspaceId, brandId, range, source, canManage, onSou
       </PageSection>
     );
   }
-  return <SalesNumbers base={base} range={range} source={source} onSourceChanged={onSourceChanged} />;
+  return <SalesNumbers base={base} range={range} timeZone={timeZone} source={source} onSourceChanged={onSourceChanged} />;
 }
 
-function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; range: DateRange; source: DataSourceDto; onSourceChanged: () => void }) {
+function SalesNumbers({ base, range, timeZone, source, onSourceChanged }: { base: string; range: DateRange; timeZone: string; source: DataSourceDto; onSourceChanged: () => void }) {
   const { from, to } = range; // the parent makes a new range object each render; refetch on its days only
-  const fetcher = useCallback(() => request<SalesSummaryDto>(`${base}/sales/summary?${rangeQuery(from, to)}`), [base, from, to]);
+  // What the source said it held when these numbers were asked for. The polled one moves on while the history loads, and
+  // would turn days these numbers don't have yet into zeros.
+  const live = useRef(source);
+  useEffect(() => { live.current = source; }, [source]);
+  const fetcher = useCallback(() => {
+    const asked = live.current;
+    return request<SalesSummaryDto>(`${base}/sales/summary?${rangeQuery(from, to)}`).then((d) => ({ ...d, range: { from, to }, asked }));
+  }, [base, from, to]);
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state);
   useReloadWhenSynced([source], reload);
 
-  let body: React.ReactNode;
+  let body: React.ReactNode = null;
+  let report: React.ReactNode = null;
   if (state.kind === "loading") body = <ListSkeleton label="Loading sales" />;
   else if (state.kind === "forbidden") body = <p className="text-sm text-muted-foreground">You can&apos;t see sales.</p>;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
   else if (!state.data.currencies.length) body = <p className="text-sm text-muted-foreground">No orders in these days. The first sync reads the last 60 days and takes a few minutes.</p>;
-  else body = <div className="flex flex-col gap-6">{state.data.currencies.map((c) => <CurrencyBlock key={c.currency} c={c} several={state.data.currencies.length > 1} />)}</div>;
+  else {
+    // Until a new range's numbers land the last ones stay, dimmed and on their own days (as the ads tabs).
+    const { currencies, range: read, asked } = state.data;
+    const stale = read.from !== from || read.to !== to;
+    report = (
+      <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
+        {currencies.map((c) => <CurrencyBlock key={c.currency} c={c} range={read} source={asked} timeZone={timeZone} several={currencies.length > 1} />)}
+      </div>
+    );
+  }
 
   return (
-    <PageSection
-      id="sales"
-      title="Sales"
-      className="flex flex-col gap-4"
-      description={
-        <div className="flex flex-col gap-1">
-          <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SHOPIFY_ORDERS}/sync`} onChanged={onSourceChanged} />
-          <p className="text-xs text-muted-foreground">
-            {source.label ? `${source.label} · ` : ""}Days in the brand&apos;s time zone. Test and cancelled orders left out; amounts below the headline include VAT where the shop&apos;s prices do.
-          </p>
-          {historyNote(source) ? <p className="text-xs text-muted-foreground">{historyNote(source)}</p> : null}
-        </div>
-      }
-    >
-      {body}
-    </PageSection>
+    <div className="flex flex-col gap-4">
+      <PageSection
+        id="sales"
+        title="Sales"
+        className="flex flex-col gap-4"
+        description={
+          <div className="flex flex-col gap-1">
+            <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SHOPIFY_ORDERS}/sync`} onChanged={onSourceChanged} />
+            <p className="text-xs text-muted-foreground">
+              {source.label ? `${source.label} · ` : ""}Days in the brand&apos;s time zone. Test and cancelled orders left out. Amounts include VAT where the shop&apos;s prices do, unless they say excl. VAT.
+            </p>
+            {historyNote(source) ? <p className="text-xs text-muted-foreground">{historyNote(source)}</p> : null}
+          </div>
+        }
+      >
+        {body}
+      </PageSection>
+      {report}
+    </div>
   );
 }
 
-function CurrencyBlock({ c, several }: { c: SalesCurrency; several: boolean }) {
+/** The first orders sync reads this many days back, and the history (once Shopify allows it) this many (server: FIRST_RUN_DAYS, HISTORY_DAYS). */
+const FIRST_READ_DAYS = 60;
+const HISTORY_DAYS = 730;
+
+/**
+ * Whether the stored orders hold all of a day, so a day without any is a real 0; in doubt it isn't. "part": some of it.
+ * Held in full: the 60 days before the last successful sync (the first one read them, every later one carries on), and
+ * the history as far as it has been read; once the whole history is in, every day between.
+ * `okAt` is any successful run, a history window's too, and a window reads old orders only: while the history loads, the
+ * day before the last one may lack its evening and is "part". Still open, and only a server field can close it (when the
+ * last run that read recent orders succeeded): the same day once the last window has run, and the recent days after a
+ * daily run that stopped early and a window that then succeeded; both read 0 until the next daily run.
+ * Ceiling: without the history, days older than those 60 stay a gap though they may have been read; the server would
+ * have to send the first day it read.
+ */
+export function salesHeld(source: Pick<DataSourceDto, "lastResult" | "syncedThrough" | "history">, timeZone: string): (day: string) => "full" | "part" | "no" {
+  const { lastResult, syncedThrough: through, history } = source;
+  if (!lastResult?.okAt) return () => "no";
+  const synced = zoneToday(timeZone, new Date(lastResult.okAt));
+  const [firstRead, oldest] = [addDays(synced, 1 - FIRST_READ_DAYS), addDays(synced, 1 - HISTORY_DAYS)];
+  const part = history?.loading ? addDays(synced, -1) : synced;
+  const all = history?.allOrders === true && !history.loading;
+  return (day) => {
+    if (day > synced) return "no";
+    if (day >= part) return "part";
+    if (day >= firstRead) return "full";
+    return through && day >= oldest && (day <= through || all) ? "full" : "no";
+  };
+}
+
+const SUMS = ["orders", "gross", "discounts", "netSales", "refunded"] as const;
+type SalesRow = Record<(typeof SUMS)[number], number>;
+const salesRow = (v: (key: (typeof SUMS)[number]) => number) => Object.fromEntries(SUMS.map((k) => [k, v(k)])) as SalesRow;
+
+/** One currency's days (or weeks, when the range is long) as the trend charts draw them: 0 on a day read in full without orders, else a gap. */
+export function salesTrend(c: SalesCurrency, range: DateRange, held: (day: string) => "full" | "part" | "no"): Trend & { weekly: boolean } {
+  const sold = new Map(c.days.map((d) => [d.day, d]));
+  const { weekly, days, rows } = trendPoints<SalesRow>(
+    range,
+    (day) => {
+      const [d, full] = [sold.get(day), held(day) === "full"];
+      return { row: d ? salesRow((k) => Number(d[k])) : full ? salesRow(() => 0) : null, partial: full ? null : "may miss orders", missing: "Not read yet" };
+    },
+    (list) => salesRow((k) => list.reduce((t, r) => t + r[k], 0)),
+  );
+  const of = (key: keyof SalesRow) => rows.map((r) => r && r[key]);
+  const cash = moneyFormat(c.currency);
+  const all = (v: string) => `${headlineMoney(v, c.currency)} in all`;
+  return {
+    weekly,
+    days,
+    figures: [
+      { key: "orders", label: "Orders", values: of("orders"), total: `${c.totals.orders.toLocaleString()} in all`, ...COUNT },
+      { key: "netSales", label: "Net sales", values: of("netSales"), total: all(c.totals.netSales), ...cash },
+      { key: "gross", label: "Gross sales", values: of("gross"), total: all(c.totals.gross), ...cash },
+      { key: "discounts", label: "Discounts", values: of("discounts"), total: all(c.totals.discounts), ...cash },
+      { key: "refunded", label: "Refunded", values: of("refunded"), total: all(c.totals.refunded), ...cash },
+    ],
+  };
+}
+
+/** Pure given its numbers (exported for tests). */
+export function CurrencyBlock({ c, range, source, timeZone, several }: { c: SalesCurrency; range: DateRange; /** As it was when `c` was asked for. */ source: DataSourceDto; timeZone: string; several: boolean }) {
   const m = (v: string | number) => money(v, c.currency);
+  const head = (v: string | number) => headlineMoney(v, c.currency);
   const { totals: now, previous: before } = c;
+  const tile = (label: string, key: "netSales" | "gross" | "refunded") => (
+    <AnalyticsMetricCard fit label={label} value={Number(now[key])} format={head} before={head(before[key])} delta={key === "refunded" ? null : change(Number(now[key]), Number(before[key]))} />
+  );
+  const held = salesHeld(source, timeZone);
+  const trend = salesTrend(c, range, held);
+  const sold = new Set(c.days.map((d) => d.day));
+  const unread = daysOf(range).some((day) => !sold.has(day) && held(day) !== "full");
   return (
-    <div className="flex flex-col gap-3">
-      {several ? <h3 className="text-sm font-medium">In {c.currency}</h3> : null}
-      <ExVatHeadline c={c} />
-      {/* Columns follow the section's own width (the sidebar and assistant take part of the window): five only where the amounts fit. */}
-      <div className="@container rounded-xl bg-muted/40 px-4 py-3">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-4 @xl:grid-cols-3 @4xl:grid-cols-5">
-          <Stat label="Orders" value={now.orders.toLocaleString()} before={before.orders.toLocaleString()} delta={change(now.orders, before.orders)} />
-          <Stat label="Net sales" value={m(now.netSales)} before={m(before.netSales)} delta={change(Number(now.netSales), Number(before.netSales))} />
-          <Stat label="Gross sales" value={m(now.gross)} before={m(before.gross)} delta={change(Number(now.gross), Number(before.gross))} />
-          <Stat label="Average order (net)" value={m(aov(now))} before={m(aov(before))} delta={change(aov(now), aov(before))} />
-          <Stat label="Refunded" value={m(now.refunded)} before={m(before.refunded)} />
-        </div>
-      </div>
-      <details className="text-sm" open>
-        <summary className="cursor-pointer py-1 text-xs text-muted-foreground hover:text-foreground print:hidden">By day</summary>
-        <div className="mt-2">
-          <Table
-            head={["Day", "Orders", "Net sales", "Gross sales", "Refunded"]}
-            numeric={[1, 2, 3, 4]}
-            empty="No orders in this range."
-            rows={c.days.map((d) => [dayLabel(d.day), d.orders.toLocaleString(), m(d.netSales), m(d.gross), m(d.refunded)])}
-          />
-        </div>
-      </details>
-    </div>
+    <section aria-label={`Sales in ${c.currency}`} className="flex flex-col gap-4">
+      {several ? <h2 className="px-1 font-display text-lg font-medium">In {c.currency}</h2> : null}
+      <AnalyticsMetricGrid count={6} label={`Sales figures in ${c.currency}`}>
+        <AnalyticsMetricCard fit label="Net sales (excl. VAT)" value={c.netExVat === null ? null : Number(c.netExVat)} format={head} missing="Not known for these days" hint={exVatNotes(c).join(" · ")} />
+        {tile("Net sales", "netSales")}
+        {tile("Gross sales", "gross")}
+        <AnalyticsMetricCard fit label="Orders" value={now.orders} before={before.orders.toLocaleString()} delta={change(now.orders, before.orders)} />
+        <AnalyticsMetricCard fit label="Average order (net)" value={aov(now)} format={head} before={head(aov(before))} delta={change(aov(now), aov(before))} />
+        {tile("Refunded", "refunded")}
+      </AnalyticsMetricGrid>
+      <ChartCard label={`Sales per ${trend.weekly ? "week" : "day"} in ${c.currency}`}>
+        <TrendPanel
+          id={`sales-${c.currency}`}
+          heading={several ? "h3" : "h2"}
+          {...trend}
+          partialKey={trend.weekly ? "Lighter: a week not all in range, or with orders that may not all be read" : "Lighter: not all of the day's orders may be read"}
+          note={unread ? `Days without orders that may not all be read yet are left ${trend.weekly ? "out" : "blank"}: they are not days without sales.` : undefined}
+        />
+        <ByDay>
+          {() => (
+            <Table
+              head={["Day", "Orders", "Net sales", "Gross sales", "Discounts", "Refunded"]}
+              numeric={[1, 2, 3, 4, 5]}
+              empty="No orders in this range."
+              rows={c.days.map((d) => [when(d, false, spansYears(c.days)), d.orders.toLocaleString(), m(d.netSales), m(d.gross), m(d.discounts), m(d.refunded)]).reverse()}
+            />
+          )}
+        </ByDay>
+      </ChartCard>
+    </section>
   );
 }
 
@@ -109,18 +210,6 @@ export function historyNote(source: DataSourceDto): string | null {
     return `Orders ${h.visibleSince ? `from ${dayLabel(h.visibleSince.slice(0, 10))} ` : ""}on (Shopify hasn't approved older orders yet)`;
   }
   return null;
-}
-
-/** The Sales headline: net sales without VAT, with exVatNotes under it. */
-function ExVatHeadline({ c }: { c: SalesCurrency }) {
-  const notes = exVatNotes(c);
-  return (
-    <div className="flex flex-col">
-      <span className="font-display text-3xl font-medium tabular-nums">{c.netExVat === null ? "—" : money(c.netExVat, c.currency)}</span>
-      <span className="text-xs text-muted-foreground">Net sales (excl. VAT)</span>
-      {notes.length ? <span className="mt-0.5 text-xs text-muted-foreground">{notes.join(" · ")}</span> : null}
-    </div>
-  );
 }
 
 /** Turn on orders for the brand's Shopify store. The server checks the stored token has read_orders (422 says how to add it). */

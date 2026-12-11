@@ -1,34 +1,36 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { DayBars, dayLabel } from "@/components/data/day-bars";
-import { SegmentedRadios } from "@/components/ui/segmented-radios";
+import type { ReactNode } from "react";
+import { COUNT, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
+import { TrendPanel } from "@/components/data/trend-panel";
+import { daysOf } from "@/lib/data-api";
 import type { ChannelDayDto } from "@/shared";
 
-export type ChartSeries = { key: string; label: string; what: string; days: ChannelDayDto[] };
+export type ChartSeries = { key: string; label: string; /** The period's own figure, as its tile says it. */ total: number | null; days: ChannelDayDto[] };
+
+/** The series on one list of days, from..to: a day a series has no row or no number for is a gap, never a 0. */
+export function channelTrend(series: ChartSeries[], from: string, to: string): { days: TrendDay[]; figures: TrendFigure[] } {
+  const days = daysOf({ from, to });
+  return {
+    days: days.map((day) => ({ day })),
+    figures: series.map((s) => {
+      const held = new Map(s.days.map((d) => [d.day, d.value]));
+      return { key: s.key, label: s.label, values: days.map((d) => held.get(d) ?? null), total: s.total === null ? undefined : `${s.total.toLocaleString()} in the period`, ...COUNT };
+    }),
+  };
+}
 
 /**
- * The page's chart in one card: a title, the period under it, a choice of series when there is more than one, and the
- * daily bars (components/data/day-bars: axis, grid, a tooltip per day). Only series with a number are passed in, so it
- * never draws an empty chart; with none it isn't rendered at all. `note`: a line under the plot (days still counted).
+ * The channel's daily numbers in one card: the chosen figure big, then a small chart of each (components/data/
+ * trend-panel). Only series with a number are passed in; with none the card isn't rendered at all. `channel`: what the
+ * chosen figure is remembered under. `note`: a line under the plot (days still counted).
  */
-export function AnalyticsChartCard({ series, from, to, note }: { series: ChartSeries[]; from: string; to: string; note?: ReactNode }) {
-  const [key, setKey] = useState(series[0]?.key);
-  const pick = series.find((s) => s.key === key) ?? series[0];
-  if (!pick) return null;
+export function AnalyticsChartCard({ channel, series, from, to, note }: { channel: string; series: ChartSeries[]; from: string; to: string; note?: ReactNode }) {
+  if (!series.length) return null;
+  const trend = channelTrend(series, from, to);
   return (
-    <section aria-label={`${pick.label} per day`} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-base font-semibold leading-tight">{pick.label} per day</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {dayLabel(from)} – {dayLabel(to)}
-          </p>
-        </div>
-        {series.length > 1 && <SegmentedRadios label="Chart" name="analytics-series" value={pick.key} onChange={setKey} options={series.map((s) => ({ value: s.key, label: s.label }))} size="sm" />}
-      </div>
-      <DayBars key={pick.key} days={pick.days} what={pick.what} title={`${pick.label} per day`} caption={false} tall />
-      {note ? <p className="mt-3 text-xs text-muted-foreground">{note}</p> : null}
+    <section aria-label="Numbers per day" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <TrendPanel id={channel} table={trend} {...trend} note={note} />
     </section>
   );
 }

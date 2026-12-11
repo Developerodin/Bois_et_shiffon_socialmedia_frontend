@@ -48,6 +48,10 @@
   /* The preview canvas a platform post stands on: a step darker than the page (--background) and the cards. */
   --surface-canvas: #ebe8e3;
   --chart-1: #44403c;
+  /* The ends of the stone ramp for the slices of one whole, largest first (components/data/share-donut.tsx mixes as many
+     even steps between them as there are slices, up to six): ink to the lightest that still stands out on the card, 2.1:1. */
+  --chart-ramp-from: #1c1917;
+  --chart-ramp-to: #bab2ab;
   --terminal: #191620;
   --terminal-foreground: #e8e6ee;
   --terminal-accent: #b7aef5;
