@@ -113,14 +113,14 @@ export function ChartCard({ label, children }: { label: string; children: ReactN
 
 /**
  * A "By day" table, closed until asked for: its rows are made only while it is open. A long one scrolls in its own box,
- * as the ads Days table, and prints whole; closed, the charts are what prints.
+ * as the ads Days table (the heads stay in view), and prints whole; closed, the charts are what prints.
  */
 export function ByDay({ children }: { children: () => ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <details className="text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="cursor-pointer py-1 text-xs text-muted-foreground hover:text-foreground print:hidden">By day</summary>
-      {open ? <div className="mt-2"><ScrollTable label="By day table, scrolls" className="max-h-[28rem] print:max-h-none print:overflow-visible">{children}</ScrollTable></div> : null}
+      {open ? <div className="mt-2"><ScrollTable label="By day table, scrolls" className="max-h-[28rem] print:max-h-none print:overflow-visible [&_.overflow-x-auto]:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10 [&_thead]:bg-card [&_thead]:shadow-[0_1px_0_var(--border)]">{children}</ScrollTable></div> : null}
     </details>
   );
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Table } from "@/components/ui/responsive-table";
+import { spansYears, when } from "@/components/data/day-axis";
 import { headlineMoney, money } from "@/components/data/shared";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { COUNT, moneyFormat } from "@/components/data/trend-chart";
@@ -191,7 +192,7 @@ export function CurrencyBlock({ c, range, source, timeZone, several }: { c: Sale
               head={["Day", "Orders", "Net sales", "Gross sales", "Discounts", "Refunded"]}
               numeric={[1, 2, 3, 4, 5]}
               empty="No orders in this range."
-              rows={c.days.map((d) => [dayLabel(d.day), d.orders.toLocaleString(), m(d.netSales), m(d.gross), m(d.discounts), m(d.refunded)])}
+              rows={c.days.map((d) => [when(d, false, spansYears(c.days)), d.orders.toLocaleString(), m(d.netSales), m(d.gross), m(d.discounts), m(d.refunded)]).reverse()}
             />
           )}
         </ByDay>

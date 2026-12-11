@@ -7,7 +7,7 @@ import { RowBar } from "@/components/data/split-table";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { COUNT, percentFormat, POSITION } from "@/components/data/trend-chart";
 import { trendPoints } from "@/components/data/trend-days";
-import { ByDay, ChartCard, TrendPanel, type Trend } from "@/components/data/trend-panel";
+import { ChartCard, TrendPanel, type Trend } from "@/components/data/trend-panel";
 import { errorMessage, request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
@@ -210,20 +210,11 @@ function SearchNumbers({ base, range, source, onSourceChanged }: { base: string;
             id="search"
             heading="h2"
             {...trend!}
+            table={trend!.weekly ? searchTrend(summary, read, false) : trend!}
             dataFrom={summary.dataFrom}
             partialKey="Lighter: a week not all in range, or with days missing"
             note={late.size ? `The last ${late.size === 1 ? "day isn't" : `${late.size} days aren't`} reported by Google yet, so ${late.size === 1 ? "it is" : "they are"} left out.` : undefined}
           />
-          <ByDay>
-            {() => (
-              <Table
-                head={["Day", "Clicks", "Impressions", "CTR", "Position"]}
-                numeric={[1, 2, 3, 4]}
-                empty="No days in this range."
-                rows={summary.days.map((d) => (late.has(d.day) ? [dayLabel(d.day), "—", "—", "—", "—"] : [dayLabel(d.day), num(d.clicks), num(d.impressions), pct(d.ctr), pos(d.position)]))}
-              />
-            )}
-          </ByDay>
         </ChartCard>
         <TopQueries base={base} range={read} first={queries} />
         <TopPages base={base} range={read} first={pages} />
@@ -253,7 +244,7 @@ export function unreported(days: SearchSummaryDto["days"]): Set<string> {
  * The range's days (or weeks, when it is long) as the trend charts draw them: a day Google's numbers aren't stored for, or
  * aren't in yet, is a gap, never a 0. A week's click rate and position come from its sums, the position weighted by impressions.
  */
-export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range: DateRange): Trend & { weekly: boolean } {
+export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range: DateRange, weeks?: boolean): Trend & { weekly: boolean } {
   const held = new Map(s.days.map((d) => [d.day, d]));
   const late = unreported(s.days);
   const { weekly, days, rows } = trendPoints<SearchMetrics>(
@@ -264,6 +255,7 @@ export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range:
       const [clicks, impressions] = [add((d) => d.clicks), add((d) => d.impressions)];
       return { clicks, impressions, ctr: impressions ? clicks / impressions : null, position: impressions ? add((d) => (d.position ?? 0) * d.impressions) / impressions : null };
     },
+    weeks,
   );
   const of = (v: (d: SearchMetrics) => number | null) => rows.map((d) => d && v(d));
   return {
