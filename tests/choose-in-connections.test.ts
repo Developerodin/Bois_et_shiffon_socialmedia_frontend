@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AdsTab } from "@/components/performance/ads-tab";
+import { PerformanceTabs } from "@/components/performance/performance-tabs";
 import { SearchTab } from "@/components/performance/search-tab";
 import { WebsiteTab } from "@/components/performance/website-tab";
 import type { DataSourceDto } from "@/shared";
@@ -51,6 +52,16 @@ it("a disconnected login: the figures stay, with the link above them", async () 
   cleanup();
   render(search(true, source({ kind: "SEARCH_CONSOLE", disconnected: true })));
   expect(screen.getByRole("link", { name: "Choose it in Connections" }).getAttribute("href")).toBe("/connections?pick=GOOGLE");
+});
+
+it("Search: a site chosen before and switched off since doesn't stand in for the one in use", async () => {
+  const sources = [source({ id: "old", kind: "SEARCH_CONSOLE", status: "OFF", disconnected: true, label: "old.test" }), source({ id: "new", kind: "SEARCH_CONSOLE", label: "new.test" })];
+  answer({});
+  const other = globalThis.fetch;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => (url.endsWith("/data-sources") ? Promise.resolve(new Response(JSON.stringify({ sources, timeZone: "UTC" }), { headers: { "content-type": "application/json" } })) : other(url, init)));
+  render(createElement(PerformanceTabs, { workspaceId: "w", brandId: "b", brandName: null, tabs: ["search"], initialRange: range, canManage: true, canSeeConnections: true, canSetBudgets: false, canMakeTasks: false, canWriteArticles: false, reports: null }));
+  await screen.findByText(/new\.test/);
+  expect(screen.queryByText(/old\.test|was disconnected/)).toBeNull();
 });
 
 it("the website's login gone: Google's refusal, and the way to Connections", async () => {

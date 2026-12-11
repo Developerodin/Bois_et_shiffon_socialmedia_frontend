@@ -17,7 +17,7 @@ import {
 /**
  * Owners choose which connected Meta ad account (one connection per account) Analytics shows; opens on the one it shows now. GET meta-ads/accounts
  * reads Meta's live list so the choice shows its currency and zone, or that it is no longer readable; PUT data-sources/meta-ads checks it
- * again. 409 (reconnect, not readable) and 429 (too many tries) show the server's message.
+ * again. The account shown now can be saved again: it picks up a currency or time zone changed at Meta. 409 (reconnect, not readable) and 429 (too many tries) show the server's message.
  */
 export function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved }: { workspaceId: string; brandId: string; accounts: Connection[]; onSaved: () => void }) {
   const base = brandApi(workspaceId, brandId);
@@ -61,7 +61,7 @@ export function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved }:
           <option value="">Pick an ad account</option>
           {accounts.map((c) => <option key={c.id} value={c.id}>{c.displayName}{c.accountId ? ` (${c.accountId})` : ""}</option>)}
         </select>
-        <Button size="sm" disabled={busy || !picked || accounts.some((c) => c.id === picked && c.inAnalytics)} onClick={() => void save()}>{busy ? "Saving…" : "Use this account"}</Button>
+        <Button size="sm" disabled={busy || !picked} onClick={() => void save()}>{busy ? "Saving…" : "Use this account"}</Button>
       </div>
       {live?.id === picked ? <p className="text-xs text-muted-foreground">{live.text}</p> : null}
       <p className="text-xs text-muted-foreground">The first sync reads the last 180 days.</p>
@@ -165,80 +165,81 @@ export function googleAccountLabel(a: GoogleAdAccountsDto["accounts"][number]): 
   return `${a.name || "Unnamed"} (${adAccountShown("GOOGLE", a.id)}), ${a.currency}, ${a.timeZone}${via}${a.testAccount ? ", test account" : ""}`;
 }
 
+/** What was saved while the Google dialog is open: the property's id, the site's address. */
+export type SavedSites = { website?: string; site?: string };
+const WHAT = { website: "website", site: "search site" };
+const SAVED = { website: "Website chosen.", site: "Search site chosen; its numbers arrive after the first sync." };
+const PARTS = ["website", "site"] as const;
+/** In words, for the Connections banner. */
+export const savedSitesText = (saved: SavedSites) => PARTS.filter((k) => saved[k]).map((k) => SAVED[k]).join(" ");
+
+type SitesProps = {
+  /** Saved since the dialog opened, also through another login. */
+  saved: SavedSites;
+  /** What this press saved; `done`: nothing failed. */
+  onSaved: (saved: SavedSites, done: boolean) => void;
+  busy: boolean;
+  onBusy: (busy: boolean) => void;
+  onCancel: () => void;
+};
+
 /**
  * The website (a Google Analytics property) and the search site (Search Console) the brand's numbers come from, in one
  * step. `logins`: the working Google logins, the one just connected first.
  */
-export function GoogleSourcesPicker({ workspaceId, brandId, logins, onSaved, onPartial, onCancel }: {
-  workspaceId: string;
-  brandId: string;
-  logins: Connection[];
-  /** Everything chosen was saved; what, in words. */
-  onSaved: (text: string) => void;
-  /** One was saved and the other failed: what was saved, if the person leaves it there. */
-  onPartial: (text: string) => void;
-  onCancel: () => void;
-}) {
+export function GoogleSourcesPicker({ workspaceId, brandId, logins, ...sites }: SitesProps & { workspaceId: string; brandId: string; logins: Connection[] }) {
   const [login, setLogin] = useState(logins[0].id);
   return (
     <div className="flex flex-col gap-4">
       {logins.length > 1 ? (
         <div className="flex flex-col gap-2">
           <label htmlFor="google-login" className="text-sm font-medium">Google login</label>
-          <select id="google-login" className={selectClass} value={login} onChange={(e) => setLogin(e.target.value)}>
+          <select id="google-login" className={selectClass} disabled={sites.busy} value={login} onChange={(e) => setLogin(e.target.value)}>
             {logins.map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
           </select>
         </div>
       ) : null}
-      <LoginSources key={login} base={brandApi(workspaceId, brandId)} connectionId={login} onSaved={onSaved} onPartial={onPartial} onCancel={onCancel} />
+      <LoginSources key={login} base={brandApi(workspaceId, brandId)} connectionId={login} {...sites} />
     </div>
   );
 }
-
-const SAVED = { website: "Website chosen.", site: "Search site chosen; its numbers arrive after the first sync." };
 
 /**
  * One login's two lists, read and saved apart: a login without one of the permissions, or a list that fails, leaves the
  * other usable. Either may stay empty. Nothing is suggested: only what is chosen already shows as picked, because a login
  * often sees other companies' sites. After a half-failed Save the saved one counts as chosen, so Save sends only the other.
  */
-function LoginSources({ base, connectionId, onSaved, onPartial, onCancel }: { base: string; connectionId: string; onSaved: (text: string) => void; onPartial: (text: string) => void; onCancel: () => void }) {
+function LoginSources({ base, connectionId, saved, onSaved, busy, onBusy, onCancel }: SitesProps & { base: string; connectionId: string }) {
   const id = encodeURIComponent(connectionId);
   const properties = useLoad(useCallback(() => request<SitePropertiesDto>(`${base}/google/analytics/properties?connectionId=${id}`), [base, id]));
   const sites = useLoad(useCallback(() => request<SearchSitesDto>(`${base}/google/sites?connectionId=${id}`), [base, id]));
-  const [saved, setSaved] = useState<{ website?: string; site?: string }>({});
-  const [picked, setPicked] = useState<{ website?: string; site?: string }>({});
-  const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<SavedSites>({});
   const [error, setError] = useState("");
 
   const now = {
     website: saved.website ?? (properties.state.kind === "ready" ? properties.state.data.chosen ?? "" : ""),
     site: saved.site ?? (sites.state.kind === "ready" ? sites.state.data.chosen ?? "" : ""),
   };
-  const changed = (k: "website" | "site") => (picked[k] && picked[k] !== now[k] ? picked[k] : null);
+  const changed = (k: keyof SavedSites) => (picked[k] && picked[k] !== now[k] ? picked[k] : null);
   const website = changed("website");
   const site = changed("site");
 
   async function save() {
-    setBusy(true);
+    onBusy(true);
     setError("");
-    const done: string[] = [];
-    const failed: string[] = [];
-    const put = async (k: "website" | "site", value: string, what: string, path: string, body: object) => {
-      try {
-        await request(`${base}/${path}`, { method: "PUT", body: JSON.stringify(body) });
-        done.push(SAVED[k]);
-        setSaved((s) => ({ ...s, [k]: value }));
-      } catch (e) {
-        failed.push(`The ${what} wasn't saved. ${errorMessage(e, "Try again.")}`);
-      }
-    };
-    if (website) await put("website", website, "website", "google/analytics", { connectionId, propertyId: website } satisfies ChooseSitePropertyBody);
-    if (site) await put("site", site, "search site", `data-sources/${DATA_SOURCE_SLUGS.SEARCH_CONSOLE}`, { connectionId, siteUrl: site } satisfies ChooseSearchSiteBody);
-    setBusy(false);
-    if (!failed.length) return onSaved(done.join(" "));
-    if (done.length) onPartial(done.join(" "));
-    setError([...done, ...failed].join(" "));
+    const put = (path: string, body: object) =>
+      request(`${base}/${path}`, { method: "PUT", body: JSON.stringify(body) }).then(() => null, (e: unknown) => errorMessage(e, "Try again."));
+    // Side by side, each with its own answer: null saved, text why not, undefined not asked.
+    const [w, s] = await Promise.all([
+      website ? put("google/analytics", { connectionId, propertyId: website } satisfies ChooseSitePropertyBody) : undefined,
+      site ? put(`data-sources/${DATA_SOURCE_SLUGS.SEARCH_CONSOLE}`, { connectionId, siteUrl: site } satisfies ChooseSearchSiteBody) : undefined,
+    ]);
+    const why = { website: w, site: s };
+    const ok: SavedSites = { ...(w === null && { website: website! }), ...(s === null && { site: site! }) };
+    const failed = PARTS.filter((k) => why[k]).map((k) => `The ${WHAT[k]} wasn't saved. ${why[k]}`);
+    onBusy(false);
+    setError(failed.length ? [savedSitesText(ok), ...failed].filter(Boolean).join(" ") : "");
+    onSaved(ok, !failed.length);
   }
 
   return (
@@ -248,10 +249,12 @@ function LoginSources({ base, connectionId, onSaved, onPartial, onCancel }: { ba
         {properties.state.kind === "loading" ? <ListSkeleton label="Loading your websites" rows={1} />
           : properties.state.kind === "error" ? <LoadError message={properties.state.message} onRetry={properties.reload} />
           : properties.state.kind === "forbidden" ? <p className="text-sm text-muted-foreground">You can&apos;t choose the website.</p>
-          : !properties.state.data.properties.length ? <p className="text-sm text-muted-foreground">This login has no website in Google Analytics.</p>
+          : !properties.state.data.properties.length && !now.website ? <p className="text-sm text-muted-foreground">This login has no website in Google Analytics.</p>
           : (
             <select id="google-website" className={selectClass} disabled={busy} value={picked.website ?? now.website} onChange={(e) => setPicked((p) => ({ ...p, website: e.target.value }))}>
               {now.website ? null : <option value="">None</option>}
+              {/* Chosen through another login, or gone from this one: shown as it is, never as another website. */}
+              {now.website && !properties.state.data.properties.some((p) => p.id === now.website) ? <option value={now.website}>{properties.state.data.chosenName || now.website} (not in this login&apos;s list)</option> : null}
               {properties.state.data.properties.map((p) => <option key={p.id} value={p.id}>{`${p.name} (${[p.account, p.id.replace("properties/", "")].filter(Boolean).join(", ")})`}</option>)}
             </select>
           )}
@@ -261,12 +264,11 @@ function LoginSources({ base, connectionId, onSaved, onPartial, onCancel }: { ba
         {sites.state.kind === "loading" ? <ListSkeleton label="Loading your search sites" rows={1} />
           : sites.state.kind === "error" ? <LoadError message={sites.state.message} onRetry={sites.reload} />
           : sites.state.kind === "forbidden" ? <p className="text-sm text-muted-foreground">You can&apos;t choose the search site.</p>
-          : !sites.state.data.sites.length ? <p className="text-sm text-muted-foreground">This login has no verified site in Search Console.</p>
+          : !sites.state.data.sites.length && !now.site ? <p className="text-sm text-muted-foreground">This login has no verified site in Search Console.</p>
           : (
             <select id="google-site" className={selectClass} disabled={busy} value={picked.site ?? now.site} onChange={(e) => setPicked((p) => ({ ...p, site: e.target.value }))}>
               {now.site ? null : <option value="">None</option>}
-              {/* Chosen through another login that sees a site this one doesn't. */}
-              {now.site && !sites.state.data.sites.some((s) => s.siteUrl === now.site) ? <option value={now.site}>{now.site} (another login)</option> : null}
+              {now.site && !sites.state.data.sites.some((s) => s.siteUrl === now.site) ? <option value={now.site}>{now.site} (not in this login&apos;s list)</option> : null}
               {sites.state.data.sites.map((s) => <option key={s.siteUrl} value={s.siteUrl}>{s.siteUrl}</option>)}
             </select>
           )}

@@ -70,14 +70,15 @@ export function ChooseAccountsDialog({ workspaceId, brandId, provider, login, on
     () => settingsApi.login(workspaceId, brandId, login).catch((e: unknown) => {
       if (!(e instanceof ApiError && e.status === 410)) throw e;
       setGone(true);
-      return { accounts: [], max: 0, others: [], analytics: undefined };
+      return { accounts: [], max: 0, others: [], analytics: undefined, keep: null };
     }),
     [workspaceId, brandId, login],
   );
   const { state, reload } = useLoad(fetcher);
   // Only what the person changed: an account they left alone follows the list, also when it is read again.
   const [changed, setChanged] = useState<Record<string, boolean>>({});
-  // The account Analytics shows: the one picked here, else the one it shows now, else the only one ticked.
+  // The account Analytics shows: the one picked here, else the one it shows now, else the only one ticked. One this login
+  // can't see stays the one shown (`keep`) until another is picked: nothing is sent then.
   const [marked, setMarked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,8 +92,9 @@ export function ChooseAccountsDialog({ workspaceId, brandId, provider, login, on
   const posts = leaving.reduce((n, a) => n + a.connection.scheduled, 0);
   // undefined: not Meta Ads, or an older server that can't set it.
   const shownNow = state.kind === "ready" ? state.data.analytics : undefined;
-  const analytics = shownNow === undefined ? undefined : ticked.length === 1 ? ticked[0] : ticked.find((a) => a.id === marked) ?? ticked.find((a) => a.id === shownNow);
-  const why = !ticked.length ? (single ? "Pick one to save." : "Tick at least one to save.") : ticked.length > max ? `At most ${max} can be connected.` : shownNow !== undefined && !analytics ? "Choose the account Analytics shows." : null;
+  const keep = state.kind === "ready" ? state.data.keep : null;
+  const analytics = shownNow === undefined ? undefined : keep ? ticked.find((a) => a.id === marked) : ticked.length === 1 ? ticked[0] : ticked.find((a) => a.id === marked) ?? ticked.find((a) => a.id === shownNow);
+  const why = !ticked.length ? (single ? "Pick one to save." : "Tick at least one to save.") : ticked.length > max ? `At most ${max} can be connected.` : shownNow !== undefined && !analytics && !keep ? "Choose the account Analytics shows." : null;
   const set = (accounts: LoginAccount[], on: boolean) =>
     setChanged((c) => ({ ...(single ? Object.fromEntries(list.map((a) => [a.id, false])) : c), ...Object.fromEntries(accounts.map((a) => [a.id, on])) }));
 
@@ -187,11 +189,11 @@ export function ChooseAccountsDialog({ workspaceId, brandId, provider, login, on
             <p aria-live="polite" className="text-xs text-muted-foreground">
               {single ? why : `${ticked.length} of ${list.length} ticked.${why ? ` ${why}` : ""}`}
             </p>
-            {shownNow !== undefined && ticked.length > 1 ? (
+            {shownNow !== undefined && ticked.length > (keep ? 0 : 1) ? (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="login-analytics" className="text-sm font-medium">Show in Analytics</label>
                 <select id="login-analytics" className={selectClass} disabled={busy} value={analytics?.id ?? ""} onChange={(e) => setMarked(e.target.value)}>
-                  {analytics ? null : <option value="">Choose one of the ticked accounts</option>}
+                  {keep ? <option value="">Keep {keep.name || "Unnamed"} ({keep.id})</option> : analytics ? null : <option value="">Choose one of the ticked accounts</option>}
                   {ticked.map((a) => <option key={a.id} value={a.id}>{named(a)} ({second(provider, a)})</option>)}
                 </select>
               </div>

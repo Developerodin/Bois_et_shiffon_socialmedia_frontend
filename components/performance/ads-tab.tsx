@@ -99,7 +99,7 @@ export function ratioLine(r: ShopRevenueOverSpend): string {
  * per day (the spend and ROAS pair and the Days table) and per campaign; a campaign opens its days in a side panel
  * (`?campaign=`). Connected ad accounts only, each platform up to its own synced day. ads.read; the shell hides it otherwise. `sources`: the META_ADS and GOOGLE_ADS sources from
  * PerformanceTabs' data-sources load (Google's only while the server has it switched on). `canManage`
- * (integrations.manage): a platform without an ad account chosen yet gets its picker; `onSourceChanged` reloads.
+ * (integrations.manage): a platform without an ad account chosen yet links to the choice in Connections; `onSourceChanged` reloads.
  */
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const dayLabel = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));

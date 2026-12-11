@@ -113,7 +113,8 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
     else {
       const { sources, timeZone } = state.data;
       const source = (kind: string) => sources.find((s) => s.kind === kind);
-      const end = presetEnd(zoneToday(timeZone), active === "search" ? source("SEARCH_CONSOLE")?.syncedThrough : null);
+      const search = sources.find((s) => s.kind === "SEARCH_CONSOLE" && s.status !== "OFF"); // a site chosen before stays listed, OFF
+      const end = presetEnd(zoneToday(timeZone), active === "search" ? search?.syncedThrough : null);
       const range = typeof picked === "number" ? presetRange(picked, end) : picked ?? readRange(new URLSearchParams({ from: initialRange.from ?? "", to: initialRange.to ?? "" }), end);
       const changeRange = (r: DateRange) => {
         const days = rangeDays(r);
@@ -124,7 +125,7 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
       filter = <DateRangeFilter range={range} end={end} onChange={changeRange} />;
       const props = { workspaceId, brandId, canManage, onSourceChanged: reload, range };
       panel =
-        active === "search" ? <SearchTab {...props} source={source("SEARCH_CONSOLE")} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
+        active === "search" ? <SearchTab {...props} source={search} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
         : active === "sales" ? <SalesTab {...props} source={source("SHOPIFY_ORDERS")} />
         : active === "posts" ? <PostsTab {...props} source={source("POST_METRICS")} />
         : active === "website" ? <WebsiteTab {...props} />

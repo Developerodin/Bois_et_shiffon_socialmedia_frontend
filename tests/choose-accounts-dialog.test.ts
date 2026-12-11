@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/shell/brand-zone", () => ({
   useBrandTimes: () => ({ zones: { brand: "UTC", viewer: "UTC" }, fmt: () => "", yours: () => "", hint: () => "" }),
 }));
-const api = vi.hoisted(() => ({ connections: vi.fn(), login: vi.fn(), saveLogin: vi.fn(), cancelLogin: vi.fn(), startConnect: vi.fn() }));
+const api = vi.hoisted(() => ({ connections: vi.fn(), login: vi.fn(), saveLogin: vi.fn(), cancelLogin: vi.fn(), startConnect: vi.fn(), connectMetaSystemToken: vi.fn() }));
 vi.mock("@/components/settings/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/settings/api")>()), settingsApi: api }));
 
 const { ApiError } = await import("@/components/settings/api");
@@ -190,6 +190,32 @@ describe("the account Analytics shows", () => {
     expect(sent()).toBe("act_1");
   });
 
+  it("one this login can't see is kept unless another is picked: nothing is sent, also with one ticked", async () => {
+    const answer = { connected: 1, kept: 0, disconnected: 0, cancelledPosts: 0 };
+    api.login.mockResolvedValue({ max: 50, others: ["Old shop"], analytics: "act_9", keep: { id: "act_9", name: "Old shop" }, accounts: [acc("act_1"), acc("act_2")] });
+    api.saveLogin.mockResolvedValue(answer);
+    open();
+    await screen.findByText("act_1 · EUR");
+    expect(marked()).toBeNull();
+    fireEvent.click(box("act_1"));
+    expect([...marked()!.options].map((o) => o.textContent)).toEqual(["Keep Old shop (act_9)", "Shop (act_1 · EUR)"]);
+    expect(marked()!.value).toBe("");
+    expect(screen.queryByText(/Analytics will show/)).toBeNull();
+    fireEvent.click(button("Save"));
+    await screen.findByText("Connected 1 Meta Ads account.");
+    expect(Object.keys(api.saveLogin.mock.calls[0][2])).not.toContain("analytics");
+    cleanup();
+    api.saveLogin.mockClear();
+    open();
+    await screen.findByText("act_1 · EUR");
+    fireEvent.click(box("act_1"));
+    fireEvent.click(box("act_2"));
+    expect(button("Save").disabled).toBe(false);
+    fireEvent.change(marked()!, { target: { value: "act_2" } });
+    fireEvent.click(button("Save"));
+    await waitFor(() => expect(sent()).toBe("act_2"));
+  });
+
   it("an older server, or another provider, isn't asked or sent it", async () => {
     three(undefined);
     api.saveLogin.mockResolvedValue({ connected: 2, kept: 0, disconnected: 0, cancelledPosts: 0 });
@@ -309,9 +335,8 @@ describe("the other logins", () => {
 describe("after a Google Ads or Google login", () => {
   const google = (provider: string, label: string) => {
     api.connections.mockResolvedValue({ providers: [{ provider, label, configured: true, kind: "oauth" }], connections: [{ id: "g1", provider, displayName: "ads@shop.test", ...base }] });
-    const name = provider === "GOOGLE" ? "ads@shop.test" : label;
     window.history.replaceState(null, "", `/connections?connected=x&pick=${provider}`);
-    return (over: object = {}) => render(createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage: true, notice: { kind: "ok", text: `Connected ${name}.`, names: [name] }, showAds: true, showSearch: true, ...over }));
+    return (over: object = {}) => render(createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage: true, notice: { kind: "ok", text: `Connected ${label}.`, names: [label] }, showAds: true, showSearch: true, ...over }));
   };
 
   it("opens the Google Ads picker once, with the new login to pick", async () => {
@@ -327,9 +352,9 @@ describe("after a Google Ads or Google login", () => {
 
   it("with two Google logins, lists the new one's sites, not the older one's", async () => {
     const mount = google("GOOGLE", "Google");
-    const connections = [{ id: "old", provider: "GOOGLE", displayName: "old@shop.test", ...base }, { id: "new", provider: "GOOGLE", displayName: "ads@shop.test", ...base }];
+    const connections = [{ id: "old", provider: "GOOGLE", displayName: "old@shop.test", ...base, updatedAt: "2026-12-01T10:00:00.000Z" }, { id: "new", provider: "GOOGLE", displayName: "ads@shop.test", ...base }];
     api.connections.mockResolvedValue({ providers: [], connections });
-    const fetched = vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("/google/sites") ? { sites: [{ siteUrl: "https://shop.test/" }], chosen: null } : { properties: [], chosen: null }), { headers: { "content-type": "application/json" } }));
+    const fetched = vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("/google/sites") ? { sites: [{ siteUrl: "https://shop.test/" }], chosen: null } : { properties: [], chosen: null, chosenName: null }), { headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetched);
     mount();
     await screen.findByRole("option", { name: "https://shop.test/" }, { timeout: 5000 });
@@ -339,7 +364,7 @@ describe("after a Google Ads or Google login", () => {
 
   it("not when Analytics doesn't show those views", async () => {
     google("GOOGLE", "Google")({ showSearch: false });
-    await screen.findByText(/Connected ads@shop\.test\./);
+    await screen.findByText(/Connected Google\./);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
@@ -351,12 +376,15 @@ describe("choosing again, in Connections", () => {
     return render(createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage: true, notice: null, showAds: true, showSearch: true, ...over }));
   };
   /** Google's two lists and the two saves; `fail` answers 502 to paths that include one of them. */
-  const google = (fail: string[] = [], chosen: { website?: string; site?: string } = {}) => {
+  const google = (fail: string[] = [], chosen: { website?: string; name?: string; site?: string } = {}, gate?: Promise<void>) => {
     const calls: { path: string; body: unknown }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-      if (init?.method === "PUT") calls.push({ path: String(url).split("/brands/b1/")[1], body: JSON.parse(String(init.body)) });
+      if (init?.method === "PUT") {
+        calls.push({ path: String(url).split("/brands/b1/")[1], body: JSON.parse(String(init.body)) });
+        await gate;
+      }
       if (fail.some((f) => `${init?.method ?? "GET"} ${url}`.includes(f))) return new Response(JSON.stringify({ detail: "Google didn't answer." }), { status: 502, headers: { "content-type": "application/problem+json" } });
-      const body = url.includes("/properties") ? { properties: [{ id: "properties/1", name: "Shop", account: "Acme" }, { id: "properties/2", name: "Other", account: "Other Co" }], chosen: chosen.website ?? null }
+      const body = url.includes("/properties") ? { properties: [{ id: "properties/1", name: "Shop", account: "Acme" }, { id: "properties/2", name: "Other", account: "Other Co" }], chosen: chosen.website ?? null, chosenName: chosen.name ?? null }
         : url.includes("/google/sites") ? { sites: [{ siteUrl: "https://shop.test/" }, { siteUrl: "https://other.test/" }], chosen: chosen.site ?? null } : {};
       return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
     }));
@@ -395,6 +423,49 @@ describe("choosing again, in Connections", () => {
     expect(await screen.findByText("Website chosen.")).toBeTruthy(); // what was saved is still said
   });
 
+  it("Google: a website this login doesn't list is named as it is, and any listed one can be picked", async () => {
+    api.connections.mockResolvedValue(rows("GOOGLE"));
+    const calls = google([], { website: "properties/9", name: "Old site" });
+    show("/connections?pick=GOOGLE");
+    const website = await select(/Website/);
+    expect([website.value, website.selectedOptions[0].textContent]).toEqual(["properties/9", "Old site (not in this login's list)"]);
+    fireEvent.change(website, { target: { value: "properties/1" } });
+    fireEvent.click(button("Save"));
+    await screen.findByText("Website chosen.");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("Google: both are saved side by side, and the dialog can't be closed meanwhile", async () => {
+    api.connections.mockResolvedValue(rows("GOOGLE"));
+    let answer!: () => void;
+    const calls = google([], {}, new Promise<void>((r) => (answer = r)));
+    show("/connections?pick=GOOGLE");
+    fireEvent.change(await select(/Website/), { target: { value: "properties/1" } });
+    fireEvent.change(await select(/Search site/), { target: { value: "https://shop.test/" } });
+    fireEvent.click(button("Save"));
+    await waitFor(() => expect(calls).toHaveLength(2)); // neither has answered yet
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    answer();
+    await screen.findByText("Website chosen. Search site chosen; its numbers arrive after the first sync.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("Google: a half-saved choice changed and saved again is said once", async () => {
+    api.connections.mockResolvedValue(rows("GOOGLE"));
+    const fail = ["data-sources"];
+    google(fail);
+    show("/connections?pick=GOOGLE");
+    fireEvent.change(await select(/Website/), { target: { value: "properties/1" } });
+    fireEvent.change(await select(/Search site/), { target: { value: "https://shop.test/" } });
+    fireEvent.click(button("Save"));
+    await screen.findByText(/The search site wasn't saved/);
+    fail.length = 0;
+    fireEvent.change(await select(/Website/), { target: { value: "properties/2" } });
+    fireEvent.click(button("Save"));
+    expect(await screen.findByText("Website chosen. Search site chosen; its numbers arrive after the first sync.")).toBeTruthy();
+  });
+
   it("Google: a list that can't be read leaves the other usable", async () => {
     api.connections.mockResolvedValue(rows("GOOGLE"));
     google(["/google/analytics/properties"]);
@@ -412,7 +483,7 @@ describe("choosing again, in Connections", () => {
     change.focus();
     fireEvent.click(change);
     expect((await select(/Website/)).value).toBe("properties/2");
-    expect((await select(/Search site/)).selectedOptions[0].textContent).toBe("https://gone.test/ (another login)");
+    expect((await select(/Search site/)).selectedOptions[0].textContent).toBe("https://gone.test/ (not in this login's list)");
     expect(button("Save").disabled).toBe(true);
     fireEvent.click(button("Cancel"));
     await waitFor(() => expect(document.activeElement?.textContent).toBe("Change website"));
@@ -423,9 +494,27 @@ describe("choosing again, in Connections", () => {
     api.connections.mockResolvedValue({ ...two, connections: [...two.connections, { id: "g2", provider: "META_ADS", displayName: "Shop", accountId: "act_2", ...base }] });
     show("/connections?pick=META_ADS");
     const pick = await select(/Ad account/);
-    expect([pick.value, pick.selectedOptions[0].textContent, button("Use this account").disabled]).toEqual(["g1", "Shop (act_1)", true]);
+    expect([pick.value, pick.selectedOptions[0].textContent, button("Use this account").disabled]).toEqual(["g1", "Shop (act_1)", false]); // again: for a currency changed at Meta
     expect(screen.getAllByText("Shown in Analytics")).toHaveLength(1);
     expect(screen.getAllByText("Change ad account")).toHaveLength(1); // one per provider, not one per account
+  });
+
+  it.each([[true, 0], [false, 1]])("after a system user token, asks which account only when Analytics shows none (shows one: %s)", async (inAnalytics, dialogs) => {
+    const list = rows("META_ADS", { accountId: "act_1", ...(inAnalytics && { inAnalytics: true }) });
+    api.connections.mockResolvedValue(list);
+    api.connectMetaSystemToken.mockResolvedValue({ connections: [{ displayName: "Shop" }] });
+    show("/connections");
+    fireEvent.click(await screen.findByRole("button", { name: "Use a system user token" }));
+    fireEvent.change(screen.getByLabelText("System user token"), { target: { value: "EAAB0123456789012345678901234567890123456789" } });
+    fireEvent.click(button("Use this token"));
+    await screen.findByText(/with the system user token/);
+    expect(screen.queryAllByRole("dialog", { name: "Choose your Meta ad account" })).toHaveLength(dialogs);
+  });
+
+  it("a login that expired: says to reconnect it, not to connect one", async () => {
+    api.connections.mockResolvedValue(rows("GOOGLE", { status: "ERROR" }));
+    show("/connections?pick=GOOGLE");
+    await screen.findByText("Reconnect Google first. Then you choose what Analytics shows.");
   });
 
   it("nothing connected yet: says to connect first; without the right to manage, nothing is offered", async () => {

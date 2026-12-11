@@ -232,8 +232,9 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     focusHeading();
   }
 
-  // Only once the list shows the new login: the pickers read from it. The new one first, when the banner names it.
-  const logins = picking && state.kind === "ready" ? state.data.connections.filter((c) => c.provider === picking && c.status === "ACTIVE").sort((a, b) => Number(fresh.has(b.displayName)) - Number(fresh.has(a.displayName))) : [];
+  // Only once the list shows the new login: the pickers read from it. After a login the new one comes first (the latest
+  // changed: the banner names only the provider).
+  const logins = picking && state.kind === "ready" ? state.data.connections.filter((c) => c.provider === picking && c.status === "ACTIVE").sort((a, b) => fresh.size ? (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "") : 0) : [];
   function closePicker() {
     setPicking(null);
     if (!changeFocus.current) return void focusHeading();
@@ -396,7 +397,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
       {/* From Analytics' link, before anything is connected. */}
       {!banner && picking && canManage && picks(picking) && state.kind === "ready" && !logins.length ? (
         <Notice onDismiss={() => setPicking(null)}>
-          Connect {state.data.providers.find((p) => p.provider === picking)?.label ?? "the login"} first. Then you choose what Analytics shows.
+          {state.data.connections.some((c) => c.provider === picking && !gone.has(c.id)) ? "Reconnect" : "Connect"} {state.data.providers.find((p) => p.provider === picking)?.label ?? "the login"} first. Then you choose what Analytics shows.
         </Notice>
       ) : null}
       <LoadedSection

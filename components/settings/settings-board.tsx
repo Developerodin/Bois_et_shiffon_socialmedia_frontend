@@ -37,7 +37,7 @@ type Props = {
   notice: { kind: "ok" | "error"; text: string; names?: string[] } | null;
   /** The `ads` flag, for the Connections tab's Meta Ads card. */
   showAds?: boolean;
-  /** The `data` flag: the site can be picked after a Google login. */
+  /** The `data` flag: the website and search site are chosen here (after a Google login, or from Change website). */
   showSearch?: boolean;
 };
 
