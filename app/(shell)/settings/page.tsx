@@ -43,6 +43,7 @@ export default async function SettingsPage({
       brandId={shell.activeBrandId ?? null}
       notice={notice}
       showAds={featureOn("ads", shell.activeWorkspaceId)}
+      showSearch={featureOn("data", shell.activeWorkspaceId)}
     />
   );
 }
