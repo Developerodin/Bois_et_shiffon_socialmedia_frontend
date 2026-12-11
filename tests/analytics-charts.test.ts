@@ -10,11 +10,13 @@ import { TrendPanel } from "@/components/data/trend-panel";
 import { BudgetBar } from "@/components/performance/ad-budgets";
 import { adsTrend } from "@/components/performance/ads-days-view";
 import { CurrencyBlock, salesHeld, SalesTab, salesTrend } from "@/components/performance/sales-tab";
-import { searchTrend, unreported } from "@/components/performance/search-tab";
+import { SearchTab, searchTrend, unreported } from "@/components/performance/search-tab";
 import { siteTrend, WebsiteReport } from "@/components/performance/website-tab";
 import { channelTrend } from "@/components/social/analytics/analytics-chart-card";
+import { ReadPanel } from "@/components/social/analytics/analytics-view";
+import { CHANNELS, panelState, type ReadChannel } from "@/lib/analytics-channels";
 import { daysOf } from "@/lib/data-api";
-import type { AdsDaysCurrency, DataSourceDto, PacingDto, SalesCurrency, SiteAnalytics } from "@/shared";
+import type { AdsDaysCurrency, ChannelAnalyticsDto, DataSourceDto, PacingDto, SalesCurrency, SiteAnalytics } from "@/shared";
 
 beforeEach(() => {
   localStorage.clear();
@@ -51,6 +53,12 @@ describe("trend chart", () => {
   it("the last point of a partial day is lighter", () => {
     const last = (partial: string | null) => { cleanup(); return render(h(TrendChart, { days: [{ day: "2026-12-01", partial }], figure: fig("a", [5]), size: "big" })).container.querySelector("circle")!.getAttribute("fill-opacity"); };
     expect([last("day not over yet"), last(null)]).toEqual(["0.6", "1"]);
+  });
+
+  it("the line is lighter beside a partial day, in full ink elsewhere", () => {
+    const days = DAYS.map((d, i) => ({ ...d, partial: i === 3 ? "day not over yet" : null }));
+    const { container } = render(h(TrendChart, { days, figure: fig("a", [5, 6, 7, 2]), size: "big" }));
+    expect([...container.querySelectorAll('path[fill="none"]')].map((p) => p.getAttribute("stroke-opacity"))).toEqual(["1", "0.6"]);
   });
 
   it("a position's axis runs from 1 at the top down, and its best day is the lowest number", () => {
@@ -180,9 +188,9 @@ describe("share donut", () => {
     const middle = () => container.querySelector("span.text-lg")!.textContent;
     expect(middle()).toBe("100");
     const keys = screen.getAllByRole("listitem");
-    fireEvent.focus(keys[2]);
+    fireEvent.pointerEnter(keys[2]);
     expect(middle()).toBe("12");
-    fireEvent.focus(keys[0]);
+    fireEvent.pointerEnter(keys[0]);
     expect(middle()).toBe("60");
   });
 
@@ -232,7 +240,35 @@ describe("budget bar", () => {
   });
 });
 
+/** Opens the By day table and reads its rows' cells. */
+const byDay = (container: ParentNode) => {
+  const details = container.querySelector("details")!;
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  return [...container.querySelectorAll("table tbody tr")].map((r) => [...r.querySelectorAll("th, td")].map((c) => c.textContent));
+};
+
 describe("the By day table", () => {
+  it("is newest first, with a dash for a day that isn't known and a 0 for a real one", () => {
+    const trend = { days: DAYS.slice(0, 3), figures: [fig("Visits", [3, 0, null])] };
+    const rows = byDay(render(h(TrendPanel, { id: "t", ...trend, table: trend })).container);
+    expect(rows.map((r) => r[1])).toEqual(["—", "0", "3"]);
+  });
+
+  it("search: days under weekly charts, newest first, and dashes for the days Google hasn't reported", async () => {
+    const range = { from: "2026-08-13", to: "2026-11-13" };
+    const day = (d: string) => { const n = d > "2026-11-11" ? 0 : 10; return { day: d, clicks: n / 5, impressions: n, ctr: n ? 0.2 : null, position: n ? 9 : null }; };
+    const m = { clicks: 2, impressions: 10, ctr: 0.2, position: 9 };
+    const summary = { days: daysOf(range).map(day), totals: m, previous: m, previousCovered: true, dataFrom: null };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("/summary") ? summary : url.includes("/pages") ? { pages: [], nextCursor: null } : url.includes("/queries") ? { queries: [], nextCursor: null, coverage: { clicks: null }, since: null } : { alerts: [] }), { status: 200, headers: { "content-type": "application/json" } })));
+    const source = { id: "s", kind: "SEARCH_CONSOLE", label: "site", status: "ACTIVE", sync: null, lastResult: null } as unknown as DataSourceDto;
+    const { container } = render(h(SearchTab, { workspaceId: "w", brandId: "b", range, source, canManage: false, canMakeTasks: false, canWriteArticles: false, onSourceChanged: () => {} }));
+    await screen.findByText("Clicks per week");
+    const rows = byDay(container);
+    expect(rows).toHaveLength(93);
+    expect(rows.slice(0, 3).map((r) => r.slice(1))).toEqual([["—", "—", "—", "—"], ["—", "—", "—", "—"], ["2", "10", "20.0%", "9.0"]]);
+  });
+
   it("has rows only while open, and picking a figure doesn't format them again", () => {
     const format = vi.fn((v: number) => `${v}`);
     const table = { days: DAYS, figures: [fig("Visits", [1, 2, 3, 4], { format })] };
@@ -277,7 +313,7 @@ describe("the pages' days", () => {
   it("sales: the days are judged by what was read when the numbers were asked for, not by a later poll", async () => {
     const at = (through: string) => source({ syncedThrough: through, history: history({ loading: true, through }) });
     const row = { ...sales("EUR"), days: [{ day: "2025-06-29", ...t(1, "10.00") }] };
-    const fetched = vi.fn(async (_url: string) => new Response(JSON.stringify({ currencies: [row] }), { status: 200, headers: { "content-type": "application/json" } }));
+    const fetched = vi.fn<(url: string) => Promise<Response>>(async () => new Response(JSON.stringify({ currencies: [row] }), { status: 200, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetched);
     const tab = (s: DataSourceDto) => h(SalesTab, { workspaceId: "w", brandId: "b", range: { from: "2025-06-28", to: "2025-07-02" }, timeZone: "Europe/Paris", source: s, canManage: false, onSourceChanged: () => {} });
     const view = render(tab(at("2025-06-30")));
@@ -381,6 +417,36 @@ describe("the pages' days", () => {
     expect(figures.find((x) => x.key === "spend")!.values).toEqual([0, null]);
     expect(figures.find((x) => x.key === "costPerPurchase")!.values).toEqual([null, null]);
     expect(days[1].missing).toBe("Not synced yet");
+  });
+
+  it("ads: the server's weeks are drawn as weeks, a cut or partly read one marked", () => {
+    const f = { currency: "EUR", spend: "7.00", purchases: 1, purchaseValue: "9.00", roas: 1.3, costPerPurchase: "7.00", impressions: 10, clicks: 1, ctr: 0.1, cpc: "7.00", cpm: "700.00" };
+    const at = (day: string, state: string, over = {}) => ({ day, state, missing: [], figures: f, ...over });
+    const c = { currency: "EUR", totals: f, days: [at("2026-11-26", "full"), at("2026-11-27", "full"), at("2026-11-30", "full")], weeks: [at("2026-11-23", "full", { days: 4 }), at("2026-11-30", "partial", { days: 7 })] } as unknown as AdsDaysCurrency;
+    const { weekly, days, figures } = adsTrend(c);
+    expect(weekly).toBe(true);
+    expect(days.map((d) => [d.day, d.days, d.partial])).toEqual([["2026-11-23", 4, null], ["2026-11-30", 7, "not all synced"]]);
+    expect(figures[0].values).toEqual([7, 7]);
+  });
+
+  it("website: today is partial, and a day after it is a gap although the server sends 0", () => {
+    const r = { ...site(true), range: { from: "2026-12-10", to: "2026-12-12" }, days: ["2026-12-10", "2026-12-11", "2026-12-12"].map((day, i) => ({ day, sessions: [25, 4, 0][i], purchases: 0, revenue: 0 })) };
+    const { days, figures } = siteTrend(r);
+    expect(figures[0].values).toEqual([25, 4, null]);
+    expect(days.map((d) => d.partial ?? null)).toEqual([null, "day not over yet", null]);
+    expect(days[2].missing).toBe("Not yet");
+  });
+
+  it.each(CHANNELS.filter((c): c is ReadChannel => c.kind === "read").map((c) => [c.id, c] as const))("channels: each %s chart says its own figure's total", (_, channel) => {
+    // Every figure its own number, so another one's total can't pass for it.
+    const totals = Object.fromEntries([...channel.tiles, ...channel.more].map((m, i) => [m.key, 1100 + i]));
+    const one = [{ day: "2026-12-01", value: 1 }];
+    const data = { channel: channel.id, state: "ok", account: { name: "x", followers: 9, posts: 1 }, days: 7, from: "2026-12-01", to: "2026-12-07", totals, daily: one, dailyEngagements: one, followersDaily: one, countries: null, posts: null, partial: false, readAt: "2026-12-08T10:00:00Z" } as unknown as ChannelAnalyticsDto;
+    const { container } = render(h(ReadPanel, { channel, state: panelState(channel, "on", { kind: "ready", data }), wide: null, days: 7, retry: () => {} }));
+    const wanted: Record<string, string> = { Reach: "reach", "New followers": "newFollowers", "Media views": "views", Views: "views", Engagements: "engagements", Impressions: "impressions" };
+    expect(channel.series.map((s) => s.total)).toEqual(channel.series.map((s) => wanted[s.label]));
+    // One figure has no small chart, so its total is only on its tile.
+    if (channel.series.length > 1) for (const s of channel.series) expect(container.textContent).toContain(`${totals[wanted[s.label]].toLocaleString()} in the period`);
   });
 
   it("channels: a day still counted or not sent is a gap", () => {
