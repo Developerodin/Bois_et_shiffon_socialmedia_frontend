@@ -305,7 +305,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
         </div>
       )}
       </div>
-      {preview && <div className={cn("min-w-0 lg:sticky lg:top-4", page && "rounded-2xl border border-border bg-surface-canvas p-3 sm:p-4")}>{preview(posted, { baseVersion, body: { ...body, hashtags: asTags(body.hashtags), photoKeys, ...(typeof (start as { videoKey?: unknown }).videoKey === "string" ? { videoKey: (start as { videoKey?: unknown }).videoKey } : {}) } })}</div>}
+      {preview && <div className={cn("min-w-0 lg:sticky lg:top-4", page && "rounded-2xl border border-border bg-surface-canvas p-3 sm:p-4")}>{preview(posted, { baseVersion, body: { ...body, hashtags: asTags(body.hashtags), photoKeys, ...(typeof (start as { videoKey?: unknown }).videoKey === "string" ? { videoKey: (start as { videoKey?: unknown }).videoKey } : {}), ...(youtube ? { youtube } : {}) } })}</div>}
       </div>
       {error && (
         <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
