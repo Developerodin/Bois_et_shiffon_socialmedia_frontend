@@ -56,7 +56,7 @@ function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; 
   if (state.kind === "loading") body = <ListSkeleton label="Loading sales" />;
   else if (state.kind === "forbidden") body = <p className="text-sm text-muted-foreground">You can&apos;t see sales.</p>;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
-  else if (!state.data.currencies.length) body = <p className="text-sm text-muted-foreground">No orders in these days. The first sync reads the last 60 days and takes a few minutes.</p>;
+  else if (!state.data.currencies.length) body = <p className="text-sm text-muted-foreground">{state.data.unread.length ? "No orders read for these days so far, and some may be missing. The first sync reads the last 60 days and takes a few minutes." : "No orders in these days."}</p>;
   else {
     // Until a new range's numbers land the last ones stay, dimmed and on their own days (as the ads tabs).
     const { currencies, range: read, unread, compare } = state.data;
@@ -110,12 +110,14 @@ export function salesTrend(c: SalesCurrency, range: DateRange, unread: string[])
   );
   const of = (key: keyof SalesRow) => rows.map((r) => r && r[key]);
   const cash = moneyFormat(c.currency);
-  const all = (v: string) => `${headlineMoney(v, c.currency)} in all`;
+  // Nothing sold and days unread: no total, as 0 may be false.
+  const total = (v: string) => (c.totals.orders || !unread.length ? `${v} in all` : undefined);
+  const all = (v: string) => total(headlineMoney(v, c.currency));
   return {
     weekly,
     days,
     figures: [
-      { key: "orders", label: "Orders", values: of("orders"), total: `${c.totals.orders.toLocaleString()} in all`, ...COUNT },
+      { key: "orders", label: "Orders", values: of("orders"), total: total(c.totals.orders.toLocaleString()), ...COUNT },
       { key: "netSales", label: "Net sales", values: of("netSales"), total: all(c.totals.netSales), ...cash },
       { key: "gross", label: "Gross sales", values: of("gross"), total: all(c.totals.gross), ...cash },
       { key: "discounts", label: "Discounts", values: of("discounts"), total: all(c.totals.discounts), ...cash },
@@ -131,8 +133,12 @@ export function CurrencyBlock({ c, range, unread, compare, several }: { c: Sales
   const { totals: now, previous: before } = c;
   // "was" only when both periods' orders are sure to be read: a part of them would show a rise or fall that isn't one.
   const was = (value: string, delta: string | null) => (compare ? { before: value, delta } : {});
+  // No orders, and it isn't sure there were none: no figure rather than a false 0.
+  const unsure = !compare && !now.orders && unread.length > 0;
+  const sure = (v: number) => (unsure ? null : v);
+  const missing = "Not all read yet";
   const tile = (label: string, key: "netSales" | "gross" | "refunded") => (
-    <AnalyticsMetricCard fit label={label} value={Number(now[key])} format={head} {...was(head(before[key]), key === "refunded" ? null : change(Number(now[key]), Number(before[key])))} />
+    <AnalyticsMetricCard fit label={label} missing={missing} value={sure(Number(now[key]))} format={head} {...was(head(before[key]), key === "refunded" ? null : change(Number(now[key]), Number(before[key])))} />
   );
   const trend = salesTrend(c, range, unread);
   const sold = new Set(c.days.map((d) => d.day));
@@ -141,11 +147,11 @@ export function CurrencyBlock({ c, range, unread, compare, several }: { c: Sales
     <section aria-label={`Sales in ${c.currency}`} className="flex flex-col gap-4">
       {several ? <h2 className="px-1 font-display text-lg font-medium">In {c.currency}</h2> : null}
       <AnalyticsMetricGrid count={6} label={`Sales figures in ${c.currency}`}>
-        <AnalyticsMetricCard fit label="Net sales (excl. VAT)" value={c.netExVat === null ? null : Number(c.netExVat)} format={head} missing="Not known for these days" hint={exVatNotes(c).join(" · ")} />
+        <AnalyticsMetricCard fit label="Net sales (excl. VAT)" value={c.netExVat === null ? null : sure(Number(c.netExVat))} format={head} missing={unsure ? missing : "Not known for these days"} hint={exVatNotes(c).join(" · ")} />
         {tile("Net sales", "netSales")}
         {tile("Gross sales", "gross")}
-        <AnalyticsMetricCard fit label="Orders" value={now.orders} {...was(before.orders.toLocaleString(), change(now.orders, before.orders))} />
-        <AnalyticsMetricCard fit label="Average order (net)" value={aov(now)} format={head} {...was(head(aov(before)), change(aov(now), aov(before)))} />
+        <AnalyticsMetricCard fit label="Orders" missing={missing} value={sure(now.orders)} {...was(before.orders.toLocaleString(), change(now.orders, before.orders))} />
+        <AnalyticsMetricCard fit label="Average order (net)" missing={missing} value={sure(aov(now))} format={head} {...was(head(aov(before)), change(aov(now), aov(before)))} />
         {tile("Refunded", "refunded")}
       </AnalyticsMetricGrid>
       <ChartCard label={`Sales per ${trend.weekly ? "week" : "day"} in ${c.currency}`}>
