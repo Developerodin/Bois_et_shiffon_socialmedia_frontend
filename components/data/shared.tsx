@@ -8,7 +8,7 @@ export const money = (v: string | number | null | undefined, currency: string) =
 export const headlineMoney = (v: string | number | null | undefined, currency: string) =>
   v == null || Math.abs(Number(v)) < 10_000 ? money(v, currency) : Number(v).toLocaleString(undefined, { style: "currency", currency, maximumFractionDigits: 0 });
 
-/** One total with the previous period beside it: "1,234 · +12% vs 1,100 before". */
+/** One total with the previous period beside it: "1,234 · +12% vs 1,100 before". The ads campaign panel makes `text-2xl` smaller from outside. */
 export function Stat({ label, value, before, delta }: { label: string; value: string; before?: string; delta?: string | null }) {
   return (
     <div className="flex flex-col">

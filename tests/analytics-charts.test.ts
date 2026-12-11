@@ -302,6 +302,10 @@ describe("the pages' days", () => {
     expect(sure.textContent).not.toMatch(note);
     const some = show({ currencies: [sales("EUR")], unread: ["2026-12-10"] });
     await waitFor(() => expect(some.textContent).toMatch(note));
+    const none = show({ currencies: [], unread: [] });
+    await waitFor(() => expect(none.textContent).toContain("No orders in these days."));
+    const unsure = show({ currencies: [], unread: ["2026-12-09"] });
+    await waitFor(() => expect(unsure.textContent).toMatch(/some may be missing/));
     const old = show({ currencies: [sales("EUR")] });
     await waitFor(() => expect(old.textContent).toMatch(note));
     expect(old.textContent).not.toMatch(/was /);
@@ -323,6 +327,17 @@ describe("the pages' days", () => {
   it("sales: a day without orders is 0 inside the read days and a gap outside", () => {
     const { figures } = salesTrend(sales("EUR"), { from: "2026-12-08", to: "2026-12-12" }, ["2026-12-11", "2026-12-12"]);
     expect(figures.find((f) => f.key === "orders")!.values).toEqual([0, 3, 0, null, null]);
+  });
+
+  it("sales: no orders in days that weren't all read is no figure, never 0", () => {
+    const c = { ...sales("EUR"), totals: t(0, "0.00"), previous: t(5, "500.00"), days: [], netExVat: "0.00" } as SalesCurrency;
+    const show = (unread: string[], compare: boolean) => render(h(CurrencyBlock, { c, range: { from: "2026-12-08", to: "2026-12-10" }, unread, compare, several: false })).container.textContent;
+    const stuck = show(["2026-12-09", "2026-12-10"], false);
+    expect(stuck).toContain("Not all read yet");
+    expect(stuck).not.toMatch(/in all|Orders0Average|was /);
+    const read = show([], true);
+    expect(read).toContain("0 in all");
+    expect(read).not.toContain("Not all read yet");
   });
 
   it("sales: two currencies are two blocks, each in its own money and with its own remembered figure", () => {
