@@ -47,16 +47,17 @@
   --input-border: #b3ada5;
   /* The preview canvas a platform post stands on: a step darker than the page (--background) and the cards. */
   --surface-canvas: #ebe8e3;
-  /* Charts are in colour though the rest of the app is ink (owner 2026-12-11). One measure (bars, lines) is --chart-1;
-     parts of a whole and funnel steps take 1 to 5 in this order, and "Other" the grey. Validated as a set on the card:
-     told apart in normal and colour-blind sight with the gaps and names they always come with; the gold is 2.1:1, so a
-     colour never stands without its name and number. */
-  --chart-1: #00869e;
-  --chart-2: #c2502a;
-  --chart-3: #e0a829;
-  --chart-4: #6d55b5;
-  --chart-5: #6f9e3f;
-  --chart-other: #a39b92;
+  /* Charts are in colour though the rest of the app is ink, in soft earth tones that sit with the stone (owner 2026-12-11):
+     petrol, clay, ochre, plum, sage. One measure (bars, lines) is --chart-1; parts of a whole and funnel steps take 1 to
+     5 in this order, and "Other" the grey. Neighbours in this order, round the ring too, are told apart in normal and
+     colour-blind sight; petrol and plum apart from each other are closer, and ochre, sage and the grey are under 3:1 on
+     the card, so a colour never stands without its name and number. */
+  --chart-1: #2f6468;
+  --chart-2: #b8704f;
+  --chart-3: #d4b06a;
+  --chart-4: #94708f;
+  --chart-5: #869c62;
+  --chart-other: #c4bcb3;
   /* The turned solids on the sign-in page (components/auth/rolling-solids.ts). */
   --wood-dark: #44403c;
   --wood-light: #bab2ab;
