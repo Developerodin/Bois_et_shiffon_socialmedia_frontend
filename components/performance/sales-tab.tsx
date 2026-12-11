@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Table } from "@/components/ui/responsive-table";
 import { spansYears, when } from "@/components/data/day-axis";
@@ -14,7 +14,7 @@ import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
-import { addDays, brandApi, change, daysOf, rangeQuery, useReloadOnFocus, zoneToday, type DateRange } from "@/lib/data-api";
+import { brandApi, change, daysOf, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { exVatNotes } from "@/lib/performance-summary";
 import { cn } from "@/lib/utils";
 import { DATA_SOURCE_SLUGS, type DataSourceDto, type SalesCurrency, type SalesSummaryDto, type SalesTotals, type TurnOnShopifyOrdersBody } from "@/shared";
@@ -28,7 +28,7 @@ const dayLabel = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
  * is net sales without VAT (from each order's own tax lines); the figures below are as Shopify reports them, VAT
  * included where the shop's prices include it. `source` undefined = orders not turned on.
  */
-export function SalesTab({ workspaceId, brandId, range, timeZone, source, canManage, onSourceChanged }: { workspaceId: string; brandId: string; range: DateRange; /** The brand's: the days' zone. */ timeZone: string; source: DataSourceDto | undefined; canManage: boolean; onSourceChanged: () => void }) {
+export function SalesTab({ workspaceId, brandId, range, source, canManage, onSourceChanged }: { workspaceId: string; brandId: string; range: DateRange; source: DataSourceDto | undefined; canManage: boolean; onSourceChanged: () => void }) {
   const base = brandApi(workspaceId, brandId);
   if (!source) {
     return (
@@ -37,19 +37,16 @@ export function SalesTab({ workspaceId, brandId, range, timeZone, source, canMan
       </PageSection>
     );
   }
-  return <SalesNumbers base={base} range={range} timeZone={timeZone} source={source} onSourceChanged={onSourceChanged} />;
+  return <SalesNumbers base={base} range={range} source={source} onSourceChanged={onSourceChanged} />;
 }
 
-function SalesNumbers({ base, range, timeZone, source, onSourceChanged }: { base: string; range: DateRange; timeZone: string; source: DataSourceDto; onSourceChanged: () => void }) {
+function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; range: DateRange; source: DataSourceDto; onSourceChanged: () => void }) {
   const { from, to } = range; // the parent makes a new range object each render; refetch on its days only
-  // What the source said it held when these numbers were asked for. The polled one moves on while the history loads, and
-  // would turn days these numbers don't have yet into zeros.
-  const live = useRef(source);
-  useEffect(() => { live.current = source; }, [source]);
-  const fetcher = useCallback(() => {
-    const asked = live.current;
-    return request<SalesSummaryDto>(`${base}/sales/summary?${rangeQuery(from, to)}`).then((d) => ({ ...d, range: { from, to }, asked }));
-  }, [base, from, to]);
+  // A server from before `unread` can't say: every day is then one that may miss orders, never a false 0.
+  const fetcher = useCallback(
+    () => request<SalesSummaryDto>(`${base}/sales/summary?${rangeQuery(from, to)}`).then((d) => ({ currencies: d.currencies, unread: d.unread ?? daysOf({ from, to }), range: { from, to } })),
+    [base, from, to],
+  );
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state);
   useReloadWhenSynced([source], reload);
@@ -62,11 +59,11 @@ function SalesNumbers({ base, range, timeZone, source, onSourceChanged }: { base
   else if (!state.data.currencies.length) body = <p className="text-sm text-muted-foreground">No orders in these days. The first sync reads the last 60 days and takes a few minutes.</p>;
   else {
     // Until a new range's numbers land the last ones stay, dimmed and on their own days (as the ads tabs).
-    const { currencies, range: read, asked } = state.data;
+    const { currencies, range: read, unread } = state.data;
     const stale = read.from !== from || read.to !== to;
     report = (
       <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
-        {currencies.map((c) => <CurrencyBlock key={c.currency} c={c} range={read} source={asked} timeZone={timeZone} several={currencies.length > 1} />)}
+        {currencies.map((c) => <CurrencyBlock key={c.currency} c={c} range={read} unread={unread} several={currencies.length > 1} />)}
       </div>
     );
   }
@@ -94,47 +91,18 @@ function SalesNumbers({ base, range, timeZone, source, onSourceChanged }: { base
   );
 }
 
-/** The first orders sync reads this many days back, and the history (once Shopify allows it) this many (server: FIRST_RUN_DAYS, HISTORY_DAYS). */
-const FIRST_READ_DAYS = 60;
-const HISTORY_DAYS = 730;
-
-/**
- * Whether the stored orders hold all of a day, so a day without any is a real 0; in doubt it isn't. "part": some of it.
- * Held in full: the 60 days before the last successful sync (the first one read them, every later one carries on), and
- * the history as far as it has been read; once the whole history is in, every day between.
- * `okAt` is any successful run, a history window's too, and a window reads old orders only: while the history loads, the
- * day before the last one may lack its evening and is "part". Still open, and only a server field can close it (when the
- * last run that read recent orders succeeded): the same day once the last window has run, and the recent days after a
- * daily run that stopped early and a window that then succeeded; both read 0 until the next daily run.
- * Ceiling: without the history, days older than those 60 stay a gap though they may have been read; the server would
- * have to send the first day it read.
- */
-export function salesHeld(source: Pick<DataSourceDto, "lastResult" | "syncedThrough" | "history">, timeZone: string): (day: string) => "full" | "part" | "no" {
-  const { lastResult, syncedThrough: through, history } = source;
-  if (!lastResult?.okAt) return () => "no";
-  const synced = zoneToday(timeZone, new Date(lastResult.okAt));
-  const [firstRead, oldest] = [addDays(synced, 1 - FIRST_READ_DAYS), addDays(synced, 1 - HISTORY_DAYS)];
-  const part = history?.loading ? addDays(synced, -1) : synced;
-  const all = history?.allOrders === true && !history.loading;
-  return (day) => {
-    if (day > synced) return "no";
-    if (day >= part) return "part";
-    if (day >= firstRead) return "full";
-    return through && day >= oldest && (day <= through || all) ? "full" : "no";
-  };
-}
-
 const SUMS = ["orders", "gross", "discounts", "netSales", "refunded"] as const;
 type SalesRow = Record<(typeof SUMS)[number], number>;
 const salesRow = (v: (key: (typeof SUMS)[number]) => number) => Object.fromEntries(SUMS.map((k) => [k, v(k)])) as SalesRow;
 
-/** One currency's days (or weeks, when the range is long) as the trend charts draw them: 0 on a day read in full without orders, else a gap. */
-export function salesTrend(c: SalesCurrency, range: DateRange, held: (day: string) => "full" | "part" | "no"): Trend & { weekly: boolean } {
+/** One currency's days (or weeks, when the range is long) as the trend charts draw them: 0 on a day read in full without orders, else a gap. `unread`: the days that may miss orders. */
+export function salesTrend(c: SalesCurrency, range: DateRange, unread: string[]): Trend & { weekly: boolean } {
   const sold = new Map(c.days.map((d) => [d.day, d]));
+  const unsure = new Set(unread);
   const { weekly, days, rows } = trendPoints<SalesRow>(
     range,
     (day) => {
-      const [d, full] = [sold.get(day), held(day) === "full"];
+      const [d, full] = [sold.get(day), !unsure.has(day)];
       return { row: d ? salesRow((k) => Number(d[k])) : full ? salesRow(() => 0) : null, partial: full ? null : "may miss orders", missing: "Not read yet" };
     },
     (list) => salesRow((k) => list.reduce((t, r) => t + r[k], 0)),
@@ -156,17 +124,16 @@ export function salesTrend(c: SalesCurrency, range: DateRange, held: (day: strin
 }
 
 /** Pure given its numbers (exported for tests). */
-export function CurrencyBlock({ c, range, source, timeZone, several }: { c: SalesCurrency; range: DateRange; /** As it was when `c` was asked for. */ source: DataSourceDto; timeZone: string; several: boolean }) {
+export function CurrencyBlock({ c, range, unread, several }: { c: SalesCurrency; range: DateRange; /** SalesSummaryDto's. */ unread: string[]; several: boolean }) {
   const m = (v: string | number) => money(v, c.currency);
   const head = (v: string | number) => headlineMoney(v, c.currency);
   const { totals: now, previous: before } = c;
   const tile = (label: string, key: "netSales" | "gross" | "refunded") => (
     <AnalyticsMetricCard fit label={label} value={Number(now[key])} format={head} before={head(before[key])} delta={key === "refunded" ? null : change(Number(now[key]), Number(before[key]))} />
   );
-  const held = salesHeld(source, timeZone);
-  const trend = salesTrend(c, range, held);
+  const trend = salesTrend(c, range, unread);
   const sold = new Set(c.days.map((d) => d.day));
-  const unread = daysOf(range).some((day) => !sold.has(day) && held(day) !== "full");
+  const blank = unread.some((day) => !sold.has(day));
   return (
     <section aria-label={`Sales in ${c.currency}`} className="flex flex-col gap-4">
       {several ? <h2 className="px-1 font-display text-lg font-medium">In {c.currency}</h2> : null}
@@ -184,7 +151,7 @@ export function CurrencyBlock({ c, range, source, timeZone, several }: { c: Sale
           heading={several ? "h3" : "h2"}
           {...trend}
           partialKey={trend.weekly ? "Lighter: a week not all in range, or with orders that may not all be read" : "Lighter: not all of the day's orders may be read"}
-          note={unread ? `Days without orders that may not all be read yet are left ${trend.weekly ? "out" : "blank"}: they are not days without sales.` : undefined}
+          note={blank ? `Days without orders that may not all be read yet are left ${trend.weekly ? "out" : "blank"}: they are not days without sales.` : undefined}
         />
         <ByDay>
           {() => (

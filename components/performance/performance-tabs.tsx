@@ -126,7 +126,7 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
       const props = { workspaceId, brandId, canManage, onSourceChanged: reload, range };
       panel =
         active === "search" ? <SearchTab {...props} source={search} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
-        : active === "sales" ? <SalesTab {...props} timeZone={timeZone} source={source("SHOPIFY_ORDERS")} />
+        : active === "sales" ? <SalesTab {...props} source={source("SHOPIFY_ORDERS")} />
         : active === "posts" ? <PostsTab {...props} source={source("POST_METRICS")} />
         : active === "website" ? <WebsiteTab {...props} />
         // key: the two platforms never show each other's figures while the new ones load.
