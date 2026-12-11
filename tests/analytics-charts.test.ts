@@ -304,6 +304,20 @@ describe("the pages' days", () => {
     await waitFor(() => expect(some.textContent).toMatch(note));
     const old = show({ currencies: [sales("EUR")] });
     await waitFor(() => expect(old.textContent).toMatch(note));
+    expect(old.textContent).not.toMatch(/was /);
+  });
+
+  it("sales: compared with the days before only when the server is sure it has all their orders", async () => {
+    const show = (previousCovered: boolean) => {
+      vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ currencies: [sales("EUR")], unread: [], previousCovered }), { status: 200, headers: { "content-type": "application/json" } }));
+      return render(h(SalesTab, { workspaceId: "w", brandId: "b", range: { from: "2026-12-08", to: "2026-12-10" }, source: source(), canManage: false, onSourceChanged: () => {} })).container;
+    };
+    const covered = show(true);
+    await waitFor(() => expect(covered.textContent).toContain("was 0"));
+    expect(covered.textContent).not.toMatch(/no comparison/);
+    const missing = show(false);
+    await waitFor(() => expect(missing.textContent).toMatch(/no comparison/));
+    expect(missing.textContent).not.toMatch(/was /);
   });
 
   it("sales: a day without orders is 0 inside the read days and a gap outside", () => {
@@ -312,7 +326,7 @@ describe("the pages' days", () => {
   });
 
   it("sales: two currencies are two blocks, each in its own money and with its own remembered figure", () => {
-    const props = { range: { from: "2026-12-08", to: "2026-12-10" }, unread: [], several: true };
+    const props = { range: { from: "2026-12-08", to: "2026-12-10" }, unread: [], compare: true, several: true };
     render(h("div", null, h(CurrencyBlock, { c: sales("EUR"), ...props }), h(CurrencyBlock, { c: sales("USD"), ...props })));
     const [eur, usd] = ["EUR", "USD"].map((c) => screen.getByRole("region", { name: `Sales in ${c}` }));
     expect(eur.textContent).not.toContain("$");
