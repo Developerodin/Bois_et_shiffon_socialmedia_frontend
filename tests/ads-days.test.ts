@@ -99,7 +99,7 @@ describe("Days table and the spend and ROAS pair", () => {
     const html = renderToStaticMarkup(createElement(DayPair, { points, currency: "EUR", weekly: false, title: "Spend and ROAS" }));
     expect(html.match(/<path d="M/g)?.length).toBe(2 + 1); // two bars and one ROAS line, on one measured canvas
     expect(html).toContain('opacity="0.6"');
-    expect(html).toContain("Partial day: a platform not synced yet");
+    expect(html).toContain("Lighter: a day not all synced");
     expect(html).toContain(">€10<"); // currency y-ticks
     expect(html).toContain(">2×<"); // ROAS ticks as ×
     expect(html).toContain('role="group"');
@@ -148,8 +148,8 @@ describe("the pair's readout, ticks and line (UX review)", () => {
 
   it("a weekly chart's key names cut weeks", () => {
     const html = renderToStaticMarkup(createElement(DayPair, { points: chartPoints(eur([], [{ ...day("2026-11-30", "full", "5.00"), days: 7 }, { ...day("2026-12-07", "full", "1.00"), days: 1 }])), currency: "EUR", weekly: true, title: "x", dataFrom: "2026-06-01" }));
-    expect(html).toContain("Partial week: not all 7 days in range, or a platform not synced yet");
-    expect(html).not.toContain("Synced from"); // the history starts before the points
+    expect(html).toContain("Lighter: a week not all in range, or not all synced");
+    expect(html).not.toContain("Data from"); // the history starts before the points
   });
 });
 
@@ -170,7 +170,7 @@ describe("the Days table in weekly mode, and its helpers (UX review)", () => {
     expect([6, 7].map(purchasesFormat([6, 7]))).toEqual(["6", "7"]);
   });
 
-  it("Synced from is the earliest window", () => {
+  it("Data from is the earliest window", () => {
     expect(syncedFrom({ META: { from: "2026-06-01", through: "x" }, GOOGLE: { from: "2026-05-01", through: "x" } })).toBe("2026-05-01");
     expect(syncedFrom({ META: null })).toBeNull();
   });

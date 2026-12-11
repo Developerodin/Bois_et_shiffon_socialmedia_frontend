@@ -8,7 +8,7 @@ import { DayPair } from "@/components/data/day-pair";
 import { headlineMoney, money, Stat } from "@/components/data/shared";
 import { averageMoney, COUNT, moneyFormat, percentFormat, PURCHASES, TIMES, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
 import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
-import { campaignParam, campaignQuery, chartPoints, closeHow, parseCampaignParam, partialNote, partialShort, pickCurrency, purchasesFormat, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
+import { campaignParam, campaignQuery, chartPoints, closeHow, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
@@ -55,7 +55,7 @@ const DAY_COLUMNS: { label: string; cell: (f: AdsFigures, cur: string, purchases
  * The Days table (B3): one row per synced day, newest first, in one currency (named in the caption), Meta and Google
  * added (N1); weeks instead when the chart draws weeks (owner, past 92 days; the export stays daily). A partial row
  * carries a "Partial" tag and a short reason on one line ("not all synced", a cut week's "3 days"; the full sentence in
- * its title, the chart's readout and the export's Note, N3). Numbers right-aligned and tabular. Its own scroll past
+ * its title and the chart's readout, N3; the export's Note comes from the server and still says "not synced"). Numbers right-aligned and tabular. Its own scroll past
  * ~12 rows with the header row sticky; sideways with the day column pinned, a fade on the right edge while there is
  * more, and a shadow on the pinned column once scrolled.
  */
@@ -160,7 +160,7 @@ export function AdsDaysSection({ days, base, range, platform }: { days: AdsDaysD
         main={MAIN}
         {...adsTrend(c)}
         dataFrom={syncedFrom(days.synced)}
-        partialKey={c.weeks ? "Lighter: a week not all in range, or not all synced yet" : "Lighter: a day not all synced yet"}
+        partialKey={partialKey(!!c.weeks)}
         actions={<CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" />}
       />
       <section aria-labelledby="ads-days-head" className="flex flex-col gap-3">

@@ -4,7 +4,7 @@ import type { PointerEvent } from "react";
 import { axisTop, bandAt, DAY_YEAR, docked, FALLBACK_W, lineRuns, PARTIAL_OPACITY, spansYears, tickLabel, tipLeft, useDayFocus, useWidth, when, xTickIndexes } from "@/components/data/day-axis";
 import { column, dayLabel, M } from "@/components/data/day-bars";
 import { money } from "@/components/data/shared";
-import { partialNote, partialShort, type DayPoint } from "@/components/performance/ads-days";
+import { partialKey, partialNote, partialShort, type DayPoint } from "@/components/performance/ads-days";
 import { AD_BUDGET_PLATFORMS, AD_PLATFORMS } from "@/shared";
 
 /**
@@ -17,7 +17,7 @@ import { AD_BUDGET_PLATFORMS, AD_PLATFORMS } from "@/shared";
  * in a day's band, or the arrow keys (Home / End) once the chart has focus; the readout is also announced (aria-live).
  * The readout floats beside the crosshair, never on the hovered column or the y-ticks; where the plot is too narrow
  * for a card beside it (a phone) it is one fixed line above the plot instead (owner). A partial day or week (a
- * platform not synced yet, or a week cut by the range) is a lighter column and a lighter line, explained by the key
+ * platform not all synced, or a week cut by the range) is a lighter column and a lighter line, explained by the key
  * and the readout; an unsynced day has no column and no point, never a zero (a day synced with no spend has a 1 px
  * baseline tick). The Days table is the chart's table view.
  */
@@ -32,7 +32,7 @@ const spendTick = (v: number, top: number, currency: string) =>
 /** ROAS as people read it: "2.40×" (axis ticks drop trailing zeros: 2.5×, 0.75×). */
 const times = (v: number, tick = false) => `${tick ? Number(v.toFixed(2)).toString() : v.toFixed(2)}×`;
 
-/** A lighter point: a platform not synced for it, or a week the range cuts (fewer than 7 of its days inside). */
+/** A lighter point: a platform not all synced for it, or a week the range cuts (fewer than 7 of its days inside). */
 export const dimmed = (p: DayPoint) => p.state === "partial" || (p.days !== undefined && p.days < 7);
 
 /** The ROAS line's runs (lineRuns): broken where there is no ROAS (nothing spent, or not synced), lighter beside a partial point. */
@@ -205,12 +205,12 @@ export function DayPair({ points, currency, weekly, title, dataFrom }: { points:
         <span>
           <span className="font-medium text-foreground">{title}</span>
           {weekly ? " · Monday-to-Sunday weeks, as the range is over 92 days" : null}
-          {from ? ` · Synced from ${DAY_YEAR.format(new Date(`${from}T00:00:00Z`))}` : null}
+          {from ? ` · Data from ${DAY_YEAR.format(new Date(`${from}T00:00:00Z`))}` : null}
         </span>
         {points.some(dimmed) ? (
           <span className="flex items-center gap-1.5">
             <ColumnKey light />
-            {weekly ? "Partial week: not all 7 days in range, or a platform not synced yet" : "Partial day: a platform not synced yet"}
+            {partialKey(weekly)}
           </span>
         ) : null}
       </figcaption>
