@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback } from "react";
-import { money, Stat } from "@/components/data/shared";
+import { money } from "@/components/data/shared";
 import { SplitTable } from "@/components/data/split-table";
+import { StepFunnel } from "@/components/data/step-funnel";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { PageSection } from "@/components/ui/page-section";
 import { countryName } from "@/lib/country-name";
 import { rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
@@ -62,7 +64,6 @@ export function AdsBreakdownSections({ base, range }: { base: string; range: Dat
 
 /** Pure given its numbers (exported for tests). */
 export function AdsBreakdownReport({ b, currency }: { b: AdsBreakdown; currency: string }) {
-  const clicks = b.steps[0].count;
   const spent = <T extends AdsSlice>(list: T[]) => list.filter((x) => Number(x.spend) > 0);
   const placements = spent(b.placements);
   const countries = spent(b.countries);
@@ -75,21 +76,14 @@ export function AdsBreakdownReport({ b, currency }: { b: AdsBreakdown; currency:
   const unknown = total(b.people) - total(shown);
   return (
     <>
-      <PageSection id="ads-steps" title="From click to purchase" className="flex flex-col gap-4">
-        {b.reach !== null ? (
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 sm:grid-cols-3">
-            <Stat label="People reached" value={b.reach.toLocaleString()} />
-            <Stat label="Times each person saw an ad" value={b.frequency === null ? "—" : b.frequency.toFixed(1)} />
-          </div>
-        ) : null}
-        <SplitTable
-          hideTitle
-          title="Steps"
-          note="Counted as actions, not people: one person can add to cart twice. Meta can also count a purchase by someone who saw the ad without clicking."
-          nameHead="Step"
-          columns={["Times", "Of link clicks"]}
-          rows={b.steps.map((s) => ({ key: s.step, name: STEP[s.step], value: s.count, cells: [s.count.toLocaleString(), clicks ? `${((s.count / clicks) * 100).toFixed(1)}%` : "—"] }))}
-        />
+      {b.reach !== null ? (
+        <AnalyticsMetricGrid count={2} label="Reach">
+          <AnalyticsMetricCard fit label="People reached" value={b.reach} />
+          <AnalyticsMetricCard fit label="Times each person saw an ad" value={b.frequency} format={(v) => v.toFixed(1)} />
+        </AnalyticsMetricGrid>
+      ) : null}
+      <PageSection id="ads-steps" title="From click to purchase" description="Counted as actions, not people: one person can add to cart twice. Meta can also count a purchase by someone who saw the ad without clicking.">
+        <StepFunnel title="Steps from click to purchase" unit="times" first="of link clicks" empty="No clicks or purchases in these days." steps={b.steps.map((x) => ({ key: x.step, name: STEP[x.step], count: x.count }))} />
       </PageSection>
       <PageSection id="ads-placements" title="Where the ads showed">
         <SplitTable

@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
 import { PageSection } from "@/components/ui/page-section";
 import { cn } from "@/lib/utils";
-import { headlineMoney, money, Stat } from "@/components/data/shared";
+import { headlineMoney, money } from "@/components/data/shared";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { MetaAccessFix } from "@/components/performance/meta-access-fix";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
@@ -16,6 +16,7 @@ import { AdBudgets } from "@/components/performance/ad-budgets";
 import { firstSyncRunning, notSyncedFor, purchasesFormat, syncLines } from "@/components/performance/ads-days";
 import { ScrollTable } from "@/components/ui/scroll-table";
 import { AdsBreakdownSections } from "@/components/performance/ads-breakdown";
+import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { AdsDaysSection, CampaignPeek, useCampaignParam } from "@/components/performance/ads-days-view";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
@@ -65,16 +66,15 @@ function Totals({ now, prev, compare, euros }: { now: AdsTotals; prev: AdsTotals
   // Cents only on small amounts: €0.45 a purchase is not "€0".
   const eur = (v: string | null | undefined) => (v == null ? undefined : Number(v).toLocaleString(undefined, { style: "currency", currency: "EUR", maximumFractionDigits: Number(v) < 100 ? 2 : 0 }));
   const was = <T,>(v: T) => (compare ? v : undefined);
+  const cash = (v: number) => headlineMoney(v, c);
   return (
-    // On a phone the figures step down to text-xl so "US$1,401.30" fits its half; min-w-0 and wrap-anywhere only as
-    // the last resort, never running into the next figure (S12).
-    <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 [overflow-wrap:anywhere] max-sm:[&_.text-2xl]:text-xl sm:grid-cols-3 lg:grid-cols-5 [&>*]:min-w-0">
-      <Stat label="Spend" value={headlineMoney(now.spend, c)} about={eur(euros?.spend)} before={was(headlineMoney(prev?.spend, c))} delta={was(change(num(now.spend), num(prev?.spend)))} />
-      <Stat label="Purchases" value={purchases(now.purchases)} before={was(purchases(prev?.purchases))} delta={was(change(now.purchases, num(prev?.purchases)))} />
-      <Stat label="Purchase value" value={headlineMoney(now.purchaseValue, c)} about={eur(euros?.purchaseValue)} before={was(headlineMoney(prev?.purchaseValue, c))} delta={was(change(num(now.purchaseValue), num(prev?.purchaseValue)))} />
-      <Stat label="ROAS" value={roas(now.roas)} before={was(roas(prev?.roas))} delta={was(change(now.roas, prev?.roas ?? null))} />
-      <Stat label="Cost per purchase" value={headlineMoney(now.costPerPurchase, c)} about={eur(euros?.costPerPurchase)} before={was(headlineMoney(prev?.costPerPurchase, c))} delta={was(change(num(now.costPerPurchase), num(prev?.costPerPurchase)))} />
-    </div>
+    <AnalyticsMetricGrid count={5} label={`Ad figures in ${c}`}>
+      <AnalyticsMetricCard fit label="Spend" value={num(now.spend)} format={cash} about={eur(euros?.spend)} before={was(headlineMoney(prev?.spend, c))} delta={was(change(num(now.spend), num(prev?.spend)))} />
+      <AnalyticsMetricCard fit label="Purchases" value={now.purchases} format={purchases} before={was(purchases(prev?.purchases))} delta={was(change(now.purchases, num(prev?.purchases)))} />
+      <AnalyticsMetricCard fit label="Purchase value" value={num(now.purchaseValue)} format={cash} about={eur(euros?.purchaseValue)} before={was(headlineMoney(prev?.purchaseValue, c))} delta={was(change(num(now.purchaseValue), num(prev?.purchaseValue)))} />
+      <AnalyticsMetricCard fit label="ROAS" value={now.roas} format={roas} missing="Nothing spent" before={was(roas(prev?.roas))} delta={was(change(now.roas, prev?.roas ?? null))} />
+      <AnalyticsMetricCard fit label="Cost per purchase" value={num(now.costPerPurchase)} format={cash} missing="No purchases" about={eur(euros?.costPerPurchase)} before={was(headlineMoney(prev?.costPerPurchase, c))} delta={was(change(num(now.costPerPurchase), num(prev?.costPerPurchase)))} />
+    </AnalyticsMetricGrid>
   );
 }
 
@@ -96,7 +96,7 @@ export function ratioLine(r: ShopRevenueOverSpend): string {
 
 /**
  * One platform's ad spend and results (Meta Ads or Google Ads, each its own tab) for the range ("YYYY-MM-DD"), per currency,
- * per day (the spend and ROAS pair and the Days table) and per campaign; a campaign opens its days in a side panel
+ * per day (the trend charts and the Days table) and per campaign; a campaign opens its days in a side panel
  * (`?campaign=`). Connected ad accounts only, each platform up to its own synced day. ads.read; the shell hides it otherwise. `sources`: the META_ADS and GOOGLE_ADS sources from
  * PerformanceTabs' data-sources load (Google's only while the server has it switched on). `canManage`
  * (integrations.manage): a platform without an ad account chosen yet links to the choice in Connections; `onSourceChanged` reloads.
@@ -188,7 +188,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         title={AD_PLATFORMS[platform].label}
         description={currencies ? `${ADS_CURRENCY_NOTE}: ${currencies}.` : undefined}
         actions={empty ? undefined : <ExportCsvButton url={`${base}/ads/export?format=xlsx&${range}`} label="Export campaign days to Excel" filename={`${AD_PLATFORMS[platform].slug}-${from}-${to}.xlsx`} />}
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-3"
       >
         {sources.map((s) => {
           const name = sources.length > 1 && s.label ? s.label : undefined;
@@ -203,16 +203,23 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
           // A first sync still running reads as that, not as a period without spend.
           firstSyncRunning(daysView.synced) ? null : <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[platform], from) ? "Not synced for these dates yet." : "No ad spend in these dates."}</p>
         ) : (
-          <>
-            {currencies ? <p className="-mb-2 text-xs text-muted-foreground">{beforeNote(summary, daysView.synced)}</p> : null}
+          <p className="text-xs text-muted-foreground">
+            {currencies ? beforeNote(summary, daysView.synced) : null}
+            {summary.euros?.length ? ` ${eurosNote(summary.euros)}` : null}
+          </p>
+        )}
+      </PageSection>
+      {empty ? null : (
+        <>
             {summary.totals.map((t) => (
-              <Totals key={t.currency} now={t} prev={summary.previous.find((p) => p.currency === t.currency)} compare={summary.previousCovered} euros={summary.euros?.find((e) => e.currency === t.currency)} />
+              <section key={t.currency} aria-label={`Ad figures in ${t.currency}`} className="flex flex-col gap-3">
+                {summary.totals.length > 1 ? <h2 className="px-1 font-display text-lg font-medium">In {t.currency}</h2> : null}
+                <Totals now={t} prev={summary.previous.find((p) => p.currency === t.currency)} compare={summary.previousCovered} euros={summary.euros?.find((e) => e.currency === t.currency)} />
+              </section>
             ))}
-            {summary.euros?.length ? <p className="-mt-2 text-xs text-muted-foreground">{eurosNote(summary.euros)}</p> : null}
             <AdsDaysSection days={daysView} base={base} range={days} platform={platform} />
             {campaigns.length ? (
-              <section aria-labelledby="ads-campaigns-head" className="mt-2 flex flex-col gap-1.5">
-              <h3 id="ads-campaigns-head" className="text-sm font-medium">Campaigns</h3>
+              <PageSection id="ads-campaigns" title="Campaigns" className="pt-2">
               <div className="-mx-5">
               <ScrollTable label="Campaigns table, scrolls">
                 {() => (
@@ -259,18 +266,17 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
                 )}
               </ScrollTable>
               </div>
-              </section>
+              </PageSection>
             ) : null}
-          </>
-        )}
+        </>
+      )}
+      <div className="flex flex-col gap-1 px-1">
         {summary.shopRevenueOverSpend ? <p className="text-sm">{ratioLine(summary.shopRevenueOverSpend)}</p> : null}
-        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-          <p>
-            {PLATFORM_NOTE[platform]}
-            {zones ? ` Days are in the ad account's time zone (${zones}).` : null}
-          </p>
-        </div>
-      </PageSection>
+        <p className="text-xs text-muted-foreground">
+          {PLATFORM_NOTE[platform]}
+          {zones ? ` Days are in the ad account's time zone (${zones}).` : null}
+        </p>
+      </div>
       {/* key: another account, or the same one reconnected, asks again instead of keeping the last one's answer or error. */}
       {platform === "META" ? <AdsBreakdownSections key={sources.map((s) => `${s.id}${s.disconnected ? "-" : ""}`).join()} base={base} range={days} /> : null}
       {budgets}

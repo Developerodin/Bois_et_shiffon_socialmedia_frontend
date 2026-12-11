@@ -5,7 +5,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { DayPair } from "@/components/data/day-pair";
-import { money, Stat } from "@/components/data/shared";
+import { headlineMoney, money, Stat } from "@/components/data/shared";
+import { averageMoney, COUNT, moneyFormat, percentFormat, PURCHASES, TIMES, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
+import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
 import { campaignParam, campaignQuery, chartPoints, closeHow, parseCampaignParam, partialNote, partialShort, pickCurrency, purchasesFormat, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
@@ -112,8 +114,36 @@ export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** Wha
   );
 }
 
+/** The figures the big chart's buttons offer; the other five are a press away on their small charts. */
+const MAIN = ["spend", "purchases", "purchaseValue", "roas", "costPerPurchase"];
+
+/** One currency's days (or weeks, when the server sends them) as the trend charts draw them: all ten figures. */
+export function adsTrend(c: AdsDaysCurrency): { days: TrendDay[]; figures: TrendFigure[]; weekly: boolean } {
+  const list: (AdsDaysCurrency["days"][number] & { days?: number })[] = c.weeks ?? c.days;
+  const cur = c.currency;
+  const t = c.totals;
+  const of = (v: (f: AdsFigures) => string | number | null) => list.map((d) => { const x = d.figures ? v(d.figures) : null; return x === null ? null : Number(x); });
+  const average = (v: string | null) => (v === null ? "—" : `${headlineMoney(v, cur)} on average`);
+  return {
+    weekly: !!c.weeks,
+    days: list.map((d) => ({ day: d.day, days: d.days, partial: partialShort(d), missing: d.figures ? "None" : "Not synced yet" })),
+    figures: [
+      { key: "spend", label: "Spend", values: of((f) => f.spend), total: `${headlineMoney(t.spend, cur)} in all`, ...moneyFormat(cur) },
+      { key: "purchases", label: "Purchases", values: of((f) => f.purchases), total: `${purchases(t.purchases)} in all`, ...PURCHASES },
+      { key: "purchaseValue", label: "Purchase value", values: of((f) => f.purchaseValue), total: `${headlineMoney(t.purchaseValue, cur)} in all`, ...moneyFormat(cur) },
+      { key: "roas", label: "ROAS", values: of((f) => f.roas), total: `${roas(t.roas)} overall`, ...TIMES },
+      { key: "costPerPurchase", label: "Cost per purchase", values: of((f) => f.costPerPurchase), total: average(t.costPerPurchase), ...averageMoney(cur) },
+      { key: "impressions", label: "Impressions", values: of((f) => f.impressions), total: `${whole(t.impressions)} in all`, ...COUNT },
+      { key: "clicks", label: "Clicks", values: of((f) => f.clicks), total: `${whole(t.clicks)} in all`, ...COUNT },
+      { key: "ctr", label: "CTR", values: of((f) => f.ctr), total: `${pct(t.ctr)} overall`, ...percentFormat(2) },
+      { key: "cpc", label: "CPC", values: of((f) => f.cpc), total: average(t.cpc), ...averageMoney(cur) },
+      { key: "cpm", label: "CPM", values: of((f) => f.cpm), total: average(t.cpm), ...averageMoney(cur) },
+    ],
+  };
+}
+
 /**
- * The tab's daily view: the spend and ROAS pair over the range, then the Days table with its CSV and Excel export
+ * The tab's daily view: every figure per day over the range, then the Days table with its CSV and Excel export
  * (view=days, owner B4; always daily), in the chosen currency (the most spent first; the switch sits in the header
  * row, as it scopes both).
  */
@@ -123,18 +153,27 @@ export function AdsDaysSection({ days, base, range, platform }: { days: AdsDaysD
   if (!c) return null;
   const q = `${rangeQuery(range.from, range.to)}&platform=${platform}`;
   return (
-    <section aria-labelledby="ads-days-head" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="ads-days-head" className="text-sm font-medium">Days</h3>
-        <div className="flex flex-wrap items-center gap-2">
-          <CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" />
-          <ExportCsvButton url={`${base}/ads/export?format=xlsx&view=days&${q}`} label="Export days to Excel" filename={`${AD_PLATFORMS[platform].slug}-days-${range.from}-${range.to}.xlsx`} />
-          <ExportCsvButton url={`${base}/ads/export?format=csv&view=days&${q}`} label="Export days to CSV" filename={`${AD_PLATFORMS[platform].slug}-days-${range.from}-${range.to}.csv`} />
+    <ChartCard label="Ad results per day">
+      <TrendPanel
+        id={platform === "GOOGLE" ? "google-ads" : "meta-ads"}
+        heading="h2"
+        main={MAIN}
+        {...adsTrend(c)}
+        dataFrom={syncedFrom(days.synced)}
+        partialKey={c.weeks ? "Lighter: a week not all in range, or not all synced yet" : "Lighter: a day not all synced yet"}
+        actions={<CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" />}
+      />
+      <section aria-labelledby="ads-days-head" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="ads-days-head" className="text-sm font-medium">Days</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportCsvButton url={`${base}/ads/export?format=xlsx&view=days&${q}`} label="Export days to Excel" filename={`${AD_PLATFORMS[platform].slug}-days-${range.from}-${range.to}.xlsx`} />
+            <ExportCsvButton url={`${base}/ads/export?format=csv&view=days&${q}`} label="Export days to CSV" filename={`${AD_PLATFORMS[platform].slug}-days-${range.from}-${range.to}.csv`} />
+          </div>
         </div>
-      </div>
-      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}`} dataFrom={syncedFrom(days.synced)} />
-      <DaysTable c={c} />
-    </section>
+        <DaysTable c={c} />
+      </section>
+    </ChartCard>
   );
 }
 
