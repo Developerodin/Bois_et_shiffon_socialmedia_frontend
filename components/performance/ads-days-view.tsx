@@ -220,16 +220,16 @@ type CampaignItem = PeekBase & { ref: CampaignRef };
 function CampaignTotals({ t }: { t: AdsFigures }) {
   const c = t.currency;
   return (
-    // Four columns only when the panel body is wide enough (container query, S12): never values touching.
-    <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 @xl:grid-cols-4">
-      <Stat label="Spend" value={money(t.spend, c)} />
+    // Four columns only when the panel body is wide enough (container query, S12): never values touching. Type a step smaller than Stat's, so amounts in the millions fit; a longer one wraps.
+    <div className="grid grid-cols-2 gap-x-4 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 [overflow-wrap:anywhere] [&_.text-2xl]:text-xl [&>*]:min-w-0 @xl:grid-cols-4">
+      <Stat label="Spend" value={headlineMoney(t.spend, c)} />
       <Stat label="Purchases" value={purchases(t.purchases)} />
-      <Stat label="Purchase value" value={money(t.purchaseValue, c)} />
+      <Stat label="Purchase value" value={headlineMoney(t.purchaseValue, c)} />
       <Stat label="ROAS" value={roas(t.roas)} />
-      <Stat label="Cost per purchase" value={money(t.costPerPurchase, c)} />
+      <Stat label="Cost per purchase" value={headlineMoney(t.costPerPurchase, c)} />
       <Stat label="CTR" value={pct(t.ctr)} />
-      <Stat label="CPC" value={money(t.cpc, c)} />
-      <Stat label="CPM" value={money(t.cpm, c)} />
+      <Stat label="CPC" value={headlineMoney(t.cpc, c)} />
+      <Stat label="CPM" value={headlineMoney(t.cpm, c)} />
     </div>
   );
 }
