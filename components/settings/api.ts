@@ -347,8 +347,8 @@ export type Provider = "META" | "INSTAGRAM" | "THREADS" | "GOOGLE" | "GOOGLE_BUS
 export type ProviderInfo = {
   provider: Provider; label: string; configured: boolean; kind: "oauth" | "token"; askCart?: "per-brand" | "single-store" | null; mcp?: boolean;
 };
-/** `connection`: set when this brand has the account connected already. */
-export type MetaLoginAccount = { id: string; name: string; currency: string; connection: { updatedAt: string } | null };
+/** `note`: something to know about the account ("Payment due in Meta"). `connection`: set when this brand has it connected already. */
+export type MetaLoginAccount = { id: string; name: string; currency: string; note: string | null; connection: { updatedAt: string } | null };
 /** Counts. `kept`: ticked accounts that stay on their working system user token. */
 export type MetaLoginSaved = { connected: number; kept: number; disconnected: number };
 export type Connection = {

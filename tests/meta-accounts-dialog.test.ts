@@ -20,7 +20,7 @@ const { ConnectionsTab } = await import("@/components/settings/connections-tab")
 const { metaSavedText } = await import("@/components/settings/meta-accounts-dialog");
 
 const at = "2026-12-10T10:00:00.000Z";
-const acc = (id: string, name = "Shop", connected = false) => ({ id, name, currency: "EUR", connection: connected ? { updatedAt: at } : null });
+const acc = (id: string, name = "Shop", connected = false) => ({ id, name, currency: "EUR", note: id === "act_3" ? "Payment due in Meta" : null, connection: connected ? { updatedAt: at } : null });
 const base = { status: "ACTIVE", lastError: null, tokenExpiresAt: null, connectedAt: at, updatedAt: at };
 const open = (path = "/connections?metaLogin=s1", canManage = true) => {
   window.history.replaceState(null, "", path);
@@ -44,6 +44,7 @@ describe("choosing ad accounts", () => {
     await screen.findByText("act_3 · EUR");
     expect([box("act_1"), box("act_2"), box("act_3")].map((b) => b.checked)).toEqual([true, true, false]);
     expect(screen.getByText("2 of 3 ticked.")).toBeTruthy();
+    expect(screen.getAllByText("Payment due in Meta")).toHaveLength(1);
     expect(screen.queryByText(/will be disconnected/)).toBeNull();
     expect(api.metaLogin).toHaveBeenCalledWith("w1", "b1", "s1");
   });

@@ -117,6 +117,7 @@ export function MetaAccountsDialog({ workspaceId, brandId, login, onClose, onSav
                       <span className="min-w-0 flex-1">
                         <span className="block break-words text-sm">{a.name || "Unnamed"}</span>
                         <span className="block break-words text-xs text-muted-foreground">{a.id} · {a.currency}</span>
+                        {a.note ? <span className="block text-xs text-warning-ink">{a.note}</span> : null}
                       </span>
                       {a.connection ? <StatusBadge tone={on ? "good" : "warn"} className="shrink-0">{on ? "Connected" : "Will disconnect"}</StatusBadge> : null}
                     </label>
