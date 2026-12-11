@@ -8,6 +8,7 @@ import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { type DataSourceDto, type DataSyncResult, type DataSyncRun } from "@/shared";
 import { timeAgo } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import { bothTimes, yourTime, type Zones } from "@/lib/zoned-time";
 
 /** A time in the brand's zone, the viewer's beside it when it differs: "12:04 (07:34 your time)". */
@@ -139,7 +140,7 @@ export function SyncedAt({ base, source, syncUrl, name, onChanged, neverSynced, 
         {shown.kind === "running" ? (
           <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin text-primary" />
         ) : (
-          <Clock aria-hidden="true" className="size-4 text-primary" />
+          <Clock aria-hidden="true" className="status-pulse size-4 rounded-full text-primary" />
         )}
         {label}
         {shown.text}
@@ -152,7 +153,8 @@ export function SyncedAt({ base, source, syncUrl, name, onChanged, neverSynced, 
         {/* One live region for the state, so a screen reader hears "Syncing…" and the finish without polling noise. */}
         <span role="status" aria-live="polite">{status}</span>
         <Button size="sm" variant="outline" className="print:hidden" disabled={busy || !!run} onClick={() => void sync()}>
-          <RefreshCw aria-hidden="true" />
+          {/* Turns while a sync is under way, slower while it only waits. */}
+          <RefreshCw aria-hidden="true" className={cn((busy || run) && "motion-safe:animate-spin", run && run.state !== "running" && "[animation-duration:2.5s]!")} />
           {busy ? "Starting…" : run?.state === "running" ? "Syncing…" : run ? "Queued" : "Sync now"}
         </Button>
       </div>
