@@ -20,7 +20,7 @@ export const inWeeks = (range: DateRange) => daysOf(range).length > ADS_WEEKS_AF
 export function trendPoints<T>(range: DateRange, read: (day: string) => DayRead<T>, join: (rows: T[]) => T, weekly = inWeeks(range)): { weekly: boolean; days: TrendDay[]; rows: (T | null)[] } {
   if (!weekly) {
     const list = daysOf(range).map((day) => ({ day, ...read(day) }));
-    return { weekly, days: list.map(({ day, partial, missing }) => ({ day, partial, missing })), rows: list.map((d) => d.row) };
+    return { weekly, days: list.map(({ day, partial, missing, row }) => ({ day, partial, missing, read: row !== null })), rows: list.map((d) => d.row) };
   }
   const weeks = new Map<string, DayRead<T>[]>();
   for (const day of daysOf(range)) weeks.set(mondayOf(day), [...(weeks.get(mondayOf(day)) ?? []), read(day)]);
@@ -28,7 +28,7 @@ export function trendPoints<T>(range: DateRange, read: (day: string) => DayRead<
     const known = reads.flatMap((r) => (r.row === null ? [] : [r.row]));
     const lost = reads.length - known.length;
     const partial = lost ? `${lost} ${lost === 1 ? "day" : "days"} missing` : reads.find((r) => r.partial)?.partial;
-    return { day: { day, days: reads.length, partial, missing: reads[0].missing }, row: known.length ? join(known) : null };
+    return { day: { day, days: reads.length, partial, missing: reads[0].missing, read: !!known.length }, row: known.length ? join(known) : null };
   });
   return { weekly, days: list.map((w) => w.day), rows: list.map((w) => w.row) };
 }

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lineRuns } from "@/components/data/day-axis";
 import { donutShares, shareColours, ShareDonut, shareText } from "@/components/data/share-donut";
 import { StepFunnel } from "@/components/data/step-funnel";
-import { averageMoney, COUNT, moneyFormat, percentFormat, POSITION, TIMES, TrendChart, trendScale, type TrendFigure, type TrendFormat } from "@/components/data/trend-chart";
+import { averageMoney, bridges, COUNT, moneyFormat, percentFormat, POSITION, TIMES, TrendChart, trendScale, type TrendFigure, type TrendFormat } from "@/components/data/trend-chart";
 import { TrendPanel } from "@/components/data/trend-panel";
 import { BudgetBar } from "@/components/performance/ad-budgets";
 import { adsTrend } from "@/components/performance/ads-days-view";
@@ -31,6 +31,16 @@ const fig = (key: string, values: (number | null)[], more: Partial<TrendFigure> 
 const paths = (el: ParentNode) => el.querySelectorAll('path[fill="none"]').length;
 
 describe("trend chart", () => {
+  it("a rate is dashed across days without one, never across a day that wasn't read, and an amount never is", () => {
+    const read = DAYS.map((d) => ({ ...d, read: true }));
+    const days = read.map((d, i) => ({ ...d, read: i !== 2 }));
+    const rate = fig("cpa", [5, null, 7, 8], { area: false });
+    expect(bridges(read, rate)).toEqual([[0, 2]]);
+    expect(bridges(days, fig("cpa", [5, null, null, 8], { area: false }))).toEqual([]);
+    expect(bridges(read, fig("spend", [5, null, 7, 8], { area: true }))).toEqual([]);
+    expect(render(h(TrendChart, { days: read, figure: rate, size: "small" })).container.querySelectorAll("[data-bridge]")).toHaveLength(1);
+  });
+
   it("a missing day is a gap, a zero is drawn, and a lone day is a dot", () => {
     expect(lineRuns([5, null, 7, 8], [false, false, false, false]).map((r) => r.idx)).toEqual([[0], [2, 3]]);
     const gap = render(h(TrendChart, { days: DAYS, figure: fig("a", [5, null, 7, 8]), size: "big" })).container;

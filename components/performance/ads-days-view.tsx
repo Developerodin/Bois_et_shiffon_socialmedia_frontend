@@ -126,7 +126,7 @@ export function adsTrend(c: AdsDaysCurrency): { days: TrendDay[]; figures: Trend
   const average = (v: string | null) => (v === null ? "—" : `${headlineMoney(v, cur)} on average`);
   return {
     weekly: !!c.weeks,
-    days: list.map((d) => ({ day: d.day, days: d.days, partial: d.state === "partial" ? "not all synced" : null, missing: d.figures ? "None" : "Not synced yet" })),
+    days: list.map((d) => ({ day: d.day, days: d.days, partial: d.state === "partial" ? "not all synced" : null, missing: d.figures ? "None" : "Not synced yet", read: !!d.figures })),
     figures: [
       { key: "spend", label: "Spend", values: of((f) => f.spend), total: `${headlineMoney(t.spend, cur)} in all`, ...moneyFormat(cur) },
       { key: "purchases", label: "Purchases", values: of((f) => f.purchases), total: `${purchases(t.purchases)} in all`, ...PURCHASES },
