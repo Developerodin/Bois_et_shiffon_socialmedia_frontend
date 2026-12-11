@@ -7,15 +7,20 @@ import { AdsTab } from "@/components/performance/ads-tab";
 import { PostsTab } from "@/components/performance/posts-tab";
 import { SalesTab } from "@/components/performance/sales-tab";
 import { SearchTab } from "@/components/performance/search-tab";
+import { WebsiteTab } from "@/components/performance/website-tab";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { PageHeader } from "@/components/ui/page-header";
 import { PillTabs } from "@/components/ui/pill-tabs";
+import { SegmentedRadios } from "@/components/ui/segmented-radios";
+import { ChannelReport } from "@/components/social/analytics/analytics-view";
+import { useChannelConnections } from "@/components/social/channel-connection";
+import type { Range } from "@/lib/analytics-channels";
 import { brandApi, PRESETS, presetEnd, presetRange, rangeDays, readRange, useReloadOnFocus, withRange, zoneToday, type DateRange } from "@/lib/data-api";
 import type { DataSourcesDto } from "@/shared";
 import { navFor } from "@/lib/nav";
+import { groupsOf, isChannelView, VIEW_LABEL, type ReportView } from "@/lib/report-views";
 
-export type PerformanceTab = "reports" | "search" | "posts" | "sales" | "ads";
 /** How often the sources are read again while a run is queued or running. */
 const POLL_MS = 5_000;
 /** The same while only history windows (backfill runs, ~50 in a chain lasting up to an hour) are queued or running. */
@@ -30,22 +35,24 @@ export function pollEvery(sources: DataSourcesDto["sources"]): number | null {
   if (!runs.length) return null;
   return runs.every((r) => r.backfill) ? BACKFILL_POLL_MS : POLL_MS;
 }
-const LABEL: Record<PerformanceTab, string> = { reports: "SEO & GEO", search: "Search", posts: "Posts", sales: "Sales", ads: "Ads" };
 
 /**
- * The Growth reports page (/performance) with its tabs: the SEO & GEO reports first, then the data tabs the server
- * page let through (flag + read permission). The tab and the date range live in the URL (?tab, ?from&to; replace, not
- * push) so a reload or a shared link lands on the same view. Prints as the open tab alone (globals.css, data-print-root).
+ * The Growth reports page (/performance): a Reports | Analytics switch, Reports (the SEO & GEO reports) first; Analytics
+ * groups the views the server page let through (flag + read permission) under Google, Meta, Posts and Sales
+ * (lib/report-views.ts). The view and the date range live in the URL (?tab, ?from&to; replace, not push) so a reload
+ * or a shared link lands on the same view. Prints as the open tab alone (globals.css, data-print-root).
  */
-export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initialRange, canManage, canSetBudgets, canMakeTasks, canWriteArticles, reports }: {
+export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initialRange, canManage, canSeeConnections, canSetBudgets, canMakeTasks, canWriteArticles, reports }: {
   workspaceId: string;
   brandId: string;
   brandName: string | null;
-  tabs: PerformanceTab[];
+  tabs: ReportView[];
   /** ?from&to as they came; checked once the brand's "today" is known. */
   initialRange: { from?: string; to?: string };
   /** integrations.manage: the site picker and turning on orders. */
   canManage: boolean;
+  /** May read the brand's connections: the Facebook, Instagram and Threads views say whether the account is connected. */
+  canSeeConnections: boolean;
   /** commercial.manage: set ad budgets (the server also needs ads.read, which the Ads tab already does). */
   canSetBudgets: boolean;
   /** The `tasks` flag and tasks.manage: "Make a task" on a declining page. */
@@ -59,7 +66,15 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
   const active = tabs.find((t) => t === urlTab) ?? tabs[0];
   /** A preset's length once one is pressed (each tab ends it on its own presetEnd), or the custom days as chosen. */
   const [picked, setPicked] = useState<number | DateRange | null>(null);
-  const isData = active !== "reports";
+  const isReports = active === "reports";
+  // The channel views read their platform directly, over their own period: no stored source, no page date range.
+  const isData = !isReports && !isChannelView(active);
+  const groups = groupsOf(tabs);
+  const group = groups.find((g) => g.views.includes(active));
+  /** The view each group was left on, and the last Analytics one, so the switch and the group tabs come back to it. */
+  const [last, setLast] = useState<{ analytics?: ReportView; groups: Record<string, ReportView> }>({ groups: {} });
+  const [channelDays, setChannelDays] = useState<Range>(28);
+  const conns = useChannelConnections(workspaceId, brandId, canSeeConnections && isChannelView(active));
 
   const base = brandApi(workspaceId, brandId);
   const fetcher = useCallback(() => request<DataSourcesDto>(`${base}/data-sources`), [base]);
@@ -77,11 +92,12 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
     return () => window.clearInterval(t);
   }, [every, poll]);
 
-  function select(tab: PerformanceTab) {
+  function select(tab: ReportView) {
+    if (group) setLast((l) => ({ analytics: active, groups: { ...l.groups, [group.key]: active } }));
     // Native history, not router.push: Next syncs useSearchParams from it without a server round trip.
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
-    // An open ad campaign (?campaign=) belongs to the Ads tab: another tab closes it.
+    // An open ad campaign (?campaign=) belongs to its ads view: another view closes it.
     url.searchParams.delete("campaign");
     // null, not window.history.state: Next ignores a call that carries its own state, so useSearchParams wouldn't move.
     window.history.replaceState(null, "", url);
@@ -89,6 +105,7 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
   let panel: ReactNode = reports;
   let rangeLine: string | null = null;
   let filter: ReactNode = null;
+  if (isChannelView(active)) panel = <div className="@container"><ChannelReport key={active} base={base} conns={conns} id={active} days={channelDays} onDays={setChannelDays} /></div>;
   if (isData) {
     if (state.kind === "loading") panel = <ListSkeleton label="Loading" />;
     else if (state.kind === "forbidden") panel = <p className="text-sm text-muted-foreground">You can&apos;t see these numbers. Ask a workspace owner for access.</p>;
@@ -110,7 +127,9 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
         active === "search" ? <SearchTab {...props} source={source("SEARCH_CONSOLE")} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
         : active === "sales" ? <SalesTab {...props} source={source("SHOPIFY_ORDERS")} />
         : active === "posts" ? <PostsTab {...props} source={source("POST_METRICS")} />
-        : <AdsTab {...props} canSetBudgets={canSetBudgets} sources={sources.filter((s) => s.kind === "META_ADS" || s.kind === "GOOGLE_ADS")} />;
+        : active === "website" ? <WebsiteTab {...props} />
+        // key: the two platforms never show each other's figures while the new ones load.
+        : <AdsTab key={active} {...props} platform={active === "google-ads" ? "GOOGLE" : "META"} canSetBudgets={canSetBudgets} sources={sources} />;
     }
   }
 
@@ -120,11 +139,29 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
         How findable the brand is, in search engines and in AI assistants, and how its site, posts and shop are doing.
       </PageHeader>
       <p className="hidden text-sm print:block">
-        {[brandName, LABEL[active], rangeLine].filter(Boolean).join(" · ")}
+        {[brandName, VIEW_LABEL[active], rangeLine].filter(Boolean).join(" · ")}
       </p>
-      <PillTabs tabs={tabs.map((t) => ({ key: t, label: LABEL[t] }))} current={active} onPick={select} idPrefix="performance" label="Performance" />
+      <div className="flex print:hidden">
+        <SegmentedRadios
+          label="Show"
+          name="report-side"
+          value={isReports ? "reports" : "analytics"}
+          onChange={(side) => select(side === "reports" ? "reports" : last.analytics ?? groups[0].views[0])}
+          options={[{ value: "reports", label: "Reports" }, { value: "analytics", label: "Analytics" }]}
+        />
+      </div>
+      {group ? (
+        <>
+          <PillTabs tabs={groups.map((g) => ({ key: g.key, label: g.label }))} current={group.key} onPick={(k) => select(last.groups[k] ?? groups.find((g) => g.key === k)!.views[0])} idPrefix="performance" label="Analytics" />
+          {group.views.length > 1 ? (
+            <div className="flex min-w-0 print:hidden">
+              <SegmentedRadios key={group.key} label={`${group.label} numbers`} name="report-view" size="sm" scrollable value={active} onChange={select} options={group.views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))} />
+            </div>
+          ) : null}
+        </>
+      ) : null}
       {filter ? <div className="print:hidden">{filter}</div> : null}
-      <div role="tabpanel" id={`performance-panel-${active}`} aria-labelledby={`performance-tab-${active}`} tabIndex={0} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background">
+      <div {...(group ? { role: "tabpanel", id: `performance-panel-${group.key}`, "aria-labelledby": `performance-tab-${group.key}`, tabIndex: 0 } : {})} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background">
         {panel}
       </div>
     </div>

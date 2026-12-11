@@ -16,7 +16,7 @@ import { Peek, PeekSlot } from "@/components/workspace/peek";
 import { usePeek, type PeekBase } from "@/components/workspace/use-peek";
 import { rangeQuery, type DateRange } from "@/lib/data-api";
 import { roas } from "@/lib/performance-summary";
-import { AD_PLATFORMS, purchasesShown, type AdsCampaignDto, type AdsDaysCurrency, type AdsDaysDto, type AdsFigures } from "@/shared";
+import { AD_PLATFORMS, purchasesShown, type AdBudgetPlatform, type AdsCampaignDto, type AdsDaysCurrency, type AdsDaysDto, type AdsFigures } from "@/shared";
 
 const whole = (n: number) => n.toLocaleString();
 const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(2)}%`);
@@ -117,11 +117,11 @@ export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** Wha
  * (view=days, owner B4; always daily), in the chosen currency (the most spent first; the switch sits in the header
  * row, as it scopes both).
  */
-export function AdsDaysSection({ days, base, range }: { days: AdsDaysDto; base: string; range: DateRange }) {
+export function AdsDaysSection({ days, base, range, platform }: { days: AdsDaysDto; base: string; range: DateRange; platform: AdBudgetPlatform }) {
   const [wanted, setWanted] = useState<string | null>(null);
   const c = pickCurrency(days, wanted);
   if (!c) return null;
-  const q = rangeQuery(range.from, range.to);
+  const q = `${rangeQuery(range.from, range.to)}&platform=${platform}`;
   return (
     <section aria-labelledby="ads-days-head" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">

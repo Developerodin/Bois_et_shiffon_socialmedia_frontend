@@ -1,10 +1,12 @@
 import { Gauge } from "lucide-react";
 import { AuditBoard } from "@/components/performance/audit-board";
-import { PerformanceTabs, type PerformanceTab } from "@/components/performance/performance-tabs";
+import { PerformanceTabs } from "@/components/performance/performance-tabs";
 import { EmptyState } from "@/components/ui/empty-state";
 import { featureOn } from "@/lib/features";
 import { getShell } from "@/lib/server-fetch";
 import { navFor } from "@/lib/nav";
+import { viewsFor } from "@/lib/report-views";
+import { CONNECTIONS_READ } from "@/shared";
 
 export const metadata = { title: navFor("/performance").title };
 
@@ -41,10 +43,11 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
     />
   );
   // Each data tab needs its flag and its read permission (the server checks the permission again on every route).
-  const tabs: PerformanceTab[] = ["reports"];
-  if (featureOn("data", w) && can("analytics.read")) tabs.push("search", "posts");
-  if (featureOn("sales", w) && can("crm.read")) tabs.push("sales");
-  if (featureOn("ads", w) && can("ads.read")) tabs.push("ads");
+  const tabs = viewsFor({
+    data: featureOn("data", w) && can("analytics.read"),
+    sales: featureOn("sales", w) && can("crm.read"),
+    ads: featureOn("ads", w) && can("ads.read"),
+  });
   if (tabs.length === 1) return reports(false);
 
   const q = await searchParams;
@@ -57,6 +60,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
       tabs={tabs}
       initialRange={{ from: q.from, to: q.to }}
       canManage={can("integrations.manage")}
+      canSeeConnections={CONNECTIONS_READ.some(can)}
       canSetBudgets={can("commercial.manage")}
       canMakeTasks={featureOn("tasks", w) && can("tasks.manage")}
       canWriteArticles={featureOn("blog", w) && can("content.create")}
