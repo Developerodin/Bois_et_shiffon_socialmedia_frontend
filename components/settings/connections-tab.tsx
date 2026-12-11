@@ -17,6 +17,7 @@ import {
 } from "@/components/settings/api";
 import { CONNECT_RETURN_KEY, connectReturnPath } from "@/lib/connect-return";
 import { ChooseAccountsDialog, isChoiceProvider, savedText } from "@/components/settings/choose-accounts-dialog";
+import { PickSourceDialog } from "@/components/settings/pick-source-dialog";
 import { rememberFocus } from "@/components/settings/return-focus";
 import { connectionBadge } from "@/lib/status";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -103,9 +104,11 @@ type Props = {
   notice: { kind: "ok" | "error"; text: string; names?: string[] } | null;
   /** The `ads` flag: only then is the Meta Ads card listed. */
   showAds?: boolean;
+  /** The `data` flag: only then does Performance have the Search Console tab, whose site can be picked after a Google login. */
+  showSearch?: boolean;
 };
 
-export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAds = false }: Props) {
+export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAds = false, showSearch = false }: Props) {
   // The reads under way, so the sync poll never starts one on top of a slow one (a new read drops the one before it).
   // A count, not a flag: a reload on top of a poll leaves two out, and the first to answer mustn't clear the other.
   const reading = useRef(0);
@@ -153,6 +156,8 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   const query = useSearchParams();
   const login = query.get("connectLogin");
   const loginProvider = query.get("provider");
+  // After a Google Ads or Google login: choose the ad account or site right here. Once; a refresh doesn't ask again.
+  const [picking, setPicking] = useState<"GOOGLE_ADS" | "GOOGLE" | null>(null);
   const [arrived, setArrived] = useState(false);
   const [shown, setShown] = useState(notice);
   // Hide a disconnected account at once; the list refetch from the database can take seconds.
@@ -199,6 +204,9 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
       }
     }
     setArrived(true);
+    const pick = url.searchParams.get("pick");
+    if (pick === "GOOGLE_ADS" || pick === "GOOGLE") setPicking(pick);
+    url.searchParams.delete("pick");
     url.searchParams.delete("connected");
     url.searchParams.delete("connectError");
     window.history.replaceState(null, "", url); // null: Next then keeps its own copy of the URL in step
@@ -210,6 +218,13 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     url.searchParams.delete("connectLogin");
     url.searchParams.delete("provider");
     window.history.replaceState(null, "", url);
+    rememberFocus("connections-h")({ removed: "connections-h" });
+  }
+
+  // Only once the list shows the new login: the pickers read from it.
+  const logins = picking && state.kind === "ready" ? state.data.connections.filter((c) => c.provider === picking && c.status === "ACTIVE") : [];
+  function closePicker() {
+    setPicking(null);
     rememberFocus("connections-h")({ removed: "connections-h" });
   }
 
@@ -422,6 +437,19 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           onConnectAgain={() => {
             closeLogin();
             void connect({ provider: loginProvider, kind: "oauth" });
+          }}
+        />
+      ) : null}
+      {picking && canManage && (picking === "GOOGLE_ADS" ? showAds : showSearch) && logins.length ? (
+        <PickSourceDialog
+          workspaceId={workspaceId}
+          brandId={brandId}
+          provider={picking}
+          logins={logins}
+          onClose={closePicker}
+          onSaved={() => {
+            closePicker();
+            setShown({ kind: "ok", text: `${picking === "GOOGLE_ADS" ? "Google Ads account" : "Site"} chosen. Performance shows its numbers after the first sync.` });
           }}
         />
       ) : null}

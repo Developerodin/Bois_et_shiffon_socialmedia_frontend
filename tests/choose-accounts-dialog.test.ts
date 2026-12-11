@@ -239,3 +239,34 @@ describe("the other logins", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+describe("after a Google Ads or Google login", () => {
+  const google = (provider: string, label: string) => {
+    api.connections.mockResolvedValue({ providers: [{ provider, label, configured: true, kind: "oauth" }], connections: [{ id: "g1", provider, displayName: "ads@shop.test", ...base }] });
+    const name = provider === "GOOGLE" ? "ads@shop.test" : label;
+    window.history.replaceState(null, "", `/connections?connected=x&pick=${provider}`);
+    return (over: object = {}) => render(createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage: true, notice: { kind: "ok", text: `Connected ${name}.`, names: [name] }, showAds: true, showSearch: true, ...over }));
+  };
+
+  it("opens Performance's Google Ads picker once, with the new login to pick", async () => {
+    google("GOOGLE_ADS", "Google Ads")();
+    const dialog = await screen.findByRole("dialog", { name: "Choose your Google Ads account" });
+    await within(dialog).findByRole("option", { name: "ads@shop.test" });
+    expect(window.location.search).toBe("");
+    expect(screen.queryByText(/did not show up/)).toBeNull();
+    fireEvent.click(button("Later"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText(/Connected Google Ads\./)).toBeTruthy();
+  });
+
+  it("opens Performance's site picker", async () => {
+    google("GOOGLE", "Google")();
+    expect(await screen.findByRole("dialog", { name: "Choose your site" })).toBeTruthy();
+  });
+
+  it("not when Performance doesn't show that tab", async () => {
+    google("GOOGLE", "Google")({ showSearch: false });
+    await screen.findByText(/Connected ads@shop\.test\./);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

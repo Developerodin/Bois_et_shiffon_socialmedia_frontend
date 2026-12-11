@@ -346,7 +346,7 @@ function MoreRows<R extends SearchMetrics>({ base, range, list, first, rowsOf, t
 }
 
 /** Owners pick the site from the Google account's verified sites; saving starts a 90-day backfill on the server. */
-function SitePicker({ workspaceId, brandId, current, onSaved, onCancel }: { workspaceId: string; brandId: string; current?: string; onSaved: () => void; onCancel: () => void }) {
+export function SitePicker({ workspaceId, brandId, current, onSaved, onCancel }: { workspaceId: string; brandId: string; current?: string; onSaved: () => void; onCancel: () => void }) {
   const base = brandApi(workspaceId, brandId);
   const fetcher = useCallback(async () => {
     const { connections } = await request<{ connections: Connection[] }>(connectionsUrl(workspaceId, brandId));
