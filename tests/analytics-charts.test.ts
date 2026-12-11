@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lineRuns } from "@/components/data/day-axis";
 import { donutShares, ShareDonut, shareText } from "@/components/data/share-donut";
 import { StepFunnel } from "@/components/data/step-funnel";
-import { COUNT, POSITION, TrendChart, trendScale, type TrendFigure } from "@/components/data/trend-chart";
+import { averageMoney, COUNT, moneyFormat, percentFormat, POSITION, TIMES, TrendChart, trendScale, type TrendFigure, type TrendFormat } from "@/components/data/trend-chart";
 import { TrendPanel } from "@/components/data/trend-panel";
 import { BudgetBar } from "@/components/performance/ad-budgets";
 import { adsTrend } from "@/components/performance/ads-days-view";
@@ -47,6 +47,11 @@ describe("trend chart", () => {
     expect(screen.queryByRole("group")).toBeNull();
   });
 
+  it("the last point of a partial day is lighter", () => {
+    const last = (partial: string | null) => { cleanup(); return render(h(TrendChart, { days: [{ day: "2026-12-01", partial }], figure: fig("a", [5]), size: "big" })).container.querySelector("circle")!.getAttribute("fill-opacity"); };
+    expect([last("day not over yet"), last(null)]).toEqual(["0.6", "1"]);
+  });
+
   it("a position's axis runs from 1 at the top down, and its best day is the lowest number", () => {
     const s = trendScale([9.8, 12.1, 14], POSITION);
     expect(s).toEqual({ top: 1, bottom: 15, ticks: [15, 8, 1] });
@@ -64,6 +69,53 @@ describe("trend chart", () => {
     expect(live()).toContain("7 · 1 of 2 accounts");
     fireEvent.keyDown(chart, { key: "ArrowLeft" });
     expect(live()).toContain("Not synced yet");
+  });
+});
+
+describe("axis labels", () => {
+  const inLocale = (locale: string) => vi.spyOn(Number.prototype, "toLocaleString").mockImplementation(function (this: number, _l?: unknown, o?: Intl.NumberFormatOptions) { return new Intl.NumberFormat(locale, o).format(Number(this)); } as never);
+  const labels = (f: TrendFormat, values: number[]) => { const s = trendScale(values, f); const top = Math.max(Math.abs(s.top), Math.abs(s.bottom)); return s.ticks.map((v) => f.axis(v, top)); };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("name the height they are drawn at, in lakhs too", () => {
+    inLocale("en-US");
+    expect(labels(COUNT, [2_400_000])).toEqual(["0", "1.25M", "2.5M"]);
+    expect(labels(moneyFormat("EUR"), [0.9])).toEqual(["€0.00", "€0.50", "€1.00"]);
+    expect(labels(averageMoney("EUR"), [0.22])).toEqual(["€0.00", "€0.125", "€0.25"]);
+    expect(labels(percentFormat(2), [0.0022])).toEqual(["0%", "0.125%", "0.25%"]);
+    expect(labels(TIMES, [0.2])).toEqual(["0×", "0.1×", "0.2×"]);
+    vi.restoreAllMocks();
+    inLocale("en-IN");
+    expect(labels(moneyFormat("INR"), [240_000])).toEqual(["₹0", "₹1.25L", "₹2.5L"]);
+  });
+
+  it("below zero too", () => {
+    inLocale("en-US");
+    expect(labels(moneyFormat("EUR"), [-2.2, 9])).toEqual(["-€2.50", "€0", "€10"]);
+  });
+});
+
+describe("a touched small chart", () => {
+  const days = DAYS;
+  const line = () => document.querySelector("p.truncate")!.textContent;
+  const touch = () => {
+    cleanup();
+    const { container } = render(h("div", null, h("button", null, "elsewhere"), h(TrendChart, { days, figure: fig("a", [5, 6, 7, 8], { total: "26 in all" }), size: "small" })));
+    const svg = container.querySelector("svg")!;
+    svg.getBoundingClientRect = () => ({ left: 0, width: 260 }) as DOMRect;
+    fireEvent.pointerDown(svg, { pointerType: "touch", clientX: 100 });
+    expect(line()).not.toBe("26 in all");
+    return svg;
+  };
+
+  it("keeps the day while it is read, and says its total again after a tap elsewhere or a scroll", () => {
+    const svg = touch();
+    fireEvent.pointerDown(svg, { pointerType: "touch", clientX: 100 });
+    expect(line()).not.toBe("26 in all");
+    fireEvent.pointerDown(screen.getByText("elsewhere"));
+    expect(line()).toBe("26 in all");
+    fireEvent.pointerCancel(touch());
+    expect(line()).toBe("26 in all");
   });
 });
 
@@ -120,6 +172,23 @@ describe("share donut", () => {
     expect(shown([])).toBe("");
     expect(shown([{ key: "a", name: "a", value: 0 }, { key: "b", name: "b", value: 0 }], 0)).toBe("");
     expect(shown([rows[0]], 40)).toBe("");
+  });
+
+  it("two rows with one name, or one called other, each read their own number; the middle is the page's total", () => {
+    const { container } = render(h(ShareDonut, { title: "t", what: "visits", rows: [{ key: "other", name: "other", value: 60 }, { key: "x", name: "x", value: 30 }, { key: "x", name: "x", value: 12 }], total: 100 }));
+    const middle = () => container.querySelector("span.text-lg")!.textContent;
+    expect(middle()).toBe("100");
+    const keys = screen.getAllByRole("listitem");
+    fireEvent.focus(keys[2]);
+    expect(middle()).toBe("12");
+    fireEvent.focus(keys[0]);
+    expect(middle()).toBe("60");
+  });
+
+  it("the shades run from ink to light over however many slices there are", () => {
+    const inks = (n: number) => { cleanup(); return [...render(h(ShareDonut, { title: "t", what: "v", rows: rows.slice(0, n) })).container.querySelectorAll("li > span:first-child")].map((e) => Number(/(\d+)%/.exec(e.getAttribute("style")!)![1])); };
+    expect(inks(3)).toEqual([0, 50, 100]);
+    expect(inks(7)).toEqual([0, 20, 40, 60, 80, 100]);
   });
 
   it("a tiny share never reads as nothing", () => {
@@ -229,8 +298,11 @@ describe("the pages' days", () => {
   };
 
   it("website: without sales rights no purchases, revenue or steps anywhere", () => {
-    const text = (sees: boolean) => { cleanup(); return render(h(WebsiteReport, { name: null, r: site(sees) })).container.textContent!; };
-    expect(text(false)).not.toMatch(/purchase|revenue|€|NaN|null/i);
-    expect(text(true)).toMatch(/Purchases.*Revenue.*Steps to a purchase/);
+    // Someone who can see sales left Revenue as the chosen figure in this browser.
+    localStorage.setItem("analytics-figure:website", "revenue");
+    const html = (sees: boolean) => { cleanup(); return render(h(WebsiteReport, { name: null, r: site(sees) })).container.innerHTML; };
+    expect(html(false)).not.toMatch(/purchase|revenue|€|NaN|null/i);
+    expect(html(false)).toContain("Visits per day");
+    expect(html(true)).toMatch(/Revenue per day.*Steps to a purchase/);
   });
 });

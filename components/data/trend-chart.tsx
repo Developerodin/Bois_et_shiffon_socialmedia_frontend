@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useEffect } from "react";
 import { money } from "@/components/data/shared";
 import {
   axisTop, bandAt, docked, FALLBACK_W, lineRuns, PARTIAL_OPACITY, spansYears, tickLabel, tipLeft, useDayFocus, useWidth, when, xTickIndexes, type AxisDay,
@@ -28,7 +28,7 @@ export type TrendFigure = TrendFormat & {
   key: string;
   label: string;
   values: (number | null)[];
-  /** The figure over the whole range, as the tiles say it ("492,698 in all"). */
+  /** The figure over the whole range, as the tiles say it ("1,234 in all"). */
   total?: string;
 };
 
@@ -36,24 +36,31 @@ export type TrendFigure = TrendFormat & {
 
 const compact = (v: number, opts: Intl.NumberFormatOptions = {}) => v.toLocaleString(undefined, { notation: "compact", maximumFractionDigits: 1, ...opts });
 const big = (v: number) => Math.abs(v) >= 10_000;
-/** A plain number without needless zeros: "2.5", "0.75". */
-const trim = (v: number, digits = 2) => Number(v.toFixed(digits)).toLocaleString();
+/**
+ * An axis tick is a step of 1, 1.5, 2, 2.5… or half of one, so it is written in full: two decimals in compact form
+ * ("1.25M", in India "1.25L"), up to four without ("0.125"). Fewer would name another height than the line's.
+ */
+const tick = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 4 });
+const compactTick = (v: number, opts: Intl.NumberFormatOptions = {}) => compact(v, { maximumFractionDigits: 2, ...opts });
 
 export const COUNT: TrendFormat = {
   format: (v) => v.toLocaleString(),
-  axis: (v, top) => (big(top) ? compact(v) : v.toLocaleString()),
+  axis: (v, top) => (big(top) ? compactTick(v) : tick(v)),
   mark: (v, small) => (small && big(v) ? compact(v) : v.toLocaleString()),
   area: true,
   whole: true,
 };
 /** Ad purchases: Google's can be fractional (2.5). */
 export const PURCHASES: TrendFormat = { ...COUNT, format: (v) => purchasesShown(v).toLocaleString(), mark: (v) => purchasesShown(v).toLocaleString() };
-/** Money in one currency. Cents on the axis only where a tick needs them. */
+/** Money in one currency. Cents on the axis only where its ticks need them. */
 export const moneyFormat = (currency: string): TrendFormat => {
   const whole = (v: number, digits = 0) => v.toLocaleString(undefined, { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits });
   return {
     format: (v) => money(v, currency),
-    axis: (v, top) => (big(top) ? compact(v, { style: "currency", currency }) : whole(v, Number.isInteger(top / 2) ? 0 : 2)),
+    axis: (v, top) =>
+      big(top) ? compactTick(v, { style: "currency", currency })
+      : Number.isInteger(v) && Number.isInteger(top / 2) ? whole(v)
+      : v.toLocaleString(undefined, { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }),
     mark: (v, small) => (small && big(v) ? compact(v, { style: "currency", currency }) : whole(v, Math.abs(v) < 100 && !Number.isInteger(v) ? 2 : 0)),
     area: true,
   };
@@ -63,12 +70,12 @@ export const averageMoney = (currency: string): TrendFormat => ({ ...moneyFormat
 /** A share from 0 to 1. `digits`: as the page's tiles write it. */
 export const percentFormat = (digits = 1): TrendFormat => {
   const pct = (v: number) => `${(v * 100).toFixed(digits)}%`;
-  return { format: pct, axis: (v) => `${trim(v * 100)}%`, mark: pct };
+  return { format: pct, axis: (v) => `${tick(v * 100)}%`, mark: pct };
 };
 /** Return on ad spend: "3.20×". */
-export const TIMES: TrendFormat = { format: (v) => `${v.toFixed(2)}×`, axis: (v) => `${trim(v)}×`, mark: (v) => `${v.toFixed(2)}×` };
+export const TIMES: TrendFormat = { format: (v) => `${v.toFixed(2)}×`, axis: (v) => `${tick(v)}×`, mark: (v) => `${v.toFixed(2)}×` };
 /** A Google position: 1 is the best, at the top. */
-export const POSITION: TrendFormat = { format: (v) => v.toFixed(1), axis: (v) => trim(v, 1), mark: (v) => v.toFixed(1), invert: true };
+export const POSITION: TrendFormat = { format: (v) => v.toFixed(1), axis: tick, mark: (v) => v.toFixed(1), invert: true };
 
 // ---- geometry -----------------------------------------------------------------------------------------------------
 
@@ -172,7 +179,7 @@ const Marks = memo(function Marks(plot: Plot) {
           </g>
         );
       })}
-      {last >= 0 ? <circle cx={cx(last)} cy={py(values[last]!)} r={4} className="fill-[var(--chart-1)] stroke-card" strokeWidth={2} /> : null}
+      {last >= 0 ? <circle cx={cx(last)} cy={py(values[last]!)} r={4} className="fill-[var(--chart-1)] stroke-card" strokeWidth={2} fillOpacity={days[last].partial ? PARTIAL_OPACITY : 1} /> : null}
       {xTicks.map((i) => (
         // The ends' labels keep inside the plot; a Monday's sits under its point.
         <text key={i} x={days.length === 1 ? cx(i) : i === 0 ? L : i === days.length - 1 ? W - R : cx(i)} y={H - 5} textAnchor={days.length === 1 ? "middle" : i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"} className="fill-muted-foreground text-xs">
@@ -211,6 +218,14 @@ export function TrendChart({ days, figure, weekly = false, size, title }: { days
   const { values } = figure;
   const known = values.some((v) => v !== null);
   const { at, setFocus, props } = useDayFocus(days.length, values.findLastIndex((v) => v !== null));
+  // A small chart can't be focused, so it never blurs: a tap anywhere else brings its total back.
+  const reads = small && at !== null;
+  useEffect(() => {
+    if (!reads) return;
+    const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setFocus(null); };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [reads, ref, setFocus]);
   const plot = { days, figure, weekly, small, W };
   const { H, T, B, L, plotW, band, cx, py, last, lastText, peak, peakText } = layout(plot);
   const withYear = spansYears(days);
@@ -229,6 +244,8 @@ export function TrendChart({ days, figure, weekly = false, size, title }: { days
       onPointerMove={(e) => setFocus(bandAt(e, W, L, band, days.length))}
       onPointerDown={(e) => setFocus(bandAt(e, W, L, band, days.length))}
       onPointerLeave={small ? props.onPointerLeave : undefined}
+      // The page scrolled under the finger: it wasn't a tap.
+      onPointerCancel={() => setFocus(null)}
     >
       <rect width={W} height={H} fill="transparent" />
       <Marks {...plot} />

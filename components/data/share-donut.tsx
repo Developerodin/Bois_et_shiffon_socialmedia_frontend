@@ -48,37 +48,39 @@ function arc(from: number, to: number): string {
 }
 
 /**
- * Shares of one whole: a donut ranked dark to light (the stone ramp --chart-ramp-1…6, validated as an ordered ramp) with
+ * Shares of one whole: a donut ranked dark to light (the stone ramp, validated as an ordered one for 2 to 6 steps) with
  * the total in the middle, and a key with each name and share. Pointing at or focusing a slice's key row shows its number
  * in the middle. The table beside it carries every number; nothing is drawn when there is no split (donutShares).
  */
-export function ShareDonut({ title, what, rows, total }: { title: string; /** What is counted, under the total ("visits"). */ what: string; rows: Share[]; /** The page's own total, when some of it is in no row. */ total?: number }) {
-  const [on, setOn] = useState<string | null>(null);
+export function ShareDonut({ title, what, rows, total }: { title: string; /** What is counted, under the total ("visits"). */ what: string; rows: Share[]; /** The page's own total, shown in the middle: rows can add up to a little less or more. */ total?: number }) {
+  const [on, setOn] = useState<number | null>(null);
   const { slices, total: whole } = donutShares(rows, total);
   if (!slices.length) return null;
-  const lit = slices.find((s) => s.key === on);
+  const lit = on === null ? undefined : slices[on];
   const starts = slices.map((_, i) => slices.slice(0, i).reduce((n, x) => n + x.value, 0) / whole);
-  const ink = (i: number) => `var(--chart-ramp-${i + 1})`;
+  // Spread over the slices shown, so a few use the whole ramp.
+  const ink = (i: number) => `color-mix(in oklab, var(--chart-ramp-to) ${((i / (slices.length - 1)) * 100).toFixed(0)}%, var(--chart-ramp-from))`;
   return (
     <figure aria-label={title} className="flex flex-wrap items-center gap-x-6 gap-y-4" onPointerLeave={() => setOn(null)}>
       <div className="relative mx-auto size-40 shrink-0">
         <svg viewBox="0 0 160 160" className="size-full" aria-hidden="true">
           {slices.map((s, i) => (
-            <path key={s.key} d={arc(starts[i], starts[i] + s.value / whole)} style={{ fill: ink(i) }} opacity={lit && lit !== s ? 0.35 : 1} className="transition-opacity motion-reduce:transition-none" onPointerEnter={() => setOn(s.key)} onPointerDown={() => setOn(s.key)} />
+            <path key={i} d={arc(starts[i], starts[i] + s.value / whole)} style={{ fill: ink(i) }} opacity={lit && lit !== s ? 0.35 : 1} className="transition-opacity motion-reduce:transition-none" onPointerEnter={() => setOn(i)} onPointerDown={() => setOn(i)} />
           ))}
         </svg>
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-          <span className="text-lg font-semibold leading-tight tabular-nums">{(lit?.value ?? whole).toLocaleString()}</span>
+          <span className="text-lg font-semibold leading-tight tabular-nums">{(lit?.value ?? (total || whole)).toLocaleString()}</span>
           <span className="text-xs text-muted-foreground">{lit ? shareText(lit.value / whole) : what}</span>
         </div>
       </div>
       <ul className="flex min-w-40 flex-1 flex-col text-sm">
         {slices.map((s, i) => (
           <li
-            key={s.key}
+            // By place: Google can send two rows with one name, or one called "other".
+            key={i}
             tabIndex={0}
-            onPointerEnter={() => setOn(s.key)}
-            onFocus={() => setOn(s.key)}
+            onPointerEnter={() => setOn(i)}
+            onFocus={() => setOn(i)}
             onBlur={() => setOn(null)}
             className="flex items-baseline gap-2 rounded-sm px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
