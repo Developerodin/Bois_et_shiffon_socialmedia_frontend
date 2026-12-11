@@ -142,7 +142,7 @@ function Plots({ points, W, focus, currency, weekly, onFocus }: {
           // Synced with nothing spent: a 1 px tick on the baseline, so it reads apart from an unsynced day.
           if (v <= 0) return <rect key={p.day} x={x} y={ys(0) - 1} width={barW} height={1} className="fill-[var(--chart-1)]" opacity={PARTIAL_OPACITY} />;
           return (
-            <path key={p.day} data-mark="y" d={column(x, ys(v), barW, Math.max((v / spendTop) * spendPlotH, 1.5))} className="fill-[var(--chart-1)]" opacity={dimmed(p) ? PARTIAL_OPACITY : focus === null || focus === i ? 1 : DIM_OPACITY} />
+            <path key={p.day} d={column(x, ys(v), barW, Math.max((v / spendTop) * spendPlotH, 1.5))} data-mark="y" className="fill-[var(--chart-1)]" opacity={dimmed(p) ? PARTIAL_OPACITY : focus === null || focus === i ? 1 : DIM_OPACITY} />
           );
         })}
         {/* While a day is read, its readout carries the figures: the peak label steps aside (it would sit under the card). */}
