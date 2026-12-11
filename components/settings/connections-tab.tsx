@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,6 +16,8 @@ import {
   type ProviderInfo,
 } from "@/components/settings/api";
 import { CONNECT_RETURN_KEY, connectReturnPath } from "@/lib/connect-return";
+import { ChooseAccountsDialog, isChoiceProvider, savedText } from "@/components/settings/choose-accounts-dialog";
+import { PickSourceDialog } from "@/components/settings/pick-source-dialog";
 import { rememberFocus } from "@/components/settings/return-focus";
 import { connectionBadge } from "@/lib/status";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -102,9 +104,11 @@ type Props = {
   notice: { kind: "ok" | "error"; text: string; names?: string[] } | null;
   /** The `ads` flag: only then is the Meta Ads card listed. */
   showAds?: boolean;
+  /** The `data` flag: only then does Performance have the Search Console tab, whose site can be picked after a Google login. */
+  showSearch?: boolean;
 };
 
-export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAds = false }: Props) {
+export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAds = false, showSearch = false }: Props) {
   // The reads under way, so the sync poll never starts one on top of a slow one (a new read drops the one before it).
   // A count, not a flag: a reload on top of a poll leaves two out, and the first to answer mustn't clear the other.
   const reading = useRef(0);
@@ -147,6 +151,14 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   const [shopifyOpen, setShopifyOpen] = useState(false);
   const [systemOpen, setSystemOpen] = useState(false);
+  // A login whose accounts are still to be chosen, and its provider. It stays in the URL until the list is closed, so a
+  // refresh opens it again; `arrived` holds it back while the page may still go back to /connections (below).
+  const query = useSearchParams();
+  const login = query.get("connectLogin");
+  const loginProvider = query.get("provider");
+  // After a Google Ads or Google login: choose the ad account or site right here. Once; a refresh doesn't ask again.
+  const [picking, setPicking] = useState<"GOOGLE_ADS" | "GOOGLE" | null>(null);
+  const [arrived, setArrived] = useState(false);
   const [shown, setShown] = useState(notice);
   // Hide a disconnected account at once; the list refetch from the database can take seconds.
   const [gone, setGone] = useState<Set<string>>(new Set());
@@ -157,7 +169,9 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   if (!error && shown?.kind === "ok" && shown.names) {
     if (state.kind === "loading") banner = null;
     else if (state.kind === "ready") {
-      const missing = shown.names.filter((n) => !state.data.connections.some((c) => c.displayName === n && c.status === "ACTIVE"));
+      // Ad logins come back under their provider's label: no account names in the URL.
+      const label = (c: Connection) => state.data.providers.find((p) => p.provider === c.provider)?.label;
+      const missing = shown.names.filter((n) => !state.data.connections.some((c) => (c.displayName === n || label(c) === n) && c.status === "ACTIVE"));
       if (missing.length)
         banner = { kind: "error", text: `${missing.join(", ")} did not show up as connected. Press Connect to try again.` };
     }
@@ -167,10 +181,11 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   // doesn't replay the message.
   // Once per notice: React's dev double effect would otherwise run it again after the remembered page was removed, and
   // its replaceState put the URL back on Settings under the router.replace to /connections.
-  const handledNotice = useRef<typeof notice>(null);
+  const handledNotice = useRef<typeof notice | string>(null);
   useEffect(() => {
-    if (!notice || handledNotice.current === notice) return;
-    handledNotice.current = notice;
+    const result = notice ?? login;
+    if (!result || handledNotice.current === result) return;
+    handledNotice.current = result;
     const url = new URL(window.location.href);
     // The callback lands on Settings. If Connect started on the Connections page, go back there with the same result.
     // The remembered value is removed after one read, so a refresh does not bounce again.
@@ -188,12 +203,40 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
         return;
       }
     }
+    setArrived(true);
+    const pick = url.searchParams.get("pick");
+    if (pick === "GOOGLE_ADS" || pick === "GOOGLE") setPicking(pick);
+    url.searchParams.delete("pick");
     url.searchParams.delete("connected");
     url.searchParams.delete("connectError");
     window.history.replaceState(null, "", url); // null: Next then keeps its own copy of the URL in step
-  }, [notice, router]);
+  }, [notice, login, router]);
 
-  async function connect({ provider, kind }: ProviderInfo) {
+  /** For a dialog nothing on the page opened. After Radix's own return of focus, which finds no opener. */
+  const focusHeading = () =>
+    setTimeout(() => {
+      const heading = document.getElementById("connections-h");
+      heading?.setAttribute("tabindex", "-1");
+      heading?.focus();
+    }, 50);
+
+  /** The list of a login's accounts closes: its login leaves the URL. Focus goes to the heading (nothing opened it). */
+  function closeLogin() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("connectLogin");
+    url.searchParams.delete("provider");
+    window.history.replaceState(null, "", url);
+    focusHeading();
+  }
+
+  // Only once the list shows the new login: the pickers read from it. The new one first, when the banner names it.
+  const logins = picking && state.kind === "ready" ? state.data.connections.filter((c) => c.provider === picking && c.status === "ACTIVE").sort((a, b) => Number(fresh.has(b.displayName)) - Number(fresh.has(a.displayName))) : [];
+  function closePicker() {
+    setPicking(null);
+    focusHeading();
+  }
+
+  async function connect({ provider, kind }: Pick<ProviderInfo, "provider" | "kind">) {
     if (kind === "token") return setShopifyOpen(true);
     setBusy(provider);
     setError(null);
@@ -256,6 +299,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   <StatusBadge tone={connectionBadge(c.status).tone}>{connectionBadge(c.status).label}</StatusBadge>
                   <span className="truncate text-sm">{c.displayName}</span>
+                  {c.accountId ? <span className="text-xs text-muted-foreground">{c.accountId}</span> : null}
                   {c.via === "mcp" ? <span className="text-xs text-muted-foreground">Shopify MCP · products only</span> : null}
                   <span className="text-xs text-muted-foreground">
                     {fresh.has(c.displayName) && c.status === "ACTIVE" ? "just now" : `since ${formatDate(c.connectedAt, zones)}`}
@@ -359,7 +403,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           setRemoving(null);
           restoreFocus.current?.();
         }}
-        title={`Disconnect ${removing?.displayName ?? ""}?`}
+        title={`Disconnect ${removing?.displayName ?? ""}${removing?.accountId ? ` (${removing.accountId})` : ""}?`}
         description={
           removing?.provider === "SHOPIFY"
             ? "Products stop syncing from this store; the next sync reads your website's product feed instead. You can reconnect any time."
@@ -381,6 +425,42 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           reload();
         }}
       />
+      {login && isChoiceProvider(loginProvider) && arrived && canManage ? (
+        <ChooseAccountsDialog
+          key={login}
+          workspaceId={workspaceId}
+          brandId={brandId}
+          provider={loginProvider}
+          login={login}
+          onClose={() => {
+            closeLogin();
+            reload(); // a save whose answer was lost, or a login used in another tab
+          }}
+          onSaved={(saved) => {
+            closeLogin();
+            setError(null);
+            setShown({ kind: "ok", text: savedText(loginProvider, saved) });
+            reload();
+          }}
+          onConnectAgain={() => {
+            closeLogin();
+            void connect({ provider: loginProvider, kind: "oauth" });
+          }}
+        />
+      ) : null}
+      {picking && canManage && (picking === "GOOGLE_ADS" ? showAds : showSearch) && logins.length ? (
+        <PickSourceDialog
+          workspaceId={workspaceId}
+          brandId={brandId}
+          provider={picking}
+          logins={logins}
+          onClose={closePicker}
+          onSaved={() => {
+            closePicker();
+            setShown({ kind: "ok", text: `${picking === "GOOGLE_ADS" ? "Google Ads account" : "Site"} chosen. Performance shows its numbers after the first sync.` });
+          }}
+        />
+      ) : null}
       {systemOpen ? (
         <SystemTokenDialog
           workspaceId={workspaceId}

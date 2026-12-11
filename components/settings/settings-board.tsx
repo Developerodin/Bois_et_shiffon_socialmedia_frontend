@@ -37,9 +37,11 @@ type Props = {
   notice: { kind: "ok" | "error"; text: string; names?: string[] } | null;
   /** The `ads` flag, for the Connections tab's Meta Ads card. */
   showAds?: boolean;
+  /** The `data` flag: the site can be picked after a Google login. */
+  showSearch?: boolean;
 };
 
-export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }: Props) {
+export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, showSearch = false }: Props) {
   const permsFetcher = useCallback(
     // With a project open: workspace role plus that project's role.
     () => settingsApi.myPermissions(workspaceId, brandId).then((d) => new Set(d.permissions ?? [])),
@@ -150,6 +152,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false }:
                 canManage={can!.has("integrations.manage")}
                 notice={notice}
                 showAds={showAds}
+                showSearch={showSearch}
               />
             )}
           </LoadCacheContext.Provider>

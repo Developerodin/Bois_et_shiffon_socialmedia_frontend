@@ -71,6 +71,7 @@ export default async function ConnectionsPage({
         canManage={perms.has("integrations.manage")}
         notice={notice}
         showAds={featureOn("ads", shell.activeWorkspaceId)}
+        showSearch={featureOn("data", shell.activeWorkspaceId)}
       />
     </div>
   );
