@@ -11,6 +11,7 @@ import { ExportCsvButton } from "@/components/ui/export-csv-button";
 import { PageSection } from "@/components/ui/page-section";
 import { cn } from "@/lib/utils";
 import { headlineMoney, money, Stat } from "@/components/data/shared";
+import { MetaAccessFix } from "@/components/performance/meta-access-fix";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { AdBudgets } from "@/components/performance/ad-budgets";
 import { firstSyncRunning, notSyncedFor, purchasesFormat, syncLines } from "@/components/performance/ads-days";
@@ -200,7 +201,8 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         {sources.map((s) => {
           const name = sources.length > 1 && s.label ? s.label : undefined;
           // "First sync running" rather than "Not synced yet", so it doesn't repeat the line below (S11).
-          return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${AD_PLATFORMS[platform].slug}/sync`} name={name} onChanged={onSourceChanged} neverSynced="First sync running" />;
+          return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${AD_PLATFORMS[platform].slug}/sync`} name={name} onChanged={onSourceChanged} neverSynced="First sync running"
+            problem={platform === "META" && s.lastResult?.reason === "permission" && !s.disconnected ? (sync) => <MetaAccessFix workspaceId={workspaceId} brandId={brandId} account={s.label ?? null} canManage={canManage} onSync={sync} /> : undefined} />;
         })}
         {synced.length ? (
           <div className="flex flex-col gap-0.5 text-sm text-muted-foreground">{synced.map((l) => <p key={l}>{l}</p>)}</div>
