@@ -1,9 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
+import { loadRoll, PART } from "@/components/data/rolling-number";
 
-/** What arrives on its own: a card, or a chart (with the figures beside it). */
-export const PART = "[data-card], [data-draw]";
 /** Between two parts that come into view together, and how many of them still wait for the one before. */
 const STEP_MS = 70;
 const MOST = 7;
@@ -28,6 +27,7 @@ export function Entrance(props: ComponentProps<"div">) {
   useLayoutEffect(() => {
     const root = ref.current!;
     if (typeof IntersectionObserver === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    loadRoll();
     const seen = new WeakSet<Element>();
     const observers = new Map<Element | null, IntersectionObserver[]>();
 
@@ -85,5 +85,5 @@ export function Entrance(props: ComponentProps<"div">) {
       for (const o of [...observers.values()].flat()) o.disconnect();
     };
   }, []);
-  return <div ref={ref} {...props} />;
+  return <div ref={ref} data-entrance="" {...props} />;
 }

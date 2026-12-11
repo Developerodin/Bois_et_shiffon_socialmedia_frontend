@@ -91,7 +91,9 @@ export function ChannelReport({ base, conns, id, days, onDays }: { base: string;
   // Not read while the connection is known to be missing: the connect state says so without asking the platform.
   const { load, retry, stale } = useChannelAnalytics(base, id, days, channel.kind === "read" && conn.state !== "off" && conn.state !== "broken");
   const state = panelState(channel, conn.state, load);
-  const wide = useWideRead(base, id, days, !stale && state.kind === "ok" && state.pendingDays === 0);
+  // The days of the numbers on screen: while another range loads, the last ones keep their comparison.
+  const shownDays = stale && "data" in state ? state.data.days : days;
+  const wide = useWideRead(base, id, shownDays, state.kind === "ok" && state.pendingDays === 0);
   const data = "data" in state ? state.data : null;
   const Icon = CHANNEL_ICON[channel.id];
   const showRange = channel.kind === "read" && state.kind !== "disconnected" && state.kind !== "reconnect" && state.kind !== "unavailable";
@@ -114,7 +116,7 @@ export function ChannelReport({ base, conns, id, days, onDays }: { base: string;
         ) : (
           <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50")}>
             {/* key: another account starts a fresh panel (its chart choice included). */}
-            <ReadPanel key={id} channel={channel} state={state} wide={wide} days={stale && data ? data.days : days} retry={retry} />
+            <ReadPanel key={id} channel={channel} state={state} wide={wide} days={shownDays} retry={retry} />
           </div>
         )}
       </div>

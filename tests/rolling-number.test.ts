@@ -2,11 +2,15 @@
 import { cleanup, render } from "@testing-library/react";
 import { gsap } from "gsap/gsap-core";
 import { createElement as h } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { figureIn } from "@/components/data/rolling-number";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { figureIn, loadRoll } from "@/components/data/rolling-number";
 import { AnalyticsMetricCard } from "@/components/social/analytics/analytics-metric-card";
 
 let reduce = false;
+beforeAll(async () => {
+  loadRoll();
+  await import("gsap/gsap-core");
+});
 beforeEach(() => {
   reduce = false;
   window.matchMedia = vi.fn(() => ({ matches: reduce }) as MediaQueryList);
@@ -47,6 +51,28 @@ describe("a rolling figure", () => {
     expect(rolls().filter((t) => t.isActive() || t.progress() < 1)).toHaveLength(1);
     rolls().at(-1)!.progress(1);
     expect(read(container)).toEqual({ real: "€170", seen: true, copy: "" });
+  });
+
+  it("rolls later changes of a figure that came after its card had arrived, and none outside a report", () => {
+    const at = (value: number | null, report = true) => h("div", report ? { "data-entrance": "" } : null, card(value));
+    const { container, rerender } = render(at(null));
+    rerender(at(10));
+    expect(read(container)).toEqual({ real: "€10", seen: true, copy: "" });
+    rerender(at(20));
+    expect(read(container)).toEqual({ real: "€20", seen: false, copy: "€10" });
+    const elsewhere = render(at(10, false));
+    elsewhere.rerender(at(20, false));
+    expect(read(elsewhere.container)).toEqual({ real: "€20", seen: true, copy: "" });
+  });
+
+  it("doesn't roll from a loss to a gain", () => {
+    const format = (v: number) => `${v < 0 ? "-" : ""}€${Math.abs(v)}`;
+    const { container, rerender } = render(card(-5, format));
+    enter(container);
+    expect(read(container).copy).toBe("-€0");
+    rolls().at(-1)!.progress(1);
+    rerender(card(30, format));
+    expect(read(container)).toEqual({ real: "€30", seen: true, copy: "" });
   });
 
   it("leaves nothing running when the page is left half way", () => {
