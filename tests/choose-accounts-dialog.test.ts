@@ -17,7 +17,7 @@ vi.mock("@/components/settings/api", async (importOriginal) => ({ ...(await impo
 
 const { ApiError } = await import("@/components/settings/api");
 const { ConnectionsTab } = await import("@/components/settings/connections-tab");
-const { savedText } = await import("@/components/settings/choose-accounts-dialog");
+const { byCompany, savedText } = await import("@/components/settings/choose-accounts-dialog");
 
 const at = "2026-12-10T10:00:00.000Z";
 const acc = (id: string, name = "Shop", connected = false) => ({ id, name, detail: "EUR", group: null as string | null, note: id === "act_3" ? "Payment due in Meta" : null, selected: connected, connection: connected ? { updatedAt: at, scheduled: 0 } : null });
@@ -180,6 +180,27 @@ it("says what a save did", () => {
   expect(savedText("META_ADS", { ...none, kept: 1 })).toBe("1 Meta Ads account kept the system user token.");
   expect(savedText("META", { connected: 1, kept: 0, disconnected: 2, cancelledPosts: 3 })).toBe("Connected 1 Facebook Page. Disconnected 2 Facebook Pages. 3 scheduled posts were cancelled; schedule them again from the calendar.");
   expect(savedText("YOUTUBE", { ...none, connected: 1, cancelledPosts: 1 })).toBe("Connected 1 YouTube channel. 1 scheduled post was cancelled; schedule it again from the calendar.");
+});
+
+describe("by company", () => {
+  const list = [{ ...acc("act_1", "One", true), group: "Zeta" }, acc("act_2", "Two"), { ...acc("act_4", "Four"), group: "Alpha" }, { ...acc("act_5", "Five"), group: "Zeta" }];
+
+  it("A to Z, the ones without a company last; no headings when Meta names none", () => {
+    expect(byCompany(list).map((g) => [g.company, g.accounts.map((a) => a.id)])).toEqual([["Alpha", ["act_4"]], ["Zeta", ["act_1", "act_5"]], ["No company shown by Meta", ["act_2"]]]);
+    expect(byCompany([acc("act_1"), acc("act_2")]).map((g) => g.company)).toEqual([null]);
+  });
+
+  it("the heading ticks and unticks all its accounts, and is half ticked in between", async () => {
+    api.login.mockResolvedValue({ max: 50, others: [], accounts: list });
+    open();
+    const zeta = await screen.findByRole("checkbox", { name: "Zeta: all accounts" }) as HTMLInputElement;
+    expect([zeta.checked, zeta.indeterminate]).toEqual([false, true]);
+    fireEvent.click(zeta);
+    expect([box("act_1").checked, box("act_5").checked, box("act_4").checked, zeta.checked, zeta.indeterminate]).toEqual([true, true, false, true, false]);
+    fireEvent.click(zeta);
+    expect([box("act_1").checked, box("act_5").checked]).toEqual([false, false]);
+    expect(screen.getByText("1 connected account will be disconnected when you save")).toBeTruthy();
+  });
 });
 
 describe("the other logins", () => {

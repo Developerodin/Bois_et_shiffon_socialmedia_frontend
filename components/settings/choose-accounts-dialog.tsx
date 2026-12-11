@@ -19,6 +19,7 @@ const CHOICE = {
 export type ChoiceProvider = keyof typeof CHOICE;
 export const isChoiceProvider = (p: string | null): p is ChoiceProvider => p !== null && Object.hasOwn(CHOICE, p);
 
+const NO_COMPANY = "No company shown by Meta";
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const named = (a: LoginAccount) => a.name || "Unnamed";
 /** What tells two accounts with one name apart. A Google location's id says nothing to people: its address, if it has one. */
@@ -33,6 +34,17 @@ export function savedText(provider: ChoiceProvider, { connected, kept, disconnec
     disconnected ? `Disconnected ${count(disconnected, one)}.` : null,
     cancelledPosts ? `${count(cancelledPosts, "scheduled post")} ${cancelledPosts === 1 ? "was" : "were"} cancelled; schedule ${cancelledPosts === 1 ? "it" : "them"} again from the calendar.` : null,
   ].filter(Boolean).join(" ");
+}
+
+/** By company, A to Z, the ones without a company last; one unnamed group when the login names no company at all. */
+export function byCompany(list: LoginAccount[]): { company: string | null; accounts: LoginAccount[] }[] {
+  if (!list.some((a) => a.group)) return [{ company: null, accounts: list }];
+  const names = [...new Set(list.flatMap((a) => a.group ?? []))].sort((a, b) => a.localeCompare(b));
+  const none = list.filter((a) => !a.group);
+  return [
+    ...names.map((company) => ({ company, accounts: list.filter((a) => a.group === company) })),
+    ...(none.length ? [{ company: NO_COMPANY, accounts: none }] : []),
+  ];
 }
 
 /**
@@ -74,7 +86,8 @@ export function ChooseAccountsDialog({ workspaceId, brandId, provider, login, on
   const leaving = list.flatMap((a) => (a.connection && !ticked.includes(a) ? [{ ...a, connection: a.connection }] : []));
   const posts = leaving.reduce((n, a) => n + a.connection.scheduled, 0);
   const why = !ticked.length ? (single ? "Pick one to save." : "Tick at least one to save.") : ticked.length > max ? `At most ${max} can be connected.` : null;
-  const set = (a: LoginAccount, on: boolean) => setChanged((c) => ({ ...(single ? Object.fromEntries(list.map((x) => [x.id, false])) : c), [a.id]: on }));
+  const set = (accounts: LoginAccount[], on: boolean) =>
+    setChanged((c) => ({ ...(single ? Object.fromEntries(list.map((a) => [a.id, false])) : c), ...Object.fromEntries(accounts.map((a) => [a.id, on])) }));
 
   function cancel() {
     if (busy) return;
@@ -114,7 +127,7 @@ export function ChooseAccountsDialog({ workspaceId, brandId, provider, login, on
     return (
       <li key={a.id}>
         <label className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
-          <input type={single ? "radio" : "checkbox"} name={single ? "account" : undefined} className="size-4 shrink-0 accent-primary" checked={on} disabled={busy} onChange={() => set(a, single || !on)} />
+          <input type={single ? "radio" : "checkbox"} name={single ? "account" : undefined} className="size-4 shrink-0 accent-primary" checked={on} disabled={busy} onChange={() => set([a], single || !on)} />
           <span className="min-w-0 flex-1">
             <span className="block break-words text-sm">{named(a)}</span>
             <span className="block break-words text-xs text-muted-foreground">{second(provider, a)}</span>
@@ -145,7 +158,23 @@ export function ChooseAccountsDialog({ workspaceId, brandId, provider, login, on
         ) : state.kind === "ready" ? (
           <form onSubmit={(e) => void save(e)} className="flex min-h-0 flex-col gap-4">
             <ul aria-label={words.list} className="min-h-28 divide-y divide-border overflow-y-auto rounded-xl border border-border">
-              {list.map(row)}
+              {byCompany(list).map(({ company, accounts }) => company === null ? accounts.map(row) : (
+                <li key={company}>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 bg-muted/60 px-4 py-2 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      aria-label={`${company}: all accounts`}
+                      className="size-4 shrink-0 accent-primary"
+                      ref={(el) => { if (el) el.indeterminate = accounts.some((a) => ticked.includes(a)) && !accounts.every((a) => ticked.includes(a)); }}
+                      checked={accounts.every((a) => ticked.includes(a))}
+                      disabled={busy}
+                      onChange={(e) => set(accounts, e.target.checked)}
+                    />
+                    <span className="min-w-0 break-words">{company}</span>
+                  </label>
+                  <ul aria-label={company} className="divide-y divide-border border-t border-border">{accounts.map(row)}</ul>
+                </li>
+              ))}
             </ul>
             <p aria-live="polite" className="text-xs text-muted-foreground">
               {single ? why : `${ticked.length} of ${list.length} ticked.${why ? ` ${why}` : ""}`}
