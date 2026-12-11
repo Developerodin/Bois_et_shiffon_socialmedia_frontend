@@ -11,7 +11,7 @@ export function focusSectionHeading(id: string) {
 /** A titled card on the page: h2, optional description and actions, then the body inset by px-5 (no body, no padding). */
 export function PageSection({ id, title, description, actions, className, children }: { id: string; title: string; description?: ReactNode; actions?: ReactNode; className?: string; children?: ReactNode }) {
   return (
-    <section aria-labelledby={`${id}-h`} className="rounded-2xl border border-border bg-card shadow-sm">
+    <section aria-labelledby={`${id}-h`} data-card className="rounded-2xl border border-border bg-card shadow-sm">
       <div className={cn("flex flex-wrap items-start justify-between gap-4 px-5 pt-4", !children && "pb-4")}>
         <div>
           <h2 id={`${id}-h`} className="font-display text-lg font-medium">{title}</h2>

@@ -29,7 +29,7 @@ export function AnalyticsDataNotice({ tone = "info", title, children, action }: 
 export function AnalyticsEmptyState({ icon: I, status, title, children, primary, secondary, aside }: { icon: Icon; status?: ReactNode; title: string; children: ReactNode; primary?: ReactNode; secondary?: ReactNode; aside?: ReactNode }) {
   return (
     <div className="@container/empty">
-      <section aria-label={title} className={cn("grid grid-cols-[minmax(0,1fr)] gap-6 rounded-2xl border border-border bg-card p-5 sm:p-6", aside && "@min-[44rem]/empty:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[44rem]/empty:gap-8")}>
+      <section data-card aria-label={title} className={cn("grid grid-cols-[minmax(0,1fr)] gap-6 rounded-2xl border border-border bg-card p-5 sm:p-6", aside && "@min-[44rem]/empty:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[44rem]/empty:gap-8")}>
         <div className="flex flex-col items-start gap-4">
           <div className="flex items-center gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-muted">

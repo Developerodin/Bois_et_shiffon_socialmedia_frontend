@@ -6,7 +6,7 @@ export type SplitRow = { key: string; name: string; /** Its share of the bars' s
 export function RowBar({ value, top, colour = "var(--chart-1)" }: { value: number; top: number; colour?: string }) {
   return (
     <span aria-hidden className="mt-1 block h-1.5">
-      {value > 0 ? <span className="block h-full min-w-0.5 rounded-r-full" style={{ width: `${(value / top) * 100}%`, background: colour }} /> : null}
+      {value > 0 ? <span data-mark="x" className="block h-full min-w-0.5 rounded-r-full" style={{ width: `${(value / top) * 100}%`, background: colour }} /> : null}
     </span>
   );
 }
@@ -22,7 +22,7 @@ export function SplitTable({ title, hideTitle = false, note, nameHead, columns, 
 }) {
   const top = scale ?? Math.max(...rows.map((r) => r.value), 0);
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div data-draw className="flex min-w-0 flex-col gap-1.5">
       <h3 className={hideTitle ? "sr-only" : "text-sm font-medium"}>{title}</h3>
       {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
       {rows.length ? (

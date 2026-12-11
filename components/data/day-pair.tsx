@@ -142,12 +142,12 @@ function Plots({ points, W, focus, currency, weekly, onFocus }: {
           // Synced with nothing spent: a 1 px tick on the baseline, so it reads apart from an unsynced day.
           if (v <= 0) return <rect key={p.day} x={x} y={ys(0) - 1} width={barW} height={1} className="fill-[var(--chart-1)]" opacity={PARTIAL_OPACITY} />;
           return (
-            <path key={p.day} d={column(x, ys(v), barW, Math.max((v / spendTop) * spendPlotH, 1.5))} className="fill-[var(--chart-1)]" opacity={dimmed(p) ? PARTIAL_OPACITY : focus === null || focus === i ? 1 : DIM_OPACITY} />
+            <path key={p.day} d={column(x, ys(v), barW, Math.max((v / spendTop) * spendPlotH, 1.5))} data-mark="y" className="fill-[var(--chart-1)]" opacity={dimmed(p) ? PARTIAL_OPACITY : focus === null || focus === i ? 1 : DIM_OPACITY} />
           );
         })}
         {/* While a day is read, its readout carries the figures: the peak label steps aside (it would sit under the card). */}
         {points[peak]?.spend && focus === null ? (
-          <text x={Math.min(Math.max(cx(peak), L + 24), W - R - 24)} y={ys(points[peak].spend!) - 6} textAnchor="middle" className="fill-foreground text-xs font-medium tabular-nums">
+          <text data-mark="late" x={Math.min(Math.max(cx(peak), L + 24), W - R - 24)} y={ys(points[peak].spend!) - 6} textAnchor="middle" className="fill-foreground text-xs font-medium tabular-nums">
             {money(points[peak].spend, currency)}
           </text>
         ) : null}
@@ -161,15 +161,17 @@ function Plots({ points, W, focus, currency, weekly, onFocus }: {
           </g>
         ))}
         {cross(2, yr(0))}
-        {roasRuns(points).map((run) =>
-          run.idx.length === 1 ? (
-            <circle key={`p${run.idx[0]}`} cx={cx(run.idx[0])} cy={yr(points[run.idx[0]].roas!)} r={4} className="fill-[var(--chart-1)] stroke-card" strokeWidth={2} opacity={run.dim ? PARTIAL_OPACITY : 1} />
-          ) : (
-            <path key={`l${run.idx[0]}`} d={run.idx.map((i, k) => `${k ? "L" : "M"}${cx(i)},${yr(points[i].roas!)}`).join(" ")} fill="none" stroke="var(--chart-1)" strokeOpacity={run.dim ? PARTIAL_OPACITY : 1} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-          ),
-        )}
+        <g data-mark="line">
+          {roasRuns(points).map((run) =>
+            run.idx.length === 1 ? (
+              <circle key={`p${run.idx[0]}`} cx={cx(run.idx[0])} cy={yr(points[run.idx[0]].roas!)} r={4} className="fill-[var(--chart-1)] stroke-card" strokeWidth={2} opacity={run.dim ? PARTIAL_OPACITY : 1} />
+            ) : (
+              <path key={`l${run.idx[0]}`} d={run.idx.map((i, k) => `${k ? "L" : "M"}${cx(i)},${yr(points[i].roas!)}`).join(" ")} fill="none" stroke="var(--chart-1)" strokeOpacity={run.dim ? PARTIAL_OPACITY : 1} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            ),
+          )}
+        </g>
         {endLabel && focus === null ? (
-          <text x={cx(lastRoas) + 6} y={yr(points[lastRoas].roas!)} dy="0.32em" textAnchor="start" className="fill-foreground text-xs font-medium tabular-nums">
+          <text data-mark="late" x={cx(lastRoas) + 6} y={yr(points[lastRoas].roas!)} dy="0.32em" textAnchor="start" className="fill-foreground text-xs font-medium tabular-nums">
             {endLabel}
           </text>
         ) : null}
@@ -200,7 +202,7 @@ export function DayPair({ points, currency, weekly, title, dataFrom }: { points:
   const label = `${title}, in ${currency}, ${dayLabel(points[0].day)} to ${dayLabel(points[points.length - 1].day)}. Use the left and right arrow keys to read each ${unit}.`;
   const from = dataFrom && dataFrom > points[0].day ? dataFrom : null;
   return (
-    <figure className="flex flex-col gap-3">
+    <figure data-draw className="flex flex-col gap-3">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
         <span>
           <span className="font-medium text-foreground">{title}</span>

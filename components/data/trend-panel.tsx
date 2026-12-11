@@ -67,7 +67,7 @@ export function TrendPanel({ id, days, figures, main, weekly = false, partialKey
           {actions}
         </div>
         {offered.length > 1 ? <SegmentedRadios label="Figure in the big chart" name={`trend-${id}`} size="sm" scrollable value={shown.key} onChange={pick} options={offered.map((f) => ({ value: f.key, label: f.label }))} /> : null}
-        <TrendChart key={key} size="big" days={days} figure={shown} weekly={weekly} title={`${title}, ${dayYear(starts)} to ${dayYear(ends)}`} />
+        <div data-draw><TrendChart key={key} size="big" days={days} figure={shown} weekly={weekly} title={`${title}, ${dayYear(starts)} to ${dayYear(ends)}`} /></div>
         {partialKey && days.some(isPartial) ? (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <span className="inline-block h-0.5 w-3 shrink-0 rounded-full bg-[var(--chart-1)] opacity-60" />
@@ -84,7 +84,7 @@ export function TrendPanel({ id, days, figures, main, weekly = false, partialKey
           figures.length > 2 && figures.length % 3 !== 1 && "@min-[44rem]:grid-cols-3",
         )}>
           {figures.map((f) => (
-            <li key={f.key} className={cn("min-w-0 break-inside-avoid rounded-xl border border-border px-3 pb-2 pt-2.5", f.key === key && "border-control ring-1 ring-inset ring-control")}>
+            <li key={f.key} data-draw className={cn("min-w-0 break-inside-avoid rounded-xl border border-border px-3 pb-2 pt-2.5", f.key === key && "border-control ring-1 ring-inset ring-control")}>
               <button
                 type="button"
                 aria-pressed={f.key === key}
@@ -108,7 +108,7 @@ export function TrendPanel({ id, days, figures, main, weekly = false, partialKey
 
 /** The report tabs' card around a trend panel, as PageSection's. */
 export function ChartCard({ label, children }: { label: string; children: ReactNode }) {
-  return <section aria-label={label} className="flex flex-col gap-5 rounded-2xl border border-border bg-card px-5 py-4 shadow-sm">{children}</section>;
+  return <section data-card aria-label={label} className="flex flex-col gap-5 rounded-2xl border border-border bg-card px-5 py-4 shadow-sm">{children}</section>;
 }
 
 /**

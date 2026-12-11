@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Entrance } from "@/components/data/entrance";
 import { DateRangeFilter, rangeLabel } from "@/components/data/date-range";
 import { AdsTab } from "@/components/performance/ads-tab";
 import { PostsTab } from "@/components/performance/posts-tab";
@@ -162,9 +163,9 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
         </>
       ) : null}
       {filter ? <div className="print:hidden">{filter}</div> : null}
-      <div {...(group ? { role: "tabpanel", id: `performance-panel-${group.key}`, "aria-labelledby": `performance-tab-${group.key}`, tabIndex: 0 } : {})} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background">
+      <Entrance {...(group ? { role: "tabpanel", id: `performance-panel-${group.key}`, "aria-labelledby": `performance-tab-${group.key}`, tabIndex: 0 } : {})} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background">
         {panel}
-      </div>
+      </Entrance>
     </div>
   );
 }

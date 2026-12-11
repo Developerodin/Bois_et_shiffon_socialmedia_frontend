@@ -185,7 +185,8 @@ describe("share donut", () => {
 
   it("two rows with one name, or one called other, each read their own number; the middle is the page's total", () => {
     const { container } = render(h(ShareDonut, { title: "t", what: "visits", rows: [{ key: "other", name: "other", value: 60 }, { key: "x", name: "x", value: 30 }, { key: "x", name: "x", value: 12 }], total: 100 }));
-    const middle = () => container.querySelector("span.text-lg")!.textContent;
+    // What is shown of it: the total stays there, hidden, while a slice is read.
+    const middle = () => [...container.querySelector("span.text-lg")!.childNodes].filter((n) => !(n as Element).classList?.contains("hidden")).map((n) => n.textContent).join("");
     expect(middle()).toBe("100");
     const keys = screen.getAllByRole("listitem");
     fireEvent.pointerEnter(keys[2]);

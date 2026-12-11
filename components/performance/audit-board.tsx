@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight, Gauge, Sparkles } from "lucide-react";
+import { Entrance } from "@/components/data/entrance";
+import { RollingNumber } from "@/components/data/rolling-number";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { fetchAgents } from "@/components/agents/api";
@@ -43,7 +45,7 @@ export function Score({ label, value, big }: { label: string; value: number | nu
   return (
     <div className="flex flex-col">
       <span className={cn("font-display font-medium tabular-nums", big ? "text-4xl" : "text-xl", value == null ? "text-muted-foreground" : scoreTone(value))}>
-        {value ?? "—"}
+        <RollingNumber className="block" text={String(value ?? "—")} />
       </span>
       <span className="text-xs text-muted-foreground">{label}</span>
     </div>
@@ -213,7 +215,7 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
       description={
         report ? (
           <span className="flex items-baseline gap-2">
-            <span className={cn("font-display text-2xl font-medium tabular-nums", scoreTone(report.score))}>{report.score}</span>
+            <span className={cn("font-display text-2xl font-medium tabular-nums", scoreTone(report.score))}><RollingNumber text={String(report.score)} /></span>
             <span>/ 100 · Last run {formatDate(report.createdAt, zones)}</span>
           </span>
         ) : undefined
@@ -358,11 +360,11 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
 
   if (bare) return body;
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
+    <Entrance className="mx-auto flex max-w-6xl flex-col gap-4">
       <PageHeader title={navFor("/performance").title}>
         How findable the brand is, in search engines and in AI assistants, and what to fix first.
       </PageHeader>
       {body}
-    </div>
+    </Entrance>
   );
 }

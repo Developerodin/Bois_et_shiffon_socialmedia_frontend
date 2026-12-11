@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useEffect } from "react";
+import { RollingNumber } from "@/components/data/rolling-number";
 import { money } from "@/components/data/shared";
 import {
   axisTop, bandAt, docked, FALLBACK_W, lineRuns, PARTIAL_OPACITY, spansYears, tickLabel, tipLeft, useDayFocus, useWidth, when, xTickIndexes, type AxisDay,
@@ -167,21 +168,23 @@ const Marks = memo(function Marks(plot: Plot) {
           <text x={L - 8} y={py(v)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">{text}</text>
         </g>
       ))}
-      {lineRuns(values, days.map(isPartial)).map(({ idx, dim }) => {
-        const opacity = dim ? PARTIAL_OPACITY : 1;
-        if (idx.length === 1) {
-          const i = idx[0];
-          return i === last ? null : <circle key={i} cx={cx(i)} cy={py(values[i]!)} r={small ? 3 : 4} className="fill-[var(--chart-1)] stroke-card" strokeWidth={2} opacity={opacity} />;
-        }
-        const line = idx.map((i, k) => `${k ? "L" : "M"}${cx(i).toFixed(1)},${py(values[i]!).toFixed(1)}`).join("");
-        return (
-          <g key={`${idx[0]}-${dim}`}>
-            {figure.area ? <path d={`${line}V${zero.toFixed(1)}H${cx(idx[0]).toFixed(1)}Z`} className="fill-[var(--chart-1)]" opacity={0.1} /> : null}
-            <path d={line} fill="none" stroke="var(--chart-1)" strokeOpacity={opacity} strokeWidth={band < 2 ? 1.25 : 2} strokeLinejoin="round" strokeLinecap="round" />
-          </g>
-        );
-      })}
-      {last >= 0 ? <circle cx={cx(last)} cy={py(values[last]!)} r={4} className="fill-[var(--chart-1)] stroke-card" strokeWidth={2} fillOpacity={isPartial(days[last]) ? PARTIAL_OPACITY : 1} /> : null}
+      <g data-mark="line">
+        {lineRuns(values, days.map(isPartial)).map(({ idx, dim }) => {
+          const opacity = dim ? PARTIAL_OPACITY : 1;
+          if (idx.length === 1) {
+            const i = idx[0];
+            return i === last ? null : <circle key={i} cx={cx(i)} cy={py(values[i]!)} r={small ? 3 : 4} className="fill-[var(--chart-1)] stroke-card" strokeWidth={2} opacity={opacity} />;
+          }
+          const line = idx.map((i, k) => `${k ? "L" : "M"}${cx(i).toFixed(1)},${py(values[i]!).toFixed(1)}`).join("");
+          return (
+            <g key={`${idx[0]}-${dim}`}>
+              {figure.area ? <path d={`${line}V${zero.toFixed(1)}H${cx(idx[0]).toFixed(1)}Z`} className="fill-[var(--chart-1)]" opacity={0.1} /> : null}
+              <path d={line} fill="none" stroke="var(--chart-1)" strokeOpacity={opacity} strokeWidth={band < 2 ? 1.25 : 2} strokeLinejoin="round" strokeLinecap="round" />
+            </g>
+          );
+        })}
+        {last >= 0 ? <circle cx={cx(last)} cy={py(values[last]!)} r={4} className="fill-[var(--chart-1)] stroke-card" strokeWidth={2} fillOpacity={isPartial(days[last]) ? PARTIAL_OPACITY : 1} /> : null}
+      </g>
       {xTicks.map((i) => (
         // The ends' labels keep inside the plot; a Monday's sits under its point.
         <text key={i} x={days.length === 1 ? cx(i) : i === 0 ? L : i === days.length - 1 ? W - R : cx(i)} y={H - 5} textAnchor={days.length === 1 ? "middle" : i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"} className="fill-muted-foreground text-xs">
@@ -252,10 +255,10 @@ export function TrendChart({ days, figure, weekly = false, size, title }: { days
       <rect width={W} height={H} fill="transparent" />
       <Marks {...plot} />
       {at === null ? (
-        <>
+        <g data-mark="late">
           {peak ? <PlotLabel x={peak.x} y={peak.y} anchor="middle">{peakText}</PlotLabel> : null}
           {last >= 0 ? <PlotLabel x={cx(last) + 8} y={py(values[last]!)} anchor="start">{lastText}</PlotLabel> : null}
-        </>
+        </g>
       ) : (
         <>
           <line x1={cx(at)} x2={cx(at)} y1={T - 8} y2={H - B} stroke="var(--muted-foreground)" strokeOpacity={0.5} strokeWidth={1} />
@@ -269,7 +272,7 @@ export function TrendChart({ days, figure, weekly = false, size, title }: { days
   if (small) {
     return (
       <div className="flex flex-col gap-1">
-        <p className="h-5 truncate text-sm tabular-nums">{read ?? <span className="font-medium">{figure.total ?? ""}</span>}</p>
+        <p className="h-5 truncate text-sm tabular-nums">{read}<RollingNumber className={read ? "hidden" : "block truncate font-medium"} text={figure.total ?? ""} /></p>
         <div ref={ref}>{known ? canvas : empty}</div>
       </div>
     );
