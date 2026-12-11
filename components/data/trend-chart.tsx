@@ -9,7 +9,8 @@ import {
 import { purchasesShown } from "@/shared";
 
 /** One day (or Monday week) of a trend. `partial`: why its figures are short ("1 day missing"); `missing`: why it has none. */
-export type TrendDay = AxisDay & { partial?: string | null; missing?: string | null };
+/** `read`: the day's numbers are held, so a figure it lacks doesn't exist (no purchase: no cost per purchase) rather than being unknown. */
+export type TrendDay = AxisDay & { partial?: string | null; missing?: string | null; read?: boolean };
 /** Drawn lighter: figures that are short, or a week the range cuts (its readout says "(3 days)"). */
 export const isPartial = (d: TrendDay) => !!d.partial || (d.days !== undefined && d.days < 7);
 
@@ -122,6 +123,17 @@ export function peakSpot({ peak, last, text, cx, y, L, right }: { peak: number; 
   return at.x - half < L - 4 ? null : at;
 }
 
+/**
+ * The gaps a rate's line is dashed across, as the known days on either side: days that were read but have no such
+ * figure (no purchase, so no cost per purchase). Never over a day that wasn't read, and not for an amount
+ * or a count, where no figure can only mean that.
+ */
+export function bridges(days: TrendDay[], { values, area }: Pick<TrendFigure, "values" | "area">): [number, number][] {
+  if (area) return [];
+  const known = values.flatMap((v, i) => (v === null ? [] : [i]));
+  return known.slice(1).map((to, k): [number, number] => [known[k], to]).filter(([from, to]) => to - from > 1 && days.slice(from + 1, to).every((d) => d.read));
+}
+
 type Plot = { days: TrendDay[]; figure: TrendFigure; weekly: boolean; small: boolean; W: number };
 
 function layout({ days, figure, small, W }: Plot) {
@@ -158,6 +170,7 @@ const Marks = memo(function Marks(plot: Plot) {
   const { days, figure, weekly, small, W } = plot;
   const { H, L, R, plotW, band, cx, py, ticks, last, zero } = layout(plot);
   const { values } = figure;
+  const joined = bridges(days, figure);
   const withYear = spansYears(days);
   const xTicks = small ? [...new Set([0, days.length - 1])] : xTickIndexes(days, W, plotW, weekly);
   return (
@@ -169,6 +182,7 @@ const Marks = memo(function Marks(plot: Plot) {
         </g>
       ))}
       <g data-mark="line">
+        {joined.length ? <path data-bridge="" d={joined.map(([a, b]) => `M${cx(a).toFixed(1)},${py(values[a]!).toFixed(1)}L${cx(b).toFixed(1)},${py(values[b]!).toFixed(1)}`).join("")} fill="none" stroke="var(--chart-1)" strokeOpacity={0.5} strokeWidth={1.25} strokeDasharray="2 3" /> : null}
         {lineRuns(values, days.map(isPartial)).map(({ idx, dim }) => {
           const opacity = dim ? PARTIAL_OPACITY : 1;
           if (idx.length === 1) {
@@ -209,8 +223,8 @@ function PlotLabel({ x, y, anchor, children }: { x: number; y: number; anchor: "
 
 /**
  * One figure per day (or Monday week) as a line on its own axis: 2 px (thinner where a day has under 2 px), a light fill to zero for amounts and counts, three
- * hairlines, only the peak and the last value labelled. A day without a figure is a gap, never joined across and never a
- * zero; a lone day between gaps is a dot; a partial day's line is lighter (day-pair.tsx's ink).
+ * hairlines, only the peak and the last value labelled. A day without a figure is a gap, never a zero: a rate's is dashed
+ * across (bridges), a day that wasn't read is left open; a lone day between gaps is a dot; a partial day's line is lighter (day-pair.tsx's ink).
  *
  * `big`: the pointer or the arrow keys read a day: a card beside the crosshair, or one fixed line above the plot where
  * there is no room for a card (a phone); also announced. `small`: the pointer reads a day in the line above the plot,
