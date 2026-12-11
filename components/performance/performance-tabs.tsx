@@ -10,13 +10,14 @@ import { SalesTab } from "@/components/performance/sales-tab";
 import { SearchTab } from "@/components/performance/search-tab";
 import { WebsiteTab } from "@/components/performance/website-tab";
 import { request } from "@/components/settings/api";
-import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { LoadError, useLoad } from "@/components/settings/shared";
 import { PageHeader } from "@/components/ui/page-header";
 import { PillTabs } from "@/components/ui/pill-tabs";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
-import { ChannelReport } from "@/components/social/analytics/analytics-view";
+import { DateRangeSelector } from "@/components/social/analytics/date-range-selector";
+import { ChannelReport, connected, PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { useChannelConnections } from "@/components/social/channel-connection";
-import type { Range } from "@/lib/analytics-channels";
+import { channelById, type Range } from "@/lib/analytics-channels";
 import { brandApi, PRESETS, presetEnd, presetRange, rangeDays, readRange, useReloadOnFocus, withRange, zoneToday, type DateRange } from "@/lib/data-api";
 import type { DataSourcesDto } from "@/shared";
 import { navFor } from "@/lib/nav";
@@ -106,9 +107,18 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
   let panel: ReactNode = reports;
   let rangeLine: string | null = null;
   let filter: ReactNode = null;
-  if (isChannelView(active)) panel = <div className="@container"><ChannelReport key={active} base={base} conns={conns} id={active} days={channelDays} onDays={setChannelDays} /></div>;
+  if (isChannelView(active)) {
+    panel = <div className="@container"><ChannelReport key={active} base={base} conns={conns} id={active} days={channelDays} /></div>;
+    const channel = channelById(active);
+    const { state: conn } = connected(conns, channel?.kind === "read" ? channel.provider : null);
+    if (conn === "on" || conn === "unknown") filter = <DateRangeSelector value={channelDays} onChange={setChannelDays} />;
+  }
   if (isData) {
-    if (state.kind === "loading") panel = <ListSkeleton label="Loading" />;
+    if (state.kind === "loading") {
+      panel = <PanelSkeleton count={active === "search" ? 4 : active === "website" || active === "sales" ? 6 : 5} line={active === "website" || active === "search" || active === "sales" ? active : active === "posts" ? undefined : "ads"} label="Loading" />;
+      // As large as the date range to come (its days on a second line where it is narrow), so nothing moves.
+      filter = <div aria-hidden className="h-17 @min-[38rem]:h-[38px] @min-[42rem]:h-17 @min-[51rem]:h-[38px]" />;
+    }
     else if (state.kind === "forbidden") panel = <p className="text-sm text-muted-foreground">You can&apos;t see these numbers. Ask a workspace owner for access.</p>;
     else if (state.kind === "error") panel = <LoadError message={state.message} onRetry={reload} />;
     else {
@@ -123,7 +133,7 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
         window.history.replaceState(null, "", withRange(window.location.href, r));
       };
       rangeLine = rangeLabel(range);
-      filter = <DateRangeFilter range={range} end={end} onChange={changeRange} />;
+      filter = <DateRangeFilter range={range} end={end} onChange={changeRange} className="@min-[42rem]:justify-end" />;
       const props = { workspaceId, brandId, canManage, onSourceChanged: reload, range };
       panel =
         active === "search" ? <SearchTab {...props} source={search} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
@@ -136,14 +146,16 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
   }
 
   return (
-    <div data-print-root className="mx-auto flex max-w-6xl flex-col gap-4">
+    <div data-print-root className="mx-auto flex max-w-[100rem] flex-col gap-4">
       <PageHeader title={navFor("/performance").title}>
         How findable the brand is, in search engines and in AI assistants, and how its site, posts and shop are doing.
       </PageHeader>
       <p className="hidden text-sm print:block">
         {[brandName, VIEW_LABEL[active], rangeLine].filter(Boolean).join(" · ")}
       </p>
-      <div className="flex print:hidden">
+      {/* Two rows where there is room; each part drops to a line of its own where there isn't. */}
+      <div className="@container flex flex-col gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 print:hidden">
         <SegmentedRadios
           label="Show"
           name="report-side"
@@ -151,18 +163,19 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
           onChange={(side) => select(side === "reports" ? "reports" : last.analytics ?? groups[0].views[0])}
           options={[{ value: "reports", label: "Reports" }, { value: "analytics", label: "Analytics" }]}
         />
+        {filter ? <div className="flex w-full min-w-0 @min-[42rem]:w-auto @min-[42rem]:flex-1 @min-[42rem]:justify-end">{filter}</div> : null}
       </div>
       {group ? (
-        <>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <PillTabs tabs={groups.map((g) => ({ key: g.key, label: g.label }))} current={group.key} onPick={(k) => select(last.groups[k] ?? groups.find((g) => g.key === k)!.views[0])} idPrefix="performance" label="Analytics" />
           {group.views.length > 1 ? (
-            <div className="flex min-w-0 print:hidden">
+            <div className="flex min-w-0 max-w-full print:hidden">
               <SegmentedRadios key={group.key} label={`${group.label} numbers`} name="report-view" size="sm" scrollable value={active} onChange={select} options={group.views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))} />
             </div>
           ) : null}
-        </>
+        </div>
       ) : null}
-      {filter ? <div className="print:hidden">{filter}</div> : null}
+      </div>
       <Entrance {...(group ? { role: "tabpanel", id: `performance-panel-${group.key}`, "aria-labelledby": `performance-tab-${group.key}`, tabIndex: 0 } : {})} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background">
         {panel}
       </Entrance>

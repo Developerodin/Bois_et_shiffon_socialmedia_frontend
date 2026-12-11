@@ -409,7 +409,7 @@ describe("the pages' days", () => {
 
     it("the title, the dates and the cut weeks' ink follow the range; history from its first day needs no line", () => {
       const trend = search(each, () => [1, 10, 5]);
-      const { container } = render(h(TrendPanel, { id: "w", ...trend, dataFrom: range.from, partialKey: "Lighter" }));
+      const { container } = render(h(TrendPanel, { id: "w", ...trend, dates: true, dataFrom: range.from, partialKey: "Lighter" }));
       const year = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
       const head = container.querySelector("h3")!.parentElement!.textContent!;
       expect(head).toContain("Clicks per week");

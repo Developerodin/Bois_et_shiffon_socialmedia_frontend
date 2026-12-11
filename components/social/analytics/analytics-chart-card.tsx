@@ -30,7 +30,7 @@ export function AnalyticsChartCard({ channel, series, from, to, note }: { channe
   const trend = channelTrend(series, from, to);
   return (
     <section data-card aria-label="Numbers per day" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-      <TrendPanel id={channel} table={trend} {...trend} note={note} />
+      <TrendPanel id={channel} dates table={trend} {...trend} note={note} />
     </section>
   );
 }

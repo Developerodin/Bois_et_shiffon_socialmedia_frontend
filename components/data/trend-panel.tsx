@@ -19,14 +19,15 @@ export type Trend = { days: TrendDay[]; figures: TrendFigure[] };
  * opens it big. The figure shown is remembered per page in this browser (`id`), so a reload keeps it; one that is no
  * longer there falls back to the first. `main`: the figures the buttons offer, when there are too many for a row; any
  * other one picked from its small chart joins them while it is shown. One figure: just the chart.
+ * `dates`: the days the chart covers, said under the title where the page doesn't say them itself.
  * `table`: these days (always days, also under weekly charts) as a closed "By day" table under the charts, for a page that
  * has no days table of its own.
  */
-export function TrendPanel({ id, days, figures, main, weekly = false, partialKey, dataFrom, note, actions, heading: Heading = "h3", table }: {
+export function TrendPanel({ id, days, figures, main, weekly = false, partialKey, dataFrom, note, actions, heading: Heading = "h3", table, dates = false }: {
   id: string; days: TrendDay[]; figures: TrendFigure[]; main?: string[]; weekly?: boolean;
   /** What a lighter line means, said when a day is partial. */ partialKey?: string;
   /** The first day the stored history holds, said when the chart starts before it. */ dataFrom?: string | null;
-  note?: ReactNode; /** On the title's row. */ actions?: ReactNode; heading?: "h2" | "h3"; table?: Trend;
+  note?: ReactNode; /** On the title's row. */ actions?: ReactNode; heading?: "h2" | "h3"; table?: Trend; dates?: boolean;
 }) {
   const { value: wanted, pick } = useStoredChoice<string | null>(`analytics-figure:${id}`, (raw) => raw, null);
   const top = useRef<HTMLDivElement>(null);
@@ -48,6 +49,11 @@ export function TrendPanel({ id, days, figures, main, weekly = false, partialKey
   const ends = weekly ? addDays(end.day, (end.days ?? 7) - 1) : end.day;
   const from = dataFrom && dataFrom > starts ? dataFrom : null;
   const title = `${shown.label} per ${unit}`;
+  const about = [
+    dates ? `${dayYear(starts)} – ${dayYear(ends)}` : null,
+    weekly ? "Monday-to-Sunday weeks, as the range is over 92 days" : null,
+    from ? `Data from ${dayYear(from)}` : null,
+  ].filter(Boolean).join(" · ");
   const open = (k: string) => {
     pick(k);
     top.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -55,18 +61,16 @@ export function TrendPanel({ id, days, figures, main, weekly = false, partialKey
   return (
     <div className="@container flex min-w-0 flex-col gap-4">
       <div ref={top} className="flex min-w-0 scroll-mt-4 flex-col gap-3">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="min-w-0">
             <Heading className={Heading === "h2" ? "font-display text-lg font-medium leading-tight" : "text-base font-semibold leading-tight"}>{title}</Heading>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {dayYear(starts)} – {dayYear(ends)}
-              {weekly ? " · Monday-to-Sunday weeks, as the range is over 92 days" : null}
-              {from ? ` · Data from ${dayYear(from)}` : null}
-            </p>
+            {about ? <p className="mt-0.5 text-xs text-muted-foreground">{about}</p> : null}
           </div>
-          {actions}
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            {offered.length > 1 ? <SegmentedRadios label="Figure in the big chart" name={`trend-${id}`} size="sm" scrollable value={shown.key} onChange={pick} options={offered.map((f) => ({ value: f.key, label: f.label }))} /> : null}
+            {actions}
+          </div>
         </div>
-        {offered.length > 1 ? <SegmentedRadios label="Figure in the big chart" name={`trend-${id}`} size="sm" scrollable value={shown.key} onChange={pick} options={offered.map((f) => ({ value: f.key, label: f.label }))} /> : null}
         <div data-draw><TrendChart key={key} size="big" days={days} figure={shown} weekly={weekly} title={`${title}, ${dayYear(starts)} to ${dayYear(ends)}`} /></div>
         {partialKey && days.some(isPartial) ? (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">

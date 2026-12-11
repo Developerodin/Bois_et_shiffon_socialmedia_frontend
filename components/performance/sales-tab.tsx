@@ -14,6 +14,7 @@ import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
+import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { brandApi, change, daysOf, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { exVatNotes } from "@/lib/performance-summary";
 import { cn } from "@/lib/utils";
@@ -53,7 +54,7 @@ function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; 
 
   let body: React.ReactNode = null;
   let report: React.ReactNode = null;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading sales" />;
+  if (state.kind === "loading") report = <PanelSkeleton count={6} label="Loading sales" />;
   else if (state.kind === "forbidden") body = <p className="text-sm text-muted-foreground">You can&apos;t see sales.</p>;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
   else if (!state.data.currencies.length) body = <p className="text-sm text-muted-foreground">{state.data.unread.length ? "No orders read for these days so far, and some may be missing. The first sync reads the last 60 days and takes a few minutes." : "No orders in these days."}</p>;
@@ -72,11 +73,11 @@ function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; 
   return (
     <div className="flex flex-col gap-4">
       <PageSection
+        quiet
         id="sales"
         title="Sales"
-        className="flex flex-col gap-4"
         description={
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SHOPIFY_ORDERS}/sync`} onChanged={onSourceChanged} />
             <p className="text-xs text-muted-foreground">
               {source.label ? `${source.label} · ` : ""}Days in the brand&apos;s time zone. Test and cancelled orders left out. Amounts include VAT where the shop&apos;s prices do, unless they say excl. VAT.

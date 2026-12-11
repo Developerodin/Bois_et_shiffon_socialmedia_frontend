@@ -10,9 +10,10 @@ import { COUNT, moneyFormat } from "@/components/data/trend-chart";
 import { trendPoints } from "@/components/data/trend-days";
 import { ChartCard, TrendPanel, type Trend } from "@/components/data/trend-panel";
 import { request } from "@/components/settings/api";
-import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { LoadError, useLoad } from "@/components/settings/shared";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
+import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { PageSection } from "@/components/ui/page-section";
 import { brandApi, change, rangeQuery, useReloadOnFocus, zoneToday, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
@@ -38,7 +39,7 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage }: { workspa
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
 
-  if (state.kind === "loading") return <ListSkeleton label="Loading website numbers" />;
+  if (state.kind === "loading") return <PanelSkeleton count={6} line="website" label="Loading website numbers" />;
   if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t see website numbers.</p>;
   if (state.kind === "error") {
     return (
@@ -60,11 +61,14 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage }: { workspa
   // A new range keeps the last figures, dimmed, until its own arrive (as the ads tabs).
   const stale = state.data.asked !== asked;
   return (
-    <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
+    <div aria-busy={stale || undefined} className={cn("@container/site flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
       <WebsiteReport name={property.name} r={report} />
     </div>
   );
 }
+
+const PAIR = "grid grid-cols-[minmax(0,1fr)] gap-4";
+const TWO = "@min-[62rem]/site:grid-cols-2";
 
 /** A split's donut beside its table, or the table alone when there is no split to draw. */
 function Shares({ title, nameHead, columns, rows, total }: { title: string; nameHead: string; columns: string[]; rows: SplitRow[]; total: number }) {
@@ -122,9 +126,12 @@ export function WebsiteReport({ name, r }: { /** Only for people who manage conn
 
   return (
     <>
-      <PageSection id="website" title="Website" description={name ? `${name}, from Google Analytics.` : "From Google Analytics."}>
-        <p className="-mt-3 text-xs text-muted-foreground">{p ? `Compared with ${span(r.previousRange)}.` : `No visits were counted in ${span(r.previousRange)}, so there's no comparison.`}</p>
-      </PageSection>
+      <PageSection
+        quiet
+        id="website"
+        title="Website"
+        description={`${name ? `${name}, from` : "From"} Google Analytics · ${p ? `compared with ${span(r.previousRange)}` : `no visits were counted in ${span(r.previousRange)}, so there's no comparison`}`}
+      />
 
       <AnalyticsMetricGrid count={sales ? 6 : 4} label="Website figures">
         <AnalyticsMetricCard fit label="Visits" value={t.sessions} before={p ? num(p.sessions) : undefined} delta={change(t.sessions, p?.sessions)} />
@@ -156,6 +163,8 @@ export function WebsiteReport({ name, r }: { /** Only for people who manage conn
         ) : null}
       </PageSection>
 
+      {/* Two to a row once each has about 30rem. */}
+      <div className={cn(PAIR, r.steps && TWO)}>
       {r.steps ? (
         <PageSection id="website-steps" title="Steps to a purchase" description="People can skip a step (buying without the cart), so a later step can be larger.">
           <StepFunnel title="People at each step" unit="people" first="of those who looked" empty="Nobody looked at a product in these days." steps={r.steps.map((s) => ({ key: s.step, name: STEP[s.step], count: s.users }))} />
@@ -166,6 +175,9 @@ export function WebsiteReport({ name, r }: { /** Only for people who manage conn
         <Shares title="Devices" nameHead="Device" columns={columns} rows={rows(r.devices, (n) => DEVICE[n] ?? n)} total={t.sessions} />
       </PageSection>
 
+      </div>
+
+      <div className={cn(PAIR, TWO)}>
       <PageSection id="website-pages" title="Landing pages" description="The first page of a visit, top 10.">
         <SplitTable hideTitle title="Landing pages" nameHead="Page" columns={columns} rows={rows(r.pages)} />
       </PageSection>
@@ -173,6 +185,7 @@ export function WebsiteReport({ name, r }: { /** Only for people who manage conn
       <PageSection id="website-countries" title="Top countries">
         <SplitTable hideTitle title="Countries" nameHead="Country" columns={columns} rows={rows(r.countries)} />
       </PageSection>
+      </div>
     </>
   );
 }

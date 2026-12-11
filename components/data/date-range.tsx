@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { addDays, PRESETS, presetRange, rangeDays, type DateRange } from "@/lib/data-api";
+import { cn } from "@/lib/utils";
 import { SEARCH_RANGE_MAX_DAYS } from "@/shared";
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-/** "3 Nov 2026 – 30 Nov 2026": the range's own days, not shifted into the viewer's zone. */
-export const rangeLabel = (r: DateRange) => `${DAY.format(new Date(`${r.from}T00:00:00Z`))} – ${DAY.format(new Date(`${r.to}T00:00:00Z`))}`;
+/** "3 – 30 Nov 2026": the range's own days, not shifted into the viewer's zone. */
+export const rangeLabel = (r: DateRange) => DAY.formatRange(new Date(`${r.from}T00:00:00Z`), new Date(`${r.to}T00:00:00Z`));
 
 /** Why a custom range can't be applied, or "" when it can. Same rules as readRange, so an applied range survives a reload. */
 function customProblem(from: string, to: string, end: string): string {
@@ -20,8 +21,8 @@ function customProblem(from: string, to: string, end: string): string {
   return "";
 }
 
-/** The shared filter: the last 7, 28 or 90 days or 12 months ending on `end` (presetEnd), or Custom: any days up to `end`, at most 366. */
-export function DateRangeFilter({ range, end, onChange }: { range: DateRange; end: string; onChange: (r: DateRange) => void }) {
+/** The shared filter: the last 7, 28 or 90 days or 12 months ending on `end` (presetEnd), or Custom: any days up to `end`, at most 366. `className`: how its rows sit (justify-end). */
+export function DateRangeFilter({ range, end, onChange, className }: { range: DateRange; end: string; onChange: (r: DateRange) => void; className?: string }) {
   const preset = range.to === end && PRESETS.find((n) => n === rangeDays(range));
   const [editing, setEditing] = useState(false);
   const [from, setFrom] = useState(range.from);
@@ -47,10 +48,10 @@ export function DateRangeFilter({ range, end, onChange }: { range: DateRange; en
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        {/* Five choices don't fit a phone: the control keeps its width (labels on one line) and scrolls sideways. */}
-        <div className="max-w-full overflow-x-auto overscroll-x-contain">
+    <div className="flex min-w-0 max-w-full flex-col gap-3">
+      <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1.5", className)}>
+        {/* Five choices don't fit a phone: the control keeps its width (labels on one line) and scrolls sideways (relative: with its sr-only radios inside, which would widen the page). */}
+        <div className="relative max-w-full overflow-x-auto overscroll-x-contain">
           <div className="w-max">
             <SegmentedRadios
               label="Date range"
@@ -64,7 +65,7 @@ export function DateRangeFilter({ range, end, onChange }: { range: DateRange; en
         <span className="text-sm text-muted-foreground">{rangeLabel(range)}</span>
       </div>
       {editing && (
-        <form onSubmit={apply} className="flex flex-wrap items-end gap-3" aria-label="Custom date range">
+        <form onSubmit={apply} className={cn("flex flex-wrap items-end gap-3", className)} aria-label="Custom date range">
           <label className="flex flex-col gap-1 text-sm">
             From
             <Input type="date" value={from} min={addDays(end, -365)} max={end} onChange={(e) => setFrom(e.target.value)} className="w-auto" />
