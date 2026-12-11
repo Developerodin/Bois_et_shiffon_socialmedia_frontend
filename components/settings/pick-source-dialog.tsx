@@ -19,7 +19,7 @@ export function PickSourceDialog({ workspaceId, brandId, provider, logins, onClo
   workspaceId: string;
   brandId: string;
   provider: "GOOGLE_ADS" | "GOOGLE";
-  /** The brand's working Google Ads logins. */
+  /** The brand's working logins of `provider`, the one just connected first. */
   logins: Connection[];
   onClose: () => void;
   onSaved: () => void;
@@ -41,7 +41,7 @@ export function PickSourceDialog({ workspaceId, brandId, provider, logins, onClo
               <Button type="button" variant="outline" onClick={onClose}>Later</Button>
             </DialogFooter>
           </>
-        ) : <SitePicker workspaceId={workspaceId} brandId={brandId} onSaved={onSaved} onCancel={onClose} />}
+        ) : <SitePicker workspaceId={workspaceId} brandId={brandId} connectionId={logins[0]?.id} onSaved={onSaved} onCancel={onClose} />}
       </DialogContent>
     </Dialog>
   );

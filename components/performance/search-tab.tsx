@@ -345,16 +345,16 @@ function MoreRows<R extends SearchMetrics>({ base, range, list, first, rowsOf, t
   );
 }
 
-/** Owners pick the site from the Google account's verified sites; saving starts a 90-day backfill on the server. */
-export function SitePicker({ workspaceId, brandId, current, onSaved, onCancel }: { workspaceId: string; brandId: string; current?: string; onSaved: () => void; onCancel: () => void }) {
+/** Owners pick the site from the Google account's verified sites; saving starts a 90-day backfill on the server. `connectionId`: which Google login; else the first working one. */
+export function SitePicker({ workspaceId, brandId, connectionId, current, onSaved, onCancel }: { workspaceId: string; brandId: string; connectionId?: string; current?: string; onSaved: () => void; onCancel: () => void }) {
   const base = brandApi(workspaceId, brandId);
   const fetcher = useCallback(async () => {
     const { connections } = await request<{ connections: Connection[] }>(connectionsUrl(workspaceId, brandId));
-    const google = connections.find((c) => c.provider === "GOOGLE" && c.status === "ACTIVE");
+    const google = connections.find((c) => c.provider === "GOOGLE" && c.status === "ACTIVE" && (!connectionId || c.id === connectionId));
     if (!google) return { google: null, sites: [] as SearchSiteDto[] };
     const { sites } = await request<SearchSitesDto>(`${base}/google/sites?connectionId=${encodeURIComponent(google.id)}`);
     return { google, sites };
-  }, [workspaceId, brandId, base]);
+  }, [workspaceId, brandId, connectionId, base]);
   const { state, reload } = useLoad(fetcher);
   const [site, setSite] = useState(current ?? "");
   const [busy, setBusy] = useState(false);

@@ -212,20 +212,28 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     window.history.replaceState(null, "", url); // null: Next then keeps its own copy of the URL in step
   }, [notice, login, router]);
 
+  /** For a dialog nothing on the page opened. After Radix's own return of focus, which finds no opener. */
+  const focusHeading = () =>
+    setTimeout(() => {
+      const heading = document.getElementById("connections-h");
+      heading?.setAttribute("tabindex", "-1");
+      heading?.focus();
+    }, 50);
+
   /** The list of a login's accounts closes: its login leaves the URL. Focus goes to the heading (nothing opened it). */
   function closeLogin() {
     const url = new URL(window.location.href);
     url.searchParams.delete("connectLogin");
     url.searchParams.delete("provider");
     window.history.replaceState(null, "", url);
-    rememberFocus("connections-h")({ removed: "connections-h" });
+    focusHeading();
   }
 
-  // Only once the list shows the new login: the pickers read from it.
-  const logins = picking && state.kind === "ready" ? state.data.connections.filter((c) => c.provider === picking && c.status === "ACTIVE") : [];
+  // Only once the list shows the new login: the pickers read from it. The new one first, when the banner names it.
+  const logins = picking && state.kind === "ready" ? state.data.connections.filter((c) => c.provider === picking && c.status === "ACTIVE").sort((a, b) => Number(fresh.has(b.displayName)) - Number(fresh.has(a.displayName))) : [];
   function closePicker() {
     setPicking(null);
-    rememberFocus("connections-h")({ removed: "connections-h" });
+    focusHeading();
   }
 
   async function connect({ provider, kind }: Pick<ProviderInfo, "provider" | "kind">) {

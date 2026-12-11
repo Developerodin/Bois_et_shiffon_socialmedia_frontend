@@ -9,7 +9,8 @@ import { ApiError, errorMessage, settingsApi, type LoginAccount, type LoginSaved
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 
 const TICK = "Tick the ones this brand uses. Only those are connected.";
-/** The providers whose login can return several accounts, and their words. How many may be chosen comes from the server. */
+/** The providers whose login can return several accounts, and their words. How many may be chosen comes from the server.
+ * The same providers as CHOOSES in the server's services/login-choice.ts: one missing here gets no list and no message. */
 const CHOICE = {
   META_ADS: { title: "Choose your ad accounts", hint: TICK, one: "Meta Ads account", list: "Ad accounts" },
   META: { title: "Choose your Facebook Pages", hint: TICK, one: "Facebook Page", list: "Facebook Pages" },
@@ -149,7 +150,7 @@ export function ChooseAccountsDialog({ workspaceId, brandId, provider, login, on
         </DialogHeader>
         {gone ? (
           <>
-            <Notice tone="warning">It expired or was already used. Connect again to choose your accounts. Connections shows what is connected now.</Notice>
+            <Notice tone="warning">It expired or was already used, or you switched to another business since. Connect again to choose your accounts. Connections shows what is connected now.</Notice>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={cancel}>Close</Button>
               <Button type="button" onClick={onConnectAgain}>Connect again</Button>

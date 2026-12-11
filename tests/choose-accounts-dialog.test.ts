@@ -233,6 +233,14 @@ describe("the other logins", () => {
     expect(api.saveLogin).toHaveBeenCalledWith("w1", "b1", { state: "s1", accountIds: [b.id], disconnect: [{ id: a.id, updatedAt: at }] });
   });
 
+  it("focus goes to the heading when it closes, also right after a tick", async () => {
+    open();
+    await screen.findByText("act_3 · EUR");
+    box("act_2").focus();
+    fireEvent.click(button("Cancel"));
+    await waitFor(() => expect(document.activeElement?.id).toBe("connections-h"));
+  });
+
   it("nothing opens for a provider without a list", async () => {
     open("/connections?connectLogin=s1&provider=PINTEREST");
     await screen.findByText("act_1");
@@ -262,6 +270,18 @@ describe("after a Google Ads or Google login", () => {
   it("opens Performance's site picker", async () => {
     google("GOOGLE", "Google")();
     expect(await screen.findByRole("dialog", { name: "Choose your site" })).toBeTruthy();
+  });
+
+  it("with two Google logins, lists the new one's sites, not the older one's", async () => {
+    const mount = google("GOOGLE", "Google");
+    const connections = [{ id: "old", provider: "GOOGLE", displayName: "old@shop.test", ...base }, { id: "new", provider: "GOOGLE", displayName: "ads@shop.test", ...base }];
+    api.connections.mockResolvedValue({ providers: [], connections });
+    const fetched = vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("/google/sites") ? { sites: [{ siteUrl: "https://shop.test/" }] } : { connections }), { headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetched);
+    mount();
+    await screen.findByRole("option", { name: "https://shop.test/" });
+    vi.unstubAllGlobals();
+    expect(fetched.mock.calls.map(([url]) => String(url)).filter((u) => u.includes("/google/sites"))).toEqual([expect.stringContaining("connectionId=new")]);
   });
 
   it("not when Performance doesn't show that tab", async () => {
