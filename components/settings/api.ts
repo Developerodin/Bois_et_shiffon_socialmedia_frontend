@@ -1,6 +1,6 @@
 // Client-side contract for the RBAC API
 // (docs/superpowers/specs/2026-10-21-rbac-api-contract.md). Keep in sync with the route handlers.
-import { NetworkError, send, type SendInit } from "@/lib/net";
+import { NetworkError, send, SLOW_MS, type SendInit } from "@/lib/net";
 import { openPaywall, refusalOf } from "@/lib/paywall";
 import { clearAllRecent } from "@/lib/recent";
 
@@ -289,12 +289,12 @@ export const settingsApi = {
   /** Meta Ads on a System User token from Business Manager (never expires); replaces personal logins in place. */
   connectMetaSystemToken: (w: string, b: string, token: string) =>
     request<{ connections: Connection[] }>(`${brand(w, b)}/integrations/meta-ads/system-token`, json("POST", { token })),
-  /** The accounts a login sees, to choose from after it (`login`: the callback's `connectLogin`). `others`: connected ones it can't see. 410: expired or used. */
+  /** The accounts a login sees, to choose from after it (`login`: the callback's `connectLogin`). `others`: connected ones it can't see. `analytics` (Meta Ads): the account Analytics shows now, null for none; absent from an older server, which doesn't take one either. `keep`: that account, when this login can't see it and it is still connected. 410: expired or used. */
   login: (w: string, b: string, login: string) =>
-    request<{ accounts: LoginAccount[]; max: number; others: string[] }>(`${brand(w, b)}/connections/login?state=${encodeURIComponent(login)}`),
-  /** Connects `accountIds` and disconnects `disconnect`, all or nothing. 409: those connections changed since the list was read. */
-  saveLogin: (w: string, b: string, body: { state: string; accountIds: string[]; disconnect: { id: string; updatedAt: string }[] }) =>
-    request<LoginSaved>(`${brand(w, b)}/connections/login`, json("POST", body)),
+    request<{ accounts: LoginAccount[]; max: number; others: string[]; analytics?: string | null; keep?: { id: string; name: string } | null }>(`${brand(w, b)}/connections/login?state=${encodeURIComponent(login)}`),
+  /** Connects `accountIds` and disconnects `disconnect`, all or nothing; then Meta is asked about the account for Analytics, hence the longer wait. 409: those connections changed since the list was read. */
+  saveLogin: (w: string, b: string, body: { state: string; accountIds: string[]; disconnect: { id: string; updatedAt: string }[]; analytics?: string }) =>
+    request<LoginSaved>(`${brand(w, b)}/connections/login`, { ...json("POST", body), timeoutMs: SLOW_MS }),
   cancelLogin: (w: string, b: string, login: string) =>
     request<void>(`${brand(w, b)}/connections/login?state=${encodeURIComponent(login)}`, { method: "DELETE" }),
   connectShopifyMcp: (w: string, b: string, shop: string) =>
@@ -361,8 +361,8 @@ export type LoginAccount = {
   selected: boolean;
   connection: { updatedAt: string; scheduled: number } | null;
 };
-/** Counts. `kept`: ticked ad accounts that stay on their working system user token. */
-export type LoginSaved = { connected: number; kept: number; disconnected: number; cancelledPosts: number };
+/** Counts. `kept`: ticked ad accounts that stay on their working system user token. `analytics`: false when the account for Analytics couldn't be set (the connections were saved). */
+export type LoginSaved = { connected: number; kept: number; disconnected: number; cancelledPosts: number; analytics?: boolean };
 export type Connection = {
   id: string;
   provider: Provider;
@@ -373,6 +373,8 @@ export type Connection = {
   connectedAt: string;
   /** Moves on status changes and token refreshes too: the last time anything changed on this connection. */
   updatedAt?: string;
+  /** The Meta ad account Analytics shows (one per brand). */
+  inAnalytics?: true;
   /** A Shopify store read through Shopify MCP: products only, no orders. */
   via?: "mcp";
   /** Meta Ads only: the ad account's id ("act_123"), since several can share a name. */

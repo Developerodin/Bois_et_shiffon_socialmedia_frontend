@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeNote, GoogleAdsPicker } from "@/components/performance/ads-tab";
+import { beforeNote } from "@/components/performance/ads-tab";
+import { GoogleAdsPicker } from "@/components/settings/source-pickers";
 import type { Connection } from "@/components/settings/api";
 import type { AdsTotals } from "@/shared";
 
@@ -9,13 +10,6 @@ const login = { id: "c1", provider: "GOOGLE_ADS", displayName: "ads@shop.test", 
 const picker = (logins: Connection[]) => renderToStaticMarkup(createElement(GoogleAdsPicker, { workspaceId: "w", brandId: "b", logins, onSaved: () => {} }));
 
 describe("Google Ads picker", () => {
-  it("without a login: says to connect one first, with the Connections link, and no list", () => {
-    const html = picker([]);
-    expect(html).toContain("Connect a Google Ads login first.");
-    expect(html).toContain('href="/connections"');
-    expect(html).not.toContain("google-ads-login");
-  });
-
   it("with logins: the login choice only; the account list, Save and Refresh list wait for a login", () => {
     const html = picker([login]);
     expect(html).toContain('id="google-ads-login"');

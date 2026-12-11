@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ApiError, errorMessage, settingsApi, type LoginAccount, type LoginSaved, type Provider } from "@/components/settings/api";
-import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
 
 const TICK = "Tick the ones this brand uses. Only those are connected.";
 /** The providers whose login can return several accounts, and their words. How many may be chosen comes from the server.
@@ -27,12 +27,13 @@ const named = (a: LoginAccount) => a.name || "Unnamed";
 const second = (provider: ChoiceProvider, a: LoginAccount) => (provider === "GOOGLE_BUSINESS" ? a.detail ?? `No address on Google (location ${a.id.split("/").pop()})` : [a.id, a.detail].filter(Boolean).join(" · "));
 
 /** What a saved choice did, for the Connections banner. */
-export function savedText(provider: ChoiceProvider, { connected, kept, disconnected, cancelledPosts }: LoginSaved) {
+export function savedText(provider: ChoiceProvider, { connected, kept, disconnected, cancelledPosts, analytics }: LoginSaved) {
   const { one } = CHOICE[provider];
   return [
     connected ? `Connected ${count(connected, one)}.` : null,
     kept ? `${count(kept, one)} kept the system user token.` : null,
     disconnected ? `Disconnected ${count(disconnected, one)}.` : null,
+    analytics === false ? "Analytics couldn't be set to show the chosen account. Press Change ad account below to choose it." : null,
     cancelledPosts ? `${count(cancelledPosts, "scheduled post")} ${cancelledPosts === 1 ? "was" : "were"} cancelled; schedule ${cancelledPosts === 1 ? "it" : "them"} again from the calendar.` : null,
   ].filter(Boolean).join(" ");
 }
@@ -69,13 +70,16 @@ export function ChooseAccountsDialog({ workspaceId, brandId, provider, login, on
     () => settingsApi.login(workspaceId, brandId, login).catch((e: unknown) => {
       if (!(e instanceof ApiError && e.status === 410)) throw e;
       setGone(true);
-      return { accounts: [], max: 0, others: [] };
+      return { accounts: [], max: 0, others: [], analytics: undefined, keep: null };
     }),
     [workspaceId, brandId, login],
   );
   const { state, reload } = useLoad(fetcher);
   // Only what the person changed: an account they left alone follows the list, also when it is read again.
   const [changed, setChanged] = useState<Record<string, boolean>>({});
+  // The account Analytics shows: the one picked here, else the one it shows now, else the only one ticked. One this login
+  // can't see stays the one shown (`keep`) until another is picked: nothing is sent then.
+  const [marked, setMarked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,7 +90,11 @@ export function ChooseAccountsDialog({ workspaceId, brandId, provider, login, on
   const ticked = list.filter((a) => changed[a.id] ?? a.selected);
   const leaving = list.flatMap((a) => (a.connection && !ticked.includes(a) ? [{ ...a, connection: a.connection }] : []));
   const posts = leaving.reduce((n, a) => n + a.connection.scheduled, 0);
-  const why = !ticked.length ? (single ? "Pick one to save." : "Tick at least one to save.") : ticked.length > max ? `At most ${max} can be connected.` : null;
+  // undefined: not Meta Ads, or an older server that can't set it.
+  const shownNow = state.kind === "ready" ? state.data.analytics : undefined;
+  const keep = state.kind === "ready" ? state.data.keep : null;
+  const analytics = shownNow === undefined ? undefined : keep ? ticked.find((a) => a.id === marked) : ticked.length === 1 ? ticked[0] : ticked.find((a) => a.id === marked) ?? ticked.find((a) => a.id === shownNow);
+  const why = !ticked.length ? (single ? "Pick one to save." : "Tick at least one to save.") : ticked.length > max ? `At most ${max} can be connected.` : shownNow !== undefined && !analytics && !keep ? "Choose the account Analytics shows." : null;
   const set = (accounts: LoginAccount[], on: boolean) =>
     setChanged((c) => ({ ...(single ? Object.fromEntries(list.map((a) => [a.id, false])) : c), ...Object.fromEntries(accounts.map((a) => [a.id, on])) }));
 
@@ -107,6 +115,7 @@ export function ChooseAccountsDialog({ workspaceId, brandId, provider, login, on
         state: login,
         accountIds: ticked.map((a) => a.id),
         disconnect: leaving.map((a) => ({ id: a.id, updatedAt: a.connection.updatedAt })),
+        ...(analytics && { analytics: analytics.id }),
       }));
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0;
@@ -180,6 +189,15 @@ export function ChooseAccountsDialog({ workspaceId, brandId, provider, login, on
             <p aria-live="polite" className="text-xs text-muted-foreground">
               {single ? why : `${ticked.length} of ${list.length} ticked.${why ? ` ${why}` : ""}`}
             </p>
+            {shownNow !== undefined && ticked.length > (keep ? 0 : 1) ? (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="login-analytics" className="text-sm font-medium">Show in Analytics</label>
+                <select id="login-analytics" className={selectClass} disabled={busy} value={analytics?.id ?? ""} onChange={(e) => setMarked(e.target.value)}>
+                  {keep ? <option value="">Keep {keep.name || "Unnamed"} ({keep.id})</option> : analytics ? null : <option value="">Choose one of the ticked accounts</option>}
+                  {ticked.map((a) => <option key={a.id} value={a.id}>{named(a)} ({second(provider, a)})</option>)}
+                </select>
+              </div>
+            ) : analytics ? <p className="break-words text-sm">Analytics will show {named(analytics)}.</p> : null}
             {leaving.length ? (
               <Notice tone="warning" title={`${leaving.length} connected ${single ? "location" : "account"}${leaving.length === 1 ? "" : "s"} will be disconnected when you save`}>
                 <ul tabIndex={0} aria-label="Accounts that will be disconnected" className="max-h-20 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

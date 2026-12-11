@@ -17,7 +17,7 @@ import {
 } from "@/components/settings/api";
 import { CONNECT_RETURN_KEY, connectReturnPath } from "@/lib/connect-return";
 import { ChooseAccountsDialog, isChoiceProvider, savedText } from "@/components/settings/choose-accounts-dialog";
-import { PickSourceDialog } from "@/components/settings/pick-source-dialog";
+import { changeLabel, isPickProvider, PickSourceDialog, type PickProvider } from "@/components/settings/pick-source-dialog";
 import { rememberFocus } from "@/components/settings/return-focus";
 import { connectionBadge } from "@/lib/status";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -104,7 +104,7 @@ type Props = {
   notice: { kind: "ok" | "error"; text: string; names?: string[] } | null;
   /** The `ads` flag: only then is the Meta Ads card listed. */
   showAds?: boolean;
-  /** The `data` flag: only then does Performance have the Search Console tab, whose site can be picked after a Google login. */
+  /** The `data` flag: only then does Analytics have the Website and Search views, whose sites are chosen here. */
   showSearch?: boolean;
 };
 
@@ -149,6 +149,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   const [removing, setRemoving] = useState<Connection | null>(null);
   // The disconnect confirm opens from code (no trigger), so Radix can't put focus back on close: remember the opener.
   const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
+  const changeFocus = useRef<ReturnType<typeof rememberFocus> | null>(null); // the same for a Change button
   const [shopifyOpen, setShopifyOpen] = useState(false);
   const [systemOpen, setSystemOpen] = useState(false);
   // A login whose accounts are still to be chosen, and its provider. It stays in the URL until the list is closed, so a
@@ -156,8 +157,10 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   const query = useSearchParams();
   const login = query.get("connectLogin");
   const loginProvider = query.get("provider");
-  // After a Google Ads or Google login: choose the ad account or site right here. Once; a refresh doesn't ask again.
-  const [picking, setPicking] = useState<"GOOGLE_ADS" | "GOOGLE" | null>(null);
+  // Choosing the website or ad account Analytics shows: after a login, from Analytics' link (?pick=) or the Change
+  // button. From the URL once; a refresh doesn't ask again.
+  const [picking, setPicking] = useState<PickProvider | null>(null);
+  const picks = (p: string): p is PickProvider => isPickProvider(p) && (p === "GOOGLE" ? showSearch : showAds);
   const [arrived, setArrived] = useState(false);
   const [shown, setShown] = useState(notice);
   // Hide a disconnected account at once; the list refetch from the database can take seconds.
@@ -183,7 +186,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   // its replaceState put the URL back on Settings under the router.replace to /connections.
   const handledNotice = useRef<typeof notice | string>(null);
   useEffect(() => {
-    const result = notice ?? login;
+    const result = notice ?? login ?? query.get("pick");
     if (!result || handledNotice.current === result) return;
     handledNotice.current = result;
     const url = new URL(window.location.href);
@@ -205,12 +208,12 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     }
     setArrived(true);
     const pick = url.searchParams.get("pick");
-    if (pick === "GOOGLE_ADS" || pick === "GOOGLE") setPicking(pick);
+    if (isPickProvider(pick)) setPicking(pick);
     url.searchParams.delete("pick");
     url.searchParams.delete("connected");
     url.searchParams.delete("connectError");
     window.history.replaceState(null, "", url); // null: Next then keeps its own copy of the URL in step
-  }, [notice, login, router]);
+  }, [notice, login, query, router]);
 
   /** For a dialog nothing on the page opened. After Radix's own return of focus, which finds no opener. */
   const focusHeading = () =>
@@ -229,11 +232,14 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     focusHeading();
   }
 
-  // Only once the list shows the new login: the pickers read from it. The new one first, when the banner names it.
-  const logins = picking && state.kind === "ready" ? state.data.connections.filter((c) => c.provider === picking && c.status === "ACTIVE").sort((a, b) => Number(fresh.has(b.displayName)) - Number(fresh.has(a.displayName))) : [];
+  // Only once the list shows the new login: the pickers read from it. After a login the new one comes first (the latest
+  // changed: the banner names only the provider).
+  const logins = picking && state.kind === "ready" ? state.data.connections.filter((c) => c.provider === picking && c.status === "ACTIVE").sort((a, b) => fresh.size ? (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "") : 0) : [];
   function closePicker() {
     setPicking(null);
-    focusHeading();
+    if (!changeFocus.current) return void focusHeading();
+    changeFocus.current();
+    changeFocus.current = null;
   }
 
   async function connect({ provider, kind }: Pick<ProviderInfo, "provider" | "kind">) {
@@ -276,6 +282,14 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                       Use a system user token
                     </Button>
                   ) : null}
+                  {picks(p.provider) && accounts.some((c) => c.status === "ACTIVE") ? (
+                    <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => {
+                      changeFocus.current = rememberFocus("connections-h");
+                      setPicking(p.provider as PickProvider);
+                    }}>
+                      {changeLabel(p.provider)}
+                    </Button>
+                  ) : null}
                   <Button
                     size="sm"
                     variant={accounts.length ? "outline" : "default"}
@@ -300,6 +314,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                   <StatusBadge tone={connectionBadge(c.status).tone}>{connectionBadge(c.status).label}</StatusBadge>
                   <span className="truncate text-sm">{c.displayName}</span>
                   {c.accountId ? <span className="text-xs text-muted-foreground">{c.accountId}</span> : null}
+                  {c.inAnalytics ? <span className="text-xs text-muted-foreground">Shown in Analytics</span> : null}
                   {c.via === "mcp" ? <span className="text-xs text-muted-foreground">Shopify MCP · products only</span> : null}
                   <span className="text-xs text-muted-foreground">
                     {fresh.has(c.displayName) && c.status === "ACTIVE" ? "just now" : `since ${formatDate(c.connectedAt, zones)}`}
@@ -379,6 +394,12 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           {banner.kind === "ok" && shown?.names && " Agents can now use this account for this brand."}
         </Notice>
       )}
+      {/* From Analytics' link, before anything is connected. */}
+      {!banner && picking && canManage && picks(picking) && state.kind === "ready" && !logins.length ? (
+        <Notice onDismiss={() => setPicking(null)}>
+          {state.data.connections.some((c) => c.provider === picking && !gone.has(c.id)) ? "Reconnect" : "Connect"} {state.data.providers.find((p) => p.provider === picking)?.label ?? "the login"} first. Then you choose what Analytics shows.
+        </Notice>
+      ) : null}
       <LoadedSection
         id="connections"
         title="Connected accounts"
@@ -439,7 +460,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           onSaved={(saved) => {
             closeLogin();
             setError(null);
-            setShown({ kind: "ok", text: savedText(loginProvider, saved) });
+            setShown({ kind: saved.analytics === false ? "error" : "ok", text: savedText(loginProvider, saved) });
             reload();
           }}
           onConnectAgain={() => {
@@ -448,16 +469,18 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           }}
         />
       ) : null}
-      {picking && canManage && (picking === "GOOGLE_ADS" ? showAds : showSearch) && logins.length ? (
+      {picking && canManage && picks(picking) && logins.length ? (
         <PickSourceDialog
           workspaceId={workspaceId}
           brandId={brandId}
           provider={picking}
           logins={logins}
           onClose={closePicker}
-          onSaved={() => {
+          onSaved={(text) => {
             closePicker();
-            setShown({ kind: "ok", text: `${picking === "GOOGLE_ADS" ? "Google Ads account" : "Site"} chosen. Performance shows its numbers after the first sync.` });
+            setError(null);
+            setShown({ kind: "ok", text });
+            reload(); // which account is shown in Analytics
           }}
         />
       ) : null}
@@ -468,6 +491,8 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           onClose={() => setSystemOpen(false)}
           onConnected={(names) => {
             setSystemOpen(false);
+            // Nothing in Analytics yet: ask which of them it shows.
+            if (state.kind === "ready" && !state.data.connections.some((c) => c.inAnalytics)) setPicking("META_ADS");
             setError(null);
             setShown({ kind: "ok", text: `Connected ${names.join(", ")} with the system user token. It doesn't expire.`, names });
             reload();
