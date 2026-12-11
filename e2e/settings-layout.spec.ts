@@ -5,7 +5,7 @@ import { requireThrowawayPort, throwawayPort } from "./support/port-guard";
 /**
  * Settings on the shared frame (settings redesign, Phases 1a and 1b): every tab at the six sizes (and the 838×900 probe
  * for the Members table), the shared pill strip on Settings, Performance and CRM, the read-only user, the unsaved guard on a tab
- * switch, and the tab cache. It only reads: nothing is saved (a picked time zone is left unsaved).
+ * switch, and the tab cache. It only reads: nothing is saved (a picked time zone or language is left unsaved).
  * Run against the throwaway apps on 3900/3901 (fresh database, migrated, seeded, then the server repo's
  * `scripts/settings-fixture.ts`), with `-c playwright.t2.config.ts`, `PLAYWRIGHT_BASE_URL=http://localhost:3900`,
  * `E2E_ROLES=owner,viewer,readonly` (and `E2E_TIME_BASE` for the time specs run beside it), and `WEB_FEATURES` including
@@ -279,6 +279,43 @@ test.describe("owner", () => {
     await timeShows();
   });
 
+  test("a tab switch with an unsaved language asks first; untouched, or picked back, it doesn't", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const post = page.getByLabel("Post language");
+    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog", { name: "Discard unsaved changes?" }));
+    const bar = page.getByRole("region", { name: "Unsaved changes" });
+    const leaves = async () => {
+      await page.getByRole("tab", { name: "Members" }).click();
+      await expect(page.locator("#settings-panel-members")).toBeVisible();
+      await expect(dialog).toBeHidden();
+    };
+
+    // Untouched (the fixture's business never chose: the default pair shows, and can be saved).
+    await openTab(page, "languages");
+    await expect(page.getByRole("button", { name: "Save languages" })).toBeEnabled();
+    await expect(bar).toBeHidden();
+    await leaves();
+
+    // Changed: it asks, and Keep editing stays with the choice.
+    await openTab(page, "languages");
+    const before = await post.inputValue();
+    const other = before === "fr" ? "en" : "fr";
+    await post.selectOption(other);
+    await expect(bar).toBeVisible();
+    await page.getByRole("tab", { name: "Members" }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/[?&]tab=languages\b/);
+    await expect(post).toHaveValue(other);
+
+    // Picked back: nothing to lose.
+    await post.selectOption(before);
+    await expect(bar).toBeHidden();
+    await expect(page.locator("#settings-panel-languages").getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await leaves();
+  });
+
   for (const tab of Object.keys(CACHED)) {
     test(`switching back to ${tab} shows its last data with no skeleton`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -329,9 +366,15 @@ test.describe("read-only user", () => {
     }
     await openTab(page, "roles");
     await expect(page.getByText("Ask an owner or admin to change roles.")).toBeVisible();
+    // Languages and Time & scheduling show their values as text: no control left, not even a disabled one.
+    const controls = (tab: string) => page.locator(`#settings-panel-${tab}`).locator("button, select, input, textarea, fieldset");
     await openTab(page, "languages");
-    await expect(page.getByText("Ask an owner or admin to change these.")).toBeVisible();
+    await expect(page.getByText("Team language: ")).toBeVisible();
+    await expect(page.getByText("Ask someone who edits the business context to change these.")).toBeVisible();
+    await expect(controls("languages")).toHaveCount(0);
     await openTab(page, "timezone");
+    await expect(page.getByText("When the Planner dates the posts it plans.")).toBeVisible();
+    await expect(controls("timezone")).toHaveCount(0);
     await expect(page.getByText("Ask someone who edits the business context or manages campaigns to change these.")).toBeVisible();
     await openTab(page, "connections");
     await expect(page.getByText("Ask someone who manages connections to connect or disconnect accounts.")).toBeVisible();

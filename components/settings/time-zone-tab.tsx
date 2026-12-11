@@ -136,7 +136,8 @@ function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string;
               disabled={saving}
             />
           ) : (
-            <div />
+            // Holds the picker's place for an editor whose zone couldn't be read; read-only people get only the preview.
+            canEdit && <div />
           )}
           <ZonePreview zone={state.kind === "unknown" ? bz.viewer : state.shown} entry={entry} note={previewNote} />
         </div>
