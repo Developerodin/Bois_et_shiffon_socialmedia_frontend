@@ -42,9 +42,9 @@ export function SalesTab({ workspaceId, brandId, range, source, canManage, onSou
 
 function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; range: DateRange; source: DataSourceDto; onSourceChanged: () => void }) {
   const { from, to } = range; // the parent makes a new range object each render; refetch on its days only
-  // A server from before `unread` can't say: every day is then one that may miss orders, never a false 0.
+  // A server from before `unread` can't say: every day is then one that may miss orders, never a false 0, and nothing is compared.
   const fetcher = useCallback(
-    () => request<SalesSummaryDto>(`${base}/sales/summary?${rangeQuery(from, to)}`).then((d) => ({ currencies: d.currencies, unread: d.unread ?? daysOf({ from, to }), range: { from, to } })),
+    () => request<SalesSummaryDto>(`${base}/sales/summary?${rangeQuery(from, to)}`).then((d) => ({ currencies: d.currencies, unread: d.unread ?? daysOf({ from, to }), compare: d.previousCovered ?? false, range: { from, to } })),
     [base, from, to],
   );
   const { state, reload } = useLoad(fetcher);
@@ -59,11 +59,12 @@ function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; 
   else if (!state.data.currencies.length) body = <p className="text-sm text-muted-foreground">No orders in these days. The first sync reads the last 60 days and takes a few minutes.</p>;
   else {
     // Until a new range's numbers land the last ones stay, dimmed and on their own days (as the ads tabs).
-    const { currencies, range: read, unread } = state.data;
+    const { currencies, range: read, unread, compare } = state.data;
     const stale = read.from !== from || read.to !== to;
+    if (!compare) body = <p className="text-xs text-muted-foreground">Some orders from the days before may not have been read, so there&apos;s no comparison with them.</p>;
     report = (
       <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
-        {currencies.map((c) => <CurrencyBlock key={c.currency} c={c} range={read} unread={unread} several={currencies.length > 1} />)}
+        {currencies.map((c) => <CurrencyBlock key={c.currency} c={c} range={read} unread={unread} compare={compare} several={currencies.length > 1} />)}
       </div>
     );
   }
@@ -124,12 +125,14 @@ export function salesTrend(c: SalesCurrency, range: DateRange, unread: string[])
 }
 
 /** Pure given its numbers (exported for tests). */
-export function CurrencyBlock({ c, range, unread, several }: { c: SalesCurrency; range: DateRange; /** SalesSummaryDto's. */ unread: string[]; several: boolean }) {
+export function CurrencyBlock({ c, range, unread, compare, several }: { c: SalesCurrency; range: DateRange; /** SalesSummaryDto's. */ unread: string[]; /** Its previousCovered. */ compare: boolean; several: boolean }) {
   const m = (v: string | number) => money(v, c.currency);
   const head = (v: string | number) => headlineMoney(v, c.currency);
   const { totals: now, previous: before } = c;
+  // "was" only when every order of the period before is sure to be read: a part of them would show a rise that isn't one.
+  const was = (value: string, delta: string | null) => (compare ? { before: value, delta } : {});
   const tile = (label: string, key: "netSales" | "gross" | "refunded") => (
-    <AnalyticsMetricCard fit label={label} value={Number(now[key])} format={head} before={head(before[key])} delta={key === "refunded" ? null : change(Number(now[key]), Number(before[key]))} />
+    <AnalyticsMetricCard fit label={label} value={Number(now[key])} format={head} {...was(head(before[key]), key === "refunded" ? null : change(Number(now[key]), Number(before[key])))} />
   );
   const trend = salesTrend(c, range, unread);
   const sold = new Set(c.days.map((d) => d.day));
@@ -141,8 +144,8 @@ export function CurrencyBlock({ c, range, unread, several }: { c: SalesCurrency;
         <AnalyticsMetricCard fit label="Net sales (excl. VAT)" value={c.netExVat === null ? null : Number(c.netExVat)} format={head} missing="Not known for these days" hint={exVatNotes(c).join(" · ")} />
         {tile("Net sales", "netSales")}
         {tile("Gross sales", "gross")}
-        <AnalyticsMetricCard fit label="Orders" value={now.orders} before={before.orders.toLocaleString()} delta={change(now.orders, before.orders)} />
-        <AnalyticsMetricCard fit label="Average order (net)" value={aov(now)} format={head} before={head(aov(before))} delta={change(aov(now), aov(before))} />
+        <AnalyticsMetricCard fit label="Orders" value={now.orders} {...was(before.orders.toLocaleString(), change(now.orders, before.orders))} />
+        <AnalyticsMetricCard fit label="Average order (net)" value={aov(now)} format={head} {...was(head(aov(before)), change(aov(now), aov(before)))} />
         {tile("Refunded", "refunded")}
       </AnalyticsMetricGrid>
       <ChartCard label={`Sales per ${trend.weekly ? "week" : "day"} in ${c.currency}`}>
