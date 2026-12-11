@@ -42,6 +42,8 @@ it("after Meta refused, coming back to the window doesn't ask again at once", as
   const breakdowns = answer(true);
   render(tab("2026-12-01", [source("s1")]));
   await screen.findByText("Meta is busy.");
+  // The message is drawn a moment before the effect that notes when the load ended.
+  await act(() => new Promise((r) => setTimeout(r, 50)));
   for (let i = 0; i < 3; i++) await act(async () => void window.dispatchEvent(new Event("focus")));
   expect(breakdowns()).toHaveLength(1);
 });
