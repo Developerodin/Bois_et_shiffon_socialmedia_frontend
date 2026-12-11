@@ -4,9 +4,13 @@ import { Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh
 // Scene units: one is the strip's height (at most 12rem). The narrowest wide screen's strip is 2.5 wide: the
 // solids' places (below), this travel and the shadows stay inside it, so nothing rolls out of view.
 const TRAVEL = 0.75;
-const SECONDS = 11;
+// With the last one's later start the whole roll ends within 5 s: longer motion would need a pause button (WCAG 2.2.2).
+const SECONDS = 4;
 
-/** A solid's matte surface with growth rings around its own z axis, a little off centre, so that its turning shows. */
+/**
+ * A solid's matte surface with growth rings around its own z axis, a little off centre, so that its turning shows.
+ * After upgrading three, look at the rings: if it renames one of these includes, they vanish without an error.
+ */
 function wood(light: string, dark: string, rings: number) {
   const material = new MeshStandardMaterial({ color: light, roughness: 0.85 });
   material.onBeforeCompile = (shader) => {
@@ -30,7 +34,7 @@ function wood(light: string, dark: string, rings: number) {
 }
 
 /**
- * Three turned solids rolling slowly along a floor at the bottom of `box`, over and back, each turning by exactly the
+ * Three turned solids rolling slowly along a floor at the bottom of `box`, once, then resting, each turning by exactly the
  * distance it travels. Colours are the page's stone tokens. Draws into `canvas`, whose `gl` context the caller made.
  * Returns the clean-up; a lost context cleans up by itself and leaves the box empty.
  */
@@ -79,12 +83,12 @@ export function rollingSolids(box: HTMLElement, canvas: HTMLCanvasElement, gl: W
   // The front one leaves first. Each step sets the turn from the distance, so it can't slip.
   const roll = gsap.timeline({ paused: true, onUpdate: draw });
   solids.forEach(({ body, r, x }, i) => {
-    roll.to(body.position, { x: x + TRAVEL, duration: SECONDS, ease: "sine.inOut", repeat: -1, yoyo: true, onUpdate: () => { body.rotation.z = (x - body.position.x) / r; } }, i * 0.4);
+    roll.to(body.position, { x: x + TRAVEL, duration: SECONDS, ease: "sine.inOut", onUpdate: () => { body.rotation.z = (x - body.position.x) / r; } }, i * 0.4);
   });
 
   const still = window.matchMedia("(prefers-reduced-motion: reduce)");
   let onScreen = false;
-  const play = () => { roll.paused(still.matches || document.hidden || !onScreen); };
+  const play = () => { roll.paused(still.matches || !onScreen); };
   const seen = new IntersectionObserver(([entry]) => {
     onScreen = entry!.isIntersecting;
     play();
@@ -103,7 +107,6 @@ export function rollingSolids(box: HTMLElement, canvas: HTMLCanvasElement, gl: W
     seen.disconnect();
     size.disconnect();
     still.removeEventListener("change", play);
-    document.removeEventListener("visibilitychange", play);
     canvas.removeEventListener("webglcontextlost", stop);
     canvas.remove();
     for (const mesh of [floor, ...solids.map((s) => s.body.children[0] as Mesh<BufferGeometry, MeshStandardMaterial>)]) {
@@ -115,10 +118,10 @@ export function rollingSolids(box: HTMLElement, canvas: HTMLCanvasElement, gl: W
     if (!gl.isContextLost()) renderer.forceContextLoss();
   };
   still.addEventListener("change", play);
-  document.addEventListener("visibilitychange", play);
   canvas.addEventListener("webglcontextlost", stop);
-  // globals.css: a short fade in, none under reduced motion.
-  canvas.className = "review-fade-in block";
+  // Out of the flow: its fixed pixel size would keep the box from shrinking with the window. The fade is globals.css's,
+  // none under reduced motion.
+  canvas.className = "review-fade-in absolute inset-0";
   box.append(canvas);
   seen.observe(box);
   size.observe(box);

@@ -48,8 +48,8 @@ export function RollingNumber({ value, format }: { value: number; format: (v: nu
 
   return (
     <span className="relative block">
-      <span ref={real}>{format(value)}</span>
-      <span ref={copy} aria-hidden="true" className="absolute inset-0" />
+      <span ref={real} className="print:opacity-100!">{format(value)}</span>
+      <span ref={copy} aria-hidden="true" className="absolute inset-0 select-none print:hidden" />
     </span>
   );
 }

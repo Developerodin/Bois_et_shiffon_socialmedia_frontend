@@ -108,7 +108,7 @@ function MorningLog() {
         Agents draft and check. Nothing is published until someone on your team approves it.
       </p>
       <div className="pointer-events-none hidden min-h-32 flex-1 flex-col justify-end lg:-mr-12 lg:flex">
-        <LoginScene className="max-h-48 flex-1" />
+        <LoginScene className="relative max-h-48 flex-1" />
       </div>
     </aside>
   );

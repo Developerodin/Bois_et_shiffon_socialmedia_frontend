@@ -18,9 +18,11 @@ export function LoginScene({ className }: { className?: string }) {
     const start = () => {
       const canvas = document.createElement("canvas");
       // Asked for here, not by Three.js: without WebGL it would log an error, after a download for nothing.
-      const gl = canvas.getContext("webgl2", { alpha: true, antialias: true });
+      // The last option refuses a WebGL drawn by the processor: too slow for a decoration.
+      const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, failIfMajorPerformanceCaveat: true });
       if (!gl) return;
-      import("./rolling-solids").then((m) => { if (live) stop = m.rollingSolids(box.current!, canvas, gl); }).catch(() => {});
+      const drop = () => gl.getExtension("WEBGL_lose_context")?.loseContext();
+      import("./rolling-solids").then((m) => { if (live) stop = m.rollingSolids(box.current!, canvas, gl); else drop(); }).catch(drop);
     };
     // Safari has no requestIdleCallback.
     const idle = typeof window.requestIdleCallback === "function";
