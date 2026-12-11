@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement as h, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lineRuns } from "@/components/data/day-axis";
@@ -9,10 +9,11 @@ import { averageMoney, COUNT, moneyFormat, percentFormat, POSITION, TIMES, Trend
 import { TrendPanel } from "@/components/data/trend-panel";
 import { BudgetBar } from "@/components/performance/ad-budgets";
 import { adsTrend } from "@/components/performance/ads-days-view";
-import { CurrencyBlock, salesDayHeld, salesTrend } from "@/components/performance/sales-tab";
-import { searchTrend } from "@/components/performance/search-tab";
-import { WebsiteReport } from "@/components/performance/website-tab";
+import { CurrencyBlock, salesHeld, SalesTab, salesTrend } from "@/components/performance/sales-tab";
+import { searchTrend, unreported } from "@/components/performance/search-tab";
+import { siteTrend, WebsiteReport } from "@/components/performance/website-tab";
 import { channelTrend } from "@/components/social/analytics/analytics-chart-card";
+import { daysOf } from "@/lib/data-api";
 import type { AdsDaysCurrency, DataSourceDto, PacingDto, SalesCurrency, SiteAnalytics } from "@/shared";
 
 beforeEach(() => {
@@ -231,9 +232,25 @@ describe("budget bar", () => {
   });
 });
 
+describe("the By day table", () => {
+  it("has rows only while open, and picking a figure doesn't format them again", () => {
+    const format = vi.fn((v: number) => `${v}`);
+    const table = { days: DAYS, figures: [fig("Visits", [1, 2, 3, 4], { format })] };
+    const { container } = render(h(TrendPanel, { id: "t", days: DAYS, figures: [fig("Visits", [1, 2, 3, 4]), fig("Clicks", [1, 1, 1, 1])], table }));
+    expect(container.querySelector("table")).toBeNull();
+    const details = container.querySelector("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    expect(container.querySelectorAll("table tbody tr")).toHaveLength(4);
+    const made = format.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Clicks" }));
+    expect(format).toHaveBeenCalledTimes(made);
+  });
+});
+
 describe("the pages' days", () => {
   const source = (over: Partial<DataSourceDto> = {}) => ({ id: "s", kind: "SHOPIFY_ORDERS", label: "shop", status: "ACTIVE", sync: null, syncedThrough: null, history: null, lastResult: { at: "2026-12-11T04:00:00Z", startedAt: null, okAt: "2026-12-11T04:00:00Z", reason: null, count: 1, error: null }, ...over }) as unknown as DataSourceDto;
-  const held = (day: string, over: Partial<DataSourceDto> = {}) => salesDayHeld(day, source(over), "Europe/Paris");
+  const held = (day: string, over: Partial<DataSourceDto> = {}) => salesHeld(source(over), "Europe/Paris")(day);
   const history = (over: object) => ({ allOrders: true, visibleSince: null, through: null, loading: false, ...over }) as DataSourceDto["history"];
 
   it("sales: sure of the 60 days up to the last sync, unsure past them", () => {
@@ -251,6 +268,25 @@ describe("the pages' days", () => {
 
   const t = (orders: number, net: string) => ({ orders, gross: net, discounts: "0.00", netSales: net, total: net, refunded: "0.00" });
   const sales = (currency: string): SalesCurrency => ({ currency, totals: t(3, "300.00"), previous: t(0, "0.00"), days: [{ day: "2026-12-09", ...t(3, "300.00") }], netExVat: "250.00", exVatFrom: null, exVatMissing: 0 }) as SalesCurrency;
+
+  it("sales: while the history loads, a window's success doesn't vouch for the day before", () => {
+    const loading = { syncedThrough: "2025-06-01", history: history({ loading: true }) };
+    expect([held("2026-12-11", loading), held("2026-12-10", loading), held("2026-12-09", loading)]).toEqual(["part", "part", "full"]);
+  });
+
+  it("sales: the days are judged by what was read when the numbers were asked for, not by a later poll", async () => {
+    const at = (through: string) => source({ syncedThrough: through, history: history({ loading: true, through }) });
+    const row = { ...sales("EUR"), days: [{ day: "2025-06-29", ...t(1, "10.00") }] };
+    const fetched = vi.fn(async (_url: string) => new Response(JSON.stringify({ currencies: [row] }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetched);
+    const tab = (s: DataSourceDto) => h(SalesTab, { workspaceId: "w", brandId: "b", range: { from: "2025-06-28", to: "2025-07-02" }, timeZone: "Europe/Paris", source: s, canManage: false, onSourceChanged: () => {} });
+    const view = render(tab(at("2025-06-30")));
+    const note = /not all be read yet/;
+    await waitFor(() => expect(view.container.textContent).toMatch(note));
+    await act(async () => { view.rerender(tab(at("2025-07-14"))); });
+    expect(fetched.mock.calls.filter(([url]) => String(url).includes("/sales/summary"))).toHaveLength(1);
+    expect(view.container.textContent).toMatch(note);
+  });
 
   it("sales: a day without orders is 0 inside the read days and a gap outside", () => {
     const { figures } = salesTrend(sales("EUR"), { from: "2026-12-08", to: "2026-12-12" }, (d) => held(d));
@@ -273,6 +309,68 @@ describe("the pages' days", () => {
     const { days, figures } = searchTrend({ days: [{ day: "2026-12-01", ...m }, { day: "2026-12-03", ...m }], totals: m }, { from: "2026-12-01", to: "2026-12-03" });
     expect(days).toHaveLength(3);
     expect(figures.map((f) => f.values[1])).toEqual([null, null, null, null]);
+  });
+
+  it("search: the last days without impressions aren't in at Google yet; a quiet day before them, or a quiet range, is a real 0", () => {
+    const d = (day: string, impressions: number) => ({ day, clicks: impressions ? 2 : 0, impressions, ctr: impressions ? 2 / impressions : null, position: impressions ? 9 : null });
+    const list = [d("2026-12-01", 10), d("2026-12-02", 0), d("2026-12-03", 10), d("2026-12-04", 0), d("2026-12-05", 0)];
+    const range = { from: "2026-12-01", to: "2026-12-05" };
+    const { days, figures } = searchTrend({ days: list, totals: list[0] }, range);
+    expect(figures[0].values).toEqual([2, 0, 2, null, null]);
+    expect(days[4].missing).toBe("Not reported by Google yet");
+    const quiet = list.map((x) => d(x.day, 0));
+    expect(unreported(quiet).size).toBe(0);
+    expect(searchTrend({ days: quiet, totals: quiet[0] }, range).figures[0].values).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  describe("past 92 days: Monday weeks", () => {
+    // Thu 13 Aug to Fri 13 Nov 2026: 93 days.
+    const range = { from: "2026-08-13", to: "2026-11-13" };
+    const each = daysOf(range);
+    const search = (days: string[], of: (day: string) => [number, number, number]) =>
+      searchTrend({ days: days.map((day) => { const [clicks, impressions, position] = of(day); return { day, clicks, impressions, ctr: clicks / impressions, position }; }), totals: { clicks: 0, impressions: 0, ctr: null, position: null } }, range);
+
+    it("92 days are days, 93 are weeks; counts are summed and rates come from the sums", () => {
+      expect(searchTrend({ days: [], totals: { clicks: 0, impressions: 0, ctr: null, position: null } }, { from: "2026-08-14", to: range.to }).weekly).toBe(false);
+      // In the week of 17 Aug, Monday has nearly all the impressions.
+      const { weekly, days, figures } = search(each, (day) => (day === "2026-08-17" ? [10, 1000, 2] : [1, 10, 20]));
+      expect(weekly).toBe(true);
+      expect(days.slice(0, 2).map((d) => [d.day, d.days, d.partial ?? null])).toEqual([["2026-08-10", 4, null], ["2026-08-17", 7, null]]);
+      const at = (key: string) => figures.find((f) => f.key === key)!.values[1]!;
+      expect([at("clicks"), at("impressions")]).toEqual([16, 1060]);
+      expect(at("ctr")).toBeCloseTo(16 / 1060, 8);
+      expect(at("position")).toBeCloseTo((2 * 1000 + 20 * 60) / 1060, 8);
+    });
+
+    it("a week with days missing is partial, one without any is a gap", () => {
+      const { days, figures } = search(each.filter((d) => d !== "2026-08-18" && !(d >= "2026-08-24" && d <= "2026-08-30")), () => [1, 10, 5]);
+      expect(days[1].partial).toBe("1 day missing");
+      expect(figures[0].values.slice(1, 4)).toEqual([6, null, 7]);
+    });
+
+    it("the title, the dates and the cut weeks' ink follow the range; history from its first day needs no line", () => {
+      const trend = search(each, () => [1, 10, 5]);
+      const { container } = render(h(TrendPanel, { id: "w", ...trend, dataFrom: range.from, partialKey: "Lighter" }));
+      const year = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+      const head = container.querySelector("h3")!.parentElement!.textContent!;
+      expect(head).toContain("Clicks per week");
+      expect(head).toContain(`${year.format(new Date("2026-08-13"))} – ${year.format(new Date("2026-11-13"))}`);
+      expect(head).not.toContain("Data from");
+      expect(screen.getByText("Lighter")).toBeTruthy();
+      const chart = screen.getByRole("group", { name: /per week/ });
+      fireEvent.keyDown(chart, { key: "Home" });
+      expect(chart.querySelector("[aria-live]")!.textContent).toMatch(/^Week of .*\(4 days\) · 4\.$/);
+    });
+
+    it("sales add up, with the unread days out of them; the website's weeks keep its table in days", () => {
+      const { figures, days } = salesTrend({ ...sales("EUR"), days: [{ day: "2026-08-17", ...t(1, "10.50") }, { day: "2026-08-19", ...t(2, "20.25") }] }, range, (d) => (d === "2026-08-20" ? "no" : "full"));
+      expect(figures.find((f) => f.key === "netSales")!.values.slice(0, 3)).toEqual([0, 30.75, 0]);
+      expect(days[1].partial).toBe("1 day missing");
+      const r = { ...site(true), range, days: each.map((day) => ({ day, sessions: 2, purchases: 1, revenue: 5 })) };
+      const weeks = siteTrend(r);
+      expect(weeks.figures.map((f) => f.values[1])).toEqual([14, 7, 35]);
+      expect(siteTrend(r, false).days).toHaveLength(93);
+    });
   });
 
   it("ads: ten figures; an unsynced day and a cost per purchase without purchases are gaps, zero spend is 0", () => {

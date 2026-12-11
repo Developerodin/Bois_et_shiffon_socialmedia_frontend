@@ -6,8 +6,9 @@ import { headlineMoney, money } from "@/components/data/shared";
 import { ShareDonut } from "@/components/data/share-donut";
 import { SplitTable, type SplitRow } from "@/components/data/split-table";
 import { StepFunnel } from "@/components/data/step-funnel";
-import { COUNT, moneyFormat, type TrendFigure } from "@/components/data/trend-chart";
-import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
+import { COUNT, moneyFormat } from "@/components/data/trend-chart";
+import { trendPoints } from "@/components/data/trend-days";
+import { ChartCard, TrendPanel, type Trend } from "@/components/data/trend-panel";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
@@ -79,13 +80,22 @@ function Shares({ title, nameHead, columns, rows, total }: { title: string; name
   );
 }
 
-/** The report's days as the trend charts draw them. The server fills a day without visits with a real 0; today isn't over. */
-function trendOf(r: SiteAnalytics): { days: { day: string; partial: string | null; missing: string | null }[]; figures: TrendFigure[] } {
+/** The report's days (or weeks, when the range is long) as the trend charts draw them. The server fills a day without visits with a real 0; today isn't over. */
+export function siteTrend(r: SiteAnalytics, weeks?: boolean): Trend & { weekly: boolean } {
   const today = zoneToday(r.timeZone, new Date(r.readAt));
-  const of = (v: (d: SiteAnalytics["days"][number]) => number | null) => r.days.map((d) => (d.day > today ? null : v(d)));
+  const held = new Map(r.days.map((d) => [d.day, d]));
+  type Row = Pick<SiteAnalytics["days"][number], "sessions" | "purchases" | "revenue">;
+  const { weekly, days, rows } = trendPoints<Row>(
+    r.range,
+    (day) => ({ row: day > today ? null : held.get(day) ?? null, partial: day === today ? "day not over yet" : null, missing: day > today ? "Not yet" : undefined }),
+    (list) => list.reduce((t, d) => ({ sessions: t.sessions + d.sessions, purchases: (t.purchases ?? 0) + (d.purchases ?? 0), revenue: (t.revenue ?? 0) + (d.revenue ?? 0) })),
+    weeks,
+  );
+  const of = (v: (d: Row) => number | null) => rows.map((d) => d && v(d));
   const all = r.totals;
   return {
-    days: r.days.map((d) => ({ day: d.day, partial: d.day === today ? "day not over yet" : null, missing: d.day > today ? "Not yet" : null })),
+    weekly,
+    days,
     figures: [
       { key: "visits", label: "Visits", values: of((d) => d.sessions), total: `${num(all.sessions)} in all`, ...COUNT },
       ...(all.revenue === null ? [] : [
@@ -107,6 +117,7 @@ export function WebsiteReport({ name, r }: { /** Only for people who manage conn
     list.map((x) => ({ key: x.name, name: label(x.name), value: x.sessions, cells: [num(x.sessions), ...(sales ? [num(x.purchases), money(x.revenue, currency)] : [])] }));
   const unassigned = r.channels.find((c) => c.name === "Unassigned");
   const share = unassigned && t.sessions ? unassigned.sessions / t.sessions : 0;
+  const trend = siteTrend(r);
   const euros = (v: number) => headlineMoney(v, currency);
 
   return (
@@ -128,8 +139,8 @@ export function WebsiteReport({ name, r }: { /** Only for people who manage conn
         ) : null}
       </AnalyticsMetricGrid>
 
-      <ChartCard label="Website numbers per day">
-        <TrendPanel id="website" heading="h2" table {...trendOf(r)} partialKey="Lighter: the day isn't over yet" />
+      <ChartCard label={`Website numbers per ${trend.weekly ? "week" : "day"}`}>
+        <TrendPanel id="website" heading="h2" table={siteTrend(r, false)} {...trend} partialKey={trend.weekly ? "Lighter: a week not all in range, or not over yet" : "Lighter: the day isn't over yet"} />
         <p className="text-xs text-muted-foreground">
           {r.timeZone ? `Days are in ${r.timeZone} time, and yesterday's numbers can still grow. ` : ""}An engaged visit lasted over 10 seconds, saw two pages or more, or ended in a key action.
           {sales ? " Google Analytics and Meta each claim the same sales in their own way, so never add their purchases together. The shop's own total is under Sales." : ""}

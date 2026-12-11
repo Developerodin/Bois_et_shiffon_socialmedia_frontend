@@ -27,9 +27,10 @@ export function channelTrend(series: ChartSeries[], from: string, to: string): {
  */
 export function AnalyticsChartCard({ channel, series, from, to, note }: { channel: string; series: ChartSeries[]; from: string; to: string; note?: ReactNode }) {
   if (!series.length) return null;
+  const trend = channelTrend(series, from, to);
   return (
     <section aria-label="Numbers per day" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-      <TrendPanel id={channel} table {...channelTrend(series, from, to)} note={note} />
+      <TrendPanel id={channel} table={trend} {...trend} note={note} />
     </section>
   );
 }

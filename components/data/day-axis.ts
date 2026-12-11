@@ -92,9 +92,11 @@ export function lineRuns(values: (number | null)[], dim: boolean[]): { idx: numb
 
 const DAY_WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const DAY_WEEKDAY_YEAR = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+/** How many days of a week the range holds, when it cuts the week: "3 days". */
+const cutTo = (p: AxisDay) => (p.days !== undefined && p.days < 7 ? `${p.days} ${p.days === 1 ? "day" : "days"}` : null);
 /** The readout's day as the Days table writes it ("Sun 22 Nov"), or "Week of 30 Nov (3 days)". */
 export function when(p: AxisDay, weekly: boolean, withYear: boolean) {
-  if (weekly) return `Week of ${tickLabel(p.day, false, withYear)}${p.days !== undefined && p.days < 7 ? ` (${p.days} days)` : ""}`;
+  if (weekly) return `Week of ${tickLabel(p.day, false, withYear)}${cutTo(p) ? ` (${cutTo(p)})` : ""}`;
   return (withYear ? DAY_WEEKDAY_YEAR : DAY_WEEKDAY).format(new Date(`${p.day}T00:00:00Z`));
 }
 

@@ -7,8 +7,10 @@ import {
 } from "@/components/data/day-axis";
 import { purchasesShown } from "@/shared";
 
-/** One day (or Monday week) of a trend. `partial`: why its figures are short ("3 days"); `missing`: why it has none. */
+/** One day (or Monday week) of a trend. `partial`: why its figures are short ("1 day missing"); `missing`: why it has none. */
 export type TrendDay = AxisDay & { partial?: string | null; missing?: string | null };
+/** Drawn lighter: figures that are short, or a week the range cuts (its readout says "(3 days)"). */
+export const isPartial = (d: TrendDay) => !!d.partial || (d.days !== undefined && d.days < 7);
 
 /** How a figure is written: in full (readout), on the axis (`top`: the axis's largest tick) and beside the line. */
 export type TrendFormat = {
@@ -165,7 +167,7 @@ const Marks = memo(function Marks(plot: Plot) {
           <text x={L - 8} y={py(v)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">{text}</text>
         </g>
       ))}
-      {lineRuns(values, days.map((d) => !!d.partial)).map(({ idx, dim }) => {
+      {lineRuns(values, days.map(isPartial)).map(({ idx, dim }) => {
         const opacity = dim ? PARTIAL_OPACITY : 1;
         if (idx.length === 1) {
           const i = idx[0];
@@ -179,7 +181,7 @@ const Marks = memo(function Marks(plot: Plot) {
           </g>
         );
       })}
-      {last >= 0 ? <circle cx={cx(last)} cy={py(values[last]!)} r={4} className="fill-[var(--chart-1)] stroke-card" strokeWidth={2} fillOpacity={days[last].partial ? PARTIAL_OPACITY : 1} /> : null}
+      {last >= 0 ? <circle cx={cx(last)} cy={py(values[last]!)} r={4} className="fill-[var(--chart-1)] stroke-card" strokeWidth={2} fillOpacity={isPartial(days[last]) ? PARTIAL_OPACITY : 1} /> : null}
       {xTicks.map((i) => (
         // The ends' labels keep inside the plot; a Monday's sits under its point.
         <text key={i} x={days.length === 1 ? cx(i) : i === 0 ? L : i === days.length - 1 ? W - R : cx(i)} y={H - 5} textAnchor={days.length === 1 ? "middle" : i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"} className="fill-muted-foreground text-xs">

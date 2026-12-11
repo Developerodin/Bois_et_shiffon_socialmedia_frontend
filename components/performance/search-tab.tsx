@@ -5,8 +5,9 @@ import Link from "next/link";
 import { Table } from "@/components/ui/responsive-table";
 import { RowBar } from "@/components/data/split-table";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
-import { COUNT, percentFormat, POSITION, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
-import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
+import { COUNT, percentFormat, POSITION } from "@/components/data/trend-chart";
+import { trendPoints } from "@/components/data/trend-days";
+import { ByDay, ChartCard, TrendPanel, type Trend } from "@/components/data/trend-panel";
 import { errorMessage, request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { ChooseInConnections } from "@/components/performance/choose-in-connecti
 import { PageSection } from "@/components/ui/page-section";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { cn } from "@/lib/utils";
-import { brandApi, change, daysOf, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
+import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { urlHistoryHref } from "@/lib/seo-links";
 import { tasksApi } from "@/lib/tasks-api";
 import { WriteBrief } from "@/components/performance/seo-brief";
@@ -199,22 +200,30 @@ function SearchNumbers({ base, range, source, onSourceChanged }: { base: string;
     ) : !summary.previousCovered && summary.dataFrom ? (
       <p className="text-xs text-muted-foreground">Search Console data from {dayLabel(summary.dataFrom)}, so there&apos;s no comparison with the days before.</p>
     ) : null;
+    const late = unreported(summary.days);
+    const trend = none ? null : searchTrend(summary, read);
     report = none ? null : (
       <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
         <Totals now={summary.totals} before={summary.previousCovered ? summary.previous : undefined} />
-        <ChartCard label="Search numbers per day">
-          <TrendPanel id="search" heading="h2" {...searchTrend(summary, read)} dataFrom={summary.dataFrom} />
-          <details className="text-sm" open>
-            <summary className="cursor-pointer py-1 text-xs text-muted-foreground hover:text-foreground print:hidden">By day</summary>
-            <div className="mt-2">
+        <ChartCard label={`Search numbers per ${trend!.weekly ? "week" : "day"}`}>
+          <TrendPanel
+            id="search"
+            heading="h2"
+            {...trend!}
+            dataFrom={summary.dataFrom}
+            partialKey="Lighter: a week not all in range, or with days missing"
+            note={late.size ? `The last ${late.size === 1 ? "day isn't" : `${late.size} days aren't`} reported by Google yet, so ${late.size === 1 ? "it is" : "they are"} left out.` : undefined}
+          />
+          <ByDay>
+            {() => (
               <Table
                 head={["Day", "Clicks", "Impressions", "CTR", "Position"]}
                 numeric={[1, 2, 3, 4]}
                 empty="No days in this range."
-                rows={summary.days.map((d) => [dayLabel(d.day), num(d.clicks), num(d.impressions), pct(d.ctr), pos(d.position)])}
+                rows={summary.days.map((d) => (late.has(d.day) ? [dayLabel(d.day), "—", "—", "—", "—"] : [dayLabel(d.day), num(d.clicks), num(d.impressions), pct(d.ctr), pos(d.position)]))}
               />
-            </div>
-          </details>
+            )}
+          </ByDay>
         </ChartCard>
         <TopQueries base={base} range={read} first={queries} />
         <TopPages base={base} range={read} first={pages} />
@@ -230,13 +239,36 @@ function SearchNumbers({ base, range, source, onSourceChanged }: { base: string;
   );
 }
 
-/** The range's days as the trend charts draw them: a day Google's numbers aren't stored for is a gap, never a 0. */
-export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range: DateRange): { days: TrendDay[]; figures: TrendFigure[] } {
+/**
+ * The days at the end without an impression, after the last day that has some: Google is 2 to 3 days late, and the server
+ * stores zeros for a day Google has no row for yet. Empty when no day has any: then the zeros are all there is to show.
+ * Ceiling: a site that really dropped out of Google on the range's last days reads as not reported too.
+ */
+export function unreported(days: SearchSummaryDto["days"]): Set<string> {
+  const last = days.findLastIndex((d) => d.impressions > 0);
+  return new Set(last < 0 ? [] : days.slice(last + 1).map((d) => d.day));
+}
+
+/**
+ * The range's days (or weeks, when it is long) as the trend charts draw them: a day Google's numbers aren't stored for, or
+ * aren't in yet, is a gap, never a 0. A week's click rate and position come from its sums, the position weighted by impressions.
+ */
+export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range: DateRange): Trend & { weekly: boolean } {
   const held = new Map(s.days.map((d) => [d.day, d]));
-  const list = daysOf(range);
-  const of = (v: (d: SearchMetrics) => number | null) => list.map((day) => { const d = held.get(day); return d ? v(d) : null; });
+  const late = unreported(s.days);
+  const { weekly, days, rows } = trendPoints<SearchMetrics>(
+    range,
+    (day) => ({ row: late.has(day) ? null : held.get(day) ?? null, missing: late.has(day) ? "Not reported by Google yet" : held.has(day) ? "No searches showed the site" : "Not synced" }),
+    (list) => {
+      const add = (v: (d: SearchMetrics) => number) => list.reduce((t, d) => t + v(d), 0);
+      const [clicks, impressions] = [add((d) => d.clicks), add((d) => d.impressions)];
+      return { clicks, impressions, ctr: impressions ? clicks / impressions : null, position: impressions ? add((d) => (d.position ?? 0) * d.impressions) / impressions : null };
+    },
+  );
+  const of = (v: (d: SearchMetrics) => number | null) => rows.map((d) => d && v(d));
   return {
-    days: list.map((day) => ({ day, missing: held.has(day) ? "No searches showed the site" : "Not synced" })),
+    weekly,
+    days,
     figures: [
       { key: "clicks", label: "Clicks", values: of((d) => d.clicks), total: `${num(s.totals.clicks)} in all`, ...COUNT },
       { key: "impressions", label: "Impressions", values: of((d) => d.impressions), total: `${num(s.totals.impressions)} in all`, ...COUNT },

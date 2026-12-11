@@ -54,7 +54,7 @@ const DAY_COLUMNS: { label: string; cell: (f: AdsFigures, cur: string, purchases
 /**
  * The Days table (B3): one row per synced day, newest first, in one currency (named in the caption), Meta and Google
  * added (N1); weeks instead when the chart draws weeks (owner, past 92 days; the export stays daily). A partial row
- * carries a "Partial" tag and a short reason on one line ("No Google Ads", a cut week's "3 days"; the full sentence in
+ * carries a "Partial" tag and a short reason on one line ("not all synced", a cut week's "3 days"; the full sentence in
  * its title, the chart's readout and the export's Note, N3). Numbers right-aligned and tabular. Its own scroll past
  * ~12 rows with the header row sticky; sideways with the day column pinned, a fade on the right edge while there is
  * more, and a shadow on the pinned column once scrolled.
@@ -126,7 +126,7 @@ export function adsTrend(c: AdsDaysCurrency): { days: TrendDay[]; figures: Trend
   const average = (v: string | null) => (v === null ? "—" : `${headlineMoney(v, cur)} on average`);
   return {
     weekly: !!c.weeks,
-    days: list.map((d) => ({ day: d.day, days: d.days, partial: partialShort(d), missing: d.figures ? "None" : "Not synced yet" })),
+    days: list.map((d) => ({ day: d.day, days: d.days, partial: d.state === "partial" ? "not all synced" : null, missing: d.figures ? "None" : "Not synced yet" })),
     figures: [
       { key: "spend", label: "Spend", values: of((f) => f.spend), total: `${headlineMoney(t.spend, cur)} in all`, ...moneyFormat(cur) },
       { key: "purchases", label: "Purchases", values: of((f) => f.purchases), total: `${purchases(t.purchases)} in all`, ...PURCHASES },
