@@ -41,7 +41,7 @@ export function AdsBreakdownSections({ base, range }: { base: string; range: Dat
   const { from, to } = range;
   const fetcher = useCallback(() => request<AdsBreakdownDto>(`${base}/ads/breakdown?${rangeQuery(from, to)}`), [base, from, to]);
   const { state, reload } = useLoad(fetcher);
-  useReloadOnFocus(reload, state);
+  useReloadOnFocus(reload, state, { failures: true });
   if (state.kind === "forbidden") return null;
   if (state.kind === "loading" || state.kind === "error") {
     return (
@@ -69,7 +69,10 @@ export function AdsBreakdownReport({ b, currency }: { b: AdsBreakdown; currency:
   // Meta returns age and gender as one list; one table per gender on one shared order keeps ages comparable.
   const ages = [...new Set(b.people.map((p) => p.age))].filter((a) => a !== "Unknown").sort();
   const who = (age: string, gender: string) => b.people.find((p) => p.age === age && p.gender === gender);
-  const top = Math.max(...b.people.map((p) => Number(p.spend)), 0);
+  const shown = b.people.filter((p) => ages.includes(p.age) && (p.gender === "female" || p.gender === "male"));
+  const top = Math.max(...shown.map((p) => Number(p.spend)), 0);
+  const total = (list: AdsSlice[]) => list.reduce((n, p) => n + Number(p.spend), 0);
+  const unknown = total(b.people) - total(shown);
   return (
     <>
       <PageSection id="ads-steps" title="From click to purchase" className="flex flex-col gap-4">
@@ -82,7 +85,7 @@ export function AdsBreakdownReport({ b, currency }: { b: AdsBreakdown; currency:
         <SplitTable
           hideTitle
           title="Steps"
-          note="Counted as actions, not people: one person can add to cart twice."
+          note="Counted as actions, not people: one person can add to cart twice. Meta can also count a purchase by someone who saw the ad without clicking."
           nameHead="Step"
           columns={["Times", "Of link clicks"]}
           rows={b.steps.map((s) => ({ key: s.step, name: STEP[s.step], value: s.count, cells: [s.count.toLocaleString(), clicks ? `${((s.count / clicks) * 100).toFixed(1)}%` : "—"] }))}
@@ -109,6 +112,7 @@ export function AdsBreakdownReport({ b, currency }: { b: AdsBreakdown; currency:
               rows={ages.flatMap((a) => { const p = who(a, g); return p ? [{ key: a, name: a, value: Number(p.spend), cells: cells(p, currency) }] : []; })}
             />
           ))}
+          {unknown >= 0.005 ? <p className="text-xs text-muted-foreground">Not shown: {money(unknown, currency)} spent on people whose age or gender Meta doesn&apos;t know.</p> : null}
         </div>
       </PageSection>
       {countries.length > 1 ? (

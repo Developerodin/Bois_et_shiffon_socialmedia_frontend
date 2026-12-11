@@ -12,12 +12,13 @@ export const rangeQuery = (from: string, to: string) => `from=${encodeURICompone
 /** A focus within this long of the last load doesn't load again (switching windows back and forth). */
 const FOCUS_FRESH_MS = 60_000;
 
-/** Data screens don't poll: they load once and again when the window gets focus back, unless they loaded in the last minute. */
-export function useReloadOnFocus(reload: () => void, state: { kind: string }) {
+/** Data screens don't poll: they load once and again when the window gets focus back, unless they loaded in the last minute.
+ * `failures`: a failed load counts as one too, for a screen that reads a provider live (each try spends its allowance). */
+export function useReloadOnFocus(reload: () => void, state: { kind: string }, { failures = false } = {}) {
   const loadedAt = useRef(0);
   useEffect(() => {
-    if (state.kind === "ready") loadedAt.current = Date.now();
-  }, [state]);
+    if (state.kind === "ready" || (failures && state.kind === "error")) loadedAt.current = Date.now();
+  }, [state, failures]);
   useEffect(() => {
     const onFocus = () => {
       if (Date.now() - loadedAt.current < FOCUS_FRESH_MS) return;

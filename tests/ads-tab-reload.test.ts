@@ -1,0 +1,53 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { AdsTab } from "@/components/performance/ads-tab";
+import type { DataSourceDto } from "@/shared";
+
+/** How often the Meta tab asks Meta: its breakdown is a live read, so a needless one costs the ad account's allowance. */
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) }));
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const source = (id: string, over: Partial<DataSourceDto> = {}): DataSourceDto => ({ id, kind: "META_ADS", status: "ACTIVE", lastResult: null, sync: null, syncedThrough: "2026-12-10", reportsInZone: "Asia/Kolkata", ...over });
+const answer = (refuse: boolean) => {
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    asked.push(String(url));
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    if (url.includes("/ads/breakdown")) return refuse ? json({ detail: "Meta is busy." }, 503) : json({ breakdown: null });
+    if (url.includes("/ads/summary")) return json({ totals: [], previous: [], previousRange: { from: "2026-11-01", to: "2026-11-02" }, byPlatform: [], previousCovered: true });
+    if (url.includes("/ads/campaigns")) return json({ campaigns: [] });
+    if (url.includes("/ads/days")) return json({ currencies: [], synced: { META: { from: "2026-06-01", through: "2026-12-10" } } });
+    return json({ connections: [], providers: [], budgets: [], pacing: [] });
+  }));
+  return () => asked.filter((u) => u.includes("/ads/breakdown"));
+};
+const tab = (from: string, sources: DataSourceDto[]) =>
+  createElement(AdsTab, { workspaceId: "w", brandId: "b", platform: "META", range: { from, to: "2026-12-10" }, sources, canManage: false, canSetBudgets: false, onSourceChanged: () => {} });
+
+it("a new range asks once, for that range; a new account asks again", async () => {
+  const breakdowns = answer(false);
+  const view = render(tab("2026-12-01", [source("s1")]));
+  await waitFor(() => expect(breakdowns()).toHaveLength(1));
+  view.rerender(tab("2026-12-04", [source("s1")]));
+  await waitFor(() => expect(breakdowns()).toHaveLength(2));
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(breakdowns().map((u) => new URL(u, "http://x").searchParams.get("from"))).toEqual(["2026-12-01", "2026-12-04"]);
+  view.rerender(tab("2026-12-04", [source("s1", { status: "OFF" }), source("s2")]));
+  await waitFor(() => expect(breakdowns()).toHaveLength(3));
+});
+
+it("after Meta refused, coming back to the window doesn't ask again at once", async () => {
+  const breakdowns = answer(true);
+  render(tab("2026-12-01", [source("s1")]));
+  await screen.findByText("Meta is busy.");
+  for (let i = 0; i < 3; i++) await act(async () => void window.dispatchEvent(new Event("focus")));
+  expect(breakdowns()).toHaveLength(1);
+});
+
+it("says when the account was disconnected", async () => {
+  answer(false);
+  render(tab("2026-12-01", [source("s1", { disconnected: true })]));
+  expect(await screen.findByText(/was disconnected, so nothing new arrives/)).toBeTruthy();
+});

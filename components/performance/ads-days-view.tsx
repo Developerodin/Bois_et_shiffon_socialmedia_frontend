@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { DayPair } from "@/components/data/day-pair";
 import { money, Stat } from "@/components/data/shared";
-import { campaignParam, campaignQuery, chartPoints, chartTitle, closeHow, parseCampaignParam, partialNote, partialShort, pickCurrency, purchasesFormat, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
+import { campaignParam, campaignQuery, chartPoints, closeHow, parseCampaignParam, partialNote, partialShort, pickCurrency, purchasesFormat, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
@@ -128,11 +128,11 @@ export function AdsDaysSection({ days, base, range, platform }: { days: AdsDaysD
         <h3 id="ads-days-head" className="text-sm font-medium">Days</h3>
         <div className="flex flex-wrap items-center gap-2">
           <CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" />
-          <ExportCsvButton url={`${base}/ads/export?format=xlsx&view=days&${q}`} label="Export days to Excel" filename={`ads-days-${range.from}-${range.to}.xlsx`} />
-          <ExportCsvButton url={`${base}/ads/export?format=csv&view=days&${q}`} label="Export days to CSV" filename={`ads-days-${range.from}-${range.to}.csv`} />
+          <ExportCsvButton url={`${base}/ads/export?format=xlsx&view=days&${q}`} label="Export days to Excel" filename={`${AD_PLATFORMS[platform].slug}-days-${range.from}-${range.to}.xlsx`} />
+          <ExportCsvButton url={`${base}/ads/export?format=csv&view=days&${q}`} label="Export days to CSV" filename={`${AD_PLATFORMS[platform].slug}-days-${range.from}-${range.to}.csv`} />
         </div>
       </div>
-      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={chartTitle(days, !!c.weeks)} dataFrom={syncedFrom(days.synced)} />
+      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}`} dataFrom={syncedFrom(days.synced)} />
       <DaysTable c={c} />
     </section>
   );

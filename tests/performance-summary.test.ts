@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adSourcesOf, adsView, salesView } from "@/lib/performance-summary";
+import { adLinks, adSourcesOf, adsView, salesView } from "@/lib/performance-summary";
 import { timeAgo } from "@/lib/time";
 import type { AdsSummaryDto, AdsTotals, DataSourceDto, SalesCurrency, SalesSummaryDto } from "@/shared";
 
@@ -30,6 +30,13 @@ const currency = (p: Partial<SalesCurrency> & { orders?: number }): SalesCurrenc
   ...p,
 });
 const sales = (c: SalesCurrency[]): SalesSummaryDto => ({ currencies: c });
+
+it("the ad figures link to each platform in use", () => {
+  const google = source({ kind: "GOOGLE_ADS" });
+  expect(adLinks([source(), google]).map((l) => l.tab)).toEqual(["ads", "google-ads"]);
+  expect(adLinks([source({ status: "OFF" }), google]).map((l) => l.tab)).toEqual(["google-ads"]);
+  expect(adLinks([]).map((l) => l.tab)).toEqual(["ads"]);
+});
 
 describe("adsView", () => {
   it("is 'none' with no account, or only switched-off ones", () => {

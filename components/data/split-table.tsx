@@ -27,8 +27,9 @@ export function SplitTable({ title, hideTitle = false, note, nameHead, columns, 
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {rows.map((r) => (
-                  <tr key={r.key}>
+                {rows.map((r, at) => (
+                  // With its place: a provider can give two rows one name ("(not set)").
+                  <tr key={`${at}:${r.key}`}>
                     <th scope="row" className="w-full min-w-36 py-2 pr-3 text-left font-normal">
                       <span className="block break-words [overflow-wrap:anywhere]">{r.name}</span>
                       <span aria-hidden className="mt-1 block h-1.5">

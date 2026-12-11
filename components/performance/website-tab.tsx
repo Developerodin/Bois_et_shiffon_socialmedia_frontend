@@ -28,11 +28,14 @@ const span = (r: DateRange) => DAY.formatRange(new Date(`${r.from}T00:00:00Z`), 
 export function WebsiteTab({ workspaceId, brandId, range, canManage }: { workspaceId: string; brandId: string; range: DateRange; canManage: boolean }) {
   const base = brandApi(workspaceId, brandId);
   const { from, to } = range;
-  const fetcher = useCallback(() => request<SiteAnalyticsDto>(`${base}/google/analytics?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked: `${from}:${to}` })), [base, from, to]);
+  // Counts the choices made here: the numbers of the property before are then the last range's, not this one's.
+  const [choices, setChoices] = useState(0);
+  const asked = `${from}:${to}:${choices}`;
+  const fetcher = useCallback(() => request<SiteAnalyticsDto>(`${base}/google/analytics?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked })), [base, from, to, asked]);
   const { state, reload } = useLoad(fetcher);
-  useReloadOnFocus(reload, state);
+  useReloadOnFocus(reload, state, { failures: true });
   const [picking, setPicking] = useState(false);
-  const picker = <PropertyPicker workspaceId={workspaceId} brandId={brandId} onSaved={() => { setPicking(false); reload(); }} onCancel={() => setPicking(false)} />;
+  const picker = <PropertyPicker workspaceId={workspaceId} brandId={brandId} onSaved={() => { setPicking(false); setChoices((n) => n + 1); }} onCancel={() => setPicking(false)} />;
   const change_ = canManage && !picking ? <Button size="sm" variant="outline" className="print:hidden" onClick={() => setPicking(true)}>Change property</Button> : undefined;
 
   if (state.kind === "loading") return <ListSkeleton label="Loading website numbers" />;
@@ -45,6 +48,9 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage }: { workspa
     );
   }
   const { property, report } = state.data;
+  // A new range or property keeps the last figures, dimmed, until its own arrive (as the ads tabs).
+  const stale = state.data.asked !== asked;
+  if (stale && !report && !picking) return <ListSkeleton label="Loading website numbers" />;
   if (!property || !report || picking) {
     return (
       <PageSection id="website" title="Website" description="Visits, where they came from, and what they bought, from Google Analytics.">
@@ -61,8 +67,6 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage }: { workspa
       </PageSection>
     );
   }
-  // A new range keeps the last figures, dimmed, until its own arrive (as the Ads tab).
-  const stale = state.data.asked !== `${from}:${to}`;
   return (
     <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
       <WebsiteReport name={property.name} r={report} actions={change_} />
@@ -71,8 +75,10 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage }: { workspa
 }
 
 /** The report itself: pure given its numbers (exported for tests). Sales figures are null for people who can't see sales. */
-export function WebsiteReport({ name, r, actions }: { name: string; r: SiteAnalytics; actions?: React.ReactNode }) {
-  const { totals: t, previous: p, currency } = r;
+export function WebsiteReport({ name, r, actions }: { /** Only for people who manage connections. */ name: string | null; r: SiteAnalytics; actions?: React.ReactNode }) {
+  const { totals: t, currency } = r;
+  // No visits at all before: the property hadn't started counting, so there is nothing to compare with (as the ads tabs).
+  const p = r.previous.sessions ? r.previous : null;
   const sales = t.revenue !== null;
   const columns = ["Visits", ...(sales ? ["Purchases", "Revenue"] : [])];
   const rows = (list: SiteRow[], label: (n: string) => string = (n) => n): SplitRow[] =>
@@ -83,16 +89,16 @@ export function WebsiteReport({ name, r, actions }: { name: string; r: SiteAnaly
 
   return (
     <>
-      <PageSection id="website" title="Website" description={`${name}, from Google Analytics.`} actions={actions} className="flex flex-col gap-6">
-        <p className="-mb-4 text-xs text-muted-foreground">Compared with {span(r.previousRange)}.</p>
+      <PageSection id="website" title="Website" description={name ? `${name}, from Google Analytics.` : "From Google Analytics."} actions={actions} className="flex flex-col gap-6">
+        <p className="-mb-4 text-xs text-muted-foreground">{p ? `Compared with ${span(r.previousRange)}.` : `No visits were counted in ${span(r.previousRange)}, so there's no comparison.`}</p>
         <div className={cn("grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 [overflow-wrap:anywhere] max-sm:[&_.text-2xl]:text-xl [&>*]:min-w-0", sales ? "sm:grid-cols-3 lg:grid-cols-5" : "sm:grid-cols-3")}>
-          <Stat label="Visits" value={num(t.sessions)} before={num(p.sessions)} delta={change(t.sessions, p.sessions)} />
-          <Stat label="Visitors" value={num(t.users)} before={num(p.users)} delta={change(t.users, p.users)} />
-          <Stat label="Engaged visits" value={pct(t.engagementRate)} before={pct(p.engagementRate)} />
+          <Stat label="Visits" value={num(t.sessions)} before={p ? num(p.sessions) : undefined} delta={change(t.sessions, p?.sessions)} />
+          <Stat label="Visitors" value={num(t.users)} before={p ? num(p.users) : undefined} delta={change(t.users, p?.users)} />
+          <Stat label="Engaged visits" value={pct(t.engagementRate)} before={p ? pct(p.engagementRate) : undefined} />
           {sales ? (
             <>
-              <Stat label="Purchases" value={num(t.purchases)} before={num(p.purchases)} delta={change(t.purchases, p.purchases)} />
-              <Stat label="Revenue" value={headlineMoney(t.revenue, currency)} before={headlineMoney(p.revenue, currency)} delta={change(t.revenue, p.revenue)} />
+              <Stat label="Purchases" value={num(t.purchases)} before={p ? num(p.purchases) : undefined} delta={change(t.purchases, p?.purchases)} />
+              <Stat label="Revenue" value={headlineMoney(t.revenue, currency)} before={p ? headlineMoney(p.revenue, currency) : undefined} delta={change(t.revenue, p?.revenue)} />
             </>
           ) : null}
         </div>

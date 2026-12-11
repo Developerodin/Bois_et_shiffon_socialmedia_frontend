@@ -153,7 +153,7 @@ function AdAlerts({ alerts, more }: { alerts: { text: string }[]; more: number }
       {alerts.map((a, i) => (
         <li key={i}>{a.text}</li>
       ))}
-      {more > 0 && <li className="text-muted-foreground">{n(more)} more in the Ads tab</li>}
+      {more > 0 && <li className="text-muted-foreground">{n(more)} more in Growth reports</li>}
     </ul>
   );
 }

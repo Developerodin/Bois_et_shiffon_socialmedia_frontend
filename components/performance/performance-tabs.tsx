@@ -19,7 +19,7 @@ import type { Range } from "@/lib/analytics-channels";
 import { brandApi, PRESETS, presetEnd, presetRange, rangeDays, readRange, useReloadOnFocus, withRange, zoneToday, type DateRange } from "@/lib/data-api";
 import type { DataSourcesDto } from "@/shared";
 import { navFor } from "@/lib/nav";
-import { groupsOf, isChannelView, VIEW_LABEL, type ReportView } from "@/lib/report-views";
+import { groupsOf, isChannelView, VIEW_LABEL, viewOf, type ReportView } from "@/lib/report-views";
 
 /** How often the sources are read again while a run is queued or running. */
 const POLL_MS = 5_000;
@@ -62,7 +62,7 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
   reports: ReactNode;
 }) {
   // The tab is read from the URL, so a link to another ?tab= (the sidebar's agents) switches it on this page too.
-  const urlTab = useSearchParams().get("tab");
+  const urlTab = viewOf(useSearchParams());
   const active = tabs.find((t) => t === urlTab) ?? tabs[0];
   /** A preset's length once one is pressed (each tab ends it on its own presetEnd), or the custom days as chosen. */
   const [picked, setPicked] = useState<number | DateRange | null>(null);

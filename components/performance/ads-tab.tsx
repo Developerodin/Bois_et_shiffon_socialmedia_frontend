@@ -41,33 +41,29 @@ export const PLATFORM_NOTE: Record<AdBudgetPlatform, string> = {
   GOOGLE: "Google Ads: purchases are conversions in the Purchase category only, as Google attributes them, so they can be fractional and keep growing for up to 30 days.",
 };
 /**
- * The line above the totals, in Search's words (review S10): "Compared with …" when any total is compared (and a word
- * when only some platforms are); else why nothing is (owner: no comparison against days before an account's synced
- * history), from the day the history covers every synced platform.
+ * The line above the totals, in Search's words (review S10): "Compared with …" when they are compared; else why not
+ * (owner: no comparison against days before an account's synced history), from the day the history starts.
  */
 export function beforeNote(summary: AdsSummaryDto, synced: AdsDaysDto["synced"]): string {
   const span = DAY.formatRange(new Date(`${summary.previousRange.from}T00:00:00Z`), new Date(`${summary.previousRange.to}T00:00:00Z`));
-  const anyCompared = summary.previousCovered || (summary.byPlatform ?? []).some((b) => b.previousCovered);
-  if (!anyCompared) {
+  if (!summary.previousCovered) {
     const froms = Object.values(synced).flatMap((w) => (w ? [w.from] : []));
     const from = froms.length ? froms.reduce((a, b) => (a > b ? a : b)) : null;
     return from ? `Ad data from ${dayLabel(from)}, so there's no comparison with ${span}.` : `No comparison: ${span} is before the synced ad history.`;
   }
-  return `Compared with ${span}.${summary.previousCovered ? "" : " Totals that start before an account's synced history aren't compared."}`;
+  return `Compared with ${span}.`;
 }
-export const adsTitle = (platforms: AdBudgetPlatform[]) => (platforms.length === 1 ? AD_PLATFORMS[platforms[0]].label : "Meta and Google Ads");
 /** How the euro amounts were made. */
 export function eurosNote(euros: AdsEuros[]): string {
   const old = euros.flatMap((e) => (e.staleRateFrom ? [e.staleRateFrom] : [])).sort()[0];
-  return `Euro amounts are approximate: each day's spend at that day's European Central Bank rate.${old ? ` Some use a rate from ${dayLabel(old)}.` : ""}`;
+  return `Euro amounts are approximate: each day's amounts at that day's European Central Bank rate.${old ? ` Some use a rate from ${dayLabel(old)}.` : ""}`;
 }
-/** The per-platform totals under the combined ones: only with two platforms (one platform's would repeat them). */
-export const platformSplit = (summary: AdsSummaryDto) => ((summary.byPlatform ?? []).length > 1 ? summary.byPlatform : []);
 
 /** `compare` false: the previous period starts before the synced history, so no "was" figures (owner). */
 function Totals({ now, prev, compare, euros }: { now: AdsTotals; prev: AdsTotals | undefined; compare: boolean; euros?: AdsEuros }) {
   const c = now.currency;
-  const eur = (v: string | null | undefined) => (v == null ? undefined : Number(v).toLocaleString(undefined, { style: "currency", currency: "EUR", maximumFractionDigits: 0 }));
+  // Cents only on small amounts: €0.45 a purchase is not "€0".
+  const eur = (v: string | null | undefined) => (v == null ? undefined : Number(v).toLocaleString(undefined, { style: "currency", currency: "EUR", maximumFractionDigits: Number(v) < 100 ? 2 : 0 }));
   const was = <T,>(v: T) => (compare ? v : undefined);
   return (
     // On a phone the figures step down to text-xl so "US$1,401.30" fits its half; min-w-0 and wrap-anywhere only as
@@ -93,7 +89,7 @@ export function ratioLine(r: ShopRevenueOverSpend): string {
     return `Shop revenue ÷ ad spend: — (${why}).`;
   }
   const stale = r.staleRateFrom ? ` Uses an exchange rate from ${dayLabel(r.staleRateFrom)}.` : "";
-  return `Shop revenue ÷ ad spend: ${r.ratio.toFixed(2)}× (net sales without VAT ÷ spend in ${r.currency}; Shopify days and ad account days may differ by a few hours).${stale}`;
+  return `Shop revenue ÷ ad spend: ${r.ratio.toFixed(2)}× (net sales without VAT ÷ all ad spend, Meta and Google together, in ${r.currency}; Shopify days and ad account days may differ by a few hours).${stale}`;
 }
 
 // ---- the tab ------------------------------------------------------------------------------------------------------
@@ -111,7 +107,8 @@ const dayLabel = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
 export function AdsTab({ workspaceId, brandId, platform, range: days, sources: all, canManage, canSetBudgets, onSourceChanged }: { workspaceId: string; brandId: string; platform: AdBudgetPlatform; range: DateRange; sources: DataSourceDto[]; canManage: boolean; canSetBudgets: boolean; onSourceChanged: () => void }) {
   const base = brandApi(workspaceId, brandId);
   const { from, to } = days;
-  const sources = all.filter((s) => platformOf(s.kind) === platform);
+  // An account switched off for another one (saveAdSource) no longer counts here.
+  const sources = all.filter((s) => platformOf(s.kind) === platform && s.status !== "OFF");
   const range = `${rangeQuery(from, to)}&platform=${platform}`;
   const fetcher = useCallback(
     () =>
@@ -141,7 +138,8 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
     // label over the old figures at full ink (M6). Read against the figures' own range.
     const stale = state.data.range.from !== from || state.data.range.to !== to;
     const tab = <AdsTabBody {...{ workspaceId, brandId, platform, sources, canManage, canSetBudgets, onSourceChanged }} days={state.data.range} data={state.data} onOpenCampaign={campaignParam.show} />;
-    body = stale ? <div aria-busy="true" className="opacity-50 transition-opacity">{tab}</div> : tab;
+    // Always the same wrapper: adding and removing it would mount the tab again, and its live Meta read with it.
+    body = <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50")}>{tab}</div>;
   }
   return (
     <>
@@ -163,14 +161,13 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
   const { summary, campaigns, days: daysView } = data;
   // Budgets can be set before an ad account is connected (pacing then says there is no data yet).
   const budgets = <AdBudgets base={base} month={to.slice(0, 7)} platform={platform} canEdit={canSetBudgets} />;
-  const platforms = PLATFORM_LIST.filter((p) => sources.some((s) => platformOf(s.kind) === p));
   if (!sources.length) {
     return (
       <div className="flex flex-col gap-4">
         {canManage ? (
           <AdPicker workspaceId={workspaceId} brandId={brandId} platform={platform} onSaved={onSourceChanged} />
         ) : (
-          <EmptyState icon={Megaphone} title={`No ${AD_PLATFORMS[platform].label} account connected`} description="Ask a workspace owner to connect one to see spend, purchases and ROAS here." />
+          <EmptyState icon={Megaphone} title={`No ${AD_PLATFORMS[platform].label} account connected`} description={platform === "GOOGLE" ? "It may still have to be switched on for this app. Ask a workspace owner." : "Ask a workspace owner to connect one to see spend, purchases and ROAS here."} />
         )}
         {budgets}
       </div>
@@ -178,11 +175,10 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
   }
 
   // Its login was disconnected: the figures held so far stay, with the choice of another account above them.
-  const lost = !sources.some((s) => s.status !== "OFF" && !s.disconnected);
+  const lost = !sources.some((s) => !s.disconnected);
   const currencies = summary.totals.map((t) => t.currency).join(", ");
-  const zones = (p: AdBudgetPlatform) => [...new Set(sources.filter((s) => platformOf(s.kind) === p).map((s) => s.reportsInZone).filter(Boolean))].join(", ");
+  const zones = [...new Set(sources.map((s) => s.reportsInZone).filter(Boolean))].join(", ");
   const empty = !summary.totals.length && !campaigns.length;
-  const split = platformSplit(summary);
   const synced = syncLines(daysView.synced, days, sources);
   const campaignPurchases = purchasesFormat(campaigns.map((c) => c.purchases));
 
@@ -196,24 +192,22 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
       ) : null}
       <PageSection
         id="ads"
-        title={adsTitle(platforms)}
+        title={AD_PLATFORMS[platform].label}
         description={currencies ? `${ADS_CURRENCY_NOTE}: ${currencies}.` : undefined}
         actions={empty ? undefined : <ExportCsvButton url={`${base}/ads/export?format=xlsx&${range}`} label="Export campaign days to Excel" filename={`${AD_PLATFORMS[platform].slug}-${from}-${to}.xlsx`} />}
         className="flex flex-col gap-4"
       >
         {sources.map((s) => {
-          const p = AD_PLATFORMS[platformOf(s.kind) ?? "META"];
-          // Named by platform once there are two (and by account when a platform has several).
-          const name = platforms.length > 1 ? `${p.label}${s.label ? ` (${s.label})` : ""}` : sources.length > 1 && s.label ? s.label : undefined;
+          const name = sources.length > 1 && s.label ? s.label : undefined;
           // "First sync running" rather than "Not synced yet", so it doesn't repeat the line below (S11).
-          return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${p.slug}/sync`} name={name} onChanged={onSourceChanged} neverSynced="First sync running" />;
+          return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${AD_PLATFORMS[platform].slug}/sync`} name={name} onChanged={onSourceChanged} neverSynced="First sync running" />;
         })}
         {synced.length ? (
           <div className="flex flex-col gap-0.5 text-sm text-muted-foreground">{synced.map((l) => <p key={l}>{l}</p>)}</div>
         ) : null}
         {empty ? (
           // A first sync still running reads as that, not as a period without spend.
-          firstSyncRunning(daysView.synced) ? null : <p className="text-sm text-muted-foreground">No ad spend in these dates.</p>
+          firstSyncRunning(daysView.synced) ? null : <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[platform], from) ? "Not synced for these dates yet." : "No ad spend in these dates."}</p>
         ) : (
           <>
             {currencies ? <p className="-mb-2 text-xs text-muted-foreground">{beforeNote(summary, daysView.synced)}</p> : null}
@@ -221,17 +215,6 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
               <Totals key={t.currency} now={t} prev={summary.previous.find((p) => p.currency === t.currency)} compare={summary.previousCovered} euros={summary.euros?.find((e) => e.currency === t.currency)} />
             ))}
             {summary.euros?.length ? <p className="-mt-2 text-xs text-muted-foreground">{eurosNote(summary.euros)}</p> : null}
-            {split.map((b) => (
-              <div key={b.platform} className="flex flex-col gap-2">
-                <h3 className="text-sm font-medium">{AD_PLATFORMS[b.platform].label}</h3>
-                {b.totals.length ? (
-                  b.totals.map((t) => <Totals key={t.currency} now={t} prev={b.previous.find((p) => p.currency === t.currency)} compare={b.previousCovered} />)
-                ) : (
-                  // Synced only up to a day before the range (stalled), or still in its first sync: not a period without spend (review L1).
-                  <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[b.platform], from) ? "Not synced for these dates yet." : "No spend in these dates."}</p>
-                )}
-              </div>
-            ))}
             <AdsDaysSection days={daysView} base={base} range={days} platform={platform} />
             {campaigns.length ? (
               <section aria-labelledby="ads-campaigns-head" className="mt-2 flex flex-col gap-1.5">
@@ -243,7 +226,6 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
                   <thead className="border-b border-border text-xs text-muted-foreground">
                     <tr className="[&>th]:whitespace-nowrap">
                       <th scope="col" className="px-5 py-2.5 font-medium">Campaign</th>
-                      {platforms.length > 1 ? <th scope="col" className="px-3 py-2.5 font-medium">Platform</th> : null}
                       <th scope="col" className="px-3 py-2.5 text-right font-medium">Spend</th>
                       <th scope="col" className="px-3 py-2.5 text-right font-medium">Purchases</th>
                       <th scope="col" className="px-3 py-2.5 text-right font-medium">Purchase value</th>
@@ -268,7 +250,6 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
                             {c.campaignName}
                           </button>
                         </td>
-                        {platforms.length > 1 ? <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{AD_PLATFORMS[c.platform].label}</td> : null}
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.spend, c.currency)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{campaignPurchases(c.purchases)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.purchaseValue, c.currency)}</td>
@@ -290,15 +271,14 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         )}
         {summary.shopRevenueOverSpend ? <p className="text-sm">{ratioLine(summary.shopRevenueOverSpend)}</p> : null}
         <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-          {platforms.map((p) => (
-            <p key={p}>
-              {PLATFORM_NOTE[p]}
-              {zones(p) ? ` Days are in the ad account's time zone (${zones(p)}).` : null}
-            </p>
-          ))}
+          <p>
+            {PLATFORM_NOTE[platform]}
+            {zones ? ` Days are in the ad account's time zone (${zones}).` : null}
+          </p>
         </div>
       </PageSection>
-      {platform === "META" ? <AdsBreakdownSections base={base} range={days} /> : null}
+      {/* key: another account, or the same one reconnected, asks again instead of keeping the last one's answer or error. */}
+      {platform === "META" ? <AdsBreakdownSections key={sources.map((s) => `${s.id}${s.disconnected ? "-" : ""}`).join()} base={base} range={days} /> : null}
       {budgets}
     </div>
   );
