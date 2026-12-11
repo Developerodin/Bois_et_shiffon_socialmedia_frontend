@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import Link from "next/link";
 import { headlineMoney, money } from "@/components/data/shared";
-import { ShareDonut } from "@/components/data/share-donut";
+import { shareColours, ShareDonut } from "@/components/data/share-donut";
 import { SplitTable, type SplitRow } from "@/components/data/split-table";
 import { StepFunnel } from "@/components/data/step-funnel";
 import { COUNT, moneyFormat } from "@/components/data/trend-chart";
@@ -73,7 +73,7 @@ function Shares({ title, nameHead, columns, rows, total }: { title: string; name
       <div className="flex flex-col gap-6 @min-[44rem]:flex-row @min-[44rem]:items-center @min-[44rem]:gap-8 [&>figure]:@min-[44rem]:w-72 [&>figure]:@min-[44rem]:shrink-0">
         <ShareDonut title={`${title}: share of visits`} what="visits" rows={rows} total={total} />
         <div className="min-w-0 flex-1">
-          <SplitTable hideTitle title={title} nameHead={nameHead} columns={columns} rows={rows} />
+          <SplitTable hideTitle title={title} nameHead={nameHead} columns={columns} rows={rows} colours={shareColours(rows)} />
         </div>
       </div>
     </div>

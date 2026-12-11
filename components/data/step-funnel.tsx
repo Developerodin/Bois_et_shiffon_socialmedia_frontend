@@ -1,3 +1,5 @@
+import { sliceColour } from "@/components/data/share-donut";
+
 export type FunnelStep = { key: string; name: string; count: number };
 
 const pct = (n: number, of: number) => (of ? `${((n / of) * 100).toFixed(1)}%` : "—");
@@ -17,7 +19,7 @@ export function StepFunnel({ title, steps, unit, first, empty }: { title: string
           <li key={s.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 @min-[40rem]:grid-cols-[11rem_minmax(0,1fr)_13rem]">
             <span className="text-sm">{s.name}</span>
             <span aria-hidden="true" className="col-span-2 row-start-2 flex h-6 justify-center @min-[40rem]:col-span-1 @min-[40rem]:col-start-2 @min-[40rem]:row-start-1 @min-[40rem]:h-11">
-              {s.count > 0 ? <span className="h-full min-w-0.5 rounded-[4px] bg-[var(--chart-1)]" style={{ width: `${(s.count / top) * 100}%` }} /> : null}
+              {s.count > 0 ? <span className="h-full min-w-0.5 rounded-[4px]" style={{ width: `${(s.count / top) * 100}%`, background: sliceColour(i) }} /> : null}
             </span>
             <span className="contents @min-[40rem]:flex @min-[40rem]:flex-col @min-[40rem]:items-end">
               <span className="text-right text-sm font-semibold tabular-nums">

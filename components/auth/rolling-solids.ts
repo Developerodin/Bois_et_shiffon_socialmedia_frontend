@@ -74,9 +74,9 @@ export function rollingSolids(box: HTMLElement, canvas: HTMLCanvasElement, gl: W
     return { body, r, x };
   };
   const solids = [
-    solid(new CylinderGeometry(0.29, 0.29, 0.2, 96).rotateX(Math.PI / 2), wood(token("--chart-ramp-to"), token("--control"), 26), 0.29, 1.22),
-    solid(new SphereGeometry(0.2, 64, 48), wood(token("--border"), token("--chart-ramp-to"), 22), 0.2, 0.6, 1.1),
-    solid(new SphereGeometry(0.11, 48, 32), wood(token("--chart-1"), token("--foreground"), 34), 0.11, 0.17, 0.9),
+    solid(new CylinderGeometry(0.29, 0.29, 0.2, 96).rotateX(Math.PI / 2), wood(token("--wood-light"), token("--control"), 26), 0.29, 1.22),
+    solid(new SphereGeometry(0.2, 64, 48), wood(token("--border"), token("--wood-light"), 22), 0.2, 0.6, 1.1),
+    solid(new SphereGeometry(0.11, 48, 32), wood(token("--wood-dark"), token("--foreground"), 34), 0.11, 0.17, 0.9),
   ];
 
   const draw = () => renderer.render(scene, camera);

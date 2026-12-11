@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { createElement as h, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lineRuns } from "@/components/data/day-axis";
-import { donutShares, ShareDonut, shareText } from "@/components/data/share-donut";
+import { donutShares, shareColours, ShareDonut, shareText } from "@/components/data/share-donut";
 import { StepFunnel } from "@/components/data/step-funnel";
 import { averageMoney, COUNT, moneyFormat, percentFormat, POSITION, TIMES, TrendChart, trendScale, type TrendFigure, type TrendFormat } from "@/components/data/trend-chart";
 import { TrendPanel } from "@/components/data/trend-panel";
@@ -194,10 +194,11 @@ describe("share donut", () => {
     expect(middle()).toBe("60");
   });
 
-  it("the shades run from ink to light over however many slices there are", () => {
-    const inks = (n: number) => { cleanup(); return [...render(h(ShareDonut, { title: "t", what: "v", rows: rows.slice(0, n) })).container.querySelectorAll("li > span:first-child")].map((e) => Number(/(\d+)%/.exec(e.getAttribute("style")!)![1])); };
-    expect(inks(3)).toEqual([0, 50, 100]);
-    expect(inks(7)).toEqual([0, 20, 40, 60, 80, 100]);
+  it("each slice has its own colour, Other the grey, and the table's bars match", () => {
+    const colours = [...render(h(ShareDonut, { title: "t", what: "v", rows: rows.slice(0, 7) })).container.querySelectorAll("li > span:first-child")].map((e) => /--chart-\w+/.exec(e.getAttribute("style")!)![0]);
+    expect(colours).toEqual(["--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5", "--chart-other"]);
+    const r = (value: number) => ({ key: `${value}`, name: `${value}`, value });
+    expect(shareColours([r(1), r(9), r(0), r(5)])).toEqual(["var(--chart-3)", "var(--chart-1)", "var(--chart-other)", "var(--chart-2)"]);
   });
 
   it("a tiny share never reads as nothing", () => {
