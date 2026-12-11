@@ -8,9 +8,8 @@ import { Input } from "@/components/ui/input";
 import { PageSection } from "@/components/ui/page-section";
 import { money } from "@/components/data/shared";
 import { cn } from "@/lib/utils";
-import { AD_BUDGET_PLATFORMS, ECB_CURRENCIES, type AdBudgetPlatform, type AdBudgetsDto, type PacingDto, type SetAdBudgetBody } from "@/shared";
+import { AD_PLATFORMS, ECB_CURRENCIES, type AdBudgetPlatform, type AdBudgetsDto, type PacingDto, type SetAdBudgetBody } from "@/shared";
 
-const PLATFORM: Record<AdBudgetPlatform, string> = { META: "Meta", GOOGLE: "Google" };
 const CURRENCIES = ["EUR", ...ECB_CURRENCIES];
 const MONTH = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
@@ -32,10 +31,10 @@ export function pacingLine(p: PacingDto | undefined): string {
 }
 
 /**
- * The month's Meta and Google ad budgets, each with its own platform's pacing (GET ads/budgets; ads.read). `canEdit`
+ * The month's ad budget of one platform (each has its own tab), with its pacing (GET ads/budgets; ads.read). `canEdit`
  * (commercial.manage; the server also needs ads.read) shows the form: an amount of 0 removes a budget.
  */
-export function AdBudgets({ base, month, canEdit }: { base: string; month: string; canEdit: boolean }) {
+export function AdBudgets({ base, month, platform, canEdit }: { base: string; month: string; platform: AdBudgetPlatform; canEdit: boolean }) {
   const fetcher = useCallback(() => request<AdBudgetsDto>(`${base}/ads/budgets?month=${month}`), [base, month]);
   const { state, reload } = useLoad(fetcher);
 
@@ -45,33 +44,29 @@ export function AdBudgets({ base, month, canEdit }: { base: string; month: strin
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
   else {
     const d = state.data;
+    const b = d.budgets.find((x) => x.platform === platform);
     body = (
       <div className="flex flex-col gap-3">
-        {d.budgets.length ? (
-          <ul className="flex flex-col gap-2 text-sm">
-            {d.budgets.map((b) => (
-              <li key={b.platform}>
-                <span className="font-medium">{PLATFORM[b.platform]}: {money(b.amount, b.currency)}</span>
-                <span className="block text-xs text-muted-foreground">{pacingLine(d.pacing.find((p) => p.platform === b.platform))}</span>
-              </li>
-            ))}
-          </ul>
+        {b ? (
+          <p className="text-sm">
+            <span className="font-medium">{money(b.amount, b.currency)}</span>
+            <span className="block text-xs text-muted-foreground">{pacingLine(d.pacing.find((p) => p.platform === platform))}</span>
+          </p>
         ) : (
           <p className="text-sm text-muted-foreground">No budget set for {monthLabel(month)}.</p>
         )}
-        {canEdit ? <BudgetForm base={base} month={month} data={d} onSaved={reload} /> : null}
+        {canEdit ? <BudgetForm base={base} month={month} platform={platform} data={d} onSaved={reload} /> : null}
       </div>
     );
   }
   return (
-    <PageSection id="ads-budgets" title={`Budgets for ${monthLabel(month)}`} description="Monthly ad budgets per platform, and how each platform's spend is pacing against it.">
+    <PageSection id="ads-budgets" title={`${AD_PLATFORMS[platform].label} budget for ${monthLabel(month)}`} description="The month's ad budget, and how spend is pacing against it.">
       {body}
     </PageSection>
   );
 }
 
-function BudgetForm({ base, month, data, onSaved }: { base: string; month: string; data: AdBudgetsDto; onSaved: () => void }) {
-  const [platform, setPlatform] = useState<AdBudgetPlatform>("META");
+function BudgetForm({ base, month, platform, data, onSaved }: { base: string; month: string; platform: AdBudgetPlatform; data: AdBudgetsDto; onSaved: () => void }) {
   const current = data.budgets.find((b) => b.platform === platform);
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState("");
@@ -102,12 +97,6 @@ function BudgetForm({ base, month, data, onSaved }: { base: string; month: strin
       }}
     >
       <div className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 text-xs font-medium">
-          Platform
-          <select className={cn(selectClass, "sm:w-auto")} value={platform} onChange={(e) => setPlatform(e.target.value as AdBudgetPlatform)}>
-            {AD_BUDGET_PLATFORMS.map((p) => <option key={p} value={p}>{PLATFORM[p]}</option>)}
-          </select>
-        </label>
         <label className="flex flex-col gap-1 text-xs font-medium">
           Amount
           <Input inputMode="decimal" className="w-36" value={amount} placeholder={current?.amount ?? "0.00"} onChange={(e) => setAmount(e.target.value)} />

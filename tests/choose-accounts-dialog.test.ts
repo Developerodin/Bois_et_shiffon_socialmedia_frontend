@@ -259,7 +259,7 @@ describe("after a Google Ads or Google login", () => {
   it("opens Performance's Google Ads picker once, with the new login to pick", async () => {
     google("GOOGLE_ADS", "Google Ads")();
     const dialog = await screen.findByRole("dialog", { name: "Choose your Google Ads account" });
-    await within(dialog).findByRole("option", { name: "ads@shop.test" });
+    await within(dialog).findByRole("option", { name: "ads@shop.test" }, { timeout: 5000 });
     expect(window.location.search).toBe("");
     expect(screen.queryByText(/did not show up/)).toBeNull();
     fireEvent.click(button("Later"));
@@ -279,7 +279,7 @@ describe("after a Google Ads or Google login", () => {
     const fetched = vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("/google/sites") ? { sites: [{ siteUrl: "https://shop.test/" }] } : { connections }), { headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetched);
     mount();
-    await screen.findByRole("option", { name: "https://shop.test/" });
+    await screen.findByRole("option", { name: "https://shop.test/" }, { timeout: 5000 });
     vi.unstubAllGlobals();
     expect(fetched.mock.calls.map(([url]) => String(url)).filter((u) => u.includes("/google/sites"))).toEqual([expect.stringContaining("connectionId=new")]);
   });

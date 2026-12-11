@@ -49,7 +49,6 @@ function headerStatus(channel: Channel, conn: ConnState, s: PanelState): HeaderS
  */
 export function AnalyticsView({ base, workspaceId, brandId, canSeeConnections, account, days: startDays }: { base: string; workspaceId: string; brandId: string; canSeeConnections: boolean; account: string; days: number }) {
   const conns = useChannelConnections(workspaceId, brandId, canSeeConnections);
-  const times = useBrandTimes(base);
   const [id, setId] = useState(() => (channelById(account) ? account : "instagram"));
   const [days, setDays] = useState<Range>(() => (RANGES as readonly number[]).includes(startDays) ? (startDays as Range) : 28);
   // The address follows the choice (shareable, reload-safe) without a navigation.
@@ -65,6 +64,24 @@ export function AnalyticsView({ base, workspaceId, brandId, canSeeConnections, a
     }
   }, [id, days]);
 
+  return (
+    // The wrapper is the container: a container query reads an ancestor, never the element itself.
+    <div className="@container/an">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 @min-[60rem]/an:grid-cols-[14rem_minmax(0,1fr)]">
+        <ChannelSidebar items={CHANNELS.map((c) => ({ channel: c, conn: connected(conns, c.kind === "read" ? c.provider : null) }))} current={id} onSelect={setId} />
+
+        <ChannelReport base={base} conns={conns} id={id} days={days} onDays={setDays} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One channel's header, period and numbers. On the Analytics page under its rail, and on its own as a tab of the Growth
+ * reports page (performance-tabs.tsx). `conns`: useChannelConnections' answer, held by the page.
+ */
+export function ChannelReport({ base, conns, id, days, onDays }: { base: string; conns: Conns; id: string; days: Range; onDays: (days: Range) => void }) {
+  const times = useBrandTimes(base);
   const channel = channelById(id)!;
   const provider = channel.kind === "read" ? channel.provider : null;
   const conn = connected(conns, provider);
@@ -77,33 +94,26 @@ export function AnalyticsView({ base, workspaceId, brandId, canSeeConnections, a
   const showRange = channel.kind === "read" && state.kind !== "disconnected" && state.kind !== "reconnect" && state.kind !== "unavailable";
 
   return (
-    // The wrapper is the container: a container query reads an ancestor, never the element itself.
-    <div className="@container/an">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 @min-[60rem]/an:grid-cols-[14rem_minmax(0,1fr)]">
-        <ChannelSidebar items={CHANNELS.map((c) => ({ channel: c, conn: connected(conns, c.kind === "read" ? c.provider : null) }))} current={id} onSelect={setId} />
-
-        <section aria-label={`${channel.label} analytics`} className="flex min-w-0 flex-col gap-4">
-          <ChannelAnalyticsHeader
-            icon={Icon}
-            label={channel.label}
-            identity={channel.kind === "manual" ? "Published by hand" : data?.account?.name ?? conn.name ?? " "}
-            status={headerStatus(channel, conn.state, state)}
-            freshness={data && channel.kind === "read" ? `Updated ${times.fmt(data.readAt, "clock")} from ${channel.source}` : null}
-            controls={showRange ? <DateRangeSelector value={days} onChange={setDays} /> : null}
-            calendar={channel.calendar}
-          />
-          {/* The container for the panel's own layout (two insight columns once it has room). */}
-          <div className="@container/panel min-w-0">
-            {channel.kind === "manual" ? (
-              <ManualPublishingState base={base} channel={channel} icon={Icon} />
-            ) : (
-              // key: another account or range starts a fresh panel (its chart choice included).
-              <ReadPanel key={`${id}:${days}`} channel={channel} state={state} wide={wide} days={days} retry={retry} />
-            )}
-          </div>
-        </section>
+    <section aria-label={`${channel.label} analytics`} className="flex min-w-0 flex-col gap-4">
+      <ChannelAnalyticsHeader
+        icon={Icon}
+        label={channel.label}
+        identity={channel.kind === "manual" ? "Published by hand" : data?.account?.name ?? conn.name ?? " "}
+        status={headerStatus(channel, conn.state, state)}
+        freshness={data && channel.kind === "read" ? `Updated ${times.fmt(data.readAt, "clock")} from ${channel.source}` : null}
+        controls={showRange ? <DateRangeSelector value={days} onChange={onDays} /> : null}
+        calendar={channel.calendar}
+      />
+      {/* The container for the panel's own layout (two insight columns once it has room). */}
+      <div className="@container/panel min-w-0">
+        {channel.kind === "manual" ? (
+          <ManualPublishingState base={base} channel={channel} icon={Icon} />
+        ) : (
+          // key: another account or range starts a fresh panel (its chart choice included).
+          <ReadPanel key={`${id}:${days}`} channel={channel} state={state} wide={wide} days={days} retry={retry} />
+        )}
       </div>
-    </div>
+    </section>
   );
 }
 

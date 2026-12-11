@@ -86,19 +86,6 @@ export function syncedFrom(synced: AdsDaysDto["synced"]): string | null {
   return froms.length ? froms.reduce((a, b) => (a < b ? a : b)) : null;
 }
 
-/**
- * The tab chart's title: per day or week; "Meta and Google added" when two platforms are synced in one currency; and,
- * while one platform still reads its history, whose figures these are (review S11).
- */
-export function chartTitle(days: AdsDaysDto, weekly: boolean): string {
-  const base = `Spend and ROAS per ${weekly ? "week" : "day"}`;
-  const ready = AD_BUDGET_PLATFORMS.filter((p) => days.synced[p]);
-  const reading = AD_BUDGET_PLATFORMS.filter((p) => p in days.synced && days.synced[p] === null);
-  const names = (ps: AdBudgetPlatform[]) => ps.map((p) => AD_PLATFORMS[p].label).join(" and ");
-  if (ready.length && reading.length) return `${base}, ${names(ready)} only while ${names(reading)} reads its history`;
-  return `${base}${ready.length > 1 && days.currencies.length === 1 ? ", Meta and Google added" : ""}`;
-}
-
 /** The table's rows: weeks when the chart draws weeks (owner), else days; newest first, only those with figures. */
 export function tableRows(c: AdsDaysCurrency): (AdsGridDay & { days?: number })[] {
   return (c.weeks ?? c.days).filter((d) => d.figures).reverse();

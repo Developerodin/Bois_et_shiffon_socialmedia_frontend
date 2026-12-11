@@ -86,6 +86,13 @@ function stateOf<T>(sources: DataSourceDto[], items: T[] | null, now: number): S
 /** Every ad account the Overview's tile sums (Meta and Google Ads; the server lists Google's only while it is on). */
 export const adSourcesOf = (sources: DataSourceDto[]) => sources.filter((s) => (AD_SOURCE_KINDS as readonly string[]).includes(s.kind));
 
+/** The report views those figures come from: one per platform with an ad account in use; Meta's, to choose one, with none. */
+export function adLinks(sources: DataSourceDto[]): { label: string; tab: "ads" | "google-ads" }[] {
+  const on = (kind: DataSourceDto["kind"]) => sources.some((s) => s.kind === kind && s.status !== "OFF");
+  const google = on("GOOGLE_ADS") ? [{ label: "Google Ads", tab: "google-ads" as const }] : [];
+  return on("META_ADS") || !google.length ? [{ label: "Meta Ads", tab: "ads" }, ...google] : google;
+}
+
 /** Ads (Meta and Google together): spend and ROAS per currency; a currency with no spend in the range is left out. */
 export function adsView(sources: DataSourceDto[], summary: AdsSummaryDto | null, now = Date.now()): SourceState<AdsFigure> {
   const items = summary?.totals.filter((t) => Number(t.spend) > 0).map((t) => ({ currency: t.currency, spend: t.spend, roas: t.roas })) ?? null;

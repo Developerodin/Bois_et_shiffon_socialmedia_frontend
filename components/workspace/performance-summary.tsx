@@ -7,8 +7,9 @@ import { money, Stat } from "@/components/data/shared";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, useLoad } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { cn } from "@/lib/utils";
 import { defaultRange, rangeQuery, type DateRange } from "@/lib/data-api";
-import { ADS_CURRENCY_NOTE, adSourcesOf, adsView, exVatNotes, isSynced, roas, salesView, type SourceState } from "@/lib/performance-summary";
+import { ADS_CURRENCY_NOTE, adLinks, adSourcesOf, adsView, exVatNotes, isSynced, roas, salesView, type SourceState } from "@/lib/performance-summary";
 import type { AdsSummaryDto, DataSourcesDto, SalesSummaryDto } from "@/shared";
 
 const linkClass = "font-medium text-primary-strong underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -46,14 +47,14 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
   else {
     const d = state.data;
     range = d.range;
-    const href = (tab: "ads" | "sales") => `/performance?tab=${tab}&${rangeQuery(d.range.from, d.range.to)}`;
+    const href = (tab: "ads" | "google-ads" | "sales") => `/performance?tab=${tab}&${rangeQuery(d.range.from, d.range.to)}`;
     body = (
       <div className="flex flex-col gap-5">
         {ads && (
           <Block
             title="Ads"
             note={`${ADS_CURRENCY_NOTE}; ROAS as each platform reports it`}
-            href={href("ads")}
+            links={adLinks(d.adSources).map((l) => ({ label: l.label, href: href(l.tab) }))}
             state={d.adsSummary.status === "rejected" ? "failed" : adsView(d.adSources, d.adsSummary.value)}
             onRetry={reload}
             none="No ad account connected."
@@ -68,7 +69,7 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
           <Block
             title="Sales"
             note="Shopify orders, test and cancelled left out"
-            href={href("sales")}
+            links={[{ label: "Sales", href: href("sales") }]}
             state={d.salesSummary.status === "rejected" ? "failed" : salesView(d.shop, d.salesSummary.value)}
             onRetry={reload}
             none="Orders aren't turned on."
@@ -102,13 +103,13 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
 
 type Tile = { label: string; value: string; note?: string };
 
-/** One source: its figures as links to its tab, or in words why there are none. */
-function Block<T extends { currency: string }>({ title, note, href, state, onRetry, none, empty, tiles }: { title: string; note: string; href: string; state: SourceState<T> | "failed"; onRetry: () => void; none: string; empty: string; tiles: (f: T) => Tile[] }) {
-  const open = (
-    <Link href={href} className={linkClass}>
-      Open {title}
+/** One source: its figures as links to its tab (or beside the links to its tabs, when two make up the figures), or in words why there are none. */
+function Block<T extends { currency: string }>({ title, note, links, state, onRetry, none, empty, tiles }: { title: string; note: string; links: { label: string; href: string }[]; state: SourceState<T> | "failed"; onRetry: () => void; none: string; empty: string; tiles: (f: T) => Tile[] }) {
+  const open = links.map((l) => (
+    <Link key={l.href} href={l.href} className={cn(linkClass, "mr-3")}>
+      Open {l.label}
     </Link>
-  );
+  ));
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">{title}</h3>
@@ -134,9 +135,13 @@ function Block<T extends { currency: string }>({ title, note, href, state, onRet
               const label = state.items.length > 1 ? `${t.label} (${f.currency})` : t.label;
               return (
                 <li key={`${f.currency}:${t.label}`}>
-                  <Link href={href} className={tileClass} aria-label={`${label}: ${t.value}. Open ${title}`}>
+                  {links.length === 1 ? (
+                    <Link href={links[0].href} className={tileClass} aria-label={`${label}: ${t.value}. Open ${links[0].label}`}>
+                      <Stat label={label} value={t.value} />
+                    </Link>
+                  ) : (
                     <Stat label={label} value={t.value} />
-                  </Link>
+                  )}
                   {t.note && <p className="mt-0.5 text-xs text-muted-foreground">{t.note}</p>}
                 </li>
               );
@@ -144,6 +149,7 @@ function Block<T extends { currency: string }>({ title, note, href, state, onRet
           )}
         </ul>
       )}
+      {state !== "failed" && state.kind === "numbers" && links.length > 1 ? <p className="text-sm">{open}</p> : null}
       {state !== "failed" && state.kind !== "none" && (
         <p className="text-xs text-muted-foreground">
           {[state.kind === "waiting" ? null : state.status, note].filter(Boolean).join(" · ")}

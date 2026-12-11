@@ -83,11 +83,11 @@ describe("digest page", () => {
     const html = renderToStaticMarkup(createElement(DigestView, { digests: [{ ...digest, body: { brands: [{ ...brand, sections: [ads] }] } }] }));
     expect(html).toContain("EUR spent (4 purchases)");
     expect(html).toContain("Ad spend up 64% on act_1 &lt;b&gt;x&lt;/b&gt;");
-    expect(html).toContain("2 more in the Ads tab");
+    expect(html).toContain("2 more in Growth reports");
     // A stored body without alerts renders as before.
     const before = renderToStaticMarkup(createElement(DigestView, { digests: [digest] }));
     expect(before).toContain("No data yet");
-    expect(before).not.toContain("more in the Ads tab");
+    expect(before).not.toContain("more in Growth reports");
   });
 
   it("Google Ads is its own block beside Meta's, and Meta's is left out for a brand without a Meta account", () => {

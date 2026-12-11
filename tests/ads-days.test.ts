@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DayPair, docked, roasRuns, spoken, tickLabel, tipLeft, xTickIndexes } from "@/components/data/day-pair";
-import { campaignParam, chartPoints, chartTitle, closeHow, partialShort, purchasesFormat, syncedFrom, tableRows, firstSyncRunning, notSyncedFor, parseCampaignParam, partialNote, pickCurrency, syncLines, withoutCampaign } from "@/components/performance/ads-days";
+import { campaignParam, chartPoints, closeHow, partialShort, purchasesFormat, syncedFrom, tableRows, firstSyncRunning, notSyncedFor, parseCampaignParam, partialNote, pickCurrency, syncLines, withoutCampaign } from "@/components/performance/ads-days";
 import { DaysTable } from "@/components/performance/ads-days-view";
 import type { AdsDaysCurrency, AdsDaysDto, AdsFigures, AdsGridDay, DataSourceDto } from "@/shared";
 
@@ -169,10 +169,7 @@ describe("the Days table in weekly mode, and its helpers (UX review)", () => {
     expect([6, 7].map(purchasesFormat([6, 7]))).toEqual(["6", "7"]);
   });
 
-  it("the chart's title says whose figures while one platform reads its history; Synced from is the earliest window", () => {
-    const days = (synced: AdsDaysDto["synced"]): AdsDaysDto => ({ currencies: [eur([])], synced });
-    expect(chartTitle(days({ META: { from: "2026-06-01", through: "2026-12-07" }, GOOGLE: null }), false)).toBe("Spend and ROAS per day, Meta Ads only while Google Ads reads its history");
-    expect(chartTitle(days({ META: { from: "2026-06-01", through: "2026-12-07" }, GOOGLE: { from: "2026-07-01", through: "2026-12-07" } }), true)).toBe("Spend and ROAS per week, Meta and Google added");
+  it("Synced from is the earliest window", () => {
     expect(syncedFrom({ META: { from: "2026-06-01", through: "x" }, GOOGLE: { from: "2026-05-01", through: "x" } })).toBe("2026-05-01");
     expect(syncedFrom({ META: null })).toBeNull();
   });
