@@ -13,7 +13,7 @@ export type ChannelId = AnalyticsChannel | "linkedin" | "x";
 /** A figure: a totals key, its name, and one short line on what it counts (shown under the number, never cut). */
 export type Metric = { key: string; label: string; hint: string };
 export type SeriesKey = "daily" | "dailyEngagements" | "followersDaily";
-export type SeriesSpec = { key: SeriesKey; label: string; what: string };
+export type SeriesSpec = { key: SeriesKey; label: string };
 export type PostColumn = { key: keyof PostMetricsDto; label: string };
 /**
  * Top posts: the columns shown (the first ranks them by default), the numbers they can be sorted by (a sort outside the
@@ -71,8 +71,8 @@ export const CHANNELS: readonly Channel[] = [
       { key: "linkTaps", label: "Link taps", hint: "Taps on the link in your profile" },
     ],
     series: [
-      { key: "daily", label: "Reach", what: "accounts reached" },
-      { key: "followersDaily", label: "New followers", what: "new followers" },
+      { key: "daily", label: "Reach" },
+      { key: "followersDaily", label: "New followers" },
     ],
     posts: {
       cols: [
@@ -110,9 +110,9 @@ export const CHANNELS: readonly Channel[] = [
     ],
     more: [],
     series: [
-      { key: "daily", label: "Media views", what: "media views" },
-      { key: "dailyEngagements", label: "Engagements", what: "post engagements" },
-      { key: "followersDaily", label: "New followers", what: "new followers" },
+      { key: "daily", label: "Media views" },
+      { key: "dailyEngagements", label: "Engagements" },
+      { key: "followersDaily", label: "New followers" },
     ],
     gains: ["Followers, media views, engagements and Page views", "Media views, engagements and new followers per day"],
   },
@@ -134,8 +134,8 @@ export const CHANNELS: readonly Channel[] = [
       { key: "monthlyViews", label: "Monthly views", hint: "Pinterest's own rolling 30 days" },
     ],
     series: [
-      { key: "daily", label: "Impressions", what: "impressions" },
-      { key: "dailyEngagements", label: "Engagements", what: "engagements" },
+      { key: "daily", label: "Impressions" },
+      { key: "dailyEngagements", label: "Engagements" },
     ],
     posts: {
       cols: [
@@ -168,7 +168,7 @@ export const CHANNELS: readonly Channel[] = [
       { key: "shares", label: "Reposts", hint: "Times your posts were reposted" },
     ],
     more: [{ key: "quotes", label: "Quotes", hint: "" }],
-    series: [{ key: "daily", label: "Views", what: "views" }],
+    series: [{ key: "daily", label: "Views" }],
     gains: ["Followers, views, likes, replies and reposts", "Views per day"],
   },
   {
