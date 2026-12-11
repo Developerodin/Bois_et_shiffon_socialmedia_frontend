@@ -68,7 +68,7 @@ function Totals({ now, prev, compare, euros }: { now: AdsTotals; prev: AdsTotals
   const was = <T,>(v: T) => (compare ? v : undefined);
   const cash = (v: number) => headlineMoney(v, c);
   return (
-    <AnalyticsMetricGrid count={5} label={`Ad figures in ${c}`}>
+    <AnalyticsMetricGrid count={5}>
       <AnalyticsMetricCard fit label="Spend" value={num(now.spend)} format={cash} about={eur(euros?.spend)} before={was(headlineMoney(prev?.spend, c))} delta={was(change(num(now.spend), num(prev?.spend)))} />
       <AnalyticsMetricCard fit label="Purchases" value={now.purchases} format={purchases} before={was(purchases(prev?.purchases))} delta={was(change(now.purchases, num(prev?.purchases)))} />
       <AnalyticsMetricCard fit label="Purchase value" value={num(now.purchaseValue)} format={cash} about={eur(euros?.purchaseValue)} before={was(headlineMoney(prev?.purchaseValue, c))} delta={was(change(num(now.purchaseValue), num(prev?.purchaseValue)))} />

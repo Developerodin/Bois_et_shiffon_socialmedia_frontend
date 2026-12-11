@@ -49,7 +49,7 @@ function arc(from: number, to: number): string {
 
 /**
  * Shares of one whole: a donut ranked dark to light (the stone ramp, validated as an ordered one for 2 to 6 steps) with
- * the total in the middle, and a key with each name and share. Pointing at or focusing a slice's key row shows its number
+ * the total in the middle, and a key with each name and share. Pointing at a slice or its key row shows its number
  * in the middle. The table beside it carries every number; nothing is drawn when there is no split (donutShares).
  */
 export function ShareDonut({ title, what, rows, total }: { title: string; /** What is counted, under the total ("visits"). */ what: string; rows: Share[]; /** The page's own total, shown in the middle: rows can add up to a little less or more. */ total?: number }) {
@@ -78,11 +78,8 @@ export function ShareDonut({ title, what, rows, total }: { title: string; /** Wh
           <li
             // By place: Google can send two rows with one name, or one called "other".
             key={i}
-            tabIndex={0}
             onPointerEnter={() => setOn(i)}
-            onFocus={() => setOn(i)}
-            onBlur={() => setOn(null)}
-            className="flex items-baseline gap-2 rounded-sm px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex items-baseline gap-2 px-1 py-1"
           >
             <span aria-hidden="true" className="size-2.5 shrink-0 rounded-[3px]" style={{ background: ink(i) }} />
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{s.name}</span>
