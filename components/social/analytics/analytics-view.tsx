@@ -3,11 +3,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CloudOff, RefreshCw } from "lucide-react";
+import { Entrance } from "@/components/data/entrance";
+import { RollingNumber } from "@/components/data/rolling-number";
 import type { Connection, Provider } from "@/components/settings/api";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { useChannelConnections, type Conns } from "@/components/social/channel-connection";
 import { Button } from "@/components/ui/button";
 import { CHANNELS, channelById, fmt, panelState, previousPeriod, RANGES, seriesOf, type Channel, type ConnState, type PanelState, type Range, type ReadChannel } from "@/lib/analytics-channels";
+import { cn } from "@/lib/utils";
 import type { ChannelAnalyticsDto } from "@/shared";
 import { AnalyticsChartCard } from "./analytics-chart-card";
 import { AnalyticsMetricCard, AnalyticsMetricGrid, AnalyticsMetricGridSkeleton } from "./analytics-metric-card";
@@ -66,13 +69,13 @@ export function AnalyticsView({ base, workspaceId, brandId, canSeeConnections, a
 
   return (
     // The wrapper is the container: a container query reads an ancestor, never the element itself.
-    <div className="@container/an">
+    <Entrance className="@container/an">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 @min-[60rem]/an:grid-cols-[14rem_minmax(0,1fr)]">
         <ChannelSidebar items={CHANNELS.map((c) => ({ channel: c, conn: connected(conns, c.kind === "read" ? c.provider : null) }))} current={id} onSelect={setId} />
 
         <ChannelReport base={base} conns={conns} id={id} days={days} onDays={setDays} />
       </div>
-    </div>
+    </Entrance>
   );
 }
 
@@ -86,9 +89,9 @@ export function ChannelReport({ base, conns, id, days, onDays }: { base: string;
   const provider = channel.kind === "read" ? channel.provider : null;
   const conn = connected(conns, provider);
   // Not read while the connection is known to be missing: the connect state says so without asking the platform.
-  const [load, retry] = useChannelAnalytics(base, id, days, channel.kind === "read" && conn.state !== "off" && conn.state !== "broken");
+  const { load, retry, stale } = useChannelAnalytics(base, id, days, channel.kind === "read" && conn.state !== "off" && conn.state !== "broken");
   const state = panelState(channel, conn.state, load);
-  const wide = useWideRead(base, id, days, state.kind === "ok" && state.pendingDays === 0);
+  const wide = useWideRead(base, id, days, !stale && state.kind === "ok" && state.pendingDays === 0);
   const data = "data" in state ? state.data : null;
   const Icon = CHANNEL_ICON[channel.id];
   const showRange = channel.kind === "read" && state.kind !== "disconnected" && state.kind !== "reconnect" && state.kind !== "unavailable";
@@ -109,8 +112,10 @@ export function ChannelReport({ base, conns, id, days, onDays }: { base: string;
         {channel.kind === "manual" ? (
           <ManualPublishingState base={base} channel={channel} icon={Icon} />
         ) : (
-          // key: another account or range starts a fresh panel (its chart choice included).
-          <ReadPanel key={`${id}:${days}`} channel={channel} state={state} wide={wide} days={days} retry={retry} />
+          <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50")}>
+            {/* key: another account starts a fresh panel (its chart choice included). */}
+            <ReadPanel key={id} channel={channel} state={state} wide={wide} days={stale && data ? data.days : days} retry={retry} />
+          </div>
         )}
       </div>
     </section>
@@ -218,11 +223,11 @@ function Numbers({ channel, a, wide, days, pendingDays }: { channel: ReadChannel
       </AnalyticsMetricGrid>
 
       {more.length > 0 && (
-        <section aria-label="Breakdown" className="rounded-2xl border border-border bg-card px-4 py-3">
+        <section data-card aria-label="Breakdown" className="rounded-2xl border border-border bg-card px-4 py-3">
           <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
             {more.map((m) => (
               <div key={m.key} className="flex items-baseline gap-1.5" title={m.hint || undefined}>
-                <dd className="font-semibold tabular-nums">{fmt(t[m.key])}</dd>
+                <dd className="font-semibold tabular-nums"><RollingNumber text={fmt(t[m.key])} /></dd>
                 <dt className="text-muted-foreground">{m.label.toLowerCase()}</dt>
               </div>
             ))}

@@ -1,3 +1,4 @@
+import { RollingNumber } from "@/components/data/rolling-number";
 import { sliceColour } from "@/components/data/share-donut";
 
 export type FunnelStep = { key: string; name: string; count: number };
@@ -14,16 +15,16 @@ export function StepFunnel({ title, steps, unit, first, empty }: { title: string
   if (!top) return <p className="text-sm text-muted-foreground">{empty}</p>;
   return (
     <div className="@container">
-      <ol aria-label={title} className="flex flex-col gap-4 @min-[40rem]:gap-2">
+      <ol data-draw aria-label={title} className="flex flex-col gap-4 @min-[40rem]:gap-2">
         {steps.map((s, i) => (
           <li key={s.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 @min-[40rem]:grid-cols-[11rem_minmax(0,1fr)_13rem]">
             <span className="text-sm">{s.name}</span>
             <span aria-hidden="true" className="col-span-2 row-start-2 flex h-6 justify-center @min-[40rem]:col-span-1 @min-[40rem]:col-start-2 @min-[40rem]:row-start-1 @min-[40rem]:h-11">
-              {s.count > 0 ? <span className="h-full min-w-0.5 rounded-[4px]" style={{ width: `${(s.count / top) * 100}%`, background: sliceColour(i) }} /> : null}
+              {s.count > 0 ? <span data-mark="middle" className="h-full min-w-0.5 rounded-[4px]" style={{ width: `${(s.count / top) * 100}%`, background: sliceColour(i) }} /> : null}
             </span>
             <span className="contents @min-[40rem]:flex @min-[40rem]:flex-col @min-[40rem]:items-end">
               <span className="text-right text-sm font-semibold tabular-nums">
-                {s.count.toLocaleString()} <span className="font-normal text-muted-foreground">{unit}</span>
+                <RollingNumber text={s.count.toLocaleString()} /> <span className="font-normal text-muted-foreground">{unit}</span>
               </span>
               <span className="col-span-2 text-xs tabular-nums text-muted-foreground @min-[40rem]:text-right">
                 {i === 0 ? "First step" : (

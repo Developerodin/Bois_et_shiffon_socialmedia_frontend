@@ -363,14 +363,16 @@ function MoreRows<R extends SearchMetrics>({ base, range, list, first, rowsOf, t
 
   return (
     <PageSection id={`search-${list}`} title={title} description={note} className="flex flex-col gap-3">
-      <Table
-        head={[list === "pages" ? "Page" : "Query", "Clicks", "Impressions", "CTR", "Position"]}
-        numeric={[1, 2, 3, 4]}
-        empty={empty}
-        // The name's column takes what room is left, so the bars (clicks) share one scale.
-        columnClass={["w-full"]}
-        rows={rows.map((r) => [<div key="n" className="[overflow-wrap:anywhere]">{label(r)}<RowBar value={r.clicks} top={top} /></div>, num(r.clicks), num(r.impressions), pct(r.ctr), pos(r.position)])}
-      />
+      <div data-draw>
+        <Table
+          head={[list === "pages" ? "Page" : "Query", "Clicks", "Impressions", "CTR", "Position"]}
+          numeric={[1, 2, 3, 4]}
+          empty={empty}
+          // The name's column takes what room is left, so the bars (clicks) share one scale.
+          columnClass={["w-full"]}
+          rows={rows.map((r) => [<div key="n" className="[overflow-wrap:anywhere]">{label(r)}<RowBar value={r.clicks} top={top} /></div>, num(r.clicks), num(r.impressions), pct(r.ctr), pos(r.position)])}
+        />
+      </div>
       {next ? (
         <Button size="sm" variant="outline" className="self-start print:hidden" disabled={busy} onClick={() => void loadMore()}>
           {busy ? "Loading…" : `Show more ${list}`}

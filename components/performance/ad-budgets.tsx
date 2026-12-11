@@ -6,6 +6,7 @@ import { ListSkeleton, LoadError, selectClass, useLoad } from "@/components/sett
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageSection } from "@/components/ui/page-section";
+import { RollingNumber } from "@/components/data/rolling-number";
 import { money } from "@/components/data/shared";
 import { cn } from "@/lib/utils";
 import { AD_PLATFORMS, ECB_CURRENCIES, type AdBudgetPlatform, type AdBudgetsDto, type PacingDto, type SetAdBudgetBody } from "@/shared";
@@ -42,12 +43,12 @@ export function BudgetBar({ amount, pacing: p }: { amount: number; pacing: Pacin
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-xs">
-        <span className="font-medium">{Math.round(spent * 100)}% of the budget spent</span>
+        <span className="font-medium"><RollingNumber text={`${Math.round(spent * 100)}%`} /> of the budget spent</span>
         {over > 0 ? `, ${money(over, p.currency)} over it` : ""}
       </p>
       <div aria-hidden="true">
         <div className="relative h-3 rounded-full bg-muted">
-          {spent > 0 ? <div className="h-full min-w-1 rounded-full bg-[var(--chart-1)]" style={{ width: `${Math.min(1, spent) * 100}%` }} /> : null}
+          {spent > 0 ? <div data-mark="x" className="h-full min-w-1 rounded-full bg-[var(--chart-1)]" style={{ width: `${Math.min(1, spent) * 100}%` }} /> : null}
           <div className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground ring-2 ring-card" style={{ left: `${mark}%` }} />
         </div>
         {/* Its words run towards the side with room. */}
@@ -77,8 +78,8 @@ export function AdBudgets({ base, month, platform, canEdit }: { base: string; mo
     body = (
       <div className="flex flex-col gap-3">
         {b ? (
-          <div className="flex flex-col gap-2 text-sm">
-            <p className="font-medium">{money(b.amount, b.currency)}</p>
+          <div data-draw className="flex flex-col gap-2 text-sm">
+            <p className="font-medium"><RollingNumber text={money(b.amount, b.currency)} /></p>
             <BudgetBar amount={Number(b.amount)} pacing={d.pacing.find((p) => p.platform === platform)} />
             <p className="text-xs text-muted-foreground">{pacingLine(d.pacing.find((p) => p.platform === platform))}</p>
           </div>

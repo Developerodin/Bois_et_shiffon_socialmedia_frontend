@@ -21,31 +21,33 @@ function load(base: string, id: string, days: number) {
 
 /**
  * One channel's numbers over `days` (GET insights/channel), read only while `on` (a known missing connection isn't
- * asked about). The state belongs to its account and range: another one reads as loading at once, never the last
- * one's numbers for a moment.
+ * asked about). The state belongs to its account: another one reads as loading at once, never the last one's numbers for
+ * a moment. Another range of the same account keeps the last numbers, `stale`, until its own arrive (as the report tabs).
  */
-export function useChannelAnalytics(base: string, id: string, days: number, on: boolean): [Load, () => void] {
-  const key = `${id}:${days}`;
-  const [state, setState] = useState<{ key: string; load: Load }>({ key, load: { kind: "loading" } });
+export function useChannelAnalytics(base: string, id: string, days: number, on: boolean): { load: Load; retry: () => void; stale: boolean } {
+  const account = `${base}|${id}`;
+  const key = `${account}|${days}`;
+  const [state, setState] = useState<{ account: string; key: string; load: Load }>({ account, key, load: { kind: "loading" } });
   const [nonce, setNonce] = useState(0);
   useEffect(() => {
     if (!on) return;
     let live = true;
     load(base, id, days).then(
-      (data) => live && setState({ key, load: { kind: "ready", data } }),
-      (e: unknown) => live && setState({ key, load: { kind: "error", message: e instanceof ApiError ? e.message : "Couldn't read these numbers. Try again." } }),
+      (data) => live && setState({ account, key, load: { kind: "ready", data } }),
+      (e: unknown) => live && setState({ account, key, load: { kind: "error", message: e instanceof ApiError ? e.message : "Couldn't read these numbers. Try again." } }),
     );
     return () => {
       live = false;
     };
-  }, [base, id, days, on, nonce, key]);
+  }, [base, id, days, on, nonce, account, key]);
   // Try again asks afresh: a kept answer (even a partial one) would only come back the same.
   const retry = useCallback(() => {
     cache.delete(`${base}|${id}|${days}`);
-    setState({ key, load: { kind: "loading" } });
+    setState({ account, key, load: { kind: "loading" } });
     setNonce((x) => x + 1);
-  }, [base, id, days, key]);
-  return [state.key === key ? state.load : { kind: "loading" }, retry];
+  }, [base, id, days, account, key]);
+  const stale = state.key !== key && state.account === account && state.load.kind === "ready";
+  return { load: state.key === key || stale ? state.load : { kind: "loading" }, retry, stale };
 }
 
 /**

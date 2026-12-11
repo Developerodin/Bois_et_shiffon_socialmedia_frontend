@@ -28,7 +28,7 @@ export function TopPerformingPosts({ posts, spec }: { posts: ChannelPostDto[]; s
   // One template for the head and every row: rank, the post, then a column per number once there's room.
   const wide = { gridTemplateColumns: `1.25rem minmax(0,1fr) repeat(${cols.length}, 4.25rem)` };
   return (
-    <section aria-labelledby="top-posts-title" className="@container/posts min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section data-card aria-labelledby="top-posts-title" className="@container/posts min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 id="top-posts-title" className="text-base font-semibold leading-tight">

@@ -3,6 +3,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Table } from "@/components/ui/responsive-table";
+import { Entrance } from "@/components/data/entrance";
 import { DateRangeFilter } from "@/components/data/date-range";
 import { Stat } from "@/components/data/shared";
 import { request } from "@/components/settings/api";
@@ -135,14 +136,14 @@ export function UrlHistory({ workspaceId, brandId, url, canOpenTasks }: { worksp
 
 function Shell({ title, actions, children }: { title?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+    <Entrance className="mx-auto flex max-w-5xl flex-col gap-6">
       <div className="flex flex-col gap-2">
         <Link href="/performance?tab=search" className="text-xs text-muted-foreground underline-offset-2 hover:underline">← Search</Link>
         <h1 className="font-display text-xl font-medium">{title ?? "Page history"}</h1>
         {actions}
       </div>
       {children}
-    </div>
+    </Entrance>
   );
 }
 

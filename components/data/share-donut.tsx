@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { RollingNumber } from "@/components/data/rolling-number";
 
 export type Share = { key: string; name: string; value: number };
 
@@ -70,15 +71,16 @@ export function ShareDonut({ title, what, rows, total }: { title: string; /** Wh
   // By place, like the list: "Other" is last, and only then grey.
   const ink = (i: number) => sliceColour(slices[i].key === "other" && i === slices.length - 1 ? TOP : i);
   return (
-    <figure aria-label={title} className="flex flex-wrap items-center gap-x-6 gap-y-4" onPointerLeave={() => setOn(null)}>
+    <figure data-draw aria-label={title} className="flex flex-wrap items-center gap-x-6 gap-y-4" onPointerLeave={() => setOn(null)}>
       <div className="relative mx-auto size-40 shrink-0">
-        <svg viewBox="0 0 160 160" className="size-full" aria-hidden="true">
+        <svg data-mark="turn" viewBox="0 0 160 160" className="size-full" aria-hidden="true">
           {slices.map((s, i) => (
             <path key={i} d={arc(starts[i], starts[i] + s.value / whole)} style={{ fill: ink(i) }} opacity={lit && lit !== s ? 0.35 : 1} className="transition-opacity motion-reduce:transition-none" onPointerEnter={() => setOn(i)} onPointerDown={() => setOn(i)} />
           ))}
         </svg>
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-          <span className="text-lg font-semibold leading-tight tabular-nums">{(lit?.value ?? (total || whole)).toLocaleString()}</span>
+          {/* Kept while a slice is read, so the total doesn't roll again after it. */}
+          <span className="text-lg font-semibold leading-tight tabular-nums">{lit?.value.toLocaleString()}<RollingNumber className={lit ? "hidden" : "block"} text={(total || whole).toLocaleString()} /></span>
           <span className="text-xs text-muted-foreground">{lit ? shareText(lit.value / whole) : what}</span>
         </div>
       </div>
@@ -92,7 +94,7 @@ export function ShareDonut({ title, what, rows, total }: { title: string; /** Wh
           >
             <span aria-hidden="true" className="size-2.5 shrink-0 rounded-[3px]" style={{ background: ink(i) }} />
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{s.name}</span>
-            <span className="tabular-nums text-muted-foreground">{shareText(s.value / whole)}</span>
+            <span className="tabular-nums text-muted-foreground"><RollingNumber text={shareText(s.value / whole)} /></span>
             <span className="sr-only">, {s.value.toLocaleString()} {what}</span>
           </li>
         ))}
