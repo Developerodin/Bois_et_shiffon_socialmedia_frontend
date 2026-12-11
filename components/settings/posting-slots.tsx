@@ -65,7 +65,11 @@ export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZo
     if (!scheduleDirty(shown, saved)) return Promise.resolve(true);
     return put();
   }
-  useUnsavedGuard(canEdit && dirty, { label: "the posting schedule", save, discard: () => setDraft(null) });
+  const cancel = () => {
+    setDraft(null);
+    setNote(null);
+  };
+  useUnsavedGuard(canEdit && dirty, { label: "the posting schedule", save, discard: cancel });
 
   if (load.state.kind === "error") return <LoadError message="Couldn't read the posting schedule." onRetry={load.reload} />;
   if (load.state.kind === "forbidden") return null;
@@ -84,7 +88,7 @@ export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZo
       {/* In the body, not the description prop, as in the time zone card: the title and the badge keep one line. */}
       <p className="mb-3 text-sm text-muted-foreground">When the Planner dates the posts it plans.</p>
       {/* Read-only people get the schedule as the sentence below, with their own time under it. */}
-      {canEdit && <ScheduleEditor value={shown} onChange={(d) => (setDraft(d), setNote(null))} zone={zone} zoneSet={zoneSet} zoneUsable={zoneUsable} viewer={viewer} disabled={saving} />}
+      {canEdit && <ScheduleEditor value={shown} onChange={(d) => (setDraft(d), setNote(null))} zone={zone} zoneSet={zoneSet} zoneUsable={zoneUsable} hint={yours} disabled={saving} />}
       {pendingZone && <p className="mt-2 text-sm text-muted-foreground">Uses {zone} until you save the new time zone ({pendingZone}).</p>}
       {/* Short by default (owner, 2026-12-07): the lead sentence, the rules behind a disclosure. */}
       <div className="mt-3 flex flex-col gap-1 rounded-xl bg-muted/60 p-3 text-sm">
@@ -107,7 +111,7 @@ export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZo
           onSave={() => void save()}
           saving={saving}
           canSave={dirty && value !== undefined}
-          dirty={dirty}
+          showWhy={!dirty}
           why="Change the days or the time to save."
           whyId="posting-schedule-why"
           note={note}
@@ -118,7 +122,7 @@ export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZo
             </Button>
           )}
           {dirty && (
-            <Button variant="ghost" onClick={() => (setDraft(null), setNote(null))} disabled={saving}>
+            <Button variant="ghost" onClick={cancel} disabled={saving}>
               Cancel
             </Button>
           )}
@@ -137,13 +141,14 @@ function yourScheduleTime(value: ScheduleDraft, { zone, zoneUsable, viewer }: { 
 }
 
 /** The days and the time (one schedule; the section around it loads and saves). */
-function ScheduleEditor({ value, onChange, zone, zoneSet, zoneUsable, viewer, disabled }: {
+function ScheduleEditor({ value, onChange, zone, zoneSet, zoneUsable, hint, disabled }: {
   value: ScheduleDraft;
   onChange: (d: ScheduleDraft) => void;
   zone: string;
   zoneSet: boolean;
   zoneUsable: boolean;
-  viewer: string;
+  /** The viewer's own time beside the posting time (yourScheduleTime), when the two differ. */
+  hint: string | null;
   disabled: boolean;
 }) {
   const timeId = useId();
@@ -151,7 +156,6 @@ function ScheduleEditor({ value, onChange, zone, zoneSet, zoneUsable, viewer, di
   const toggle = (d: number) => onChange({ ...value, days: value.days.includes(d) ? value.days.filter((x) => x !== d) : [...value.days, d].sort((a, b) => a - b) });
   const time = typedTime(value.time);
   const noDays = value.days.length === 0;
-  const hint = yourScheduleTime(value, { zone, zoneUsable, viewer });
   return (
     // One row when the days and the time fit side by side, the time under the days when not (top-aligned, so the
     // legend and the label line up).

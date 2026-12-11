@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getUnsaved, saveFromBar } from "@/components/context/unsaved";
+import { discardFromBar, getUnsaved, saveFromBar } from "@/components/context/unsaved";
 import { languagesApi } from "@/components/languages/languages";
 import { LanguagesTab } from "@/components/settings/languages-tab";
+import { LoadCacheContext } from "@/components/settings/shared";
 import type { BrandLanguages } from "@/shared";
 
 const NEVER: BrandLanguages = { workLanguage: null, contentLanguage: null };
@@ -41,6 +42,36 @@ describe("Settings → Languages", () => {
     await screen.findByText("Saved. Agents use these languages from their next run.");
     expect(save).toHaveBeenCalledWith("/api/v1/workspaces/w/brands/b", { workLanguage: "en", contentLanguage: "fr" });
     expect(saveButton().disabled).toBe(true);
+    // The saved line took the reason's place: the button points at neither.
+    expect(saveButton().hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("only one language chosen before: the other shows its default, can be saved, and isn't an unsaved change", async () => {
+    const { save } = await open({ workLanguage: "fr", contentLanguage: null });
+    expect([work().value, post().value]).toEqual(["fr", "fr"]);
+    expect(saveButton().disabled).toBe(false);
+    expect(guarded()).toEqual([]);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(saveButton().disabled).toBe(true));
+    expect(save.mock.calls[0]![1]).toEqual({ workLanguage: "fr", contentLanguage: "fr" });
+  });
+
+  it.each([
+    ["to something else: the choice stays, still unsaved", { workLanguage: "fr", contentLanguage: "fr" } as BrandLanguages, ["the languages"], false],
+    ["to the very pair picked: nothing is left to save", { workLanguage: "en", contentLanguage: "en" } as BrandLanguages, [], true],
+  ])("a refresh changes the saved pair while a choice is open, %s", async (_name, fresh, unsaved, off) => {
+    let answer!: (v: BrandLanguages) => void;
+    vi.spyOn(languagesApi, "get").mockReturnValue(new Promise((r) => (answer = r)));
+    render(
+      <LoadCacheContext.Provider value={new Map<string, unknown>([["languages:w:b", SAVED]])}>
+        <LanguagesTab workspaceId="w" brandId="b" canEdit />
+      </LoadCacheContext.Provider>,
+    );
+    pick(post(), "en");
+    await act(async () => answer(fresh));
+    expect([work().value, post().value]).toEqual(["en", "en"]);
+    expect(guarded()).toEqual(unsaved);
+    expect(saveButton().disabled).toBe(off);
   });
 
   it("nothing changed on a saved pair: Save is off and says why", async () => {
@@ -93,6 +124,19 @@ describe("Settings → Languages", () => {
     fireEvent.click(saveButton());
     await waitFor(() => expect(guarded()).toEqual([]));
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("the bar's Discard after a failed save puts the pair back and clears the message", async () => {
+    const { save } = await open(SAVED);
+    save.mockRejectedValueOnce(new Error("down"));
+    pick(post(), "en");
+    fireEvent.click(saveButton());
+    await screen.findByRole("alert");
+    act(() => discardFromBar());
+    expect(post().value).toBe("fr");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(WHY)).toBeTruthy();
+    expect(guarded()).toEqual([]);
   });
 
   it.each([

@@ -98,7 +98,11 @@ function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string;
 
   // Nothing changed: nothing to send (a save under way keeps the section dirty, so a second Save joins it).
   const save = (): Promise<boolean> => (state.dirty ? put() : Promise.resolve(true));
-  useUnsavedGuard(editable && state.dirty, { label: "the time zone", save, discard: () => setDraft(null) });
+  const cancel = () => {
+    setDraft(null);
+    setNote(null);
+  };
+  useUnsavedGuard(editable && state.dirty, { label: "the time zone", save, discard: cancel });
 
   const badge = BADGE[state.kind];
   const entry = index?.find((e) => e.id === state.shown);
@@ -154,13 +158,13 @@ function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string;
           onSave={() => void save()}
           saving={saving}
           canSave={state.dirty}
-          dirty={state.dirty}
+          showWhy={!state.dirty}
           why="Pick a time zone to change it."
           whyId="time-zone-why"
           note={note}
         >
           {state.dirty && (
-            <Button variant="ghost" onClick={() => (setDraft(null), setNote(null))} disabled={saving}>
+            <Button variant="ghost" onClick={cancel} disabled={saving}>
               Cancel
             </Button>
           )}

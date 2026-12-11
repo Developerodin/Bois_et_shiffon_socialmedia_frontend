@@ -44,7 +44,11 @@ export function LanguagesTab({ workspaceId, brandId, canEdit }: { workspaceId: s
   }, "Couldn't save the languages. Try again.");
   // Nothing new to store: nothing to send.
   const save = (): Promise<boolean> => (canSave ? patch() : Promise.resolve(true));
-  useUnsavedGuard(canEdit && dirty, { label: "the languages", save, discard: () => setChoice(null) });
+  const cancel = () => {
+    setChoice(null);
+    setNote(null);
+  };
+  useUnsavedGuard(canEdit && dirty, { label: "the languages", save, discard: cancel });
 
   return (
     <SettingsTab>
@@ -77,19 +81,18 @@ export function LanguagesTab({ workspaceId, brandId, canEdit }: { workspaceId: s
                 }}
                 disabled={saving}
               />
-              {/* SaveRow's `dirty` only shows why Save is off, so it gets canSave. */}
               <SaveRow
                 label="Save languages"
                 onSave={() => void save()}
                 saving={saving}
                 canSave={canSave}
-                dirty={canSave}
+                showWhy={!canSave}
                 why="Change a language to save."
                 whyId="languages-why"
                 note={note}
               >
                 {dirty && (
-                  <Button variant="ghost" onClick={() => (setChoice(null), setNote(null))} disabled={saving}>
+                  <Button variant="ghost" onClick={cancel} disabled={saving}>
                     Cancel
                   </Button>
                 )}
