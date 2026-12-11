@@ -44,7 +44,7 @@ function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; 
   const { from, to } = range; // the parent makes a new range object each render; refetch on its days only
   // A server from before `unread` can't say: every day is then one that may miss orders, never a false 0, and nothing is compared.
   const fetcher = useCallback(
-    () => request<SalesSummaryDto>(`${base}/sales/summary?${rangeQuery(from, to)}`).then((d) => ({ currencies: d.currencies, unread: d.unread ?? daysOf({ from, to }), compare: d.previousCovered ?? false, range: { from, to } })),
+    () => request<SalesSummaryDto>(`${base}/sales/summary?${rangeQuery(from, to)}`).then((d) => ({ currencies: d.currencies, unread: d.unread ?? daysOf({ from, to }), compare: d.comparable ?? false, range: { from, to } })),
     [base, from, to],
   );
   const { state, reload } = useLoad(fetcher);
@@ -61,7 +61,7 @@ function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; 
     // Until a new range's numbers land the last ones stay, dimmed and on their own days (as the ads tabs).
     const { currencies, range: read, unread, compare } = state.data;
     const stale = read.from !== from || read.to !== to;
-    if (!compare) body = <p className="text-xs text-muted-foreground">Some orders from the days before may not have been read, so there&apos;s no comparison with them.</p>;
+    if (!compare) body = <p className="text-xs text-muted-foreground">Some orders from these days or the days before may not have been read, so they aren&apos;t compared.</p>;
     report = (
       <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
         {currencies.map((c) => <CurrencyBlock key={c.currency} c={c} range={read} unread={unread} compare={compare} several={currencies.length > 1} />)}
@@ -125,11 +125,11 @@ export function salesTrend(c: SalesCurrency, range: DateRange, unread: string[])
 }
 
 /** Pure given its numbers (exported for tests). */
-export function CurrencyBlock({ c, range, unread, compare, several }: { c: SalesCurrency; range: DateRange; /** SalesSummaryDto's. */ unread: string[]; /** Its previousCovered. */ compare: boolean; several: boolean }) {
+export function CurrencyBlock({ c, range, unread, compare, several }: { c: SalesCurrency; range: DateRange; /** SalesSummaryDto's. */ unread: string[]; /** Its comparable. */ compare: boolean; several: boolean }) {
   const m = (v: string | number) => money(v, c.currency);
   const head = (v: string | number) => headlineMoney(v, c.currency);
   const { totals: now, previous: before } = c;
-  // "was" only when every order of the period before is sure to be read: a part of them would show a rise that isn't one.
+  // "was" only when both periods' orders are sure to be read: a part of them would show a rise or fall that isn't one.
   const was = (value: string, delta: string | null) => (compare ? { before: value, delta } : {});
   const tile = (label: string, key: "netSales" | "gross" | "refunded") => (
     <AnalyticsMetricCard fit label={label} value={Number(now[key])} format={head} {...was(head(before[key]), key === "refunded" ? null : change(Number(now[key]), Number(before[key])))} />
