@@ -31,7 +31,7 @@ const span = (r: DateRange) => DAY.formatRange(new Date(`${r.from}T00:00:00Z`), 
  * minutes on the server). Nothing is read until someone who manages connections has chosen a property: a Google login
  * often sees other companies' too, so none is suggested as chosen.
  */
-export function WebsiteTab({ workspaceId, brandId, range, canManage }: { workspaceId: string; brandId: string; range: DateRange; canManage: boolean }) {
+export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales = true }: { workspaceId: string; brandId: string; range: DateRange; canManage: boolean; /** Two figures more to come. */ seesSales?: boolean }) {
   const base = brandApi(workspaceId, brandId);
   const { from, to } = range;
   const asked = `${from}:${to}`;
@@ -39,7 +39,7 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage }: { workspa
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
 
-  if (state.kind === "loading") return <PanelSkeleton count={6} line="website" label="Loading website numbers" />;
+  if (state.kind === "loading") return <PanelSkeleton count={seesSales ? 6 : 4} line="website" label="Loading website numbers" />;
   if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t see website numbers.</p>;
   if (state.kind === "error") {
     return (

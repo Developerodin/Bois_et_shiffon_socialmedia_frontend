@@ -82,9 +82,9 @@ export function AnalyticsView({ base, workspaceId, brandId, canSeeConnections, a
 /**
  * One channel's header, period and numbers. On the Analytics page under its rail, and on its own as a tab of the Growth
  * reports page (performance-tabs.tsx), which holds the period in its own header: without `onDays` the report has none,
- * and its header is one small line. `conns`: useChannelConnections' answer, held by the page.
+ * and its header is one small line; `onUnread` hears the channel's id while there is nothing to read, else null. `conns`: useChannelConnections' answer, held by the page.
  */
-export function ChannelReport({ base, conns, id, days, onDays }: { base: string; conns: Conns; id: string; days: Range; onDays?: (days: Range) => void }) {
+export function ChannelReport({ base, conns, id, days, onDays, onUnread }: { base: string; conns: Conns; id: string; days: Range; onDays?: (days: Range) => void; onUnread?: (id: string | null) => void }) {
   const times = useBrandTimes(base);
   const channel = channelById(id)!;
   const provider = channel.kind === "read" ? channel.provider : null;
@@ -97,7 +97,8 @@ export function ChannelReport({ base, conns, id, days, onDays }: { base: string;
   const wide = useWideRead(base, id, shownDays, state.kind === "ok" && state.pendingDays === 0);
   const data = "data" in state ? state.data : null;
   const Icon = CHANNEL_ICON[channel.id];
-  const showRange = onDays && channel.kind === "read" && state.kind !== "disconnected" && state.kind !== "reconnect" && state.kind !== "unavailable";
+  const readable = channel.kind === "read" && state.kind !== "disconnected" && state.kind !== "reconnect" && state.kind !== "unavailable";
+  useEffect(() => onUnread?.(readable ? null : id), [onUnread, readable, id]);
 
   return (
     <section aria-label={`${channel.label} analytics`} className="flex min-w-0 flex-col gap-4">
@@ -107,7 +108,7 @@ export function ChannelReport({ base, conns, id, days, onDays }: { base: string;
         identity={channel.kind === "manual" ? "Published by hand" : data?.account?.name ?? conn.name ?? " "}
         status={headerStatus(channel, conn.state, state)}
         freshness={data && channel.kind === "read" ? `Updated ${times.fmt(data.readAt, "clock")} from ${channel.source}` : null}
-        controls={showRange ? <DateRangeSelector value={days} onChange={onDays} /> : null}
+        controls={readable && onDays ? <DateRangeSelector value={days} onChange={onDays} /> : null}
         calendar={channel.calendar}
         compact={!onDays}
       />

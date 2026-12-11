@@ -10,7 +10,7 @@ import { SalesTab } from "@/components/performance/sales-tab";
 import { SearchTab } from "@/components/performance/search-tab";
 import { WebsiteTab } from "@/components/performance/website-tab";
 import { request } from "@/components/settings/api";
-import { LoadError, useLoad } from "@/components/settings/shared";
+import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { PageHeader } from "@/components/ui/page-header";
 import { PillTabs } from "@/components/ui/pill-tabs";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
@@ -71,11 +71,15 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
   const isReports = active === "reports";
   // The channel views read their platform directly, over their own period: no stored source, no page date range.
   const isData = !isReports && !isChannelView(active);
+  /** Visits come with purchases and revenue only for people who may see sales. */
+  const seesSales = tabs.includes("sales");
   const groups = groupsOf(tabs);
   const group = groups.find((g) => g.views.includes(active));
   /** The view each group was left on, and the last Analytics one, so the switch and the group tabs come back to it. */
   const [last, setLast] = useState<{ analytics?: ReportView; groups: Record<string, ReportView> }>({ groups: {} });
   const [channelDays, setChannelDays] = useState<Range>(28);
+  /** The channel whose platform gives no numbers now (refused, or the login is gone): no period to pick there. */
+  const [unread, setUnread] = useState<string | null>(null);
   const conns = useChannelConnections(workspaceId, brandId, canSeeConnections && isChannelView(active));
 
   const base = brandApi(workspaceId, brandId);
@@ -108,14 +112,16 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
   let rangeLine: string | null = null;
   let filter: ReactNode = null;
   if (isChannelView(active)) {
-    panel = <div className="@container"><ChannelReport key={active} base={base} conns={conns} id={active} days={channelDays} /></div>;
+    panel = <div className="@container"><ChannelReport key={active} base={base} conns={conns} id={active} days={channelDays} onUnread={setUnread} /></div>;
     const channel = channelById(active);
     const { state: conn } = connected(conns, channel?.kind === "read" ? channel.provider : null);
-    if (conn === "on" || conn === "unknown") filter = <DateRangeSelector value={channelDays} onChange={setChannelDays} />;
+    if (unread !== active && (conn === "on" || conn === "unknown")) filter = <DateRangeSelector value={channelDays} onChange={setChannelDays} />;
   }
   if (isData) {
     if (state.kind === "loading") {
-      panel = <PanelSkeleton count={active === "search" ? 4 : active === "website" || active === "sales" ? 6 : 5} line={active === "website" || active === "search" || active === "sales" ? active : active === "posts" ? undefined : "ads"} label="Loading" />;
+      panel =
+        active === "posts" ? <ListSkeleton label="Loading" />
+        : <PanelSkeleton count={active === "search" || (active === "website" && !seesSales) ? 4 : active === "website" || active === "sales" ? 6 : 5} line={active === "website" || active === "search" || active === "sales" ? active : "ads"} label="Loading" />;
       // As large as the date range to come (its days on a second line where it is narrow), so nothing moves.
       filter = <div aria-hidden className="h-17 @min-[38rem]:h-[38px] @min-[42rem]:h-17 @min-[51rem]:h-[38px]" />;
     }
@@ -139,7 +145,7 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
         active === "search" ? <SearchTab {...props} source={search} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
         : active === "sales" ? <SalesTab {...props} source={source("SHOPIFY_ORDERS")} />
         : active === "posts" ? <PostsTab {...props} source={source("POST_METRICS")} />
-        : active === "website" ? <WebsiteTab {...props} />
+        : active === "website" ? <WebsiteTab {...props} seesSales={seesSales} />
         // key: the two platforms never show each other's figures while the new ones load.
         : <AdsTab key={active} {...props} platform={active === "google-ads" ? "GOOGLE" : "META"} canSetBudgets={canSetBudgets} sources={sources} />;
     }
