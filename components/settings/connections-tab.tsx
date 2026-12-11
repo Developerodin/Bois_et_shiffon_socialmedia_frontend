@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,6 +16,7 @@ import {
   type ProviderInfo,
 } from "@/components/settings/api";
 import { CONNECT_RETURN_KEY, connectReturnPath } from "@/lib/connect-return";
+import { MetaAccountsDialog, metaSavedText } from "@/components/settings/meta-accounts-dialog";
 import { rememberFocus } from "@/components/settings/return-focus";
 import { connectionBadge } from "@/lib/status";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -147,6 +148,10 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   const [shopifyOpen, setShopifyOpen] = useState(false);
   const [systemOpen, setSystemOpen] = useState(false);
+  // A Meta Ads login whose accounts are still to be chosen. It stays in the URL until the list is closed, so a refresh
+  // opens it again; `arrived` holds it back while the page may still go back to /connections (below).
+  const metaLogin = useSearchParams().get("metaLogin");
+  const [arrived, setArrived] = useState(false);
   const [shown, setShown] = useState(notice);
   // Hide a disconnected account at once; the list refetch from the database can take seconds.
   const [gone, setGone] = useState<Set<string>>(new Set());
@@ -167,10 +172,11 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   // doesn't replay the message.
   // Once per notice: React's dev double effect would otherwise run it again after the remembered page was removed, and
   // its replaceState put the URL back on Settings under the router.replace to /connections.
-  const handledNotice = useRef<typeof notice>(null);
+  const handledNotice = useRef<typeof notice | string>(null);
   useEffect(() => {
-    if (!notice || handledNotice.current === notice) return;
-    handledNotice.current = notice;
+    const result = notice ?? metaLogin;
+    if (!result || handledNotice.current === result) return;
+    handledNotice.current = result;
     const url = new URL(window.location.href);
     // The callback lands on Settings. If Connect started on the Connections page, go back there with the same result.
     // The remembered value is removed after one read, so a refresh does not bounce again.
@@ -188,12 +194,21 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
         return;
       }
     }
+    setArrived(true);
     url.searchParams.delete("connected");
     url.searchParams.delete("connectError");
     window.history.replaceState(null, "", url); // null: Next then keeps its own copy of the URL in step
-  }, [notice, router]);
+  }, [notice, metaLogin, router]);
 
-  async function connect({ provider, kind }: ProviderInfo) {
+  /** The list of a login's accounts closes: its login leaves the URL. Focus goes to the heading (nothing opened it). */
+  function closeMetaLogin() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("metaLogin");
+    window.history.replaceState(null, "", url);
+    rememberFocus("connections-h")({ removed: "connections-h" });
+  }
+
+  async function connect({ provider, kind }: Pick<ProviderInfo, "provider" | "kind">) {
     if (kind === "token") return setShopifyOpen(true);
     setBusy(provider);
     setError(null);
@@ -256,6 +271,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   <StatusBadge tone={connectionBadge(c.status).tone}>{connectionBadge(c.status).label}</StatusBadge>
                   <span className="truncate text-sm">{c.displayName}</span>
+                  {c.accountId ? <span className="text-xs text-muted-foreground">{c.accountId}</span> : null}
                   {c.via === "mcp" ? <span className="text-xs text-muted-foreground">Shopify MCP · products only</span> : null}
                   <span className="text-xs text-muted-foreground">
                     {fresh.has(c.displayName) && c.status === "ACTIVE" ? "just now" : `since ${formatDate(c.connectedAt, zones)}`}
@@ -359,7 +375,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           setRemoving(null);
           restoreFocus.current?.();
         }}
-        title={`Disconnect ${removing?.displayName ?? ""}?`}
+        title={`Disconnect ${removing?.displayName ?? ""}${removing?.accountId ? ` (${removing.accountId})` : ""}?`}
         description={
           removing?.provider === "SHOPIFY"
             ? "Products stop syncing from this store; the next sync reads your website's product feed instead. You can reconnect any time."
@@ -381,6 +397,28 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           reload();
         }}
       />
+      {metaLogin && arrived && canManage ? (
+        <MetaAccountsDialog
+          key={metaLogin}
+          workspaceId={workspaceId}
+          brandId={brandId}
+          login={metaLogin}
+          onClose={() => {
+            closeMetaLogin();
+            reload(); // a save whose answer was lost, or a login used in another tab
+          }}
+          onSaved={(saved) => {
+            closeMetaLogin();
+            setError(null);
+            setShown({ kind: "ok", text: metaSavedText(saved) });
+            reload();
+          }}
+          onConnectAgain={() => {
+            closeMetaLogin();
+            void connect({ provider: "META_ADS", kind: "oauth" });
+          }}
+        />
+      ) : null}
       {systemOpen ? (
         <SystemTokenDialog
           workspaceId={workspaceId}
