@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DayPair, docked, roasRuns, spoken, tickLabel, tipLeft, xTickIndexes } from "@/components/data/day-pair";
+import { docked, tickLabel, tipLeft, xTickIndexes } from "@/components/data/day-axis";
+import { DayPair, roasRuns, spoken } from "@/components/data/day-pair";
 import { campaignParam, chartPoints, closeHow, partialShort, purchasesFormat, syncedFrom, tableRows, firstSyncRunning, notSyncedFor, parseCampaignParam, partialNote, pickCurrency, syncLines, withoutCampaign } from "@/components/performance/ads-days";
 import { DaysTable } from "@/components/performance/ads-days-view";
 import type { AdsDaysCurrency, AdsDaysDto, AdsFigures, AdsGridDay, DataSourceDto } from "@/shared";
