@@ -1,5 +1,6 @@
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { LoginForm } from "@/components/auth/login-form";
+import { LoginScene } from "@/components/auth/login-scene";
 
 /** Entrance stagger for the n-th part of the form (with the .rise-in class). */
 const rise = (n: number) => ({ animationDelay: `${n * 40}ms` });
@@ -78,7 +79,8 @@ const MORNING: { at: string; agent: string; text: string; tone?: "warn" | "you" 
 
 function MorningLog() {
   return (
-    <aside aria-labelledby="morning-h" className="flex flex-col justify-center border-t border-border px-6 py-12 sm:px-12 lg:order-1 lg:border-r lg:border-t-0 lg:py-20">
+    // Wide: equal space above and below keeps the log centred; the rolling shapes stand at the bottom of the space below.
+    <aside aria-labelledby="morning-h" className="flex flex-col justify-center border-t border-border px-6 py-12 sm:px-12 lg:order-1 lg:border-r lg:border-t-0 lg:py-0 lg:before:min-h-20 lg:before:flex-1">
       <p id="morning-h" className="text-xs text-muted-foreground">
         An example morning
       </p>
@@ -105,6 +107,9 @@ function MorningLog() {
       <p className="mt-8 max-w-sm font-display text-xl italic leading-snug text-muted-foreground">
         Agents draft and check. Nothing is published until someone on your team approves it.
       </p>
+      <div className="pointer-events-none hidden min-h-32 flex-1 flex-col justify-end lg:-mr-12 lg:flex">
+        <LoginScene className="relative max-h-48 flex-1" />
+      </div>
     </aside>
   );
 }
