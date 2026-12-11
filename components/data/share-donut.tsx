@@ -29,6 +29,15 @@ export function shareText(share: number): string {
   return `${p < 10 ? Number(p.toFixed(1)) : Math.round(p)}%`;
 }
 
+/** The colour of the `i`-th slice, largest first: five of their own, then the grey of "Other" (globals.css --chart-*). */
+export const sliceColour = (i: number) => (i < TOP ? `var(--chart-${i + 1})` : "var(--chart-other)");
+
+/** Each row's slice colour, in the rows' own order, for the table beside the donut. */
+export function shareColours(rows: Share[]): string[] {
+  const ranked = rows.filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+  return rows.map((r) => sliceColour(r.value > 0 ? ranked.indexOf(r) : TOP));
+}
+
 const R = 70;
 const INNER = 48;
 const C = 80;
@@ -48,7 +57,7 @@ function arc(from: number, to: number): string {
 }
 
 /**
- * Shares of one whole: a donut ranked dark to light (the stone ramp, validated as an ordered one for 2 to 6 steps) with
+ * Shares of one whole: a donut, largest first, a colour a slice and grey for "Other", with
  * the total in the middle, and a key with each name and share. Pointing at a slice or its key row shows its number
  * in the middle. The table beside it carries every number; nothing is drawn when there is no split (donutShares).
  */
@@ -58,8 +67,8 @@ export function ShareDonut({ title, what, rows, total }: { title: string; /** Wh
   if (!slices.length) return null;
   const lit = on === null ? undefined : slices[on];
   const starts = slices.map((_, i) => slices.slice(0, i).reduce((n, x) => n + x.value, 0) / whole);
-  // Spread over the slices shown, so a few use the whole ramp.
-  const ink = (i: number) => `color-mix(in oklab, var(--chart-ramp-to) ${((i / (slices.length - 1)) * 100).toFixed(0)}%, var(--chart-ramp-from))`;
+  // By place, like the list: "Other" is last, and only then grey.
+  const ink = (i: number) => sliceColour(slices[i].key === "other" && i === slices.length - 1 ? TOP : i);
   return (
     <figure aria-label={title} className="flex flex-wrap items-center gap-x-6 gap-y-4" onPointerLeave={() => setOn(null)}>
       <div className="relative mx-auto size-40 shrink-0">
