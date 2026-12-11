@@ -16,7 +16,7 @@ import {
   type ProviderInfo,
 } from "@/components/settings/api";
 import { CONNECT_RETURN_KEY, connectReturnPath } from "@/lib/connect-return";
-import { MetaAccountsDialog, metaSavedText } from "@/components/settings/meta-accounts-dialog";
+import { ChooseAccountsDialog, isChoiceProvider, savedText } from "@/components/settings/choose-accounts-dialog";
 import { rememberFocus } from "@/components/settings/return-focus";
 import { connectionBadge } from "@/lib/status";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -148,9 +148,11 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   const [shopifyOpen, setShopifyOpen] = useState(false);
   const [systemOpen, setSystemOpen] = useState(false);
-  // A Meta Ads login whose accounts are still to be chosen. It stays in the URL until the list is closed, so a refresh
-  // opens it again; `arrived` holds it back while the page may still go back to /connections (below).
-  const metaLogin = useSearchParams().get("metaLogin");
+  // A login whose accounts are still to be chosen, and its provider. It stays in the URL until the list is closed, so a
+  // refresh opens it again; `arrived` holds it back while the page may still go back to /connections (below).
+  const query = useSearchParams();
+  const login = query.get("connectLogin");
+  const loginProvider = query.get("provider");
   const [arrived, setArrived] = useState(false);
   const [shown, setShown] = useState(notice);
   // Hide a disconnected account at once; the list refetch from the database can take seconds.
@@ -162,7 +164,9 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   if (!error && shown?.kind === "ok" && shown.names) {
     if (state.kind === "loading") banner = null;
     else if (state.kind === "ready") {
-      const missing = shown.names.filter((n) => !state.data.connections.some((c) => c.displayName === n && c.status === "ACTIVE"));
+      // Ad logins come back under their provider's label: no account names in the URL.
+      const label = (c: Connection) => state.data.providers.find((p) => p.provider === c.provider)?.label;
+      const missing = shown.names.filter((n) => !state.data.connections.some((c) => (c.displayName === n || label(c) === n) && c.status === "ACTIVE"));
       if (missing.length)
         banner = { kind: "error", text: `${missing.join(", ")} did not show up as connected. Press Connect to try again.` };
     }
@@ -174,7 +178,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   // its replaceState put the URL back on Settings under the router.replace to /connections.
   const handledNotice = useRef<typeof notice | string>(null);
   useEffect(() => {
-    const result = notice ?? metaLogin;
+    const result = notice ?? login;
     if (!result || handledNotice.current === result) return;
     handledNotice.current = result;
     const url = new URL(window.location.href);
@@ -198,12 +202,13 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     url.searchParams.delete("connected");
     url.searchParams.delete("connectError");
     window.history.replaceState(null, "", url); // null: Next then keeps its own copy of the URL in step
-  }, [notice, metaLogin, router]);
+  }, [notice, login, router]);
 
   /** The list of a login's accounts closes: its login leaves the URL. Focus goes to the heading (nothing opened it). */
-  function closeMetaLogin() {
+  function closeLogin() {
     const url = new URL(window.location.href);
-    url.searchParams.delete("metaLogin");
+    url.searchParams.delete("connectLogin");
+    url.searchParams.delete("provider");
     window.history.replaceState(null, "", url);
     rememberFocus("connections-h")({ removed: "connections-h" });
   }
@@ -397,25 +402,26 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           reload();
         }}
       />
-      {metaLogin && arrived && canManage ? (
-        <MetaAccountsDialog
-          key={metaLogin}
+      {login && isChoiceProvider(loginProvider) && arrived && canManage ? (
+        <ChooseAccountsDialog
+          key={login}
           workspaceId={workspaceId}
           brandId={brandId}
-          login={metaLogin}
+          provider={loginProvider}
+          login={login}
           onClose={() => {
-            closeMetaLogin();
+            closeLogin();
             reload(); // a save whose answer was lost, or a login used in another tab
           }}
           onSaved={(saved) => {
-            closeMetaLogin();
+            closeLogin();
             setError(null);
-            setShown({ kind: "ok", text: metaSavedText(saved) });
+            setShown({ kind: "ok", text: savedText(loginProvider, saved) });
             reload();
           }}
           onConnectAgain={() => {
-            closeMetaLogin();
-            void connect({ provider: "META_ADS", kind: "oauth" });
+            closeLogin();
+            void connect({ provider: loginProvider, kind: "oauth" });
           }}
         />
       ) : null}

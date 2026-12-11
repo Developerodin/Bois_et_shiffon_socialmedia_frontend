@@ -289,14 +289,14 @@ export const settingsApi = {
   /** Meta Ads on a System User token from Business Manager (never expires); replaces personal logins in place. */
   connectMetaSystemToken: (w: string, b: string, token: string) =>
     request<{ connections: Connection[] }>(`${brand(w, b)}/integrations/meta-ads/system-token`, json("POST", { token })),
-  /** The accounts a Meta Ads login sees, to choose from after it (`login`: the callback's `metaLogin`). 410: expired or used. */
-  metaLogin: (w: string, b: string, login: string) =>
-    request<{ accounts: MetaLoginAccount[]; max: number }>(`${brand(w, b)}/integrations/meta-ads/login?state=${encodeURIComponent(login)}`),
+  /** The accounts a login sees, to choose from after it (`login`: the callback's `connectLogin`). `others`: connected ones it can't see. 410: expired or used. */
+  login: (w: string, b: string, login: string) =>
+    request<{ accounts: LoginAccount[]; max: number; others: string[] }>(`${brand(w, b)}/connections/login?state=${encodeURIComponent(login)}`),
   /** Connects `accountIds` and disconnects `disconnect`, all or nothing. 409: those connections changed since the list was read. */
-  saveMetaLogin: (w: string, b: string, body: { state: string; accountIds: string[]; disconnect: { id: string; updatedAt: string }[] }) =>
-    request<MetaLoginSaved>(`${brand(w, b)}/integrations/meta-ads/login`, json("POST", body)),
-  cancelMetaLogin: (w: string, b: string, login: string) =>
-    request<void>(`${brand(w, b)}/integrations/meta-ads/login?state=${encodeURIComponent(login)}`, { method: "DELETE" }),
+  saveLogin: (w: string, b: string, body: { state: string; accountIds: string[]; disconnect: { id: string; updatedAt: string }[] }) =>
+    request<LoginSaved>(`${brand(w, b)}/connections/login`, json("POST", body)),
+  cancelLogin: (w: string, b: string, login: string) =>
+    request<void>(`${brand(w, b)}/connections/login?state=${encodeURIComponent(login)}`, { method: "DELETE" }),
   connectShopifyMcp: (w: string, b: string, shop: string) =>
     request<{ connection: Connection; warning?: string }>(`${brand(w, b)}/integrations/shopify/mcp`, json("POST", { shop })),
 
@@ -347,10 +347,22 @@ export type Provider = "META" | "INSTAGRAM" | "THREADS" | "GOOGLE" | "GOOGLE_BUS
 export type ProviderInfo = {
   provider: Provider; label: string; configured: boolean; kind: "oauth" | "token"; askCart?: "per-brand" | "single-store" | null; mcp?: boolean;
 };
-/** `note`: something to know about the account ("Payment due in Meta"). `connection`: set when this brand has it connected already. */
-export type MetaLoginAccount = { id: string; name: string; currency: string; note: string | null; connection: { updatedAt: string } | null };
-/** Counts. `kept`: ticked accounts that stay on their working system user token. */
-export type MetaLoginSaved = { connected: number; kept: number; disconnected: number };
+/**
+ * `detail`: tells same-named ones apart (a currency, an address). `group`: the company that owns it. `note`: something
+ * to know about it ("Payment due in Meta"). `selected`: ticked when the list opens. `connection`: set when this brand
+ * has it connected already, with the posts scheduled to it.
+ */
+export type LoginAccount = {
+  id: string;
+  name: string;
+  detail: string | null;
+  group: string | null;
+  note: string | null;
+  selected: boolean;
+  connection: { updatedAt: string; scheduled: number } | null;
+};
+/** Counts. `kept`: ticked ad accounts that stay on their working system user token. */
+export type LoginSaved = { connected: number; kept: number; disconnected: number; cancelledPosts: number };
 export type Connection = {
   id: string;
   provider: Provider;
