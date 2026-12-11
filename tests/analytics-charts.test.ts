@@ -307,16 +307,16 @@ describe("the pages' days", () => {
     expect(old.textContent).not.toMatch(/was /);
   });
 
-  it("sales: compared with the days before only when the server is sure it has all their orders", async () => {
-    const show = (previousCovered: boolean) => {
-      vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ currencies: [sales("EUR")], unread: [], previousCovered }), { status: 200, headers: { "content-type": "application/json" } }));
+  it("sales: compared with the days before only when the server says the two can be", async () => {
+    const show = (comparable: boolean, unread: string[] = []) => {
+      vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ currencies: [sales("EUR")], unread, comparable }), { status: 200, headers: { "content-type": "application/json" } }));
       return render(h(SalesTab, { workspaceId: "w", brandId: "b", range: { from: "2026-12-08", to: "2026-12-10" }, source: source(), canManage: false, onSourceChanged: () => {} })).container;
     };
-    const covered = show(true);
+    const covered = show(true, ["2026-12-10"]); // only today
     await waitFor(() => expect(covered.textContent).toContain("was 0"));
-    expect(covered.textContent).not.toMatch(/no comparison/);
+    expect(covered.textContent).not.toMatch(/aren't compared/);
     const missing = show(false);
-    await waitFor(() => expect(missing.textContent).toMatch(/no comparison/));
+    await waitFor(() => expect(missing.textContent).toMatch(/these days or the days before may not have been read, so they aren't compared/));
     expect(missing.textContent).not.toMatch(/was /);
   });
 
