@@ -362,7 +362,18 @@ export function AssistantFab() {
   const pathname = usePathname();
   const { open, setOpen, hidden, setHidden, unread } = useAssistant();
   const canDock = wide && assistantDocks(pathname);
-  if ((canDock && !hidden) || open) return null;
+  const shown = !((canDock && !hidden) || open);
+  // While the button shows, publish the room it takes on the right as --assistant-fab-w, so sticky bottom-right rows
+  // (a form's Save) can keep their controls clear of it: 56 px + the 24 px edge gap, rounded up.
+  useEffect(() => {
+    if (!shown) return;
+    const root = document.documentElement.style;
+    root.setProperty("--assistant-fab-w", "5rem");
+    return () => {
+      root.removeProperty("--assistant-fab-w");
+    };
+  }, [shown]);
+  if (!shown) return null;
   return (
     <button
       id={ASSISTANT_FAB_ID}

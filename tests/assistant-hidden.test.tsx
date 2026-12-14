@@ -58,6 +58,15 @@ describe("assistant floating button", () => {
     expect(b.getAttribute("aria-controls")).toBe("assistant-panel");
   });
 
+  it("publishes its width as --assistant-fab-w only while it shows, so bottom-right rows stay clear of it", () => {
+    width(true);
+    const root = document.documentElement.style;
+    render(h(AssistantProvider, { initialHidden: true, children: null }, h(AssistantFab), h(Probe)));
+    expect(root.getPropertyValue("--assistant-fab-w")).toBe("5rem");
+    act(() => screen.getByRole("button", { name: "hidden" }).click());
+    expect(root.getPropertyValue("--assistant-fab-w")).toBe("");
+  });
+
   it("brings a hidden column back on a wide docking page and focuses the composer", () => {
     width(true);
     const aside = document.createElement("aside");

@@ -373,7 +373,7 @@ function TaskFields({
       </div>
       <LinkedPost base={base} value={draft.contentItemId} current={task.post} onChange={(v) => set("contentItemId", v)} />
       {dirty ? (
-        <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background py-3">
+        <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background py-3 pr-[var(--assistant-fab-w,0px)]">
           {invalid ? (
             <p id={ids.why} className="mr-auto text-xs text-muted-foreground">
               {invalid}
