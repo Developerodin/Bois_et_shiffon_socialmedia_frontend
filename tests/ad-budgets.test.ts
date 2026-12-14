@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { budgetShown, pacingLine } from "@/components/performance/ad-budgets";
-import { PLATFORM_NOTE, ratioLine } from "@/components/performance/ads-tab";
 import { googleAccountLabel } from "@/components/settings/source-pickers";
 import type { AdBudgetsDto } from "@/shared";
 
@@ -23,17 +22,10 @@ describe("ad budgets", () => {
     expect(budgetShown({ ...d, platforms: undefined } as unknown as AdBudgetsDto, "GOOGLE")).toBe(true);
   });
 
-  it("Google Ads: the picker's account line and its own footnote", () => {
+  it("Google Ads: the picker's account line", () => {
     const a = { id: "1234567890", name: "Shop", currency: "EUR", timeZone: "Europe/Paris", viaManager: "9876543210", testAccount: false };
     expect(googleAccountLabel(a)).toBe("Shop (123-456-7890), EUR, Europe/Paris, via manager 987-654-3210");
     expect(googleAccountLabel({ ...a, name: "", viaManager: null, testAccount: true })).toBe("Unnamed (123-456-7890), EUR, Europe/Paris, test account");
-    expect(PLATFORM_NOTE.GOOGLE).toContain("Purchase category only");
   });
 
-  it("shop revenue ÷ ad spend says it is converted, and why there is none", () => {
-    expect(ratioLine({ ratio: 3, currency: "EUR", why: null, staleRateFrom: null })).toContain("3.00× (net sales without VAT ÷ all ad spend, Meta and Google together, in EUR; Shopify days and ad account days may differ by a few hours)");
-    expect(ratioLine({ ratio: null, currency: null, why: "currencies", staleRateFrom: null })).toContain("several currencies");
-    expect(ratioLine({ ratio: null, currency: "EUR", why: "vat_missing", staleRateFrom: null })).toContain("VAT couldn't be read");
-    expect(ratioLine({ ratio: 2, currency: "EUR", why: null, staleRateFrom: "2026-09-20" })).toContain("Uses an exchange rate from");
-  });
 });

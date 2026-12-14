@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AdsTiles, ADS_AVERAGES_NOTE, PLATFORM_NOTE } from "@/components/performance/ads-tab";
+import { AdsTiles, ADS_AVERAGES_NOTE } from "@/components/performance/ads-tab";
 import { tileDelta, tileSets, TILE_ORDER, type TileFigures } from "@/components/performance/ads-tiles";
 import type { AdsFigures, AdsReport, AdsSummaryDto, AdsTotals } from "@/shared";
 
@@ -33,7 +33,6 @@ describe("ads tiles (R2: the summary's report, in euros)", () => {
     expect(labels(tiles(summary(), "META"))).toEqual(["#Campaigns", "#Active", "Add to carts", "Orders", "Order value", "Cost", "ROAS", "Clicks", "Impressions", "CTR", "Average CPC", "Cost per order"]);
     expect(labels(tiles(summary(), "GOOGLE"))).toEqual(["Cost", "Orders", "Order value", "ROAS", "Cost per order", "Clicks", "Impressions", "CTR", "Average CPC", "#Campaigns", "#Active"]);
     expect(TILE_ORDER.META.slice(0, 2)).toEqual(["campaigns", "active"]);
-    expect(PLATFORM_NOTE.META).toMatch(/^Meta Ads: orders, order value and ROAS/);
   });
 
   it("the euro set is first and carries the counts; a currency left without a rate is its own section, no counts, saying why", () => {

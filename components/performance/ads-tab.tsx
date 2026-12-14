@@ -25,7 +25,7 @@ import { brandApi, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/da
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
 import {
   AD_PLATFORMS, REPORT_CURRENCY, purchasesShown, type AdBudgetPlatform, type AdCampaignFilter, type AdsCampaignsDto, type AdsDaysDto, type AdsSummaryDto,
-  type DataSourceDto, type ShopRevenueOverSpend,
+  type DataSourceDto,
 } from "@/shared";
 
 // ---- formatting ---------------------------------------------------------------------------------------------------
@@ -35,11 +35,6 @@ const purchases = (n: number | null | undefined) => (n == null ? "—" : purchas
 
 const PLATFORM_LIST = Object.keys(AD_PLATFORMS) as AdBudgetPlatform[];
 const platformOf = (kind: string) => PLATFORM_LIST.find((p) => AD_PLATFORMS[p].kind === kind);
-/** The footnote line for each connected platform: how its purchases are counted. */
-export const PLATFORM_NOTE: Record<AdBudgetPlatform, string> = {
-  META: "Meta Ads: orders, order value and ROAS are as Meta reports them, with Ads Manager’s default attribution.",
-  GOOGLE: "Google Ads: orders are conversions in the Purchase category only, as Google attributes them, so they can be fractional and keep growing for up to 30 days.",
-};
 /**
  * The line above the totals, in Search's words (review S10): "Compared with …" when they are compared; else why not
  * (owner: no comparison against days before an account's synced history), from the day the history starts.
@@ -134,20 +129,6 @@ export function AdsTiles({ sets, platform }: { sets: TileSet[]; platform: AdBudg
       {sets.length ? <p className="-mt-1 px-1 text-xs text-muted-foreground">{ADS_AVERAGES_NOTE}</p> : null}
     </>
   );
-}
-
-/** Shop revenue ÷ ad spend, only sent to people who may see sales; says why there is no figure, and an old rate. */
-export function ratioLine(r: ShopRevenueOverSpend): string {
-  if (r.ratio === null) {
-    const why = r.why === "no_spend" ? "no ad spend in these dates"
-      : r.why === "currencies" ? "the shop sells in several currencies"
-      : r.why === "no_rate" ? "no exchange rate yet"
-      : r.why === "vat_missing" ? "some orders' VAT couldn't be read"
-      : "net sales without VAT don't cover these dates yet";
-    return `Shop revenue ÷ ad spend: — (${why}).`;
-  }
-  const stale = r.staleRateFrom ? ` Uses an exchange rate from ${dayLabel(r.staleRateFrom)}.` : "";
-  return `Shop revenue ÷ ad spend: ${r.ratio.toFixed(2)}× (net sales without VAT ÷ all ad spend, Meta and Google together, in ${r.currency}; Shopify days and ad account days may differ by a few hours).${stale}`;
 }
 
 // ---- the tab ------------------------------------------------------------------------------------------------------
@@ -246,7 +227,6 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
   // Its login was disconnected: the figures held so far stay, with where to choose another above them.
   const lost = !sources.some((s) => !s.disconnected);
   const currencies = summary.totals.map((t) => t.currency).join(", ");
-  const zones = [...new Set(sources.map((s) => s.reportsInZone).filter(Boolean))].join(", ");
   const empty = !summary.totals.length && !campaigns.length;
   const synced = syncLines(daysView.synced, days, sources);
 
@@ -287,13 +267,6 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
             <AdsCampaignTable base={base} platform={platform} range={days} syncedThrough={sources.map((s) => s.syncedThrough).filter((d): d is string => !!d).sort().at(-1) ?? null} campaigns={campaigns} filter={filter} onFilter={onFilter} onOpenCampaign={onOpenCampaign} />
         </>
       )}
-      <div className="flex flex-col gap-1 px-1">
-        {summary.shopRevenueOverSpend ? <p className="text-sm">{ratioLine(summary.shopRevenueOverSpend)}</p> : null}
-        <p className="text-xs text-muted-foreground">
-          {PLATFORM_NOTE[platform]}
-          {zones ? ` Days are in the ad account's time zone (${zones}).` : null}
-        </p>
-      </div>
       {/* key: another account, or the same one reconnected, asks again instead of keeping the last one's answer or error. */}
       {platform === "META" ? <AdsBreakdownSections key={sources.map((s) => `${s.id}${s.disconnected ? "-" : ""}`).join()} base={base} range={days} /> : null}
       {budgets}

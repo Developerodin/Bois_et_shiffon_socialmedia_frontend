@@ -65,9 +65,9 @@ describe("Meta breakdown", () => {
     expect(html).toContain("All spend went to France.");
   });
 
-  it("says how the money was converted: euros at the period's rates, or left in the account's currency without a rate (R2)", () => {
+  it("says when amounts stayed in the account's currency for want of a rate (R2)", () => {
     const render = (over: Partial<AdsBreakdown>) => text(renderToStaticMarkup(createElement(AdsBreakdownReport, { b: { ...b, ...over }, currency: over.currency ?? b.currency! })));
-    expect(render({ currency: "EUR", converted: "range_average" })).toContain("Amounts in euros at the period's rates (each day's rate, weighted by its spend).");
+    expect(render({ currency: "EUR", converted: "range_average" })).not.toMatch(/period's rates|No euro rate/); // owner 2026-12-14: no line when converted
     expect(render({ converted: null })).toContain("No euro rate is set for INR for these days, so these amounts are in INR.");
     expect(html).not.toMatch(/period's rates|No euro rate/); // a euro account, or an older server: no line
   });

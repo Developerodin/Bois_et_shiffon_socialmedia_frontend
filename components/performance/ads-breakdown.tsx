@@ -76,8 +76,7 @@ export function AdsBreakdownReport({ b, currency }: { b: AdsBreakdown; currency:
   const total = (list: AdsSlice[]) => list.reduce((n, p) => n + Number(p.spend), 0);
   const unknown = total(b.people) - total(shown);
   // R2: how the money was converted (owner Q8, with the admin-set rates); no line for a euro account.
-  const converted = b.converted === "range_average" ? "Amounts in euros at the period's rates (each day's rate, weighted by its spend)."
-    : b.converted === null ? `No euro rate is set for ${currency} for these days, so these amounts are in ${currency}.`
+  const converted = b.converted === null ? `No euro rate is set for ${currency} for these days, so these amounts are in ${currency}.`
     : null;
   return (
     <>
