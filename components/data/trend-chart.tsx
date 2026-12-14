@@ -224,7 +224,7 @@ function PlotLabel({ x, y, anchor, children }: { x: number; y: number; anchor: "
 /**
  * One figure per day (or Monday week) as a line on its own axis: 2 px (thinner where a day has under 2 px), a light fill to zero for amounts and counts, three
  * hairlines, only the peak and the last value labelled. A day without a figure is a gap, never a zero: a rate's is dashed
- * across (bridges), a day that wasn't read is left open; a lone day between gaps is a dot; a partial day's line is lighter (day-pair.tsx's ink).
+ * across (bridges), a day that wasn't read is left open; a lone day between gaps is a dot; a partial day's line is lighter (day-stack.tsx's ink).
  *
  * `big`: the pointer or the arrow keys read a day: a card beside the crosshair, or one fixed line above the plot where
  * there is no room for a card (a phone); also announced. `small`: the pointer reads a day in the line above the plot,

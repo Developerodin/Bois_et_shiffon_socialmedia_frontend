@@ -4,12 +4,13 @@ import { Megaphone } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { DayPair } from "@/components/data/day-pair";
+import { DayStack, type StackPlot } from "@/components/data/day-stack";
 import { headlineMoney, money, Stat } from "@/components/data/shared";
-import { averageMoney, COUNT, moneyFormat, percentFormat, PURCHASES, TIMES, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
-import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
-import { campaignParam, campaignQuery, chartPoints, closeHow, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
+import { ChartCard } from "@/components/data/trend-panel";
+import { AdsPairCharts } from "@/components/performance/ads-pair-charts";
+import { adsShortReason, adsTrend, campaignParam, campaignQuery, closeHow, DEFAULT_SORT, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, roasPartialName, sortRows, syncedFrom, tableRows, withoutCampaign, type CampaignRef, type DayFigureKey, type DaySort } from "@/components/performance/ads-days";
 import { CampaignTargeting } from "@/components/performance/ads-targeting";
+import { AD_WORDS } from "@/components/performance/ad-words";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
@@ -36,52 +37,84 @@ function CurrencySwitch({ days, value, onChange, name }: { days: AdsDaysDto; val
 }
 
 /**
- * The Days table's columns after the day, in the owner's order: spend, ROAS, then CTR, CPC and CPM, then the rest.
- * `purchases`: the column's formatter (one decimal on every row when any is fractional, S9).
+ * The Days table's columns after the day, in the screen order the export also follows (plan R1, owner): orders, cost,
+ * impressions, order value, average CPC, clicks, then ROAS, CTR, CPM and cost per order. `purchases`: the column's
+ * formatter (one decimal on every row when any is fractional, S9).
  */
-const DAY_COLUMNS: { label: string; cell: (f: AdsFigures, cur: string, purchases: (n: number) => string) => string }[] = [
-  { label: "Spend", cell: (f, c) => money(f.spend, c) },
-  { label: "ROAS", cell: (f) => roas(f.roas) },
-  { label: "CTR", cell: (f) => pct(f.ctr) },
-  { label: "CPC", cell: (f, c) => money(f.cpc, c) },
-  { label: "CPM", cell: (f, c) => money(f.cpm, c) },
-  { label: "Purchases", cell: (f, _c, p) => p(f.purchases) },
-  { label: "Purchase value", cell: (f, c) => money(f.purchaseValue, c) },
-  { label: "Cost per purchase", cell: (f, c) => money(f.costPerPurchase, c) },
-  { label: "Impressions", cell: (f) => whole(f.impressions) },
-  { label: "Clicks", cell: (f) => whole(f.clicks) },
+const DAY_COLUMNS: { key: DayFigureKey; cell: (f: AdsFigures, cur: string, purchases: (n: number) => string) => string }[] = [
+  { key: "purchases", cell: (f, _c, p) => p(f.purchases) },
+  { key: "spend", cell: (f, c) => money(f.spend, c) },
+  { key: "impressions", cell: (f) => whole(f.impressions) },
+  { key: "purchaseValue", cell: (f, c) => money(f.purchaseValue, c) },
+  { key: "cpc", cell: (f, c) => money(f.cpc, c) },
+  { key: "clicks", cell: (f) => whole(f.clicks) },
+  { key: "roas", cell: (f) => roas(f.roas) },
+  { key: "ctr", cell: (f) => pct(f.ctr) },
+  { key: "cpm", cell: (f, c) => money(f.cpm, c) },
+  { key: "costPerPurchase", cell: (f, c) => money(f.costPerPurchase, c) },
 ];
 
+/** "sorted by Orders, highest first", "sorted by day, newest first". */
+const sortWords = (s: DaySort) =>
+  s.key === "day" ? `sorted by day, ${s.dir === "desc" ? "newest" : "oldest"} first` : `sorted by ${AD_WORDS[s.key]}, ${s.dir === "desc" ? "highest" : "lowest"} first`;
+
 /**
- * The Days table (B3): one row per synced day, newest first, in one currency (named in the caption), Meta and Google
- * added (N1); weeks instead when the chart draws weeks (owner, past 92 days; the export stays daily). A partial row
- * carries a "Partial" tag and a short reason on one line ("not all synced", a cut week's "3 days"; the full sentence in
- * its title and the chart's readout, N3; the export's Note comes from the server and still says "not synced"). Numbers right-aligned and tabular. Its own scroll past
- * ~12 rows with the header row sticky; sideways with the day column pinned, a fade on the right edge while there is
- * more, and a shadow on the pinned column once scrolled.
+ * A column head that sorts: the button names the column; the arrow only shows on the sorted one. On a right-aligned
+ * (number) column the arrow goes before the label, so the label lines up with the figures under it.
+ */
+function SortHead({ label, k, sort, onSort, className }: { label: string; k: DaySort["key"]; sort: DaySort; onSort: (k: DaySort["key"]) => void; className: string }) {
+  const on = sort.key === k;
+  const right = k !== "day";
+  return (
+    <th scope="col" aria-sort={on ? (sort.dir === "desc" ? "descending" : "ascending") : undefined} className={className}>
+      <button
+        type="button"
+        onClick={() => onSort(k)}
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-sm font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 ${right ? "flex-row-reverse" : ""} ${on ? "text-foreground" : ""}`}
+      >
+        {label}
+        <span aria-hidden="true" className="w-2.5 text-center">{on ? (sort.dir === "desc" ? "▾" : "▴") : ""}</span>
+      </button>
+    </th>
+  );
+}
+
+/**
+ * The Days table (B3): one row per synced day, in one currency (named above it), Meta and Google added (N1); weeks
+ * instead when the chart draws weeks (owner, past 92 days; the export stays daily). Newest first until a column head
+ * is pressed: a figure sorts highest first, pressed again lowest first, a missing figure last (sortRows); a hidden
+ * caption says the sort and aria-sort marks its column. The Grand total row is the server's totals for the range
+ * (ratios from the sums, never a sum of ratios), sticky at the bottom. A partial row carries a "Partial" tag and a short
+ * reason ("not all synced", a cut week's "3 days"; the full sentence in its title and the chart's readout, N3).
+ * Numbers right-aligned and tabular. Its own scroll past ~12 rows with the header row sticky; sideways with the day
+ * column pinned, a fade on the right edge while there is more, and a shadow on the pinned column once scrolled.
  */
 export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** What the table sits on: the pinned and sticky cells must match it. */ surface?: "card" | "background" }) {
-  const rows = tableRows(c);
+  const [sort, setSort] = useState<DaySort>(DEFAULT_SORT);
+  const rows = sortRows(tableRows(c), sort);
   const weekly = !!c.weeks;
   const cur = c.currency;
   const years = new Set(rows.map((d) => d.day.slice(0, 4)));
   const bg = surface === "card" ? "bg-card" : "bg-background";
   const fmt = purchasesFormat(rows.map((d) => d.figures!.purchases));
+  const onSort = (k: DaySort["key"]) => setSort((s) => (s.key === k ? { key: k, dir: s.dir === "desc" ? "asc" : "desc" } : { key: k, dir: "desc" }));
+  const said = weekly ? sortWords(sort).replace("by day", "by week") : sortWords(sort);
   return (
     <div className="-mx-5 max-sm:-mx-3">
       <p className="px-5 pb-1.5 text-xs text-muted-foreground max-sm:px-3">
-        Amounts in {cur} · {weekly ? "Monday-to-Sunday weeks, newest first" : "newest day first"}{years.size === 1 ? ` · ${[...years][0]}` : ""}
+        Amounts in {cur} · {weekly ? "Monday-to-Sunday weeks, " : ""}{said}{years.size === 1 ? ` · ${[...years][0]}` : ""}
       </p>
       <ScrollTable label={weekly ? "Weeks table, scrolls" : "Days table, scrolls"} surface={surface} className="max-h-[28rem] overscroll-x-contain">
         {(scrolled) => {
           const pin = `sticky left-0 ${bg} ${scrolled ? "shadow-[1px_0_0_var(--border),4px_0_6px_-4px_rgb(0_0_0/0.12)]" : "shadow-[1px_0_0_var(--border)]"}`;
           return (
             <table className="w-full min-w-[56rem] text-left text-sm">
+              <caption className="sr-only">{weekly ? "Weeks" : "Days"}, {said}</caption>
               <thead className={`sticky top-0 z-20 ${bg} text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]`}>
                 <tr>
-                  <th scope="col" className={`${pin} z-30 min-w-[11rem] px-5 py-2.5 font-medium max-sm:px-3`}>{weekly ? "Week" : "Day"}</th>
+                  <SortHead label={weekly ? "Week" : "Day"} k="day" sort={sort} onSort={onSort} className={`${pin} z-30 min-w-[11rem] px-5 py-1.5 text-left max-sm:px-3`} />
                   {DAY_COLUMNS.map((col) => (
-                    <th key={col.label} scope="col" className="whitespace-nowrap px-3 py-2.5 text-right font-medium">{col.label}</th>
+                    <SortHead key={col.key} label={AD_WORDS[col.key]} k={col.key} sort={sort} onSort={onSort} className="px-3 py-1.5 text-right" />
                   ))}
                 </tr>
               </thead>
@@ -101,12 +134,20 @@ export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** Wha
                         ) : null}
                       </th>
                       {DAY_COLUMNS.map((col) => (
-                        <td key={col.label} className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{col.cell(d.figures!, cur, fmt)}</td>
+                        <td key={col.key} className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{col.cell(d.figures!, cur, fmt)}</td>
                       ))}
                     </tr>
                   );
                 })}
               </tbody>
+              <tfoot className={`sticky bottom-0 z-20 ${bg} font-medium shadow-[0_-1px_0_var(--border)]`}>
+                <tr>
+                  <th scope="row" className={`${pin} z-30 min-w-[11rem] whitespace-nowrap px-5 py-2.5 text-left max-sm:px-3`}>{weekly ? "Grand total (all days)" : "Grand total"}</th>
+                  {DAY_COLUMNS.map((col) => (
+                    <td key={col.key} className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{col.cell(c.totals, cur, fmt)}</td>
+                  ))}
+                </tr>
+              </tfoot>
             </table>
           );
         }}
@@ -115,38 +156,9 @@ export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** Wha
   );
 }
 
-/** The figures the big chart's buttons offer; the other five are a press away on their small charts. */
-const MAIN = ["spend", "purchases", "purchaseValue", "roas", "costPerPurchase"];
-
-/** One currency's days (or weeks, when the server sends them) as the trend charts draw them: all ten figures. */
-export function adsTrend(c: AdsDaysCurrency): { days: TrendDay[]; figures: TrendFigure[]; weekly: boolean } {
-  const list: (AdsDaysCurrency["days"][number] & { days?: number })[] = c.weeks ?? c.days;
-  const cur = c.currency;
-  const t = c.totals;
-  const of = (v: (f: AdsFigures) => string | number | null) => list.map((d) => { const x = d.figures ? v(d.figures) : null; return x === null ? null : Number(x); });
-  const average = (v: string | null) => (v === null ? "—" : `${headlineMoney(v, cur)} on average`);
-  return {
-    weekly: !!c.weeks,
-    days: list.map((d) => ({ day: d.day, days: d.days, partial: d.state === "partial" ? "not all synced" : null, missing: d.figures ? "None" : "Not synced yet", read: !!d.figures })),
-    figures: [
-      { key: "spend", label: "Spend", values: of((f) => f.spend), total: `${headlineMoney(t.spend, cur)} in all`, ...moneyFormat(cur) },
-      { key: "purchases", label: "Purchases", values: of((f) => f.purchases), total: `${purchases(t.purchases)} in all`, ...PURCHASES },
-      { key: "purchaseValue", label: "Purchase value", values: of((f) => f.purchaseValue), total: `${headlineMoney(t.purchaseValue, cur)} in all`, ...moneyFormat(cur) },
-      { key: "roas", label: "ROAS", values: of((f) => f.roas), total: `${roas(t.roas)} overall`, ...TIMES },
-      { key: "costPerPurchase", label: "Cost per purchase", values: of((f) => f.costPerPurchase), total: average(t.costPerPurchase), ...averageMoney(cur) },
-      { key: "impressions", label: "Impressions", values: of((f) => f.impressions), total: `${whole(t.impressions)} in all`, ...COUNT },
-      { key: "clicks", label: "Clicks", values: of((f) => f.clicks), total: `${whole(t.clicks)} in all`, ...COUNT },
-      { key: "ctr", label: "CTR", values: of((f) => f.ctr), total: `${pct(t.ctr)} overall`, ...percentFormat(2) },
-      { key: "cpc", label: "CPC", values: of((f) => f.cpc), total: average(t.cpc), ...averageMoney(cur) },
-      { key: "cpm", label: "CPM", values: of((f) => f.cpm), total: average(t.cpm), ...averageMoney(cur) },
-    ],
-  };
-}
-
 /**
- * The tab's daily view: every figure per day over the range, then the Days table with its CSV and Excel export
- * (view=days, owner B4; always daily), in the chosen currency (the most spent first; the switch sits in the header
- * row, as it scopes both).
+ * The tab's daily view: the paired charts (ads-pair-charts.tsx), then the Days table with its CSV and Excel export
+ * (view=days, owner B4; always daily), in the chosen currency (the most spent first; the switch scopes both).
  */
 export function AdsDaysSection({ days, base, range, platform }: { days: AdsDaysDto; base: string; range: DateRange; platform: AdBudgetPlatform }) {
   const [wanted, setWanted] = useState<string | null>(null);
@@ -154,27 +166,27 @@ export function AdsDaysSection({ days, base, range, platform }: { days: AdsDaysD
   if (!c) return null;
   const q = `${rangeQuery(range.from, range.to)}&platform=${platform}`;
   return (
-    <ChartCard label="Ad results per day">
-      <TrendPanel
-        id={platform === "GOOGLE" ? "google-ads" : "meta-ads"}
-        heading="h2"
-        main={MAIN}
-        {...adsTrend(c)}
-        dataFrom={syncedFrom(days.synced)}
-        partialKey={partialKey(!!c.weeks)}
-        actions={<CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" />}
-      />
-      <section aria-labelledby="ads-days-head" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="ads-days-head" className="text-sm font-medium">Days</h3>
-          <div className="flex flex-wrap items-center gap-2">
-            <ExportCsvButton url={`${base}/ads/export?format=xlsx&view=days&${q}`} label="Export days to Excel" filename={`${AD_PLATFORMS[platform].slug}-days-${range.from}-${range.to}.xlsx`} />
-            <ExportCsvButton url={`${base}/ads/export?format=csv&view=days&${q}`} label="Export days to CSV" filename={`${AD_PLATFORMS[platform].slug}-days-${range.from}-${range.to}.csv`} />
-          </div>
+    <div className="flex flex-col gap-4">
+      {days.currencies.length > 1 ? (
+        <div className="flex flex-wrap items-center justify-end gap-2 px-1 text-xs text-muted-foreground">
+          Charts and days in
+          <CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" />
         </div>
-        <DaysTable c={c} />
-      </section>
-    </ChartCard>
+      ) : null}
+      <AdsPairCharts c={c} platform={platform} dataFrom={syncedFrom(days.synced)} />
+      <ChartCard label="Days">
+        <section aria-labelledby="ads-days-head" className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="ads-days-head" className="font-display text-lg font-medium leading-tight">Days</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <ExportCsvButton url={`${base}/ads/export?format=xlsx&view=days&${q}`} label="Export days to Excel" filename={`${AD_PLATFORMS[platform].slug}-days-${range.from}-${range.to}.xlsx`} />
+              <ExportCsvButton url={`${base}/ads/export?format=csv&view=days&${q}`} label="Export days to CSV" filename={`${AD_PLATFORMS[platform].slug}-days-${range.from}-${range.to}.csv`} />
+            </div>
+          </div>
+          <DaysTable c={c} />
+        </section>
+      </ChartCard>
+    </div>
   );
 }
 
@@ -223,14 +235,14 @@ function CampaignTotals({ t }: { t: AdsFigures }) {
   return (
     // Four columns only when the panel body is wide enough (container query, S12): never values touching. Type a step smaller than Stat's, so amounts in the millions fit; a longer one wraps.
     <div data-draw className="grid grid-cols-2 gap-x-4 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 [overflow-wrap:anywhere] [&_.text-2xl]:text-xl [&>*]:min-w-0 @xl:grid-cols-4">
-      <Stat label="Spend" value={headlineMoney(t.spend, c)} />
-      <Stat label="Purchases" value={purchases(t.purchases)} />
-      <Stat label="Purchase value" value={headlineMoney(t.purchaseValue, c)} />
-      <Stat label="ROAS" value={roas(t.roas)} />
-      <Stat label="Cost per purchase" value={headlineMoney(t.costPerPurchase, c)} />
-      <Stat label="CTR" value={pct(t.ctr)} />
-      <Stat label="CPC" value={headlineMoney(t.cpc, c)} />
-      <Stat label="CPM" value={headlineMoney(t.cpm, c)} />
+      <Stat label={AD_WORDS.spend} value={headlineMoney(t.spend, c)} />
+      <Stat label={AD_WORDS.purchases} value={purchases(t.purchases)} />
+      <Stat label={AD_WORDS.purchaseValue} value={headlineMoney(t.purchaseValue, c)} />
+      <Stat label={AD_WORDS.roas} value={roas(t.roas)} />
+      <Stat label={AD_WORDS.costPerPurchase} value={headlineMoney(t.costPerPurchase, c)} />
+      <Stat label={AD_WORDS.ctr} value={pct(t.ctr)} />
+      <Stat label={AD_WORDS.cpc} value={headlineMoney(t.cpc, c)} />
+      <Stat label={AD_WORDS.cpm} value={headlineMoney(t.cpm, c)} />
     </div>
   );
 }
@@ -258,10 +270,18 @@ function CampaignDays({ base, campaign, range, listed }: { base: string; campaig
     <div className="flex flex-col gap-4">
       <CurrencySwitch days={state.data} value={c.currency} onChange={setWanted} name="campaign-days-currency" />
       <CampaignTotals t={c.totals} />
-      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}`} dataFrom={syncedFrom(state.data.synced)} />
+      <CampaignChart c={c} dataFrom={syncedFrom(state.data.synced)} />
       <DaysTable c={c} surface="background" />
     </div>
   );
+}
+
+/** The campaign panel's chart: spend columns over a ROAS line, two plots on one day axis (owner B1, Q1). */
+function CampaignChart({ c, dataFrom }: { c: AdsDaysCurrency; dataFrom: string | null }) {
+  const t = adsTrend(c);
+  const by = (k: string) => t.figures.find((f) => f.key === k)!;
+  const plots: StackPlot[] = [{ series: [{ ...by("spend"), draw: "column" }] }, { series: [{ ...by("roas"), draw: "line" }] }];
+  return <DayStack days={t.days} weekly={t.weekly} title={`${by("spend").label} and ROAS per ${t.weekly ? "week" : "day"}`} plots={plots} partialName={roasPartialName(c)} shortReason={adsShortReason(c)} partialKey={partialKey(t.weekly)} dataFrom={dataFrom} />;
 }
 
 /**
