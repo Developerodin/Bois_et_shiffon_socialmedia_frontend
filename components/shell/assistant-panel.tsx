@@ -159,10 +159,12 @@ export function AssistantPanel(p: Props) {
           // A phone gets the whole screen (no inset, no card edge). The drawer is 384 px so its header, with touch-sized
           // buttons, fits on one line; docked, the column takes COLUMN_W.
           "max-sm:p-0",
-          expanded ? "w-[min(56rem,100vw)]" : cn("w-full sm:w-96", canDock && COLUMN_W),
+          expanded ? "w-[min(56rem,100vw)]" : cn("w-full sm:w-96", canDock && (hidden ? "xl:w-0 xl:pr-0" : COLUMN_W)),
           // Docked it sits beside the page, under the top bar (layout.tsx): the page's own 12 px edge is the gap, so no
-          // left padding of its own, and its top edge lines up with the page's cards.
-          docked && !expanded && "xl:static xl:z-auto xl:translate-x-0 xl:pl-0",
+          // left padding of its own, and its top edge lines up with the page's cards. Hidden on a wide screen it stays in
+          // the row and its width eases to 0 (owner 2026-12-14: animate it), so the page widens with it instead of jumping;
+          // the card keeps its width (below) and slides out to the right, clipped.
+          canDock && !expanded && "xl:static xl:z-auto xl:translate-x-0 xl:pl-0 xl:overflow-hidden xl:transition-[width,padding] xl:duration-300 xl:ease-out",
           open || expanded ? "translate-x-0" : "translate-x-full",
         )}
       >
@@ -177,7 +179,7 @@ export function AssistantPanel(p: Props) {
           <span className="sr-only">Close</span>
         </button>
         {/* A card like every other panel (DESIGN_SYSTEM §4): white, bordered, on the page background, not painted onto it. */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm max-sm:rounded-none max-sm:border-0 max-sm:shadow-none">
+        <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm max-sm:rounded-none max-sm:border-0 max-sm:shadow-none", canDock && !expanded && "xl:w-[calc(20rem-0.75rem)] 2xl:w-[calc(24rem-0.75rem)]")}>
           <Body {...p} docked={docked} page={page} channel={chatChannel(page, search)} expanded={expanded} onExpand={() => (expanded ? collapse() : setExpanded(true))} onHide={() => {
             setHidden(true);
             // The Hide button unmounts with the column, so focus would fall to the page: hand it to the floating button.
@@ -376,7 +378,7 @@ export function AssistantFab() {
       }}
       aria-label={unread ? "Ask Bois & Chiffons, new message" : "Ask Bois & Chiffons"}
       title="Ask Bois & Chiffons"
-      className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--unsaved-bar-h,0px))] z-40 grid size-14 sm:right-6 sm:bottom-[calc(1.5rem+var(--unsaved-bar-h,0px))] place-items-center rounded-full bg-accent text-accent-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+      className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--unsaved-bar-h,0px))] z-40 grid size-14 sm:right-6 sm:bottom-[calc(1.5rem+var(--unsaved-bar-h,0px))] place-items-center rounded-full bg-primary text-primary-foreground shadow-lg ring-1 ring-black/5 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
     >
       <Sparkles className="size-6" strokeWidth={SHELL_STROKE} aria-hidden="true" />
       {unread ? <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-3.5 rounded-full border-2 border-background bg-destructive" /> : null}
