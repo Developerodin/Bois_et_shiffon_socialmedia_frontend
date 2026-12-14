@@ -1755,7 +1755,7 @@ function useLockedHeight(active: boolean) {
  * "Instagram" is the instagram group (every Instagram format). A filter already set to something else (an older link,
  * the chat's channel context) is added at the end so the chosen pill still shows.
  */
-const PILL_CHANNELS = ["instagram", "FACEBOOK_POST", "PINTEREST_PIN", "THREADS_POST"] as const;
+const PILL_CHANNELS = ["instagram", "FACEBOOK_POST", "PINTEREST_PIN", "THREADS_POST", "LINKEDIN_POST", "X_POST", "YOUTUBE_VIDEO"] as const;
 const PILL_LABEL: Record<string, string> = { instagram: "Instagram" };
 function pillChannels(current?: string): string[] {
   const list: string[] = [...PILL_CHANNELS];

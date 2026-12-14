@@ -50,8 +50,8 @@ describe("calendar channel pills", () => {
     expect(src).not.toContain('<FilterSelect label="Channel"');
   });
 
-  it("offers one pill per network: Instagram (all formats), Facebook, Pinterest, Threads; no Meta group (owner 2026-12-14)", () => {
-    expect(src).toContain('const PILL_CHANNELS = ["instagram", "FACEBOOK_POST", "PINTEREST_PIN", "THREADS_POST"] as const;');
+  it("offers one pill per network: Instagram (all formats), Facebook, Pinterest, Threads, LinkedIn, X, YouTube; no Meta group (owner 2026-12-14)", () => {
+    expect(src).toContain('const PILL_CHANNELS = ["instagram", "FACEBOOK_POST", "PINTEREST_PIN", "THREADS_POST", "LINKEDIN_POST", "X_POST", "YOUTUBE_VIDEO"] as const;');
     expect(src).toContain('const PILL_LABEL: Record<string, string> = { instagram: "Instagram" };');
   });
 });
