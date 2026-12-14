@@ -4,7 +4,7 @@ import type { AdsPlaces, AdsSignals, AdsTargetingGroup } from "@/shared";
 
 const none: AdsPlaces = { list: [], more: 0, other: 0 };
 const group = (o: Partial<AdsTargetingGroup> = {}): AdsTargetingGroup => ({
-  names: [], paused: false, places: none, excluded: none, locationMeaning: null, ages: null, agesExcluded: [], genders: null,
+  names: [], moreNames: 0, paused: false, places: none, excluded: none, locationMeaning: null, ages: null, agesExcluded: [], genders: null,
   suggested: null, suggestedAges: null, signals: null, otherAdGroups: false, ...o,
 });
 const FR_BE: AdsPlaces = { list: [{ kind: "country", code: "FR" }, { kind: "country", code: "BE" }], more: 0, other: 0 };
@@ -51,6 +51,15 @@ describe("targetingLines: places", () => {
     ]);
   });
 
+  it("a city or place with Meta's radius reads 'Paris +40 km'", () => {
+    const places: AdsPlaces = { list: [{ kind: "named", name: "Paris", country: "FR", radius: { value: 40, unit: "km" } }, { kind: "named", name: "Shop", country: null, radius: { value: 2, unit: "mi" } }], more: 0, other: 0 };
+    expect(only("META", { places }).lines).toEqual(["All ages and genders · Paris +40 km, Shop +2 mi"]);
+  });
+
+  it("a name that looks like a count is still a name", () => {
+    expect(lines("GOOGLE", [group({ names: ["+3"], places: FR_BE })]).groups[0].title).toBe("+3");
+  });
+
   it("'Everywhere' only when nothing at all is set; other places alone are not everywhere", () => {
     expect(only("GOOGLE", { locationMeaning: "in" }).lines).toEqual(["Everywhere · All ages and genders"]);
     expect(only("GOOGLE", { locationMeaning: "in", places: { list: [], more: 0, other: 1 } }).lines).toEqual(["People in: 1 other place · All ages and genders"]);
@@ -63,7 +72,7 @@ describe("targetingLines: groups", () => {
     const r = lines("GOOGLE", [
       group({ otherAdGroups: true, places: FR_BE, locationMeaning: "in" }),
       group({ names: ["Spring UK", "Spring IE"], paused: true, places: FR_BE, locationMeaning: "in", agesExcluded: [[18, 24]], ages: [[25, null]] }),
-      group({ names: ["A", "B", "C", "+2"], places: FR_BE, locationMeaning: "in", genders: ["women"] }),
+      group({ names: ["A", "B", "C"], moreNames: 2, places: FR_BE, locationMeaning: "in", genders: ["women"] }),
       group({ names: [""], places: FR_BE, locationMeaning: "in", genders: ["men"] }),
     ]);
     expect(r.groups.map((g) => g.title)).toEqual(["Other ad groups", "Spring UK, Spring IE (paused)", "A, B, C +2", "Untitled ad group"]);
@@ -84,6 +93,11 @@ describe("targetingLines: groups", () => {
       ["Winter boots", ["Signals Google may use: Women · ages 25–44 · search themes: trail shoes, running socks and 4 more · audiences: Past buyers · 3 audience segments"]],
       ["Gift ideas (paused)", ["Signals Google may use: search themes: gifts · audiences set · 1 audience segment"]],
     ]);
+  });
+
+  it("a signal with nothing to show adds no line, and its group is left out", () => {
+    const r = lines("GOOGLE", [group({ places: FR_BE, locationMeaning: "in" }), group({ names: ["Empty"], signals: signals({}) })], { setByGoogle: true });
+    expect(r.groups.map((g) => g.title)).toEqual([null]);
   });
 
   it("a bare Performance Max campaign still says Google picks", () => {

@@ -34,7 +34,7 @@ function people(platform: AdBudgetPlatform, ages: AgeSpan[] | null, genders: Gen
 
 function placeText(p: AdsPlace): string {
   if (p.kind === "country") return countryName(p.code);
-  if (p.kind === "named") return p.name;
+  if (p.kind === "named") return p.radius ? `${p.name} +${p.radius.value.toLocaleString()} ${p.radius.unit}` : p.name;
   if (p.kind === "worldwide") return "Worldwide";
   return `Within ${p.radius.toLocaleString()} ${p.unit} of ${p.name ?? "a pinned place"}`;
 }
@@ -75,8 +75,11 @@ function metaLine(g: AdsTargetingGroup): string {
   return [...parts, ...whereParts(g)].join(" · ");
 }
 
-/** "Signals Google may use: Women · ages 25–44 · search themes: … and 4 more · audiences: Past buyers · 3 audience segments". */
-function signalsLine(s: AdsSignals): string {
+/**
+ * "Signals Google may use: Women · ages 25–44 · search themes: … and 4 more · audiences: Past buyers · 3 audience
+ * segments"; null when nothing is left to show (no empty line).
+ */
+function signalsLine(s: AdsSignals): string | null {
   const parts: string[] = [];
   const who = genderWord(s.genders);
   if (who) parts.push(who);
@@ -85,28 +88,26 @@ function signalsLine(s: AdsSignals): string {
   if (s.audienceNames.length) parts.push(`audiences: ${s.audienceNames.join(", ")}`);
   if (s.audiencesUnread) parts.push("audiences set");
   if (s.segments) parts.push(plural(s.segments, "audience segment", "audience segments"));
-  return `Signals Google may use: ${parts.join(" · ")}`;
+  return parts.length ? `Signals Google may use: ${parts.join(" · ")}` : null;
 }
 
-/** A group's title: its names ("A, B, C +2"), "(paused)", "Other ad groups", or none for the campaign as a whole. */
+/** A group's title: its names ("A, B, C +2" from moreNames), "(paused)", "Other ad groups", or none for the campaign as a whole. */
 function title(platform: AdBudgetPlatform, g: AdsTargetingGroup): string | null {
   if (!g.names.length) return g.otherAdGroups ? "Other ad groups" : null;
   const untitled = platform === "META" ? "Untitled ad set" : "Untitled ad group";
-  const names = g.names.map((n) => n || untitled);
-  const more = names.at(-1)?.match(/^\+\d+$/) ? names.pop() : null;
-  return `${names.join(", ")}${more ? ` ${more}` : ""}${g.paused ? " (paused)" : ""}`;
+  return `${g.names.map((n) => n || untitled).join(", ")}${g.moreNames ? ` +${g.moreNames}` : ""}${g.paused ? " (paused)" : ""}`;
 }
 
 /** Who a campaign is shown to, as plain lines: never a raw platform value. */
 export function targetingLines(platform: AdBudgetPlatform, t: NonNullable<TargetingView["targeting"]>): TargetingLines {
-  const groups = t.groups.map((g, i) => {
-    let line: string;
+  const groups = t.groups.flatMap((g, i) => {
+    let line: string | null;
     if (g.signals) line = signalsLine(g.signals);
     else if (platform === "META") line = metaLine(g);
     else if (t.setByGoogle && i === 0) {
       line = ["Performance Max", "Google picks who sees the ads", ...whereParts(g), ...(g.agesExcluded.length ? [`Not shown to ages ${agesText(g.agesExcluded)}`] : [])].join(" · ");
     } else line = [...whereParts(g), people("GOOGLE", g.ages, g.genders, g.agesExcluded)].join(" · ");
-    return { title: title(platform, g), lines: [line] };
+    return line === null ? [] : [{ title: title(platform, g), lines: [line] }];
   });
   const from = platform === "META" ? "Meta" : "Google";
   const time = new Date(t.readAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });

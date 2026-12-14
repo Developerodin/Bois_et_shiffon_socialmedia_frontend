@@ -24,7 +24,7 @@ const el = (campaign: typeof META | typeof GOOGLE) => createElement(CampaignTarg
 const ready: AdsTargetingDto = {
   targeting: {
     readAt: "2026-12-14T09:42:00.000Z", more: 0, setByGoogle: false,
-    groups: [{ names: ["Spring FR"], paused: true, places: { list: [{ kind: "named", name: "Lyon", country: "FR" }], more: 0, other: 0 }, excluded: { list: [], more: 0, other: 0 }, locationMeaning: null, ages: [[25, 44]], agesExcluded: [], genders: ["women"], suggested: null, suggestedAges: null, signals: null, otherAdGroups: false }],
+    groups: [{ names: ["Spring FR"], moreNames: 0, paused: true, places: { list: [{ kind: "named", name: "Lyon", country: "FR" }], more: 0, other: 0 }, excluded: { list: [], more: 0, other: 0 }, locationMeaning: null, ages: [[25, 44]], agesExcluded: [], genders: ["women"], suggested: null, suggestedAges: null, signals: null, otherAdGroups: false }],
   },
 };
 
