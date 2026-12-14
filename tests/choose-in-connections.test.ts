@@ -59,7 +59,7 @@ it("Search: a site chosen before and switched off since doesn't stand in for the
   answer({});
   const other = globalThis.fetch;
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => (url.endsWith("/data-sources") ? Promise.resolve(new Response(JSON.stringify({ sources, timeZone: "UTC" }), { headers: { "content-type": "application/json" } })) : other(url, init)));
-  render(createElement(PerformanceTabs, { workspaceId: "w", brandId: "b", brandName: null, tabs: ["search"], initialRange: range, canManage: true, canSeeConnections: true, canSetBudgets: false, canMakeTasks: false, canWriteArticles: false, reports: null }));
+  render(createElement(PerformanceTabs, { page: "growth", workspaceId: "w", brandId: "b", brandName: null, tabs: ["search"], initialRange: range, canManage: true, canSeeConnections: true, canSetBudgets: false, canMakeTasks: false, canWriteArticles: false, reports: null }));
   await screen.findByText(/new\.test/);
   expect(screen.queryByText(/old\.test|was disconnected/)).toBeNull();
 });

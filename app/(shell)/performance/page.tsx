@@ -43,17 +43,15 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
     />
   );
   // Each data tab needs its flag and its read permission (the server checks the permission again on every route).
-  const tabs = viewsFor({
-    data: featureOn("data", w) && can("analytics.read"),
-    sales: featureOn("sales", w) && can("crm.read"),
-    ads: featureOn("ads", w) && can("ads.read"),
-  });
+  const seesSales = featureOn("sales", w) && can("crm.read");
+  const tabs = viewsFor({ data: featureOn("data", w) && can("analytics.read"), sales: seesSales });
   if (tabs.length === 1) return reports(false);
 
   const q = await searchParams;
   return (
     <PerformanceTabs
       key={b}
+      page="growth"
       workspaceId={w}
       brandId={b}
       brandName={shell.brands.find((x) => x.id === b)?.displayName ?? null}
@@ -64,6 +62,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
       canSetBudgets={can("commercial.manage")}
       canMakeTasks={featureOn("tasks", w) && can("tasks.manage")}
       canWriteArticles={featureOn("blog", w) && can("content.create")}
+      seesSales={seesSales}
       reports={reports(true)}
     />
   );

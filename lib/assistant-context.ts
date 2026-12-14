@@ -52,6 +52,11 @@ const BY_PAGE: Record<string, Suggestion[]> = {
     { icon: Lightbulb, title: "What should I fix first?", hint: "The few fixes that matter most.", ask: "From my site reports, what should I fix first?" },
     { icon: Search, title: "Am I visible in AI answers?", hint: "How assistants talk about you, and why.", ask: "Am I visible when people ask AI assistants about my category?" },
   ],
+  ads: [
+    { icon: Megaphone, title: "How are my ads doing?", hint: "Spend and results on Google Ads and Meta Ads.", ask: "How are my ads doing?" },
+    { icon: Target, title: "Which campaign should I fix?", hint: "The campaign that needs attention first.", ask: "Which ad campaign should I fix first, and why?" },
+    { icon: Gauge, title: "Am I on budget this month?", hint: "Spend so far against your monthly budgets.", ask: "Am I on budget with my ads this month?" },
+  ],
   "agent-log": [
     { icon: Bot, title: "Which agents should I run?", hint: "Based on what your business needs now.", ask: "Which of my agents should I run next, and why?" },
     { icon: FileSearch, title: "What have my agents done?", hint: "Their latest runs, summed up.", ask: "Sum up what my agents did in their latest runs." },

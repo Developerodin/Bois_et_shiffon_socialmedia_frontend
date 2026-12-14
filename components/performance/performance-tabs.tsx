@@ -39,12 +39,16 @@ export function pollEvery(sources: DataSourcesDto["sources"]): number | null {
 }
 
 /**
- * The Growth reports page (/performance): a Reports | Analytics switch, Reports (the SEO & GEO reports) first; Analytics
- * groups the views the server page let through (flag + read permission) under Google, Meta, Posts and Sales
- * (lib/report-views.ts). The view and the date range live in the URL (?tab, ?from&to; replace, not push) so a reload
- * or a shared link lands on the same view. Prints as the open tab alone (globals.css, data-print-root).
+ * Two pages share this component (`page`):
+ * - "growth", Growth reports (/performance): a Reports | Analytics switch, Reports (the SEO & GEO reports) first;
+ *   Analytics groups the views the server page let through (flag + read permission) under Google and Meta
+ *   (lib/report-views.ts).
+ * - "ads", the Performance report (/ads): Google Ads | Meta Ads tabs, nothing else.
+ * The view and the date range live in the URL (?tab, ?from&to; replace, not push) so a reload or a shared link lands
+ * on the same view. Prints as the open tab alone (globals.css, data-print-root).
  */
-export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initialRange, canManage, canSeeConnections, canSetBudgets, canMakeTasks, canWriteArticles, reports }: {
+export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, initialRange, canManage, canSeeConnections, canSetBudgets, canMakeTasks, canWriteArticles, seesSales = false, reports = null }: {
+  page: "growth" | "ads";
   workspaceId: string;
   brandId: string;
   brandName: string | null;
@@ -61,7 +65,10 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
   canMakeTasks: boolean;
   /** The `blog` flag and content.create: "Write an article" after a content brief. */
   canWriteArticles: boolean;
-  reports: ReactNode;
+  /** The sales flag and crm.read: the Website view adds purchases and revenue to the visits. */
+  seesSales?: boolean;
+  /** Growth reports' Reports side (the SEO & GEO reports); the Performance report has none. */
+  reports?: ReactNode;
 }) {
   // The tab is read from the URL, so a link to another ?tab= (the sidebar's agents) switches it on this page too.
   const urlTab = viewOf(useSearchParams());
@@ -71,8 +78,6 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
   const isReports = active === "reports";
   // The channel views read their platform directly, over their own period: no stored source, no page date range.
   const isData = !isReports && !isChannelView(active);
-  /** Visits come with purchases and revenue only for people who may see sales. */
-  const seesSales = tabs.includes("sales");
   const groups = groupsOf(tabs);
   const group = groups.find((g) => g.views.includes(active));
   /** The view each group was left on, and the last Analytics one, so the switch and the group tabs come back to it. */
@@ -153,22 +158,30 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
 
   return (
     <div data-print-root className="mx-auto flex max-w-[100rem] flex-col gap-4">
-      <PageHeader title={navFor("/performance").title}>
-        How findable the brand is, in search engines and in AI assistants, and how its site, posts and shop are doing.
-      </PageHeader>
+      {page === "ads" ? (
+        <PageHeader title={navFor("/ads").title}>Google Ads and Meta Ads: spend, results, budgets and campaigns.</PageHeader>
+      ) : (
+        <PageHeader title={navFor("/performance").title}>
+          How findable the brand is, in search engines and in AI assistants, and how its site is doing.
+        </PageHeader>
+      )}
       <p className="hidden text-sm print:block">
         {[brandName, VIEW_LABEL[active], rangeLine].filter(Boolean).join(" · ")}
       </p>
       {/* Two rows where there is room; each part drops to a line of its own where there isn't. */}
       <div className="@container flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 print:hidden">
-        <SegmentedRadios
-          label="Show"
-          name="report-side"
-          value={isReports ? "reports" : "analytics"}
-          onChange={(side) => select(side === "reports" ? "reports" : last.analytics ?? groups[0].views[0])}
-          options={[{ value: "reports", label: "Reports" }, { value: "analytics", label: "Analytics" }]}
-        />
+        {page === "ads" ? (
+          <PillTabs tabs={tabs.map((t) => ({ key: t, label: VIEW_LABEL[t] }))} current={active} onPick={select} idPrefix="ads" label="Ad platform" />
+        ) : (
+          <SegmentedRadios
+            label="Show"
+            name="report-side"
+            value={isReports ? "reports" : "analytics"}
+            onChange={(side) => select(side === "reports" ? "reports" : last.analytics ?? groups[0].views[0])}
+            options={[{ value: "reports", label: "Reports" }, { value: "analytics", label: "Analytics" }]}
+          />
+        )}
         {filter ? <div className="flex w-full min-w-0 @min-[42rem]:w-auto @min-[42rem]:flex-1 @min-[42rem]:justify-end">{filter}</div> : null}
       </div>
       {group ? (
@@ -182,7 +195,7 @@ export function PerformanceTabs({ workspaceId, brandId, brandName, tabs, initial
         </div>
       ) : null}
       </div>
-      <Entrance {...(group ? { role: "tabpanel", id: `performance-panel-${group.key}`, "aria-labelledby": `performance-tab-${group.key}`, tabIndex: 0 } : {})} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background">
+      <Entrance {...(page === "ads" ? { role: "tabpanel", id: `ads-panel-${active}`, "aria-labelledby": `ads-tab-${active}`, tabIndex: 0 } : group ? { role: "tabpanel", id: `performance-panel-${group.key}`, "aria-labelledby": `performance-tab-${group.key}`, tabIndex: 0 } : {})} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background">
         {panel}
       </Entrance>
     </div>
