@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { currentNavigation, finishNavigation, linkTarget, startNavigation } from "@/components/nav/nav-progress";
-import { Sidebar } from "@/components/shell/sidebar";
+import { MobileNav, Sidebar } from "@/components/shell/sidebar";
 
 const here = new URL("http://app.test/library?x=1");
 const click = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
@@ -81,7 +81,7 @@ describe("sidebar while a page loads", () => {
     workspacePerms: [],
     user: { name: "Ana" },
   };
-  const navLink = (html: string, label: string) => html.match(/<a [^>]*>(?:(?!<\/a>).)*<\/a>/g)?.find((a) => a.endsWith(`${label}</a>`)) ?? "";
+  const navLink = (html: string, label: string) => html.match(/<a [^>]*>(?:(?!<\/a>).)*<\/a>/g)?.find((a) => a.includes(`>${label}<`)) ?? "";
   afterEach(() => finishNavigation());
 
   it("marks the clicked item at once, keeps aria-current on the page you are on", () => {
@@ -130,7 +130,7 @@ describe("sidebar order", () => {
   it("lists the Overview, then the agents in the owner's order, then Automations, Blog, Create and Customers", () => {
     nav.pathname = "/";
     const html = renderToStaticMarkup(createElement(Sidebar, props));
-    const order = [">Overview<", "Your agents", ">Pace<", ">Wave<", ">Beat<", ">Surge<", ">Drift<", ">Spark<", ">Echo<", ">Pulse<", ">Hum<", ">Automations<", ">Blog<", ">Create<", ">Brand &amp; photos<", ">Customers<", ">Inbox<"];
+    const order = [">Overview<", ">Pace<", ">Wave<", ">Beat<", ">Surge<", ">Drift<", ">Spark<", ">Echo<", ">Hum<", ">Automations<", ">Blog<", ">Create<", ">Brand &amp; photos<", ">Customers<", ">Inbox<"];
     const positions = order.map((t) => at(html, t));
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
@@ -150,9 +150,62 @@ describe("sidebar order", () => {
     expect(html).toContain("Growth report<");
   });
 
+  it("has no Pulse and no Your agents heading; the Overview wears Pulse's old pink icon in the agents' container", () => {
+    nav.pathname = "/";
+    const html = renderToStaticMarkup(createElement(Sidebar, props));
+    expect(html).not.toContain("Pulse");
+    expect(html).not.toContain("Finance");
+    expect(html).not.toContain("Your agents");
+    const overview = html.match(/<a [^>]*>(?:(?!<\/a>).)*<\/a>/g)?.find((x) => x.includes(">Overview<") && x.includes('href="/"')) ?? "";
+    expect(overview).toMatch(/src="[^"]*overview\.svg/);
+    expect(overview).toContain("size-9");
+  });
+
+  it("has the Collapse button above the account row, named for what it does, with Ctrl+B", () => {
+    const html = renderToStaticMarkup(createElement(Sidebar, props));
+    const button = html.match(/<button [^>]*aria-keyshortcuts="Control\+B Meta\+B"[^>]*>(?:(?!<\/button>).)*<\/button>/)?.[0] ?? "";
+    expect(button).toContain(">Collapse<");
+    expect(button).toContain("Collapse sidebar");
+    expect(button).toContain("Expand sidebar");
+    expect(button).toContain('aria-controls="sidebar"');
+    expect(html.indexOf("Control+B")).toBeLessThan(html.indexOf(", account menu"));
+    // The docked sidebar is the collapsible one; its look comes from the html's data-sidebar, set before paint.
+    expect(html).toMatch(/<aside [^>]*id="sidebar"[^>]*data-rail/);
+    // Docked from 1024 px (owner, 2026-12-14); the Menu sheet is for narrower windows only.
+    expect(html.match(/<aside [^>]*id="sidebar"[^>]*>/)?.[0]).toMatch(/\blg:flex\b/);
+  });
+
+  it("keeps every label in the links' names, so a collapsed sidebar still reads them", () => {
+    const html = renderToStaticMarkup(createElement(Sidebar, props));
+    for (const label of ["Overview", "Pace", "Automations", "Brand &amp; photos", "Inbox"]) {
+      const a = html.match(/<a [^>]*>(?:(?!<\/a>).)*<\/a>/g)?.find((x) => x.includes(`>${label}<`)) ?? "";
+      expect(a, label).toContain("collapsed:sr-only");
+    }
+  });
+
+  it("gives the phone menu no Collapse button, and hides its Menu button from 1024 px", () => {
+    const html = renderToStaticMarkup(createElement(MobileNav, props));
+    expect(html).not.toContain("Control+B");
+    expect(html).toMatch(/<button [^>]*class="[^"]*\blg:hidden\b/);
+  });
+
   it("leaves Pace out without ads.read", () => {
     const html = renderToStaticMarkup(createElement(Sidebar, { ...props, perms: ["brand.read"] }));
     expect(html).not.toContain(">Pace<");
     expect(html).not.toContain('href="/ads"');
+  });
+});
+
+describe("collapsed sidebar icons", () => {
+  it("gives every main, Create and Customers row an icon, since the collapsed sidebar shows only that", async () => {
+    const { NAV } = await import("@/lib/nav");
+    nav.pathname = "/";
+    const all = NAV.filter((e) => ["main", "create", "customers"].includes(e.group) && e.id !== "overview");
+    const features = [...new Set(all.flatMap((e) => (e.feature ? [e.feature] : [])))];
+    const html = renderToStaticMarkup(createElement(Sidebar, { brands: [], workspaces: [], activeWorkspaceId: "w1", activeBrandId: null, canCreateBrand: false, platformAdmin: false, features, perms: ["inbox.read"], workspacePerms: [], user: { name: "Ana" } }));
+    for (const e of all) {
+      const a = html.match(/<a [^>]*>(?:(?!<\/a>).)*<\/a>/g)?.find((x) => x.includes(`>${e.label.replace("&", "&amp;")}<`)) ?? "";
+      expect(a, e.id).toContain("<svg");
+    }
   });
 });

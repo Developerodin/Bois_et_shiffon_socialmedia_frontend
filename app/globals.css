@@ -1,6 +1,20 @@
 /* Hallmark · checked: 2026-11-03 · genre: modern-minimal · scope: app · built: the project · redesign: restyle */
 @import "tailwindcss";
 
+/* The docked sidebar collapsed (lib/sidebar-collapse.ts): <html data-sidebar="collapsed">, set before paint, or no choice
+   saved and the window under 1280 px (COLLAPSED_BY_DEFAULT). Only inside [data-rail] (the docked aside), so the Menu
+   sheet, the same body under 1024 px, always stays expanded. */
+@custom-variant collapsed {
+  &:where(html[data-sidebar="collapsed"] [data-rail], html[data-sidebar="collapsed"] [data-rail] *) {
+    @slot;
+  }
+  @media (max-width: 1279.98px) {
+    &:where(html:not([data-sidebar]) [data-rail], html:not([data-sidebar]) [data-rail] *) {
+      @slot;
+    }
+  }
+}
+
 /*
  * Bois & Chiffons light theme. One token set, hex values. Contrast pairs: ink on canvas and surface, primary-foreground on
  * primary, primary-strong and the status colours as text on surface;

@@ -13,7 +13,7 @@ export const VIEW_LABEL: Record<ReportView, string> = {
 };
 /** Hidden 2026-12-14 by owner; take a view out of this list to show it again (its component and tab key stay). */
 export const HIDDEN_VIEWS: readonly ReportView[] = ["posts", "sales"];
-/** Pulse's slot links to the Sales view only while it is shown; until then it stays coming soon. */
+/** The Overview's Sales link shows only while the Sales view is shown. */
 export const SALES_VIEW_SHOWN = !HIDDEN_VIEWS.includes("sales");
 const ALL_GROUPS: readonly ViewGroup[] = [
   { key: "google", label: "Google", views: ["website", "search"] },

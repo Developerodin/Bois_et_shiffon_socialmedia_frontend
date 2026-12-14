@@ -26,7 +26,7 @@ const SIZES = [
   { width: 390, height: 844 },
 ] as const;
 const SHOTS = path.join(__dirname, "screenshots");
-/** The window width (px) from which the sidebar and the assistant are docked beside the page (`xl`). */
+/** The window width (px) from which the assistant is docked beside the page (`xl`); the sidebar docks from 1024. */
 const DOCKED_FROM = 1280;
 /** Under this calendar width (px) days show dots and an agenda (AGENDA_BELOW in lib/calendar-month.ts). */
 const PHONE_BELOW = 640;

@@ -101,7 +101,8 @@ for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", 
       await dialog.getByRole("button", { name: "Keep editing" }).click();
       await expect(dialog).toHaveCount(0);
       await expect(caption).toHaveValue("TEST caption, edited and never saved");
-      if (viewport.width >= 1280) {
+      // The sidebar docks from 1024 px (a collapsed rail below 1280: its links keep their names).
+      if (viewport.width >= 1024) {
         await page.getByRole("link", { name: /^Drift/ }).click();
         await expect(dialog).toBeVisible();
         await dialog.getByRole("button", { name: "Keep editing" }).click();
@@ -193,7 +194,7 @@ for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", 
     });
 
     test("Discard on a guarded link follows the link in the app, with no native prompt", async ({ page }) => {
-      test.skip(viewport.width < 1280, "The sidebar's links are in the menu sheet below 1280 px.");
+      test.skip(viewport.width < 1024, "The sidebar's links are in the menu sheet below 1024 px.");
       const native = await watch(page);
       const caption = await openEditor(page);
       await caption.fill("TEST caption, then a link");

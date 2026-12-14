@@ -5,15 +5,18 @@ test.describe.configure({ mode: "serial" });
 
 // Business context, Products, Connections, Website and Performance tasks left the sidebar (owner, 2026-12-14).
 const MAIN = ["Overview"];
-const AGENTS = ["Pace", "Wave", "Beat", "Surge", "Drift", "Spark", "Echo", "Pulse", "Hum"];
-// lib/nav.ts, for the owner under any WEB_FEATURES: Echo and Pulse are always Soon (no web inbox yet; Sales hidden); Wave,
+// Pulse (Finance) was removed (owner, 2026-12-14).
+const AGENTS = ["Pace", "Wave", "Beat", "Surge", "Drift", "Spark", "Echo", "Hum"];
+// lib/nav.ts, for the owner under any WEB_FEATURES: Echo is always Soon (no web inbox yet); Wave,
 // Hum (the owner holds members.read), Surge and Drift never are, nor is Pace when listed. Pace is listed only with the ads
 // flag (FLAGGED). Spark and Beat depend on the crm and tasks flags, so they are not checked.
-const SOON = ["Echo", "Pulse"];
+const SOON = ["Echo"];
 const LIVE = ["Pace", "Wave", "Hum", "Surge", "Drift"];
 const FLAGGED = ["Pace"];
 const CONNECT_BUTTON = /^(re)?connect\b|^disconnect\b/i;
-const MORE = ["Content calendar", "Growth reports", "Agent log", "Settings"];
+// The account menu's pages; Content calendar and Growth reports left it (owner, 2026-12-14): Wave and Surge reach them.
+const MORE = ["Agent log", "Settings"];
+const NOT_IN_MENU = ["Content calendar", "Growth reports"];
 
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
 /** A sidebar row by its label; agent rows also read their "Soon" tag and role. */
@@ -35,7 +38,10 @@ test.describe("owner", () => {
     for (const name of MAIN) await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     for (const name of ["Business context", "Products", "Connections", "Website", "Performance tasks"]) await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0);
     await expect(navLink(page, "Wave")).toBeVisible();
-    const listed = (await nav.locator("p:text-is('Your agents') + ul > li a").allInnerTexts()).map((t) => t.trim().split(/\s/)[0]);
+    // No "Your agents" heading (owner, 2026-12-14): the agents are the list after the Overview's.
+    await expect(nav.getByText("Your agents", { exact: true })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: /^Pulse/ })).toHaveCount(0);
+    const listed = (await nav.locator("ul[data-agents] > li a").allInnerTexts()).map((t) => t.trim().split(/\s/)[0]);
     expect(listed).toEqual(AGENTS.filter((n) => !FLAGGED.includes(n) || listed.includes(n)));
     for (const name of AGENTS) {
       const row = navLink(page, name);
@@ -57,6 +63,9 @@ test.describe("owner", () => {
       await page.waitForURL((u) => `${u.pathname}${u.search}` === href);
       await expect(page.getByRole("main"), `${name} → ${href}`).toBeVisible();
     }
+    await openAccountMenu(page);
+    for (const name of NOT_IN_MENU) await expect(page.getByRole("menuitem", { name, exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     for (const name of MORE) {
       await openAccountMenu(page);
       const item = page.getByRole("menuitem", { name, exact: true });
@@ -166,6 +175,9 @@ test.describe("1100 px window", () => {
   test("the assistant is a sheet opened from the top bar", async ({ page }) => {
     await page.goto("/connections");
     await expect(page.getByRole("main")).toBeVisible();
+    // The sidebar docks from 1024 px, as a collapsed rail below 1280 until the person expands it (owner, 2026-12-14).
+    await expect(page.locator("aside#sidebar")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeHidden();
     await expect(panel(page)).toBeHidden();
     await page.getByRole("button", { name: "Bois & Chiffons", exact: true }).click();
     const sheet = page.getByRole("dialog");

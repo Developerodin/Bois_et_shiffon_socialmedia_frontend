@@ -41,7 +41,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
     <div className="flex h-dvh bg-background pb-[var(--unsaved-bar-h,0px)] text-foreground">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-2xl focus:bg-card focus:px-4 focus:py-3 focus:shadow-lg focus:ring-2 focus:ring-ring">Skip to content</a>
       {/* Suspense: the sidebar reads ?panel= (useSearchParams), which would otherwise stop pages prerendering. */}
-      <Suspense fallback={<div className="hidden h-full w-[232px] shrink-0 bg-card xl:block" />}>
+      <Suspense fallback={<div data-rail className="hidden h-full w-[232px] shrink-0 bg-card collapsed:w-[72px] lg:block" />}>
         <Sidebar {...sidebarProps} />
       </Suspense>
       {/* Fragments: when a client component's code arrives after hydration starts, React re-runs it and (React 19.2)

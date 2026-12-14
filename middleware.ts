@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { COLLAPSE_SCRIPT_HASH } from "@/lib/sidebar-collapse";
 
 const SESSION_COOKIES = ["authjs.session-token", "__Secure-authjs.session-token"];
 const PUBLIC_PATHS = ["/login", "/invite/", "/forgot-password", "/reset-password", "/privacy", "/terms", "/data-deletion"];
@@ -13,7 +14,8 @@ export function contentSecurityPolicy(nonce: string, storageOrigin?: string): st
   const storage = storageOrigin ? ` ${storageOrigin}` : "";
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    // The hash: the sidebar's pre-paint script in the root layout (lib/sidebar-collapse.ts), which carries no nonce.
+    `script-src 'self' 'nonce-${nonce}' ${COLLAPSE_SCRIPT_HASH} 'strict-dynamic'`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     `media-src 'self' blob:${storage}`,

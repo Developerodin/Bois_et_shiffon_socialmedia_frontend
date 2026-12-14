@@ -7,7 +7,7 @@ import type { QuoteDto } from "@/shared";
 
 /**
  * The screens from the CRM tier 1 merge (Quotes, Blog, Weekly digest, the Sales tab, the Shopify connect dialog, and the
- * Pulse and Hum agent slots) at a phone, a tablet and a desktop width, as the owner: nothing wider than the window, the
+ * Hum agent slot; Pulse was removed 2026-12-14) at a phone, a tablet and a desktop width, as the owner: nothing wider than the window, the
  * key parts visible, and the empty states. Read-only against a shared database: nothing is created, saved or connected;
  * lists that need fixed contents (an empty list, a filled one, Shopify's connect options) are answered here in the browser.
  * Blog and the digest are behind flags: they skip only when their flag is off (as the website reads WEB_FEATURES) and the
@@ -114,9 +114,9 @@ const listQuotes = (page: Page, quotes: QuoteDto[]) =>
   page.route(/\/api\/v1\/workspaces\/[^/]+\/brands\/[^/]+\/quotes(\?.*)?$/, (route: Route) =>
     route.request().method() === "GET" ? route.fulfill({ json: { quotes } }) : route.abort(),
   );
-/** The window width (px) from which the sidebar is docked (`xl`); below it the links are in the Menu sheet. */
-const DOCKED_SIDEBAR_FROM = 1280;
-/** The sidebar's links. "Menu" exactly: the account button is named "Account menu". */
+/** The window width (px) from which the sidebar is docked (`lg`); below it the links are in the Menu sheet. */
+const DOCKED_SIDEBAR_FROM = 1024;
+/** The sidebar's links. "Menu" exactly: the account button's name ends in "account menu". */
 async function sidebar(page: Page, width: number) {
   if (width < DOCKED_SIDEBAR_FROM) await page.getByRole("button", { name: "Menu", exact: true }).click();
   return page.getByRole("navigation", { name: "Workspace" }).last();
@@ -263,14 +263,12 @@ for (const size of SIZES) {
       await expect(dialog).toBeHidden();
     });
 
-    test("Pulse is coming soon while Sales is hidden; Hum opens Members", async ({ page }) => {
+    test("Pulse is gone and its old link opens the Overview; Hum opens Members", async ({ page }) => {
       await open(page, "/products");
-      const pulse = (await sidebar(page, size.width)).getByRole("link", { name: /^Pulse/ });
-      await expect(pulse).toHaveAttribute("href", "/agents/pulse");
-      await expect(pulse).toContainText("Soon");
+      await expect((await sidebar(page, size.width)).getByRole("link", { name: /^Pulse/ })).toHaveCount(0);
       await shot(page, `agent-slots-${size.name}`);
-      await pulse.click();
-      await expect(page).toHaveURL(/\/agents\/pulse/);
+      await page.goto("/agents/pulse");
+      await expect(page).toHaveURL((u) => u.pathname === "/");
       const hum = (await sidebar(page, size.width)).getByRole("link", { name: /^Hum/ });
       await expect(hum).toHaveAttribute("href", "/settings?tab=members");
       await hum.click();

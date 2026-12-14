@@ -46,8 +46,8 @@ database host is listed: set `SEED_ALLOW_DB_HOSTS=<host of DATABASE_URL>` in the
 edit, read from `GET /content`) at 1440 and 390 px as the owner and as the approver: `-g hydration` runs it alone. Run it on a fresh
 `next dev` start and again warm, since a warning can show on one and not the other.
 
-`new-screens.spec.ts` (owner only) checks Quotes, Blog, the weekly digest, the Sales tab, the Shopify connect dialog and the Pulse and Hum
-slots at 390, 820 and 1500 px. It writes nothing: fixed lists are answered in the browser. Blog and the digest are skipped while their
+`new-screens.spec.ts` (owner only) checks Quotes, Blog, the weekly digest, the Sales tab, the Shopify connect dialog and the Hum
+slot at 390, 820 and 1500 px. It writes nothing: fixed lists are answered in the browser. Blog and the digest are skipped while their
 flags (`blog`, `digest` in the website's `WEB_FEATURES`, read from the shell or its env files) are off; any other not-found page, or landing on the sign-in page, fails. Its screenshots go to `e2e/screenshots/` (git-ignored).
 
 `time-scheduling.spec.ts` (owner and viewer) saves and clears the business's time zone and posting schedule, so it runs only
