@@ -64,7 +64,6 @@ function CurrencyRow({ rate, onSaved }: { rate: CurrencyRateDto | null; onSaved:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const current = rate?.history.find((h) => h.effectiveFrom <= today());
-  const id = rate?.currency ?? "new";
 
   async function save() {
     setBusy(true);
@@ -100,7 +99,7 @@ function CurrencyRow({ rate, onSaved }: { rate: CurrencyRateDto | null; onSaved:
         )}
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="text-muted-foreground">1 EUR in {rate?.currency ?? "it"}</span>
-          <Input id={`${id}-rate`} value={perEur} onChange={(e) => setPerEur(e.target.value)} inputMode="decimal" placeholder="98" />
+          <Input value={perEur} onChange={(e) => setPerEur(e.target.value)} inputMode="decimal" placeholder={current?.perEur} />
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="text-muted-foreground">From</span>

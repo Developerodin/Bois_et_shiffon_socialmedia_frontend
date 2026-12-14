@@ -35,6 +35,7 @@ it("lists INR with its rate and every currency in use, one without a rate saying
   const inr = await screen.findByRole("listitem", { name: "INR rates" });
   expect(inr.textContent).toContain("1 EUR = 98 INR since 1 Jan 1970");
   expect(inr.textContent).toContain("Used by an ad account");
+  expect(within(inr).getByRole("textbox", { name: "1 EUR in INR" }).getAttribute("placeholder")).toBe("98"); // the current rate as a hint
   expect(inr.textContent).toContain("History (1)");
   expect(inr.textContent).toContain("Set up with the app");
   expect(screen.getByRole("listitem", { name: "USD rates" }).textContent).toContain("No rate in effect today");
@@ -45,7 +46,7 @@ it("sets a rate from today by default, POSTs it, and shows the fresh list", asyn
   const calls = stub(() => new Response(JSON.stringify(list([{ currency: "GBP", inUse: false, history: [{ perEur: "0.85", effectiveFrom: "2026-12-14", setBy: "admin@example.com", createdAt: "2026-12-14T00:00:00Z" }] }])), { status: 200, headers: { "content-type": "application/json" } }));
   render(createElement(CurrencyRates));
   const usd = await screen.findByRole("listitem", { name: "USD rates" });
-  fireEvent.change(within(usd).getByPlaceholderText("98"), { target: { value: "1.05" } });
+  fireEvent.change(within(usd).getByRole("textbox", { name: /^1 EUR in/ }), { target: { value: "1.05" } });
   const from = (within(usd).getByDisplayValue(/^\d{4}-\d{2}-\d{2}$/) as HTMLInputElement).value;
   fireEvent.click(within(usd).getByRole("button", { name: "Set rate" }));
   await screen.findByRole("listitem", { name: "GBP rates" });
@@ -55,13 +56,13 @@ it("sets a rate from today by default, POSTs it, and shows the fresh list", asyn
 });
 
 it("shows the server's refusal under the row", async () => {
-  stub(() => new Response(JSON.stringify({ detail: "The rate must be between 0.0001 and 1000000." }), { status: 400, headers: { "content-type": "application/problem+json" } }));
+  stub(() => new Response(JSON.stringify({ detail: "The rate must be a number from 0.0001 to 1,000,000, with at most 6 decimals." }), { status: 400, headers: { "content-type": "application/problem+json" } }));
   render(createElement(CurrencyRates));
   const other = await screen.findByRole("listitem", { name: "Another currency" });
   const set = within(other).getByRole("button", { name: "Set rate" }) as HTMLButtonElement;
-  fireEvent.change(within(other).getByPlaceholderText("98"), { target: { value: "0" } });
+  fireEvent.change(within(other).getByRole("textbox", { name: /^1 EUR in/ }), { target: { value: "0" } });
   expect(set.disabled).toBe(true); // no code yet
   fireEvent.change(within(other).getByPlaceholderText("USD"), { target: { value: "gbp" } });
   fireEvent.click(set);
-  await waitFor(() => expect(other.textContent).toContain("The rate must be between 0.0001 and 1000000."));
+  await waitFor(() => expect(other.textContent).toContain("The rate must be a number from 0.0001 to 1,000,000, with at most 6 decimals."));
 });
