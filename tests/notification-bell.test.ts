@@ -71,9 +71,9 @@ describe("notification bell", () => {
     expect(notificationTarget(dto({ ...seo, alert: { kind: "SITE_DOWN", text: "x" } }), { data: true })).toBe("/performance?tab=search");
   });
 
-  it("an ads alert opens the Ads tab, one or a group, with no task; a task notice its task or list", () => {
-    expect(notificationTarget(dto({ ...alert, alert: { kind: "SPEND_UP", text: "x" } }))).toBe("/performance?tab=ads");
-    expect(notificationTarget(dto({ ...alert, count: 2, alert: null }))).toBe("/performance?tab=ads");
+  it("an ads alert opens the Performance report's Meta Ads tab, one or a group, with no task; a task notice its task or list", () => {
+    expect(notificationTarget(dto({ ...alert, alert: { kind: "SPEND_UP", text: "x" } }))).toBe("/ads?tab=ads");
+    expect(notificationTarget(dto({ ...alert, count: 2, alert: null }))).toBe("/ads?tab=ads");
     const task = { ...alert, kind: "TASK_ASSIGNED", taskId: "t 1", alert: null };
     expect(notificationTarget(dto(task))).toBe("/tasks?task=t%201");
     expect(notificationTarget(dto({ ...task, count: 2 }))).toBe("/tasks?view=mine");
