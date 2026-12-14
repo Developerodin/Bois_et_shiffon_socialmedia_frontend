@@ -597,6 +597,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   // The same dialog, opened from an empty day in Month, set to that day (newPostTime; a day that is over starts undated).
   const [dayNewPost, setDayNewPost] = useState<{ at: string | null } | null>(null);
   // A zone that can't be read isn't guessed: the calendar's days depend on it.
+  const monthFill = useLockedHeight(view === "month");
   if (brand.failed) return <LoadFailed what="the business's time zone" onRetry={brand.retry} className="p-4" />;
   if (!data || !shown || brandZone === undefined) return failed ? <LoadFailed what="the calendar" onRetry={reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading calendar" rows={3} /></div>;
   // A channel's calendar (cf_channel): its header, with counts over what this view has loaded and that range in words.
@@ -767,6 +768,9 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     return (
       // A column that fills the card, so the month grid can take the height that is left.
       <div className="flex flex-1 flex-col @container/cal">
+        {/* Owner 2026-12-14: opening the workflow card below must not squeeze the grid, so the grid's column keeps the
+            height it had on first layout (useLockedHeight) and the card opens below it, the page scrolling instead. */}
+        <div ref={monthFill.ref} style={monthFill.style} className="flex flex-1 flex-col">
         {filters}
         {zoneNotice}
         {channelPills}
@@ -786,6 +790,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
           onNewPost={canCreate ? (day) => setDayNewPost({ at: newPostTime(day, new Date(), zone) }) : undefined}
           onAgents={perms.includes("agents.run") ? setDayAgents : undefined}
         />
+        </div>
         {strip}
         <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => !o && setDayAgents(null)} />
         <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => !o && setDayNewPost(null)} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} />
@@ -1718,3 +1723,31 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
     </div>
   );
 }
+
+/**
+ * Keeps an element at least as tall as it was laid out, so a sibling that grows later (the Month view's workflow card)
+ * pushes the page down instead of squeezing it. Measured again, unlocked first, when the window is resized.
+ * Ceiling: a card already open on first load is measured with it open (the grid starts shorter); good enough for a
+ * card that starts collapsed in Month.
+ */
+function useLockedHeight(active: boolean) {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [h, setH] = useState<number | null>(null);
+  useEffect(() => {
+    if (!active || !el) return;
+    let frame = 0;
+    const measure = () => {
+      setH(null);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setH(el.offsetHeight));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", measure);
+    };
+  }, [active, el]);
+  return { ref: setEl, style: active && h ? { minHeight: h } : undefined };
+}
+
