@@ -44,7 +44,7 @@ import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
 import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaActionKey, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
-import { activeFilterCount, channelOptions, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
+import { activeFilterCount, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { PostTimeline } from "@/components/workflow/post-timeline";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime, zoneMonth } from "@/lib/calendar-month";
@@ -628,8 +628,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
       </div>
     );
   }
-  // Options from the list (open posts + 30 days) and the month last shown, so an older month's channel or campaign can be picked.
-  const channels = [...new Set([...data, ...monthItems].map((i) => i.channel))];
+  // Options from the list (open posts + 30 days) and the month last shown, so an older month's campaign can be picked.
   const used = new Set([...data, ...monthItems].map((i) => i.campaignId));
   // The campaigns list names the live ones; a post's own campaign names one that ended or was archived.
   const named = new Map(campaigns.filter((c) => used.has(c.id)).map((c) => [c.id, c.name]));
@@ -637,11 +636,11 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const campaignOptions = [...named].map(([id, name]) => ({ id, name }));
   // An empty product list is no filter, as an empty select is.
   const set = (patch: Partial<CalendarFilter>) => onFilter(Object.fromEntries(Object.entries({ ...filter, ...patch }).filter(([, v]) => (Array.isArray(v) ? v.length : v))) as CalendarFilter);
-  // The channel filter as one pill per choice above the calendar (owner, 2026-12-14), not a select in Filters: the same
+  // The channel filter as one pill per network above the calendar (owner, 2026-12-14), not a select in Filters: the same
   // choices, labels and marks, one at a time; "All channels" clears it. Scrolls sideways on a narrow panel.
   const channelPills = (
     <div className="px-4 pt-3 @max-[640px]/cal:px-2">
-      <SegmentedRadios label="Channel" name={channelPillsName} size="sm" scrollable value={filter.channel ?? ""} onChange={(v) => set({ channel: v || undefined })} options={[{ value: "", label: "All channels" }, ...channelOptions(channels, filter.channel).map((ch) => ({ value: ch, label: channelLabel(ch), icon: channelIcon(ch) }))]} />
+      <SegmentedRadios label="Channel" name={channelPillsName} size="sm" scrollable value={filter.channel ?? ""} onChange={(v) => set({ channel: v || undefined })} options={[{ value: "", label: "All channels" }, ...pillChannels(filter.channel).map((ch) => ({ value: ch, label: PILL_LABEL[ch] ?? channelLabel(ch), icon: channelIcon(ch) }))]} />
     </div>
   );
   // Clearing the filters keeps the channel: its pills sit apart from them and it isn't in their count.
@@ -1749,5 +1748,17 @@ function useLockedHeight(active: boolean) {
     };
   }, [active, el]);
   return { ref: setEl, style: active && h ? { minHeight: h } : undefined };
+}
+
+/**
+ * The calendar's channel pills (owner 2026-12-14): one per network, no Meta group and no Instagram formats apart.
+ * "Instagram" is the instagram group (every Instagram format). A filter already set to something else (an older link,
+ * the chat's channel context) is added at the end so the chosen pill still shows.
+ */
+const PILL_CHANNELS = ["instagram", "FACEBOOK_POST", "PINTEREST_PIN", "THREADS_POST"] as const;
+const PILL_LABEL: Record<string, string> = { instagram: "Instagram" };
+function pillChannels(current?: string): string[] {
+  const list: string[] = [...PILL_CHANNELS];
+  return current && !list.includes(current) ? [...list, current] : list;
 }
 
