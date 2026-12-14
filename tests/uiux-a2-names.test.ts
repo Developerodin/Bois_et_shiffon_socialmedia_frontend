@@ -10,13 +10,14 @@ const byId = (id: string) => NAV.find((e) => e.id === id)!;
 describe("one name per agent and page", () => {
   it("names the calendar Content calendar everywhere", () => {
     expect(byId("calendar").label).toBe("Content calendar");
-    // Wave opens Social & Content (the channels), each channel its Content calendar.
-    expect(byId("wave").role).toBe("Social & Content");
+    // Wave, labelled Content calendar, opens Social & Content (the channels), each channel its Content calendar.
+    expect(byId("wave").role).toBe("Content calendar");
     expect(peekCrumb({ kind: "content", id: "p1" })).toBe("Review post");
   });
   it("gives the built agents the role name the Overview shows", () => {
     expect(byId("drift").role).toBe("Competitors");
-    expect(byId("surge").role).toBe("Growth reports");
+    expect(byId("surge").role).toBe("Growth report");
+    expect(byId("pace").role).toBe("Performance report");
   });
   it("calls Competitors a page, not a panel, now it has one", () => {
     const ws = read("components/workspace/workspace.tsx");

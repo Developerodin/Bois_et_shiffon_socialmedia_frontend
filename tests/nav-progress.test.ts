@@ -76,7 +76,7 @@ describe("sidebar while a page loads", () => {
     activeBrandId: null,
     canCreateBrand: false,
     platformAdmin: false,
-    features: [],
+    features: ["automations" as const],
     perms: ["products.read"],
     workspacePerms: [],
     user: { name: "Ana" },
@@ -89,12 +89,12 @@ describe("sidebar while a page loads", () => {
     const before = renderToStaticMarkup(createElement(Sidebar, props));
     expect(navLink(before, "Overview")).toContain("bg-accent");
 
-    startNavigation("/products");
+    startNavigation("/automations");
     const html = renderToStaticMarkup(createElement(Sidebar, props));
     const overview = navLink(html, "Overview");
-    const products = navLink(html, "Products");
-    expect(products).toContain("bg-accent");
-    expect(products).not.toContain("aria-current");
+    const automations = navLink(html, "Automations");
+    expect(automations).toContain("bg-accent");
+    expect(automations).not.toContain("aria-current");
     expect(overview).not.toContain("bg-accent");
     expect(overview).toContain('aria-current="page"');
   });

@@ -16,6 +16,8 @@ export const GROUPS: readonly ViewGroup[] = [
   { key: "posts", label: "Posts", views: ["posts"] },
   { key: "sales", label: "Sales", views: ["sales"] },
 ];
+/** Whether the Sales view is on the page: hidden by the owner on 2026-12-14, so Pulse's slot stays coming soon. */
+export const SALES_VIEW_SHOWN = false;
 /** Meta's own channel panels: they carry their own period (Meta keeps 30 days at most), so the page's dates are hidden. */
 export const CHANNEL_VIEWS = ["facebook", "instagram", "threads"] as const;
 export const isChannelView = (v: ReportView): v is (typeof CHANNEL_VIEWS)[number] => (CHANNEL_VIEWS as readonly string[]).includes(v);
