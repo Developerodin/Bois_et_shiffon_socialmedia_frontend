@@ -7,9 +7,10 @@ import { money, Stat } from "@/components/data/shared";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, useLoad } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { SALES_VIEW_SHOWN } from "@/lib/report-views";
 import { cn } from "@/lib/utils";
 import { defaultRange, rangeQuery, type DateRange } from "@/lib/data-api";
-import { ADS_CURRENCY_NOTE, adLinks, adSourcesOf, adsView, exVatNotes, isSynced, roas, salesView, type SourceState } from "@/lib/performance-summary";
+import { ADS_CURRENCY_NOTE, adLinks, adsHref, adSourcesOf, adsView, exVatNotes, isSynced, roas, salesView, type SourceState } from "@/lib/performance-summary";
 import type { AdsSummaryDto, DataSourcesDto, SalesSummaryDto } from "@/shared";
 
 const linkClass = "font-medium text-primary-strong underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -17,7 +18,7 @@ const tileClass = "-mx-2 block rounded-lg px-2 py-1 hover:bg-muted focus-visible
 
 /**
  * The Overview's key numbers for the Performance page's default range (28 days to yesterday, defaultRange), each a
- * link to its tab on the same days: ad spend and ROAS (Meta and Google Ads together, per currency) (flag `ads` + ads.read) and Shopify net sales without VAT
+ * link to its tab on the same days (ads on the Performance report; sales unlinked while the Sales view is hidden): ad spend and ROAS (Meta and Google Ads together, per currency) (flag `ads` + ads.read) and Shopify net sales without VAT
  * and orders (flag `sales` + crm.read). A summary is fetched only for a gate that is open and a source that has synced,
  * never to be hidden. Read once (and on Retry); the fetcher is keyed on the brand and gates only, since Home re-renders
  * every few seconds. Customer follow-ups have no data yet, so they aren't shown.
@@ -47,14 +48,13 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
   else {
     const d = state.data;
     range = d.range;
-    const href = (tab: "ads" | "google-ads" | "sales") => `/performance?tab=${tab}&${rangeQuery(d.range.from, d.range.to)}`;
     body = (
       <div className="flex flex-col gap-5">
         {ads && (
           <Block
             title="Ads"
             note={`${ADS_CURRENCY_NOTE}; ROAS as each platform reports it`}
-            links={adLinks(d.adSources).map((l) => ({ label: l.label, href: href(l.tab) }))}
+            links={adLinks(d.adSources).map((l) => ({ label: l.label, href: adsHref(l.tab, d.range.from, d.range.to) }))}
             state={d.adsSummary.status === "rejected" ? "failed" : adsView(d.adSources, d.adsSummary.value)}
             onRetry={reload}
             none="No ad account connected."
@@ -69,7 +69,8 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
           <Block
             title="Sales"
             note="Shopify orders, test and cancelled left out"
-            links={[{ label: "Sales", href: href("sales") }]}
+            // While the Sales view is hidden (owner, 2026-12-14) the figures show with no link.
+            links={SALES_VIEW_SHOWN ? [{ label: "Sales", href: `/performance?tab=sales&${rangeQuery(d.range.from, d.range.to)}` }] : []}
             state={d.salesSummary.status === "rejected" ? "failed" : salesView(d.shop, d.salesSummary.value)}
             onRetry={reload}
             none="Orders aren't turned on."

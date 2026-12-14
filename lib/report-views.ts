@@ -41,6 +41,20 @@ export const adsViewsFor = (has: { ads: boolean }): ReportView[] => (has.ads ? [
 export const viewOf = (params: { get(name: string): string | null }) =>
   params.get("tab") === "ads" && params.get("campaign")?.startsWith("GOOGLE.") ? "google-ads" : params.get("tab");
 
+/**
+ * Where an old link to the ads views on Growth reports (/performance?tab=ads or google-ads) goes now: the Performance
+ * report on the same tab (a Google campaign on ?tab=ads opens Google Ads, as viewOf does), every other param kept
+ * (?campaign=, ?from&to). Null for any other tab: that link stays on Growth reports.
+ */
+export function adsRedirect(params: Record<string, string | string[] | undefined>): string | null {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) for (const x of [v].flat()) if (x !== undefined) q.append(k, x);
+  const tab = viewOf(q);
+  if (tab !== "ads" && tab !== "google-ads") return null;
+  q.set("tab", tab);
+  return `/ads?${q}`;
+}
+
 /** The groups with at least one open view, each with only its open ones. */
 export const groupsOf = (views: readonly ReportView[]): ViewGroup[] =>
   GROUPS.map((g) => ({ ...g, views: g.views.filter((v) => views.includes(v)) })).filter((g) => g.views.length > 0);
