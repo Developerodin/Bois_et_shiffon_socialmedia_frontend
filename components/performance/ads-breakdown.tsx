@@ -13,6 +13,7 @@ import { rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { roas } from "@/lib/performance-summary";
 import { cn } from "@/lib/utils";
 import type { AdsBreakdown, AdsBreakdownDto, AdsSlice, AdsStep } from "@/shared";
+import { AD_WORDS } from "@/components/performance/ad-words";
 
 /** Under this many purchases a row's cost per purchase and ROAS swing on one sale, so they aren't shown. */
 export const MIN_PURCHASES = 10;
@@ -27,7 +28,7 @@ export function placementName(platform: string, position: string): string {
   return !rest || rest === "unknown" ? p : `${p} ${rest}`;
 }
 
-const COLUMNS = ["Spend", "Purchases", "Cost per purchase", "ROAS"];
+const COLUMNS = [AD_WORDS.spend, AD_WORDS.purchases, AD_WORDS.costPerPurchase, AD_WORDS.roas];
 function cells(s: AdsSlice, currency: string): string[] {
   const spend = Number(s.spend);
   const few = s.purchases < MIN_PURCHASES;
@@ -88,13 +89,13 @@ export function AdsBreakdownReport({ b, currency }: { b: AdsBreakdown; currency:
       <PageSection id="ads-placements" title="Where the ads showed">
         <SplitTable
           title={placements.length > ROWS ? `Top ${ROWS} of ${placements.length} placements` : "Placements"}
-          note={`By spend. Cost per purchase and ROAS need at least ${MIN_PURCHASES} purchases to mean something.`}
+          note={`By cost. Cost per order and ROAS need at least ${MIN_PURCHASES} orders to mean something.`}
           nameHead="Placement"
           columns={COLUMNS}
           rows={placements.slice(0, ROWS).map((p) => ({ key: `${p.platform}/${p.position}`, name: placementName(p.platform, p.position), value: Number(p.spend), cells: cells(p, currency) }))}
         />
       </PageSection>
-      <PageSection id="ads-people" title="Who saw and bought" description="Spend by age, women and men on the same scale.">
+      <PageSection id="ads-people" title="Who saw and bought" description="Cost by age, women and men on the same scale.">
         <div className="flex flex-col gap-6">
           {(["female", "male"] as const).map((g) => (
             <SplitTable

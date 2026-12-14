@@ -140,16 +140,15 @@ describe("a touched small chart", () => {
 
 describe("trend panel", () => {
   const panel = (over: Partial<ComponentProps<typeof TrendPanel>> = {}) =>
-    h(TrendPanel, { id: "t", days: DAYS, figures: [fig("Spend", [1, 2, 3, 4]), fig("Clicks", [4, 3, 2, 1]), fig("CPM", [1, 1, 1, 1])], main: ["Spend", "Clicks"], ...over });
+    h(TrendPanel, { id: "t", days: DAYS, figures: [fig("Spend", [1, 2, 3, 4]), fig("Clicks", [4, 3, 2, 1]), fig("CPM", [1, 1, 1, 1])], ...over });
   const title = () => screen.getByRole("heading").textContent;
 
-  it("a small chart opens its figure big, the buttons then offer it, and a reload keeps it", () => {
+  it("a small chart opens its figure big, a button per figure, and a reload keeps it", () => {
     const first = render(panel());
     expect(title()).toBe("Spend per day");
-    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "CPM" }));
     expect(title()).toBe("CPM per day");
-    expect(screen.getAllByRole("radio")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "CPM" }).getAttribute("aria-pressed")).toBe("true");
     first.unmount();
     render(panel());
@@ -159,7 +158,7 @@ describe("trend panel", () => {
   it("brings the picked figure's button into view, not the first radio group above it (the currency)", () => {
     const left = vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockReturnValue(400);
     const actions = h("fieldset", { "data-currency": true }, h("label", null, h("input", { type: "radio", name: "cur", defaultChecked: true })));
-    render(panel({ actions }));
+    render(h("div", null, actions, panel()));
     fireEvent.click(screen.getByRole("button", { name: "CPM" }));
     expect(document.querySelector("[data-currency]")!.scrollLeft).toBe(0);
     expect(document.querySelector('input[name="trend-t"]')!.closest("fieldset")!.scrollLeft).toBe(400);
@@ -171,7 +170,7 @@ describe("trend panel", () => {
     render(panel());
     expect(title()).toBe("Spend per day");
     cleanup();
-    render(panel({ figures: [fig("Views", [1, 2, 3, 4])], main: undefined }));
+    render(panel({ figures: [fig("Views", [1, 2, 3, 4])] }));
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });

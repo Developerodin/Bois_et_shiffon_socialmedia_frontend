@@ -17,17 +17,16 @@ export type Trend = { days: TrendDay[]; figures: TrendFigure[] };
 /**
  * A page's daily figures: one big chart with a button per figure, and under it a small chart for each, whose title
  * opens it big. The figure shown is remembered per page in this browser (`id`), so a reload keeps it; one that is no
- * longer there falls back to the first. `main`: the figures the buttons offer, when there are too many for a row; any
- * other one picked from its small chart joins them while it is shown. One figure: just the chart.
+ * longer there falls back to the first. One figure: just the chart.
  * `dates`: the days the chart covers, said under the title where the page doesn't say them itself.
  * `table`: these days (always days, also under weekly charts) as a closed "By day" table under the charts, for a page that
  * has no days table of its own.
  */
-export function TrendPanel({ id, days, figures, main, weekly = false, partialKey, dataFrom, note, actions, heading: Heading = "h3", table, dates = false }: {
-  id: string; days: TrendDay[]; figures: TrendFigure[]; main?: string[]; weekly?: boolean;
+export function TrendPanel({ id, days, figures, weekly = false, partialKey, dataFrom, note, heading: Heading = "h3", table, dates = false }: {
+  id: string; days: TrendDay[]; figures: TrendFigure[]; weekly?: boolean;
   /** What a lighter line means, said when a day is partial. */ partialKey?: string;
   /** The first day the stored history holds, said when the chart starts before it. */ dataFrom?: string | null;
-  note?: ReactNode; /** On the title's row. */ actions?: ReactNode; heading?: "h2" | "h3"; table?: Trend; dates?: boolean;
+  note?: ReactNode; heading?: "h2" | "h3"; table?: Trend; dates?: boolean;
 }) {
   const { value: wanted, pick } = useStoredChoice<string | null>(`analytics-figure:${id}`, (raw) => raw, null);
   const top = useRef<HTMLDivElement>(null);
@@ -42,7 +41,6 @@ export function TrendPanel({ id, days, figures, main, weekly = false, partialKey
   if (!shown || !days.length) return <p className="text-sm text-muted-foreground">No daily numbers for these days.</p>;
 
   const unit = weekly ? "week" : "day";
-  const offered = main ? figures.filter((f) => main.includes(f.key) || f.key === key) : figures;
   // The range's own ends: a week the range cuts is named by its Monday, and holds its `days` days.
   const [first, end] = [days[0], days[days.length - 1]];
   const starts = weekly ? addDays(first.day, 7 - (first.days ?? 7)) : first.day;
@@ -67,8 +65,7 @@ export function TrendPanel({ id, days, figures, main, weekly = false, partialKey
             {about ? <p className="mt-0.5 text-xs text-muted-foreground">{about}</p> : null}
           </div>
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            {offered.length > 1 ? <SegmentedRadios label="Figure in the big chart" name={`trend-${id}`} size="sm" scrollable value={shown.key} onChange={pick} options={offered.map((f) => ({ value: f.key, label: f.label }))} /> : null}
-            {actions}
+            {figures.length > 1 ? <SegmentedRadios label="Figure in the big chart" name={`trend-${id}`} size="sm" scrollable value={shown.key} onChange={pick} options={figures.map((f) => ({ value: f.key, label: f.label }))} /> : null}
           </div>
         </div>
         <div data-draw><TrendChart key={key} size="big" days={days} figure={shown} weekly={weekly} title={`${title}, ${dayYear(starts)} to ${dayYear(ends)}`} /></div>
