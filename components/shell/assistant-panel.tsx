@@ -48,6 +48,16 @@ export function AssistantPanel(p: Props) {
   const ref = useRef<HTMLElement>(null);
   const wasOpen = useRef(false);
   const shown = docked || open;
+  // A reply that finishes while the chat is put away marks the floating button with a dot until it is shown again.
+  const [unread, setUnread] = useState(false);
+  const shownNow = useRef(shown);
+  shownNow.current = shown;
+  const onReplyDone = useCallback(() => {
+    if (!shownNow.current) setUnread(true);
+  }, []);
+  useEffect(() => {
+    if (shown) setUnread(false);
+  }, [shown]);
   const page = navFor(pathname).activeId;
   // Expanded: a wide reading view over the page, for long answers and tables. Not remembered between pages.
   const [expanded, setExpanded] = useState(false);
@@ -157,7 +167,7 @@ export function AssistantPanel(p: Props) {
         </button>
         {/* A card like every other panel (DESIGN_SYSTEM §4): white, bordered, on the page background, not painted onto it. */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm max-sm:rounded-none max-sm:border-0 max-sm:shadow-none">
-          <Body {...p} docked={docked} page={page} channel={chatChannel(page, search)} expanded={expanded} onExpand={() => (expanded ? collapse() : setExpanded(true))} onHide={() => setHidden(true)} />
+          <Body {...p} docked={docked} page={page} channel={chatChannel(page, search)} expanded={expanded} onExpand={() => (expanded ? collapse() : setExpanded(true))} onHide={() => setHidden(true)} onReplyDone={onReplyDone} />
         </div>
       </aside>
       {canDock && hidden ? (
@@ -169,11 +179,12 @@ export function AssistantPanel(p: Props) {
             setHidden(false);
             requestAnimationFrame(() => ref.current?.focus());
           }}
-          aria-label="Ask Bois & Chiffons"
+          aria-label={unread ? "Ask Bois & Chiffons, new reply" : "Ask Bois & Chiffons"}
           title="Ask Bois & Chiffons"
           className="fixed right-6 bottom-6 z-40 grid size-14 place-items-center rounded-full bg-accent text-accent-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
         >
           <Sparkles className="size-6" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+          {unread ? <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-3.5 rounded-full border-2 border-background bg-destructive" /> : null}
         </button>
       ) : null}
     </>
@@ -193,7 +204,8 @@ function Body({
   expanded,
   onExpand,
   onHide,
-}: Props & { docked: boolean; page: string | null; channel: string | null; expanded: boolean; onExpand: () => void; onHide: () => void }) {
+  onReplyDone,
+}: Props & { docked: boolean; page: string | null; channel: string | null; expanded: boolean; onExpand: () => void; onHide: () => void; onReplyDone: () => void }) {
   // One line: cut short with the full name on hover rather than wrapping the header.
   const title = (
     <h2 title="Bois & Chiffons" className="truncate text-lg leading-tight font-semibold text-foreground">
@@ -225,6 +237,7 @@ function Body({
   const slots: ChatSlots = {
     header: ({ busy, empty, onNew }) => (
       <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-5">
+        <ReplyDone busy={busy} onDone={onReplyDone} />
         {/* The business under the name, so the empty body has no stray line at its top. */}
         <div className="flex min-w-0 items-center gap-2.5">
           {mark}
@@ -329,4 +342,14 @@ function Body({
       />
     </div>
   );
+}
+
+/** Calls onDone when a reply stops (busy goes true → false: finished or failed). Renders nothing. */
+function ReplyDone({ busy, onDone }: { busy: boolean; onDone: () => void }) {
+  const was = useRef(busy);
+  useEffect(() => {
+    if (was.current && !busy) onDone();
+    was.current = busy;
+  }, [busy, onDone]);
+  return null;
 }
