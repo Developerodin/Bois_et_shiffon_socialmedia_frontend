@@ -148,7 +148,7 @@ export function AssistantPanel(p: Props) {
           // A phone gets the whole screen (no inset, no card edge). The drawer is 384 px so its header, with touch-sized
           // buttons, fits on one line; docked, the column takes COLUMN_W.
           "max-sm:p-0",
-          expanded ? "w-[min(56rem,100vw)]" : cn("w-full sm:w-96", docked && COLUMN_W),
+          expanded ? "w-[min(56rem,100vw)]" : cn("w-full sm:w-96", canDock && COLUMN_W),
           // Docked it sits beside the page, under the top bar (layout.tsx): the page's own 12 px edge is the gap, so no
           // left padding of its own, and its top edge lines up with the page's cards.
           docked && !expanded && "xl:static xl:z-auto xl:translate-x-0 xl:pl-0",
