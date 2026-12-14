@@ -431,11 +431,11 @@ describe("the pages' days", () => {
     });
   });
 
-  it("ads: ten figures; an unsynced day and a cost per purchase without purchases are gaps, zero spend is 0", () => {
+  it("ads: twelve figures (with the Meta funnel); an unsynced day and a cost per purchase without purchases are gaps, zero spend is 0", () => {
     const f = { currency: "INR", spend: "0.00", purchases: 0, purchaseValue: "0.00", roas: null, costPerPurchase: null, impressions: 0, clicks: 0, ctr: null, cpc: null, cpm: null };
     const c = { currency: "INR", totals: f, days: [{ day: "2026-12-01", state: "full", missing: [], figures: f }, { day: "2026-12-02", state: "unsynced", missing: ["META"], figures: null }] } as unknown as AdsDaysCurrency;
     const { days, figures } = adsTrend(c);
-    expect(figures).toHaveLength(10);
+    expect(figures).toHaveLength(12);
     expect(figures.find((x) => x.key === "spend")!.values).toEqual([0, null]);
     expect(figures.find((x) => x.key === "costPerPurchase")!.values).toEqual([null, null]);
     expect(days[1].missing).toBe("Not synced yet");

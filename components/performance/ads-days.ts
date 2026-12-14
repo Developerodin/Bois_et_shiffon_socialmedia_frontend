@@ -161,12 +161,19 @@ const whole = (n: number) => n.toLocaleString();
 const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(2)}%`);
 const purchases = (n: number) => purchasesShown(n).toLocaleString();
 
-/** One currency's days (or weeks, when the server sends them) as the trend charts draw them: all ten figures. */
+/** "1 campaign day", "3 campaign days": what the Meta funnel's `funnelMissing` counts. */
+export const campaignDays = (n: number) => `${n.toLocaleString()} campaign ${n === 1 ? "day" : "days"}`;
+
+/**
+ * One currency's days (or weeks, when the server sends them) as the trend charts draw them: all ten figures, then the
+ * Meta funnel (Add to carts, Payment info: null on a day with a campaign day not read yet, so it has no mark).
+ */
 export function adsTrend(c: AdsDaysCurrency): { days: TrendDay[]; figures: TrendFigure[]; weekly: boolean } {
   const list: (AdsDaysCurrency["days"][number] & { days?: number })[] = c.weeks ?? c.days;
   const cur = c.currency;
   const t = c.totals;
   const of = (v: (f: AdsFigures) => string | number | null) => list.map((d) => { const x = d.figures ? v(d.figures) : null; return x === null ? null : Number(x); });
+  const funnelTotal = (v: number | null | undefined, missing = 0) => (v == null ? (missing ? `— (not available for ${campaignDays(missing)})` : "—") : `${whole(v)} in all`);
   const average = (v: string | null) => (v === null ? "—" : `${headlineMoney(v, cur)} on average`);
   return {
     weekly: !!c.weeks,
@@ -182,6 +189,8 @@ export function adsTrend(c: AdsDaysCurrency): { days: TrendDay[]; figures: Trend
       { key: "ctr", label: AD_WORDS.ctr, values: of((f) => f.ctr), total: `${pct(t.ctr)} overall`, ...percentFormat(2) },
       { key: "cpc", label: AD_WORDS.cpc, values: of((f) => f.cpc), total: average(t.cpc), ...averageMoney(cur) },
       { key: "cpm", label: AD_WORDS.cpm, values: of((f) => f.cpm), total: average(t.cpm), ...averageMoney(cur) },
+      { key: "addsToCart", label: AD_WORDS.addsToCart, values: of((f) => f.addsToCart ?? null), total: funnelTotal(t.addsToCart, t.funnelMissing), ...COUNT },
+      { key: "paymentInfo", label: AD_WORDS.paymentInfo, values: of((f) => f.paymentInfo ?? null), total: funnelTotal(t.paymentInfo, t.funnelMissing), ...COUNT },
     ],
   };
 }

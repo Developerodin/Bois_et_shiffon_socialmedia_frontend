@@ -13,7 +13,7 @@ import { ChooseInConnections } from "@/components/performance/choose-in-connecti
 import { MetaAccessFix } from "@/components/performance/meta-access-fix";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { AdBudgets } from "@/components/performance/ad-budgets";
-import { firstSyncRunning, notSyncedFor, purchasesFormat, syncLines } from "@/components/performance/ads-days";
+import { campaignDays, firstSyncRunning, notSyncedFor, purchasesFormat, syncLines } from "@/components/performance/ads-days";
 import { ScrollTable } from "@/components/ui/scroll-table";
 import { AdsBreakdownSections } from "@/components/performance/ads-breakdown";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
@@ -120,7 +120,10 @@ const TILE: Record<TileKey, { format: (v: number, currency: string) => string; m
   impressions: { format: (v) => whole(v) },
   ctr: { format: (v) => pct(v), missing: "No impressions" },
   cpc: { format: (v, c) => headlineMoney(v, c), missing: "No clicks" },
+  addsToCart: { format: (v) => whole(v) },
 };
+/** Why a tile has no figure: Add to carts says how many campaign days Meta's funnel hasn't been read for (R4). */
+const missingWhy = (k: TileKey, f: TileSet["now"]) => (k === "addsToCart" && f.funnelMissing ? `Not available for ${campaignDays(f.funnelMissing)}` : TILE[k].missing);
 
 /**
  * The tiles of each currency in the tab's order (TILE_ORDER), with "▲ 12% · was …" in neutral ink when the platform's
@@ -152,7 +155,7 @@ export function AdsTiles({ sets, platform }: { sets: TileSet[]; platform: AdBudg
                   label={counted ? COUNT_WORDS[k] : AD_WORDS[k]}
                   value={tileValue(k, s.now)}
                   format={(v) => t.format(v, s.currency)}
-                  missing={t.missing}
+                  missing={missingWhy(k, s.now)}
                   before={s.compare ? (before === null ? "—" : t.format(before, s.currency)) : undefined}
                   delta={d ? <>{d.dir ? <><span aria-hidden="true">{d.dir === "up" ? "▲" : "▼"}</span><span className="sr-only">{d.dir}</span> </> : null}{d.text}</> : null}
                 />
