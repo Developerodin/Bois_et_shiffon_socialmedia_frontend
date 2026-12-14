@@ -563,6 +563,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const [picked, setMonth] = useState<{ y: number; m: number } | null>(null);
   const month = picked ?? zoneMonth(new Date(), zone);
   const monthHeadId = useId();
+  const channelPillsName = useId();
   const showMonth = (y: number, m: number) => setMonth({ y: new Date(y, m, 1).getFullYear(), m: new Date(y, m, 1).getMonth() });
   // ?at= (a post's "Show on calendar"): Month view on that month, where the open post is highlighted. YYYY-MM, or the
   // post's instant, whose month is taken in the brand's zone once that is known.
@@ -588,15 +589,11 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const planWithAgents = (label: string, variant: "secondary" | "outline", labelClassName?: string) => <PlanWithAgents key={filter.channel ?? ""} base={base} perms={perms} filter={filter.channel} conns={connections} label={label} variant={variant} labelClassName={labelClassName} campaign={campaignPreset} />;
   // The same wizard, opened from a day in Month (any day it can start on), starting on that day.
   const [dayAgents, setDayAgents] = useState<string | null>(null);
-  // Below the toolbar (never inside Month's sticky one). In Month it gives its height to the weeks in a window under
-  // 800 px tall (1280 x 720 fits a six-week month only without it); List and /social still show it there.
-  // With it, while the business has no time zone, the prompt to set one (its times are then UTC).
-  const strip = (
-    <>
-      <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={view === "month"} className={cn("mx-4 mt-3 @max-[640px]/cal:mx-2", view === "month" && "[@media(max-height:799px)]:hidden")} />
-      <BrandZoneNotice base={base} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />
-    </>
-  );
+  // Below the calendar (owner, 2026-12-14). In Month it gives its height to the weeks in a window under 800 px tall
+  // (1280 x 720 fits a six-week month only without it); List and /social still show it there.
+  const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={view === "month"} className={cn("mx-4 my-3 @max-[640px]/cal:mx-2", view === "month" && "[@media(max-height:799px)]:hidden")} />;
+  // Below the toolbar (never inside Month's sticky one), while the business has no time zone: the prompt to set one (its times are then UTC).
+  const zoneNotice = <BrandZoneNotice base={base} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />;
   // The same dialog, opened from an empty day in Month, set to that day (newPostTime; a day that is over starts undated).
   const [dayNewPost, setDayNewPost] = useState<{ at: string | null } | null>(null);
   // A zone that can't be read isn't guessed: the calendar's days depend on it.
@@ -639,6 +636,15 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const campaignOptions = [...named].map(([id, name]) => ({ id, name }));
   // An empty product list is no filter, as an empty select is.
   const set = (patch: Partial<CalendarFilter>) => onFilter(Object.fromEntries(Object.entries({ ...filter, ...patch }).filter(([, v]) => (Array.isArray(v) ? v.length : v))) as CalendarFilter);
+  // The channel filter as one pill per choice above the calendar (owner, 2026-12-14), not a select in Filters: the same
+  // choices, labels and marks, one at a time; "All channels" clears it. Scrolls sideways on a narrow panel.
+  const channelPills = (
+    <div className="px-4 pt-3 @max-[640px]/cal:px-2">
+      <SegmentedRadios label="Channel" name={channelPillsName} size="sm" scrollable value={filter.channel ?? ""} onChange={(v) => set({ channel: v || undefined })} options={[{ value: "", label: "All channels" }, ...channelOptions(channels, filter.channel).map((ch) => ({ value: ch, label: channelLabel(ch), icon: channelIcon(ch) }))]} />
+    </div>
+  );
+  // Clearing the filters keeps the channel: its pills sit apart from them and it isn't in their count.
+  const clearFilters = () => onFilter(filter.channel ? { channel: filter.channel } : {});
   const productText = !pickedProducts.length ? "Any product" : pickedProducts.length === 1 ? `Product: ${productName(pickedProducts[0].title)}` : `${pickedProducts.length} products`;
   // The products' picker in a dialog of its own: opened from the Filters popover too, which closes on a press outside it.
   const productDialog = (
@@ -674,7 +680,6 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const filterControls = (wide: boolean) => {
     return (
       <>
-        <FilterSelect label="Channel" fill={!wide} value={filter.channel ?? ""} onChange={(v) => set({ channel: v || undefined })} options={[{ value: "", label: "All channels" }, ...channelOptions(channels, filter.channel).map((ch) => ({ value: ch, label: channelLabel(ch), icon: channelIcon(ch) }))]} />
         <FilterSelect label="Status" fill={!wide} value={filter.status ?? ""} onChange={(v) => set({ status: (v || undefined) as CalendarFilter["status"] })} options={[{ value: "", label: "Any status" }, ...(Object.keys(STATUS_GROUPS) as (keyof typeof STATUS_GROUPS)[]).map((g) => ({ value: g, label: STATUS_GROUP_LABEL[g] }))]} />
         <FilterSelect label="Agent stage" fill={!wide} value={filter.stage ?? ""} onChange={(v) => set({ stage: (v || undefined) as CalendarFilter["stage"] })} options={[{ value: "", label: "Any stage" }, ...POST_STAGES.map((st) => ({ value: st, label: POST_STAGE_LABEL[st] }))]} />
         <Button size="sm" variant="outline" aria-haspopup="dialog" onClick={() => setProductOpen(true)} className={cn("max-w-56", !wide && "w-full max-w-none justify-start")}>
@@ -735,7 +740,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
         {view === "month" && monthNav}
         <span className="ml-auto flex items-center gap-2">
           <span className={cn("@min-[480px]/cal:relative", view !== "month" && "@min-[960px]/cal:hidden")}>
-            <FiltersMenu count={filterCount} onClear={() => onFilter({})} labelClassName="@max-[720px]/cal:sr-only">
+            <FiltersMenu count={filterCount} onClear={clearFilters} labelClassName="@max-[720px]/cal:sr-only">
               {filterControls(false)}
             </FiltersMenu>
           </span>
@@ -750,7 +755,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
       <div role="group" aria-label="Filter posts" className="hidden flex-wrap items-center gap-2 @min-[960px]/cal:flex">
         {filterControls(true)}
         {filterCount > 0 && (
-          <Button size="sm" variant="ghost" onClick={() => onFilter({})}>
+          <Button size="sm" variant="ghost" onClick={clearFilters}>
             Clear filters
           </Button>
         )}
@@ -763,7 +768,8 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
       // A column that fills the card, so the month grid can take the height that is left.
       <div className="flex flex-1 flex-col @container/cal">
         {filters}
-        {strip}
+        {zoneNotice}
+        {channelPills}
         <MonthView
           previewOn={previewOn}
           base={base}
@@ -780,6 +786,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
           onNewPost={canCreate ? (day) => setDayNewPost({ at: newPostTime(day, new Date(), zone) }) : undefined}
           onAgents={perms.includes("agents.run") ? setDayAgents : undefined}
         />
+        {strip}
         <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => !o && setDayAgents(null)} />
         <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => !o && setDayNewPost(null)} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} />
       </div>
@@ -789,13 +796,15 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     return (
       <div className="@container/cal">
         {filters}
-        {strip}
+        {zoneNotice}
+        {channelPills}
         <div className="flex flex-col items-start gap-3 p-4">
           <p className="text-sm text-muted-foreground">No posts match these filters</p>
           <Button size="sm" variant="secondary" onClick={() => onFilter({})}>
             Clear filters
           </Button>
         </div>
+        {strip}
       </div>
     );
   }
@@ -804,7 +813,8 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   return (
     <div className="@container/cal">
       {filters}
-      {strip}
+      {zoneNotice}
+      {channelPills}
       <ol className="flex flex-col">
         {[...groups].map(([k, list]) => (
           <li key={k}>
@@ -850,6 +860,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
           </li>
         ))}
       </ol>
+      {strip}
     </div>
   );
 }

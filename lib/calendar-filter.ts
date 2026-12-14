@@ -131,5 +131,5 @@ export function withFilter(search: string, f: CalendarFilter): string {
   return q.toString();
 }
 
-/** How many filters are set, for the Filters button's count. */
-export const activeFilterCount = (f: CalendarFilter): number => KEYS.filter((k) => text(f[k])).length;
+/** How many filters are set, for the Filters button's count. Not the channel: its pills sit above the calendar, outside Filters. */
+export const activeFilterCount = (f: CalendarFilter): number => KEYS.filter((k) => k !== "channel" && text(f[k])).length;

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentType } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -12,8 +13,8 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
   name: string;
   value: T;
   onChange: (v: T) => void;
-  /** `count` shows after the label: "Uploads (3)". */
-  options: readonly { value: T; label: string; count?: number }[];
+  /** `count` shows after the label: "Uploads (3)". `icon` shows before it (a channel's mark). */
+  options: readonly { value: T; label: string; count?: number; icon?: ComponentType<{ className?: string }> }[];
   /** "sm": as tall as a small Button (32 px), for a toolbar beside one; 44 px on touch screens. */
   size?: "default" | "sm";
   /** Too many pills for a narrow row: the group scrolls sideways instead of overflowing (pills keep their size). */
@@ -41,6 +42,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
           )}
         >
           <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="peer sr-only" />
+          {o.icon && <o.icon aria-hidden className="mr-1.5 inline size-3.5 shrink-0 align-[-2px]" />}
           {o.label}
           {o.count === undefined ? null : ` (${o.count})`}
         </label>

@@ -125,9 +125,10 @@ describe("URL", () => {
   it("ignores a status that is only an object property, so it never reaches the filter", () => {
     for (const status of ["toString", "__proto__", "constructor", "hasOwnProperty"]) expect(filterFromSearch(new URLSearchParams(`cf_status=${status}`))).toEqual({});
   });
-  it("counts the filters that are on", () => {
+  it("counts the filters that are on, leaving out the channel (its pills sit outside Filters)", () => {
     expect(activeFilterCount({})).toBe(0);
-    expect(activeFilterCount({ channel: "INSTAGRAM_POST", owner: "me", need: "week" })).toBe(3);
+    expect(activeFilterCount({ channel: "INSTAGRAM_POST", owner: "me", need: "week" })).toBe(2);
+    expect(activeFilterCount({ channel: "instagram" })).toBe(0);
   });
 });
 
@@ -190,7 +191,7 @@ describe("product and stage filters", () => {
     expect(filterToSearch(f)).toBe("cf_channel=instagram&cf_owner=me&cf_product=p1%2Cp2&cf_stage=brief");
     expect(filterFromSearch(new URLSearchParams(filterToSearch(f)))).toEqual(f);
     expect(calendarHref({ product: ["p1"] })).toBe("/calendar?cf_product=p1");
-    expect(activeFilterCount(f)).toBe(4);
+    expect(activeFilterCount(f)).toBe(3);
   });
   it("an empty product list is no filter, and bad values are dropped", () => {
     expect(filterToSearch({ product: [] })).toBe("");
