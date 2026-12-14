@@ -1,7 +1,8 @@
 // The order the person put the sidebar's agents in. Stored as ids only; unknown ids are dropped and agents
 // missing from the saved list (new ones) keep their default place at the end.
 // ponytail: per browser (localStorage), not synced across devices; move to a user setting if people ask for that.
-export const AGENT_ORDER_KEY = "nav.agentOrder.v1";
+// v2 since the agent-first sidebar (owner, 2026-12-14): orders saved before it are dropped once, so everyone starts from the new order.
+export const AGENT_ORDER_KEY = "nav.agentOrder.v2";
 
 export function applyOrder<T extends { id: string }>(items: readonly T[], saved: readonly string[] | null): T[] {
   if (!saved) return [...items];

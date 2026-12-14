@@ -1,3 +1,4 @@
+import { rangeQuery } from "@/lib/data-api";
 import { timeAgo } from "@/lib/time";
 import { AD_SOURCE_KINDS, type AdsSummaryDto, type DataSourceDto, type DataSyncReason, type SalesCurrency, type SalesSummaryDto } from "@/shared";
 
@@ -92,6 +93,9 @@ export function adLinks(sources: DataSourceDto[]): { label: string; tab: "ads" |
   const google = on("GOOGLE_ADS") ? [{ label: "Google Ads", tab: "google-ads" as const }] : [];
   return on("META_ADS") || !google.length ? [{ label: "Meta Ads", tab: "ads" }, ...google] : google;
 }
+
+/** The Overview's link to an ad view, on the same days: the Performance report. */
+export const adsHref = (tab: "ads" | "google-ads", from: string, to: string) => `/ads?tab=${tab}&${rangeQuery(from, to)}`;
 
 /** Ads (Meta and Google together): spend and ROAS per currency; a currency with no spend in the range is left out. */
 export function adsView(sources: DataSourceDto[], summary: AdsSummaryDto | null, now = Date.now()): SourceState<AdsFigure> {

@@ -218,14 +218,23 @@ for (const size of SIZES) {
       await shot(page, `digest-${size.name}`);
     });
 
-    test("Sales tab", async ({ page }) => {
+    test("Sales tab is hidden: an old link opens Growth reports on Reports", async ({ page }) => {
       await open(page, "/performance?tab=sales");
-      // The Sales section (figures, or how to turn orders on), once nothing in it is still loading.
-      const sales = page.getByRole("region", { name: "Sales", exact: true });
-      await expect(sales).toBeVisible();
-      await expect(sales.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Growth reports", level: 1 })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Sales", exact: true })).toHaveCount(0);
       await noSideways(page);
-      await shot(page, `sales-${size.name}`);
+      await shot(page, `sales-hidden-${size.name}`);
+    });
+
+    test("Performance report: Google Ads and Meta Ads, and old ads links land there", async ({ page }) => {
+      test.skip(!FEATURES.includes("ads"), "the ads flag is off: /ads is a 404");
+      await open(page, "/performance?tab=ads", { flag: "ads" });
+      await expect(page).toHaveURL(/\/ads\?tab=ads$/);
+      await expect(page.getByRole("heading", { name: "Performance report", level: 1 })).toBeVisible();
+      await expect(page.getByRole("tab", { name: "Meta Ads" })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tab", { name: "Google Ads" })).toBeVisible();
+      await noSideways(page);
+      await shot(page, `performance-report-${size.name}`);
     });
 
     test("Shopify connect dialog shows AskCart and Shopify MCP", async ({ page }) => {
@@ -254,15 +263,14 @@ for (const size of SIZES) {
       await expect(dialog).toBeHidden();
     });
 
-    test("Pulse and Hum slots open the Sales tab and Members", async ({ page }) => {
+    test("Pulse is coming soon while Sales is hidden; Hum opens Members", async ({ page }) => {
       await open(page, "/products");
       const pulse = (await sidebar(page, size.width)).getByRole("link", { name: /^Pulse/ });
-      await expect(pulse).toHaveAttribute("href", "/performance?tab=sales");
-      await expect(pulse).not.toContainText("Soon");
+      await expect(pulse).toHaveAttribute("href", "/agents/pulse");
+      await expect(pulse).toContainText("Soon");
       await shot(page, `agent-slots-${size.name}`);
       await pulse.click();
-      await expect(page).toHaveURL(/\/performance\?tab=sales/);
-      await expect(page.getByRole("region", { name: "Sales", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(/\/agents\/pulse/);
       const hum = (await sidebar(page, size.width)).getByRole("link", { name: /^Hum/ });
       await expect(hum).toHaveAttribute("href", "/settings?tab=members");
       await hum.click();

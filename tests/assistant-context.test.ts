@@ -33,6 +33,7 @@ describe("suggestionsFor", () => {
     expect(titles("calendar", "MYSPACE")).toEqual(titles(null, null));
     expect(titles("calendar", "__proto__")).toEqual(titles(null, null));
     expect(titles("products", null)).toContain("Explore my catalogue");
+    expect(titles("ads", null)).toEqual(["How are my ads doing?", "Which campaign should I fix?", "Am I on budget this month?"]);
     expect(titles("__proto__", null)).toEqual(titles(null, null));
     expect(channelFamily(undefined)).toBeNull();
   });

@@ -76,7 +76,7 @@ describe("sidebar while a page loads", () => {
     activeBrandId: null,
     canCreateBrand: false,
     platformAdmin: false,
-    features: [],
+    features: ["automations" as const],
     perms: ["products.read"],
     workspacePerms: [],
     user: { name: "Ana" },
@@ -89,12 +89,12 @@ describe("sidebar while a page loads", () => {
     const before = renderToStaticMarkup(createElement(Sidebar, props));
     expect(navLink(before, "Overview")).toContain("bg-accent");
 
-    startNavigation("/products");
+    startNavigation("/automations");
     const html = renderToStaticMarkup(createElement(Sidebar, props));
     const overview = navLink(html, "Overview");
-    const products = navLink(html, "Products");
-    expect(products).toContain("bg-accent");
-    expect(products).not.toContain("aria-current");
+    const automations = navLink(html, "Automations");
+    expect(automations).toContain("bg-accent");
+    expect(automations).not.toContain("aria-current");
     expect(overview).not.toContain("bg-accent");
     expect(overview).toContain('aria-current="page"');
   });
@@ -105,5 +105,54 @@ describe("sidebar while a page loads", () => {
     const surge = renderToStaticMarkup(createElement(Sidebar, props)).match(/<a [^>]*href="\/performance"[^>]*>/)?.[0] ?? "";
     expect(surge).toContain("bg-accent");
     expect(surge).not.toContain("aria-current");
+  });
+});
+
+describe("sidebar order", () => {
+  const props = {
+    brands: [],
+    workspaces: [],
+    activeWorkspaceId: "w1",
+    activeBrandId: null,
+    canCreateBrand: false,
+    platformAdmin: false,
+    features: ["ads", "automations", "blog", "tasks", "library", "inbox"] as const,
+    perms: ["ads.read", "agents.read", "tasks.read", "inbox.read", "integrations.manage", "brand.read"],
+    workspacePerms: [],
+    user: { name: "Ana" },
+  };
+  const at = (html: string, text: string) => {
+    const i = html.indexOf(text);
+    expect(i, text).toBeGreaterThan(-1);
+    return i;
+  };
+
+  it("lists the Overview, then the agents in the owner's order, then Automations, Blog, Create and Customers", () => {
+    nav.pathname = "/";
+    const html = renderToStaticMarkup(createElement(Sidebar, props));
+    const order = [">Overview<", "Your agents", ">Pace<", ">Wave<", ">Beat<", ">Surge<", ">Drift<", ">Spark<", ">Echo<", ">Pulse<", ">Hum<", ">Automations<", ">Blog<", ">Create<", ">Brand &amp; photos<", ">Customers<", ">Inbox<"];
+    const positions = order.map((t) => at(html, t));
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
+  it("has no Business context, Products, Connections, Website or Performance tasks link", () => {
+    const html = renderToStaticMarkup(createElement(Sidebar, props));
+    for (const href of ["/context", "/products", "/connections", "/tasks?area=website", "/tasks?area=seo"]) expect(html).not.toContain(`href="${href}`);
+    for (const label of ["Business context", ">Products<", ">Connections<", ">Website<", "Performance tasks"]) expect(html).not.toContain(label);
+  });
+
+  it("shows Pace with its green icon and Performance report, and roles for Wave and Surge", () => {
+    const html = renderToStaticMarkup(createElement(Sidebar, props));
+    const pace = html.match(/<a [^>]*href="\/ads"[^>]*>(?:(?!<\/a>).)*<\/a>/)?.[0] ?? "";
+    expect(pace).toMatch(/src="[^"]*pace\.svg/);
+    expect(pace).toContain("Performance report");
+    expect(html).toContain("Content calendar");
+    expect(html).toContain("Growth report<");
+  });
+
+  it("leaves Pace out without ads.read", () => {
+    const html = renderToStaticMarkup(createElement(Sidebar, { ...props, perms: ["brand.read"] }));
+    expect(html).not.toContain(">Pace<");
+    expect(html).not.toContain('href="/ads"');
   });
 });

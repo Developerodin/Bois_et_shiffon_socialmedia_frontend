@@ -3,12 +3,15 @@ import { authFile } from "./global-setup";
 
 test.describe.configure({ mode: "serial" });
 
-const MAIN = ["Overview", "Business context", "Connections"];
-const AGENTS = ["Spark", "Beat", "Wave", "Echo", "Pulse", "Hum", "Surge", "Drift"];
-// lib/nav.ts, for the owner under any WEB_FEATURES: Echo is always Soon (no web inbox yet); Wave, Hum (the owner holds
-// members.read), Surge and Drift never are. Spark, Beat and Pulse depend on the tasks, crm and sales flags, so they are not checked.
-const SOON = ["Echo"];
-const LIVE = ["Wave", "Hum", "Surge", "Drift"];
+// Business context, Products, Connections, Website and Performance tasks left the sidebar (owner, 2026-12-14).
+const MAIN = ["Overview"];
+const AGENTS = ["Pace", "Wave", "Beat", "Surge", "Drift", "Spark", "Echo", "Pulse", "Hum"];
+// lib/nav.ts, for the owner under any WEB_FEATURES: Echo and Pulse are always Soon (no web inbox yet; Sales hidden); Wave,
+// Hum (the owner holds members.read), Surge and Drift never are, nor is Pace when listed. Pace is listed only with the ads
+// flag (FLAGGED). Spark and Beat depend on the crm and tasks flags, so they are not checked.
+const SOON = ["Echo", "Pulse"];
+const LIVE = ["Pace", "Wave", "Hum", "Surge", "Drift"];
+const FLAGGED = ["Pace"];
 const CONNECT_BUTTON = /^(re)?connect\b|^disconnect\b/i;
 const MORE = ["Content calendar", "Growth reports", "Agent log", "Settings"];
 
@@ -26,12 +29,17 @@ async function openAccountMenu(page: Page) {
 test.describe("owner", () => {
   test.use({ storageState: authFile("owner"), viewport: { width: 1440, height: 900 } });
 
-  test("sidebar lists the main pages and the eight agents", async ({ page }) => {
+  test("sidebar lists the Overview, then the agents in the owner's order", async ({ page }) => {
     await page.goto("/connections");
     const nav = sidebar(page);
     for (const name of MAIN) await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+    for (const name of ["Business context", "Products", "Connections", "Website", "Performance tasks"]) await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0);
+    await expect(navLink(page, "Wave")).toBeVisible();
+    const listed = (await nav.locator("p:text-is('Your agents') + ul > li a").allInnerTexts()).map((t) => t.trim().split(/\s/)[0]);
+    expect(listed).toEqual(AGENTS.filter((n) => !FLAGGED.includes(n) || listed.includes(n)));
     for (const name of AGENTS) {
       const row = navLink(page, name);
+      if (FLAGGED.includes(name) && !listed.includes(name)) continue;
       await expect(row).toBeVisible();
       if (SOON.includes(name)) await expect(row.getByText("Soon", { exact: true })).toBeVisible();
       else if (LIVE.includes(name)) await expect(row.getByText("Soon", { exact: true })).toHaveCount(0);
@@ -43,6 +51,7 @@ test.describe("owner", () => {
     const names = [...MAIN, ...AGENTS];
     for (const name of names) {
       const link = navLink(page, name);
+      if (FLAGGED.includes(name) && !(await link.count())) continue;
       const href = await link.getAttribute("href");
       await link.click();
       await page.waitForURL((u) => `${u.pathname}${u.search}` === href);

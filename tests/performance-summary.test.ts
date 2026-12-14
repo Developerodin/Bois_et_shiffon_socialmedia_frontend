@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adLinks, adSourcesOf, adsView, salesView } from "@/lib/performance-summary";
+import { adLinks, adSourcesOf, adsHref, adsView, salesView } from "@/lib/performance-summary";
 import { timeAgo } from "@/lib/time";
 import type { AdsSummaryDto, AdsTotals, DataSourceDto, SalesCurrency, SalesSummaryDto } from "@/shared";
 
@@ -108,4 +108,9 @@ describe("the Overview's ads tile reads every ad account", () => {
     const view = adsView(adSourcesOf([shop, google]), ads([totals({ spend: "30.00", roas: 2 })]), now);
     expect(view).toMatchObject({ kind: "numbers", items: [{ currency: "EUR", spend: "30.00", roas: 2 }] });
   });
+});
+
+it("links the Overview's ad figures to the Performance report on the same days", () => {
+  expect(adsHref("ads", "2026-11-01", "2026-11-28")).toBe("/ads?tab=ads&from=2026-11-01&to=2026-11-28");
+  expect(adsHref("google-ads", "2026-11-01", "2026-11-28")).toBe("/ads?tab=google-ads&from=2026-11-01&to=2026-11-28");
 });

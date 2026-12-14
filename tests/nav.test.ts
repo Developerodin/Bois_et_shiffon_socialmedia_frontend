@@ -4,13 +4,13 @@ import { NAV, activeIdFor, agentEntries, navFor, sidebarGroups } from "@/lib/nav
 describe("NAV", () => {
   it("lists the agents in order", () => {
     expect(NAV.filter((e) => e.group === "agent").map((e) => e.id)).toEqual([
-      "spark", "beat", "wave", "echo", "pulse", "hum", "surge", "drift",
+      "pace", "wave", "beat", "surge", "drift", "spark", "echo", "pulse", "hum",
     ]);
   });
 
   it("marks exactly the unbuilt agents as soon", () => {
     const soon = NAV.filter((e) => e.group === "agent" && e.soon).map((e) => e.id);
-    expect(soon).toEqual(["spark", "beat", "echo", "pulse", "hum"]);
+    expect(soon).toEqual(["beat", "spark", "echo", "pulse", "hum"]);
   });
 
   it("carries no Figma sample content", () => {
@@ -39,6 +39,14 @@ describe("navFor", () => {
   });
   it("falls back to Overview for unknown paths", () => {
     expect(navFor("/totally/unknown")).toEqual({ activeId: null, title: "Overview", brandScoped: true });
+  });
+  it("titles the Performance report page over Pace, and keeps the pages that left the sidebar titled", () => {
+    expect(navFor("/ads")).toMatchObject({ activeId: "ads", title: "Performance report", brandScoped: true });
+    expect(NAV.find((e) => e.id === "ads")).toMatchObject({ href: "/ads", group: "page", feature: "ads", perm: ["ads.read"] });
+    expect(navFor("/context").title).toBe("Business context");
+    expect(navFor("/products").title).toBe("Products");
+    expect(navFor("/connections").title).toBe("Connections");
+    for (const id of ["context", "products", "connections", "website", "seo"]) expect(NAV.find((e) => e.id === id)?.group).toBe("page");
   });
   it("keeps the Growth reports page over Surge", () => {
     expect(navFor("/performance").activeId).toBe("performance");
@@ -69,7 +77,15 @@ describe("sidebarGroups", () => {
     const g = sidebarGroups([]);
     expect(g.map((x) => x.id)).toEqual(["main"]);
     expect(g[0].label).toBeNull();
-    expect(ids(g[0])).toEqual(["overview", "context", "products", "connections"]);
+    expect(ids(g[0])).toEqual(["overview"]);
+  });
+
+  it("lists only the Overview in the main list, plus Automations and Blog where flagged, for every flag and role", () => {
+    const flags = ["tasks", "automations", "blog", "inbox", "ads", "sales", "crm"] as const;
+    for (const perms of [undefined, [], ["brand.read"], ["agents.read", "tasks.read", "inbox.read", "integrations.manage", "ads.read"]]) {
+      expect(ids(sidebarGroups([...flags], perms)[0])).toEqual(["overview", "automations", "blog"]);
+      expect(ids(sidebarGroups([], perms)[0])).toEqual(["overview"]);
+    }
   });
 
   it("adds Create when one of its features is on", () => {
@@ -87,22 +103,10 @@ describe("sidebarGroups", () => {
     expect(ids(g[1])).toEqual(["inbox"]);
   });
 
-  it("leaves out Connections and Inbox for a role without inbox.read (a client reviewer)", () => {
+  it("leaves out the Inbox for a role without inbox.read (a client reviewer)", () => {
     const g = sidebarGroups(["inbox"], ["brand.read", "analytics.read", "content.approve", "content.download"]);
     expect(g.map((x) => x.id)).toEqual(["main"]);
-    expect(ids(g[0])).toEqual(["overview", "products"]);
     expect(ids(sidebarGroups(["inbox"], ["brand.read", "inbox.read"])[1])).toEqual(["inbox"]);
-    // Publishers pick their account and account managers manage them: either one sees Connections, not the Inbox.
-    for (const key of ["publish.execute", "integrations.manage"]) {
-      const g = sidebarGroups(["inbox"], ["brand.read", key]);
-      expect(ids(g[0])).toContain("connections");
-      expect(g.map((x) => x.id)).toEqual(["main"]);
-    }
-  });
-
-  it("shows Business context only to roles that read agents", () => {
-    expect(ids(sidebarGroups([], ["brand.read"])[0])).not.toContain("context");
-    expect(ids(sidebarGroups([], ["brand.read", "agents.read"])[0])).toContain("context");
   });
 
   it("gates Studio on stories", () => {
@@ -135,9 +139,9 @@ describe("tasks nav", () => {
     expect(beat(["tasks"], ["tasks.read"])).toMatchObject({ href: "/tasks", role: "Projects & tasks", soon: false });
   });
 
-  it("adds Website and Performance to the main list behind the flag and tasks.read, and titles /tasks", () => {
-    expect(ids(sidebarGroups(["tasks"], ["brand.read"])[0])).not.toContain("website");
-    expect(ids(sidebarGroups(["tasks"], ["brand.read", "tasks.read"])[0]).slice(-2)).toEqual(["website", "seo"]);
+  it("keeps Website and Performance tasks out of the sidebar (Beat's page has the Area switch), and titles /tasks", () => {
+    expect(ids(sidebarGroups(["tasks"], ["brand.read", "tasks.read"])[0])).not.toContain("website");
+    expect(ids(sidebarGroups(["tasks"], ["brand.read", "tasks.read"])[0])).not.toContain("seo");
     expect(sidebarGroups(["tasks"], ["tasks.read"]).flatMap(ids)).not.toContain("tasks");
     expect(NAV.find((e) => e.id === "tasks")?.group).not.toBe("more");
     expect(navFor("/tasks").title).toBe("Projects & tasks");
@@ -153,12 +157,24 @@ describe("tasks nav", () => {
 describe("agent slots", () => {
   const slot = (id: string, f: Parameters<typeof agentEntries>[0], p?: string[]) => agentEntries(f, p).find((e) => e.id === id);
 
-  it("turns Pulse into the Sales tab only with the sales flag and crm.read", () => {
-    expect(slot("pulse", ["sales"], ["crm.read"])).toMatchObject({ href: "/performance?tab=sales", role: "Finance", soon: false });
-    expect(slot("pulse", ["sales"], ["brand.read"])).toMatchObject({ href: "/agents/pulse", soon: true });
-    expect(slot("pulse", [], ["crm.read"])).toMatchObject({ href: "/agents/pulse", soon: true });
-    // crm.manage opens /crm, not the Sales tab.
-    expect(slot("pulse", ["sales"], ["crm.manage"])).toMatchObject({ href: "/agents/pulse", soon: true });
+  it("keeps Pulse coming soon while the Sales view is hidden, even with the sales flag and crm.read", () => {
+    expect(slot("pulse", ["sales"], ["crm.read"])).toMatchObject({ href: "/agents/pulse", role: "Finance", soon: true });
+    expect(slot("pulse", ["sales"], undefined)).toMatchObject({ href: "/agents/pulse", soon: true });
+  });
+
+  it("shows Pace, to the Performance report, only with the ads flag and ads.read", () => {
+    expect(slot("pace", ["ads"], ["ads.read"])).toMatchObject({ href: "/ads", role: "Performance report", label: "Pace" });
+    expect(slot("pace", ["ads"], ["ads.read"])?.soon).toBeFalsy();
+    expect(slot("pace", ["ads"], undefined)).toMatchObject({ href: "/ads" });
+    expect(slot("pace", ["ads"], ["brand.read"])).toBeUndefined();
+    expect(slot("pace", [], ["ads.read"])).toBeUndefined();
+    // Only Pace is ever left out: the other agents are listed for everyone.
+    expect(agentEntries([], []).map((e) => e.id)).toEqual(["wave", "beat", "surge", "drift", "spark", "echo", "pulse", "hum"]);
+  });
+
+  it("calls Wave the Content calendar and Surge the Growth report", () => {
+    expect(slot("wave", [], [])).toMatchObject({ role: "Content calendar", href: "/social" });
+    expect(slot("surge", [], [])).toMatchObject({ role: "Growth report", href: "/performance" });
   });
 
   it("turns Spark into /crm with the crm flag and either crm.manage or inbox.read", () => {
@@ -188,8 +204,8 @@ describe("agent slots", () => {
 });
 
 describe("activeIdFor", () => {
-  const ALL_FLAGS = ["tasks", "crm", "sales", "inbox"] as const;
-  const ALL_PERMS = ["tasks.read", "crm.manage", "crm.read", "inbox.read", "members.read"];
+  const ALL_FLAGS = ["tasks", "crm", "sales", "inbox", "ads"] as const;
+  const ALL_PERMS = ["tasks.read", "crm.manage", "crm.read", "inbox.read", "members.read", "ads.read"];
   const at = (href: string, live: ReadonlySet<string>) => {
     const u = new URL(href, "http://x");
     return activeIdFor(u.pathname, u.searchParams, live);
@@ -199,7 +215,7 @@ describe("activeIdFor", () => {
     const entries = agentEntries([...ALL_FLAGS], ALL_PERMS, ALL_PERMS);
     const live = new Set(entries.filter((e) => !e.soon).map((e) => e.id));
     const pointing = entries.filter((e) => !e.soon && !e.href.startsWith("/agents/"));
-    expect(pointing.map((e) => e.id).sort()).toEqual(["beat", "drift", "hum", "pulse", "spark", "surge", "wave"]);
+    expect(pointing.map((e) => e.id).sort()).toEqual(["beat", "drift", "hum", "pace", "spark", "surge", "wave"]);
     for (const e of pointing) expect(at(e.href, live), e.href).toBe(e.id);
   });
 
@@ -214,6 +230,13 @@ describe("activeIdFor", () => {
   it("selects Drift on the Competitors page, and no longer on the Overview's old ?panel=competitors", () => {
     expect(at("/competitors", new Set())).toBe("drift");
     expect(at("/?panel=competitors", new Set())).toBe("overview");
+  });
+
+  it("selects Pace on /ads, Surge on every /performance tab, and Beat on every /tasks area", () => {
+    const live = new Set(["pace", "beat", "surge"]);
+    expect(at("/ads?tab=ads&campaign=META.1", live)).toBe("pace");
+    for (const tab of ["", "?tab=search", "?tab=sales", "?tab=posts", "?tab=website"]) expect(at(`/performance${tab}`, live)).toBe("surge");
+    for (const q of ["", "?area=website&view=open", "?area=seo&view=open"]) expect(at(`/tasks${q}`, live)).toBe("beat");
   });
 
   it("falls back to the page while Pulse or Hum is not live", () => {

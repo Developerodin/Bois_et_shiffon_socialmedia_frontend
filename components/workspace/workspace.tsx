@@ -765,15 +765,26 @@ function ContextPane({
           ) : (
             <p className="mt-3 text-sm text-muted-foreground">{researching && !product?.latest ? "Reading your website…" : "Your brand summary appears once Research has drafted the product document."}</p>
           )}
+          {/* Products left the sidebar (owner, 2026-12-14): its way in from the Overview. */}
+          <Link href="/products" className="mt-1 block w-fit rounded py-1 text-xs font-medium hover:underline pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Products
+          </Link>
           </>
           )}
         </section>
 
         {show.docs && (
         <section aria-labelledby="docs-h" className="px-5 py-4">
-          <h2 id="docs-h" className="flex items-center gap-2 text-sm font-semibold">
-            Documents <span className="rounded-full bg-muted px-1.5 text-xs font-normal text-muted-foreground">{docs?.docs.filter((d) => d.latest).length ?? 0}</span>
-          </h2>
+          {/* Wraps under the heading where the panel is narrow, rather than clipping the link. */}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <h2 id="docs-h" className="flex items-center gap-2 text-sm font-semibold">
+              Documents <span className="rounded-full bg-muted px-1.5 text-xs font-normal text-muted-foreground">{docs?.docs.filter((d) => d.latest).length ?? 0}</span>
+            </h2>
+            {/* Business context left the sidebar (owner, 2026-12-14): its page from here. */}
+            <Link href="/context" className="whitespace-nowrap rounded py-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              All documents
+            </Link>
+          </div>
           <LoadGate ready={!!docs} failed={docsFailed} what="your documents" onRetry={onRetry} rows={2} className="mt-2">
           {/* Rows bleed into the padding so their hover fills edge to edge while the text lines up with the headings. */}
           <ul className="-mx-2 mt-2">
