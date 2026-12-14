@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { pacingLine } from "@/components/performance/ad-budgets";
+import { budgetShown, pacingLine } from "@/components/performance/ad-budgets";
 import { PLATFORM_NOTE, ratioLine } from "@/components/performance/ads-tab";
 import { googleAccountLabel } from "@/components/settings/source-pickers";
+import type { AdBudgetsDto } from "@/shared";
 
 describe("ad budgets", () => {
   it("pacing: on, under and over with the stale-rate note; no data, no rate; Google's paced like Meta's", () => {
@@ -11,6 +12,15 @@ describe("ad budgets", () => {
     expect(pacingLine({ platform: "META", state: "no_data" })).toBe("No ad data for this month yet.");
     expect(pacingLine({ platform: "META", state: "no_rate" })).toContain("No exchange rate");
     expect(pacingLine({ ...ok, platform: "GOOGLE" })).toBe(pacingLine(ok));
+  });
+
+  it("a platform's budget box only while the server shows the platform (Google Ads switched off → none); Meta's always", () => {
+    const d: AdBudgetsDto = { month: "2026-12", budgets: [], pacing: [], defaultCurrency: "EUR", platforms: ["META"] };
+    expect(budgetShown(d, "GOOGLE")).toBe(false);
+    expect(budgetShown(d, "META")).toBe(true);
+    expect(budgetShown({ ...d, platforms: ["META", "GOOGLE"] }, "GOOGLE")).toBe(true);
+    // A server from before the field: shown, as before.
+    expect(budgetShown({ ...d, platforms: undefined } as unknown as AdBudgetsDto, "GOOGLE")).toBe(true);
   });
 
   it("Google Ads: the picker's account line and its own footnote", () => {

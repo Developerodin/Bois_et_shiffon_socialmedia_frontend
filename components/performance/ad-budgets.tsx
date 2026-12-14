@@ -61,13 +61,21 @@ export function BudgetBar({ amount, pacing: p }: { amount: number; pacing: Pacin
 }
 
 /**
+ * Does the server show this platform (Google Ads only while GOOGLE_ADS_ENABLED is on)? Its budget box is offered only
+ * then. A response without `platforms` (a server from before it) shows every platform, as before.
+ */
+export const budgetShown = (d: AdBudgetsDto, platform: AdBudgetPlatform) => d.platforms?.includes(platform) ?? true;
+
+/**
  * The month's ad budget of one platform (each has its own tab), with its pacing (GET ads/budgets; ads.read). `canEdit`
- * (commercial.manage; the server also needs ads.read) shows the form: an amount of 0 removes a budget.
+ * (commercial.manage; the server also needs ads.read) shows the form: an amount of 0 removes a budget. Nothing once
+ * the server says the platform is switched off (budgetShown): it shows "Loading budgets" until then.
  */
 export function AdBudgets({ base, month, platform, canEdit }: { base: string; month: string; platform: AdBudgetPlatform; canEdit: boolean }) {
   const fetcher = useCallback(() => request<AdBudgetsDto>(`${base}/ads/budgets?month=${month}`), [base, month]);
   const { state, reload } = useLoad(fetcher);
 
+  if (state.kind === "ready" && !budgetShown(state.data, platform)) return null;
   let body: React.ReactNode;
   if (state.kind === "loading") body = <ListSkeleton label="Loading budgets" rows={1} />;
   else if (state.kind === "forbidden") body = <p className="text-sm text-muted-foreground">You can&apos;t see ad budgets.</p>;
