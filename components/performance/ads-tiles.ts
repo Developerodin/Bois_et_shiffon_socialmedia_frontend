@@ -45,15 +45,16 @@ const num = (v: string | number | null | undefined) => (v == null ? null : Numbe
 export const tileValue = (k: TileKey, f: TileFigures | null | undefined): number | null => (f ? num(f[k]) : null);
 
 /**
- * How a tile moved, in neutral ink with ▲ ▼ (owner Q12): CTR in percentage points ("0.2 pts", C-L6), every other
- * figure a relative % (`change`). Null when there is nothing to compare with.
+ * How a tile moved, in neutral ink with ▲ ▼ (owner Q12): CTR in percentage points to two places, as the tile writes
+ * CTR ("0.20 pts", C-L6; one place would say "0.0 pts" for a real move), every other figure a relative % (`change`).
+ * Null when there is nothing to compare with.
  */
 export function tileDelta(k: TileKey, now: TileFigures, prev: TileFigures | null): { dir: "up" | "down" | null; text: string } | null {
   const [a, b] = [tileValue(k, now), tileValue(k, prev)];
   if (k === "ctr") {
     if (a === null || b === null) return null;
-    const pts = Math.round((a - b) * 1000) / 10;
-    return { dir: pts > 0 ? "up" : pts < 0 ? "down" : null, text: `${Math.abs(pts).toFixed(1)} pts` };
+    const pts = Math.round((a - b) * 10_000) / 100;
+    return { dir: pts > 0 ? "up" : pts < 0 ? "down" : null, text: `${Math.abs(pts).toFixed(2)} pts` };
   }
   const c = change(a, b);
   if (c === null) return null;

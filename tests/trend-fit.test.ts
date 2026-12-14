@@ -34,6 +34,12 @@ describe("trend fit (least squares over full points)", () => {
     expect(trendWords(fit, weeks, COUNT, true)).toBe("rising, about 70 a week");
   });
 
+  it("a count's step is whole", () => {
+    const days = daysFrom("2026-11-01", 10);
+    const fit = trendFit(days, days.map((_, i) => 30_000 - 366.51 * i))!;
+    expect(trendWords(fit, days, COUNT, false)).toBe("falling, about 367 a day");
+  });
+
   it("none with fewer than 7 full points", () => {
     const days = daysFrom("2026-11-01", 8).map((d, i) => ({ ...d, partial: i < 2 ? "x" : null }));
     expect(trendFit(days, days.map((_, i) => i))).toBeNull();

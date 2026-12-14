@@ -43,12 +43,13 @@ export function trendFit(days: TrendDay[], values: (number | null)[]): TrendFit 
 /** The line's value at point `i`. */
 export const fitAt = (fit: TrendFit, days: TrendDay[], i: number) => fit.intercept + fit.slope * offset(days[0].day, days[i].day);
 
-/** "rising, about 120 a day" ("a week" in weekly mode), "falling, …", or "flat". */
-export function trendWords(fit: TrendFit, days: TrendDay[], figure: Pick<TrendFormat, "mark">, weekly: boolean): string {
+/** "rising, about 120 a day" ("a week" in weekly mode), "falling, …", or "flat". A count's step is whole ("about 367", not 366.51). */
+export function trendWords(fit: TrendFit, days: TrendDay[], figure: Pick<TrendFormat, "mark" | "whole">, weekly: boolean): string {
   const span = offset(days[fit.first].day, days[fit.last].day);
   const middle = Math.abs(fitAt(fit, days, fit.first) + fitAt(fit, days, fit.last)) / 2;
   const moved = Math.abs(fit.slope * span);
   if (moved === 0 || moved < FLAT_SHARE * middle) return "flat";
-  const step = Math.abs(fit.slope) * (weekly ? 7 : 1);
+  const raw = Math.abs(fit.slope) * (weekly ? 7 : 1);
+  const step = figure.whole ? Math.max(1, Math.round(raw)) : raw;
   return `${fit.slope > 0 ? "rising" : "falling"}, about ${figure.mark(step, false)} a ${weekly ? "week" : "day"}`;
 }

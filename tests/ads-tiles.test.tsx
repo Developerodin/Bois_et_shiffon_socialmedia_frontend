@@ -58,14 +58,15 @@ describe("ads tiles (R1)", () => {
   it("CTR's delta is in points, the others a relative %, with ▲ ▼ in neutral ink", () => {
     const now = figures("INR", 30, 1000); // 3.0 %
     const prev = figures("INR", 28, 1000); // 2.8 %
-    expect(tileDelta("ctr", now, prev)).toEqual({ dir: "up", text: "0.2 pts" });
-    expect(tileDelta("ctr", prev, now)).toEqual({ dir: "down", text: "0.2 pts" });
+    expect(tileDelta("ctr", now, prev)).toEqual({ dir: "up", text: "0.20 pts" });
+    expect(tileDelta("ctr", prev, now)).toEqual({ dir: "down", text: "0.20 pts" });
     expect(tileDelta("clicks", now, prev)).toEqual({ dir: "up", text: "7%" });
     expect(tileDelta("clicks", prev, now)).toEqual({ dir: "down", text: "7%" });
     expect(tileDelta("clicks", now, now)).toEqual({ dir: null, text: "0%" });
     expect(tileDelta("cpc", { ...now, cpc: null }, prev)).toBeNull();
+    expect(tileDelta("ctr", figures("INR", 1441, 100_000), figures("INR", 1411, 100_000))).toEqual({ dir: "up", text: "0.03 pts" }); // never "0.0 pts" for a real move
     const html = renderToStaticMarkup(h(AdsTiles, { sets: tileSets(summary(), days(now), days(prev), "GOOGLE").slice(0, 1), platform: "GOOGLE" }));
-    expect(html).toContain('<span aria-hidden="true">▲</span><span class="sr-only">up</span> 0.2 pts · was 2.80%');
+    expect(html).toContain('<span aria-hidden="true">▲</span><span class="sr-only">up</span> 0.20 pts · was 2.80%');
     expect(html).toContain('<span aria-hidden="true">▲</span><span class="sr-only">up</span> 100% · was ₹450.00'); // cost 900 vs 450
     expect(html).not.toContain("text-success-ink");
     expect(html).not.toContain("text-warning-ink");
