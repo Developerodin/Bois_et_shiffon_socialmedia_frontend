@@ -102,7 +102,7 @@ for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", 
       await expect(dialog).toHaveCount(0);
       await expect(caption).toHaveValue("TEST caption, edited and never saved");
       if (viewport.width >= 1280) {
-        await page.getByRole("link", { name: "Products", exact: true }).click();
+        await page.getByRole("link", { name: /^Drift/ }).click();
         await expect(dialog).toBeVisible();
         await dialog.getByRole("button", { name: "Keep editing" }).click();
         await expect(page).toHaveURL(/\/calendar/);
@@ -197,11 +197,11 @@ for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", 
       const native = await watch(page);
       const caption = await openEditor(page);
       await caption.fill("TEST caption, then a link");
-      await page.getByRole("link", { name: "Products", exact: true }).click();
+      await page.getByRole("link", { name: /^Drift/ }).click();
       const ask = page.getByRole("dialog", { name: "Discard unsaved changes?" });
       await ask.getByRole("button", { name: "Discard changes" }).click();
-      await expect(page).toHaveURL(/\/products$/);
-      await expect(page.getByRole("heading", { level: 1 })).toContainText(/Products/);
+      await expect(page).toHaveURL(/\/competitors$/);
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(/Competitors/);
       expect(native).toEqual([]);
     });
 
