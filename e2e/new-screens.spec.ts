@@ -116,7 +116,7 @@ const listQuotes = (page: Page, quotes: QuoteDto[]) =>
   );
 /** The window width (px) from which the sidebar is docked (`xl`); below it the links are in the Menu sheet. */
 const DOCKED_SIDEBAR_FROM = 1280;
-/** The sidebar's links. "Menu" exactly: the account button is named "Account menu". */
+/** The sidebar's links. "Menu" exactly: the account button's name ends in "account menu". */
 async function sidebar(page: Page, width: number) {
   if (width < DOCKED_SIDEBAR_FROM) await page.getByRole("button", { name: "Menu", exact: true }).click();
   return page.getByRole("navigation", { name: "Workspace" }).last();

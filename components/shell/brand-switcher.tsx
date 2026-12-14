@@ -71,7 +71,6 @@ function SidebarSwitcher({ workspaceId, brands, activeBrandId, canCreate }: Omit
           ref={triggerRef}
           type="button"
           aria-haspopup="menu"
-          aria-label="Select business"
           aria-busy={switching}
           disabled={switching}
           className={`${SIDEBAR_BOX} cursor-pointer active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
@@ -79,8 +78,11 @@ function SidebarSwitcher({ workspaceId, brands, activeBrandId, canCreate }: Omit
           <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-accent text-xs font-semibold text-primary-strong" aria-hidden="true">
             {active.displayName.charAt(0).toUpperCase()}
           </span>
-          <span className="min-w-0 flex-1 truncate text-left collapsed:hidden">
+          {/* Named by what it shows, then what it does (no aria-label hiding the visible name, WCAG 2.5.3); collapsed, the
+              name is read but not shown. */}
+          <span className="min-w-0 flex-1 truncate text-left collapsed:sr-only">
             {switching ? `Switching to ${brands.find((b) => b.id === target)?.displayName ?? "business"}…` : active.displayName}
+            <span className="sr-only">, select business</span>
           </span>
           <ChevronDown className="size-4 shrink-0 text-disabled collapsed:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" />
         </button>

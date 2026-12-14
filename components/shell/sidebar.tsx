@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Camera, ChevronLeft, ChevronRight, Clapperboard, Images, Inbox, Menu, PenSquare, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
+import { Camera, ChevronLeft, ChevronRight, Clapperboard, Images, Inbox, Menu, Newspaper, PenSquare, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { finishNavigation, usePendingHref } from "@/components/nav/nav-progress";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
@@ -19,11 +19,13 @@ import { AccountMenu } from "@/components/workspace/account-menu";
 import type { WebFeature } from "@/lib/features";
 import { AGENT_ORDER_KEY, applyOrder, move, parseOrder } from "@/lib/agent-order";
 import { activeIdFor, agentEntries, sidebarGroups, type NavEntry } from "@/lib/nav";
-import { isCollapseShortcut, setSidebarCollapsed, useSidebarCollapsed } from "@/lib/sidebar-collapse";
+import { isCollapseShortcut, SIDEBAR_COLLAPSE_EVENT, SIDEBAR_COLLAPSED_KEY } from "@/lib/sidebar-collapse";
 import { cn } from "@/lib/utils";
 
+// Every row needs one: the collapsed sidebar shows only the icon. Blog's is the Blog page's own (Newspaper).
 const NAV_ICONS: Record<string, LucideIcon> = {
   automations: Workflow,
+  blog: Newspaper,
   library: Images,
   photoshoot: Camera,
   reels: Clapperboard,
@@ -52,6 +54,27 @@ const row =
   "flex items-center gap-3 rounded-2xl text-sm transition-colors active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 /** The rounded icon container of an agent row (and the Overview's), 36 px; collapsed, the row is just this, centred. */
 const iconRow = "h-11 px-2 collapsed:px-1.5 pointer-coarse:h-[52px]";
+
+// The collapsed state (lib/sidebar-collapse.ts): <html data-sidebar> is the truth, set before paint and by the toggle.
+const read = () => document.documentElement.dataset.sidebar === "collapsed";
+const subscribe = (on: () => void) => {
+  window.addEventListener(SIDEBAR_COLLAPSE_EVENT, on);
+  return () => window.removeEventListener(SIDEBAR_COLLAPSE_EVENT, on);
+};
+
+/** Whether the sidebar is collapsed: false on the server and while hydrating, then the page's own state. */
+const useSidebarCollapsed = () => useSyncExternalStore(subscribe, read, () => false);
+
+function setSidebarCollapsed(collapsed: boolean) {
+  if (collapsed) document.documentElement.dataset.sidebar = "collapsed";
+  else delete document.documentElement.dataset.sidebar;
+  try {
+    localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+  } catch {
+    // blocked or full storage: collapsed for this visit only
+  }
+  window.dispatchEvent(new Event(SIDEBAR_COLLAPSE_EVENT));
+}
 
 type Tip = { label: string; top: number; left: number };
 
@@ -93,6 +116,8 @@ function useRailTip(enabled: boolean) {
       ? {
           onPointerEnter: (e: PointerEvent<HTMLElement>) => e.pointerType !== "touch" && show(label, e.currentTarget),
           onPointerLeave: later,
+          // A click opens a menu or a page: the name has done its job, and must not sit over the menu.
+          onPointerDown: hide,
           onFocus: (e: FocusEvent<HTMLElement>) => e.target.matches(":focus-visible") && show(label, e.currentTarget),
           onBlur: hide,
         }

@@ -168,7 +168,7 @@ describe("sidebar order", () => {
     expect(button).toContain("Collapse sidebar");
     expect(button).toContain("Expand sidebar");
     expect(button).toContain('aria-controls="sidebar"');
-    expect(html.indexOf("Control+B")).toBeLessThan(html.indexOf("Account menu"));
+    expect(html.indexOf("Control+B")).toBeLessThan(html.indexOf(", account menu"));
     // The desktop sidebar is the collapsible one; its look comes from the html's data-sidebar, set before paint.
     expect(html).toMatch(/<aside [^>]*id="sidebar"[^>]*data-rail/);
   });
@@ -190,5 +190,19 @@ describe("sidebar order", () => {
     const html = renderToStaticMarkup(createElement(Sidebar, { ...props, perms: ["brand.read"] }));
     expect(html).not.toContain(">Pace<");
     expect(html).not.toContain('href="/ads"');
+  });
+});
+
+describe("collapsed sidebar icons", () => {
+  it("gives every main, Create and Customers row an icon, since the collapsed sidebar shows only that", async () => {
+    const { NAV } = await import("@/lib/nav");
+    nav.pathname = "/";
+    const all = NAV.filter((e) => ["main", "create", "customers"].includes(e.group) && e.id !== "overview");
+    const features = [...new Set(all.flatMap((e) => (e.feature ? [e.feature] : [])))];
+    const html = renderToStaticMarkup(createElement(Sidebar, { brands: [], workspaces: [], activeWorkspaceId: "w1", activeBrandId: null, canCreateBrand: false, platformAdmin: false, features, perms: ["inbox.read"], workspacePerms: [], user: { name: "Ana" } }));
+    for (const e of all) {
+      const a = html.match(/<a [^>]*>(?:(?!<\/a>).)*<\/a>/g)?.find((x) => x.includes(`>${e.label.replace("&", "&amp;")}<`)) ?? "";
+      expect(a, e.id).toContain("<svg");
+    }
   });
 });
