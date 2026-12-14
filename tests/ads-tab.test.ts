@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeNote, budgetLabel, stateLabel } from "@/components/performance/ads-tab";
+import { beforeNote, budgetLabel, deliveryLabel, stateLabel } from "@/components/performance/ads-tab";
 import { GoogleAdsPicker } from "@/components/settings/source-pickers";
 import type { Connection } from "@/components/settings/api";
 import type { AdsCampaignDto, AdsTotals } from "@/shared";
@@ -43,5 +43,15 @@ describe("Ads tab: campaign status and budget (owner, 2026-12-08)", () => {
     expect(budgetLabel(c({ amount: "25.00", period: "DAILY", shared: false }))).toMatch(/^€25\.00 \/ day$/);
     expect(budgetLabel(c({ amount: "1000.00", period: "LIFETIME", shared: false }))).toMatch(/^€1,000\.00 lifetime$/);
     expect(budgetLabel(c(null))).toBe("");
+  });
+  it("a Google shared budget says so", () => {
+    expect(budgetLabel(c({ amount: "40.50", period: "DAILY", shared: true }))).toMatch(/^€40\.50 \/ day \(shared\)$/);
+  });
+  it("Google's delivery status is always named, Eligible included; Meta campaigns and unread ones have none (owner, 2026-12-09)", () => {
+    const all = ["ELIGIBLE", "LIMITED", "LEARNING", "PENDING", "NOT_ELIGIBLE", "MISCONFIGURED", "PAUSED", "ENDED", "REMOVED", "UNKNOWN", null] as const;
+    expect(all.map((deliveryStatus) => deliveryLabel({ deliveryStatus }))).toEqual([
+      "Delivery: Eligible", "Delivery: Limited", "Delivery: Learning", "Delivery: Pending", "Delivery: Not eligible", "Delivery: Misconfigured",
+      "Delivery: Paused", "Delivery: Ended", "Delivery: Removed", "Delivery: Unknown", "",
+    ]);
   });
 });
