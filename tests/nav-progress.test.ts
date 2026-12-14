@@ -163,14 +163,16 @@ describe("sidebar order", () => {
 
   it("has the Collapse button above the account row, named for what it does, with Ctrl+B", () => {
     const html = renderToStaticMarkup(createElement(Sidebar, props));
-    const button = html.match(/<button [^>]*aria-keyshortcuts="Control\+B"[^>]*>(?:(?!<\/button>).)*<\/button>/)?.[0] ?? "";
+    const button = html.match(/<button [^>]*aria-keyshortcuts="Control\+B Meta\+B"[^>]*>(?:(?!<\/button>).)*<\/button>/)?.[0] ?? "";
     expect(button).toContain(">Collapse<");
     expect(button).toContain("Collapse sidebar");
     expect(button).toContain("Expand sidebar");
     expect(button).toContain('aria-controls="sidebar"');
     expect(html.indexOf("Control+B")).toBeLessThan(html.indexOf(", account menu"));
-    // The desktop sidebar is the collapsible one; its look comes from the html's data-sidebar, set before paint.
+    // The docked sidebar is the collapsible one; its look comes from the html's data-sidebar, set before paint.
     expect(html).toMatch(/<aside [^>]*id="sidebar"[^>]*data-rail/);
+    // Docked from 1024 px (owner, 2026-12-14); the Menu sheet is for narrower windows only.
+    expect(html.match(/<aside [^>]*id="sidebar"[^>]*>/)?.[0]).toMatch(/\blg:flex\b/);
   });
 
   it("keeps every label in the links' names, so a collapsed sidebar still reads them", () => {
@@ -181,9 +183,10 @@ describe("sidebar order", () => {
     }
   });
 
-  it("gives the phone menu no Collapse button", () => {
+  it("gives the phone menu no Collapse button, and hides its Menu button from 1024 px", () => {
     const html = renderToStaticMarkup(createElement(MobileNav, props));
     expect(html).not.toContain("Control+B");
+    expect(html).toMatch(/<button [^>]*class="[^"]*\blg:hidden\b/);
   });
 
   it("leaves Pace out without ads.read", () => {

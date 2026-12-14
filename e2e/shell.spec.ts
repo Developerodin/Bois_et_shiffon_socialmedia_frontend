@@ -175,6 +175,9 @@ test.describe("1100 px window", () => {
   test("the assistant is a sheet opened from the top bar", async ({ page }) => {
     await page.goto("/connections");
     await expect(page.getByRole("main")).toBeVisible();
+    // The sidebar docks from 1024 px, as a collapsed rail below 1280 until the person expands it (owner, 2026-12-14).
+    await expect(page.locator("aside#sidebar")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeHidden();
     await expect(panel(page)).toBeHidden();
     await page.getByRole("button", { name: "Bois & Chiffons", exact: true }).click();
     const sheet = page.getByRole("dialog");

@@ -114,8 +114,8 @@ const listQuotes = (page: Page, quotes: QuoteDto[]) =>
   page.route(/\/api\/v1\/workspaces\/[^/]+\/brands\/[^/]+\/quotes(\?.*)?$/, (route: Route) =>
     route.request().method() === "GET" ? route.fulfill({ json: { quotes } }) : route.abort(),
   );
-/** The window width (px) from which the sidebar is docked (`xl`); below it the links are in the Menu sheet. */
-const DOCKED_SIDEBAR_FROM = 1280;
+/** The window width (px) from which the sidebar is docked (`lg`); below it the links are in the Menu sheet. */
+const DOCKED_SIDEBAR_FROM = 1024;
 /** The sidebar's links. "Menu" exactly: the account button's name ends in "account menu". */
 async function sidebar(page: Page, width: number) {
   if (width < DOCKED_SIDEBAR_FROM) await page.getByRole("button", { name: "Menu", exact: true }).click();

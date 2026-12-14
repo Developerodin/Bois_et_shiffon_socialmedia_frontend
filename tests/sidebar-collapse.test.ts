@@ -16,8 +16,10 @@ const key = (over: Partial<Parameters<typeof isCollapseShortcut>[0]> = {}) => ({
 const el = (editable: boolean) => ({ isContentEditable: false, closest: () => (editable ? {} : null) });
 
 describe("isCollapseShortcut", () => {
-  it("takes Ctrl+B, either case, outside a text field", () => {
+  it("takes Ctrl+B, or Cmd+B on a Mac, either case, outside a text field", () => {
     expect(isCollapseShortcut(key())).toBe(true);
+    expect(isCollapseShortcut(key({ ctrlKey: false, metaKey: true }))).toBe(true);
+    expect(isCollapseShortcut(key({ ctrlKey: false, metaKey: true, key: "B" }))).toBe(true);
     expect(isCollapseShortcut(key({ key: "B" }))).toBe(true);
     expect(isCollapseShortcut(key({ target: el(false) }))).toBe(true);
   });
@@ -25,13 +27,16 @@ describe("isCollapseShortcut", () => {
     expect(isCollapseShortcut(key({ target: el(true) }))).toBe(false);
     expect(isCollapseShortcut(key({ target: { isContentEditable: true, closest: () => null } }))).toBe(false);
     expect(isCollapseShortcut(key({ isComposing: true }))).toBe(false);
+    expect(isCollapseShortcut(key({ ctrlKey: false, metaKey: true, target: el(true) }))).toBe(false);
+    expect(isCollapseShortcut(key({ ctrlKey: false, metaKey: true, isComposing: true }))).toBe(false);
   });
   it("ignores other keys, other modifiers, and a key a page already handled", () => {
     expect(isCollapseShortcut(key({ key: "n" }))).toBe(false);
     expect(isCollapseShortcut(key({ ctrlKey: false }))).toBe(false);
     expect(isCollapseShortcut(key({ shiftKey: true }))).toBe(false);
     expect(isCollapseShortcut(key({ altKey: true }))).toBe(false);
-    expect(isCollapseShortcut(key({ metaKey: true }))).toBe(false);
+    expect(isCollapseShortcut(key({ metaKey: true })), "Ctrl and Cmd together").toBe(false);
+    expect(isCollapseShortcut(key({ ctrlKey: false, metaKey: true, shiftKey: true }))).toBe(false);
     expect(isCollapseShortcut(key({ defaultPrevented: true }))).toBe(false);
   });
 });
@@ -46,9 +51,12 @@ describe("COLLAPSE_SCRIPT", () => {
   it("marks the page collapsed before it paints when the browser remembers it", () => {
     expect(run("1")).toBe("collapsed");
   });
-  it("leaves it expanded otherwise, or when storage is blocked", () => {
+  it("marks a saved expanded choice too, so 1024-1279 px (collapsed by default) stays expanded", () => {
+    expect(run("0")).toBe("expanded");
+  });
+  it("sets nothing with no choice saved, or storage blocked: the width decides (globals.css)", () => {
     expect(run(null)).toBeUndefined();
-    expect(run("0")).toBeUndefined();
+    expect(run("junk")).toBeUndefined();
     expect(run("1", true)).toBeUndefined();
   });
 });
