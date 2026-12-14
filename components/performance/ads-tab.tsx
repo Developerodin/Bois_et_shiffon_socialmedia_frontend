@@ -19,12 +19,12 @@ import { AdsBreakdownSections } from "@/components/performance/ads-breakdown";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { AdsDaysSection, CampaignPeek, useCampaignParam } from "@/components/performance/ads-days-view";
-import { AD_WORDS } from "@/components/performance/ad-words";
-import { previousRange, TILE_ORDER, tileDelta, tileSets, tileValue, type TileKey, type TileSet } from "@/components/performance/ads-tiles";
+import { AD_WORDS } from "@/shared";
+import { COUNT_WORDS, TILE_ORDER, tileDelta, tileSets, tileValue, type TileKey, type TileSet } from "@/components/performance/ads-tiles";
 import { brandApi, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
 import {
-  AD_PLATFORMS, adAccountShown, purchasesShown, type AdBudgetPlatform, type AdCampaignFilter, type AdCampaignState, type AdsCampaignDto, type AdsCampaignsDto, type AdsDaysDto, type AdsEuros, type AdsSummaryDto,
+  AD_PLATFORMS, REPORT_CURRENCY, adAccountShown, purchasesShown, type AdBudgetPlatform, type AdCampaignFilter, type AdCampaignState, type AdsCampaignDto, type AdsCampaignsDto, type AdsDaysDto, type AdsSummaryDto,
   type DataSourceDto, type GoogleDeliveryStatus, type ShopRevenueOverSpend,
 } from "@/shared";
 
@@ -46,9 +46,27 @@ const DELIVERY_LABEL: Record<GoogleDeliveryStatus, string> = {
 };
 /** Google's own delivery status, on every Google campaign that was read, "Eligible" included (owner, 2026-12-09); empty for Meta. No reasons. */
 export const deliveryLabel = (c: Pick<AdsCampaignDto, "deliveryStatus">) => (c.deliveryStatus ? `Delivery: ${DELIVERY_LABEL[c.deliveryStatus]}` : "");
-/** "€25.00 / day" or "€1,000.00 lifetime"; empty when the budget sits on the ad sets (Meta). Google's shared ones say so. */
+/**
+ * "€25.00 / day" or "€1,000.00 lifetime", in the budget's own currency (the ad account's, not the row's euros);
+ * empty when the budget sits on the ad sets (Meta). Google's shared ones say so.
+ */
 export const budgetLabel = (c: AdsCampaignDto) =>
-  c.budget ? `${money(c.budget.amount, c.currency)}${c.budget.period === "DAILY" ? " / day" : " lifetime"}${c.budget.shared ? " (shared)" : ""}` : "";
+  c.budget ? `${money(c.budget.amount, c.budget.currency)}${c.budget.period === "DAILY" ? " / day" : " lifetime"}${c.budget.shared ? " (shared)" : ""}` : "";
+/**
+ * A campaign's budget cell: on the report a budget converted to euros carries the ad account's own amount on hover and
+ * for screen readers (owner 2026-12-14).
+ */
+export function BudgetCell({ c }: { c: AdsCampaignDto }) {
+  const o = c.budget?.original;
+  if (!o) return <>{budgetLabel(c)}</>;
+  const own = `${budgetLabel({ ...c, budget: { ...c.budget!, amount: o.amount, currency: o.currency } })} in the ad account’s currency`;
+  return (
+    <span title={own}>
+      {budgetLabel(c)}
+      <span className="sr-only"> ({own})</span>
+    </span>
+  );
+}
 const FILTERS: { value: AdCampaignFilter; label: string }[] = [{ value: "active", label: "Ongoing" }, { value: "all", label: "All" }];
 const platformOf = (kind: string) => PLATFORM_LIST.find((p) => AD_PLATFORMS[p].kind === kind);
 /** The footnote line for each connected platform: how its purchases are counted. */
@@ -69,22 +87,35 @@ export function beforeNote(summary: AdsSummaryDto, synced: AdsDaysDto["synced"])
   }
   return `Compared with ${span}.`;
 }
-/** How the euro amounts were made. */
-export function eurosNote(euros: AdsEuros[]): string {
-  const old = euros.flatMap((e) => (e.staleRateFrom ? [e.staleRateFrom] : [])).sort()[0];
-  return `Euro amounts are approximate: each day's amounts at that day's European Central Bank rate.${old ? ` Some use a rate from ${dayLabel(old)}.` : ""}`;
+/**
+ * How the amounts were made (R2, with the owner's admin-set rates): in euros, each day at the rate set for that day;
+ * the days some amounts stayed in their own currency for want of a rate, by name (a few, then a count); and, whenever
+ * either period has such days (the figures' deltas hide then), that the changes are hidden. Null for an older server.
+ */
+export function reportNote(summary: AdsSummaryDto): string | null {
+  const r = summary.report;
+  if (!r) return null;
+  const parts = ["In euros, each day at the rate set for that day."];
+  const n = r.noRate.now;
+  if (n.length) {
+    const named = n.slice(0, 5).map(dayLabel).join(", ");
+    parts.push(`No euro rate is set for ${n.length === 1 ? "1 day" : `${n.length} days`} (${named}${n.length > 5 ? `, and ${n.length - 5} more` : ""}): those amounts are shown in their own currency, and the changes are hidden.`);
+  } else if (r.noRate.previous.length) parts.push("Some days of the period before have no euro rate, so the changes are hidden.");
+  return parts.join(" ");
 }
 
 /** Owner Q3: the true averages (total ÷ total), not Looker's sums of daily averages. */
 export const ADS_AVERAGES_NOTE = "Averages are worked out from the totals, so they can differ from reports that add up daily averages.";
 
 /** How each tile writes its figure, and why it may have none. */
-const TILE: Record<TileKey, { format: (v: number, currency: string) => string; missing?: string; euros?: keyof Pick<AdsEuros, "spend" | "purchaseValue" | "costPerPurchase"> }> = {
-  spend: { format: (v, c) => headlineMoney(v, c), euros: "spend" },
+const TILE: Record<TileKey, { format: (v: number, currency: string) => string; missing?: string }> = {
+  campaigns: { format: (v) => whole(v) },
+  active: { format: (v) => whole(v), missing: "No day held in these dates" },
+  spend: { format: (v, c) => headlineMoney(v, c) },
   purchases: { format: (v) => purchases(v) },
-  purchaseValue: { format: (v, c) => headlineMoney(v, c), euros: "purchaseValue" },
+  purchaseValue: { format: (v, c) => headlineMoney(v, c) },
   roas: { format: (v) => roas(v), missing: "Nothing spent" },
-  costPerPurchase: { format: (v, c) => headlineMoney(v, c), missing: "No orders", euros: "costPerPurchase" },
+  costPerPurchase: { format: (v, c) => headlineMoney(v, c), missing: "No orders" },
   clicks: { format: (v) => whole(v) },
   impressions: { format: (v) => whole(v) },
   ctr: { format: (v) => pct(v), missing: "No impressions" },
@@ -93,31 +124,35 @@ const TILE: Record<TileKey, { format: (v: number, currency: string) => string; m
 
 /**
  * The tiles of each currency in the tab's order (TILE_ORDER), with "▲ 12% · was …" in neutral ink when the platform's
- * history covers the previous period (owner Q12; CTR in points), then the Q3 line once under them all.
+ * history covers the previous period (owner Q12; CTR in points), then the Q3 line once under them all. The counts sit
+ * in the first (euro) set only; a currency left in its own for want of a rate gets its own section saying why. A
+ * figure's delta is hidden when either period has such days (the counts' stays).
  */
 export function AdsTiles({ sets, platform }: { sets: TileSet[]; platform: AdBudgetPlatform }) {
-  // Cents only on small amounts: €0.45 an order is not "€0".
-  const eur = (v: string | null | undefined) => (v == null ? undefined : Number(v).toLocaleString(undefined, { style: "currency", currency: "EUR", maximumFractionDigits: Number(v) < 100 ? 2 : 0 }));
-  const order = TILE_ORDER[platform];
   return (
     <>
-      {sets.map((s) => (
+      {sets.map((s) => {
+        const order = TILE_ORDER[platform].filter((k) => (k !== "campaigns" && k !== "active") || s.now.campaigns !== undefined);
+        return (
         <section key={s.currency} aria-label={`Ad figures in ${s.currency}`} className="flex flex-col gap-3">
           {sets.length > 1 ? <h2 className="px-1 font-display text-lg font-medium">In {s.currency}</h2> : null}
+          {sets.length > 1 && s.currency !== REPORT_CURRENCY ? (
+            <p className="-mt-2 px-1 text-sm text-muted-foreground">No euro rate is set for {s.currency} on these days, so these amounts stay in {s.currency}. A platform admin sets rates in Admin → Currency rates.</p>
+          ) : null}
           <AnalyticsMetricGrid count={order.length}>
             {order.map((k) => {
               const t = TILE[k];
-              const d = s.compare ? tileDelta(k, s.now, s.prev) : null;
-              const before = tileValue(k, s.prev);
+              const counted = k === "campaigns" || k === "active";
+              const d = s.compare && (counted || s.figureDeltas) ? tileDelta(k, s.now, s.prev) : null;
+              const before = counted || s.prevFigures ? tileValue(k, s.prev) : null;
               return (
                 <AnalyticsMetricCard
                   key={k}
                   fit
-                  label={AD_WORDS[k]}
+                  label={counted ? COUNT_WORDS[k] : AD_WORDS[k]}
                   value={tileValue(k, s.now)}
                   format={(v) => t.format(v, s.currency)}
                   missing={t.missing}
-                  about={t.euros ? eur(s.euros?.[t.euros]) : undefined}
                   before={s.compare ? (before === null ? "—" : t.format(before, s.currency)) : undefined}
                   delta={d ? <>{d.dir ? <><span aria-hidden="true">{d.dir === "up" ? "▲" : "▼"}</span><span className="sr-only">{d.dir}</span> </> : null}{d.text}</> : null}
                 />
@@ -125,7 +160,8 @@ export function AdsTiles({ sets, platform }: { sets: TileSet[]; platform: AdBudg
             })}
           </AnalyticsMetricGrid>
         </section>
-      ))}
+        );
+      })}
       {sets.length ? <p className="-mt-1 px-1 text-xs text-muted-foreground">{ADS_AVERAGES_NOTE}</p> : null}
     </>
   );
@@ -167,23 +203,18 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   // for accounts whose campaigns haven't been read yet).
   const [filter, setFilter] = useState<AdCampaignFilter>("active");
   const fetcher = useCallback(() => {
-    const before = previousRange({ from, to });
     return Promise.all([
       request<AdsSummaryDto>(`${base}/ads/summary?${range}`),
       request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}&status=${filter}`),
       request<AdsDaysDto>(`${base}/ads/days?${range}`),
-      // The previous period's clicks, impressions, CTR and CPC for the tiles' "was" (R1; R2's summary carries them).
-      // Never fails the tab: without it those four tiles say "was —".
-      request<AdsDaysDto>(`${base}/ads/days?${rangeQuery(before.from, before.to)}&platform=${platform}`).catch(() => null),
-    ]).then(([summary, c, daysView, prevDays]) => ({
+    ]).then(([summary, c, daysView]) => ({
       range: { from, to },
       filter,
       summary,
       campaigns: [...c.campaigns].sort((a, b) => Number(b.spend) - Number(a.spend)),
       days: daysView,
-      prevDays,
     }));
-  }, [base, range, from, to, filter, platform]);
+  }, [base, range, from, to, filter]);
   const { state, reload } = useLoad(fetcher);
   useReloadWhenSynced(sources, reload);
   useReloadOnFocus(reload, state);
@@ -224,13 +255,13 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
 function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, canSetBudgets, onSourceChanged, data, onOpenCampaign, filter, onFilter }: {
   workspaceId: string; brandId: string; platform: AdBudgetPlatform; days: DateRange; sources: DataSourceDto[]; canManage: boolean; canSetBudgets: boolean; onSourceChanged: () => void;
   filter: AdCampaignFilter; onFilter: (f: AdCampaignFilter) => void;
-  data: { summary: AdsSummaryDto; campaigns: AdsCampaignsDto["campaigns"]; days: AdsDaysDto; prevDays: AdsDaysDto | null };
+  data: { summary: AdsSummaryDto; campaigns: AdsCampaignsDto["campaigns"]; days: AdsDaysDto };
   onOpenCampaign: (c: { platform: AdBudgetPlatform; accountId: string; campaignId: string }) => void;
 }) {
   const base = brandApi(workspaceId, brandId);
   const { from, to } = days;
   const range = `${rangeQuery(from, to)}&platform=${platform}`;
-  const { summary, campaigns, days: daysView, prevDays } = data;
+  const { summary, campaigns, days: daysView } = data;
   // Budgets can be set before an ad account is connected (pacing then says there is no data yet).
   const budgets = <AdBudgets base={base} month={to.slice(0, 7)} platform={platform} canEdit={canSetBudgets} />;
   if (!sources.length) {
@@ -270,8 +301,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
             {synced.map((l) => <p key={l}>{l}</p>)}
             {empty ? null : (
               <p>
-                {currencies ? `${beforeNote(summary, daysView.synced)} ${ADS_CURRENCY_NOTE}: ${currencies}.` : null}
-                {summary.euros?.length ? ` ${eurosNote(summary.euros)}` : null}
+                {currencies ? `${beforeNote(summary, daysView.synced)} ${reportNote(summary) ?? `${ADS_CURRENCY_NOTE}: ${currencies}.`}` : null}
               </p>
             )}
           </div>
@@ -283,7 +313,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
       </PageSection>
       {empty ? null : (
         <>
-            <AdsTiles sets={tileSets(summary, daysView, prevDays, platform)} platform={platform} />
+            <AdsTiles sets={tileSets(summary, platform)} platform={platform} />
             <AdsDaysSection days={daysView} base={base} range={days} platform={platform} />
             <PageSection
               id="ads-campaigns"
@@ -352,7 +382,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
                           {stateLabel(c.status)}
                           {c.deliveryStatus ? <span className="block text-xs">{deliveryLabel(c)}</span> : null}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{budgetLabel(c)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums"><BudgetCell c={c} /></td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.spend, c.currency)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{campaignPurchases(c.purchases)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.purchaseValue, c.currency)}</td>

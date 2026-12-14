@@ -1,42 +1,64 @@
-import { addDays, change, rangeDays } from "@/lib/data-api";
-import type { AdBudgetPlatform, AdsDaysDto, AdsEuros, AdsSummaryDto, AdsTotals, DateRange } from "@/shared";
+import { change } from "@/lib/data-api";
+import { REPORT_CURRENCY, type AdBudgetPlatform, type AdsCounts, type AdsFigures, type AdsSummaryDto } from "@/shared";
 
-/** The figures a tile can show: the summary's five, and from the Days view clicks, impressions, CTR and average CPC. */
-export type TileKey = "spend" | "purchases" | "purchaseValue" | "roas" | "costPerPurchase" | "clicks" | "impressions" | "ctr" | "cpc";
-export type TileFigures = AdsTotals & { clicks: number | null; impressions: number | null; ctr: number | null; cpc: string | null };
-
-/** The tiles in Looker's order per tab: Google leads with Cost, Meta with Orders (plan R1; R2 puts #Campaigns first on Meta). */
-export const TILE_ORDER: Record<AdBudgetPlatform, TileKey[]> = {
-  GOOGLE: ["spend", "purchases", "purchaseValue", "roas", "costPerPurchase", "clicks", "impressions", "ctr", "cpc"],
-  META: ["purchases", "purchaseValue", "spend", "roas", "costPerPurchase", "clicks", "impressions", "ctr", "cpc"],
-};
-
-/** The same number of days right before `range` (the server's previousRange rule), asked for beside the range. */
-export const previousRange = (r: DateRange): DateRange => ({ from: addDays(r.from, -rangeDays(r)), to: addDays(r.from, -1) });
-
-/** One currency's tiles. `compare`: the platform's own history covers the previous period (else no "was"). */
-export type TileSet = { currency: string; now: TileFigures; prev: TileFigures | null; compare: boolean; euros?: AdsEuros };
-
-const withDays = (t: AdsTotals, days: AdsDaysDto | null): TileFigures => {
-  const d = days?.currencies.find((c) => c.currency === t.currency)?.totals;
-  return { ...t, clicks: d?.clicks ?? null, impressions: d?.impressions ?? null, ctr: d?.ctr ?? null, cpc: d?.cpc ?? null };
-};
+/** The figures a tile can show: the report's figures, and the counts #Campaigns and #Active (R2). */
+export type FigureKey = "spend" | "purchases" | "purchaseValue" | "roas" | "costPerPurchase" | "clicks" | "impressions" | "ctr" | "cpc";
+export type TileKey = FigureKey | "campaigns" | "active";
+/** One currency's figures, with the counts on the first (euro) set only. Figures are null where the server sent none. */
+export type TileFigures = Omit<AdsFigures, "clicks" | "impressions"> & { clicks: number | null; impressions: number | null; campaigns?: number; active?: number | null };
 
 /**
- * The tiles per currency, in the summary's order (most spent first). The previous figures are matched by currency,
- * never by index (the order can swap between periods): the summary's previous totals, and clicks, impressions, CTR and
- * CPC from GET ads/days over previousRange. R2 replaces this with the summary's own report figures.
+ * The tiles in Looker's order per tab: Meta leads with #Campaigns and #Active, then Orders (plan R2); Google keeps R1's
+ * nine and adds the two counts after them (the plan names no Google place for them: see NOTES).
  */
-export function tileSets(summary: AdsSummaryDto, days: AdsDaysDto, prevDays: AdsDaysDto | null, platform: AdBudgetPlatform): TileSet[] {
+export const TILE_ORDER: Record<AdBudgetPlatform, TileKey[]> = {
+  GOOGLE: ["spend", "purchases", "purchaseValue", "roas", "costPerPurchase", "clicks", "impressions", "ctr", "cpc", "campaigns", "active"],
+  META: ["campaigns", "active", "purchases", "purchaseValue", "spend", "roas", "costPerPurchase", "clicks", "impressions", "ctr", "cpc"],
+};
+export const COUNT_WORDS = { campaigns: "#Campaigns", active: "#Active" } as const;
+
+/**
+ * One currency's tiles. `compare`: the platform's own history covers the previous period (else no "was").
+ * `figureDeltas`: false when either period has days whose amounts stayed in their own currency for want of a rate,
+ * so the euro figures don't compare like with like (the counts still do). `prevFigures`: false when the period before
+ * has no figures in this currency because its amounts all lacked a rate: its figures read "was —" (never an invented
+ * 0), the counts' "was" stays.
+ */
+export type TileSet = { currency: string; now: TileFigures; prev: TileFigures | null; compare: boolean; figureDeltas: boolean; prevFigures: boolean };
+
+const withCounts = (f: AdsFigures, c: AdsCounts): TileFigures => ({ ...f, campaigns: c.campaigns, active: c.active });
+
+/**
+ * The tiles per currency from the summary's report (R2): EUR first, then each currency left in its own for want of a
+ * rate (its own "In XYZ" section, no counts). Previous figures are matched by currency, never by index. A server
+ * without the report (an older one) gives the totals alone.
+ */
+export function tileSets(summary: AdsSummaryDto, platform: AdBudgetPlatform): TileSet[] {
   const compare = summary.byPlatform.find((p) => p.platform === platform)?.previousCovered ?? false;
-  return summary.totals.map((t) => {
-    const before = summary.previous.find((p) => p.currency === t.currency);
+  const r = summary.report;
+  if (!r) {
+    return summary.totals.map((t) => {
+      const before = summary.previous.find((p) => p.currency === t.currency);
+      const bare = (x: typeof t): TileFigures => ({ ...x, clicks: null, impressions: null, ctr: null, cpc: null, cpm: null });
+      return { currency: t.currency, now: bare(t), prev: before ? bare(before) : null, compare, figureDeltas: true, prevFigures: true };
+    });
+  }
+  const unrated = r.noRate.now.length > 0 || r.noRate.previous.length > 0;
+  const empty = (currency: string): AdsFigures => ({ currency, spend: "0.00", purchases: 0, purchaseValue: "0.00", roas: null, costPerPurchase: null, impressions: 0, clicks: 0, ctr: null, cpc: null, cpm: null });
+  // The euro set always exists (the counts live on it), even when every amount stayed in its own currency.
+  const now = r.now.some((f) => f.currency === REPORT_CURRENCY) ? r.now : [empty(REPORT_CURRENCY), ...r.now];
+  return now.map((f, i) => {
+    const found = r.previous.find((p) => p.currency === f.currency);
+    const first = i === 0;
+    // No euro entry before: a quiet period reads 0, but one whose amounts all lacked a rate has no euro figures.
+    const before = found ?? (first ? empty(f.currency) : null);
     return {
-      currency: t.currency,
-      now: withDays(t, days),
-      prev: before ? withDays(before, prevDays) : null,
+      currency: f.currency,
+      now: first ? withCounts(f, r.counts.now) : f,
+      prev: before ? (first ? withCounts(before, r.counts.previous) : before) : null,
       compare,
-      euros: summary.euros?.find((e) => e.currency === t.currency),
+      figureDeltas: !unrated,
+      prevFigures: !!found || r.noRate.previous.length === 0,
     };
   });
 }

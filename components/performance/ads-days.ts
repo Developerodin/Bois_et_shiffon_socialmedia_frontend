@@ -1,6 +1,6 @@
 import { headlineMoney } from "@/components/data/shared";
 import { averageMoney, COUNT, moneyFormat, percentFormat, PURCHASES, TIMES, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
-import { AD_WORDS } from "@/components/performance/ad-words";
+import { AD_WORDS } from "@/shared";
 import { roas } from "@/lib/performance-summary";
 import { AD_BUDGET_PLATFORMS, AD_ID, AD_PLATFORMS, purchasesShown, type AdBudgetPlatform, type AdsDaysCurrency, type AdsDaysDto, type AdsFigures, type AdsGridDay, type DataSourceDto, type DateRange } from "@/shared";
 
@@ -24,8 +24,15 @@ export const campaignParam = (c: CampaignRef) => `${c.platform}.${c.accountId}.$
 export const campaignQuery = (c: CampaignRef) =>
   `platform=${c.platform}&accountId=${encodeURIComponent(c.accountId)}&campaignId=${encodeURIComponent(c.campaignId)}`;
 
-/** "Partial: Google Ads not all synced" for a day or week some platforms haven't read, or not all of (owner N3). */
-export const partialNote = (missing: AdBudgetPlatform[]) => `Partial: ${missing.map((p) => AD_PLATFORMS[p].label).join(" and ")} not all synced`;
+/**
+ * "Partial: Google Ads not all synced" for a day or week some platforms haven't read, or not all of (owner N3); with
+ * `reason` "no_rate" (R2) also that some amounts had no euro rate and sit in their own currency's view.
+ */
+export const partialNote = (missing: AdBudgetPlatform[], reason?: AdsGridDay["reason"]) =>
+  `Partial: ${[
+    ...(missing.length ? [`${missing.map((p) => AD_PLATFORMS[p].label).join(" and ")} not all synced`] : []),
+    ...(reason === "no_rate" ? ["some amounts have no euro rate, so they're in their own currency"] : []),
+  ].join("; ")}`;
 
 /** What lighter ink means under a chart of ad days or weeks: the tab's and the campaign panel's. */
 export const partialKey = (weekly: boolean) => (weekly ? "Lighter: a week not all in range, or not all synced" : "Lighter: a day not all synced");
@@ -130,11 +137,16 @@ export function sortRows<T extends Pick<AdsGridDay, "day" | "figures">>(rows: T[
   });
 }
 
-/** The short partial tag text beside a row's day: "not all synced", or for a cut week "3 days" (both when both). */
-export function partialShort(d: Pick<AdsGridDay, "state"> & { days?: number }): string | null {
+/**
+ * The short partial tag text beside a row's day: "not all synced", "no euro rate" (R2), or for a cut week "3 days"
+ * (together when several).
+ */
+export function partialShort(d: Pick<AdsGridDay, "state"> & { days?: number; missing?: AdBudgetPlatform[]; reason?: AdsGridDay["reason"] }): string | null {
+  const unrated = d.state === "partial" && d.reason === "no_rate";
   const parts = [
     ...(d.days !== undefined && d.days < 7 ? [`${d.days} ${d.days === 1 ? "day" : "days"}`] : []),
-    ...(d.state === "partial" ? ["not all synced"] : []),
+    ...(d.state === "partial" && (!unrated || (d.missing?.length ?? 0) > 0) ? ["not all synced"] : []),
+    ...(unrated ? ["no euro rate"] : []),
   ];
   return parts.length ? parts.join(", ") : null;
 }
@@ -158,7 +170,7 @@ export function adsTrend(c: AdsDaysCurrency): { days: TrendDay[]; figures: Trend
   const average = (v: string | null) => (v === null ? "—" : `${headlineMoney(v, cur)} on average`);
   return {
     weekly: !!c.weeks,
-    days: list.map((d) => ({ day: d.day, days: d.days, partial: d.state === "partial" ? partialNote(d.missing) : null, missing: d.figures ? "None" : "Not synced yet", read: !!d.figures })),
+    days: list.map((d) => ({ day: d.day, days: d.days, partial: d.state === "partial" ? partialNote(d.missing, d.reason) : null, missing: d.figures ? "None" : "Not synced yet", read: !!d.figures })),
     figures: [
       { key: "spend", label: AD_WORDS.spend, values: of((f) => f.spend), total: `${headlineMoney(t.spend, cur)} in all`, ...moneyFormat(cur) },
       { key: "purchases", label: AD_WORDS.purchases, values: of((f) => f.purchases), total: `${purchases(t.purchases)} in all`, ...PURCHASES },

@@ -1,82 +1,109 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AD_WORDS } from "@/components/performance/ad-words";
 import { AdsTiles, ADS_AVERAGES_NOTE, PLATFORM_NOTE } from "@/components/performance/ads-tab";
-import { previousRange, tileDelta, tileSets, TILE_ORDER } from "@/components/performance/ads-tiles";
-import type { AdsDaysCurrency, AdsDaysDto, AdsFigures, AdsSummaryDto, AdsTotals } from "@/shared";
+import { tileDelta, tileSets, TILE_ORDER, type TileFigures } from "@/components/performance/ads-tiles";
+import type { AdsFigures, AdsReport, AdsSummaryDto, AdsTotals } from "@/shared";
 
 const totals = (currency: string, spend: string, purchases = 4): AdsTotals => ({ currency, spend, purchases, purchaseValue: "400.00", roas: 4, costPerPurchase: "25.00" });
-const figures = (currency: string, clicks: number, impressions: number, cpc: string | null = "1.00"): AdsFigures => ({
-  ...totals(currency, "100.00"), clicks, impressions, ctr: impressions ? clicks / impressions : null, cpc, cpm: "5.00",
+const figures = (currency: string, clicks: number, impressions: number, spend = "100.00"): AdsFigures => ({
+  ...totals(currency, spend), clicks, impressions, ctr: impressions ? clicks / impressions : null, cpc: "1.00", cpm: "5.00",
 });
-const days = (...c: AdsFigures[]): AdsDaysDto => ({ currencies: c.map((t): AdsDaysCurrency => ({ currency: t.currency, totals: t, days: [] })), synced: {} });
+const report = (over: Partial<AdsReport> = {}): AdsReport => ({
+  now: [figures("EUR", 50, 1000, "900.00")],
+  previous: [figures("EUR", 40, 1000, "450.00")],
+  counts: { now: { campaigns: 11, active: 8 }, previous: { campaigns: 15, active: 8 } },
+  noRate: { now: [], previous: [] },
+  ...over,
+});
 const summary = (over: Partial<AdsSummaryDto> = {}): AdsSummaryDto => ({
-  totals: [totals("INR", "900.00"), totals("EUR", "100.00")],
-  previous: [totals("EUR", "80.00"), totals("INR", "450.00")],
+  totals: [totals("INR", "90000.00")],
+  previous: [totals("INR", "45000.00")],
   previousRange: { from: "2026-10-04", to: "2026-10-31" },
-  byPlatform: [{ platform: "GOOGLE", totals: [], previous: [], previousCovered: true }, { platform: "META", totals: [], previous: [], previousCovered: false }],
-  previousCovered: false,
+  byPlatform: [{ platform: "GOOGLE", totals: [], previous: [], previousCovered: true }, { platform: "META", totals: [], previous: [], previousCovered: true }],
+  previousCovered: true,
+  report: report(),
   ...over,
 });
 const labels = (html: string) => [...html.matchAll(/<dt class="[^"]*">([^<]+)<\/dt>/g)].map((m) => m[1]);
+const tiles = (s: AdsSummaryDto, platform: "GOOGLE" | "META") => renderToStaticMarkup(h(AdsTiles, { sets: tileSets(s, platform), platform }));
 
-describe("ads tiles (R1)", () => {
-  it("the previous range is the same length, just before (the server's previousRange rule)", () => {
-    expect(previousRange({ from: "2026-11-01", to: "2026-11-28" })).toEqual({ from: "2026-10-04", to: "2026-10-31" });
-    expect(previousRange({ from: "2026-03-01", to: "2026-03-01" })).toEqual({ from: "2026-02-28", to: "2026-02-28" });
-  });
-
-  it("order and words per tab: Google leads with Cost, Meta with Orders", () => {
-    const set = tileSets(summary(), days(figures("INR", 50, 1000)), days(figures("INR", 40, 1000)), "GOOGLE").slice(0, 1);
-    expect(labels(renderToStaticMarkup(h(AdsTiles, { sets: set, platform: "GOOGLE" })))).toEqual(["Cost", "Orders", "Order value", "ROAS", "Cost per order", "Clicks", "Impressions", "CTR", "Average CPC"]);
-    expect(labels(renderToStaticMarkup(h(AdsTiles, { sets: set, platform: "META" })))).toEqual(["Orders", "Order value", "Cost", "ROAS", "Cost per order", "Clicks", "Impressions", "CTR", "Average CPC"]);
-    expect(TILE_ORDER.GOOGLE.map((k) => AD_WORDS[k])).toEqual(["Cost", "Orders", "Order value", "ROAS", "Cost per order", "Clicks", "Impressions", "CTR", "Average CPC"]);
+describe("ads tiles (R2: the summary's report, in euros)", () => {
+  it("order and words per tab: Meta leads with #Campaigns, #Active, then Orders; Google keeps Cost first, the counts last", () => {
+    expect(labels(tiles(summary(), "META"))).toEqual(["#Campaigns", "#Active", "Orders", "Order value", "Cost", "ROAS", "Cost per order", "Clicks", "Impressions", "CTR", "Average CPC"]);
+    expect(labels(tiles(summary(), "GOOGLE"))).toEqual(["Cost", "Orders", "Order value", "ROAS", "Cost per order", "Clicks", "Impressions", "CTR", "Average CPC", "#Campaigns", "#Active"]);
+    expect(TILE_ORDER.META.slice(0, 2)).toEqual(["campaigns", "active"]);
     expect(PLATFORM_NOTE.META).toMatch(/^Meta Ads: orders, order value and ROAS/);
-    expect(PLATFORM_NOTE.GOOGLE).toMatch(/^Google Ads: orders are conversions/);
   });
 
-  it("previous figures are matched by currency, never by index, when the spend order swaps", () => {
-    const sets = tileSets(summary(), days(figures("EUR", 10, 100), figures("INR", 50, 1000)), days(figures("INR", 25, 1000), figures("EUR", 20, 100)), "GOOGLE");
-    expect(sets.map((s) => s.currency)).toEqual(["INR", "EUR"]);
-    expect(sets[0].prev?.spend).toBe("450.00");
-    expect(sets[0].prev?.clicks).toBe(25);
-    expect(sets[1].prev?.spend).toBe("80.00");
-    expect(sets[1].prev?.clicks).toBe(20);
-    expect(sets[0].now.clicks).toBe(50);
+  it("the euro set is first and carries the counts; a currency left without a rate is its own section, no counts, saying why", () => {
+    const s = summary({ report: report({ now: [figures("EUR", 50, 1000), figures("USD", 5, 100)], previous: [figures("USD", 4, 100), figures("EUR", 40, 1000)] }) });
+    const sets = tileSets(s, "META");
+    expect(sets.map((x) => [x.currency, x.now.campaigns, x.prev?.clicks])).toEqual([["EUR", 11, 40], ["USD", undefined, 4]]);
+    const html = tiles(s, "META");
+    expect(html).toContain("In EUR");
+    expect(html).toContain("No euro rate is set for USD on these days, so these amounts stay in USD.");
+    expect(html.split("#Campaigns").length - 1).toBe(1);
+  });
+
+  it("amounts read in euros; was figures and ▲ ▼ deltas in neutral ink, the counts' too", () => {
+    const html = tiles(summary(), "META");
+    expect(html).toContain("€900");
+    expect(html).not.toContain("₹");
+    expect(html).toContain('<span aria-hidden="true">▲</span><span class="sr-only">up</span> 100% · was €450'); // cost 900 vs 450
+    expect(html).toContain('<span aria-hidden="true">▼</span><span class="sr-only">down</span> 27% · was 15'); // #Campaigns 11 vs 15
+    expect(html).not.toContain("text-success-ink");
+    expect(html).not.toContain("about");
+  });
+
+  it("#Active with no day held in the period reads —", () => {
+    const html = tiles(summary({ report: report({ counts: { now: { campaigns: 0, active: null }, previous: { campaigns: 2, active: 1 } } }) }), "META");
+    expect(html).toContain("No day held in these dates");
+  });
+
+  it("days without a rate in either period hide the figures' deltas, never the counts'", () => {
+    const sets = tileSets(summary({ report: report({ noRate: { now: [], previous: ["2026-10-30"] } }) }), "META");
+    expect(sets[0].figureDeltas).toBe(false);
+    const html = renderToStaticMarkup(h(AdsTiles, { sets, platform: "META" }));
+    expect(html).toContain("27% · was 15");
+    expect(html).not.toContain("100% · was €450");
+    expect(html).toContain("was €450");
+  });
+
+  it("a previous period with every amount unrated: the figures say was —, never an invented €0; the counts compare", () => {
+    const s = summary({ report: report({ now: [figures("EUR", 50, 1000)], previous: [figures("INR", 40, 1000)], noRate: { now: [], previous: ["2026-10-05"] } }) });
+    const html = tiles(s, "META");
+    expect(html).not.toContain("was €0.00");
+    expect(html).toMatch(/Cost<\/dt>.*?was —/);
+    expect(html).toMatch(/Clicks<\/dt>.*?was —/);
+    expect(html).toContain("27% · was 15"); // #Campaigns 11 vs 15
+  });
+
+  it("a previous period with no ad days at all (and nothing unrated) still reads 0", () => {
+    const html = tiles(summary({ report: report({ previous: [] }) }), "META");
+    expect(html).toMatch(/Clicks<\/dt>.*?was 0/);
   });
 
   it("coverage comes from the platform's own byPlatform entry", () => {
-    const s = summary();
-    expect(tileSets(s, days(), days(), "GOOGLE")[0].compare).toBe(true);
-    expect(tileSets(s, days(), days(), "META")[0].compare).toBe(false);
-    expect(tileSets({ ...s, byPlatform: [] }, days(), days(), "GOOGLE")[0].compare).toBe(false);
-    const html = renderToStaticMarkup(h(AdsTiles, { sets: tileSets(s, days(figures("INR", 50, 1000)), days(figures("INR", 40, 1000)), "META"), platform: "META" }));
-    expect(html).not.toContain("was ");
+    const s = summary({ byPlatform: [{ platform: "GOOGLE", totals: [], previous: [], previousCovered: true }] });
+    expect(tileSets(s, "GOOGLE")[0].compare).toBe(true);
+    expect(tileSets(s, "META")[0].compare).toBe(false);
+    expect(tiles(s, "META")).not.toContain("was ");
   });
 
-  it("CTR's delta is in points, the others a relative %, with ▲ ▼ in neutral ink", () => {
-    const now = figures("INR", 30, 1000); // 3.0 %
-    const prev = figures("INR", 28, 1000); // 2.8 %
-    expect(tileDelta("ctr", now, prev)).toEqual({ dir: "up", text: "0.20 pts" });
-    expect(tileDelta("ctr", prev, now)).toEqual({ dir: "down", text: "0.20 pts" });
-    expect(tileDelta("clicks", now, prev)).toEqual({ dir: "up", text: "7%" });
-    expect(tileDelta("clicks", prev, now)).toEqual({ dir: "down", text: "7%" });
-    expect(tileDelta("clicks", now, now)).toEqual({ dir: null, text: "0%" });
-    expect(tileDelta("cpc", { ...now, cpc: null }, prev)).toBeNull();
-    expect(tileDelta("ctr", figures("INR", 1441, 100_000), figures("INR", 1411, 100_000))).toEqual({ dir: "up", text: "0.03 pts" }); // never "0.0 pts" for a real move
-    const html = renderToStaticMarkup(h(AdsTiles, { sets: tileSets(summary(), days(now), days(prev), "GOOGLE").slice(0, 1), platform: "GOOGLE" }));
-    expect(html).toContain('<span aria-hidden="true">▲</span><span class="sr-only">up</span> 0.20 pts · was 2.80%');
-    expect(html).toContain('<span aria-hidden="true">▲</span><span class="sr-only">up</span> 100% · was ₹450.00'); // cost 900 vs 450
-    expect(html).not.toContain("text-success-ink");
-    expect(html).not.toContain("text-warning-ink");
+  it("CTR's delta is in points, the others a relative %", () => {
+    const f = (clicks: number): TileFigures => figures("EUR", clicks, 1000);
+    expect(tileDelta("ctr", f(30), f(28))).toEqual({ dir: "up", text: "0.20 pts" });
+    expect(tileDelta("clicks", f(28), f(30))).toEqual({ dir: "down", text: "7%" });
+    expect(tileDelta("active", { ...f(1), active: null }, { ...f(1), active: 3 })).toBeNull();
   });
 
   it("one line under the tiles says the averages are worked out from the totals (Q3)", () => {
-    const html = renderToStaticMarkup(h(AdsTiles, { sets: tileSets(summary(), days(), days(), "GOOGLE"), platform: "GOOGLE" }));
-    expect(ADS_AVERAGES_NOTE).toBe("Averages are worked out from the totals, so they can differ from reports that add up daily averages.");
-    expect(html.split(ADS_AVERAGES_NOTE).length - 1).toBe(1); // once, under every currency's tiles
-    expect(html).toContain("In INR");
-    expect(html).toContain("In EUR");
+    expect(tiles(summary(), "GOOGLE").split(ADS_AVERAGES_NOTE).length - 1).toBe(1);
+  });
+
+  it("an older server without the report: the totals alone, no counts", () => {
+    const sets = tileSets(summary({ report: undefined }), "META");
+    expect(sets.map((x) => [x.currency, x.now.spend, x.now.clicks, x.now.campaigns])).toEqual([["INR", "90000.00", null, undefined]]);
   });
 });

@@ -3,6 +3,7 @@
 import { NetworkError, send, SLOW_MS, type SendInit } from "@/lib/net";
 import { openPaywall, refusalOf } from "@/lib/paywall";
 import { clearAllRecent } from "@/lib/recent";
+import type { AdminCurrencyRates, SetCurrencyRateBody } from "@/shared";
 
 export class ApiError extends Error {
   constructor(
@@ -301,6 +302,8 @@ export const settingsApi = {
     request<{ connection: Connection; warning?: string }>(`${brand(w, b)}/integrations/shopify/mcp`, json("POST", { shop })),
 
   // Platform admins only (Platform admin → AI models); not per workspace.
+  currencyRates: () => request<AdminCurrencyRates>("/api/v1/admin/rates"),
+  setCurrencyRate: (body: SetCurrencyRateBody) => request<AdminCurrencyRates>("/api/v1/admin/rates", json("POST", body)),
   aiModels: () => request<AiModelSettings>("/api/v1/ai-models"),
   saveAiModel: (m: AiModel) => request<AiModelSettings>("/api/v1/ai-models", json("PUT", m)),
   deleteAiModel: (name: string) => request<AiModelSettings>(`/api/v1/ai-models/${encodeURIComponent(name)}`, { method: "DELETE" }),

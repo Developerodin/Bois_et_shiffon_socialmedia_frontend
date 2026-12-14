@@ -34,13 +34,12 @@ export function AnalyticsMetricGrid({ count, children, label }: { count: number;
  * real 0), "—" with "Not available" when the platform gave none, and the grid's skeleton while loading.
  * `plain`: no card of its own, for a figure inside another card.
  *
- * The report tabs' figures (website, search, ads, sales) add: `format` (money, a rate), `about` (the same amount in
- * another currency), `before` with `delta` (the previous period, in neutral ink: "+12% · was 1,234"), `missing` (why
+ * The report tabs' figures (website, search, ads, sales) add: `format` (money, a rate), `before` with `delta` (the previous period, in neutral ink: "+12% · was 1,234"), `missing` (why
  * there is no number), and `fit`: the figure's size follows the card's width, so a large rupee amount stays on one line.
  */
-export function AnalyticsMetricCard({ label, value, hint, comparison, days, plain = false, format = fmt, about, before, delta, missing: why = "Not available", fit = false }: {
+export function AnalyticsMetricCard({ label, value, hint, comparison, days, plain = false, format = fmt, before, delta, missing: why = "Not available", fit = false }: {
   label: string; value: number | null; hint?: string; comparison?: Comparison | null; days?: number; plain?: boolean;
-  format?: (v: number) => string; about?: string; before?: string; delta?: ReactNode; missing?: string; fit?: boolean;
+  format?: (v: number) => string; before?: string; delta?: ReactNode; missing?: string; fit?: boolean;
 }) {
   const missing = value == null;
   const figure = missing ? "—" : <RollingNumber className="block" text={format(value)} />;
@@ -50,7 +49,6 @@ export function AnalyticsMetricCard({ label, value, hint, comparison, days, plai
       <dd className={cn("mt-1 font-semibold leading-tight tracking-tight tabular-nums", fit ? "[container-type:inline-size]" : "text-2xl", missing && "text-muted-foreground")}>
         {fit ? <span className="block text-[clamp(1.125rem,16cqi,1.5rem)] [overflow-wrap:anywhere]">{figure}</span> : figure}
       </dd>
-      {about ? <dd className="text-sm tabular-nums text-muted-foreground">about <RollingNumber text={about} /></dd> : null}
       {comparison && !missing && days ? <Change value={value} comparison={comparison} days={days} /> : null}
       {missing ? <dd className="mt-1 text-xs text-muted-foreground">{why}</dd> : hint && !plain ? <dd className="mt-1 text-xs leading-snug text-muted-foreground text-pretty">{hint}</dd> : null}
       {before !== undefined ? <dd className="mt-1 text-xs tabular-nums text-muted-foreground">{delta ? <>{delta} · </> : null}was {before}</dd> : null}

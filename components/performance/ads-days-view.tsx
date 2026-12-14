@@ -10,7 +10,7 @@ import { ChartCard } from "@/components/data/trend-panel";
 import { AdsPairCharts } from "@/components/performance/ads-pair-charts";
 import { adsShortReason, adsTrend, campaignParam, campaignQuery, closeHow, DEFAULT_SORT, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, roasPartialName, sortRows, syncedFrom, tableRows, withoutCampaign, type CampaignRef, type DayFigureKey, type DaySort } from "@/components/performance/ads-days";
 import { CampaignTargeting } from "@/components/performance/ads-targeting";
-import { AD_WORDS } from "@/components/performance/ad-words";
+import { AD_WORDS } from "@/shared";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
@@ -127,7 +127,7 @@ export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** Wha
                         {weekly ? "Week of " : ""}{dayText(d.day, years.size > 1)}
                         {short ? (
                           // One line beside the day from sm; under it on a phone, so the pinned column stays 11rem wide.
-                          <span className="ml-2 inline-flex items-center gap-1.5 text-xs font-normal text-muted-foreground max-sm:ml-0 max-sm:mt-0.5 max-sm:flex" title={d.state === "partial" ? partialNote(d.missing) : undefined}>
+                          <span className="ml-2 inline-flex items-center gap-1.5 text-xs font-normal text-muted-foreground max-sm:ml-0 max-sm:mt-0.5 max-sm:flex" title={d.state === "partial" ? partialNote(d.missing, d.reason) : undefined}>
                             <span className="rounded-sm border border-border px-1 text-xs font-medium">Partial</span>
                             {short}
                           </span>
