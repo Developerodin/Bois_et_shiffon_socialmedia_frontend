@@ -10,9 +10,7 @@ type Assistant = {
   setHidden: (hidden: boolean) => void;
 };
 
-/** The top bar toggle's id: the drawer returns focus to it on close. */
-export const ASSISTANT_TOGGLE_ID = "assistant-toggle";
-/** The floating button's id: hiding the column moves focus to it. */
+/** The floating button's id: hiding the column or closing the drawer moves focus to it. */
 export const ASSISTANT_FAB_ID = "assistant-fab";
 /** Per browser, not per account: a layout preference, like the sidebar's collapse. */
 const HIDDEN_KEY = "bc.assistant.hidden";
@@ -20,8 +18,8 @@ const HIDDEN_KEY = "bc.assistant.hidden";
 const Ctx = createContext<Assistant | null>(null);
 
 /**
- * Whether the assistant drawer is open below 1280 px, and whether the docked column is hidden. The top bar's toggle,
- * the floating button and the panel share it; mount it above all three.
+ * Whether the assistant drawer is open (below 1280 px, or on a page that doesn't dock it), and whether the docked column
+ * is hidden. The floating button and the panel share it; mount it above the panel.
  */
 export function AssistantProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);

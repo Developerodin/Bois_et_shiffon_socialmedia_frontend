@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Maximize2, Minimize2, PanelRightClose, Sparkles, SquarePen, X } from "lucide-react";
-import { ASSISTANT_FAB_ID, ASSISTANT_TOGGLE_ID, useAssistant } from "@/components/shell/assistant-state";
+import { ASSISTANT_FAB_ID, useAssistant } from "@/components/shell/assistant-state";
 import { useXl } from "@/lib/media-query";
 import { SHELL_STROKE } from "@/components/shell/icon";
 import { ChatPane, type ChatSlots } from "@/components/workspace/chat-pane";
@@ -69,7 +69,7 @@ export function AssistantPanel(p: Props) {
   useEffect(() => {
     if (shown) return;
     // Hiding makes the panel inert: move focus out first, or it falls to the page's body.
-    if (ref.current?.contains(document.activeElement)) document.getElementById(canDock ? ASSISTANT_FAB_ID : ASSISTANT_TOGGLE_ID)?.focus();
+    if (ref.current?.contains(document.activeElement)) document.getElementById(ASSISTANT_FAB_ID)?.focus();
     setExpanded(false);
   }, [shown, canDock]);
   useEffect(() => {
@@ -99,7 +99,7 @@ export function AssistantPanel(p: Props) {
 
   useEffect(() => {
     if (open && !docked) ref.current?.focus();
-    else if (wasOpen.current && !open && !docked) document.getElementById(ASSISTANT_TOGGLE_ID)?.focus();
+    else if (wasOpen.current && !open && !docked) document.getElementById(ASSISTANT_FAB_ID)?.focus();
     wasOpen.current = open;
   }, [open, docked]);
 
@@ -170,18 +170,22 @@ export function AssistantPanel(p: Props) {
           <Body {...p} docked={docked} page={page} channel={chatChannel(page, search)} expanded={expanded} onExpand={() => (expanded ? collapse() : setExpanded(true))} onHide={() => setHidden(true)} onReplyDone={onReplyDone} />
         </div>
       </aside>
-      {canDock && hidden ? (
-        // A plain branded button, not a small chat: fixed to the window, above the page, clear of the bottom-right edge.
+      {!shown ? (
+        // A plain branded button, not a small chat: fixed to the window, above the page, clear of the bottom-right edge
+        // (and of a phone's home bar). Docking pages on a wide screen bring the column back; elsewhere it opens the drawer.
         <button
           id={ASSISTANT_FAB_ID}
           type="button"
+          aria-haspopup={canDock ? undefined : "dialog"}
           onClick={() => {
-            setHidden(false);
-            requestAnimationFrame(() => ref.current?.focus());
+            if (canDock) {
+              setHidden(false);
+              requestAnimationFrame(() => ref.current?.focus());
+            } else setOpen(true);
           }}
           aria-label={unread ? "Ask Bois & Chiffons, new reply" : "Ask Bois & Chiffons"}
           title="Ask Bois & Chiffons"
-          className="fixed right-6 bottom-6 z-40 grid size-14 place-items-center rounded-full bg-accent text-accent-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+          className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 grid size-14 sm:right-6 sm:bottom-6 place-items-center rounded-full bg-accent text-accent-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
         >
           <Sparkles className="size-6" strokeWidth={SHELL_STROKE} aria-hidden="true" />
           {unread ? <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-3.5 rounded-full border-2 border-background bg-destructive" /> : null}

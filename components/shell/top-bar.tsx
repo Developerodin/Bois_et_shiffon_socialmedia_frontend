@@ -3,9 +3,8 @@
 import { useRef, type ReactNode } from "react";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { usePathname } from "next/navigation";
-import { ChevronRight, ChevronUp, Coins, MessageCircle, MoreHorizontal, SquareTerminal } from "lucide-react";
+import { ChevronRight, ChevronUp, Coins, MoreHorizontal, SquareTerminal } from "lucide-react";
 import { AgentLog } from "@/components/agents/agent-log";
-import { ASSISTANT_TOGGLE_ID, useAssistant } from "@/components/shell/assistant-state";
 import { CREDITS_POPOVER_ID, CreditsChip } from "@/components/shell/credits-chip";
 import { NotificationBell } from "@/components/shell/notification-bell";
 import { QuickCreate } from "@/components/shell/quick-create";
@@ -14,7 +13,7 @@ import { WorkflowActivity } from "@/components/shell/workflow-activity";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { UntilHydrated } from "@/components/shell/until-hydrated";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { assistantDocks, navFor } from "@/lib/nav";
+import { navFor } from "@/lib/nav";
 import { brandBase } from "@/lib/tasks-api";
 import { takePickedFromMore, useTopBarMoreItem } from "@/components/shell/top-bar-more";
 import { cn } from "@/lib/utils";
@@ -44,7 +43,6 @@ export const TOPBAR_SLOT_ID = "topbar-slot";
 export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, features, perms }: Props) {
   const pathname = usePathname();
   const { title, brandScoped } = navFor(pathname);
-  const { open: assistantOpen, setOpen: setAssistantOpen } = useAssistant();
   // The More menu's trigger (Radix owns its id): where focus goes back to from Logs and Credits opened through it.
   const moreRef = useRef<HTMLButtonElement>(null);
   // A page's extra More entry (the Overview's Recent on a narrow phone: top-bar-more.ts).
@@ -145,13 +143,7 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
             </DropdownMenu>
             </UntilHydrated>
           )}
-          {/* Same condition as the layout's AssistantPanel: no workspace (or a role without agents.read), no panel to open. */}
-          {workspaceId && agents && (
-            <button type="button" id={ASSISTANT_TOGGLE_ID} onClick={() => setAssistantOpen(!assistantOpen)} aria-haspopup="dialog" aria-expanded={assistantOpen} className={cn(tool, assistantDocks(pathname) && "xl:hidden")}>
-              <MessageCircle className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-              <span className="sr-only lg:not-sr-only">Bois & Chiffons</span>
-            </button>
-          )}
+          {/* The chat opens from its floating button (AssistantPanel), on every screen size (owner 2026-12-14). */}
         </div>
       </header>
 
