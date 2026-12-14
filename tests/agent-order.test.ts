@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { applyOrder, move, parseOrder } from "@/lib/agent-order";
+import { AGENT_ORDER_KEY, applyOrder, move, parseOrder } from "@/lib/agent-order";
 
 const items = ["spark", "beat", "wave", "drift"].map((id) => ({ id }));
 const ids = (l: { id: string }[]) => l.map((x) => x.id);
 
 describe("agent order", () => {
+  it("stores under v2, so an order saved before the 2026-12-14 sidebar is dropped once", () => {
+    expect(AGENT_ORDER_KEY).toBe("nav.agentOrder.v2");
+  });
   it("keeps the default order without a saved one", () => {
     expect(ids(applyOrder(items, null))).toEqual(["spark", "beat", "wave", "drift"]);
   });

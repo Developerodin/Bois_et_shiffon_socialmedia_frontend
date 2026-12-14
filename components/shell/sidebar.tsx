@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Camera, Clapperboard, FileText, Globe, Images, Inbox, LayoutDashboard, Menu, Package, Plug, PenSquare, Search, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
+import { Camera, Clapperboard, Images, Inbox, LayoutDashboard, Menu, PenSquare, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { finishNavigation, usePendingHref } from "@/components/nav/nav-progress";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
@@ -20,10 +20,8 @@ import { AGENT_ORDER_KEY, applyOrder, move, parseOrder } from "@/lib/agent-order
 import { activeIdFor, agentEntries, sidebarGroups, type NavEntry } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
-const NAV_ICONS: Record<string, LucideIcon> = { overview: LayoutDashboard, context: FileText, products: Package, connections: Plug,
+const NAV_ICONS: Record<string, LucideIcon> = { overview: LayoutDashboard,
   automations: Workflow,
-  website: Globe,
-  seo: Search,
   library: Images,
   photoshoot: Camera,
   reels: Clapperboard,
@@ -84,6 +82,31 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
   const reorder = (from: number, to: number) => {
     saveOrder(move(agents, from, to).map((e) => e.id));
   };
+  // The Overview first, then the agents, then the rest of the main list (Automations, Blog) and Create and Customers.
+  const [main, ...others] = sidebarGroups(features, perms);
+  const below = [{ ...main, entries: main.entries.slice(1) }, ...others].filter((g) => g.entries.length > 0);
+  const group = (g: (typeof others)[number], className?: string) => (
+    <div key={g.id} className={className}>
+      {g.label ? <p className="mb-2 px-5 text-xs text-muted-foreground">{g.label}</p> : null}
+      <ul className="mr-7 ml-5">
+        {g.entries.map((e) => {
+          const Icon = NAV_ICONS[e.id];
+          return (
+            <li key={e.id}>
+              <Link
+                href={e.href}
+                aria-current={isActive(e) ? "page" : undefined}
+                className={cn(row, "h-10 px-3 pointer-coarse:h-12", isShown(e) ? "bg-accent ring-1 ring-inset ring-control text-foreground" : "text-muted-foreground hover:bg-muted")}
+              >
+                {Icon ? <Icon className="size-5 shrink-0" strokeWidth={SHELL_STROKE} aria-hidden="true" /> : null}
+                {e.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 
   return (
     <>
@@ -122,28 +145,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
       ) : (
       // pb-6 matches the 24 px fade at the bottom edge: rows fade out under the footer mid-scroll, and the last one clears it at the end.
       <nav aria-label="Workspace" className="mt-6 min-h-0 flex-1 overflow-y-auto scroll-pb-6 pb-6 [mask-image:linear-gradient(to_bottom,#000_calc(100%-1.5rem),transparent)]">
-        {sidebarGroups(features, perms).map((g) => (
-          <div key={g.id} className={g.label ? "mt-6" : undefined}>
-            {g.label ? <p className="mb-2 px-5 text-xs text-muted-foreground">{g.label}</p> : null}
-            <ul className="mr-7 ml-5">
-              {g.entries.map((e) => {
-                const Icon = NAV_ICONS[e.id];
-                return (
-                  <li key={e.id}>
-                    <Link
-                      href={e.href}
-                      aria-current={isActive(e) ? "page" : undefined}
-                      className={cn(row, "h-10 px-3 pointer-coarse:h-12", isShown(e) ? "bg-accent ring-1 ring-inset ring-control text-foreground" : "text-muted-foreground hover:bg-muted")}
-                    >
-                      {Icon ? <Icon className="size-5 shrink-0" strokeWidth={SHELL_STROKE} aria-hidden="true" /> : null}
-                      {e.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+        {group({ ...main, entries: main.entries.slice(0, 1) })}
 
         <p className="mt-6 mb-2 px-5 text-xs text-muted-foreground">Your agents</p>
         <ul className="mx-5">
@@ -197,6 +199,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
             );
           })}
         </ul>
+        {below.map((g) => group(g, "mt-6"))}
       </nav>
       )}
 
