@@ -82,7 +82,8 @@ describe("assistant floating button", () => {
     act(() => fab.click());
     expect(document.activeElement).toBe(box);
     // Shown again: the button goes.
-    expect(screen.queryByRole("button", { name: "Ask Bois & Chiffons" })).toBeNull();
+    // Docked again: the button stays in the HTML but CSS hides it from 1280 px (no hydration mismatch).
+    expect(document.getElementById("assistant-fab")?.className).toContain("xl:hidden");
     raf.mockRestore();
     aside.remove();
   });
