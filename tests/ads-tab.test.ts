@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeNote, budgetLabel, deliveryLabel, stateLabel } from "@/components/performance/ads-tab";
+import { beforeNote, BudgetCell, budgetLabel, deliveryLabel, stateLabel } from "@/components/performance/ads-tab";
 import { GoogleAdsPicker } from "@/components/settings/source-pickers";
 import type { Connection } from "@/components/settings/api";
 import type { AdsCampaignDto, AdsTotals } from "@/shared";
@@ -44,8 +44,16 @@ describe("Ads tab: campaign status and budget (owner, 2026-12-08)", () => {
     expect(budgetLabel(c({ amount: "1000.00", period: "LIFETIME", shared: false, currency: "EUR" }))).toMatch(/^€1,000\.00 lifetime$/);
     expect(budgetLabel(c(null))).toBe("");
   });
-  it("a budget is in its own currency: a rupee budget shows ₹ on a row in euros (M-F3)", () => {
+  it("a budget in a currency with no euro rate keeps its own: a rupee budget shows ₹ on a row in euros", () => {
     expect(budgetLabel(c({ amount: "2500.00", period: "DAILY", shared: false, currency: "INR" }))).toMatch(/^₹2,500\.00 \/ day$/);
+  });
+  it("a budget converted to euros (owner 2026-12-14) shows €, the account's amount on hover and to screen readers", () => {
+    const b = { amount: "25.00", period: "DAILY" as const, shared: false, currency: "EUR", original: { amount: "2450.00", currency: "INR" } };
+    expect(budgetLabel(c(b))).toMatch(/^€25\.00 \/ day$/);
+    const html = renderToStaticMarkup(createElement(BudgetCell, { c: c(b) }));
+    expect(html).toMatch(/title="₹2,450\.00 \/ day in the ad account’s currency"/);
+    expect(html).toMatch(/<span class="sr-only"> \(₹2,450\.00 \/ day in the ad account’s currency\)<\/span>/);
+    expect(renderToStaticMarkup(createElement(BudgetCell, { c: c({ ...b, currency: "INR", amount: "2450.00", original: undefined }) }))).not.toMatch(/title=|sr-only/);
   });
   it("a Google shared budget says so", () => {
     expect(budgetLabel(c({ amount: "40.50", period: "DAILY", shared: true, currency: "EUR" }))).toMatch(/^€40\.50 \/ day \(shared\)$/);

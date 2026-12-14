@@ -52,6 +52,21 @@ export const deliveryLabel = (c: Pick<AdsCampaignDto, "deliveryStatus">) => (c.d
  */
 export const budgetLabel = (c: AdsCampaignDto) =>
   c.budget ? `${money(c.budget.amount, c.budget.currency)}${c.budget.period === "DAILY" ? " / day" : " lifetime"}${c.budget.shared ? " (shared)" : ""}` : "";
+/**
+ * A campaign's budget cell: on the report a budget converted to euros carries the ad account's own amount on hover and
+ * for screen readers (owner 2026-12-14).
+ */
+export function BudgetCell({ c }: { c: AdsCampaignDto }) {
+  const o = c.budget?.original;
+  if (!o) return <>{budgetLabel(c)}</>;
+  const own = `${budgetLabel({ ...c, budget: { ...c.budget!, amount: o.amount, currency: o.currency } })} in the ad account’s currency`;
+  return (
+    <span title={own}>
+      {budgetLabel(c)}
+      <span className="sr-only"> ({own})</span>
+    </span>
+  );
+}
 const FILTERS: { value: AdCampaignFilter; label: string }[] = [{ value: "active", label: "Ongoing" }, { value: "all", label: "All" }];
 const platformOf = (kind: string) => PLATFORM_LIST.find((p) => AD_PLATFORMS[p].kind === kind);
 /** The footnote line for each connected platform: how its purchases are counted. */
@@ -367,7 +382,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
                           {stateLabel(c.status)}
                           {c.deliveryStatus ? <span className="block text-xs">{deliveryLabel(c)}</span> : null}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{budgetLabel(c)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums"><BudgetCell c={c} /></td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.spend, c.currency)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{campaignPurchases(c.purchases)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.purchaseValue, c.currency)}</td>
