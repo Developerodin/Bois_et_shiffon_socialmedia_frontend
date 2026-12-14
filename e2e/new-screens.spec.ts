@@ -227,6 +227,7 @@ for (const size of SIZES) {
     });
 
     test("Performance report: Google Ads and Meta Ads, and old ads links land there", async ({ page }) => {
+      test.skip(!FEATURES.includes("ads"), "the ads flag is off: /ads is a 404");
       await open(page, "/performance?tab=ads", { flag: "ads" });
       await expect(page).toHaveURL(/\/ads\?tab=ads$/);
       await expect(page.getByRole("heading", { name: "Performance report", level: 1 })).toBeVisible();

@@ -2,7 +2,12 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { PerformanceTabs } from "@/components/performance/performance-tabs";
+
+// The Website view, as a stub that shows the seesSales it was given.
+vi.mock("@/components/performance/website-tab", () => ({ WebsiteTab: ({ seesSales }: { seesSales?: boolean }) => createElement("p", null, `website seesSales=${String(seesSales)}`) }));
 
 /** The Performance report (/ads) reuses the Growth reports component: Google Ads | Meta Ads, no Reports | Analytics. */
 const search = vi.hoisted(() => ({ value: "" }));
@@ -45,4 +50,20 @@ it("Growth reports keeps its title and the Reports | Analytics switch", () => {
   render(page({ page: "growth", tabs: ["reports", "search"], reports: null }));
   expect(screen.getByRole("heading", { level: 1, name: "Growth reports" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Reports" })).toBeTruthy();
+});
+
+it("passes seesSales from its own prop to the Website view, now Sales is no tab", async () => {
+  stub();
+  search.value = "tab=website";
+  render(page({ page: "growth", tabs: ["reports", "website"], reports: null, seesSales: true }));
+  expect(await screen.findByText("website seesSales=true")).toBeTruthy();
+  cleanup();
+  render(page({ page: "growth", tabs: ["reports", "website"], reports: null }));
+  expect(await screen.findByText("website seesSales=false")).toBeTruthy();
+});
+
+it("the /ads page is a 404 without the ads flag, like other flagged pages, after the brand check", () => {
+  const src = fs.readFileSync(path.join(process.cwd(), "app/(shell)/ads/page.tsx"), "utf8");
+  expect(src).toContain('requireFeature("ads", w)');
+  expect(src.indexOf('requireFeature("ads", w)')).toBeGreaterThan(src.indexOf("!shell.activeBrandId"));
 });

@@ -47,7 +47,7 @@ export function pollEvery(sources: DataSourcesDto["sources"]): number | null {
  * The view and the date range live in the URL (?tab, ?from&to; replace, not push) so a reload or a shared link lands
  * on the same view. Prints as the open tab alone (globals.css, data-print-root).
  */
-export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, initialRange, canManage, canSeeConnections, canSetBudgets, canMakeTasks, canWriteArticles, seesSales = false, reports = null }: {
+export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, initialRange, canManage, canSeeConnections, canSetBudgets = false, canMakeTasks, canWriteArticles, seesSales = false, reports = null }: {
   page: "growth" | "ads";
   workspaceId: string;
   brandId: string;
@@ -60,7 +60,7 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
   /** May read the brand's connections: the Facebook, Instagram and Threads views say whether the account is connected. */
   canSeeConnections: boolean;
   /** commercial.manage: set ad budgets (the server also needs ads.read, which the Ads tab already does). */
-  canSetBudgets: boolean;
+  canSetBudgets?: boolean;
   /** The `tasks` flag and tasks.manage: "Make a task" on a declining page. */
   canMakeTasks: boolean;
   /** The `blog` flag and content.create: "Write an article" after a content brief. */

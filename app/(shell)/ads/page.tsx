@@ -1,7 +1,7 @@
 import { Megaphone } from "lucide-react";
 import { PerformanceTabs } from "@/components/performance/performance-tabs";
 import { EmptyState } from "@/components/ui/empty-state";
-import { featureOn } from "@/lib/features";
+import { featureOn, requireFeature } from "@/lib/features";
 import { getShell } from "@/lib/server-fetch";
 import { navFor } from "@/lib/nav";
 import { adsViewsFor } from "@/lib/report-views";
@@ -28,9 +28,11 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
 
   const w = shell.activeWorkspaceId;
   const b = shell.activeBrandId;
+  // Without the ads flag the page doesn't exist (as for other flagged pages); without ads.read it says so.
+  requireFeature("ads", w);
   const can = (key: string) => shell.brandPermissions.includes(key);
-  // The ads flag and ads.read (the server checks the permission again on every route).
-  const tabs = adsViewsFor({ ads: featureOn("ads", w) && can("ads.read") });
+  // ads.read (the server checks the permission again on every route).
+  const tabs = adsViewsFor({ ads: can("ads.read") });
   if (!tabs.length) {
     return (
       <div className="mx-auto max-w-5xl">

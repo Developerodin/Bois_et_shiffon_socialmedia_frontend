@@ -94,13 +94,14 @@ export const NAV: readonly NavEntry[] = [
 
 type SidebarGroup = { id: "main" | "create" | "customers"; label: string | null; entries: NavEntry[] };
 
+/** Whether an entry shows: its flag is on and the role holds one of its perms (no `perms` given: no perm filter). */
+const shownTo = (enabled: readonly WebFeature[], perms?: readonly string[]) => (e: NavEntry) =>
+  (!e.feature || enabled.includes(e.feature)) && (!e.perm || !perms || e.perm.some((p) => perms.includes(p)));
+
 /**
  * The sidebar's lists: the main one, then Create and Customers, each only when one of its entries is enabled.
  * `perms`: the role's permissions on the business; entries needing one it lacks are left out (none given: no filter).
  */
-const shownTo = (enabled: readonly WebFeature[], perms?: readonly string[]) => (e: NavEntry) =>
-  (!e.feature || enabled.includes(e.feature)) && (!e.perm || !perms || e.perm.some((p) => perms.includes(p)));
-
 export function sidebarGroups(enabled: readonly WebFeature[], perms?: readonly string[]): SidebarGroup[] {
   const shown = shownTo(enabled, perms);
   const groups: SidebarGroup[] = [

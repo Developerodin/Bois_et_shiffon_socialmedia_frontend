@@ -63,7 +63,6 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
       initialRange={{ from: q.from, to: q.to }}
       canManage={can("integrations.manage")}
       canSeeConnections={CONNECTIONS_READ.some(can)}
-      canSetBudgets={can("commercial.manage")}
       canMakeTasks={featureOn("tasks", w) && can("tasks.manage")}
       canWriteArticles={featureOn("blog", w) && can("content.create")}
       seesSales={seesSales}
