@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Megaphone } from "lucide-react";
 import { request, settingsApi } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
@@ -22,7 +22,7 @@ import { AdsDaysSection, CampaignPeek, useCampaignParam } from "@/components/per
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
 import {
-  AD_PLATFORMS, adAccountShown, purchasesShown, type AdBudgetPlatform, type AdsCampaignsDto, type AdsDaysDto, type AdsEuros, type AdsSummaryDto, type AdsTotals,
+  AD_PLATFORMS, adAccountShown, purchasesShown, type AdBudgetPlatform, type AdCampaignFilter, type AdCampaignState, type AdsCampaignDto, type AdsCampaignsDto, type AdsDaysDto, type AdsEuros, type AdsSummaryDto, type AdsTotals,
   type DataSourceDto, type ShopRevenueOverSpend,
 } from "@/shared";
 
@@ -36,6 +36,13 @@ const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(2)}
 const purchases = (n: number | null | undefined) => (n == null ? "—" : purchasesShown(n).toLocaleString());
 
 const PLATFORM_LIST = Object.keys(AD_PLATFORMS) as AdBudgetPlatform[];
+/** A campaign's state from its last campaign read; a dash before one (owner, 2026-12-08). */
+const STATE_LABEL: Record<AdCampaignState, string> = { ACTIVE: "Active", PAUSED: "Paused", ENDED: "Ended", REMOVED: "Removed" };
+export const stateLabel = (s: AdCampaignState | null) => (s ? STATE_LABEL[s] : "—");
+/** "€25.00 / day" or "€1,000.00 lifetime"; empty when the budget sits on the ad sets (Meta). Google's shared ones say so. */
+export const budgetLabel = (c: AdsCampaignDto) =>
+  c.budget ? `${money(c.budget.amount, c.currency)}${c.budget.period === "DAILY" ? " / day" : " lifetime"}${c.budget.shared ? " (shared)" : ""}` : "";
+const FILTERS: { value: AdCampaignFilter; label: string }[] = [{ value: "active", label: "Ongoing" }, { value: "all", label: "All" }];
 const platformOf = (kind: string) => PLATFORM_LIST.find((p) => AD_PLATFORMS[p].kind === kind);
 /** The footnote line for each connected platform: how its purchases are counted. */
 export const PLATFORM_NOTE: Record<AdBudgetPlatform, string> = {
@@ -111,24 +118,39 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   // An account switched off for another one (saveAdSource) no longer counts here.
   const sources = all.filter((s) => platformOf(s.kind) === platform && s.status !== "OFF");
   const range = `${rangeQuery(from, to)}&platform=${platform}`;
+  // Ongoing by default; "All" adds paused, ended and removed ones that spent (the server falls back to the spend list
+  // for accounts whose campaigns haven't been read yet).
+  const [filter, setFilter] = useState<AdCampaignFilter>("active");
   const fetcher = useCallback(
     () =>
       Promise.all([
         request<AdsSummaryDto>(`${base}/ads/summary?${range}`),
-        request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}`),
+        request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}&status=${filter}`),
         request<AdsDaysDto>(`${base}/ads/days?${range}`),
       ]).then(([summary, c, daysView]) => ({
         range: { from, to },
+        filter,
         summary,
         campaigns: [...c.campaigns].sort((a, b) => Number(b.spend) - Number(a.spend)),
         days: daysView,
       })),
-    [base, range, from, to],
+    [base, range, from, to, filter],
   );
   const { state, reload } = useLoad(fetcher);
   useReloadWhenSynced(sources, reload);
   useReloadOnFocus(reload, state);
   const campaignParam = useCampaignParam();
+  // A ?campaign= link to a campaign Ongoing leaves out (paused, ended): switch to All once, so the panel gets its name
+  // (review L10). Once per opened campaign, so pressing Ongoing again afterwards is respected.
+  const switchedFor = useRef<string | null>(null);
+  const openKey = campaignParam.open ? `${campaignParam.open.platform}|${campaignParam.open.accountId}|${campaignParam.open.campaignId}` : null;
+  const loaded = state.kind === "ready" ? state.data : null;
+  useEffect(() => {
+    const o = campaignParam.open;
+    if (!o || !loaded || loaded.filter !== "active" || switchedFor.current === openKey) return;
+    switchedFor.current = openKey;
+    if (!loaded.campaigns.some((c) => c.platform === o.platform && c.accountId === o.accountId && c.campaignId === o.campaignId)) setFilter("all");
+  }, [openKey, loaded, campaignParam.open]);
 
   let body: ReactNode;
   if (state.kind === "loading") body = <PanelSkeleton count={5} line="ads" label="Loading ad results" />;
@@ -137,8 +159,8 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   else {
     // A range change keeps the last figures until the new ones land: dimmed and marked busy, never the new range's
     // label over the old figures at full ink (M6). Read against the figures' own range.
-    const stale = state.data.range.from !== from || state.data.range.to !== to;
-    const tab = <AdsTabBody {...{ workspaceId, brandId, platform, sources, canManage, canSetBudgets, onSourceChanged }} days={state.data.range} data={state.data} onOpenCampaign={campaignParam.show} />;
+    const stale = state.data.range.from !== from || state.data.range.to !== to || state.data.filter !== filter;
+    const tab = <AdsTabBody {...{ workspaceId, brandId, platform, sources, canManage, canSetBudgets, onSourceChanged, filter }} onFilter={setFilter} days={state.data.range} data={state.data} onOpenCampaign={campaignParam.show} />;
     // Always the same wrapper: adding and removing it would mount the tab again, and its live Meta read with it.
     body = <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50")}>{tab}</div>;
   }
@@ -151,8 +173,9 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   );
 }
 
-function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, canSetBudgets, onSourceChanged, data, onOpenCampaign }: {
+function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, canSetBudgets, onSourceChanged, data, onOpenCampaign, filter, onFilter }: {
   workspaceId: string; brandId: string; platform: AdBudgetPlatform; days: DateRange; sources: DataSourceDto[]; canManage: boolean; canSetBudgets: boolean; onSourceChanged: () => void;
+  filter: AdCampaignFilter; onFilter: (f: AdCampaignFilter) => void;
   data: { summary: AdsSummaryDto; campaigns: AdsCampaignsDto["campaigns"]; days: AdsDaysDto };
   onOpenCampaign: (c: { platform: AdBudgetPlatform; accountId: string; campaignId: string }) => void;
 }) {
@@ -219,15 +242,44 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
               </section>
             ))}
             <AdsDaysSection days={daysView} base={base} range={days} platform={platform} />
-            {campaigns.length ? (
-              <PageSection id="ads-campaigns" title="Campaigns" className="pt-2">
+            <PageSection
+              id="ads-campaigns"
+              title="Campaigns"
+              className="pt-2"
+              actions={
+                <div role="group" aria-label="Which campaigns" className="inline-flex rounded-md border border-border p-0.5 text-xs">
+                  {FILTERS.map((f) => (
+                    <button
+                      key={f.value}
+                      type="button"
+                      aria-pressed={filter === f.value}
+                      onClick={() => onFilter(f.value)}
+                      className={cn(
+                        "rounded-sm px-2.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        filter === f.value ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              }
+            >
+              {campaigns.length ? (
               <div className="-mx-5">
               <ScrollTable label="Campaigns table, scrolls">
-                {() => (
+                {(scrolled) => {
+                // The name column stays in view while the figures scroll under it (owner, 2026-12-09), as the Days
+                // table pins its day: the card's own surface, and an edge only once something is under it. The edge is
+                // a line drawn inside the cell: a box-shadow on a cell of a collapsed-border table isn't painted.
+                const pin = `sticky left-0 z-10 bg-card ${scrolled ? "after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-border" : ""}`;
+                return (
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-border text-xs text-muted-foreground">
                     <tr className="[&>th]:whitespace-nowrap">
-                      <th scope="col" className="px-5 py-2.5 font-medium">Campaign</th>
+                      <th scope="col" className={`${pin} px-5 py-2.5 font-medium max-sm:pr-3`}>Campaign</th>
+                      <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
+                      <th scope="col" className="px-3 py-2.5 text-right font-medium">Budget</th>
                       <th scope="col" className="px-3 py-2.5 text-right font-medium">Spend</th>
                       <th scope="col" className="px-3 py-2.5 text-right font-medium">Purchases</th>
                       <th scope="col" className="px-3 py-2.5 text-right font-medium">Purchase value</th>
@@ -241,7 +293,8 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
                   <tbody className="divide-y divide-border">
                     {campaigns.map((c) => (
                       <tr key={`${c.platform}:${c.accountId}:${c.campaignId}:${c.currency}`}>
-                        <td className="max-w-72 px-5 py-2.5 font-medium">
+                        {/* On a phone the pinned name takes at most about half the width; the panel it opens names it whole. */}
+                        <td className={`${pin} max-w-72 px-5 py-2.5 font-medium max-sm:max-w-44 max-sm:pr-3`}>
                           {/* Opens the campaign's days in the side panel (`?campaign=`). */}
                           <button
                             type="button"
@@ -252,6 +305,8 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
                             {c.campaignName}
                           </button>
                         </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{stateLabel(c.status)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{budgetLabel(c)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.spend, c.currency)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{campaignPurchases(c.purchases)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{money(c.purchaseValue, c.currency)}</td>
@@ -264,11 +319,14 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
                     ))}
                   </tbody>
                 </table>
-                )}
+                );
+                }}
               </ScrollTable>
               </div>
-              </PageSection>
-            ) : null}
+              ) : (
+                <p className="text-sm text-muted-foreground">{filter === "active" ? "No campaigns running now." : "No campaigns in these dates."}</p>
+              )}
+            </PageSection>
         </>
       )}
       <div className="flex flex-col gap-1 px-1">
