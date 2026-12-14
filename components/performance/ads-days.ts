@@ -157,8 +157,10 @@ export function purchasesFormat(values: number[]): (n: number) => string {
   return (n) => purchasesShown(n).toLocaleString(undefined, fractional ? { minimumFractionDigits: 1, maximumFractionDigits: 1 } : { maximumFractionDigits: 0 });
 }
 
-const whole = (n: number) => n.toLocaleString();
-const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(2)}%`);
+/** A count as people read it; a dash for none. */
+export const whole = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString());
+/** A ratio as a percent to two places (CTR); a dash for none. */
+export const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(2)}%`);
 const purchases = (n: number) => purchasesShown(n).toLocaleString();
 
 /** "1 campaign day", "3 campaign days": what the Meta funnel's `funnelMissing` counts. */

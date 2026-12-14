@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeNote, BudgetCell, budgetLabel, deliveryLabel, stateLabel } from "@/components/performance/ads-tab";
+import { beforeNote } from "@/components/performance/ads-tab";
+import { BudgetCell, budgetLabel, deliveryLabel, stateLabel } from "@/components/performance/ads-campaign-table";
 import { GoogleAdsPicker } from "@/components/settings/source-pickers";
 import type { Connection } from "@/components/settings/api";
 import type { AdsCampaignDto, AdsTotals } from "@/shared";
