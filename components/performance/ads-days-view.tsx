@@ -10,7 +10,7 @@ import { ChartCard } from "@/components/data/trend-panel";
 import { AdsPairCharts } from "@/components/performance/ads-pair-charts";
 import { adsShortReason, adsTrend, campaignParam, campaignQuery, closeHow, DEFAULT_SORT, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, roasPartialName, sortRows, syncedFrom, tableRows, withoutCampaign, type CampaignRef, type DayFigureKey, type DaySort } from "@/components/performance/ads-days";
 import { CampaignTargeting } from "@/components/performance/ads-targeting";
-import { AD_WORDS } from "@/components/performance/ad-words";
+import { AD_WORDS } from "@/shared";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";

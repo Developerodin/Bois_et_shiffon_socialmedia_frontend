@@ -13,7 +13,7 @@ import { rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { roas } from "@/lib/performance-summary";
 import { cn } from "@/lib/utils";
 import type { AdsBreakdown, AdsBreakdownDto, AdsSlice, AdsStep } from "@/shared";
-import { AD_WORDS } from "@/components/performance/ad-words";
+import { AD_WORDS } from "@/shared";
 
 /** Under this many purchases a row's cost per purchase and ROAS swing on one sale, so they aren't shown. */
 export const MIN_PURCHASES = 10;

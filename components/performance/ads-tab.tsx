@@ -19,7 +19,7 @@ import { AdsBreakdownSections } from "@/components/performance/ads-breakdown";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { AdsDaysSection, CampaignPeek, useCampaignParam } from "@/components/performance/ads-days-view";
-import { AD_WORDS } from "@/components/performance/ad-words";
+import { AD_WORDS } from "@/shared";
 import { previousRange, TILE_ORDER, tileDelta, tileSets, tileValue, type TileKey, type TileSet } from "@/components/performance/ads-tiles";
 import { brandApi, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
@@ -46,9 +46,12 @@ const DELIVERY_LABEL: Record<GoogleDeliveryStatus, string> = {
 };
 /** Google's own delivery status, on every Google campaign that was read, "Eligible" included (owner, 2026-12-09); empty for Meta. No reasons. */
 export const deliveryLabel = (c: Pick<AdsCampaignDto, "deliveryStatus">) => (c.deliveryStatus ? `Delivery: ${DELIVERY_LABEL[c.deliveryStatus]}` : "");
-/** "€25.00 / day" or "€1,000.00 lifetime"; empty when the budget sits on the ad sets (Meta). Google's shared ones say so. */
+/**
+ * "€25.00 / day" or "€1,000.00 lifetime", in the budget's own currency (the ad account's, not the row's euros);
+ * empty when the budget sits on the ad sets (Meta). Google's shared ones say so.
+ */
 export const budgetLabel = (c: AdsCampaignDto) =>
-  c.budget ? `${money(c.budget.amount, c.currency)}${c.budget.period === "DAILY" ? " / day" : " lifetime"}${c.budget.shared ? " (shared)" : ""}` : "";
+  c.budget ? `${money(c.budget.amount, c.budget.currency)}${c.budget.period === "DAILY" ? " / day" : " lifetime"}${c.budget.shared ? " (shared)" : ""}` : "";
 const FILTERS: { value: AdCampaignFilter; label: string }[] = [{ value: "active", label: "Ongoing" }, { value: "all", label: "All" }];
 const platformOf = (kind: string) => PLATFORM_LIST.find((p) => AD_PLATFORMS[p].kind === kind);
 /** The footnote line for each connected platform: how its purchases are counted. */

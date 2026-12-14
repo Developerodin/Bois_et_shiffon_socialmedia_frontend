@@ -40,12 +40,15 @@ describe("Ads tab: campaign status and budget (owner, 2026-12-08)", () => {
     expect(["ACTIVE", "PAUSED", "ENDED", "REMOVED", null].map((s) => stateLabel(s as AdsCampaignDto["status"]))).toEqual(["Active", "Paused", "Ended", "Removed", "—"]);
   });
   it("daily or lifetime in the account currency, empty when set per ad set", () => {
-    expect(budgetLabel(c({ amount: "25.00", period: "DAILY", shared: false }))).toMatch(/^€25\.00 \/ day$/);
-    expect(budgetLabel(c({ amount: "1000.00", period: "LIFETIME", shared: false }))).toMatch(/^€1,000\.00 lifetime$/);
+    expect(budgetLabel(c({ amount: "25.00", period: "DAILY", shared: false, currency: "EUR" }))).toMatch(/^€25\.00 \/ day$/);
+    expect(budgetLabel(c({ amount: "1000.00", period: "LIFETIME", shared: false, currency: "EUR" }))).toMatch(/^€1,000\.00 lifetime$/);
     expect(budgetLabel(c(null))).toBe("");
   });
+  it("a budget is in its own currency: a rupee budget shows ₹ on a row in euros (M-F3)", () => {
+    expect(budgetLabel(c({ amount: "2500.00", period: "DAILY", shared: false, currency: "INR" }))).toMatch(/^₹2,500\.00 \/ day$/);
+  });
   it("a Google shared budget says so", () => {
-    expect(budgetLabel(c({ amount: "40.50", period: "DAILY", shared: true }))).toMatch(/^€40\.50 \/ day \(shared\)$/);
+    expect(budgetLabel(c({ amount: "40.50", period: "DAILY", shared: true, currency: "EUR" }))).toMatch(/^€40\.50 \/ day \(shared\)$/);
   });
   it("Google's delivery status is always named, Eligible included; Meta campaigns and unread ones have none (owner, 2026-12-09)", () => {
     const all = ["ELIGIBLE", "LIMITED", "LEARNING", "PENDING", "NOT_ELIGIBLE", "MISCONFIGURED", "PAUSED", "ENDED", "REMOVED", "UNKNOWN", null] as const;

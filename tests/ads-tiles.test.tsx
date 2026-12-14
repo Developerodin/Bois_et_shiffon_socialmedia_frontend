@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AD_WORDS } from "@/components/performance/ad-words";
+import { AD_WORDS } from "@/shared";
 import { AdsTiles, ADS_AVERAGES_NOTE, PLATFORM_NOTE } from "@/components/performance/ads-tab";
 import { previousRange, tileDelta, tileSets, TILE_ORDER } from "@/components/performance/ads-tiles";
 import type { AdsDaysCurrency, AdsDaysDto, AdsFigures, AdsSummaryDto, AdsTotals } from "@/shared";

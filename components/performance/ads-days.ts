@@ -1,6 +1,6 @@
 import { headlineMoney } from "@/components/data/shared";
 import { averageMoney, COUNT, moneyFormat, percentFormat, PURCHASES, TIMES, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
-import { AD_WORDS } from "@/components/performance/ad-words";
+import { AD_WORDS } from "@/shared";
 import { roas } from "@/lib/performance-summary";
 import { AD_BUDGET_PLATFORMS, AD_ID, AD_PLATFORMS, purchasesShown, type AdBudgetPlatform, type AdsDaysCurrency, type AdsDaysDto, type AdsFigures, type AdsGridDay, type DataSourceDto, type DateRange } from "@/shared";
 
