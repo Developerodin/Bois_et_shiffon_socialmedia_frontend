@@ -10,6 +10,7 @@ import { averageMoney, COUNT, moneyFormat, percentFormat, PURCHASES, TIMES, type
 import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
 import { campaignParam, campaignQuery, closeHow, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, roasPartialName, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
 import { CampaignTargeting } from "@/components/performance/ads-targeting";
+import { AD_WORDS } from "@/components/performance/ad-words";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
@@ -129,16 +130,16 @@ export function adsTrend(c: AdsDaysCurrency): { days: TrendDay[]; figures: Trend
     weekly: !!c.weeks,
     days: list.map((d) => ({ day: d.day, days: d.days, partial: d.state === "partial" ? partialNote(d.missing) : null, missing: d.figures ? "None" : "Not synced yet", read: !!d.figures })),
     figures: [
-      { key: "spend", label: "Spend", values: of((f) => f.spend), total: `${headlineMoney(t.spend, cur)} in all`, ...moneyFormat(cur) },
-      { key: "purchases", label: "Purchases", values: of((f) => f.purchases), total: `${purchases(t.purchases)} in all`, ...PURCHASES },
-      { key: "purchaseValue", label: "Purchase value", values: of((f) => f.purchaseValue), total: `${headlineMoney(t.purchaseValue, cur)} in all`, ...moneyFormat(cur) },
-      { key: "roas", label: "ROAS", values: of((f) => f.roas), total: `${roas(t.roas)} overall`, ...TIMES },
-      { key: "costPerPurchase", label: "Cost per purchase", values: of((f) => f.costPerPurchase), total: average(t.costPerPurchase), ...averageMoney(cur) },
-      { key: "impressions", label: "Impressions", values: of((f) => f.impressions), total: `${whole(t.impressions)} in all`, ...COUNT },
-      { key: "clicks", label: "Clicks", values: of((f) => f.clicks), total: `${whole(t.clicks)} in all`, ...COUNT },
-      { key: "ctr", label: "CTR", values: of((f) => f.ctr), total: `${pct(t.ctr)} overall`, ...percentFormat(2) },
-      { key: "cpc", label: "CPC", values: of((f) => f.cpc), total: average(t.cpc), ...averageMoney(cur) },
-      { key: "cpm", label: "CPM", values: of((f) => f.cpm), total: average(t.cpm), ...averageMoney(cur) },
+      { key: "spend", label: AD_WORDS.spend, values: of((f) => f.spend), total: `${headlineMoney(t.spend, cur)} in all`, ...moneyFormat(cur) },
+      { key: "purchases", label: AD_WORDS.purchases, values: of((f) => f.purchases), total: `${purchases(t.purchases)} in all`, ...PURCHASES },
+      { key: "purchaseValue", label: AD_WORDS.purchaseValue, values: of((f) => f.purchaseValue), total: `${headlineMoney(t.purchaseValue, cur)} in all`, ...moneyFormat(cur) },
+      { key: "roas", label: AD_WORDS.roas, values: of((f) => f.roas), total: `${roas(t.roas)} overall`, ...TIMES },
+      { key: "costPerPurchase", label: AD_WORDS.costPerPurchase, values: of((f) => f.costPerPurchase), total: average(t.costPerPurchase), ...averageMoney(cur) },
+      { key: "impressions", label: AD_WORDS.impressions, values: of((f) => f.impressions), total: `${whole(t.impressions)} in all`, ...COUNT },
+      { key: "clicks", label: AD_WORDS.clicks, values: of((f) => f.clicks), total: `${whole(t.clicks)} in all`, ...COUNT },
+      { key: "ctr", label: AD_WORDS.ctr, values: of((f) => f.ctr), total: `${pct(t.ctr)} overall`, ...percentFormat(2) },
+      { key: "cpc", label: AD_WORDS.cpc, values: of((f) => f.cpc), total: average(t.cpc), ...averageMoney(cur) },
+      { key: "cpm", label: AD_WORDS.cpm, values: of((f) => f.cpm), total: average(t.cpm), ...averageMoney(cur) },
     ],
   };
 }
@@ -223,14 +224,14 @@ function CampaignTotals({ t }: { t: AdsFigures }) {
   return (
     // Four columns only when the panel body is wide enough (container query, S12): never values touching. Type a step smaller than Stat's, so amounts in the millions fit; a longer one wraps.
     <div data-draw className="grid grid-cols-2 gap-x-4 gap-y-4 rounded-xl bg-muted/40 px-4 py-3 [overflow-wrap:anywhere] [&_.text-2xl]:text-xl [&>*]:min-w-0 @xl:grid-cols-4">
-      <Stat label="Spend" value={headlineMoney(t.spend, c)} />
-      <Stat label="Purchases" value={purchases(t.purchases)} />
-      <Stat label="Purchase value" value={headlineMoney(t.purchaseValue, c)} />
-      <Stat label="ROAS" value={roas(t.roas)} />
-      <Stat label="Cost per purchase" value={headlineMoney(t.costPerPurchase, c)} />
-      <Stat label="CTR" value={pct(t.ctr)} />
-      <Stat label="CPC" value={headlineMoney(t.cpc, c)} />
-      <Stat label="CPM" value={headlineMoney(t.cpm, c)} />
+      <Stat label={AD_WORDS.spend} value={headlineMoney(t.spend, c)} />
+      <Stat label={AD_WORDS.purchases} value={purchases(t.purchases)} />
+      <Stat label={AD_WORDS.purchaseValue} value={headlineMoney(t.purchaseValue, c)} />
+      <Stat label={AD_WORDS.roas} value={roas(t.roas)} />
+      <Stat label={AD_WORDS.costPerPurchase} value={headlineMoney(t.costPerPurchase, c)} />
+      <Stat label={AD_WORDS.ctr} value={pct(t.ctr)} />
+      <Stat label={AD_WORDS.cpc} value={headlineMoney(t.cpc, c)} />
+      <Stat label={AD_WORDS.cpm} value={headlineMoney(t.cpm, c)} />
     </div>
   );
 }

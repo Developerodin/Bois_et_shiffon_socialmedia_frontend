@@ -40,7 +40,7 @@ export function AnalyticsMetricGrid({ count, children, label }: { count: number;
  */
 export function AnalyticsMetricCard({ label, value, hint, comparison, days, plain = false, format = fmt, about, before, delta, missing: why = "Not available", fit = false }: {
   label: string; value: number | null; hint?: string; comparison?: Comparison | null; days?: number; plain?: boolean;
-  format?: (v: number) => string; about?: string; before?: string; delta?: string | null; missing?: string; fit?: boolean;
+  format?: (v: number) => string; about?: string; before?: string; delta?: ReactNode; missing?: string; fit?: boolean;
 }) {
   const missing = value == null;
   const figure = missing ? "—" : <RollingNumber className="block" text={format(value)} />;
@@ -53,7 +53,7 @@ export function AnalyticsMetricCard({ label, value, hint, comparison, days, plai
       {about ? <dd className="text-sm tabular-nums text-muted-foreground">about <RollingNumber text={about} /></dd> : null}
       {comparison && !missing && days ? <Change value={value} comparison={comparison} days={days} /> : null}
       {missing ? <dd className="mt-1 text-xs text-muted-foreground">{why}</dd> : hint && !plain ? <dd className="mt-1 text-xs leading-snug text-muted-foreground text-pretty">{hint}</dd> : null}
-      {before !== undefined ? <dd className="mt-1 text-xs tabular-nums text-muted-foreground">{delta ? `${delta} · ` : ""}was {before}</dd> : null}
+      {before !== undefined ? <dd className="mt-1 text-xs tabular-nums text-muted-foreground">{delta ? <>{delta} · </> : null}was {before}</dd> : null}
     </div>
   );
 }
