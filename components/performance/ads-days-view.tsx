@@ -54,6 +54,14 @@ const DAY_COLUMNS: { key: DayFigureKey; cell: (f: AdsFigures, cur: string, purch
   { key: "cpm", cell: (f, c) => money(f.cpm, c) },
   { key: "costPerPurchase", cell: (f, c) => money(f.costPerPurchase, c) },
 ];
+/**
+ * Meta's funnel after Cost per order, as the Days export (DAYS_EXPORT_COLUMNS, R4): "—" for a day (or total) with a
+ * campaign day not read yet. Meta only: Google has no funnel (owner Q9).
+ */
+const FUNNEL_COLUMNS: typeof DAY_COLUMNS = [
+  { key: "addsToCart", cell: (f) => (f.addsToCart == null ? "—" : whole(f.addsToCart)) },
+  { key: "paymentInfo", cell: (f) => (f.paymentInfo == null ? "—" : whole(f.paymentInfo)) },
+];
 
 /** "sorted by Orders, highest first", "sorted by day, newest first". */
 const sortWords = (s: DaySort) =>
@@ -90,8 +98,12 @@ function SortHead({ label, k, sort, onSort, className }: { label: string; k: Day
  * Numbers right-aligned and tabular. Its own scroll past ~12 rows with the header row sticky; sideways with the day
  * column pinned, a fade on the right edge while there is more, and a shadow on the pinned column once scrolled.
  */
-export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** What the table sits on: the pinned and sticky cells must match it. */ surface?: "card" | "background" }) {
+export function DaysTable({ c, surface = "card", funnel = false }: {
+  c: AdsDaysCurrency; /** What the table sits on: the pinned and sticky cells must match it. */ surface?: "card" | "background";
+  /** Meta's tab: Add to carts and Payment info after Cost per order. */ funnel?: boolean;
+}) {
   const [sort, setSort] = useState<DaySort>(DEFAULT_SORT);
+  const columns = funnel ? [...DAY_COLUMNS, ...FUNNEL_COLUMNS] : DAY_COLUMNS;
   const rows = sortRows(tableRows(c), sort);
   const weekly = !!c.weeks;
   const cur = c.currency;
@@ -109,12 +121,12 @@ export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** Wha
         {(scrolled) => {
           const pin = `sticky left-0 ${bg} ${scrolled ? "shadow-[1px_0_0_var(--border),4px_0_6px_-4px_rgb(0_0_0/0.12)]" : "shadow-[1px_0_0_var(--border)]"}`;
           return (
-            <table className="w-full min-w-[56rem] text-left text-sm">
+            <table className={`w-full ${funnel ? "min-w-[64rem]" : "min-w-[56rem]"} text-left text-sm`}>
               <caption className="sr-only">{weekly ? "Weeks" : "Days"}, {said}</caption>
               <thead className={`sticky top-0 z-20 ${bg} text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]`}>
                 <tr>
                   <SortHead label={weekly ? "Week" : "Day"} k="day" sort={sort} onSort={onSort} className={`${pin} z-30 min-w-[11rem] px-5 py-1.5 text-left max-sm:px-3`} />
-                  {DAY_COLUMNS.map((col) => (
+                  {columns.map((col) => (
                     <SortHead key={col.key} label={AD_WORDS[col.key]} k={col.key} sort={sort} onSort={onSort} className="px-3 py-1.5 text-right" />
                   ))}
                 </tr>
@@ -134,7 +146,7 @@ export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** Wha
                           </span>
                         ) : null}
                       </th>
-                      {DAY_COLUMNS.map((col) => (
+                      {columns.map((col) => (
                         <td key={col.key} className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{col.cell(d.figures!, cur, fmt)}</td>
                       ))}
                     </tr>
@@ -144,7 +156,7 @@ export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** Wha
               <tfoot className={`sticky bottom-0 z-20 ${bg} font-medium shadow-[0_-1px_0_var(--border)]`}>
                 <tr>
                   <th scope="row" className={`${pin} z-30 min-w-[11rem] whitespace-nowrap px-5 py-2.5 text-left max-sm:px-3`}>{weekly ? "Grand total (all days)" : "Grand total"}</th>
-                  {DAY_COLUMNS.map((col) => (
+                  {columns.map((col) => (
                     <td key={col.key} className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{col.cell(c.totals, cur, fmt)}</td>
                   ))}
                 </tr>
@@ -184,7 +196,7 @@ export function AdsDaysSection({ days, base, range, platform }: { days: AdsDaysD
               <ExportCsvButton url={`${base}/ads/export?format=csv&view=days&${q}`} label="Export days to CSV" filename={`${AD_PLATFORMS[platform].slug}-days-${range.from}-${range.to}.csv`} />
             </div>
           </div>
-          <DaysTable c={c} />
+          <DaysTable c={c} funnel={platform === "META"} />
         </section>
       </ChartCard>
     </div>

@@ -116,7 +116,7 @@ export function tableRows(c: AdsDaysCurrency): (AdsGridDay & { days?: number })[
 }
 
 /** The Days table's sort: by day, or by one figure (plan R1). */
-export type DayFigureKey = "purchases" | "spend" | "impressions" | "purchaseValue" | "cpc" | "clicks" | "roas" | "ctr" | "cpm" | "costPerPurchase";
+export type DayFigureKey = "purchases" | "spend" | "impressions" | "purchaseValue" | "cpc" | "clicks" | "roas" | "ctr" | "cpm" | "costPerPurchase" | "addsToCart" | "paymentInfo";
 export type DaySort = { key: "day" | DayFigureKey; dir: "asc" | "desc" };
 /** Newest first, until a column is picked. */
 export const DEFAULT_SORT: DaySort = { key: "day", dir: "desc" };
