@@ -59,11 +59,14 @@ export function AdsPairCharts({ c, platform, dataFrom }: { c: AdsDaysCurrency; p
   return (
     <div className="@container">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @min-[48rem]:grid-cols-2">
+        {/* Owner 2026-12-14: Meta's funnel chart takes the full width, so its two companions pair up below it (no gap). */}
         {pairCharts(c, platform).map((x) => (
-          <ChartCard key={x.id} label={x.title}>
-            <DayStack days={x.days} weekly={x.weekly} title={x.title} plots={x.plots} shortReason={x.shortReason} partialKey={partialKey(x.weekly)} dataFrom={dataFrom} />
-            {x.notes?.map((n) => <p key={n} className="-mt-2 text-xs text-muted-foreground">{n}</p>)}
-          </ChartCard>
+          <div key={x.id} className={x.id === "f" ? "grid min-w-0 @min-[48rem]:col-span-2" : "grid min-w-0"}>
+            <ChartCard label={x.title}>
+              <DayStack days={x.days} weekly={x.weekly} title={x.title} plots={x.plots} shortReason={x.shortReason} partialKey={partialKey(x.weekly)} dataFrom={dataFrom} />
+              {x.notes?.map((n) => <p key={n} className="-mt-2 text-xs text-muted-foreground">{n}</p>)}
+            </ChartCard>
+          </div>
         ))}
       </div>
     </div>
