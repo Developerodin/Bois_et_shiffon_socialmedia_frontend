@@ -173,7 +173,8 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
       request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}&status=${filter}`),
       request<AdsDaysDto>(`${base}/ads/days?${range}`),
       // The previous period's clicks, impressions, CTR and CPC for the tiles' "was" (R1; R2's summary carries them).
-      request<AdsDaysDto>(`${base}/ads/days?${rangeQuery(before.from, before.to)}&platform=${platform}`),
+      // Never fails the tab: without it those four tiles say "was —".
+      request<AdsDaysDto>(`${base}/ads/days?${rangeQuery(before.from, before.to)}&platform=${platform}`).catch(() => null),
     ]).then(([summary, c, daysView, prevDays]) => ({
       range: { from, to },
       filter,
@@ -223,7 +224,7 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
 function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, canSetBudgets, onSourceChanged, data, onOpenCampaign, filter, onFilter }: {
   workspaceId: string; brandId: string; platform: AdBudgetPlatform; days: DateRange; sources: DataSourceDto[]; canManage: boolean; canSetBudgets: boolean; onSourceChanged: () => void;
   filter: AdCampaignFilter; onFilter: (f: AdCampaignFilter) => void;
-  data: { summary: AdsSummaryDto; campaigns: AdsCampaignsDto["campaigns"]; days: AdsDaysDto; prevDays: AdsDaysDto };
+  data: { summary: AdsSummaryDto; campaigns: AdsCampaignsDto["campaigns"]; days: AdsDaysDto; prevDays: AdsDaysDto | null };
   onOpenCampaign: (c: { platform: AdBudgetPlatform; accountId: string; campaignId: string }) => void;
 }) {
   const base = brandApi(workspaceId, brandId);
