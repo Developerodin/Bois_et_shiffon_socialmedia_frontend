@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Maximize2, Minimize2, Sparkles, SquarePen, X } from "lucide-react";
-import { ASSISTANT_TOGGLE_ID, useAssistant } from "@/components/shell/assistant-state";
+import { Maximize2, Minimize2, PanelRightClose, Sparkles, SquarePen, X } from "lucide-react";
+import { ASSISTANT_FAB_ID, ASSISTANT_TOGGLE_ID, useAssistant } from "@/components/shell/assistant-state";
 import { useXl } from "@/lib/media-query";
 import { SHELL_STROKE } from "@/components/shell/icon";
 import { ChatPane, type ChatSlots } from "@/components/workspace/chat-pane";
@@ -40,8 +40,11 @@ export function AssistantPanel(p: Props) {
   const wide = useXl();
   const pathname = usePathname();
   const search = useSearchParams();
-  const docked = wide && assistantDocks(pathname);
-  const { open, setOpen } = useAssistant();
+  const { open, setOpen, hidden, setHidden } = useAssistant();
+  // Hidden, a docking page treats the panel as a closed drawer: off-screen, inert, out of the page's flow, and the
+  // same element, so the conversation, a draft and a streaming reply carry on (owner 2026-12-14).
+  const canDock = wide && assistantDocks(pathname);
+  const docked = canDock && !hidden;
   const ref = useRef<HTMLElement>(null);
   const wasOpen = useRef(false);
   const shown = docked || open;
@@ -56,9 +59,9 @@ export function AssistantPanel(p: Props) {
   useEffect(() => {
     if (shown) return;
     // Hiding makes the panel inert: move focus out first, or it falls to the page's body.
-    if (ref.current?.contains(document.activeElement)) document.getElementById(ASSISTANT_TOGGLE_ID)?.focus();
+    if (ref.current?.contains(document.activeElement)) document.getElementById(canDock ? ASSISTANT_FAB_ID : ASSISTANT_TOGGLE_ID)?.focus();
     setExpanded(false);
-  }, [shown]);
+  }, [shown, canDock]);
   useEffect(() => {
     setExpanded(false);
   }, [pathname]);
@@ -154,9 +157,25 @@ export function AssistantPanel(p: Props) {
         </button>
         {/* A card like every other panel (DESIGN_SYSTEM §4): white, bordered, on the page background, not painted onto it. */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm max-sm:rounded-none max-sm:border-0 max-sm:shadow-none">
-          <Body {...p} docked={docked} page={page} channel={chatChannel(page, search)} expanded={expanded} onExpand={() => (expanded ? collapse() : setExpanded(true))} />
+          <Body {...p} docked={docked} page={page} channel={chatChannel(page, search)} expanded={expanded} onExpand={() => (expanded ? collapse() : setExpanded(true))} onHide={() => setHidden(true)} />
         </div>
       </aside>
+      {canDock && hidden ? (
+        // A plain branded button, not a small chat: fixed to the window, above the page, clear of the bottom-right edge.
+        <button
+          id={ASSISTANT_FAB_ID}
+          type="button"
+          onClick={() => {
+            setHidden(false);
+            requestAnimationFrame(() => ref.current?.focus());
+          }}
+          aria-label="Ask Bois & Chiffons"
+          title="Ask Bois & Chiffons"
+          className="fixed right-6 bottom-6 z-40 grid size-14 place-items-center rounded-full bg-accent text-accent-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+        >
+          <Sparkles className="size-6" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+        </button>
+      ) : null}
     </>
   );
 }
@@ -173,7 +192,8 @@ function Body({
   channel,
   expanded,
   onExpand,
-}: Props & { docked: boolean; page: string | null; channel: string | null; expanded: boolean; onExpand: () => void }) {
+  onHide,
+}: Props & { docked: boolean; page: string | null; channel: string | null; expanded: boolean; onExpand: () => void; onHide: () => void }) {
   // One line: cut short with the full name on hover rather than wrapping the header.
   const title = (
     <h2 title="Bois & Chiffons" className="truncate text-lg leading-tight font-semibold text-foreground">
@@ -242,6 +262,18 @@ function Body({
           >
             <SquarePen className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
           </button>
+          {/* Docked only (the drawer has its own Close): puts the column away; the floating button brings it back. */}
+          {docked && !expanded ? (
+            <button
+              type="button"
+              onClick={onHide}
+              aria-label="Hide chat"
+              title="Hide chat"
+              className="hidden size-9 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-muted pointer-coarse:size-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:translate-y-px xl:grid"
+            >
+              <PanelRightClose className="size-5" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
       </div>
     ),
