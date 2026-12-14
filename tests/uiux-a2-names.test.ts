@@ -33,6 +33,15 @@ describe("one name per agent and page", () => {
   it("keeps Echo pointing at Connections", () => {
     expect(byId("echo").href).toBe("/settings?tab=connections");
   });
+  it("links Products and All documents from the Overview's Context panel, now they are off the sidebar", () => {
+    const ws = read("components/workspace/workspace.tsx");
+    const pane = ws.slice(ws.indexOf("function ContextPane("), ws.indexOf("/* ───────────── Centre: home"));
+    expect(pane).toMatch(/<Link href="\/products"[^>]*>\s*Products\s*<\/Link>/);
+    expect(pane).toMatch(/<Link href="\/context"[^>]*>\s*All documents\s*<\/Link>/);
+    // All documents sits in the Documents section, so it shows under the same rule (show.docs, agents.read).
+    const docs = pane.slice(pane.indexOf('aria-labelledby="docs-h"'), pane.indexOf('aria-labelledby="comp-h"'));
+    expect(docs).toContain("All documents");
+  });
   it("never says Scout in visible copy", () => {
     expect(read("components/workspace/workspace.tsx")).not.toContain("Scout reads");
   });
