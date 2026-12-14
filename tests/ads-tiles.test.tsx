@@ -2,7 +2,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AdsTiles, ADS_AVERAGES_NOTE, PLATFORM_NOTE } from "@/components/performance/ads-tab";
-import { previousRange, tileDelta, tileSets, TILE_ORDER, type TileFigures } from "@/components/performance/ads-tiles";
+import { tileDelta, tileSets, TILE_ORDER, type TileFigures } from "@/components/performance/ads-tiles";
 import type { AdsFigures, AdsReport, AdsSummaryDto, AdsTotals } from "@/shared";
 
 const totals = (currency: string, spend: string, purchases = 4): AdsTotals => ({ currency, spend, purchases, purchaseValue: "400.00", roas: 4, costPerPurchase: "25.00" });
@@ -29,10 +29,6 @@ const labels = (html: string) => [...html.matchAll(/<dt class="[^"]*">([^<]+)<\/
 const tiles = (s: AdsSummaryDto, platform: "GOOGLE" | "META") => renderToStaticMarkup(h(AdsTiles, { sets: tileSets(s, platform), platform }));
 
 describe("ads tiles (R2: the summary's report, in euros)", () => {
-  it("the previous range is the same length, just before (the server's previousRange rule)", () => {
-    expect(previousRange({ from: "2026-11-01", to: "2026-11-28" })).toEqual({ from: "2026-10-04", to: "2026-10-31" });
-  });
-
   it("order and words per tab: Meta leads with #Campaigns, #Active, then Orders; Google keeps Cost first, the counts last", () => {
     expect(labels(tiles(summary(), "META"))).toEqual(["#Campaigns", "#Active", "Orders", "Order value", "Cost", "ROAS", "Cost per order", "Clicks", "Impressions", "CTR", "Average CPC"]);
     expect(labels(tiles(summary(), "GOOGLE"))).toEqual(["Cost", "Orders", "Order value", "ROAS", "Cost per order", "Clicks", "Impressions", "CTR", "Average CPC", "#Campaigns", "#Active"]);
@@ -72,6 +68,20 @@ describe("ads tiles (R2: the summary's report, in euros)", () => {
     expect(html).toContain("27% · was 15");
     expect(html).not.toContain("100% · was €450");
     expect(html).toContain("was €450");
+  });
+
+  it("a previous period with every amount unrated: the figures say was —, never an invented €0; the counts compare", () => {
+    const s = summary({ report: report({ now: [figures("EUR", 50, 1000)], previous: [figures("INR", 40, 1000)], noRate: { now: [], previous: ["2026-10-05"] } }) });
+    const html = tiles(s, "META");
+    expect(html).not.toContain("was €0.00");
+    expect(html).toMatch(/Cost<\/dt>.*?was —/);
+    expect(html).toMatch(/Clicks<\/dt>.*?was —/);
+    expect(html).toContain("27% · was 15"); // #Campaigns 11 vs 15
+  });
+
+  it("a previous period with no ad days at all (and nothing unrated) still reads 0", () => {
+    const html = tiles(summary({ report: report({ previous: [] }) }), "META");
+    expect(html).toMatch(/Clicks<\/dt>.*?was 0/);
   });
 
   it("coverage comes from the platform's own byPlatform entry", () => {

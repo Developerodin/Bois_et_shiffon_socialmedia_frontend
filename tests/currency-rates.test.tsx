@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const list = (extra: AdminCurrencyRates["currencies"] = []): AdminCurrencyRates => ({
   currencies: [
-    { currency: "INR", inUse: true, history: [{ perEur: "98", effectiveFrom: "1970-01-01", setBy: null, createdAt: "2026-12-14T00:00:00Z" }] },
+    { currency: "INR", inUse: true, history: [{ perEur: "98", effectiveFrom: "2000-01-01", setBy: null, createdAt: "2026-12-14T00:00:00Z" }] },
     { currency: "USD", inUse: true, history: [] },
     ...extra,
   ],
@@ -33,7 +33,7 @@ it("lists INR with its rate and every currency in use, one without a rate saying
   stub(() => new Response("{}"));
   render(createElement(CurrencyRates));
   const inr = await screen.findByRole("listitem", { name: "INR rates" });
-  expect(inr.textContent).toContain("1 EUR = 98 INR since 1 Jan 1970");
+  expect(inr.textContent).toContain("1 EUR = 98 INR since 1 Jan 2000");
   expect(inr.textContent).toContain("Used by an ad account");
   expect(within(inr).getByRole("textbox", { name: "1 EUR in INR" }).getAttribute("placeholder")).toBe("98"); // the current rate as a hint
   expect(inr.textContent).toContain("History (1)");

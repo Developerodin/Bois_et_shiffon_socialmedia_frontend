@@ -1,5 +1,5 @@
-import { addDays, change, rangeDays } from "@/lib/data-api";
-import { REPORT_CURRENCY, type AdBudgetPlatform, type AdsCounts, type AdsFigures, type AdsSummaryDto, type DateRange } from "@/shared";
+import { change } from "@/lib/data-api";
+import { REPORT_CURRENCY, type AdBudgetPlatform, type AdsCounts, type AdsFigures, type AdsSummaryDto } from "@/shared";
 
 /** The figures a tile can show: the report's figures, and the counts #Campaigns and #Active (R2). */
 export type FigureKey = "spend" | "purchases" | "purchaseValue" | "roas" | "costPerPurchase" | "clicks" | "impressions" | "ctr" | "cpc";
@@ -17,15 +17,14 @@ export const TILE_ORDER: Record<AdBudgetPlatform, TileKey[]> = {
 };
 export const COUNT_WORDS = { campaigns: "#Campaigns", active: "#Active" } as const;
 
-/** The same number of days right before `range` (the server's previousRange rule). */
-export const previousRange = (r: DateRange): DateRange => ({ from: addDays(r.from, -rangeDays(r)), to: addDays(r.from, -1) });
-
 /**
  * One currency's tiles. `compare`: the platform's own history covers the previous period (else no "was").
  * `figureDeltas`: false when either period has days whose amounts stayed in their own currency for want of a rate,
- * so the euro figures don't compare like with like (the counts still do).
+ * so the euro figures don't compare like with like (the counts still do). `prevFigures`: false when the period before
+ * has no figures in this currency because its amounts all lacked a rate: its figures read "was —" (never an invented
+ * 0), the counts' "was" stays.
  */
-export type TileSet = { currency: string; now: TileFigures; prev: TileFigures | null; compare: boolean; figureDeltas: boolean };
+export type TileSet = { currency: string; now: TileFigures; prev: TileFigures | null; compare: boolean; figureDeltas: boolean; prevFigures: boolean };
 
 const withCounts = (f: AdsFigures, c: AdsCounts): TileFigures => ({ ...f, campaigns: c.campaigns, active: c.active });
 
@@ -41,7 +40,7 @@ export function tileSets(summary: AdsSummaryDto, platform: AdBudgetPlatform): Ti
     return summary.totals.map((t) => {
       const before = summary.previous.find((p) => p.currency === t.currency);
       const bare = (x: typeof t): TileFigures => ({ ...x, clicks: null, impressions: null, ctr: null, cpc: null, cpm: null });
-      return { currency: t.currency, now: bare(t), prev: before ? bare(before) : null, compare, figureDeltas: true };
+      return { currency: t.currency, now: bare(t), prev: before ? bare(before) : null, compare, figureDeltas: true, prevFigures: true };
     });
   }
   const unrated = r.noRate.now.length > 0 || r.noRate.previous.length > 0;
@@ -49,14 +48,17 @@ export function tileSets(summary: AdsSummaryDto, platform: AdBudgetPlatform): Ti
   // The euro set always exists (the counts live on it), even when every amount stayed in its own currency.
   const now = r.now.some((f) => f.currency === REPORT_CURRENCY) ? r.now : [empty(REPORT_CURRENCY), ...r.now];
   return now.map((f, i) => {
-    const before = r.previous.find((p) => p.currency === f.currency) ?? (i === 0 ? empty(f.currency) : null);
+    const found = r.previous.find((p) => p.currency === f.currency);
     const first = i === 0;
+    // No euro entry before: a quiet period reads 0, but one whose amounts all lacked a rate has no euro figures.
+    const before = found ?? (first ? empty(f.currency) : null);
     return {
       currency: f.currency,
       now: first ? withCounts(f, r.counts.now) : f,
       prev: before ? (first ? withCounts(before, r.counts.previous) : before) : null,
       compare,
       figureDeltas: !unrated,
+      prevFigures: !!found || r.noRate.previous.length === 0,
     };
   });
 }

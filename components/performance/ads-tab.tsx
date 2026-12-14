@@ -89,8 +89,8 @@ export function beforeNote(summary: AdsSummaryDto, synced: AdsDaysDto["synced"])
 }
 /**
  * How the amounts were made (R2, with the owner's admin-set rates): in euros, each day at the rate set for that day;
- * the days some amounts stayed in their own currency for want of a rate, by name (a few, then a count); and when only
- * the period before had such days, that the changes are hidden. Null for an older server without the report.
+ * the days some amounts stayed in their own currency for want of a rate, by name (a few, then a count); and, whenever
+ * either period has such days (the figures' deltas hide then), that the changes are hidden. Null for an older server.
  */
 export function reportNote(summary: AdsSummaryDto): string | null {
   const r = summary.report;
@@ -99,7 +99,7 @@ export function reportNote(summary: AdsSummaryDto): string | null {
   const n = r.noRate.now;
   if (n.length) {
     const named = n.slice(0, 5).map(dayLabel).join(", ");
-    parts.push(`No euro rate is set for ${n.length === 1 ? "1 day" : `${n.length} days`} (${named}${n.length > 5 ? `, and ${n.length - 5} more` : ""}): those amounts are shown in their own currency.`);
+    parts.push(`No euro rate is set for ${n.length === 1 ? "1 day" : `${n.length} days`} (${named}${n.length > 5 ? `, and ${n.length - 5} more` : ""}): those amounts are shown in their own currency, and the changes are hidden.`);
   } else if (r.noRate.previous.length) parts.push("Some days of the period before have no euro rate, so the changes are hidden.");
   return parts.join(" ");
 }
@@ -144,7 +144,7 @@ export function AdsTiles({ sets, platform }: { sets: TileSet[]; platform: AdBudg
               const t = TILE[k];
               const counted = k === "campaigns" || k === "active";
               const d = s.compare && (counted || s.figureDeltas) ? tileDelta(k, s.now, s.prev) : null;
-              const before = tileValue(k, s.prev);
+              const before = counted || s.prevFigures ? tileValue(k, s.prev) : null;
               return (
                 <AnalyticsMetricCard
                   key={k}

@@ -12,7 +12,7 @@ import { errorMessage, settingsApi } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import type { AdminCurrencyRates, CurrencyRateDto } from "@/shared";
 
-/** "1 Jan 1970": rates span years, so the year is always written. */
+/** "1 Jan 2000": rates span years, so the year is always written. */
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const dayLabel = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
 

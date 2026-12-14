@@ -83,7 +83,7 @@ it("the report note: euros at the day's set rate; days without a rate named, a f
   const report = (now: string[], previous: string[] = []) => ({ ...base, report: { now: [], previous: [], counts: { now: { campaigns: 0, active: null }, previous: { campaigns: 0, active: null } }, noRate: { now, previous } } });
   expect(reportNote(base)).toBeNull();
   expect(reportNote(report([]))).toBe("In euros, each day at the rate set for that day.");
-  expect(reportNote(report(["2026-11-09"]))).toMatch(/No euro rate is set for 1 day \(9 Nov 2026\): those amounts are shown in their own currency\.$/);
+  expect(reportNote(report(["2026-11-09"]))).toMatch(/No euro rate is set for 1 day \(9 Nov 2026\): those amounts are shown in their own currency, and the changes are hidden\.$/);
   const seven = ["01", "02", "03", "04", "05", "06", "07"].map((d) => `2026-11-${d}`);
   expect(reportNote(report(seven))).toMatch(/7 days \(1 Nov 2026, 2 Nov 2026, 3 Nov 2026, 4 Nov 2026, 5 Nov 2026, and 2 more\)/);
   expect(reportNote(report([], ["2026-10-30"]))).toMatch(/period before have no euro rate, so the changes are hidden\.$/);
