@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Camera, Clapperboard, Images, Inbox, LayoutDashboard, Menu, PenSquare, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
+import { Camera, ChevronLeft, ChevronRight, Clapperboard, Images, Inbox, Menu, PenSquare, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { finishNavigation, usePendingHref } from "@/components/nav/nav-progress";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
@@ -18,9 +19,10 @@ import { AccountMenu } from "@/components/workspace/account-menu";
 import type { WebFeature } from "@/lib/features";
 import { AGENT_ORDER_KEY, applyOrder, move, parseOrder } from "@/lib/agent-order";
 import { activeIdFor, agentEntries, sidebarGroups, type NavEntry } from "@/lib/nav";
+import { isCollapseShortcut, setSidebarCollapsed, useSidebarCollapsed } from "@/lib/sidebar-collapse";
 import { cn } from "@/lib/utils";
 
-const NAV_ICONS: Record<string, LucideIcon> = { overview: LayoutDashboard,
+const NAV_ICONS: Record<string, LucideIcon> = {
   automations: Workflow,
   library: Images,
   photoshoot: Camera,
@@ -48,8 +50,75 @@ type Props = {
 
 const row =
   "flex items-center gap-3 rounded-2xl text-sm transition-colors active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+/** The rounded icon container of an agent row (and the Overview's), 36 px; collapsed, the row is just this, centred. */
+const iconRow = "h-11 px-2 collapsed:px-1.5 pointer-coarse:h-[52px]";
 
-function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, canCreateBrand, platformAdmin, features, perms, workspacePerms, user }: Props) {
+type Tip = { label: string; top: number; left: number };
+
+/**
+ * The collapsed sidebar's tooltips: the item's name beside it, on hover and on keyboard focus (not on a mouse click's
+ * focus). Escape hides it; the pointer can cross the 8 px gap onto it without it closing (WCAG 1.4.13). It repeats the
+ * link's own name (its label stays in the link as sr-only text), so screen readers already have it: no aria-describedby.
+ * One at a time, fixed to the window in a portal: the nav scrolls and fades its bottom edge, which would clip it.
+ */
+function useRailTip(enabled: boolean) {
+  const [tip, setTip] = useState<Tip | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!enabled) setTip(null);
+  }, [enabled]);
+  useEffect(() => {
+    if (!tip) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setTip(null);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [tip]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const show = (label: string, wrapper: Element) => {
+    window.clearTimeout(timer.current);
+    const r = (wrapper.querySelector("a, button") ?? wrapper).getBoundingClientRect();
+    setTip({ label, top: r.top + r.height / 2, left: r.right + 8 });
+  };
+  const later = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setTip(null), 120);
+  };
+  const hide = () => {
+    window.clearTimeout(timer.current);
+    setTip(null);
+  };
+  /** Spread on the element around the link or button. */
+  const tipFor = (label: string) =>
+    enabled
+      ? {
+          onPointerEnter: (e: PointerEvent<HTMLElement>) => e.pointerType !== "touch" && show(label, e.currentTarget),
+          onPointerLeave: later,
+          onFocus: (e: FocusEvent<HTMLElement>) => e.target.matches(":focus-visible") && show(label, e.currentTarget),
+          onBlur: hide,
+        }
+      : {};
+  const node = tip
+    ? createPortal(
+        <div
+          role="tooltip"
+          onPointerEnter={() => window.clearTimeout(timer.current)}
+          onPointerLeave={later}
+          style={{ top: tip.top, left: tip.left }}
+          className="fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-lg border border-border bg-popover px-2.5 py-1.5 text-xs font-medium text-popover-foreground shadow-md"
+        >
+          {tip.label}
+        </div>,
+        document.body,
+      )
+    : null;
+  return { tipFor, hideTip: hide, tipNode: node };
+}
+
+/** `rail`: the docked desktop sidebar, the one that collapses; the phone sheet always shows it expanded. */
+function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, canCreateBrand, platformAdmin, features, perms, workspacePerms, user, rail = false }: Props & { rail?: boolean }) {
+  const collapsedNow = useSidebarCollapsed();
+  const collapsed = rail && collapsedNow;
+  const { tipFor, hideTip, tipNode } = useRailTip(collapsed);
   const pathname = usePathname();
   const search = useSearchParams();
   const agentList = agentEntries(features, perms, workspacePerms);
@@ -84,22 +153,24 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
   };
   // The Overview first, then the agents, then the rest of the main list (Automations, Blog) and Create and Customers.
   const [main, ...others] = sidebarGroups(features, perms);
+  const overview = main.entries[0];
   const below = [{ ...main, entries: main.entries.slice(1) }, ...others].filter((g) => g.entries.length > 0);
   const group = (g: (typeof others)[number], className?: string) => (
     <div key={g.id} className={className}>
-      {g.label ? <p className="mb-2 px-5 text-xs text-muted-foreground">{g.label}</p> : null}
-      <ul className="mr-7 ml-5">
+      {/* Collapsed, the heading goes (the Create label hides) and the spacing alone sets the group apart; readers keep it. */}
+      {g.label ? <p className="mb-2 px-5 text-xs text-muted-foreground collapsed:sr-only">{g.label}</p> : null}
+      <ul className="mr-7 ml-5 collapsed:mx-3">
         {g.entries.map((e) => {
           const Icon = NAV_ICONS[e.id];
           return (
-            <li key={e.id}>
+            <li key={e.id} {...tipFor(e.label)}>
               <Link
                 href={e.href}
                 aria-current={isActive(e) ? "page" : undefined}
-                className={cn(row, "h-10 px-3 pointer-coarse:h-12", isShown(e) ? "bg-accent ring-1 ring-inset ring-control text-foreground" : "text-muted-foreground hover:bg-muted")}
+                className={cn(row, "h-10 px-3 pointer-coarse:h-12 collapsed:justify-center collapsed:px-0", isShown(e) ? "bg-accent ring-1 ring-inset ring-control text-foreground" : "text-muted-foreground hover:bg-muted")}
               >
                 {Icon ? <Icon className="size-5 shrink-0" strokeWidth={SHELL_STROKE} aria-hidden="true" /> : null}
-                {e.label}
+                <span className="collapsed:sr-only">{e.label}</span>
               </Link>
             </li>
           );
@@ -110,13 +181,14 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
 
   return (
     <>
-      {/* Same 72 px band as the top bar (h-18), so the wordmark lines up with the breadcrumb. */}
-      <div className="flex h-18 shrink-0 items-center px-5">
+      {/* Same 72 px band as the top bar (h-18), so the wordmark lines up with the breadcrumb. Collapsed: the B&C mark (the app icon). */}
+      <div className="flex h-18 shrink-0 items-center px-5 collapsed:justify-center collapsed:px-0">
         <Link href="/" aria-label="Bois & Chiffons, Overview" className="inline-block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <BrandLogo height={46} priority />
+          <BrandLogo height={46} priority className="collapsed:hidden" />
+          {rail ? <Image src="/icon.png" alt="" width={40} height={40} className="hidden size-10 rounded-xl collapsed:block" /> : null}
         </Link>
       </div>
-      <div className="mt-3 px-5">
+      <div className="mt-3 px-5 collapsed:flex collapsed:justify-center collapsed:px-0" {...tipFor(brands.find((b) => b.id === activeBrandId)?.displayName ?? "Select business")}>
         <BrandSwitcher
           workspaceId={activeWorkspaceId}
           brands={brands}
@@ -127,32 +199,48 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
 
       {/* No workspace (a platform-only account): the business pages have nothing to show, so offer the one place that works. */}
       {!activeWorkspaceId ? (
-        <nav aria-label="Workspace" className="mt-6 min-h-0 flex-1 overflow-y-auto px-5 pb-4">
-          <p className="px-3 text-sm text-muted-foreground">
+        <nav aria-label="Workspace" className="mt-6 min-h-0 flex-1 overflow-y-auto px-5 pb-4 collapsed:px-3">
+          <p className="px-3 text-sm text-muted-foreground collapsed:sr-only">
             You aren&apos;t in a workspace yet. {platformAdmin ? "Platform admin is available below." : "Ask a workspace owner to invite you."}
           </p>
           {platformAdmin ? (
+            <span className="block" {...tipFor("Platform admin")}>
             <Link
               href="/admin"
               aria-current={pathname.startsWith("/admin") ? "page" : undefined}
-              className={cn(row, "mt-3 h-12 px-3", pathname.startsWith("/admin") ? "bg-accent ring-1 ring-inset ring-control text-foreground" : "text-muted-foreground hover:bg-muted")}
+              className={cn(row, "mt-3 h-12 px-3 collapsed:justify-center collapsed:px-0", pathname.startsWith("/admin") ? "bg-accent ring-1 ring-inset ring-control text-foreground" : "text-muted-foreground hover:bg-muted")}
             >
               <ShieldCheck className="size-5 shrink-0" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-              Platform admin
+              <span className="collapsed:sr-only">Platform admin</span>
             </Link>
+            </span>
           ) : null}
         </nav>
       ) : (
       // pb-6 matches the 24 px fade at the bottom edge: rows fade out under the footer mid-scroll, and the last one clears it at the end.
-      <nav aria-label="Workspace" className="mt-6 min-h-0 flex-1 overflow-y-auto scroll-pb-6 pb-6 [mask-image:linear-gradient(to_bottom,#000_calc(100%-1.5rem),transparent)]">
-        {group({ ...main, entries: main.entries.slice(0, 1) })}
+      <nav aria-label="Workspace" onScroll={hideTip} className="mt-6 min-h-0 flex-1 overflow-x-hidden overflow-y-auto scroll-pb-6 pb-6 [mask-image:linear-gradient(to_bottom,#000_calc(100%-1.5rem),transparent)]">
+        {/* The Overview heads the list in Pulse's old pink icon, the agents' container (owner, 2026-12-14); a gap, no heading. */}
+        {overview ? (
+          <ul className="mx-5 collapsed:mx-3">
+            <li {...tipFor(overview.label)}>
+              <Link
+                href={overview.href}
+                aria-current={isActive(overview) ? "page" : undefined}
+                className={cn(row, iconRow, isShown(overview) ? "bg-accent ring-1 ring-inset ring-control" : "hover:bg-muted")}
+              >
+                <Image src="/overview.svg" alt="" width={36} height={36} className="size-9 shrink-0" />
+                <span className="truncate font-medium text-foreground collapsed:sr-only">{overview.label}</span>
+              </Link>
+            </li>
+          </ul>
+        ) : null}
 
-        <p className="mt-6 mb-2 px-5 text-xs text-muted-foreground">Your agents</p>
-        <ul className="mx-5">
+        <ul className="mx-5 mt-3 collapsed:mx-3">
           {agents.map((e, i) => {
             return (
               <li
                 key={e.id}
+                {...tipFor(e.soon ? `${e.label} · ${e.role} · Soon` : `${e.label} · ${e.role}`)}
                 draggable
                 onDragStart={(ev) => {
                   setDragId(e.id);
@@ -182,10 +270,10 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
                     refocus.current = e.id;
                     reorder(i, ev.key === "ArrowUp" ? i - 1 : i + 1);
                   }}
-                  className={cn(row, "h-11 px-2 pointer-coarse:h-[52px]", isShown(e) ? "bg-accent ring-1 ring-inset ring-control" : "hover:bg-muted")}
+                  className={cn(row, iconRow, isShown(e) ? "bg-accent ring-1 ring-inset ring-control" : "hover:bg-muted")}
                 >
                   <Image src={`/agents/${e.id}.svg`} alt="" width={36} height={36} draggable={false} className="size-9 shrink-0" />
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 collapsed:sr-only">
                     <span className="flex items-center gap-2">
                       <span className="truncate font-medium text-foreground">{e.label}</span>
                       {e.soon ? (
@@ -204,7 +292,31 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
       )}
 
       {/* No Help and support row: the repo has no help page and no support address in its environment. */}
-      <div className="mx-5 border-t border-border py-3">
+      <div className="mx-5 border-t border-border py-3 collapsed:mx-3">
+        {rail ? (
+          // Above the account row (owner's mockup): "‹ Collapse", collapsed "›". Its name says what it does; display:none
+          // drops the other one, so it is right before hydration too. aria-expanded comes from React, after hydration.
+          <span className="mb-2 block collapsed:flex collapsed:justify-center" {...tipFor("Expand sidebar (Ctrl+B)")}>
+            <button
+              type="button"
+              aria-controls="sidebar"
+              aria-expanded={!collapsed}
+              aria-keyshortcuts="Control+B"
+              onClick={() => {
+                hideTip();
+                setSidebarCollapsed(!collapsed);
+              }}
+              className={cn(row, "h-10 w-full px-3 text-muted-foreground hover:bg-muted hover:text-foreground collapsed:size-10 collapsed:justify-center collapsed:border collapsed:border-control collapsed:px-0")}
+            >
+              <ChevronLeft className="size-5 shrink-0 collapsed:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+              <ChevronRight className="hidden size-5 shrink-0 collapsed:block" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+              <span aria-hidden="true" className="collapsed:hidden">Collapse</span>
+              <span className="sr-only collapsed:hidden">Collapse sidebar</span>
+              <span className="sr-only hidden collapsed:inline">Expand sidebar</span>
+            </button>
+          </span>
+        ) : null}
+        <span className="block" {...tipFor(user.name ?? user.email ?? "Account")}>
         <AccountMenu
           name={user.name}
           email={user.email}
@@ -215,16 +327,38 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
           activeWorkspaceId={activeWorkspaceId}
           digest={features.includes("digest")}
         />
+        </span>
       </div>
+      {tipNode}
     </>
   );
 }
 
-/** From 1280 px up: the fixed sidebar. Below that (phones and tablets) the same body lives in MobileNav's sheet, so the page keeps the width. */
+/**
+ * From 1280 px up: the fixed sidebar, collapsible to a 72 px icon rail (its button or Ctrl+B; lib/sidebar-collapse.ts).
+ * Below that (phones and tablets) the same body lives in MobileNav's sheet, always expanded, so the page keeps the width.
+ */
 export function Sidebar(props: Props) {
+  const collapsed = useSidebarCollapsed();
+  const wide = useXl();
+  useEffect(() => {
+    if (!wide) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isCollapseShortcut(e)) return;
+      e.preventDefault();
+      setSidebarCollapsed(!collapsed);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [wide, collapsed]);
   return (
-    <aside aria-label="Sidebar" className="hidden h-full w-[232px] shrink-0 flex-col bg-card xl:flex">
-      <SidebarBody {...props} />
+    <aside
+      id="sidebar"
+      aria-label="Sidebar"
+      data-rail
+      className="hidden h-full w-[232px] shrink-0 flex-col overflow-hidden bg-card transition-[width] duration-200 ease-out motion-reduce:transition-none collapsed:w-[72px] xl:flex"
+    >
+      <SidebarBody {...props} rail />
     </aside>
   );
 }

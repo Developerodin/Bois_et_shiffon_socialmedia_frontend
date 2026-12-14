@@ -36,8 +36,9 @@ type Props = {
   canCreate: boolean;
 };
 
+// Collapsed sidebar (globals.css `collapsed:`): a 44 px square with the business's initial; the name is in its tooltip.
 const SIDEBAR_BOX =
-  "flex h-11 w-[180px] items-center gap-2 rounded-2xl border border-control bg-card px-3 text-sm font-medium text-foreground";
+  "flex h-11 w-[180px] items-center gap-2 rounded-2xl border border-control bg-card px-3 text-sm font-medium text-foreground collapsed:w-11 collapsed:justify-center collapsed:px-0";
 
 function SidebarSwitcher({ workspaceId, brands, activeBrandId, canCreate }: Omit<Props, "workspaceId"> & { workspaceId: string }) {
   const router = useRouter();
@@ -52,7 +53,7 @@ function SidebarSwitcher({ workspaceId, brands, activeBrandId, canCreate }: Omit
     const create = (
       <button type="button" aria-haspopup="dialog" className={`${SIDEBAR_BOX} cursor-pointer active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
         <Plus className="size-4 text-disabled" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-        <span className="truncate">Create a business</span>
+        <span className="truncate collapsed:sr-only">Create a business</span>
       </button>
     );
     return canCreate ? (
@@ -61,7 +62,7 @@ function SidebarSwitcher({ workspaceId, brands, activeBrandId, canCreate }: Omit
         <NewBrandDialog workspaceId={workspaceId} trigger={create} />
       </UntilHydrated>
     ) : (
-      <span className={`${SIDEBAR_BOX} text-muted-foreground`}>No business yet</span>
+      <span className={`${SIDEBAR_BOX} text-muted-foreground collapsed:hidden`}>No business yet</span>
     );
   }
 
@@ -78,10 +79,10 @@ function SidebarSwitcher({ workspaceId, brands, activeBrandId, canCreate }: Omit
           <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-accent text-xs font-semibold text-primary-strong" aria-hidden="true">
             {active.displayName.charAt(0).toUpperCase()}
           </span>
-          <span className="min-w-0 flex-1 truncate text-left">
+          <span className="min-w-0 flex-1 truncate text-left collapsed:hidden">
             {switching ? `Switching to ${brands.find((b) => b.id === target)?.displayName ?? "business"}…` : active.displayName}
           </span>
-          <ChevronDown className="size-4 shrink-0 text-disabled" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+          <ChevronDown className="size-4 shrink-0 text-disabled collapsed:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" />
         </button>
   );
 

@@ -3,6 +3,7 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import { Suspense } from "react";
 import { ConnectionBanner } from "@/components/net/connection-banner";
 import { NavProgress } from "@/components/nav/nav-progress";
+import { COLLAPSE_SCRIPT } from "@/lib/sidebar-collapse";
 import "./globals.css";
 
 const inter = Inter({
@@ -26,7 +27,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    // suppressHydrationWarning: COLLAPSE_SCRIPT may add data-sidebar to <html> before React hydrates it.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Before first paint: a remembered collapsed sidebar renders collapsed, with no flash (lib/sidebar-collapse.ts). */}
+        {/* A constant from our own code with no outside input, so the no-danger rule's XSS risk is absent here. */}
+        {/* eslint-disable-next-line react/no-danger */}
+        <script dangerouslySetInnerHTML={{ __html: COLLAPSE_SCRIPT }} />
+      </head>
       <body className={`${inter.variable} ${jetbrainsMono.variable} antialiased`}>
         {/* Suspense: it reads the URL's query, which would otherwise stop static pages being prerendered. */}
         <Suspense fallback={null}>
