@@ -4,7 +4,8 @@ import path from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AdsCampaignTable } from "@/components/performance/ads-campaign-table";
+import { AdsCampaignTable, REACH_ERROR, REACH_RECONNECT } from "@/components/performance/ads-campaign-table";
+import { DAY_YEAR } from "@/components/data/day-axis";
 import { AdsTab } from "@/components/performance/ads-tab";
 import type { AdBudgetPlatform, AdCampaignFilter, AdsAdSetDto, AdsCampaignDto, AdsReachDto, DataSourceDto } from "@/shared";
 
@@ -47,9 +48,9 @@ const answer = (reach: Reply) => {
   }));
   return () => asked.filter((u) => u.includes("/ads/reach"));
 };
-const table = (over: { platform?: AdBudgetPlatform; campaigns?: AdsCampaignDto[]; filter?: AdCampaignFilter; from?: string } = {}) =>
+const table = (over: { platform?: AdBudgetPlatform; campaigns?: AdsCampaignDto[]; filter?: AdCampaignFilter; from?: string; syncedThrough?: string | null } = {}) =>
   h(AdsCampaignTable, {
-    base: "/api/v1/workspaces/w/brands/b", platform: over.platform ?? "META", range: { from: over.from ?? "2026-11-01", to: "2026-11-28" },
+    base: "/api/v1/workspaces/w/brands/b", platform: over.platform ?? "META", range: { from: over.from ?? "2026-11-01", to: "2026-11-28" }, syncedThrough: over.syncedThrough ?? "2026-11-28",
     campaigns: over.campaigns ?? CAMPAIGNS, filter: over.filter ?? "active", onFilter: () => {}, onOpenCampaign: () => {},
   });
 const row = (name: string) => screen.getByText(name).closest("tr")!;
@@ -104,15 +105,17 @@ describe("ad sets inside Meta campaigns", () => {
     render(table({ platform: "GOOGLE", campaigns: [campaign("g1", "Search brand", "10.00", { platform: "GOOGLE", accountId: "123" })] }));
     expect(screen.queryByRole("button", { name: /^Ad sets of / })).toBeNull();
     expect(screen.queryByRole("button", { name: "Expand all" })).toBeNull();
-    expect(screen.queryByText("Export ad sets")).toBeNull();
+    expect(screen.queryByText("Export ad sets to Excel")).toBeNull();
     expect(heads()).not.toContain("Reach");
     expect(reach()).toHaveLength(0);
   });
 
-  it("Meta has an Export ad sets button", () => {
+  it("Meta has an Export ad sets to Excel button, hidden when there are no campaigns", () => {
     answer({ status: 200, body: REACH });
-    render(table());
-    expect(screen.getByText("Export ad sets")).toBeTruthy();
+    const view = render(table());
+    expect(screen.getByText("Export ad sets to Excel")).toBeTruthy();
+    view.rerender(table({ campaigns: [] }));
+    expect(screen.queryByText("Export ad sets to Excel")).toBeNull();
   });
 });
 
@@ -149,6 +152,34 @@ describe("reach and frequency: their own read, merged by id", () => {
     expect(screen.queryByText(/token abc/)).toBeNull();
   });
 
+  it("409 (Meta's login needs reconnecting): its own fixed line saying to reconnect", async () => {
+    answer({ status: 409, body: { detail: "Meta's access expired" } });
+    render(table());
+    expect(await screen.findByText(REACH_RECONNECT)).toBeTruthy();
+    expect(screen.queryByText(REACH_ERROR)).toBeNull();
+    expect(cells(row("TOF | Catalogue | Sale")).slice(-2)).toEqual(["—", "—"]);
+  });
+
+  it("a newer synced day asks again (the held days may have grown); nothing else does", async () => {
+    const reach = answer({ status: 200, body: REACH });
+    const view = render(table());
+    await waitFor(() => expect(reach()).toHaveLength(1));
+    view.rerender(table({ syncedThrough: "2026-11-29" }));
+    await waitFor(() => expect(reach()).toHaveLength(2));
+  });
+
+  it("held days ending before the range asked: one line naming them; none when they cover it", async () => {
+    answer({ status: 200, body: { reach: { ...REACH.reach!, range: { from: "2026-11-01", to: "2026-11-10" } } } });
+    render(table());
+    const said = `Reach and frequency for ${DAY_YEAR.formatRange(new Date("2026-11-01T00:00:00Z"), new Date("2026-11-10T00:00:00Z"))}, the days synced so far.`;
+    expect(await screen.findByText((_, el) => el?.tagName === "P" && el.textContent === said)).toBeTruthy();
+    cleanup();
+    answer({ status: 200, body: REACH });
+    render(table());
+    await waitFor(() => expect(cells(row("TOF | Catalogue | Sale")).slice(-2)).toEqual(["200", "2.4"]));
+    expect(screen.queryByText(/^Reach and frequency for /)).toBeNull();
+  });
+
   it("403 hides the columns", async () => {
     answer({ status: 403, body: { detail: "Forbidden" } });
     render(table());
@@ -174,11 +205,14 @@ describe("the Grand total", () => {
     expect(within(total).queryByText("300")).toBeNull();
   });
 
-  it("one total per currency when rows are in several (amounts never added across currencies)", () => {
+  it("one total per currency when rows are in several (amounts never added across currencies); the euro one first, with the account's reach", async () => {
     answer({ status: 200, body: REACH });
-    render(table({ campaigns: [CAMPAIGNS[1], campaign("c5", "Rupee days", "900.00", { currency: "INR" })] }));
-    expect(screen.getByText("Grand total in EUR (shown rows)")).toBeTruthy();
-    expect(screen.getByText("Grand total in INR (shown rows)")).toBeTruthy();
+    // The rupee row first (more spend): its total still comes after the euro one.
+    render(table({ campaigns: [campaign("c5", "Rupee days", "900.00", { currency: "INR" }), CAMPAIGNS[1]] }));
+    const totals = [...document.querySelectorAll("tfoot tr")];
+    expect(totals.map((t) => t.querySelector("th")!.textContent)).toEqual(["Grand total in EUR (shown rows)", "Grand total in INR (shown rows)"]);
+    await waitFor(() => expect(within(totals[0] as HTMLElement).getByText("250")).toBeTruthy());
+    expect(within(totals[1] as HTMLElement).queryByText(/whole account/)).toBeNull();
   });
 });
 

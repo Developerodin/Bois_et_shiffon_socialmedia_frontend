@@ -4,7 +4,8 @@ import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { money } from "@/components/data/shared";
 import { pct, purchasesFormat, whole } from "@/components/performance/ads-days";
-import { request } from "@/components/settings/api";
+import { DAY_YEAR } from "@/components/data/day-axis";
+import { ApiError, request } from "@/components/settings/api";
 import { useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
 import { PageSection } from "@/components/ui/page-section";
@@ -13,7 +14,7 @@ import { rangeQuery, type DateRange } from "@/lib/data-api";
 import { roas } from "@/lib/performance-summary";
 import { cn } from "@/lib/utils";
 import {
-  AD_PLATFORMS, AD_WORDS, adAccountShown, type AdBudgetPlatform, type AdCampaignFilter, type AdCampaignState, type AdsCampaignDto, type AdsReach, type AdsReachDto,
+  AD_PLATFORMS, AD_WORDS, REPORT_CURRENCY, adAccountShown, type AdBudgetPlatform, type AdCampaignFilter, type AdCampaignState, type AdsCampaignDto, type AdsReach, type AdsReachDto,
   type GoogleDeliveryStatus,
 } from "@/shared";
 
@@ -51,14 +52,16 @@ const FILTERS: { value: AdCampaignFilter; label: string }[] = [{ value: "active"
 
 /** The reach columns' one line when Meta's read failed: fixed words, never the server's. */
 export const REACH_ERROR = "Reach and frequency couldn't be read from Meta just now, so they show —.";
+/** The same when Meta's login has to be connected again (a 409 from ads/reach): a retry won't help. */
+export const REACH_RECONNECT = "Reach and frequency need Meta Ads to be reconnected, so they show —. Reconnect it in Connections.";
 
 /** The figures a row of the table shows, campaign, ad set or Grand total alike. */
 type RowFigures = Pick<AdsCampaignDto, "currency" | "spend" | "purchases" | "purchaseValue" | "roas" | "costPerPurchase" | "impressions" | "clicks" | "ctr" | "cpc">;
 
 const cents = (v: string) => Math.round(Number(v) * 100);
 /**
- * The Grand total of the shown campaign rows (C-L3), one per currency (amounts are never added across currencies), in
- * the rows' order of first appearance: cost, orders, order value, clicks and impressions summed (money in whole cents),
+ * The Grand total of the shown campaign rows (C-L3), one per currency (amounts are never added across currencies),
+ * REPORT_CURRENCY's first (the row that carries the whole account's reach), then the rows' order of first appearance: cost, orders, order value, clicks and impressions summed (money in whole cents),
  * the ratios worked out from those sums, never averaged. Ad set rows are parts of their campaign, so they aren't added
  * again. Reach is never summed (unique people can't be): the total row shows the whole account's.
  */
@@ -68,7 +71,7 @@ export function shownTotals(rows: AdsCampaignDto[]): RowFigures[] {
     const t = by.get(r.currency) ?? { spend: 0, value: 0, purchases: 0, impressions: 0, clicks: 0 };
     by.set(r.currency, { spend: t.spend + cents(r.spend), value: t.value + cents(r.purchaseValue), purchases: t.purchases + r.purchases, impressions: t.impressions + r.impressions, clicks: t.clicks + r.clicks });
   }
-  return [...by].map(([currency, t]) => {
+  return [...by].sort(([a], [b]) => Number(b === REPORT_CURRENCY) - Number(a === REPORT_CURRENCY)).map(([currency, t]) => {
     const purchases = Math.round(t.purchases * 100) / 100;
     return {
       currency, spend: (t.spend / 100).toFixed(2), purchases, purchaseValue: (t.value / 100).toFixed(2),
@@ -84,22 +87,38 @@ export function shownTotals(rows: AdsCampaignDto[]): RowFigures[] {
 /**
  * Reach and frequency for the range (GET ads/reach, a live Meta read kept 15 minutes on the server): their own load,
  * keyed on the range only, so the Ongoing/All switch never asks again (P-F6), and started once the table is on screen,
- * never inside the tab's own requests. `show` false: Google, or no permission (403 hides the columns). `cells` gives
- * "…" while loading (or while the answer is for another range), "—" on an error or where Meta sent no number.
+ * never inside the tab's own requests; asked again when the Meta account's synced day moves (the held days may have
+ * grown). `show` false: Google, or no permission (403 hides the columns). `cells` gives "…" while loading (or while
+ * the answer is for another range), "—" on an error or where Meta sent no number. `problem`: the fixed line to show
+ * (409 asks to reconnect). `held`: the days the numbers cover when they stop before the range asked, else null.
  */
-function useReach(base: string, platform: AdBudgetPlatform, range: DateRange) {
+function useReach(base: string, platform: AdBudgetPlatform, range: DateRange, syncedThrough: string | null) {
   const { from, to } = range;
-  const fetcher = useCallback(() => request<AdsReachDto>(`${base}/ads/reach?${rangeQuery(from, to)}`).then((dto) => ({ from, to, dto })), [base, from, to]);
+  const fetcher = useCallback(
+    () => request<AdsReachDto>(`${base}/ads/reach?${rangeQuery(from, to)}`).then(
+      (dto) => ({ from, to, dto, reconnect: false }),
+      // A login to reconnect is its own answer, with its own words: trying again won't help.
+      (e: unknown) => { if (e instanceof ApiError && e.status === 409) return { from, to, dto: { reach: null } as AdsReachDto, reconnect: true }; throw e; },
+    ),
+    // syncedThrough: not in the URL, but a newer synced day can widen the held days.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [base, from, to, syncedThrough],
+  );
   const { state } = useLoad(platform === "META" ? fetcher : null);
   const show = platform === "META" && state.kind !== "forbidden";
-  const ready = state.kind === "ready" && state.data.from === from && state.data.to === to ? state.data.dto.reach : undefined;
-  const failed = state.kind === "error";
+  const current = state.kind === "ready" && state.data.from === from && state.data.to === to ? state.data : null;
+  const reconnect = !!current?.reconnect;
+  const ready = current && !reconnect ? current.dto.reach : undefined;
+  const failed = state.kind === "error" || reconnect;
+  const r = ready?.range;
+  const held = r && r.to < to ? r : null;
   const cells = (r: AdsReach | null | undefined): [string, string] =>
     failed ? ["—", "—"]
     : ready === undefined ? ["…", "…"]
     : [r?.reach == null ? "—" : r.reach.toLocaleString(), r?.frequency == null ? "—" : r.frequency.toFixed(1)];
   return {
-    show, failed, cells,
+    show, failed, cells, held,
+    problem: reconnect ? REACH_RECONNECT : failed ? REACH_ERROR : null,
     campaign: (id: string) => cells(ready?.campaigns[id]),
     adSet: (id: string) => cells(ready?.adSets[id]),
     account: () => cells(ready?.account),
@@ -132,14 +151,15 @@ function FigureCells({ f, purchases }: { f: RowFigures; purchases: (n: number) =
  * Grand total sums the shown campaign rows (shownTotals); its reach and frequency are the whole account's.
  * Ceiling: every ad set row is rendered (hidden until opened), a few hundred per account; past that, render on open.
  */
-export function AdsCampaignTable({ base, platform, range, campaigns, filter, onFilter, onOpenCampaign }: {
+export function AdsCampaignTable({ base, platform, range, syncedThrough = null, campaigns, filter, onFilter, onOpenCampaign }: {
   base: string; platform: AdBudgetPlatform; range: DateRange;
+  /** The Meta account's last synced day: a newer one asks for reach again. */ syncedThrough?: string | null;
   campaigns: AdsCampaignDto[];
   filter: AdCampaignFilter; onFilter: (f: AdCampaignFilter) => void;
   onOpenCampaign: (c: { platform: AdBudgetPlatform; accountId: string; campaignId: string }) => void;
 }) {
   const campaignPurchases = purchasesFormat(campaigns.map((c) => c.purchases));
-  const reach = useReach(base, platform, range);
+  const reach = useReach(base, platform, range, syncedThrough);
   const uid = useId();
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const keyOf = (c: AdsCampaignDto) => `${c.platform}:${c.accountId}:${c.campaignId}:${c.currency}`;
@@ -182,8 +202,8 @@ export function AdsCampaignTable({ base, platform, range, campaigns, filter, onF
               {allOpen ? "Collapse all" : "Expand all"}
             </button>
           ) : null}
-          {platform === "META" ? (
-            <ExportCsvButton url={`${base}/ads/export?format=xlsx&view=adsets&${rangeQuery(range.from, range.to)}&platform=META`} label="Export ad sets" filename={`${AD_PLATFORMS.META.slug}-adsets-${range.from}-${range.to}.xlsx`} />
+          {platform === "META" && campaigns.length ? (
+            <ExportCsvButton url={`${base}/ads/export?format=xlsx&view=adsets&${rangeQuery(range.from, range.to)}&platform=META`} label="Export ad sets to Excel" filename={`${AD_PLATFORMS.META.slug}-adsets-${range.from}-${range.to}.xlsx`} />
           ) : null}
         </div>
       }
@@ -301,7 +321,12 @@ export function AdsCampaignTable({ base, platform, range, campaigns, filter, onF
         );
         }}
       </ScrollTable>
-      {reach.show && reach.failed ? <p className="px-5 pt-2 text-xs text-muted-foreground">{REACH_ERROR}</p> : null}
+      {reach.show && reach.problem ? <p className="px-5 pt-2 text-xs text-muted-foreground">{reach.problem}</p> : null}
+      {reach.show && reach.held ? (
+        <p className="px-5 pt-2 text-xs text-muted-foreground">
+          Reach and frequency for {DAY_YEAR.formatRange(new Date(`${reach.held.from}T00:00:00Z`), new Date(`${reach.held.to}T00:00:00Z`))}, the days synced so far.
+        </p>
+      ) : null}
       </div>
       ) : (
         <p className="text-sm text-muted-foreground">{filter === "active" ? "No campaigns running now." : "No campaigns in these dates."}</p>

@@ -284,7 +284,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         <>
             <AdsTiles sets={tileSets(summary, platform)} platform={platform} />
             <AdsDaysSection days={daysView} base={base} range={days} platform={platform} />
-            <AdsCampaignTable base={base} platform={platform} range={days} campaigns={campaigns} filter={filter} onFilter={onFilter} onOpenCampaign={onOpenCampaign} />
+            <AdsCampaignTable base={base} platform={platform} range={days} syncedThrough={sources.map((s) => s.syncedThrough).filter((d): d is string => !!d).sort().at(-1) ?? null} campaigns={campaigns} filter={filter} onFilter={onFilter} onOpenCampaign={onOpenCampaign} />
         </>
       )}
       <div className="flex flex-col gap-1 px-1">
