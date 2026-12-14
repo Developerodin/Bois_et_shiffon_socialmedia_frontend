@@ -775,12 +775,13 @@ function ContextPane({
 
         {show.docs && (
         <section aria-labelledby="docs-h" className="px-5 py-4">
-          <div className="flex items-baseline justify-between gap-2">
+          {/* Wraps under the heading where the panel is narrow, rather than clipping the link. */}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
             <h2 id="docs-h" className="flex items-center gap-2 text-sm font-semibold">
               Documents <span className="rounded-full bg-muted px-1.5 text-xs font-normal text-muted-foreground">{docs?.docs.filter((d) => d.latest).length ?? 0}</span>
             </h2>
             {/* Business context left the sidebar (owner, 2026-12-14): its page from here. */}
-            <Link href="/context" className="rounded py-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Link href="/context" className="whitespace-nowrap rounded py-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               All documents
             </Link>
           </div>
