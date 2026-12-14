@@ -174,7 +174,8 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   const fetcher = useCallback(() => {
     return Promise.all([
       request<AdsSummaryDto>(`${base}/ads/summary?${range}`),
-      request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}&status=${filter}`),
+      // Meta's campaigns carry their ad sets (R4); Google has none.
+      request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}&status=${filter}${platform === "META" ? "&adsets=1" : ""}`),
       request<AdsDaysDto>(`${base}/ads/days?${range}`),
     ]).then(([summary, c, daysView]) => ({
       range: { from, to },
@@ -183,7 +184,7 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
       campaigns: [...c.campaigns].sort((a, b) => Number(b.spend) - Number(a.spend)),
       days: daysView,
     }));
-  }, [base, range, from, to, filter]);
+  }, [base, range, from, to, filter, platform]);
   const { state, reload } = useLoad(fetcher);
   useReloadWhenSynced(sources, reload);
   useReloadOnFocus(reload, state);
@@ -283,7 +284,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         <>
             <AdsTiles sets={tileSets(summary, platform)} platform={platform} />
             <AdsDaysSection days={daysView} base={base} range={days} platform={platform} />
-            <AdsCampaignTable campaigns={campaigns} filter={filter} onFilter={onFilter} onOpenCampaign={onOpenCampaign} />
+            <AdsCampaignTable base={base} platform={platform} range={days} campaigns={campaigns} filter={filter} onFilter={onFilter} onOpenCampaign={onOpenCampaign} />
         </>
       )}
       <div className="flex flex-col gap-1 px-1">
