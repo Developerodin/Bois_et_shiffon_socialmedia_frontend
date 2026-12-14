@@ -41,7 +41,7 @@ test.describe("owner", () => {
     // No "Your agents" heading (owner, 2026-12-14): the agents are the list after the Overview's.
     await expect(nav.getByText("Your agents", { exact: true })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: /^Pulse/ })).toHaveCount(0);
-    const listed = (await nav.locator(":scope > ul:nth-of-type(2) > li a").allInnerTexts()).map((t) => t.trim().split(/\s/)[0]);
+    const listed = (await nav.locator("ul[data-agents] > li a").allInnerTexts()).map((t) => t.trim().split(/\s/)[0]);
     expect(listed).toEqual(AGENTS.filter((n) => !FLAGGED.includes(n) || listed.includes(n)));
     for (const name of AGENTS) {
       const row = navLink(page, name);

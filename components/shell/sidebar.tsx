@@ -222,7 +222,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
           {rail ? <Image src="/icon.png" alt="" width={40} height={40} className="hidden size-10 rounded-xl collapsed:block" /> : null}
         </Link>
       </div>
-      <div className="mt-3 px-5 collapsed:flex collapsed:justify-center collapsed:px-0" {...tipFor(brands.find((b) => b.id === activeBrandId)?.displayName ?? "Select business")}>
+      <div className="mt-3 px-5 collapsed:flex collapsed:justify-center collapsed:px-0" {...tipFor((brands.find((b) => b.id === activeBrandId) ?? brands[0])?.displayName ?? (canCreateBrand ? "Create a business" : "No business yet"))}>
         <BrandSwitcher
           workspaceId={activeWorkspaceId}
           brands={brands}
@@ -269,7 +269,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
           </ul>
         ) : null}
 
-        <ul className="mx-5 mt-3 collapsed:mx-3">
+        <ul data-agents className="mx-5 mt-3 collapsed:mx-3">
           {agents.map((e, i) => {
             return (
               <li
