@@ -1,4 +1,8 @@
-import { AD_BUDGET_PLATFORMS, AD_ID, AD_PLATFORMS, purchasesShown, type AdBudgetPlatform, type AdsDaysCurrency, type AdsDaysDto, type AdsGridDay, type DataSourceDto, type DateRange } from "@/shared";
+import { headlineMoney } from "@/components/data/shared";
+import { averageMoney, COUNT, moneyFormat, percentFormat, PURCHASES, TIMES, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
+import { AD_WORDS } from "@/components/performance/ad-words";
+import { roas } from "@/lib/performance-summary";
+import { AD_BUDGET_PLATFORMS, AD_ID, AD_PLATFORMS, purchasesShown, type AdBudgetPlatform, type AdsDaysCurrency, type AdsDaysDto, type AdsFigures, type AdsGridDay, type DataSourceDto, type DateRange } from "@/shared";
 
 /** One campaign as ads/days and `?campaign=` name it. */
 export type CampaignRef = { platform: AdBudgetPlatform; accountId: string; campaignId: string };
@@ -111,4 +115,33 @@ export function partialShort(d: Pick<AdsGridDay, "state"> & { days?: number }): 
 export function purchasesFormat(values: number[]): (n: number) => string {
   const fractional = values.some((n) => !Number.isInteger(purchasesShown(n)));
   return (n) => purchasesShown(n).toLocaleString(undefined, fractional ? { minimumFractionDigits: 1, maximumFractionDigits: 1 } : { maximumFractionDigits: 0 });
+}
+
+const whole = (n: number) => n.toLocaleString();
+const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(2)}%`);
+const purchases = (n: number) => purchasesShown(n).toLocaleString();
+
+/** One currency's days (or weeks, when the server sends them) as the trend charts draw them: all ten figures. */
+export function adsTrend(c: AdsDaysCurrency): { days: TrendDay[]; figures: TrendFigure[]; weekly: boolean } {
+  const list: (AdsDaysCurrency["days"][number] & { days?: number })[] = c.weeks ?? c.days;
+  const cur = c.currency;
+  const t = c.totals;
+  const of = (v: (f: AdsFigures) => string | number | null) => list.map((d) => { const x = d.figures ? v(d.figures) : null; return x === null ? null : Number(x); });
+  const average = (v: string | null) => (v === null ? "—" : `${headlineMoney(v, cur)} on average`);
+  return {
+    weekly: !!c.weeks,
+    days: list.map((d) => ({ day: d.day, days: d.days, partial: d.state === "partial" ? partialNote(d.missing) : null, missing: d.figures ? "None" : "Not synced yet", read: !!d.figures })),
+    figures: [
+      { key: "spend", label: AD_WORDS.spend, values: of((f) => f.spend), total: `${headlineMoney(t.spend, cur)} in all`, ...moneyFormat(cur) },
+      { key: "purchases", label: AD_WORDS.purchases, values: of((f) => f.purchases), total: `${purchases(t.purchases)} in all`, ...PURCHASES },
+      { key: "purchaseValue", label: AD_WORDS.purchaseValue, values: of((f) => f.purchaseValue), total: `${headlineMoney(t.purchaseValue, cur)} in all`, ...moneyFormat(cur) },
+      { key: "roas", label: AD_WORDS.roas, values: of((f) => f.roas), total: `${roas(t.roas)} overall`, ...TIMES },
+      { key: "costPerPurchase", label: AD_WORDS.costPerPurchase, values: of((f) => f.costPerPurchase), total: average(t.costPerPurchase), ...averageMoney(cur) },
+      { key: "impressions", label: AD_WORDS.impressions, values: of((f) => f.impressions), total: `${whole(t.impressions)} in all`, ...COUNT },
+      { key: "clicks", label: AD_WORDS.clicks, values: of((f) => f.clicks), total: `${whole(t.clicks)} in all`, ...COUNT },
+      { key: "ctr", label: AD_WORDS.ctr, values: of((f) => f.ctr), total: `${pct(t.ctr)} overall`, ...percentFormat(2) },
+      { key: "cpc", label: AD_WORDS.cpc, values: of((f) => f.cpc), total: average(t.cpc), ...averageMoney(cur) },
+      { key: "cpm", label: AD_WORDS.cpm, values: of((f) => f.cpm), total: average(t.cpm), ...averageMoney(cur) },
+    ],
+  };
 }

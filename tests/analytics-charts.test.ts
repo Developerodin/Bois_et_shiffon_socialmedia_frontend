@@ -8,7 +8,7 @@ import { StepFunnel } from "@/components/data/step-funnel";
 import { averageMoney, bridges, COUNT, moneyFormat, percentFormat, POSITION, TIMES, TrendChart, trendScale, type TrendFigure, type TrendFormat } from "@/components/data/trend-chart";
 import { TrendPanel } from "@/components/data/trend-panel";
 import { BudgetBar } from "@/components/performance/ad-budgets";
-import { adsTrend } from "@/components/performance/ads-days-view";
+import { adsTrend } from "@/components/performance/ads-days";
 import { CurrencyBlock, SalesTab, salesTrend } from "@/components/performance/sales-tab";
 import { SearchTab, searchTrend, unreported } from "@/components/performance/search-tab";
 import { siteTrend, WebsiteReport } from "@/components/performance/website-tab";

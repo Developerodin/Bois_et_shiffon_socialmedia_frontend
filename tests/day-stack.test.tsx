@@ -9,7 +9,7 @@ import { docked, lineRuns, tickLabel, tipLeft, xTickIndexes } from "@/components
 import { DayStack, spokenDay, type StackPlot } from "@/components/data/day-stack";
 import { COUNT, isPartial, moneyFormat, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
 import { partialKey, roasPartialName } from "@/components/performance/ads-days";
-import { adsTrend } from "@/components/performance/ads-days-view";
+import { adsTrend } from "@/components/performance/ads-days";
 import { addDays } from "@/lib/data-api";
 import type { AdsDaysCurrency, AdsFigures, AdsGridDay } from "@/shared";
 
