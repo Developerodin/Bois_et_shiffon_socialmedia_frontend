@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sortRows } from "@/components/performance/ads-days";
-import { DaysTable } from "@/components/performance/ads-days-view";
+import { AdsDaysSection, DaysTable } from "@/components/performance/ads-days-view";
 import type { AdsDaysCurrency, AdsDaysDto, AdsFigures, AdsGridDay } from "@/shared";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
@@ -104,3 +104,51 @@ describe("the campaign panel (smoke)", () => {
     await act(() => new Promise((r) => setTimeout(r, 10)));
   });
 });
+
+describe("the Days table's Meta funnel (R4 fix M1)", () => {
+  const fun = (f: AdsFigures, adds: number | null, pay: number | null, missing = 0): AdsFigures => ({ ...f, addsToCart: adds, paymentInfo: pay, funnelMissing: missing });
+  const meta: AdsDaysCurrency = {
+    ...c,
+    totals: fun(totals, null, null, 1),
+    days: [day("2026-11-01", fun(fig(1, 10, 2000, "1.00"), 12, 4)), day("2026-11-02", fun(fig(3, 40, 500, null), null, null, 1)), day("2026-11-03", fun(fig(2, 10, 500, "2.00"), 30, 9))],
+  };
+  const cellsOf = (tr: Element) => [...tr.querySelectorAll("td")].map((td) => td.textContent);
+
+  it("Meta: Add to carts and Payment info after Cost per order (the export's order); — for a day not read and in the total when funnelMissing", () => {
+    const { container } = render(h(DaysTable, { c: meta, funnel: true }));
+    expect(heads(container).slice(-3)).toEqual(["Cost per order", "Add to carts", "Payment info"]);
+    const rows = [...container.querySelectorAll("tbody tr")];
+    expect(rows.map((r) => cellsOf(r).slice(-2))).toEqual([["30", "9"], ["—", "—"], ["12", "4"]]);
+    expect(cellsOf(container.querySelector("tfoot tr")!).slice(-2)).toEqual(["—", "—"]);
+  });
+
+  it("Meta: the total reads the sums once every day is read", () => {
+    const { container } = render(h(DaysTable, { c: { ...meta, totals: fun(totals, 42, 13) }, funnel: true }));
+    expect(cellsOf(container.querySelector("tfoot tr")!).slice(-2)).toEqual(["42", "13"]);
+  });
+
+  it("sorting by Add to carts puts a day not read last, both ways", () => {
+    const { container, getByRole } = render(h(DaysTable, { c: meta, funnel: true }));
+    fireEvent.click(getByRole("button", { name: /Add to carts/ }));
+    expect(rowDays(container)).toEqual(["3 Nov", "1 Nov", "2 Nov"]);
+    fireEvent.click(getByRole("button", { name: /Add to carts/ }));
+    expect(rowDays(container)).toEqual(["1 Nov", "3 Nov", "2 Nov"]);
+  });
+
+  it("the tab's Days section: the funnel columns on Meta, not on Google", () => {
+    const dto = (platform: "META" | "GOOGLE"): AdsDaysDto => ({ currencies: [meta], synced: { [platform]: { from: "2026-10-01", through: "2026-11-30" } } });
+    const section = (platform: "META" | "GOOGLE") => render(h(AdsDaysSection, { days: dto(platform), base: "/b", range: { from: "2026-11-01", to: "2026-11-03" }, platform }));
+    const m = section("META");
+    expect(heads(m.container.querySelector("table")!)).toContain("Add to carts");
+    cleanup();
+    const g = section("GOOGLE");
+    expect(heads(g.container.querySelector("table")!)).not.toContain("Add to carts");
+  });
+
+  it("Google (no funnel): no Add to carts or Payment info columns", () => {
+    const { container } = render(h(DaysTable, { c: meta }));
+    expect(heads(container)).not.toContain("Add to carts");
+    expect(heads(container)).not.toContain("Payment info");
+  });
+});
+

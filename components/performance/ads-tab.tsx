@@ -8,13 +8,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
 import { PageSection } from "@/components/ui/page-section";
 import { cn } from "@/lib/utils";
-import { headlineMoney, money } from "@/components/data/shared";
+import { headlineMoney } from "@/components/data/shared";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { MetaAccessFix } from "@/components/performance/meta-access-fix";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { AdBudgets } from "@/components/performance/ad-budgets";
-import { firstSyncRunning, notSyncedFor, purchasesFormat, syncLines } from "@/components/performance/ads-days";
-import { ScrollTable } from "@/components/ui/scroll-table";
+import { campaignDays, firstSyncRunning, notSyncedFor, pct, syncLines, whole } from "@/components/performance/ads-days";
+import { AdsCampaignTable } from "@/components/performance/ads-campaign-table";
 import { AdsBreakdownSections } from "@/components/performance/ads-breakdown";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
@@ -24,50 +24,16 @@ import { COUNT_WORDS, TILE_ORDER, tileDelta, tileSets, tileValue, type TileKey, 
 import { brandApi, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
 import {
-  AD_PLATFORMS, REPORT_CURRENCY, adAccountShown, purchasesShown, type AdBudgetPlatform, type AdCampaignFilter, type AdCampaignState, type AdsCampaignDto, type AdsCampaignsDto, type AdsDaysDto, type AdsSummaryDto,
-  type DataSourceDto, type GoogleDeliveryStatus, type ShopRevenueOverSpend,
+  AD_PLATFORMS, REPORT_CURRENCY, purchasesShown, type AdBudgetPlatform, type AdCampaignFilter, type AdsCampaignsDto, type AdsDaysDto, type AdsSummaryDto,
+  type DataSourceDto, type ShopRevenueOverSpend,
 } from "@/shared";
 
 // ---- formatting ---------------------------------------------------------------------------------------------------
 
-const whole = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString());
-
-const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(2)}%`);
 /** Purchases as people read them: whole when whole, else 1 decimal (Google's conversions are fractional). */
 const purchases = (n: number | null | undefined) => (n == null ? "—" : purchasesShown(n).toLocaleString());
 
 const PLATFORM_LIST = Object.keys(AD_PLATFORMS) as AdBudgetPlatform[];
-/** A campaign's state from its last campaign read; a dash before one (owner, 2026-12-08). */
-const STATE_LABEL: Record<AdCampaignState, string> = { ACTIVE: "Active", PAUSED: "Paused", ENDED: "Ended", REMOVED: "Removed" };
-export const stateLabel = (s: AdCampaignState | null) => (s ? STATE_LABEL[s] : "—");
-const DELIVERY_LABEL: Record<GoogleDeliveryStatus, string> = {
-  ELIGIBLE: "Eligible", LIMITED: "Limited", LEARNING: "Learning", PENDING: "Pending", NOT_ELIGIBLE: "Not eligible", MISCONFIGURED: "Misconfigured",
-  PAUSED: "Paused", ENDED: "Ended", REMOVED: "Removed", UNKNOWN: "Unknown",
-};
-/** Google's own delivery status, on every Google campaign that was read, "Eligible" included (owner, 2026-12-09); empty for Meta. No reasons. */
-export const deliveryLabel = (c: Pick<AdsCampaignDto, "deliveryStatus">) => (c.deliveryStatus ? `Delivery: ${DELIVERY_LABEL[c.deliveryStatus]}` : "");
-/**
- * "€25.00 / day" or "€1,000.00 lifetime", in the budget's own currency (the ad account's, not the row's euros);
- * empty when the budget sits on the ad sets (Meta). Google's shared ones say so.
- */
-export const budgetLabel = (c: AdsCampaignDto) =>
-  c.budget ? `${money(c.budget.amount, c.budget.currency)}${c.budget.period === "DAILY" ? " / day" : " lifetime"}${c.budget.shared ? " (shared)" : ""}` : "";
-/**
- * A campaign's budget cell: on the report a budget converted to euros carries the ad account's own amount on hover and
- * for screen readers (owner 2026-12-14).
- */
-export function BudgetCell({ c }: { c: AdsCampaignDto }) {
-  const o = c.budget?.original;
-  if (!o) return <>{budgetLabel(c)}</>;
-  const own = `${budgetLabel({ ...c, budget: { ...c.budget!, amount: o.amount, currency: o.currency } })} in the ad account’s currency`;
-  return (
-    <span title={own}>
-      {budgetLabel(c)}
-      <span className="sr-only"> ({own})</span>
-    </span>
-  );
-}
-const FILTERS: { value: AdCampaignFilter; label: string }[] = [{ value: "active", label: "Ongoing" }, { value: "all", label: "All" }];
 const platformOf = (kind: string) => PLATFORM_LIST.find((p) => AD_PLATFORMS[p].kind === kind);
 /** The footnote line for each connected platform: how its purchases are counted. */
 export const PLATFORM_NOTE: Record<AdBudgetPlatform, string> = {
@@ -120,7 +86,10 @@ const TILE: Record<TileKey, { format: (v: number, currency: string) => string; m
   impressions: { format: (v) => whole(v) },
   ctr: { format: (v) => pct(v), missing: "No impressions" },
   cpc: { format: (v, c) => headlineMoney(v, c), missing: "No clicks" },
+  addsToCart: { format: (v) => whole(v) },
 };
+/** Why a tile has no figure: Add to carts says how many campaign days Meta's funnel hasn't been read for (R4). */
+const missingWhy = (k: TileKey, f: TileSet["now"]) => (k === "addsToCart" && f.funnelMissing ? `Not available for ${campaignDays(f.funnelMissing)}` : TILE[k].missing);
 
 /**
  * The tiles of each currency in the tab's order (TILE_ORDER), with "▲ 12% · was …" in neutral ink when the platform's
@@ -152,7 +121,7 @@ export function AdsTiles({ sets, platform }: { sets: TileSet[]; platform: AdBudg
                   label={counted ? COUNT_WORDS[k] : AD_WORDS[k]}
                   value={tileValue(k, s.now)}
                   format={(v) => t.format(v, s.currency)}
-                  missing={t.missing}
+                  missing={missingWhy(k, s.now)}
                   before={s.compare ? (before === null ? "—" : t.format(before, s.currency)) : undefined}
                   delta={d ? <>{d.dir ? <><span aria-hidden="true">{d.dir === "up" ? "▲" : "▼"}</span><span className="sr-only">{d.dir}</span> </> : null}{d.text}</> : null}
                 />
@@ -205,7 +174,8 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   const fetcher = useCallback(() => {
     return Promise.all([
       request<AdsSummaryDto>(`${base}/ads/summary?${range}`),
-      request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}&status=${filter}`),
+      // Meta's campaigns carry their ad sets (R4); Google has none.
+      request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}&status=${filter}${platform === "META" ? "&adsets=1" : ""}`),
       request<AdsDaysDto>(`${base}/ads/days?${range}`),
     ]).then(([summary, c, daysView]) => ({
       range: { from, to },
@@ -214,7 +184,7 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
       campaigns: [...c.campaigns].sort((a, b) => Number(b.spend) - Number(a.spend)),
       days: daysView,
     }));
-  }, [base, range, from, to, filter]);
+  }, [base, range, from, to, filter, platform]);
   const { state, reload } = useLoad(fetcher);
   useReloadWhenSynced(sources, reload);
   useReloadOnFocus(reload, state);
@@ -279,7 +249,6 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
   const zones = [...new Set(sources.map((s) => s.reportsInZone).filter(Boolean))].join(", ");
   const empty = !summary.totals.length && !campaigns.length;
   const synced = syncLines(daysView.synced, days, sources);
-  const campaignPurchases = purchasesFormat(campaigns.map((c) => c.purchases));
 
   return (
     <div className="flex flex-col gap-4">
@@ -315,94 +284,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         <>
             <AdsTiles sets={tileSets(summary, platform)} platform={platform} />
             <AdsDaysSection days={daysView} base={base} range={days} platform={platform} />
-            <PageSection
-              id="ads-campaigns"
-              title="Campaigns"
-              className="pt-2"
-              actions={
-                <div role="group" aria-label="Which campaigns" className="inline-flex rounded-md border border-border p-0.5 text-xs">
-                  {FILTERS.map((f) => (
-                    <button
-                      key={f.value}
-                      type="button"
-                      aria-pressed={filter === f.value}
-                      onClick={() => onFilter(f.value)}
-                      className={cn(
-                        "rounded-sm px-2.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        filter === f.value ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-              }
-            >
-              {campaigns.length ? (
-              <div className="-mx-5">
-              <ScrollTable label="Campaigns table, scrolls">
-                {(scrolled) => {
-                // The name column stays in view while the figures scroll under it (owner, 2026-12-09), as the Days
-                // table pins its day: the card's own surface, and an edge only once something is under it. The edge is
-                // a line drawn inside the cell: a box-shadow on a cell of a collapsed-border table isn't painted.
-                const pin = `sticky left-0 z-10 bg-card ${scrolled ? "after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-border" : ""}`;
-                return (
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-border text-xs text-muted-foreground">
-                    <tr className="[&>th]:whitespace-nowrap">
-                      <th scope="col" className={`${pin} px-5 py-2.5 font-medium max-sm:pr-3`}>Campaign</th>
-                      <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
-                      <th scope="col" className="px-3 py-2.5 text-right font-medium">Budget</th>
-                      <th scope="col" className="px-3 py-2.5 text-right font-medium">{AD_WORDS.spend}</th>
-                      <th scope="col" className="px-3 py-2.5 text-right font-medium">{AD_WORDS.purchases}</th>
-                      <th scope="col" className="px-3 py-2.5 text-right font-medium">{AD_WORDS.purchaseValue}</th>
-                      <th scope="col" className="px-3 py-2.5 text-right font-medium">ROAS</th>
-                      <th scope="col" className="px-3 py-2.5 text-right font-medium">{AD_WORDS.costPerPurchase}</th>
-                      <th scope="col" className="px-3 py-2.5 text-right font-medium">Clicks</th>
-                      <th scope="col" className="px-3 py-2.5 text-right font-medium">CTR</th>
-                      <th scope="col" className="px-3 py-2.5 text-right font-medium">{AD_WORDS.cpc}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {campaigns.map((c) => (
-                      <tr key={`${c.platform}:${c.accountId}:${c.campaignId}:${c.currency}`}>
-                        {/* On a phone the pinned name takes at most about half the width; the panel it opens names it whole. */}
-                        <td className={`${pin} max-w-72 px-5 py-2.5 font-medium max-sm:max-w-44 max-sm:pr-3`}>
-                          {/* Opens the campaign's days in the side panel (`?campaign=`). */}
-                          <button
-                            type="button"
-                            onClick={() => onOpenCampaign({ platform: c.platform, accountId: c.accountId, campaignId: c.campaignId })}
-                            title={`${c.campaignName} (${adAccountShown(c.platform, c.accountId)}): open its days`}
-                            className="block max-w-full truncate rounded-sm text-left underline decoration-border underline-offset-4 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            {c.campaignName}
-                          </button>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">
-                          {stateLabel(c.status)}
-                          {c.deliveryStatus ? <span className="block text-xs">{deliveryLabel(c)}</span> : null}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums"><BudgetCell c={c} /></td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{money(c.spend, c.currency)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{campaignPurchases(c.purchases)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{money(c.purchaseValue, c.currency)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{roas(c.roas)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{money(c.costPerPurchase, c.currency)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{whole(c.clicks)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{pct(c.ctr)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{money(c.cpc, c.currency)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                );
-                }}
-              </ScrollTable>
-              </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">{filter === "active" ? "No campaigns running now." : "No campaigns in these dates."}</p>
-              )}
-            </PageSection>
+            <AdsCampaignTable base={base} platform={platform} range={days} syncedThrough={sources.map((s) => s.syncedThrough).filter((d): d is string => !!d).sort().at(-1) ?? null} campaigns={campaigns} filter={filter} onFilter={onFilter} onOpenCampaign={onOpenCampaign} />
         </>
       )}
       <div className="flex flex-col gap-1 px-1">

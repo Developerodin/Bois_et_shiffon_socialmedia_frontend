@@ -30,7 +30,7 @@ const tiles = (s: AdsSummaryDto, platform: "GOOGLE" | "META") => renderToStaticM
 
 describe("ads tiles (R2: the summary's report, in euros)", () => {
   it("order and words per tab: Meta leads with #Campaigns, #Active, then Orders; Google keeps Cost first, the counts last", () => {
-    expect(labels(tiles(summary(), "META"))).toEqual(["#Campaigns", "#Active", "Orders", "Order value", "Cost", "ROAS", "Cost per order", "Clicks", "Impressions", "CTR", "Average CPC"]);
+    expect(labels(tiles(summary(), "META"))).toEqual(["#Campaigns", "#Active", "Add to carts", "Orders", "Order value", "Cost", "ROAS", "Clicks", "Impressions", "CTR", "Average CPC", "Cost per order"]);
     expect(labels(tiles(summary(), "GOOGLE"))).toEqual(["Cost", "Orders", "Order value", "ROAS", "Cost per order", "Clicks", "Impressions", "CTR", "Average CPC", "#Campaigns", "#Active"]);
     expect(TILE_ORDER.META.slice(0, 2)).toEqual(["campaigns", "active"]);
     expect(PLATFORM_NOTE.META).toMatch(/^Meta Ads: orders, order value and ROAS/);
@@ -105,5 +105,21 @@ describe("ads tiles (R2: the summary's report, in euros)", () => {
   it("an older server without the report: the totals alone, no counts", () => {
     const sets = tileSets(summary({ report: undefined }), "META");
     expect(sets.map((x) => [x.currency, x.now.spend, x.now.clicks, x.now.campaigns])).toEqual([["INR", "90000.00", null, undefined]]);
+  });
+
+  it("Add to carts (R4): the funnel's count with a delta; — with how many campaign days aren't read when funnelMissing > 0", () => {
+    const funnel = (adds: number | null, missing = 0): AdsFigures => ({ ...figures("EUR", 50, 1000, "900.00"), addsToCart: adds, paymentInfo: adds, funnelMissing: missing });
+    const tile = (html: string) => html.slice(html.indexOf(">Add to carts<"), html.indexOf(">Orders<"));
+    const shown = tile(tiles(summary({ report: report({ now: [funnel(2102)], previous: [funnel(991)] }) }), "META"));
+    expect(shown).toContain("2,102");
+    expect(shown).toContain('<span aria-hidden="true">▲</span><span class="sr-only">up</span> 112% · was 991');
+    const missing = tile(tiles(summary({ report: report({ now: [funnel(null, 3)], previous: [funnel(991)] }) }), "META"));
+    expect(missing).toContain("—");
+    expect(missing).toContain("Not available for 3 campaign days");
+    expect(missing).not.toContain("▲");
+    expect(tile(tiles(summary({ report: report({ now: [funnel(null, 1)] }) }), "META"))).toContain("Not available for 1 campaign day<");
+    // The period before not all read: "was —", no delta.
+    expect(tile(tiles(summary({ report: report({ now: [funnel(10)], previous: [funnel(null, 2)] }) }), "META"))).toContain("was —");
+    expect(labels(tiles(summary(), "GOOGLE"))).not.toContain("Add to carts");
   });
 });

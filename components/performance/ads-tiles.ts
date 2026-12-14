@@ -2,18 +2,19 @@ import { change } from "@/lib/data-api";
 import { REPORT_CURRENCY, type AdBudgetPlatform, type AdsCounts, type AdsFigures, type AdsSummaryDto } from "@/shared";
 
 /** The figures a tile can show: the report's figures, and the counts #Campaigns and #Active (R2). */
-export type FigureKey = "spend" | "purchases" | "purchaseValue" | "roas" | "costPerPurchase" | "clicks" | "impressions" | "ctr" | "cpc";
+export type FigureKey = "spend" | "purchases" | "purchaseValue" | "roas" | "costPerPurchase" | "clicks" | "impressions" | "ctr" | "cpc" | "addsToCart";
 export type TileKey = FigureKey | "campaigns" | "active";
 /** One currency's figures, with the counts on the first (euro) set only. Figures are null where the server sent none. */
 export type TileFigures = Omit<AdsFigures, "clicks" | "impressions"> & { clicks: number | null; impressions: number | null; campaigns?: number; active?: number | null };
 
 /**
  * The tiles in Looker's order per tab: Meta leads with #Campaigns and #Active, then Orders (plan R2); Google keeps R1's
- * nine and adds the two counts after them (the plan names no Google place for them: see NOTES).
+ * nine and adds the two counts after them (the plan names no Google place for them: see NOTES). R4 puts Add to carts
+ * (the Meta funnel) after #Active and Cost per order last on Meta, as the plan's Meta tab; Google has no funnel (Q9).
  */
 export const TILE_ORDER: Record<AdBudgetPlatform, TileKey[]> = {
   GOOGLE: ["spend", "purchases", "purchaseValue", "roas", "costPerPurchase", "clicks", "impressions", "ctr", "cpc", "campaigns", "active"],
-  META: ["campaigns", "active", "purchases", "purchaseValue", "spend", "roas", "costPerPurchase", "clicks", "impressions", "ctr", "cpc"],
+  META: ["campaigns", "active", "addsToCart", "purchases", "purchaseValue", "spend", "roas", "clicks", "impressions", "ctr", "cpc", "costPerPurchase"],
 };
 export const COUNT_WORDS = { campaigns: "#Campaigns", active: "#Active" } as const;
 
