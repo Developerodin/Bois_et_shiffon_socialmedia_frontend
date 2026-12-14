@@ -17,6 +17,12 @@ export const COLLAPSED_BY_DEFAULT = "(max-width: 1279.98px)";
 
 /** Inline in the root layout's <head>: runs while the HTML parses, before first paint. Blocked storage: the width decides. */
 export const COLLAPSE_SCRIPT = `try{var v=localStorage.getItem(${JSON.stringify(SIDEBAR_COLLAPSED_KEY)});if(v==="1"||v==="0")document.documentElement.dataset.sidebar=v==="1"?"collapsed":"expanded"}catch(e){}`;
+/**
+ * The script's CSP source (middleware.ts's script-src): an inline script without the request's nonce runs only by its
+ * hash. Precomputed, as middleware runs on the edge; tests/sidebar-collapse.test.ts recomputes it, so a change to the
+ * script that forgets this fails there.
+ */
+export const COLLAPSE_SCRIPT_HASH = "'sha256-oD+zbm7GRiliwdW5pGW/vGGEjdp49+QN54UnITT8Ghg='";
 
 type Target = { isContentEditable?: boolean; closest?: (selector: string) => unknown } | null;
 

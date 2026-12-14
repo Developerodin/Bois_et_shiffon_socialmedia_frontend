@@ -60,3 +60,16 @@ describe("COLLAPSE_SCRIPT", () => {
     expect(run("1", true)).toBeUndefined();
   });
 });
+
+describe("COLLAPSE_SCRIPT_HASH", () => {
+  it("is the sha256 of the script exactly as the layout inlines it, so the CSP lets it run", async () => {
+    const { createHash } = await import("node:crypto");
+    const { COLLAPSE_SCRIPT_HASH } = await import("@/lib/sidebar-collapse");
+    expect(COLLAPSE_SCRIPT_HASH).toBe(`'sha256-${createHash("sha256").update(COLLAPSE_SCRIPT).digest("base64")}'`);
+  });
+  it("is allowed by the site's script-src", async () => {
+    const { COLLAPSE_SCRIPT_HASH } = await import("@/lib/sidebar-collapse");
+    const { contentSecurityPolicy } = await import("@/middleware");
+    expect(contentSecurityPolicy("n").split("; ").find((d) => d.startsWith("script-src"))).toContain(COLLAPSE_SCRIPT_HASH);
+  });
+});
