@@ -167,7 +167,11 @@ export function AssistantPanel(p: Props) {
         </button>
         {/* A card like every other panel (DESIGN_SYSTEM §4): white, bordered, on the page background, not painted onto it. */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm max-sm:rounded-none max-sm:border-0 max-sm:shadow-none">
-          <Body {...p} docked={docked} page={page} channel={chatChannel(page, search)} expanded={expanded} onExpand={() => (expanded ? collapse() : setExpanded(true))} onHide={() => setHidden(true)} onReplyDone={onReplyDone} />
+          <Body {...p} docked={docked} page={page} channel={chatChannel(page, search)} expanded={expanded} onExpand={() => (expanded ? collapse() : setExpanded(true))} onHide={() => {
+            setHidden(true);
+            // The Hide button unmounts with the column, so focus would fall to the page: hand it to the floating button.
+            requestAnimationFrame(() => document.getElementById(ASSISTANT_FAB_ID)?.focus());
+          }} onReplyDone={onReplyDone} />
         </div>
       </aside>
       {!shown ? (
@@ -185,7 +189,7 @@ export function AssistantPanel(p: Props) {
           }}
           aria-label={unread ? "Ask Bois & Chiffons, new reply" : "Ask Bois & Chiffons"}
           title="Ask Bois & Chiffons"
-          className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 grid size-14 sm:right-6 sm:bottom-6 place-items-center rounded-full bg-accent text-accent-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+          className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--unsaved-bar-h,0px))] z-40 grid size-14 sm:right-6 sm:bottom-[calc(1.5rem+var(--unsaved-bar-h,0px))] place-items-center rounded-full bg-accent text-accent-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
         >
           <Sparkles className="size-6" strokeWidth={SHELL_STROKE} aria-hidden="true" />
           {unread ? <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-3.5 rounded-full border-2 border-background bg-destructive" /> : null}
