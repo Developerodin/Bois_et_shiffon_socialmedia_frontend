@@ -29,7 +29,7 @@ describe("the paired charts (R1)", () => {
     expect(keys(meta[0])).toEqual([["impressions:line"], ["purchaseValue:line"]]);
     const html = renderToStaticMarkup(h(AdsPairCharts, { c, platform: "GOOGLE", dataFrom: null }));
     expect(html.match(/<figure/g)?.length).toBe(4);
-    expect(html).toContain("@min-[56rem]:grid-cols-2");
+    expect(html).toContain("@min-[48rem]:grid-cols-2");
     expect(renderToStaticMarkup(h(AdsPairCharts, { c, platform: "META", dataFrom: null })).match(/<figure/g)?.length).toBe(2);
   });
 

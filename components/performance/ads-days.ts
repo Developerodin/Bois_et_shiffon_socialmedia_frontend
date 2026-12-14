@@ -43,6 +43,12 @@ export function roasPartialName(c: AdsDaysCurrency): (seriesKey: string, dayInde
   };
 }
 
+/** DayStack's short reason for one point of `c` (its days, or its weeks): partialShort's "not all synced", "3 days". */
+export function adsShortReason(c: AdsDaysCurrency): (dayIndex: number) => string | null {
+  const list: (AdsGridDay & { days?: number })[] = c.weeks ?? c.days;
+  return (i) => (list[i] ? partialShort(list[i]) : null);
+}
+
 /** The currency shown first: the one with the most spend (the server sends them in that order). */
 export const pickCurrency = (days: AdsDaysDto, wanted: string | null) => days.currencies.find((c) => c.currency === wanted) ?? days.currencies[0] ?? null;
 

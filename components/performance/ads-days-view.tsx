@@ -8,7 +8,7 @@ import { DayStack, type StackPlot } from "@/components/data/day-stack";
 import { headlineMoney, money, Stat } from "@/components/data/shared";
 import { ChartCard } from "@/components/data/trend-panel";
 import { AdsPairCharts } from "@/components/performance/ads-pair-charts";
-import { adsTrend, campaignParam, campaignQuery, closeHow, DEFAULT_SORT, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, roasPartialName, sortRows, syncedFrom, tableRows, withoutCampaign, type CampaignRef, type DayFigureKey, type DaySort } from "@/components/performance/ads-days";
+import { adsShortReason, adsTrend, campaignParam, campaignQuery, closeHow, DEFAULT_SORT, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, roasPartialName, sortRows, syncedFrom, tableRows, withoutCampaign, type CampaignRef, type DayFigureKey, type DaySort } from "@/components/performance/ads-days";
 import { CampaignTargeting } from "@/components/performance/ads-targeting";
 import { AD_WORDS } from "@/components/performance/ad-words";
 import { request } from "@/components/settings/api";
@@ -281,7 +281,7 @@ function CampaignChart({ c, dataFrom }: { c: AdsDaysCurrency; dataFrom: string |
   const t = adsTrend(c);
   const by = (k: string) => t.figures.find((f) => f.key === k)!;
   const plots: StackPlot[] = [{ series: [{ ...by("spend"), draw: "column" }] }, { series: [{ ...by("roas"), draw: "line" }] }];
-  return <DayStack days={t.days} weekly={t.weekly} title={`${by("spend").label} and ROAS per ${t.weekly ? "week" : "day"}`} plots={plots} partialName={roasPartialName(c)} partialKey={partialKey(t.weekly)} dataFrom={dataFrom} />;
+  return <DayStack days={t.days} weekly={t.weekly} title={`${by("spend").label} and ROAS per ${t.weekly ? "week" : "day"}`} plots={plots} partialName={roasPartialName(c)} shortReason={adsShortReason(c)} partialKey={partialKey(t.weekly)} dataFrom={dataFrom} />;
 }
 
 /**

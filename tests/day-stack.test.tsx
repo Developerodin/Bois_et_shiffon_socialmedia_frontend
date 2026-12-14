@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { docked, lineRuns, tickLabel, tipLeft, xTickIndexes } from "@/components/data/day-axis";
 import { DayStack, spokenDay, type StackPlot } from "@/components/data/day-stack";
 import { COUNT, isPartial, moneyFormat, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
-import { partialKey, roasPartialName } from "@/components/performance/ads-days";
+import { adsShortReason, partialKey, roasPartialName } from "@/components/performance/ads-days";
 import { adsTrend } from "@/components/performance/ads-days";
 import { addDays } from "@/lib/data-api";
 import type { AdsDaysCurrency, AdsFigures, AdsGridDay } from "@/shared";
@@ -161,6 +161,24 @@ describe("the readout's place and the day ticks (moved from the pair chart)", ()
     expect(xTickIndexes(pts, 960, 880, false).map((i) => pts[i].day)).toEqual(["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"]);
     expect(xTickIndexes(pts, 520, 440, false)).toEqual([0, 14, 29]);
     expect(xTickIndexes(pts, 360, 280, false)).toEqual([0, 29]);
+  });
+});
+
+describe("DayStack: the phone's docked line", () => {
+  it("says a partial day's short reason and a missing value as a dash", () => {
+    const c = eur([day("2026-11-01", "full", "10.00"), day("2026-11-02", "partial", "4.00", ["GOOGLE"]), day("2026-11-03", "full", "0.00")]);
+    c.days[2].figures!.roas = null;
+    const { container, getByRole } = render(pair(c, { shortReason: adsShortReason(c) }));
+    const group = getByRole("group");
+    fireEvent.keyDown(group, { key: "ArrowRight" }); // the last day: nothing spent, no ROAS
+    expect(container.textContent).toMatch(/Tue,? 3 Nov · €0\.00 · —/);
+    expect(container.querySelector('[aria-live="polite"]')!.textContent).toMatch(/ROAS —\.$/);
+    fireEvent.keyDown(group, { key: "ArrowLeft" });
+    expect(container.textContent).toMatch(/Mon,? 2 Nov · €4\.00 · 2\.00× · not all synced/);
+    const weeks = eur([], [{ ...day("2026-11-30", "full", "5.00"), days: 7 }, { ...day("2026-12-07", "full", "1.00"), days: 3 }]);
+    const w = render(pair(weeks, { shortReason: adsShortReason(weeks) }));
+    fireEvent.keyDown(w.container.querySelector("[role=group]")!, { key: "End" });
+    expect(w.container.textContent).toMatch(/Week of 7 Dec \(3 days\) · €1\.00 · 2\.00× · 3 days/);
   });
 });
 

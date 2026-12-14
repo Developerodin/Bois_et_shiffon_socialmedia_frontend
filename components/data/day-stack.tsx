@@ -33,14 +33,16 @@ export type PartialName = (seriesKey: string, dayIndex: number) => string | null
 const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"];
 const color = (j: number) => COLORS[j % COLORS.length];
 const T = 14;
-const COLUMN_H = 110;
-const LINE_H = 76;
+/** Plot heights inside the margins, near the owner's Looker charts: a lone plot gets the whole height. */
+const ALONE_H = 180;
+const COLUMN_H = 120;
+const LINE_H = 96;
 const GAP_H = 6;
 /** About 7 px a character at 12 px. */
 const textW = (s: string) => 7 * s.length;
 
 const nameOf = (s: StackSeries, i: number, partialName?: PartialName) => partialName?.(s.key, i) ?? s.label;
-const reading = (s: StackSeries, i: number) => (s.values[i] === null ? "none" : s.format(s.values[i]!));
+const reading = (s: StackSeries, i: number) => (s.values[i] === null ? "—" : s.format(s.values[i]!));
 const allSeries = (plots: StackPlot[]) => plots.flatMap((p) => p.series);
 /** A day with nothing read: its figures aren't known (not synced), as opposed to a figure it doesn't have. */
 const unread = (d: TrendDay, i: number, plots: StackPlot[]) => !d.read && allSeries(plots).every((s) => s.values[i] === null);
@@ -63,7 +65,7 @@ function layout(days: TrendDay[], plots: StackPlot[], W: number) {
     const scale = trendScale(p.series.flatMap((s) => s.values), { whole: p.series.every((s) => s.whole) });
     const axisMax = Math.max(Math.abs(scale.top), Math.abs(scale.bottom));
     const ticks = scale.ticks.map((v) => ({ v, text: p.series[0].axis(v, axisMax) }));
-    const innerH = p.series.some((s) => s.draw === "column") ? COLUMN_H : LINE_H;
+    const innerH = plots.length === 1 ? ALONE_H : p.series.some((s) => s.draw === "column") ? COLUMN_H : LINE_H;
     const H = T + innerH + (k === plots.length - 1 ? M.bottom + 2 : GAP_H);
     const y = (v: number) => T + ((scale.top - v) / (scale.top - scale.bottom)) * innerH;
     // The last value of each line, in the right margin past its point (never on the line); one label per height.
@@ -163,9 +165,10 @@ function Key({ mark, j, light }: { mark: "column" | "line" | "trend"; j: number;
   );
 }
 
-export function DayStack({ days, weekly, title, plots, partialName, partialKey, dataFrom }: {
+export function DayStack({ days, weekly, title, plots, partialName, shortReason, partialKey, dataFrom }: {
   days: TrendDay[]; weekly: boolean; title: string; plots: StackPlot[];
   /** A series' name on one day, where it differs from its label. */ partialName?: PartialName;
+  /** The phone's docked line: why a day is partial, short ("not all synced", "3 days"); null when it isn't. */ shortReason?: (dayIndex: number) => string | null;
   /** What lighter ink means, said when a point is partial. */ partialKey?: string;
   /** The first day the stored history holds, said when the points start before it. */ dataFrom?: string | null;
 }) {
@@ -214,7 +217,7 @@ export function DayStack({ days, weekly, title, plots, partialName, partialKey, 
               {fd ? (
                 <>
                   <span className="font-medium">{when(fd, weekly, withYear)}</span>
-                  <span className="text-muted-foreground">{(unread(fd, at!, plots) ? ["Not synced yet"] : [...series.map((s) => reading(s, at!)), ...(fd.partial ? ["Partial"] : [])]).map((s) => ` · ${s}`).join("")}</span>
+                  <span className="text-muted-foreground">{(unread(fd, at!, plots) ? ["Not synced yet"] : [...series.map((s) => reading(s, at!)), ...(shortReason?.(at!) ? [shortReason(at!)!] : fd.partial ? ["Partial"] : [])]).map((s) => ` · ${s}`).join("")}</span>
                 </>
               ) : (
                 <span className="text-muted-foreground">Tap a {unit} to read it</span>
