@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Building2, ChartColumn, Cpu, LayoutDashboard, ScrollText, Users } from "lucide-react";
+import { Activity, Building2, ChartColumn, Coins, Cpu, LayoutDashboard, ScrollText, Users } from "lucide-react";
 import { useIndicator } from "@/components/admin/use-indicator";
 import { cn } from "@/lib/utils";
 
@@ -14,6 +14,7 @@ const ITEMS = [
   { href: "/admin/activity", label: "Activity", icon: Activity },
   { href: "/admin/logs", label: "Logs", icon: ScrollText },
   { href: "/admin/models", label: "AI models", icon: Cpu },
+  { href: "/admin/rates", label: "Currency rates", icon: Coins },
 ];
 
 /**
