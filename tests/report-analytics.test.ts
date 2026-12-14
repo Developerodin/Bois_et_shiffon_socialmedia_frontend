@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AdsBreakdownReport, placementName } from "@/components/performance/ads-breakdown";
-import { eurosNote } from "@/components/performance/ads-tab";
+import { reportNote } from "@/components/performance/ads-tab";
 import { WebsiteReport } from "@/components/performance/website-tab";
 import type { AdsBreakdown, AdsSlice, SiteAnalytics } from "@/shared";
 
@@ -65,14 +65,26 @@ describe("Meta breakdown", () => {
     expect(html).toContain("All spend went to France.");
   });
 
+  it("says how the money was converted: euros at the period's rates, or left in the account's currency without a rate (R2)", () => {
+    const render = (over: Partial<AdsBreakdown>) => text(renderToStaticMarkup(createElement(AdsBreakdownReport, { b: { ...b, ...over }, currency: over.currency ?? b.currency! })));
+    expect(render({ currency: "EUR", converted: "range_average" })).toContain("Amounts in euros at the period's rates (each day's rate, weighted by its spend).");
+    expect(render({ converted: null })).toContain("No euro rate is set for INR for these days, so these amounts are in INR.");
+    expect(html).not.toMatch(/period's rates|No euro rate/); // a euro account, or an older server: no line
+  });
+
   it("names Meta's placements, one it adds later included", () => {
     expect([placementName("instagram", "instagram_stories"), placementName("audience_network", "an_classic"), placementName("unknown", "unknown"), placementName("facebook", "new_spot")])
       .toEqual(["Instagram stories", "Audience Network classic", "Not known", "Facebook new spot"]);
   });
 });
 
-it("the euro note names an old rate", () => {
-  const e = { currency: "INR", spend: "1", purchaseValue: "1", costPerPurchase: null };
-  expect(eurosNote([{ ...e, staleRateFrom: null }])).not.toContain("a rate from");
-  expect(eurosNote([{ ...e, staleRateFrom: "2026-11-01" }])).toContain("a rate from");
+it("the report note: euros at the day's set rate; days without a rate named, a few then a count; only the period before: changes hidden", () => {
+  const base = { totals: [], previous: [], previousRange: { from: "2026-11-01", to: "2026-11-07" }, byPlatform: [], previousCovered: true };
+  const report = (now: string[], previous: string[] = []) => ({ ...base, report: { now: [], previous: [], counts: { now: { campaigns: 0, active: null }, previous: { campaigns: 0, active: null } }, noRate: { now, previous } } });
+  expect(reportNote(base)).toBeNull();
+  expect(reportNote(report([]))).toBe("In euros, each day at the rate set for that day.");
+  expect(reportNote(report(["2026-11-09"]))).toMatch(/No euro rate is set for 1 day \(9 Nov 2026\): those amounts are shown in their own currency\.$/);
+  const seven = ["01", "02", "03", "04", "05", "06", "07"].map((d) => `2026-11-${d}`);
+  expect(reportNote(report(seven))).toMatch(/7 days \(1 Nov 2026, 2 Nov 2026, 3 Nov 2026, 4 Nov 2026, 5 Nov 2026, and 2 more\)/);
+  expect(reportNote(report([], ["2026-10-30"]))).toMatch(/period before have no euro rate, so the changes are hidden\.$/);
 });

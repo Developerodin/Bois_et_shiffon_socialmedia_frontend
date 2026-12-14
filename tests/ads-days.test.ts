@@ -49,6 +49,11 @@ describe("day grid helpers", () => {
   it("partial note names the missing platforms; the most spent currency first unless one is picked", () => {
     expect(partialNote(["GOOGLE"])).toBe("Partial: Google Ads not all synced");
     expect(partialNote(["META", "GOOGLE"])).toBe("Partial: Meta Ads and Google Ads not all synced");
+    // R2: a euro day with amounts left in their own currency for want of a rate (reason no_rate).
+    expect(partialNote([], "no_rate")).toBe("Partial: some amounts have no euro rate, so they're in their own currency");
+    expect(partialNote(["GOOGLE"], "no_rate")).toBe("Partial: Google Ads not all synced; some amounts have no euro rate, so they're in their own currency");
+    expect(partialShort({ state: "partial", missing: [], reason: "no_rate" })).toBe("no euro rate");
+    expect(partialShort({ state: "partial", missing: ["GOOGLE"], reason: "no_rate" })).toBe("not all synced, no euro rate");
     const dto: AdsDaysDto = { currencies: [eur([]), { ...eur([]), currency: "USD" }], synced: {} };
     expect(pickCurrency(dto, null)?.currency).toBe("EUR");
     expect(pickCurrency(dto, "USD")?.currency).toBe("USD");
