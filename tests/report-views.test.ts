@@ -16,7 +16,7 @@ describe("report views", () => {
     expect(GROUPS.flatMap((g) => g.views)).not.toContain("ads");
   });
 
-  it("marks Posts and Sales hidden, so Pulse's Sales link stays off", () => {
+  it("marks Posts and Sales hidden, so the Overview's Sales link stays off", () => {
     expect(HIDDEN_VIEWS).toEqual(["posts", "sales"]);
     expect(SALES_VIEW_SHOWN).toBe(false);
   });

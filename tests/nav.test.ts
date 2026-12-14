@@ -4,13 +4,13 @@ import { NAV, activeIdFor, agentEntries, navFor, sidebarGroups } from "@/lib/nav
 describe("NAV", () => {
   it("lists the agents in order", () => {
     expect(NAV.filter((e) => e.group === "agent").map((e) => e.id)).toEqual([
-      "pace", "wave", "beat", "surge", "drift", "spark", "echo", "pulse", "hum",
+      "pace", "wave", "beat", "surge", "drift", "spark", "echo", "hum",
     ]);
   });
 
   it("marks exactly the unbuilt agents as soon", () => {
     const soon = NAV.filter((e) => e.group === "agent" && e.soon).map((e) => e.id);
-    expect(soon).toEqual(["beat", "spark", "echo", "pulse", "hum"]);
+    expect(soon).toEqual(["beat", "spark", "echo", "hum"]);
   });
 
   it("carries no Figma sample content", () => {
@@ -54,11 +54,15 @@ describe("navFor", () => {
   it("ignores the query string", () => {
     expect(navFor("/performance?x=1").title).toBe("Growth reports");
   });
-  it("titles Social & Content over Wave, which links to it, and keeps More's entry on the Content calendar", () => {
+  it("keeps only Agent log and Settings in the account menu's list (owner, 2026-12-14: Wave and Surge reach the other two)", () => {
+    expect(NAV.filter((e) => e.group === "more").map((e) => e.id)).toEqual(["agent-log", "settings"]);
+  });
+
+  it("titles Social & Content over Wave, which links to it, and keeps the Content calendar's title", () => {
     expect(NAV.find((e) => e.id === "wave")?.href).toBe("/social");
     expect(NAV.find((e) => e.id === "social")).toMatchObject({ href: "/social", group: "page", perm: ["brand.read"] });
     expect(navFor("/social")).toMatchObject({ activeId: "social", title: "Social & Content", brandScoped: true });
-    expect(NAV.find((e) => e.id === "calendar")).toMatchObject({ href: "/calendar", group: "more", perm: ["brand.read"] });
+    expect(NAV.find((e) => e.id === "calendar")).toMatchObject({ href: "/calendar", group: "page", perm: ["brand.read"] });
     expect(navFor("/calendar")).toMatchObject({ activeId: "calendar", title: "Content calendar", brandScoped: true });
   });
   it("titles the Competitors page over Drift, which links to it", () => {
@@ -157,9 +161,10 @@ describe("tasks nav", () => {
 describe("agent slots", () => {
   const slot = (id: string, f: Parameters<typeof agentEntries>[0], p?: string[]) => agentEntries(f, p).find((e) => e.id === id);
 
-  it("keeps Pulse coming soon while the Sales view is hidden, even with the sales flag and crm.read", () => {
-    expect(slot("pulse", ["sales"], ["crm.read"])).toMatchObject({ href: "/agents/pulse", role: "Finance", soon: true });
-    expect(slot("pulse", ["sales"], undefined)).toMatchObject({ href: "/agents/pulse", soon: true });
+  it("has no Pulse (Finance) slot, with or without the sales flag and crm.read (owner, 2026-12-14)", () => {
+    expect(slot("pulse", ["sales"], ["crm.read"])).toBeUndefined();
+    expect(slot("pulse", ["sales"], undefined)).toBeUndefined();
+    expect(NAV.some((e) => e.id === "pulse" || e.role === "Finance")).toBe(false);
   });
 
   it("shows Pace, to the Performance report, only with the ads flag and ads.read", () => {
@@ -169,7 +174,7 @@ describe("agent slots", () => {
     expect(slot("pace", ["ads"], ["brand.read"])).toBeUndefined();
     expect(slot("pace", [], ["ads.read"])).toBeUndefined();
     // Only Pace is ever left out: the other agents are listed for everyone.
-    expect(agentEntries([], []).map((e) => e.id)).toEqual(["wave", "beat", "surge", "drift", "spark", "echo", "pulse", "hum"]);
+    expect(agentEntries([], []).map((e) => e.id)).toEqual(["wave", "beat", "surge", "drift", "spark", "echo", "hum"]);
   });
 
   it("calls Wave the Content calendar and Surge the Growth report", () => {
@@ -239,8 +244,8 @@ describe("activeIdFor", () => {
     for (const q of ["", "?area=website&view=open", "?area=seo&view=open"]) expect(at(`/tasks${q}`, live)).toBe("beat");
   });
 
-  it("falls back to the page while Pulse or Hum is not live", () => {
-    expect(at("/performance?tab=sales", new Set())).toBe("surge");
+  it("selects Surge on the Sales tab, and falls back to the page while Hum is not live", () => {
+    expect(at("/performance?tab=sales", new Set(["pulse"]))).toBe("surge");
     expect(at("/settings?tab=members", new Set())).toBe("settings");
   });
 });

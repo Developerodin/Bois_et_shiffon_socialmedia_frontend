@@ -12,6 +12,8 @@ export async function generateMetadata({ params }: { params: Promise<{ agent: st
 /** An agent's page. Agents with a Phase 1 destination go there; the rest say they are coming. */
 export default async function AgentPage({ params }: { params: Promise<{ agent: string }> }) {
   const { agent } = await params;
+  // Pulse (Finance) was removed on 2026-12-14 (owner): its old link opens the Overview instead of Page not found.
+  if (agent === "pulse") redirect("/");
   const entry = NAV.find((e) => e.group === "agent" && e.id === agent);
   if (!entry) notFound();
   if (!entry.href.startsWith("/agents/")) redirect(entry.href);

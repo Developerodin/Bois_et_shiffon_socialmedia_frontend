@@ -1,10 +1,9 @@
 /** The workspace route table: one list the sidebar, the top bar's breadcrumb and the panel read. */
 
 import type { WebFeature } from "@/lib/features";
-import { SALES_VIEW_SHOWN } from "@/lib/report-views";
 import { CONNECTIONS_READ } from "@/shared";
 
-export type AgentKey = "pace" | "spark" | "beat" | "wave" | "echo" | "pulse" | "hum" | "surge" | "drift";
+export type AgentKey = "pace" | "spark" | "beat" | "wave" | "echo" | "hum" | "surge" | "drift";
 
 export type NavEntry = {
   id: string;
@@ -26,8 +25,6 @@ export type NavEntry = {
 const TASKS_READ = ["tasks.read"] as const;
 /** Who can open /crm (plan 2026-11-27-crm, Decision 17): either key; each tab on the page checks its own. */
 const CRM_KEYS = ["crm.manage", "inbox.read"] as const;
-/** The Sales tab on /performance (Pulse's slot) needs crm.read, not crm.manage. */
-const PULSE_PERM = ["crm.read"] as const;
 /** A workspace permission: Settings' Members tab works with no business picked. */
 const MEMBERS_READ = ["members.read"] as const;
 /** The Performance report (/ads) and Pace's slot: the ads flag and ads.read. */
@@ -80,12 +77,12 @@ export const NAV: readonly NavEntry[] = [
   { id: "spark", label: "Spark", href: "/agents/spark", group: "agent", role: "Sales & CRM", soon: true },
   // Echo has no web inbox yet; it points at Connections until one exists.
   { id: "echo", label: "Echo", href: "/settings?tab=connections", group: "agent", role: "Communication", soon: true },
-  { id: "pulse", label: "Pulse", href: "/agents/pulse", group: "agent", role: "Finance", soon: true },
   { id: "hum", label: "Hum", href: "/agents/hum", group: "agent", role: "Admin & access", soon: true },
 
+  // Off the account menu (owner, 2026-12-14): Wave and Surge link to them; these entries give the pages their titles.
   // The page and the posts list it reads need brand.read.
-  { id: "calendar", label: "Content calendar", href: "/calendar", group: "more", perm: ["brand.read"] },
-  { id: "performance", label: "Growth reports", href: "/performance", group: "more" },
+  { id: "calendar", label: "Content calendar", href: "/calendar", group: "page", perm: ["brand.read"] },
+  { id: "performance", label: "Growth reports", href: "/performance", group: "page" },
   { id: "agent-log", label: "Agent log", href: "/agents", group: "more" },
   { id: "settings", label: "Settings", href: "/settings", group: "more" },
 
@@ -117,8 +114,6 @@ export function sidebarGroups(enabled: readonly WebFeature[], perms?: readonly s
  * other agent is always listed. A slot opens a real page instead of its coming-soon one when:
  * - Beat ("Projects & team"): the tasks flag and tasks.read, to Projects & tasks.
  * - Spark ("Sales & CRM"): the crm flag and crm.manage or inbox.read (who can open /crm), to /crm.
- * - Pulse ("Finance"): the sales flag and crm.read, to the Sales tab of /performance, only while that view is shown
- *   (SALES_VIEW_SHOWN; hidden since 2026-12-14, so Pulse is coming soon).
  * - Hum ("Admin & access"): members.read in the workspace (`workspacePerms`), to Settings' Members tab.
  * Echo stays coming soon: there is no web inbox page yet.
  * `perms`: the role's permissions on the business. Either list undefined: no filter (as in sidebarGroups), so with
@@ -129,7 +124,6 @@ export function agentEntries(enabled: readonly WebFeature[], perms?: readonly st
   const overrides: Record<string, Partial<NavEntry> | undefined> = {
     beat: enabled.includes("tasks") && holds(TASKS_READ) ? { role: "Projects & tasks", href: "/tasks" } : undefined,
     spark: enabled.includes("crm") && holds(CRM_KEYS) ? { href: "/crm" } : undefined,
-    pulse: SALES_VIEW_SHOWN && enabled.includes("sales") && holds(PULSE_PERM) ? { href: "/performance?tab=sales" } : undefined,
     hum: holds(MEMBERS_READ, workspacePerms) ? { href: "/settings?tab=members" } : undefined,
   };
   return NAV.filter((e) => e.group === "agent" && shownTo(enabled, perms)(e)).map((e) => (overrides[e.id] ? { ...e, ...overrides[e.id], soon: false } : e));
@@ -137,11 +131,11 @@ export function agentEntries(enabled: readonly WebFeature[], perms?: readonly st
 
 /**
  * The sidebar entry a URL belongs to. Agents that point at a page or a tab are selected by where you are;
- * Pulse and Hum (a tab of a page) only while `live` (ids of agents not coming soon) holds them.
+ * Hum (a tab of a page) only while `live` (ids of agents not coming soon) holds it.
  */
 export function activeIdFor(pathname: string, search: { get(name: string): string | null }, live: ReadonlySet<string>): string | null {
   if (pathname === "/ads") return "pace";
-  if (pathname === "/performance") return search.get("tab") === "sales" && live.has("pulse") ? "pulse" : "surge";
+  if (pathname === "/performance") return "surge";
   if (pathname === "/settings" && search.get("tab") === "members" && live.has("hum")) return "hum";
   if (pathname === "/tasks" || pathname === "/projects" || pathname.startsWith("/projects/")) return "beat";
   if (pathname === "/crm" || pathname.startsWith("/crm/")) return "spark";
