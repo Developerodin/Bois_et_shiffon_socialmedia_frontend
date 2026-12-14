@@ -26,13 +26,17 @@ export const partialNote = (missing: AdBudgetPlatform[]) => `Partial: ${missing.
 /** What lighter ink means under a chart of ad days or weeks: the tab's and the campaign panel's. */
 export const partialKey = (weekly: boolean) => (weekly ? "Lighter: a week not all in range, or not all synced" : "Lighter: a day not all synced");
 
-/** One bar and one ROAS point of the day pair: a day, or a Monday week (`days` of it inside the range). */
-export type DayPoint = { day: string; days?: number; state: AdsGridDay["state"]; missing: AdBudgetPlatform[]; spend: number | null; roas: number | null };
-
-/** The chart's points for one currency: its days, or its weeks when the range is long (B2). Unsynced: no value. */
-export function chartPoints(c: AdsDaysCurrency): DayPoint[] {
-  const list: (AdsGridDay & { days?: number })[] = c.weeks ?? c.days;
-  return list.map((d) => ({ day: d.day, days: d.days, state: d.state, missing: d.missing, spend: d.figures ? Number(d.figures.spend) : null, roas: d.figures?.roas ?? null }));
+/**
+ * The campaign chart's `partialName` (DayStack): on a day some platform hasn't synced, its ROAS is only the synced
+ * platforms', "ROAS (Meta only)". Other series and full days keep their label.
+ */
+export function roasPartialName(c: AdsDaysCurrency): (seriesKey: string, dayIndex: number) => string | null {
+  const list: AdsGridDay[] = c.weeks ?? c.days;
+  return (key, i) => {
+    const missing = list[i]?.missing ?? [];
+    const only = AD_BUDGET_PLATFORMS.filter((x) => !missing.includes(x));
+    return key === "roas" && missing.length && only.length ? `ROAS (${only.map((x) => AD_PLATFORMS[x].label.replace(/ Ads$/, "")).join(" and ")} only)` : null;
+  };
 }
 
 /** The currency shown first: the one with the most spend (the server sends them in that order). */

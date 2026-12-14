@@ -445,10 +445,10 @@ describe("the pages' days", () => {
   it("ads: the server's weeks are drawn as weeks, a cut or partly read one marked", () => {
     const f = { currency: "EUR", spend: "7.00", purchases: 1, purchaseValue: "9.00", roas: 1.3, costPerPurchase: "7.00", impressions: 10, clicks: 1, ctr: 0.1, cpc: "7.00", cpm: "700.00" };
     const at = (day: string, state: string, over = {}) => ({ day, state, missing: [], figures: f, ...over });
-    const c = { currency: "EUR", totals: f, days: [at("2026-11-26", "full"), at("2026-11-27", "full"), at("2026-11-30", "full")], weeks: [at("2026-11-23", "full", { days: 4 }), at("2026-11-30", "partial", { days: 7 })] } as unknown as AdsDaysCurrency;
+    const c = { currency: "EUR", totals: f, days: [at("2026-11-26", "full"), at("2026-11-27", "full"), at("2026-11-30", "full")], weeks: [at("2026-11-23", "full", { days: 4 }), at("2026-11-30", "partial", { days: 7, missing: ["GOOGLE"] })] } as unknown as AdsDaysCurrency;
     const { weekly, days, figures } = adsTrend(c);
     expect(weekly).toBe(true);
-    expect(days.map((d) => [d.day, d.days, d.partial])).toEqual([["2026-11-23", 4, null], ["2026-11-30", 7, "not all synced"]]);
+    expect(days.map((d) => [d.day, d.days, d.partial])).toEqual([["2026-11-23", 4, null], ["2026-11-30", 7, "Partial: Google Ads not all synced"]]);
     expect(figures[0].values).toEqual([7, 7]);
   });
 

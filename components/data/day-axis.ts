@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEven
 import { dayLabel } from "@/components/data/day-bars";
 
 /**
- * What the charts with one point per day (or Monday week) share: the spend and ROAS pair (day-pair.tsx) and the trend
+ * What the charts with one point per day (or Monday week) share: the stacked day plots (day-stack.tsx) and the trend
  * chart (trend-chart.tsx). The axis top and day ticks, the line's runs, the readout's place and wording, the measured
  * canvas, and the pointer and arrow keys that read a day.
  */

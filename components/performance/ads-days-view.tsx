@@ -4,11 +4,11 @@ import { Megaphone } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { DayPair } from "@/components/data/day-pair";
+import { DayStack, type StackPlot } from "@/components/data/day-stack";
 import { headlineMoney, money, Stat } from "@/components/data/shared";
 import { averageMoney, COUNT, moneyFormat, percentFormat, PURCHASES, TIMES, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
 import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
-import { campaignParam, campaignQuery, chartPoints, closeHow, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
+import { campaignParam, campaignQuery, closeHow, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, roasPartialName, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
 import { CampaignTargeting } from "@/components/performance/ads-targeting";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
@@ -127,7 +127,7 @@ export function adsTrend(c: AdsDaysCurrency): { days: TrendDay[]; figures: Trend
   const average = (v: string | null) => (v === null ? "—" : `${headlineMoney(v, cur)} on average`);
   return {
     weekly: !!c.weeks,
-    days: list.map((d) => ({ day: d.day, days: d.days, partial: d.state === "partial" ? "not all synced" : null, missing: d.figures ? "None" : "Not synced yet", read: !!d.figures })),
+    days: list.map((d) => ({ day: d.day, days: d.days, partial: d.state === "partial" ? partialNote(d.missing) : null, missing: d.figures ? "None" : "Not synced yet", read: !!d.figures })),
     figures: [
       { key: "spend", label: "Spend", values: of((f) => f.spend), total: `${headlineMoney(t.spend, cur)} in all`, ...moneyFormat(cur) },
       { key: "purchases", label: "Purchases", values: of((f) => f.purchases), total: `${purchases(t.purchases)} in all`, ...PURCHASES },
@@ -258,10 +258,18 @@ function CampaignDays({ base, campaign, range, listed }: { base: string; campaig
     <div className="flex flex-col gap-4">
       <CurrencySwitch days={state.data} value={c.currency} onChange={setWanted} name="campaign-days-currency" />
       <CampaignTotals t={c.totals} />
-      <DayPair points={chartPoints(c)} currency={c.currency} weekly={!!c.weeks} title={`Spend and ROAS per ${c.weeks ? "week" : "day"}`} dataFrom={syncedFrom(state.data.synced)} />
+      <CampaignChart c={c} dataFrom={syncedFrom(state.data.synced)} />
       <DaysTable c={c} surface="background" />
     </div>
   );
+}
+
+/** The campaign panel's chart: spend columns over a ROAS line, two plots on one day axis (owner B1, Q1). */
+function CampaignChart({ c, dataFrom }: { c: AdsDaysCurrency; dataFrom: string | null }) {
+  const t = adsTrend(c);
+  const by = (k: string) => t.figures.find((f) => f.key === k)!;
+  const plots: StackPlot[] = [{ series: [{ ...by("spend"), draw: "column" }] }, { series: [{ ...by("roas"), draw: "line" }] }];
+  return <DayStack days={t.days} weekly={t.weekly} title={`${by("spend").label} and ROAS per ${t.weekly ? "week" : "day"}`} plots={plots} partialName={roasPartialName(c)} partialKey={partialKey(t.weekly)} dataFrom={dataFrom} />;
 }
 
 /**
