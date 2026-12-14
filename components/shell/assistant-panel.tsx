@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Maximize2, Minimize2, PanelRightClose, Sparkles, SquarePen, X } from "lucide-react";
-import { ASSISTANT_FAB_ID, useAssistant } from "@/components/shell/assistant-state";
+import { ASSISTANT_FAB_ID, ASSISTANT_PANEL_ID, useAssistant } from "@/components/shell/assistant-state";
 import { useXl } from "@/lib/media-query";
 import { SHELL_STROKE } from "@/components/shell/icon";
 import { ChatPane, type ChatSlots } from "@/components/workspace/chat-pane";
@@ -30,7 +30,7 @@ type Props = { workspaceId: string; brandId: string | null; brandName: string | 
 
 /**
  * The Bois & Chiffons chat: a column (COLUMN_W) from 1280 px up on docked pages (assistantDocks), a right-hand drawer (opened
- * from the top bar) below that and on pages that don't dock it: full screen on a phone, 384 px from 640 px. One element serves both, so the conversation, a typed draft
+ * from the floating button, AssistantFab) below that and on pages that don't dock it: full screen on a phone, 384 px from 640 px. One element serves both, so the conversation, a typed draft
  * and an in-flight reply survive the switch.
  * Narrow and closed, the drawer is off-screen and inert. Open, it takes focus, Escape or the scrim closes it and
  * focus goes back to the toggle. As an overlay (drawer or expanded) Tab and Shift+Tab cycle inside it, so focus never
@@ -40,7 +40,7 @@ export function AssistantPanel(p: Props) {
   const wide = useXl();
   const pathname = usePathname();
   const search = useSearchParams();
-  const { open, setOpen, hidden, setHidden } = useAssistant();
+  const { open, setOpen, hidden, setHidden, setUnread } = useAssistant();
   // Hidden, a docking page treats the panel as a closed drawer: off-screen, inert, out of the page's flow, and the
   // same element, so the conversation, a draft and a streaming reply carry on (owner 2026-12-14).
   const canDock = wide && assistantDocks(pathname);
@@ -48,16 +48,15 @@ export function AssistantPanel(p: Props) {
   const ref = useRef<HTMLElement>(null);
   const wasOpen = useRef(false);
   const shown = docked || open;
-  // A reply that finishes while the chat is put away marks the floating button with a dot until it is shown again.
-  const [unread, setUnread] = useState(false);
+  // A reply that ends (or fails) while the chat is put away marks the floating button with a dot until it is shown again.
   const shownNow = useRef(shown);
   shownNow.current = shown;
   const onReplyDone = useCallback(() => {
     if (!shownNow.current) setUnread(true);
-  }, []);
+  }, [setUnread]);
   useEffect(() => {
     if (shown) setUnread(false);
-  }, [shown]);
+  }, [shown, setUnread]);
   const page = navFor(pathname).activeId;
   // Expanded: a wide reading view over the page, for long answers and tables. Not remembered between pages.
   const [expanded, setExpanded] = useState(false);
@@ -75,6 +74,17 @@ export function AssistantPanel(p: Props) {
   useEffect(() => {
     setExpanded(false);
   }, [pathname]);
+
+  // Widening to xl on a docking page with the drawer open while hidden: close the drawer and show the column, so it
+  // docks rather than staying an overlay. Only on the change of width, so navigating with the drawer open keeps the choice.
+  const wasWide = useRef(wide);
+  useEffect(() => {
+    if (wide && !wasWide.current && open && hidden && canDock) {
+      setOpen(false);
+      setHidden(false);
+    }
+    wasWide.current = wide;
+  }, [wide, open, hidden, canDock, setOpen, setHidden]);
 
   // Going docked closes the drawer, so it doesn't reappear on its own when the window narrows again.
   useEffect(() => {
@@ -98,7 +108,7 @@ export function AssistantPanel(p: Props) {
   }, [expanded, open, docked, setOpen, collapse]);
 
   useEffect(() => {
-    if (open && !docked) ref.current?.focus();
+    if (open && !docked) focusComposer();
     else if (wasOpen.current && !open && !docked) document.getElementById(ASSISTANT_FAB_ID)?.focus();
     wasOpen.current = open;
   }, [open, docked]);
@@ -112,6 +122,7 @@ export function AssistantPanel(p: Props) {
       {docked && expanded ? <div aria-hidden="true" className={cn("hidden shrink-0 xl:block", COLUMN_W)} /> : null}
       <aside
         ref={ref}
+        id={ASSISTANT_PANEL_ID}
         tabIndex={-1}
         aria-label="Bois & Chiffons"
         // A dialog only while it floats over the page: closed, it is off-screen and inert, and docked it is a column.
@@ -174,27 +185,6 @@ export function AssistantPanel(p: Props) {
           }} onReplyDone={onReplyDone} />
         </div>
       </aside>
-      {!shown ? (
-        // A plain branded button, not a small chat: fixed to the window, above the page, clear of the bottom-right edge
-        // (and of a phone's home bar). Docking pages on a wide screen bring the column back; elsewhere it opens the drawer.
-        <button
-          id={ASSISTANT_FAB_ID}
-          type="button"
-          aria-haspopup={canDock ? undefined : "dialog"}
-          onClick={() => {
-            if (canDock) {
-              setHidden(false);
-              requestAnimationFrame(() => ref.current?.focus());
-            } else setOpen(true);
-          }}
-          aria-label={unread ? "Ask Bois & Chiffons, new reply" : "Ask Bois & Chiffons"}
-          title="Ask Bois & Chiffons"
-          className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--unsaved-bar-h,0px))] z-40 grid size-14 sm:right-6 sm:bottom-[calc(1.5rem+var(--unsaved-bar-h,0px))] place-items-center rounded-full bg-accent text-accent-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-        >
-          <Sparkles className="size-6" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-          {unread ? <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-3.5 rounded-full border-2 border-background bg-destructive" /> : null}
-        </button>
-      ) : null}
     </>
   );
 }
@@ -349,6 +339,48 @@ function Body({
         {...slots}
       />
     </div>
+  );
+}
+
+/** The composer inside the panel, or the panel itself when there is none (an empty state, a reply in flight). */
+function focusComposer() {
+  const aside = document.getElementById(ASSISTANT_PANEL_ID);
+  const box = aside?.querySelector<HTMLTextAreaElement>("textarea:not([disabled])");
+  (box ?? aside)?.focus();
+}
+
+/**
+ * The round floating button: shows whenever the chat isn't. Rendered by the layout before the page (it is fixed, so it
+ * looks the same) so Tab reaches it early; state comes from AssistantProvider. On a docking page from 1280 px it brings
+ * the column back; elsewhere it opens the drawer. Fixed to the window, clear of the bottom-right edge (and of a phone's
+ * home bar), lifted above the unsaved-changes bar.
+ */
+export function AssistantFab() {
+  const wide = useXl();
+  const pathname = usePathname();
+  const { open, setOpen, hidden, setHidden, unread } = useAssistant();
+  const canDock = wide && assistantDocks(pathname);
+  if ((canDock && !hidden) || open) return null;
+  return (
+    <button
+      id={ASSISTANT_FAB_ID}
+      type="button"
+      aria-haspopup={canDock ? undefined : "dialog"}
+      aria-expanded={canDock ? undefined : open}
+      aria-controls={canDock ? undefined : ASSISTANT_PANEL_ID}
+      onClick={() => {
+        if (canDock) setHidden(false);
+        else setOpen(true);
+        // After the panel has dropped inert (its effect runs in this click's commit).
+        if (canDock) requestAnimationFrame(focusComposer);
+      }}
+      aria-label={unread ? "Ask Bois & Chiffons, new message" : "Ask Bois & Chiffons"}
+      title="Ask Bois & Chiffons"
+      className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--unsaved-bar-h,0px))] z-40 grid size-14 sm:right-6 sm:bottom-[calc(1.5rem+var(--unsaved-bar-h,0px))] place-items-center rounded-full bg-accent text-accent-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+    >
+      <Sparkles className="size-6" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+      {unread ? <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-3.5 rounded-full border-2 border-background bg-destructive" /> : null}
+    </button>
   );
 }
 

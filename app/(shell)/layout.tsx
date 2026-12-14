@@ -1,8 +1,9 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { PageViewTracker } from "@/components/page-view-tracker";
 import { AgentWatcher } from "@/components/shell/agent-watcher";
-import { AssistantPanel } from "@/components/shell/assistant-panel";
-import { AssistantProvider } from "@/components/shell/assistant-state";
+import { AssistantFab, AssistantPanel } from "@/components/shell/assistant-panel";
+import { AssistantProvider, HIDDEN_COOKIE } from "@/components/shell/assistant-state";
 import { LanguageDialog } from "@/components/languages/languages";
 import { PaywallDialog } from "@/components/shell/paywall-dialog";
 import { MobileNav, Sidebar } from "@/components/shell/sidebar";
@@ -22,6 +23,8 @@ export default async function ShellLayout({ children }: { children: React.ReactN
   const brandName = shell.brands.find((b) => b.id === shell.activeBrandId)?.displayName ?? null;
   // The assistant and Translate need agents.read on the business (a client reviewer has neither); with no business picked, as before.
   const agents = !shell.activeBrandId || shell.brandPermissions.includes("agents.read");
+  // Read here, so a hidden chat column is hidden in the first paint rather than sliding out after load.
+  const assistantHidden = (await cookies()).get(HIDDEN_COOKIE)?.value === "1";
 
   const sidebarProps = {
     brands: shell.brands,
@@ -48,7 +51,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
           loses its position among siblings, which shifted every useId under it (the top bar's Radix menu ids didn't
           match the server's). As a fragment's only child its position is held by the fragment, so ids stay stable. */}
       <>
-      <AssistantProvider>
+      <AssistantProvider initialHidden={assistantHidden}>
         <div className="flex min-w-0 flex-1 flex-col">
           <>
           <TopBar
@@ -66,6 +69,8 @@ export default async function ShellLayout({ children }: { children: React.ReactN
             }
           />
           </>
+          {/* Early in the DOM (it is fixed, so it looks the same), so Tab reaches it right after the top bar. */}
+          <>{workspaceId && agents ? <AssistantFab /> : null}</>
           {/* The top bar spans the page and the Bois & Chiffons column, so its controls sit at the window's right edge. */}
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">

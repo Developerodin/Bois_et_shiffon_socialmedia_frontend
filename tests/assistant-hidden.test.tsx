@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { createElement as h } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { createElement as h, useEffect } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/settings", useSearchParams: () => new URLSearchParams() }));
+
 import { AssistantProvider, useAssistant } from "@/components/shell/assistant-state";
+import { AssistantFab } from "@/components/shell/assistant-panel";
 
 /** Owner 2026-12-14: the docked chat can be hidden behind a floating button, and the choice is remembered. */
 function Probe() {
@@ -10,26 +14,67 @@ function Probe() {
   return h("button", { onClick: () => setHidden(!hidden) }, hidden ? "hidden" : "shown");
 }
 
+function Unread() {
+  const { setUnread } = useAssistant();
+  useEffect(() => setUnread(true), [setUnread]);
+  return null;
+}
+
 afterEach(() => {
   cleanup();
-  localStorage.clear();
+  document.cookie = "bc.assistant.hidden=; path=/; max-age=0";
 });
 
 describe("assistant hidden state", () => {
-  it("starts shown, remembers hiding, and forgets it when shown again", () => {
+  it("starts shown, remembers hiding in a cookie, and clears it when shown again", () => {
     render(h(AssistantProvider, null, h(Probe)));
     const b = screen.getByRole("button");
     expect(b.textContent).toBe("shown");
     act(() => b.click());
     expect(b.textContent).toBe("hidden");
-    expect(localStorage.getItem("bc.assistant.hidden")).toBe("1");
+    expect(document.cookie).toContain("bc.assistant.hidden=1");
     act(() => b.click());
-    expect(localStorage.getItem("bc.assistant.hidden")).toBeNull();
+    expect(document.cookie).not.toContain("bc.assistant.hidden=1");
   });
 
-  it("reads the remembered choice on the next load", () => {
-    localStorage.setItem("bc.assistant.hidden", "1");
-    render(h(AssistantProvider, null, h(Probe)));
+  it("starts from the server's cookie value, so the first render is already hidden", () => {
+    render(h(AssistantProvider, { initialHidden: true, children: null }, h(Probe)));
     expect(screen.getByRole("button").textContent).toBe("hidden");
+  });
+});
+
+function width(wide: boolean) {
+  window.matchMedia = ((q: string) => ({ matches: wide, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+}
+
+describe("assistant floating button", () => {
+  it("opens the drawer below 1280 px, pointing at the panel, and says when there is a new message", () => {
+    width(false);
+    render(h(AssistantProvider, null, h(AssistantFab), h(Unread)));
+    const b = screen.getByRole("button");
+    expect(b.getAttribute("aria-label")).toBe("Ask Bois & Chiffons, new message");
+    expect(b.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(b.getAttribute("aria-expanded")).toBe("false");
+    expect(b.getAttribute("aria-controls")).toBe("assistant-panel");
+  });
+
+  it("brings a hidden column back on a wide docking page and focuses the composer", () => {
+    width(true);
+    const aside = document.createElement("aside");
+    aside.id = "assistant-panel";
+    aside.tabIndex = -1;
+    const box = document.createElement("textarea");
+    aside.append(box);
+    document.body.append(aside);
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => (cb(0), 0));
+    render(h(AssistantProvider, { initialHidden: true, children: null }, h(AssistantFab), h(Probe)));
+    const fab = screen.getByRole("button", { name: "Ask Bois & Chiffons" });
+    expect(fab.getAttribute("aria-haspopup")).toBeNull();
+    act(() => fab.click());
+    expect(document.activeElement).toBe(box);
+    // Shown again: the button goes.
+    expect(screen.queryByRole("button", { name: "Ask Bois & Chiffons" })).toBeNull();
+    raf.mockRestore();
+    aside.remove();
   });
 });
