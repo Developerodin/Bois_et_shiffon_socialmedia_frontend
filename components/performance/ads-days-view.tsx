@@ -58,15 +58,19 @@ const DAY_COLUMNS: { key: DayFigureKey; cell: (f: AdsFigures, cur: string, purch
 const sortWords = (s: DaySort) =>
   s.key === "day" ? `sorted by day, ${s.dir === "desc" ? "newest" : "oldest"} first` : `sorted by ${AD_WORDS[s.key]}, ${s.dir === "desc" ? "highest" : "lowest"} first`;
 
-/** A column head that sorts: the button names the column; the arrow only shows on the sorted one. */
+/**
+ * A column head that sorts: the button names the column; the arrow only shows on the sorted one. On a right-aligned
+ * (number) column the arrow goes before the label, so the label lines up with the figures under it.
+ */
 function SortHead({ label, k, sort, onSort, className }: { label: string; k: DaySort["key"]; sort: DaySort; onSort: (k: DaySort["key"]) => void; className: string }) {
   const on = sort.key === k;
+  const right = k !== "day";
   return (
     <th scope="col" aria-sort={on ? (sort.dir === "desc" ? "descending" : "ascending") : undefined} className={className}>
       <button
         type="button"
         onClick={() => onSort(k)}
-        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-sm font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 ${on ? "text-foreground" : ""}`}
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-sm font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 ${right ? "flex-row-reverse" : ""} ${on ? "text-foreground" : ""}`}
       >
         {label}
         <span aria-hidden="true" className="w-2.5 text-center">{on ? (sort.dir === "desc" ? "▾" : "▴") : ""}</span>
