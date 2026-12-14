@@ -23,6 +23,7 @@ import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import { STOCK } from "@/components/products/stock-words";
 import { defaultKept, FIRST_ACCOUNT, firstAccountPost, gateOf, noProductNote, postLimit, productsChanged, retryTarget, workflowStatusLabel } from "@/lib/workflow";
 import { closeCopy, doneSummary, STAGE_NAME } from "@/lib/workflow-progress";
 import { MAX_WORKFLOW_IDEAS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStatus, type WorkflowView } from "@/shared";
@@ -32,7 +33,6 @@ const DECISION: Record<WorkflowIdeaView["decision"], { label: string; tone: "goo
   HOLD: { label: "Scout advises hold", tone: "warn" },
   REJECT: { label: "Scout advises skip", tone: "muted" },
 };
-const STOCK: Record<string, string> = { in: "In stock", out: "Out of stock", unconfirmed: "Stock unconfirmed", unknown: "Stock unknown", gone: "No longer in the catalogue" };
 const channelName = (c: string) => CHANNEL_LABEL[c] ?? c;
 // Module-level: useBrandData restarts its polling when `pick` changes.
 const pickConns = (d: { connections: Connection[] }) => d.connections;
