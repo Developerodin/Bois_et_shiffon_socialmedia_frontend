@@ -9,6 +9,7 @@ import { headlineMoney, money, Stat } from "@/components/data/shared";
 import { averageMoney, COUNT, moneyFormat, percentFormat, PURCHASES, TIMES, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
 import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
 import { campaignParam, campaignQuery, chartPoints, closeHow, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
+import { CampaignTargeting } from "@/components/performance/ads-targeting";
 import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
@@ -279,7 +280,8 @@ export function CampaignPeek({ base, range, campaigns, open, onClose }: { base: 
       <PeekSlot to="header">
         <p className="text-xs text-muted-foreground">{AD_PLATFORMS[ref.platform].label}</p>
       </PeekSlot>
-      <div className="@container px-5 py-4 max-sm:px-3">
+      <div className="@container flex flex-col gap-6 px-5 py-4 max-sm:px-3">
+        <CampaignTargeting key={`targeting:${campaignParam(ref)}`} base={base} campaign={ref} />
         <CampaignDays key={campaignParam(ref)} base={base} campaign={ref} range={range} listed={!!row && row.campaignId === ref.campaignId} />
       </div>
     </Peek>
