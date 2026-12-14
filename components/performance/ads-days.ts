@@ -102,6 +102,28 @@ export function tableRows(c: AdsDaysCurrency): (AdsGridDay & { days?: number })[
   return (c.weeks ?? c.days).filter((d) => d.figures).reverse();
 }
 
+/** The Days table's sort: by day, or by one figure (plan R1). */
+export type DayFigureKey = "purchases" | "spend" | "impressions" | "purchaseValue" | "cpc" | "clicks" | "roas" | "ctr" | "cpm" | "costPerPurchase";
+export type DaySort = { key: "day" | DayFigureKey; dir: "asc" | "desc" };
+/** Newest first, until a column is picked. */
+export const DEFAULT_SORT: DaySort = { key: "day", dir: "desc" };
+
+/**
+ * The rows in the sort's order, as a new array. A figure a row doesn't have (no clicks, so no CPC) sorts last both
+ * ways; ties keep the newest day first.
+ */
+export function sortRows<T extends Pick<AdsGridDay, "day" | "figures">>(rows: T[], sort: DaySort): T[] {
+  const newest = (a: T, b: T) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0);
+  if (sort.key === "day") return [...rows].sort((a, b) => (sort.dir === "desc" ? newest(a, b) : -newest(a, b)));
+  const key = sort.key;
+  const value = (r: T) => (r.figures?.[key] == null ? null : Number(r.figures[key]));
+  return [...rows].sort((a, b) => {
+    const [x, y] = [value(a), value(b)];
+    if (x === null || y === null) return x === y ? newest(a, b) : x === null ? 1 : -1;
+    return x === y ? newest(a, b) : sort.dir === "desc" ? y - x : x - y;
+  });
+}
+
 /** The short partial tag text beside a row's day: "not all synced", or for a cut week "3 days" (both when both). */
 export function partialShort(d: Pick<AdsGridDay, "state"> & { days?: number }): string | null {
   const parts = [

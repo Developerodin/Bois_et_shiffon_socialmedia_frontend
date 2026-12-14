@@ -8,7 +8,7 @@ import { DayStack, type StackPlot } from "@/components/data/day-stack";
 import { headlineMoney, money, Stat } from "@/components/data/shared";
 import { ChartCard } from "@/components/data/trend-panel";
 import { AdsPairCharts } from "@/components/performance/ads-pair-charts";
-import { adsTrend, campaignParam, campaignQuery, closeHow, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, roasPartialName, syncedFrom, tableRows, withoutCampaign, type CampaignRef } from "@/components/performance/ads-days";
+import { adsTrend, campaignParam, campaignQuery, closeHow, DEFAULT_SORT, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, roasPartialName, sortRows, syncedFrom, tableRows, withoutCampaign, type CampaignRef, type DayFigureKey, type DaySort } from "@/components/performance/ads-days";
 import { CampaignTargeting } from "@/components/performance/ads-targeting";
 import { AD_WORDS } from "@/components/performance/ad-words";
 import { request } from "@/components/settings/api";
@@ -37,52 +37,80 @@ function CurrencySwitch({ days, value, onChange, name }: { days: AdsDaysDto; val
 }
 
 /**
- * The Days table's columns after the day, in the owner's order: spend, ROAS, then CTR, CPC and CPM, then the rest.
- * `purchases`: the column's formatter (one decimal on every row when any is fractional, S9).
+ * The Days table's columns after the day, in the screen order the export also follows (plan R1, owner): orders, cost,
+ * impressions, order value, average CPC, clicks, then ROAS, CTR, CPM and cost per order. `purchases`: the column's
+ * formatter (one decimal on every row when any is fractional, S9).
  */
-const DAY_COLUMNS: { label: string; cell: (f: AdsFigures, cur: string, purchases: (n: number) => string) => string }[] = [
-  { label: "Spend", cell: (f, c) => money(f.spend, c) },
-  { label: "ROAS", cell: (f) => roas(f.roas) },
-  { label: "CTR", cell: (f) => pct(f.ctr) },
-  { label: "CPC", cell: (f, c) => money(f.cpc, c) },
-  { label: "CPM", cell: (f, c) => money(f.cpm, c) },
-  { label: "Purchases", cell: (f, _c, p) => p(f.purchases) },
-  { label: "Purchase value", cell: (f, c) => money(f.purchaseValue, c) },
-  { label: "Cost per purchase", cell: (f, c) => money(f.costPerPurchase, c) },
-  { label: "Impressions", cell: (f) => whole(f.impressions) },
-  { label: "Clicks", cell: (f) => whole(f.clicks) },
+const DAY_COLUMNS: { key: DayFigureKey; cell: (f: AdsFigures, cur: string, purchases: (n: number) => string) => string }[] = [
+  { key: "purchases", cell: (f, _c, p) => p(f.purchases) },
+  { key: "spend", cell: (f, c) => money(f.spend, c) },
+  { key: "impressions", cell: (f) => whole(f.impressions) },
+  { key: "purchaseValue", cell: (f, c) => money(f.purchaseValue, c) },
+  { key: "cpc", cell: (f, c) => money(f.cpc, c) },
+  { key: "clicks", cell: (f) => whole(f.clicks) },
+  { key: "roas", cell: (f) => roas(f.roas) },
+  { key: "ctr", cell: (f) => pct(f.ctr) },
+  { key: "cpm", cell: (f, c) => money(f.cpm, c) },
+  { key: "costPerPurchase", cell: (f, c) => money(f.costPerPurchase, c) },
 ];
 
+/** "sorted by Orders, highest first", "sorted by day, newest first". */
+const sortWords = (s: DaySort) =>
+  s.key === "day" ? `sorted by day, ${s.dir === "desc" ? "newest" : "oldest"} first` : `sorted by ${AD_WORDS[s.key]}, ${s.dir === "desc" ? "highest" : "lowest"} first`;
+
+/** A column head that sorts: the button names the column; the arrow only shows on the sorted one. */
+function SortHead({ label, k, sort, onSort, className }: { label: string; k: DaySort["key"]; sort: DaySort; onSort: (k: DaySort["key"]) => void; className: string }) {
+  const on = sort.key === k;
+  return (
+    <th scope="col" aria-sort={on ? (sort.dir === "desc" ? "descending" : "ascending") : undefined} className={className}>
+      <button
+        type="button"
+        onClick={() => onSort(k)}
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-sm font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 ${on ? "text-foreground" : ""}`}
+      >
+        {label}
+        <span aria-hidden="true" className="w-2.5 text-center">{on ? (sort.dir === "desc" ? "▾" : "▴") : ""}</span>
+      </button>
+    </th>
+  );
+}
+
 /**
- * The Days table (B3): one row per synced day, newest first, in one currency (named in the caption), Meta and Google
- * added (N1); weeks instead when the chart draws weeks (owner, past 92 days; the export stays daily). A partial row
- * carries a "Partial" tag and a short reason on one line ("not all synced", a cut week's "3 days"; the full sentence in
- * its title and the chart's readout, N3; the export's Note comes from the server and still says "not synced"). Numbers right-aligned and tabular. Its own scroll past
- * ~12 rows with the header row sticky; sideways with the day column pinned, a fade on the right edge while there is
- * more, and a shadow on the pinned column once scrolled.
+ * The Days table (B3): one row per synced day, in one currency (named above it), Meta and Google added (N1); weeks
+ * instead when the chart draws weeks (owner, past 92 days; the export stays daily). Newest first until a column head
+ * is pressed: a figure sorts highest first, pressed again lowest first, a missing figure last (sortRows); a hidden
+ * caption says the sort and aria-sort marks its column. The Grand total row is the server's totals for the range
+ * (ratios from the sums, never a sum of ratios), sticky at the bottom. A partial row carries a "Partial" tag and a short
+ * reason ("not all synced", a cut week's "3 days"; the full sentence in its title and the chart's readout, N3).
+ * Numbers right-aligned and tabular. Its own scroll past ~12 rows with the header row sticky; sideways with the day
+ * column pinned, a fade on the right edge while there is more, and a shadow on the pinned column once scrolled.
  */
 export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** What the table sits on: the pinned and sticky cells must match it. */ surface?: "card" | "background" }) {
-  const rows = tableRows(c);
+  const [sort, setSort] = useState<DaySort>(DEFAULT_SORT);
+  const rows = sortRows(tableRows(c), sort);
   const weekly = !!c.weeks;
   const cur = c.currency;
   const years = new Set(rows.map((d) => d.day.slice(0, 4)));
   const bg = surface === "card" ? "bg-card" : "bg-background";
   const fmt = purchasesFormat(rows.map((d) => d.figures!.purchases));
+  const onSort = (k: DaySort["key"]) => setSort((s) => (s.key === k ? { key: k, dir: s.dir === "desc" ? "asc" : "desc" } : { key: k, dir: "desc" }));
+  const said = weekly ? sortWords(sort).replace("by day", "by week") : sortWords(sort);
   return (
     <div className="-mx-5 max-sm:-mx-3">
       <p className="px-5 pb-1.5 text-xs text-muted-foreground max-sm:px-3">
-        Amounts in {cur} · {weekly ? "Monday-to-Sunday weeks, newest first" : "newest day first"}{years.size === 1 ? ` · ${[...years][0]}` : ""}
+        Amounts in {cur} · {weekly ? "Monday-to-Sunday weeks, " : ""}{said}{years.size === 1 ? ` · ${[...years][0]}` : ""}
       </p>
       <ScrollTable label={weekly ? "Weeks table, scrolls" : "Days table, scrolls"} surface={surface} className="max-h-[28rem] overscroll-x-contain">
         {(scrolled) => {
           const pin = `sticky left-0 ${bg} ${scrolled ? "shadow-[1px_0_0_var(--border),4px_0_6px_-4px_rgb(0_0_0/0.12)]" : "shadow-[1px_0_0_var(--border)]"}`;
           return (
             <table className="w-full min-w-[56rem] text-left text-sm">
+              <caption className="sr-only">{weekly ? "Weeks" : "Days"}, {said}</caption>
               <thead className={`sticky top-0 z-20 ${bg} text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]`}>
                 <tr>
-                  <th scope="col" className={`${pin} z-30 min-w-[11rem] px-5 py-2.5 font-medium max-sm:px-3`}>{weekly ? "Week" : "Day"}</th>
+                  <SortHead label={weekly ? "Week" : "Day"} k="day" sort={sort} onSort={onSort} className={`${pin} z-30 min-w-[11rem] px-5 py-1.5 text-left max-sm:px-3`} />
                   {DAY_COLUMNS.map((col) => (
-                    <th key={col.label} scope="col" className="whitespace-nowrap px-3 py-2.5 text-right font-medium">{col.label}</th>
+                    <SortHead key={col.key} label={AD_WORDS[col.key]} k={col.key} sort={sort} onSort={onSort} className="px-3 py-1.5 text-right" />
                   ))}
                 </tr>
               </thead>
@@ -102,12 +130,20 @@ export function DaysTable({ c, surface = "card" }: { c: AdsDaysCurrency; /** Wha
                         ) : null}
                       </th>
                       {DAY_COLUMNS.map((col) => (
-                        <td key={col.label} className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{col.cell(d.figures!, cur, fmt)}</td>
+                        <td key={col.key} className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{col.cell(d.figures!, cur, fmt)}</td>
                       ))}
                     </tr>
                   );
                 })}
               </tbody>
+              <tfoot className={`sticky bottom-0 z-20 ${bg} font-medium shadow-[0_-1px_0_var(--border)]`}>
+                <tr>
+                  <th scope="row" className={`${pin} z-30 min-w-[11rem] whitespace-nowrap px-5 py-2.5 text-left max-sm:px-3`}>{weekly ? "Grand total (all days)" : "Grand total"}</th>
+                  {DAY_COLUMNS.map((col) => (
+                    <td key={col.key} className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{col.cell(c.totals, cur, fmt)}</td>
+                  ))}
+                </tr>
+              </tfoot>
             </table>
           );
         }}

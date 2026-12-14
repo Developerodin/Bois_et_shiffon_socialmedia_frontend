@@ -80,7 +80,8 @@ describe("Days table", () => {
     expect(html).toContain('title="Partial: Google Ads not all synced"');
     expect(html).toContain('role="region" aria-label="Days table, scrolls" tabindex="0"');
     expect(html).toContain("Amounts in EUR");
-    expect(html.indexOf(">Spend<")).toBeLessThan(html.indexOf(">ROAS<"));
+    expect(html.indexOf(">Orders<")).toBeGreaterThan(0);
+    expect(html.indexOf(">Orders<")).toBeLessThan(html.indexOf(">Cost<"));
     expect(html.indexOf(">ROAS<")).toBeLessThan(html.indexOf(">CTR<"));
     expect(html).toContain("1.20%");
   });
@@ -93,8 +94,8 @@ describe("the Days table in weekly mode, and its helpers (UX review)", () => {
     expect(partialShort(weeks[1])).toBe("1 day, not all synced");
     expect(partialShort(weeks[0])).toBeNull();
     const html = renderToStaticMarkup(createElement(DaysTable, { c: eur([day("2026-12-07", "full", "1.00")], weeks) }));
-    expect(html).toContain("Monday-to-Sunday weeks, newest first");
-    expect(html).toContain(">Week</th>");
+    expect(html).toContain("Monday-to-Sunday weeks, sorted by week, newest first");
+    expect(html).toMatch(/>Week<span aria-hidden="true"[^>]*>▾<\/span><\/button><\/th>/);
     expect(html).toContain("Week of ");
   });
 
