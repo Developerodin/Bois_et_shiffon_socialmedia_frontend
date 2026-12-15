@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Ban, CalendarDays, ChevronLeft, CircleCheck, Copy, Hand, History, Image as ImageIcon, Info, Layers, Pencil, Send, ShieldCheck, TriangleAlert, Type, UserRoundCheck } from "lucide-react";
+import { ArrowLeft, Ban, CalendarDays, CircleCheck, Copy, Hand, History, Image as ImageIcon, Info, Layers, Link as LinkIcon, MoreHorizontal, Pencil, Send, ShieldCheck, TriangleAlert, Type, UserRoundCheck } from "lucide-react";
 import { request } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { PillTabs } from "@/components/ui/pill-tabs";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -76,6 +77,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   const view: PreviewView | null = data?.unsaved ?? data?.version ?? null;
   const saved: SavedVersion | null = data?.version ?? null;
   const item = data?.item;
+  const Channel = channelIcon(item?.channel ?? "");
   const entry = item ? PREVIEWS[item.channel as SpecChannel] : undefined;
   const vertical = isVertical(entry, view);
   const expanded = device === "expanded" && !vertical;
@@ -84,50 +86,61 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   const label = versionLabel(saved, unsaved);
   const canEdit = !!item && !unsaved && editorRefusal(item, perms) === null;
 
-  async function copy() {
-    if (!view) return;
+  async function copy(text: string, done: string, refused: string) {
     try {
-      await navigator.clipboard.writeText(view.text);
-      setCopied("Text copied");
+      await navigator.clipboard.writeText(text);
+      setCopied(done);
     } catch {
-      setCopied("Couldn't copy: select the text and copy it instead");
+      setCopied(refused);
     }
   }
 
   return (
-    <div className="post-fields mx-auto flex w-full min-w-0 max-w-[90rem] flex-col gap-4 @container/pv">
-      <div className="flex flex-col">
-        <Link href={load.state === "missing" ? "/calendar" : back} className="-ml-2 inline-flex min-h-11 w-fit items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <ChevronLeft aria-hidden className="size-4" />
+    <div className="post-fields mx-auto flex w-full min-w-0 max-w-[90rem] flex-col gap-3 @container/pv">
+      {/* One compact band over the page's padding (MainArea: 16 px, 24 px from sm), closed by a line: back, title and actions, facts. */}
+      <header className="-mx-4 -mt-4 flex flex-col gap-0.5 px-4 pb-3 pt-2.5 sm:-mx-6 sm:-mt-6 sm:px-6 border-b border-border">
+        <Link href={load.state === "missing" ? "/calendar" : back} className="-ml-1 inline-flex min-h-6 w-fit items-center gap-1 rounded-md px-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+          <ArrowLeft aria-hidden className="size-4" />
           {load.state === "missing" ? "Content calendar" : "Back to post"}
         </Link>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-xl font-semibold break-words">{item ? `Preview: ${item.title}` : "Post preview"}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
+            <h1 className="text-xl font-semibold leading-7 break-words">{item ? `Preview: ${item.title}` : "Post preview"}</h1>
             {item && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                <Channel aria-hidden className="size-4 shrink-0" />
                 <span>{[entry ? `${entry.platform} · ${formatOf(entry, view)}` : CHANNEL_LABEL[item.channel] ?? item.channel, name, view ? (unsaved ? "unsaved edit" : `draft v${saved?.version}`) : ""].filter(Boolean).join(" · ")}</span>
                 <StatusBadge tone={label.tone} className="px-2">{label.text}</StatusBadge>
                 <StatusBadge status={item.status} quiet className="px-2">{STATUS_LABEL[item.status] ?? item.status}</StatusBadge>
               </div>
             )}
           </div>
-          {view && (
-            <div className="flex flex-wrap gap-2">
+          {item && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span role="status" className="text-xs text-muted-foreground empty:sr-only">{copied}</span>
               {canEdit && (
                 <Button asChild variant="outline" size="sm">
                   <Link href={postEditorHref(postId)}><Pencil aria-hidden /> Open editor</Link>
                 </Button>
               )}
               {/* What posts as text: none for a story, which posts its frames only. */}
-              {!(view.fields.platform === "instagram" && view.fields.format === "story") && (
-                <Button type="button" variant="outline" size="sm" onClick={() => void copy()} disabled={!view.text}><Copy aria-hidden /> Copy text</Button>
+              {view && !(view.fields.platform === "instagram" && view.fields.format === "story") && (
+                <Button type="button" variant="outline" size="sm" onClick={() => void copy(view.text, "Text copied", "Couldn't copy: select the text and copy it instead")} disabled={!view.text}><Copy aria-hidden /> Copy text</Button>
               )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="outline" size="sm" className="w-8 px-0 pointer-coarse:w-11" aria-label="More actions"><MoreHorizontal aria-hidden /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {item.scheduledFor && <DropdownMenuItem onSelect={() => router.push(`${back}&at=${encodeURIComponent(item.scheduledFor!)}`)}><CalendarDays aria-hidden /> Show on calendar</DropdownMenuItem>}
+                  {/* An unsaved edit lives in this browser tab only: its link would open nothing elsewhere. */}
+                  {!unsaved && <DropdownMenuItem onSelect={() => void copy(window.location.href, "Link copied", "Couldn't copy: copy the address from the browser instead")}><LinkIcon aria-hidden /> Copy link</DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           )}
         </div>
-        {copied && <p role="status" className="text-xs text-muted-foreground">{copied}</p>}
-      </div>
+      </header>
 
       {load.state === "loading" ? (
         <div className="min-h-48"><ListSkeleton label="Loading the preview" rows={4} /></div>
@@ -409,7 +422,7 @@ function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; 
           {unsaved ? "Unsaved edit (not a version yet)" : saved ? `v${saved.version}, ${label.text.toLowerCase()}` : "None"}
           {saved && !saved.latest && <span className="block text-xs text-muted-foreground">Not what publishes: v{data.versions[0]?.version} is the latest draft.</span>}
         </Row>
-        <Row icon={ImageIcon} term="Media">{mediaText(view)}</Row>
+        <Row icon={ImageIcon} term="Media"><span className="inline-block first-letter:uppercase">{mediaText(view)}</span></Row>
         {count && <Row icon={Type} term="Text"><span className={cn("tabular-nums", count.over && "font-medium text-destructive")}>{count.n} / {count.max} characters</span></Row>}
         {byHand && <Row icon={Hand} term="Posting">By hand: nothing goes out on its own. Copy the text and download the picture when you post it.</Row>}
         <Row icon={r && !r.ready ? Ban : Send} term="Publishing">

@@ -19,8 +19,10 @@ type Media = Pick<MockProps, "failed" | "onFailed" | "nonce">;
 export const previewAccount = (d: PreviewResponse, wanted: string | null = null) =>
   d.accounts.find((a) => a.id === wanted) ?? d.accounts.find((a) => a.id === d.item.connectionId) ?? d.accounts[0] ?? null;
 
-/** How many pictures, frames or videos a version posts, in words: "3 pictures". */
+/** How many pictures, frames or videos a version posts, in words: "3 pictures"; "no video yet" for a video post without one. */
 export function mediaText(view: PreviewView | null): string {
+  const f = view?.fields;
+  if (view && !view.video && ((f?.platform === "instagram" && f.format === "reel") || f?.platform === "youtube")) return "no video yet";
   const n = view ? (view.video ? 1 : 0) + (view.frames.length || view.pictures.length) : 0;
   return `${n} ${view?.frames.length ? "frame" : view?.video ? "video" : "picture"}${n === 1 ? "" : "s"}`;
 }
