@@ -68,4 +68,27 @@ describe("Post Preview media errors", () => {
     expect(await screen.findByRole("img", { name: "Picture 1 couldn't be shown" })).toBeTruthy();
     expect(m.request).toHaveBeenCalledTimes(2);
   });
+
+  it("says what blocks publishing beside the post, and reads the brief and checks only when their tab is opened", async () => {
+    const r = response(1);
+    const readiness = { ready: false, blockers: [{ code: "approval", message: "Only an approved version can be published" }] };
+    m.request.mockResolvedValueOnce({ ...r, version: { ...r.version, readiness } });
+    render(<PostPreviewPage workspaceId="w" brandId="b" postId="p1" perms={["brand.read"]} />);
+    expect(await screen.findByText("Only an approved version can be published")).toBeTruthy();
+    expect(screen.getByText("Blocked: 1 reason")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Content" }));
+    expect(screen.getByRole("tabpanel").textContent).toContain("Hi");
+    expect(m.request).toHaveBeenCalledTimes(1);
+
+    m.request.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(screen.getByRole("tab", { name: "Checks" }));
+    const retry = await screen.findByRole("button", { name: /try again|retry/i });
+    const post = { id: "p1", brief: { keyMessage: "Oak lasts" }, products: [], latest: { version: 1, check: { overall: "WARN", results: [{ check: "Tone", status: "warn", note: "A little stiff" }] } } };
+    m.request.mockResolvedValueOnce({ items: [post] });
+    fireEvent.click(retry);
+    expect(await screen.findByText("A little stiff")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Brief" }));
+    expect(screen.getByText("Oak lasts")).toBeTruthy();
+    expect(m.request).toHaveBeenCalledTimes(3);
+  });
 });

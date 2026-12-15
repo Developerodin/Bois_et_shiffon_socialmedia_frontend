@@ -18,7 +18,7 @@ export type PillTab<K extends string> = { key: K; label: ReactNode };
  * scrollbar: Windows draws a full bar under the pill even for a sub-pixel overflow; touch, trackpad, wheel and the
  * Arrow keys still scroll it, and the fade shows when tabs are past an edge.
  */
-export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, label }: {
+export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, label, size = "default" }: {
   tabs: readonly PillTab<K>[];
   current: K;
   onPick: (key: K) => void;
@@ -26,6 +26,8 @@ export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, la
   idPrefix: string;
   /** The tablist's accessible name. */
   label: string;
+  /** "sm": for a narrow panel's own tabs. */
+  size?: "default" | "sm";
 }) {
   const stripRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLSpanElement>(null);
@@ -121,7 +123,8 @@ export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, la
             onClick={() => onPick(t.key)}
             onKeyDown={(e) => onKey(e, i)}
             className={cn(
-              "shrink-0 rounded-inset px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:min-h-11",
+              "shrink-0 rounded-inset font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:min-h-11",
+              size === "sm" ? "px-2 py-1.5 text-xs" : "px-4 py-1.5 text-sm",
               selected ? "bg-card ring-1 ring-inset ring-border text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >

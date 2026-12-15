@@ -1,19 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, Copy, History, Info, Pencil, TriangleAlert } from "lucide-react";
+import { Ban, CalendarDays, ChevronLeft, CircleCheck, Copy, Hand, History, Image as ImageIcon, Info, Layers, Pencil, Send, ShieldCheck, TriangleAlert, Type, UserRoundCheck } from "lucide-react";
+import { request } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { PillTabs } from "@/components/ui/pill-tabs";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { PostTimeline } from "@/components/workflow/post-timeline";
+import type { ContentItem } from "@/components/workspace/content-panels";
 import { editorRefusal, postDrawerHref, postEditorHref } from "@/components/workspace/post-editor/editor-access";
 import { mediaText, PostCanvas, previewAccount } from "@/components/workspace/post-preview/post-canvas";
 import { formatOf, isVertical, PREVIEWS } from "@/components/workspace/post-preview/registry";
 import { DRAFT_KEY, readDraft, versionLabel, type Device, type PreviewResponse, type PreviewView, type SavedVersion } from "@/components/workspace/post-preview/types";
 import { mediaFailure, usePostPreview } from "@/components/workspace/post-preview/use-post-preview";
-import { CHANNEL_LABEL, STATUS_LABEL } from "@/lib/post-labels";
+import { BriefSection, type Brief } from "@/components/workspace/post-review/brief-section";
+import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
+import { QualityCheck } from "@/components/workspace/quality-check";
+import { CHANNEL_LABEL, channelIcon, STATUS_LABEL } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { CHANNEL_SPEC, type SpecChannel } from "@/shared";
@@ -29,7 +36,8 @@ export { mediaFailure };
  * The Post Preview: what the post will look like on its platform, for one version (or the editor's unsaved draft),
  * from the server's own published fields (shared publishContent/platformFields). Local only: nothing here publishes,
  * schedules, approves or saves. The page says what the simulation can't (readiness, quality, approval, the date)
- * beside it, never inside it.
+ * beside it, never inside it: a summary with what blocks publishing on one side, the details in tabs on the other.
+ * The post itself is PostCanvas, the same one the calendar's Preview draws.
  */
 export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { workspaceId: string; brandId: string; postId: string; perms: string[] }) {
   const base = brandBase(workspaceId, brandId);
@@ -70,6 +78,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   const item = data?.item;
   const entry = item ? PREVIEWS[item.channel as SpecChannel] : undefined;
   const vertical = isVertical(entry, view);
+  const expanded = device === "expanded" && !vertical;
   const account = data ? previewAccount(data, accountParam) : null;
   const name = account?.displayName ?? data?.brandName ?? "";
   const label = versionLabel(saved, unsaved);
@@ -86,14 +95,14 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   }
 
   return (
-    <div className="post-fields mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-5">
-      <div className="flex flex-col gap-2">
+    <div className="post-fields mx-auto flex w-full min-w-0 max-w-[90rem] flex-col gap-4 @container/pv">
+      <div className="flex flex-col">
         <Link href={load.state === "missing" ? "/calendar" : back} className="-ml-2 inline-flex min-h-11 w-fit items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ChevronLeft aria-hidden className="size-4" />
           {load.state === "missing" ? "Content calendar" : "Back to post"}
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1">
             <h1 className="text-xl font-semibold break-words">{item ? `Preview: ${item.title}` : "Post preview"}</h1>
             {item && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
@@ -152,21 +161,22 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
               <span><span className="font-medium">Unsaved:</span> your edit as typed in the editor. It isn&rsquo;t saved or approved.</span>
             </p>
           )}
-          {view?.readiness && !view.readiness.ready && (
-            <div role="status" className="flex items-start gap-2.5 rounded-inset border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
-              <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-              <div className="min-w-0">
-                <p className="font-medium text-warning-ink">Publishing blocked{unsaved ? " (if saved as it is)" : ""}</p>
-                <ul className="mt-1 list-disc pl-5">
-                  {view.readiness.blockers.map((b) => <li key={b.code + b.message}>{b.message}</li>)}
-                </ul>
-              </div>
+          {/*
+            By the room on the page (@container/pv; the docked chat takes from it): summary, post and details side by
+            side from 1000 px; from 700 px the post with both stacked beside it; below that one column, the summary and what
+            blocks publishing sharing a row while it lasts. Expanded is a
+            wide layout, so it keeps one column beside it at most, and under 1000 px both go under the post.
+          */}
+          <div className={cn("grid items-start gap-4", expanded ? "@min-[700px]/pv:grid-cols-2 @min-[1000px]/pv:grid-cols-[minmax(0,1fr)_21rem] @min-[1000px]/pv:grid-rows-[auto_1fr]" : "@min-[700px]/pv:grid-cols-[minmax(0,1fr)_21rem] @min-[700px]/pv:grid-rows-[auto_1fr] @min-[1000px]/pv:grid-cols-[minmax(13rem,0.8fr)_minmax(26rem,1.3fr)_minmax(21rem,1fr)] @min-[1000px]/pv:grid-rows-none")}>
+            <div className={cn("flex min-w-0 flex-col gap-4 [&>*]:flex-1 @min-[540px]/pv:flex-row @min-[700px]/pv:flex-col @min-[700px]/pv:[&>*]:flex-none", expanded ? "@min-[700px]/pv:row-start-2 @min-[1000px]/pv:col-start-2 @min-[1000px]/pv:row-start-1" : "@min-[700px]/pv:col-start-2 @min-[700px]/pv:row-start-1 @min-[1000px]/pv:col-start-1")}>
+              <PostSummary data={data} view={view} unsaved={unsaved} name={name} reviewHref={back} />
             </div>
-          )}
-          {/* Expanded is a wide layout: the details go under it instead of beside it. */}
-          <div className={cn("grid gap-5", !(device === "expanded" && !vertical) && "lg:grid-cols-[minmax(0,1fr)_18rem]")}>
-            <PostCanvas data={data} view={view} name={name} device={device} failed={failed} onFailed={onFailed} nonce={nonce} />
-            <DetailsPanel data={data} view={view} saved={saved} unsaved={unsaved} byHand={CHANNEL_SPEC[item.channel as SpecChannel]?.provider === null} />
+            <div className={cn("min-w-0", expanded ? "@min-[700px]/pv:col-span-2 @min-[700px]/pv:row-start-1 @min-[1000px]/pv:col-span-1 @min-[1000px]/pv:row-span-2" : "@min-[700px]/pv:col-start-1 @min-[700px]/pv:row-span-2 @min-[700px]/pv:row-start-1 @min-[1000px]/pv:col-start-2 @min-[1000px]/pv:row-span-1")}>
+              <PostCanvas phone={device === "mobile" || vertical} className="border-0 bg-accent sm:px-4 sm:py-4" data={data} view={view} name={name} device={device} failed={failed} onFailed={onFailed} nonce={nonce} />
+            </div>
+            <div className={cn("min-w-0", expanded ? "@min-[700px]/pv:col-start-2 @min-[700px]/pv:row-start-2" : "@min-[700px]/pv:col-start-2 @min-[700px]/pv:row-start-2 @min-[1000px]/pv:col-start-3 @min-[1000px]/pv:row-start-1")}>
+              <DetailsPanel base={base} data={data} view={view} saved={saved} unsaved={unsaved} byHand={CHANNEL_SPEC[item.channel as SpecChannel]?.provider === null} />
+            </div>
           </div>
         </>
       )}
@@ -199,9 +209,9 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
   const select = "h-9 min-w-0 max-w-full rounded-control border border-control bg-card px-3 text-sm pointer-coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   const latest = data.versions[0]?.version;
   return (
-    <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {data.accounts.length > 1 && (
-        <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted-foreground">
+        <label className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           Account
           <select className={select} value={account ?? ""} onChange={(e) => onAccount(e.target.value)}>
             {data.accounts.map((a) => <option key={a.id} value={a.id}>{a.displayName}</option>)}
@@ -209,7 +219,7 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
         </label>
       )}
       {!unsaved && data.versions.length > 1 && (
-        <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted-foreground">
+        <label className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           Version
           <select className={select} value={String(data.version?.version ?? latest)} onChange={(e) => onVersion(Number(e.target.value) === latest ? null : e.target.value)}>
             {data.versions.map((x) => <option key={x.version} value={x.version}>v{x.version} · {versionLabel({ state: x.state, latest: x.version === latest }, false).text}</option>)}
@@ -217,10 +227,10 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
         </label>
       )}
       {/* A phone already is the mobile view: no Desktop or Expanded there. */}
-      <div className="flex flex-col gap-1 text-xs font-medium text-muted-foreground max-sm:hidden">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground max-sm:hidden">
         <span>View</span>
         <Segmented label="View" value={vertical ? "mobile" : device} onChange={onDevice} options={DEVICES.map((d) => ({ ...d, disabled: vertical && d.id !== "mobile" }))} />
-        {vertical && <span className="font-normal">Full screen on a phone only: it has no desktop layout.</span>}
+        {vertical && <span className="text-xs">Full screen on a phone only: it has no desktop layout.</span>}
       </div>
     </div>
   );
@@ -239,65 +249,183 @@ export function textCount(channel: string, text: string): { n: number; max: numb
   return { n: text.length, max, over: text.length > max };
 }
 
-function Row({ term, children }: { term: string; children: React.ReactNode }) {
+type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+
+function Row({ icon: Icon, term, children }: { icon: Icon; term: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-xs text-muted-foreground">{term}</dt>
-      <dd className="text-sm">{children}</dd>
+    <div className="grid grid-cols-[1rem_5.5rem_minmax(0,1fr)] gap-x-2.5 border-t border-border/60 py-2.5 text-sm first:border-t-0">
+      <Icon aria-hidden className="mt-0.5 size-4 text-muted-foreground" />
+      <dt className="text-muted-foreground">{term}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
     </div>
   );
 }
 
+const CARD = "rounded-card border border-card-line bg-card p-4";
+/** An instant in the version's own zone (the brand's, sent with it), else UTC. */
+const inZone = (at: string, zone: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(new Date(at));
+const plannedFor = (data: PreviewResponse, zone: string) => (data.item.scheduledFor ? `${inZone(data.item.scheduledFor, zone)} (${zone})` : "No date yet");
+
+/** The post at a glance, and what blocks publishing it with the way to fix that: in the review panel. */
+function PostSummary({ data, view, unsaved, name, reviewHref }: { data: PreviewResponse; view: PreviewView | null; unsaved: boolean; name: string; reviewHref: string }) {
+  const { item } = data;
+  const entry = PREVIEWS[item.channel as SpecChannel];
+  const Channel = channelIcon(item.channel);
+  const blockers = view?.readiness && !view.readiness.ready ? view.readiness.blockers : [];
+  return (
+    <>
+      <section aria-labelledby="pv-summary" className={CARD}>
+        <h2 id="pv-summary" className="text-sm font-semibold">Post summary</h2>
+        <ul className="mt-3 flex flex-col gap-3 text-sm">
+          <li className="flex gap-2.5">
+            <Channel aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0 break-words">{entry?.platform ?? CHANNEL_LABEL[item.channel] ?? item.channel}{name && <span className="block text-xs text-muted-foreground">{name}</span>}</span>
+          </li>
+          <li className="flex gap-2.5">
+            <ImageIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <span>{entry ? `${formatOf(entry, view)} (${mediaText(view)})` : mediaText(view)}</span>
+          </li>
+          <li className="flex gap-2.5">
+            <CalendarDays aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <span><span className="block text-xs text-muted-foreground">Planned for</span>{plannedFor(data, view?.timeZone ?? "UTC")}</span>
+          </li>
+          <li className="flex gap-2.5">
+            <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <span className="flex flex-col items-start gap-1"><span className="text-xs text-muted-foreground">Status</span><StatusBadge status={item.status} className="px-2">{STATUS_LABEL[item.status] ?? item.status}</StatusBadge></span>
+          </li>
+        </ul>
+      </section>
+      {blockers.length > 0 && (
+        <section role="status" aria-label="Publishing blocked" className="rounded-card border border-warning/30 bg-warning/10 p-4 text-sm">
+          <p className="flex items-start gap-2 font-medium text-warning-ink">
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+            Publishing blocked{unsaved ? " (if saved as it is)" : ""}
+          </p>
+          <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-10">
+            {blockers.map((b) => <li key={b.code + b.message}>{b.message}</li>)}
+          </ul>
+          {!unsaved && <Link href={reviewHref} className="ml-6 mt-2 inline-flex items-center rounded-sm font-medium underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">Open the review to fix this</Link>}
+        </section>
+      )}
+    </>
+  );
+}
+
+type Tab = "details" | "content" | "brief" | "checks" | "history";
+const TABS: { key: Tab; label: string }[] = [{ key: "details", label: "Details" }, { key: "content", label: "Content" }, { key: "brief", label: "Brief" }, { key: "checks", label: "Checks" }, { key: "history", label: "History" }];
+/** The review panel's sections carry a line above them that a tab's panel doesn't need. */
+const BARE = "[&>section]:border-t-0 [&>section]:pt-0";
+
 /**
- * Everything the simulation doesn't show, beside it: version, media, readiness (the server's own words), quality,
- * approval and the planned date in the brand's zone. Below lg it folds under the post.
+ * Everything the simulation doesn't show, in tabs: the version's facts; its text as it posts; and, with the review
+ * panel's own parts, the brief, the quality check and the timeline (read when their tab is first opened).
  */
-function DetailsPanel({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
+function DetailsPanel({ base, data, view, saved, unsaved, byHand }: { base: string; data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
+  const [tab, setTab] = useState<Tab>("details");
+  const { id } = data.item;
+  // The brief and the check aren't in the preview's answer: the post itself is read for them, once.
+  const needsPost = tab === "brief" || tab === "checks";
+  const [post, setPost] = useState<ContentItem | null | "failed">(null);
+  const [tries, setTries] = useState(0);
+  const wanted = needsPost && post === null;
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    request<{ items: ContentItem[] }>(`${base}/content?id=${encodeURIComponent(id)}`).then(
+      (r) => live && setPost(r.items[0] ?? "failed"),
+      () => live && setPost("failed"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [wanted, base, id, tries]);
+  const loadedPost = post === "failed" ? (
+    <LoadFailed what={tab === "brief" ? "the brief" : "the checks"} onRetry={() => { setPost(null); setTries((n) => n + 1); }} />
+  ) : post === null ? (
+    <ListSkeleton label="Loading" rows={3} />
+  ) : tab === "brief" ? (
+    <div className={BARE}><BriefSection brief={{ ...(post.brief as Brief | null), ...(post.products?.length ? { products: post.products.map((p) => p.name) } : {}) }} /></div>
+  ) : post.latest?.check ? (
+    <div className="flex flex-col gap-3">
+      {(unsaved || (saved && saved.version !== post.latest.version)) && <p className="text-xs text-muted-foreground">These are for v{post.latest.version}, the latest saved draft, not the version shown here.</p>}
+      <QualityCheck check={post.latest.check} />
+    </div>
+  ) : (
+    <p className="text-sm text-muted-foreground">Not checked yet. The quality check runs after the draft is written.</p>
+  );
+  return (
+    <aside aria-label="About this preview" className={cn(CARD, "flex min-w-0 flex-col gap-3")}>
+      <PillTabs size="sm" tabs={TABS} current={tab} onPick={setTab} idPrefix="pv" label="Post details" />
+      <div role="tabpanel" id={`pv-panel-${tab}`} aria-labelledby={`pv-tab-${tab}`} className="min-w-0">
+        {tab === "details" ? <Facts data={data} view={view} saved={saved} unsaved={unsaved} byHand={byHand} /> : tab === "content" ? <Content channel={data.item.channel} view={view} /> : tab === "history" ? <PostHistory base={base} data={data} /> : loadedPost}
+      </div>
+    </aside>
+  );
+}
+
+/** The version's text as it posts, with its alt text. A story posts its frames only. */
+function Content({ channel, view }: { channel: string; view: PreviewView | null }) {
+  if (!view) return <p className="text-sm text-muted-foreground">No draft yet.</p>;
+  const f = view.fields;
+  if (f.platform === "instagram" && f.format === "story") return <p className="text-sm text-muted-foreground">A story posts its frames only: it has no text.</p>;
+  const pin = f.platform === "pinterest" ? f : null;
+  const alt = "altText" in f ? f.altText : null;
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      {f.platform === "youtube" && <p><span className="block text-xs text-muted-foreground">Title</span>{f.title}</p>}
+      <div className="break-words"><ChannelPostPreview channel={channel} posted={pin ? { text: pin.description, title: pin.title, link: pin.link } : { text: view.text }} /></div>
+      {alt && <p className="break-words"><span className="block text-xs text-muted-foreground">Alt text</span>{alt}</p>}
+    </div>
+  );
+}
+
+/** Its versions, newest first, then the post's steps. */
+function PostHistory({ base, data }: { base: string; data: PreviewResponse }) {
+  return (
+    <div className="flex flex-col gap-4">
+      {data.versions.length > 0 && (
+        <section aria-labelledby="pv-versions">
+          <h2 id="pv-versions" className="text-sm font-semibold">Versions</h2>
+          <ul className="mt-2 flex flex-col gap-1.5 text-sm">
+            {data.versions.map((x, n) => <li key={x.version} className="flex justify-between gap-3"><span>v{x.version}</span><span className="text-muted-foreground">{versionLabel({ state: x.state, latest: n === 0 }, false).text}</span></li>)}
+          </ul>
+        </section>
+      )}
+      <div className={BARE}><PostTimeline base={base} itemId={data.item.id} refreshKey={data.item.status} /></div>
+    </div>
+  );
+}
+
+/** Version, media, readiness (the server's own words), quality, approval and the planned date in the brand's zone. */
+function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
   const label = versionLabel(saved, unsaved);
-  // Read once on mount: open beside the post from lg, folded below it.
-  const [wide, setWide] = useState(true);
-  useEffect(() => setWide(window.matchMedia("(min-width: 1024px)").matches), []);
   const r = view?.readiness ?? null;
   const count = view ? textCount(data.item.channel, view.text) : null;
   const zone = view?.timeZone ?? "UTC";
-  const when = data.item.scheduledFor
-    ? new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(new Date(data.item.scheduledFor))
-    : null;
-  const body = (
-    <dl className="flex flex-col gap-3">
-      <Row term="Version">{unsaved ? "Unsaved edit (not a version yet)" : saved ? `v${saved.version}, ${label.text.toLowerCase()}` : "None"}</Row>
-      {saved && !saved.latest && <p className="text-xs text-muted-foreground">Not what publishes: v{data.versions[0]?.version} is the latest draft.</p>}
-      <Row term="Media">{mediaText(view)}</Row>
-      {count && <Row term="Text"><span className={cn("tabular-nums", count.over && "font-medium text-destructive")}>{count.n} / {count.max} characters</span></Row>}
-      {byHand && <Row term="Posting">By hand: nothing goes out on its own. Copy the text and download the picture when you post it.</Row>}
-      <Row term="Publishing">
-        {!r ? (
-          <span className="text-muted-foreground">Judged on the latest draft only.</span>
-        ) : r.ready ? (
-          "Ready to publish"
-        ) : (
-          `Blocked: ${r.blockers.length} reason${r.blockers.length === 1 ? "" : "s"}, listed above the post`
-        )}
-      </Row>
-      {!unsaved && <Row term="Quality">{saved?.quality ? QUALITY[saved.quality] ?? saved.quality : "Not checked yet"}</Row>}
-      <Row term="Approval">{label.text}</Row>
-      <Row term="Planned for">{when ? `${when} (${zone})` : "No date yet"}</Row>
-      {data.attempts?.map((a) => (
-        <Row key={a.status + a.at} term={ATTEMPT_WORD[a.status] ?? a.status}>
-          {new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(new Date(a.at))} ({zone}), carries {a.version ? `v${a.version}` : "an earlier draft"}
-          {a.version && saved && a.version !== saved.version && <span className="block text-xs text-muted-foreground">Not the version shown here.</span>}
-        </Row>
-      ))}
-    </dl>
-  );
-  const note = <p className="text-xs text-muted-foreground">An accurate composition approximation, not a pixel-identical screenshot. Likes, comments and other numbers are left out.</p>;
   return (
-    <aside aria-label="About this preview" className="h-fit rounded-card border border-card-line bg-card p-5">
-      {/* Open beside the post on wide screens; folded under it below lg (tablet and phone), one tap to open. */}
-      <details open={wide} className="group">
-        <summary className="cursor-pointer text-sm font-semibold marker:text-muted-foreground">Details</summary>
-        <div className="mt-3 flex flex-col gap-4">{body}{note}</div>
-      </details>
-    </aside>
+    <>
+      <dl className="-mt-1 flex flex-col">
+        <Row icon={Layers} term="Version">
+          {unsaved ? "Unsaved edit (not a version yet)" : saved ? `v${saved.version}, ${label.text.toLowerCase()}` : "None"}
+          {saved && !saved.latest && <span className="block text-xs text-muted-foreground">Not what publishes: v{data.versions[0]?.version} is the latest draft.</span>}
+        </Row>
+        <Row icon={ImageIcon} term="Media">{mediaText(view)}</Row>
+        {count && <Row icon={Type} term="Text"><span className={cn("tabular-nums", count.over && "font-medium text-destructive")}>{count.n} / {count.max} characters</span></Row>}
+        {byHand && <Row icon={Hand} term="Posting">By hand: nothing goes out on its own. Copy the text and download the picture when you post it.</Row>}
+        <Row icon={r && !r.ready ? Ban : Send} term="Publishing">
+          {!r ? <span className="text-muted-foreground">Judged on the latest draft only.</span> : r.ready ? "Ready to publish" : `Blocked: ${r.blockers.length} reason${r.blockers.length === 1 ? "" : "s"}`}
+        </Row>
+        {!unsaved && <Row icon={ShieldCheck} term="Quality">{saved?.quality ? QUALITY[saved.quality] ?? saved.quality : "Not checked yet"}</Row>}
+        <Row icon={UserRoundCheck} term="Approval">{label.text}</Row>
+        <Row icon={CalendarDays} term="Planned for">{plannedFor(data, zone)}</Row>
+        {data.attempts?.map((a) => (
+          <Row key={a.status + a.at} icon={History} term={ATTEMPT_WORD[a.status] ?? a.status}>
+            {inZone(a.at, zone)} ({zone}), carries {a.version ? `v${a.version}` : "an earlier draft"}
+            {a.version && saved && a.version !== saved.version && <span className="block text-xs text-muted-foreground">Not the version shown here.</span>}
+          </Row>
+        ))}
+      </dl>
+      <p className="mt-1 text-xs text-muted-foreground">An accurate composition approximation, not a pixel-identical screenshot. Likes, comments and other numbers are left out.</p>
+    </>
   );
 }
