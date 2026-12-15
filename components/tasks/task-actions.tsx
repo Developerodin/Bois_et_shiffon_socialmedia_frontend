@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { tasksApi, type TaskActionBody } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
+import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { shareToggleShown } from "@/components/tasks/task-comments";
 import { recheckDay, roleValue } from "@/components/tasks/task-views";
 
@@ -185,15 +186,17 @@ export function TaskActions(props: {
     void run(formBody(form, { text, personId, share: offerShare && share }));
   };
 
+  const led = shown.length > 0 && PRIMARY.includes(shown[0]);
+  const buttons = shown.map((a, i) => (
+    <Button key={a} size="md" className={led && i === 0 ? APPROVAL_PRIMARY : undefined} variant={PRIMARY.includes(a) ? "default" : "outline"} disabled={busy} aria-pressed={WITH_FORM.includes(a) ? form === a : undefined} onClick={() => press(a)}>
+      {ACTION_LABEL[a]}
+    </Button>
+  ));
+
   return (
     <section aria-label="Actions" className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-2">
-        {shown.map((a) => (
-          <Button key={a} size="sm" variant={PRIMARY.includes(a) ? "default" : "outline"} disabled={busy} aria-pressed={WITH_FORM.includes(a) ? form === a : undefined} onClick={() => press(a)}>
-            {ACTION_LABEL[a]}
-          </Button>
-        ))}
-      </div>
+      {/* In the server's order: only a first button that is a way forward takes the larger place. */}
+      <ApprovalBar primary={led ? buttons[0] : null} secondary={led ? buttons.slice(1) : buttons} />
       {offerRecheck ? (
         <label className="flex items-center gap-2 text-sm pointer-coarse:min-h-11">
           <input type="checkbox" className="size-4 accent-primary" checked={recheck} disabled={busy} onChange={(e) => setRecheck(e.target.checked)} />

@@ -15,6 +15,7 @@ import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PRE
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { addedTooMany, addPhotosEdit, EDITABLE, afterShow, arrivedSince, ownSaveOnPin, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
+import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
 import { ManualPostTools } from "@/components/workspace/manual-post-tools";
 import { goToSection } from "@/components/workspace/post-review/checks-section";
@@ -519,37 +520,48 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
         setError(null);
         showDraft();
       }} />
-      <div className="flex flex-wrap gap-1.5">
-        {/* With "Approve anyway" on offer, the plain approve (which would be refused) steps aside. */}
-        {!approved && !overrideShown && (
-          <Button onClick={() => run("APPROVED")} disabled={pending !== null || blocked || refused || !!ownDraft || !videoOpen || !!unseen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : blocked || refused || !videoOpen || unseen ? "approve-why" : undefined}>
-            <Check aria-hidden /> {pending === "APPROVED" ? "Approving…" : `Approve v${pin.version}`}
+      <ApprovalBar
+        primary={
+          // With "Approve anyway" on offer, the plain approve (which would be refused) steps aside. The keys keep them two
+          // buttons: focus on one never carries over to the other.
+          overrideShown ? (
+            <Button key="override" size="md" className={APPROVAL_PRIMARY} onClick={() => run("OVERRIDE")} disabled={pending !== null || blocked || !!ownDraft || !videoOpen || !!unseen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : "override-why"}>
+              <Check aria-hidden /> {pending === "OVERRIDE" ? "Approving…" : "Approve anyway"}
+            </Button>
+          ) : !approved ? (
+            <Button key="approve" size="md" className={APPROVAL_PRIMARY} onClick={() => run("APPROVED")} disabled={pending !== null || blocked || refused || !!ownDraft || !videoOpen || !!unseen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : blocked || refused || !videoOpen || unseen ? "approve-why" : undefined}>
+              <Check aria-hidden /> {pending === "APPROVED" ? "Approving…" : `Approve v${pin.version}`}
+            </Button>
+          ) : null
+        }
+        secondary={
+          // Sending back or rejecting the pinned draft once a newer one arrived would only be refused: off until it is shown.
+          <Button size="md" variant="outline" onClick={() => run("CHANGES_REQUESTED")} disabled={pending !== null || arrived !== null} aria-describedby={arrived !== null ? "arrived" : undefined}>
+            <Undo2 aria-hidden /> {pending === "CHANGES_REQUESTED" ? "Sending…" : issues.length ? "Ask for changes" : "Request changes"}
           </Button>
-        )}
-        {overrideShown && (
-          <Button onClick={() => run("OVERRIDE")} disabled={pending !== null || blocked || !!ownDraft || !videoOpen || !!unseen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : "override-why"}>
-            <Check aria-hidden /> {pending === "OVERRIDE" ? "Approving…" : "Approve anyway"}
-          </Button>
-        )}
-        {/* Sending back or rejecting the pinned draft once a newer one arrived would only be refused: off until it is shown. */}
-        <Button variant="outline" onClick={() => run("CHANGES_REQUESTED")} disabled={pending !== null || arrived !== null} aria-describedby={arrived !== null ? "arrived" : undefined}>
-          <Undo2 aria-hidden /> {pending === "CHANGES_REQUESTED" ? "Sending…" : issues.length ? "Ask for changes" : "Request changes"}
-        </Button>
-        {!approved && (
-          <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => run("REJECTED")} disabled={pending !== null || arrived !== null} aria-describedby={arrived !== null ? "arrived" : undefined}>
-            <X aria-hidden /> {pending === "REJECTED" ? "Rejecting…" : confirmReject ? "Confirm: reject this post" : "Reject"}
-          </Button>
-        )}
-        {confirmReject && pending === null && (
-          <Button variant="ghost" onClick={() => setConfirmReject(false)}>
-            Keep it
-          </Button>
-        )}
-      </div>
-      {!approved && !overrideShown && !ownDraft && (blocked || refused || !videoOpen || unseen) && (
-        <p id="approve-why" className="text-xs text-muted-foreground">{blocked ? "Fix the quality blockers first." : refused ? "An issue stops this post." : unseen ? unseen : "Tick “Keep this video”, or choose a new video above."}</p>
-      )}
-      {overrideShown && <p id="override-why" className="text-xs text-muted-foreground">Approves with the issue; your note is recorded.</p>}
+        }
+        destructive={
+          <>
+            {!approved && (
+              <Button size="md" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => run("REJECTED")} disabled={pending !== null || arrived !== null} aria-describedby={arrived !== null ? "arrived" : undefined}>
+                <X aria-hidden /> {pending === "REJECTED" ? "Rejecting…" : confirmReject ? "Confirm: reject this post" : "Reject"}
+              </Button>
+            )}
+            {confirmReject && pending === null && (
+              <Button size="md" variant="ghost" onClick={() => setConfirmReject(false)}>
+                Keep it
+              </Button>
+            )}
+          </>
+        }
+        note={
+          overrideShown ? (
+            <p id="override-why" className="text-meta text-muted-foreground">Approves with the issue; your note is recorded.</p>
+          ) : !approved && !ownDraft && (blocked || refused || !videoOpen || unseen) ? (
+            <p id="approve-why" className="text-meta text-muted-foreground">{blocked ? "Fix the quality blockers first." : refused ? "An issue stops this post." : unseen ? unseen : "Tick “Keep this video”, or choose a new video above."}</p>
+          ) : null
+        }
+      />
       </div>
       </PeekSlot>
       )}
