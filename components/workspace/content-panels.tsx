@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { postPreviewHref } from "@/components/workspace/post-editor/editor-access";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -489,14 +490,19 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
 const STATUS_GROUP_LABEL: Record<keyof typeof STATUS_GROUPS, string> = { toWrite: "To write", awaiting: "Awaiting approval", approved: "Approved", scheduled: "Scheduled", published: "Published" };
 const NEED_LABEL = { overdue: "Overdue", blocked: "Blocked", week: "Next 7 days" } as const;
 const VIEW_KEY = "cal.view.v1";
-type CalendarView = "list" | "month";
-const parseCalendarView = (raw: string | null): CalendarView => (raw === "month" ? "month" : "list");
+type CalendarView = "list" | "month" | "preview";
+const VIEW_LABEL: Record<CalendarView, string> = { list: "List", month: "Month", preview: "Preview" };
+export const parseCalendarView = (raw: string | null): CalendarView => (raw === "month" || raw === "preview" ? raw : "list");
+/** The view to show: Preview only where the post preview is offered (flag `posteditor`), else Month, which reads the same posts. */
+export const offeredView = (stored: CalendarView, previewOn: boolean): CalendarView => (stored === "preview" && !previewOn ? "month" : stored);
+// On demand, so List and Month don't load every platform's renderer (Instagram's imports from this file, too).
+const PreviewView = dynamic(() => import("@/components/calendar/preview-view").then((m) => m.PreviewView), { loading: () => <div className="p-4"><ListSkeleton label="Loading the preview" rows={4} /></div> });
 type FilteredAnswer = { items: ContentItem[]; filterProducts?: FilterProduct[] };
 // Module-level: useJob restarts its polling when `pick` changes.
 const pickFiltered = (d: FilteredAnswer) => d;
 
 /** A post's status as its badge and chip say it. */
-const statusText = (i: ContentItem) =>
+export const statusText = (i: ContentItem) =>
   i.publishIssue
     ? PUBLISH_ISSUE[i.publishIssue]
     : i.latest?.check?.overall === "BLOCKER" && i.status === "DRAFT_REVIEW"
@@ -551,16 +557,19 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     setMonthItems([]);
     setMonthFrom(null);
   }, [base]);
-  // List or Month, remembered per browser; read after mount so the server render and the first client render agree.
+  // List, Month or Preview, remembered per browser; read after mount so the server render and the first client render agree.
   // A link's ?at= opens Month for this visit only (set, not saved).
   // Keep this call above the ?at= effect below: the hook sets the saved view first, then that effect overrides it for the visit.
-  const { value: view, set: setView, pick: pickView } = useStoredChoice<CalendarView>(VIEW_KEY, parseCalendarView, "list");
+  const { value: storedView, set: setView, pick: pickView } = useStoredChoice<CalendarView>(VIEW_KEY, parseCalendarView, "list");
+  const view = offeredView(storedView, previewOn);
+  // Month and Preview both read a month and page through months; what is the grid's alone asks for "month".
+  const byMonth = view !== "list";
   const viewSwitch = (
     // One height with the toolbar's buttons and selects (32 px); the chosen view carries the --control outline chosen tabs use.
     <div role="tablist" aria-label="Calendar view" className="flex h-8 items-center gap-1 rounded-control bg-muted p-1 text-xs pointer-coarse:h-auto">
-      {(["list", "month"] as const).map((v) => (
+      {(previewOn ? (["list", "month", "preview"] as const) : (["list", "month"] as const)).map((v) => (
         <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => pickView(v)} className={cn("h-6 rounded-inset px-3 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted pointer-coarse:min-h-11", view === v ? "bg-card text-foreground ring-1 ring-inset ring-control" : "text-muted-foreground hover:text-foreground")}>
-          {v === "list" ? "List" : "Month"}
+          {VIEW_LABEL[v]}
         </button>
       ))}
     </div>
@@ -569,6 +578,8 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   // Until one is picked, today's month in the brand's zone.
   const [picked, setMonth] = useState<{ y: number; m: number } | null>(null);
   const month = picked ?? zoneMonth(new Date(), zone);
+  // Presses of Today: each brings Preview back to the day it opens on, also when the month is already today's.
+  const [todayPress, setTodayPress] = useState(0);
   const monthHeadId = useId();
   const channelPillsName = useId();
   const showMonth = (y: number, m: number) => setMonth({ y: new Date(y, m, 1).getFullYear(), m: new Date(y, m, 1).getMonth() });
@@ -598,7 +609,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   const [dayAgents, setDayAgents] = useState<string | null>(null);
   // Below the calendar (owner, 2026-12-14). In Month it gives its height to the weeks in a window under 800 px tall
   // (1280 x 720 fits a six-week month only without it); List and /social still show it there.
-  const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={view === "month"} className={cn("mx-4 my-3 @max-[640px]/cal:mx-2", view === "month" && "[@media(max-height:799px)]:hidden")} />;
+  const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={byMonth} className={cn("mx-4 my-3 @max-[640px]/cal:mx-2", view === "month" && "[@media(max-height:799px)]:hidden")} />;
   // Below the toolbar (never inside Month's sticky one), while the business has no time zone: the prompt to set one (its times are then UTC).
   const zoneNotice = <BrandZoneNotice base={base} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />;
   // The same dialog, opened from an empty day in Month, set to that day (newPostTime; a day that is over starts undated).
@@ -614,8 +625,8 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     <ChannelCalendarHeader
       channel={filter.channel}
       conns={connections}
-      counts={view === "month" ? (monthFrom === gridRange(monthGrid(month.y, month.m), zone).from ? channelCounts(monthItems, filter.channel, month, zone) : null) : channelCounts(data, filter.channel, undefined, zone)}
-      range={view === "month" ? `in ${monthName}` : "open posts and the last 30 days"}
+      counts={byMonth ? (monthFrom === gridRange(monthGrid(month.y, month.m), zone).from ? channelCounts(monthItems, filter.channel, month, zone) : null) : channelCounts(data, filter.channel, undefined, zone)}
+      range={byMonth ? `in ${monthName}` : "open posts and the last 30 days"}
       onReset={() => onFilter({ ...filter, channel: undefined })}
       analytics={perms.includes("analytics.read")}
     />
@@ -734,7 +745,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
       <Button size="sm" variant="ghost" className="w-8 px-0 pointer-coarse:w-11" aria-label="Next month" onClick={() => showMonth(month.y, month.m + 1)}>
         <ChevronRight aria-hidden className="size-4" />
       </Button>
-      <Button size="sm" variant="outline" onClick={() => setMonth(zoneMonth(new Date(), zone))}>
+      <Button size="sm" variant="outline" onClick={() => { setMonth(zoneMonth(new Date(), zone)); setTodayPress((n) => n + 1); }}>
         Today
       </Button>
     </div>
@@ -754,9 +765,9 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
       {productDialog}
       <div className="flex flex-wrap items-center gap-2">
         {viewSwitch}
-        {view === "month" && monthNav}
+        {byMonth && monthNav}
         <span className="ml-auto flex items-center gap-2">
-          <span className={cn("@min-[480px]/cal:relative", view !== "month" && "@min-[960px]/cal:hidden")}>
+          <span className={cn("@min-[480px]/cal:relative", !byMonth && "@min-[960px]/cal:hidden")}>
             <FiltersMenu count={filterCount} onClear={clearFilters} labelClassName="@max-[720px]/cal:sr-only">
               {filterControls(false)}
             </FiltersMenu>
@@ -769,7 +780,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
           {newPost}
         </span>
       </div>
-      {view !== "month" && (
+      {!byMonth && (
       <div role="group" aria-label="Filter posts" className="hidden flex-wrap items-center gap-2 @min-[960px]/cal:flex">
         {filterControls(true)}
         {filterCount > 0 && (
@@ -811,6 +822,17 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
         {strip}
         <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => !o && setDayAgents(null)} />
         <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => !o && setDayNewPost(null)} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} />
+      </div>
+    );
+  }
+  if (view === "preview") {
+    return (
+      <div className="@container/cal">
+        {filters}
+        {zoneNotice}
+        {channelPills}
+        <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={newPost} todayPress={todayPress} />
+        {strip}
       </div>
     );
   }
