@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useId, useRef, useState } from "react";
-import { AlarmClock, Archive, Check, ChevronDown, ExternalLink, LoaderCircle, MoreHorizontal, Undo2, X } from "lucide-react";
+import { AlarmClock, Archive, CalendarPlus, Check, ChevronDown, ExternalLink, LoaderCircle, MoreHorizontal, Undo2, X } from "lucide-react";
 import type { TranslatedIdea } from "@/components/languages/languages";
 import { Thumb } from "@/components/products/thumb";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
 import { compactDate, compactMarks, ideaFoundAgo } from "@/components/agents/drawer/drawer-lists";
-import { ideaPickable, ideaView, snoozeBounds, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
+import { ideaPickable, ideaView, plannableNow, snoozeBounds, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 import { IDEA_SIGNAL_LABEL, IDEA_SNOOZE_PRESETS, productName, safeHttpUrl, type IdeaActionKey, type IdeaSnoozePreset } from "@/shared";
 
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommended", HOLD: "Scout advises hold", REJECT: "Scout advises skip" };
@@ -37,10 +37,11 @@ export type IdeaCardProps = {
   busy: IdeaActionKey | null;
   locked?: boolean;
   onAction: (id: string, body: IdeaActionBody) => void;
+  /** "Plan post", the main button of an idea that can be planned now; Shortlist stays beside it for later. Stable, as the others. */
+  onPlan?: (id: string) => void;
   /**
    * The idea lifecycle's controls (Scout's drawer): Snooze, Archive, "Needs a re-check" with Keep as is, and every
-   * status's label. Off (the Ideas panel, whose lists hold only the four first statuses): Shortlist, Dismiss and Back to
-   * review, as before.
+   * status's label. Off (the Ideas panel): Shortlist, Dismiss, Back to review and Keep as is.
    */
   lifecycle?: boolean;
   translating: boolean;
@@ -155,7 +156,7 @@ export function SnoozeMenu({ title, disabled, busy, zone, onSnooze, label = "Sno
  * Details opens the rest: the whole summary, why Scout suggests it, each product's reason, sources and Scout's advice.
  * With `lifecycle`: what each status allows (idea-actions.ts ideaView), Snooze, Archive and Keep as is.
  */
-function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, canDecide, canRead, busy, locked = false, onAction, lifecycle = false, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts, fmt, zone, tabIndex, onFocusCard, snoozeMenuOpen = false, onSnoozeMenuClosed, compact: compactProp = false, mode }: IdeaCardProps) {
+function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, canDecide, canRead, busy, locked = false, onAction, onPlan, lifecycle = false, translating, onTranslate, onShowOriginal, postId, onOpenPost, onOpenPosts, fmt, zone, tabIndex, onFocusCard, snoozeMenuOpen = false, onSnoozeMenuClosed, compact: compactProp = false, mode }: IdeaCardProps) {
   const review = mode === "review";
   const compact = compactProp && !review;
   const self = useRef<HTMLElement>(null);
@@ -191,6 +192,8 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
   // Without the lifecycle, the panel's three actions only.
   const actions = new Set(lifecycle ? view.actions : view.actions.filter((a) => a === "shortlist" || a === "restore" || a === "dismiss"));
   const disabled = locked || busy !== null;
+  // Also a planned idea whose posts were all cancelled (the server plans it again).
+  const planIt = onPlan && canDecide && (plannableNow(o, now) || (view.kind === "planned" && o.postIds?.length === 0)) ? () => onPlan(o.id) : null;
   const act = (body: IdeaActionBody) => onAction(o.id, body);
   const btn = (key: IdeaActionKey, text: string, icon: React.ReactNode, variant: "default" | "secondary" | "ghost" = "ghost") => (
     <Button size="sm" variant={variant} onClick={() => act({ action: key } as IdeaActionBody)} disabled={disabled}>
@@ -271,6 +274,12 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
           <span className="shrink-0 text-xs text-muted-foreground">Waiting in a workflow</span>
         ) : canDecide ? (
           <>
+            {/* Two buttons fit beside the title on a narrow drawer; there the line opens the card, whose main button it is. */}
+            {planIt && (
+              <Button size="icon" aria-label={`Plan post: ${title}`} onClick={planIt} disabled={disabled} className="size-8 shrink-0 pointer-coarse:size-11 @max-md:hidden">
+                <CalendarPlus aria-hidden />
+              </Button>
+            )}
             {actions.has("shortlist") && iconBtn("shortlist", <Check aria-hidden />, "Shortlist")}
             {actions.has("dismiss") && iconBtn("dismiss", <X aria-hidden />, "Dismiss")}
           </>
@@ -285,7 +294,7 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
       {pickBox}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          {lifecycle && view.kind === "refresh" && <StatusBadge status="AWAITING_APPROVAL">Needs a re-check</StatusBadge>}
+          {view.kind === "refresh" && <StatusBadge status="AWAITING_APPROVAL">Needs a re-check</StatusBadge>}
           {signals.slice(0, 2).map((s) => (
             <span key={s.key} className="rounded-badge bg-muted px-2 py-0.5 font-medium text-foreground">
               {IDEA_SIGNAL_LABEL[s.key]}
@@ -306,7 +315,7 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
         {lifecycle && view.kind === "snoozed" && o.snoozedUntil && (
           <p className="text-xs text-muted-foreground">Back in To review {fmt ? fmt(o.snoozedUntil, "dayTime") : new Date(o.snoozedUntil).toLocaleString()}</p>
         )}
-        {lifecycle && view.kind === "refresh" && (
+        {view.kind === "refresh" && (
           <p className="text-xs text-muted-foreground">Scout found this a while ago. Keep it as is if it still holds, or dismiss it.</p>
         )}
         {first && (
@@ -392,8 +401,11 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
         )}
         {/* Review: sticky above the bulk bar while the idea scrolls; on a narrow drawer, 44 px buttons in thirds. */}
         <div className={review ? "sticky bottom-[var(--ideas-bar-h,0px)] z-[1] -mx-3 -mb-3 flex flex-wrap items-center gap-2 rounded-b-xl border-t border-border bg-card px-3 py-2 @max-md:[&>*]:flex-1 @max-md:[&_button]:min-h-11 @max-md:[&_button]:w-full" : "flex flex-wrap items-center gap-2 pt-0.5"}>
+          {planIt && <span><Button size="sm" onClick={planIt} disabled={disabled} aria-label={`Plan post: ${title}`}><CalendarPlus aria-hidden /> Plan post</Button></span>}
           {view.kind === "planned" ? (
-            plannedPost ? (
+            planIt ? (
+              <span className="text-xs text-muted-foreground">Its posts were cancelled.</span>
+            ) : plannedPost ? (
               <Button size="sm" onClick={() => onOpenPost(plannedPost)}>Open post</Button>
             ) : onOpenPosts ? (
               <Button size="sm" variant="secondary" onClick={onOpenPosts}>See them on the calendar</Button>
@@ -406,7 +418,7 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
           ) : canDecide ? (
             <>
               {shown.map((a) =>
-                a === "shortlist" ? <span key={a}>{btn("shortlist", "Shortlist", <Check aria-hidden />, "default")}</span>
+                a === "shortlist" ? <span key={a}>{btn("shortlist", "Shortlist", <Check aria-hidden />, planIt ? "secondary" : "default")}</span>
                 : a === "restore" ? <span key={a}>{btn("restore", view.kind === "refresh" ? "Keep as is" : "Back to review", view.kind === "refresh" ? <Check aria-hidden /> : <Undo2 aria-hidden />, view.kind === "refresh" ? "default" : view.kind === "shortlisted" ? "secondary" : "ghost")}</span>
                 : a === "dismiss" ? <span key={a}>{btn("dismiss", "Dismiss", <X aria-hidden />)}</span>
                 : a === "snooze" ? <SnoozeMenu key={a} title={title} disabled={disabled} busy={busy === "snooze"} zone={zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} onSnooze={(until) => act({ action: "snooze", until })} label={view.kind === "snoozed" ? "Snooze again" : "Snooze"} keyOpen={snoozeMenuOpen} onKeyClose={() => onSnoozeMenuClosed?.(o.id)} returnFocus={() => self.current} />

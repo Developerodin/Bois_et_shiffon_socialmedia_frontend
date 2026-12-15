@@ -24,6 +24,7 @@ vi.mock("@/components/settings/api", async (importOriginal) => {
 });
 vi.mock("@/components/shell/brand-zone", () => ({ useBrandTimes: () => ({ fmt: () => "", zones: { brand: "UTC" } }) }));
 vi.mock("@/components/agents/plan-with-agents", () => ({ PlanWithAgents: () => null }));
+vi.mock("next/navigation", () => { const router = { push: () => {} }; return { useRouter: () => router }; });
 vi.mock("@/components/ui/toast", () => ({ toast: vi.fn() }));
 
 import { ApiError } from "@/components/settings/api";

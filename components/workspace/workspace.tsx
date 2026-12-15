@@ -2,6 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReadyToPlan } from "@/components/agents/drawer/ready-to-plan";
 import { clearActionToasts } from "@/components/ui/toast";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -1455,6 +1456,9 @@ export function AgentView({
           </div>
         )}
 
+        {agentKey === "planner" && onOpenPost && (
+          <ReadyToPlan base={`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/brands/${encodeURIComponent(brandId)}`} perms={perms} onOpenPost={onOpenPost} />
+        )}
         {(shownRun ?? agent?.lastRun?.id) && (
           <section aria-labelledby="did-h" className="flex flex-col gap-3">
             <h2 id="did-h" className="text-base font-semibold">{postsHere ? "Its latest run" : "What it did"}</h2>
@@ -1471,7 +1475,7 @@ export function AgentView({
           </section>
         )}
         {postsHere && onOpenPost && (
-          <StageQueue base={`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/brands/${encodeURIComponent(brandId)}`} agentKey={agentKey} exclude={runPosts} onOpenPost={onOpenPost} />
+          <StageQueue base={`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/brands/${encodeURIComponent(brandId)}`} agentKey={agentKey} exclude={runPosts} onOpenPost={onOpenPost} perms={perms} />
         )}
 
         {report && (

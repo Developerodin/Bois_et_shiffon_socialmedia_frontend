@@ -299,6 +299,9 @@ export function doneText(action: IdeaActionKey, n: number): string {
   return `${verb} ${n} ${n === 1 ? "idea" : "ideas"}`;
 }
 
+/** After Shortlist: where the ideas went (the toast offers to open the Planner). */
+export const shortlistedText = (n: number): string => (n === 1 ? "Shortlisted. It is waiting in the Planner." : `Shortlisted ${n} ideas. They are waiting in the Planner.`);
+
 /** The ids a refused request names (the problem body's `ids`, a 404 or 409 from the lifecycle routes). */
 export const problemIds = (data: unknown): string[] =>
   data && typeof data === "object" && Array.isArray((data as { ids?: unknown }).ids) ? (data as { ids: unknown[] }).ids.filter((x): x is string => typeof x === "string") : [];

@@ -9,10 +9,12 @@ import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { CHANNEL_LABEL, LoadGate, useBrandData, type ContentItem } from "@/components/workspace/content-panels";
+import { FromIdea } from "@/components/workspace/from-idea";
+import { ChangeDateButton } from "@/components/workspace/post-date-field";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import { RunWatch } from "@/components/agents/drawer/scout-outputs";
 import { qualityCounts, qualityGroups } from "@/components/agents/drawer/drawer-lists";
-import { STAGE_LABEL, stageState } from "@/lib/agent-workflow";
+import { isHandReel, STAGE_LABEL, stageState } from "@/lib/agent-workflow";
 import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
 import { cn } from "@/lib/utils";
 
@@ -87,14 +89,15 @@ export function QualityOverview({ base, agent }: DrawerOutputsProps) {
 }
 
 /** One post's row: title, channel, date, version; `children` under it; Open post and the check details on the right. */
-function PostRow({ item, open, onToggle, onOpenPost, fmt, children, actions }: { item: ContentItem; open: boolean; onToggle: () => void; onOpenPost: (id: string) => void; fmt: BrandTimes["fmt"]; children?: ReactNode; actions?: ReactNode }) {
+function PostRow({ base, perms, item, open, onToggle, onOpenPost, fmt, children, actions }: { base: string; perms: readonly string[]; item: ContentItem; open: boolean; onToggle: () => void; onOpenPost: (id: string) => void; fmt: BrandTimes["fmt"]; children?: ReactNode; actions?: ReactNode }) {
   const names = products(item);
   return (
     <li className="flex flex-col gap-2 px-4 py-3">
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="break-words text-sm font-medium">{item.title}</p>
+        <FromIdea item={item} />
         <p className="text-xs text-muted-foreground">
-          {CHANNEL_LABEL[item.channel] ?? item.channel} · {item.scheduledFor ? fmt(item.scheduledFor) : "No date"}
+          {CHANNEL_LABEL[item.channel] ?? item.channel} · <ChangeDateButton base={base} item={item} perms={perms} text={item.scheduledFor ? fmt(item.scheduledFor) : "No date"} />
           {item.latest ? ` · v${item.latest.version}` : ""}
           {names.length ? ` · ${names.join(", ")}` : ""}
         </p>
@@ -151,7 +154,7 @@ function Section({ id, title, count, note, children }: { id: string; title: stri
 }
 
 /**
- * Quality's Outputs, review first: A blocked drafts (each blocking check with its note, Fix with the Creator for this
+ * Quality's Outputs: the drafts waiting for the check (what its card counts), then review: A blocked drafts (each blocking check with its note, Fix with the Creator for this
  * post), B posts that passed and await approval, C those that passed with notes. Groups come from the same queue the
  * workflow strip counts. Blocked drafts are never offered for approval here.
  */
@@ -161,6 +164,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
   const groups = useMemo(() => (data ? qualityGroups(data) : null), [data]);
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [allToCheck, setAllToCheck] = useState(false);
   const [fixing, setFixing] = useState<string | null>(null);
   // Posts we sent to the Creator (version then, run), until their version changes or the run fails.
   const [sent, setSent] = useState<Map<string, { version: number; runId: string }>>(new Map());
@@ -198,14 +202,29 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
   }
 
   const passed = groups ? (showAll ? groups.passed : groups.passed.slice(0, COLLAPSED)) : [];
-  const empty = groups && !groups.blocked.length && !groups.passed.length && !groups.warnings.length;
+  const toCheck = groups ? (allToCheck ? groups.toCheck : groups.toCheck.slice(0, COLLAPSED)) : [];
+  const empty = groups && !groups.toCheck.length && !groups.blocked.length && !groups.passed.length && !groups.warnings.length;
 
   return (
     <div className="flex flex-col pb-4">
       <p className="px-4 pt-4 text-xs text-muted-foreground">{SCOPE}</p>
       {error && <p role="alert" className="px-4 pt-2 text-sm text-destructive">{error}</p>}
       <LoadGate ready={!!groups} failed={failed} what="posts" onRetry={() => void reload()} rows={3} className="px-4 pt-3">
-        {empty && <p className="px-4 py-6 text-sm text-muted-foreground">No drafts are blocked or awaiting approval right now.</p>}
+        {empty && <p className="px-4 py-6 text-sm text-muted-foreground">No drafts are waiting for the check, blocked or awaiting approval right now.</p>}
+        {groups && groups.toCheck.length > 0 && (
+          <Section id="q-check-h" title="Waiting for the check" count={groups.toCheck.length}>
+            {toCheck.map((p) => (
+              <PostRow key={p.id} base={base} perms={perms} item={p} open={false} onToggle={noop} onOpenPost={onOpenPost} fmt={fmt} />
+            ))}
+            {groups.toCheck.length > COLLAPSED && (
+              <li className="px-4 py-2">
+                <Button size="sm" variant="ghost" onClick={() => setAllToCheck((s) => !s)}>
+                  {allToCheck ? "Show fewer" : `Show all ${groups.toCheck.length}`}
+                </Button>
+              </li>
+            )}
+          </Section>
+        )}
         {groups && groups.blocked.length > 0 && (
           <Section id="q-blocked-h" title="Blocked drafts" count={groups.blocked.length} note="These need fixes before they can go to approval.">
             {groups.blocked.map((p) => {
@@ -214,14 +233,16 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
               return (
                 <PostRow
                   key={p.id}
+                  base={base}
+                  perms={perms}
                   item={p}
                   open={open === p.id}
                   onToggle={() => toggle(p.id)}
                   onOpenPost={onOpenPost}
                   fmt={fmt}
                   actions={
-                    // A YouTube post is never the Creator's (server creator.ts): it is fixed by editing it.
-                    canRun && p.channel !== "YOUTUBE_VIDEO" ? (
+                    // A YouTube post or a reel planned by hand is never the Creator's (server creator.ts): it is fixed by editing it.
+                    canRun && p.channel !== "YOUTUBE_VIDEO" && !isHandReel(p) ? (
                       waiting ? (
                         // No spinner: a run that ends with nothing to do leaves the version as it was; a failed run gives Fix back.
                         <span role="status" className="text-xs text-muted-foreground">
@@ -245,7 +266,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
         {groups && groups.passed.length > 0 && (
           <Section id="q-passed-h" title="Passed, awaiting approval" count={groups.passed.length}>
             {passed.map((p) => (
-              <PostRow key={p.id} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost} fmt={fmt} />
+              <PostRow key={p.id} base={base} perms={perms} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost} fmt={fmt} />
             ))}
             {groups.passed.length > COLLAPSED && (
               <li className="px-4 py-2">
@@ -259,7 +280,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
         {groups && groups.warnings.length > 0 && (
           <Section id="q-warn-h" title="Passed with notes" count={groups.warnings.length} note="Awaiting approval; worth a look before you approve.">
             {groups.warnings.map((p) => (
-              <PostRow key={p.id} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost} fmt={fmt}>
+              <PostRow key={p.id} base={base} perms={perms} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost} fmt={fmt}>
                 <Findings item={p} level="warn" />
               </PostRow>
             ))}

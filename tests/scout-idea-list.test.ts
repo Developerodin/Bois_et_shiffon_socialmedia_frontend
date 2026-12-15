@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => { const router = { push: () => {} }; return { useRouter: () => router }; });
 import { ScoutOutputs, ScoutOverview } from "@/components/agents/drawer/scout-outputs";
 import { FeaturesProvider } from "@/components/shell/features";
 import { ideasFacetsUrl } from "@/lib/ideas-filter";

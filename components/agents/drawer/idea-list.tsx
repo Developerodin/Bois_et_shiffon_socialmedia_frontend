@@ -10,9 +10,10 @@ import { JumpToTop } from "@/components/agents/drawer/jump-to-top";
 import { IdeasFilterBulk } from "@/components/agents/drawer/ideas-filter-bulk";
 import { IdeaReview, type ReviewLeft, type ReviewStart } from "@/components/agents/drawer/idea-review";
 import {
-  backInReviewText, chunkSteps, undoDoneIds, doneText, filterShortText, FRESH_LABEL, ideaPickable, keyDecision, leavesList, listKey, pickCapText, pickUpTo, planGate, plannableNow, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, TAB_LABEL, undoMissText, undoRefusal, undoSteps,
+  backInReviewText, chunkSteps, undoDoneIds, doneText, filterShortText, FRESH_LABEL, ideaPickable, keyDecision, leavesList, listKey, pickCapText, pickUpTo, planGate, plannableNow, postPreview, problemIds, refusalText, restoredNotSnoozed, runUndo, shortlistedText, TAB_LABEL, undoMissText, undoRefusal, undoSteps,
   type ActResult, type IdeaActionBody, type UndoChanged, type UndoStep,
 } from "@/components/agents/drawer/idea-actions";
+import { usePlanPost } from "@/components/agents/drawer/plan-post-dialog";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { PlatformFilter, PlatformQuickChips } from "@/components/filters/platform-filter";
 import { translateIdeas, type TranslatedIdea } from "@/components/languages/languages";
@@ -32,6 +33,7 @@ import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-
 import { useLoadOnScroll } from "@/components/workspace/use-load-on-scroll";
 import { JOB_INTERVALS } from "@/components/workspace/use-job";
 import type { Opportunity } from "@/components/workspace/content-panels";
+import { useOpenAgent } from "@/components/workspace/use-open-agent";
 import { AUTO_LOAD_MAX, autoLoadOn, countText, ideasAnnouncement, jumpLabel, narrowCount, type IdeasFilter } from "@/lib/ideas-filter";
 import { platformOptions } from "@/lib/platform-filter";
 import { cn } from "@/lib/utils";
@@ -279,12 +281,15 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     }
   }, [base, zones.brand, unhide, refresh]);
 
+  const openAgent = useOpenAgent();
+  const openPlanner = useMemo(() => ({ label: "Open Planner", onAction: () => openAgent("planner") }), [openAgent]);
   /** Offers Undo of what an action moved; false (nothing shown) when nothing moved or nothing can go back. */
   const offerUndo = useCallback((did: IdeaActionKey, changed: readonly UndoChanged[], before: ReadonlyMap<string, Opportunity>): boolean => {
     if (!changed.length || !undoSteps(did, changed, before, zones.brand, new Date()).steps.length) return false;
-    toast({ tone: "success", title: doneText(did, changed.length), action: { label: "Undo", onAction: () => void undo(did, changed, before) } });
+    const back = { label: "Undo", onAction: () => void undo(did, changed, before) };
+    toast(did === "shortlist" ? { tone: "success", title: shortlistedText(changed.length), action: openPlanner, also: back } : { tone: "success", title: doneText(did, changed.length), action: back });
     return true;
-  }, [undo, zones.brand]);
+  }, [undo, zones.brand, openPlanner]);
 
   /** Focus the card after this one (or before, at the end), so the keys go on with the next idea. */
   const focusNext = (id: string) => {
@@ -347,10 +352,19 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const reviewBtnRef = useRef<HTMLButtonElement>(null);
   const reviewDirty = useRef(false);
   const leftReview = useRef<ReviewLeft | null>(null);
-  const reviewAct = useCallback((id: string, body: IdeaActionBody, opts: { row: Opportunity; expect: IdeaStatus; quiet: true }) => {
+  // What this review shortlisted (and didn't undo), said once on leaving: a toast per decision would stack.
+  const reviewShortlisted = useRef(new Set<string>());
+  const reviewAct = useCallback(async (id: string, body: IdeaActionBody, opts: { row: Opportunity; expect: IdeaStatus; quiet: true }) => {
     reviewDirty.current = true;
-    return act(id, body, opts);
+    const r = await act(id, body, opts);
+    if (r.ok && r.changed.length) reviewShortlisted.current[body.action === "shortlist" ? "add" : "delete"](id);
+    return r;
   }, [act]);
+  const reviewUndo = useCallback(async (did: IdeaActionKey, changed: readonly UndoChanged[], before: ReadonlyMap<string, Opportunity>) => {
+    const back = await undo(did, changed, before);
+    if (back) changed.forEach((c) => reviewShortlisted.current.delete(c.id));
+    return back;
+  }, [undo]);
   const refreshNow = useRef(refresh);
   refreshNow.current = refresh;
   useEffect(() => () => {
@@ -360,8 +374,11 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     leftReview.current = left;
     reviewDirty.current = false;
     setReview(null);
+    const n = reviewShortlisted.current.size;
+    reviewShortlisted.current.clear();
+    if (n) toast({ tone: "success", title: shortlistedText(n), action: openPlanner });
     void refresh();
-  }, [refresh]);
+  }, [refresh, openPlanner]);
   const peekBody = () => rootRef.current?.closest<HTMLElement>("[data-peek-body]") ?? null;
   useEffect(() => {
     const left = leftReview.current;
@@ -456,6 +473,15 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   onOpenPostNow.current = onOpenPost;
   const openPost = useCallback((id: string) => onOpenPostNow.current(id), []);
 
+  // "Plan post": out of this tab (and the selection) once its posts are on the calendar.
+  const onPlanned = useCallback((id: string) => {
+    if (tab !== "planned") hide([id]);
+    reviewShortlisted.current.delete(id);
+    setPicked((p) => (p.has(id) ? new Map([...p].filter(([k]) => k !== id)) : p));
+    void refresh();
+  }, [tab, hide, refresh]);
+  const { plan: planPost, dialog: planDialog } = usePlanPost({ base, perms, onOpenPost: openPost, onPlanned, onMoved: refresh, focusId: "scout-ideas-root" });
+
   // The list's keys (plan 1d): on the list, for the focused card only (listKey ignores fields, buttons, menus, IME).
   const onKeyDown = (e: React.KeyboardEvent<HTMLUListElement>) => {
     const card = e.target instanceof HTMLElement && e.target.matches("[data-idea-id]") ? e.target : null;
@@ -546,7 +572,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   }, []);
 
   return (
-    <div ref={rootRef} className="flex min-h-full flex-col">
+    <div ref={rootRef} id="scout-ideas-root" className="flex min-h-full flex-col outline-none">
+      {planDialog}
       {review && (
         <IdeaReview
           base={base}
@@ -556,7 +583,8 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
           rowsNow={items}
           totalNow={ideas.total}
           act={reviewAct}
-          undo={undo}
+          undo={reviewUndo}
+          onPlan={planPost}
           onLeave={leaveReview}
           canDecide={canDecide}
           canRead={canRead}
@@ -661,6 +689,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
                   busy={acting.get(o.id) ?? null}
                   locked={bulkBusy}
                   onAction={act}
+                  onPlan={planPost}
                   lifecycle
                   translating={translating === o.id}
                   onTranslate={translate}

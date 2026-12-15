@@ -23,7 +23,8 @@ import { ChannelCalendarHeader } from "@/components/social/channel-calendar-head
 import type { Conns } from "@/components/social/channel-connection";
 import { CHANNEL_PROVIDER, PROVIDER_NAME, channelCounts } from "@/lib/social-channels";
 import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
-import { AddDateButton, PostDateRow } from "@/components/workspace/post-date-field";
+import { AddDateButton, ChangeDateButton, PostDateRow } from "@/components/workspace/post-date-field";
+import { FromIdea } from "@/components/workspace/from-idea";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { AgentHeader } from "@/components/agents/agent-header";
 import { DraftCard } from "@/components/workspace/draft-card";
@@ -39,7 +40,7 @@ import { NeedsAttention, personOnly } from "@/components/workspace/needs-attenti
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
+import { isHandReel, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { IdeaCard } from "@/components/agents/drawer/idea-card";
@@ -64,8 +65,11 @@ import { PostThumb, useStableSignedUrl } from "@/components/workspace/post-thumb
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { platformOptions } from "@/lib/platform-filter";
-import { ideasAnnouncement } from "@/lib/ideas-filter";
-import { leavesList, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
+import { ideasAnnouncement, type IdeasFilter } from "@/lib/ideas-filter";
+import { leavesList, shortlistedText, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
+import { usePlanPost } from "@/components/agents/drawer/plan-post-dialog";
+import { toast } from "@/components/ui/toast";
+import { useOpenAgent } from "@/components/workspace/use-open-agent";
 
 /* ───────────── shared types + data ───────────── */
 
@@ -206,13 +210,15 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   // Status and platforms: per brand, outside this component (lib/ideas-filter.ts), so they outlive closing the panel.
   // The server filters and pages (GET opportunities?status&platforms&unassigned&cursor); the counts come from it too.
   const [filter, setFilter] = useIdeasFilter(base);
-  const ideas = useIdeasPages<Opportunity>(base, filter, perms.includes("agents.read"));
+  // Flag `scout-ideas`: the drawer's compact IdeaCard here too (one idea card), else the cards as before.
+  const compact = useFeatureOn("scout-ideas");
+  // With it, To decide is the drawer's To review, exactly what Scout's card counts; the shortlisted ones have their own choice.
+  const listed = useMemo<IdeasFilter>(() => (compact && filter.status === "open" ? { ...filter, status: "review" } : filter), [compact, filter]);
+  const ideas = useIdeasPages<Opportunity>(base, listed, perms.includes("agents.read"));
   const data = ideas.items;
   const setPlatforms = (platforms: string[]) => setFilter({ ...filter, platforms });
   const filterBox = useRef<HTMLDivElement>(null);
   const focusTrigger = useCallback(() => filterBox.current?.querySelector<HTMLElement>("button[aria-haspopup]") ?? null, []);
-  // Flag `scout-ideas`: the drawer's compact IdeaCard here too (one idea card), else the cards as before.
-  const compact = useFeatureOn("scout-ideas");
   // A planned idea links to the post made from it: read from the calendar's own (shared) list, no extra request. With
   // the flag on, the paged rows carry each planned idea's postIds, so the content list isn't polled for it.
   // ponytail: delete with the flag (postByIdea: the rows' postIds replace it).
@@ -265,13 +271,15 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   const refreshIdeas = ideas.refresh;
   // Each card's action in flight; a card is free again when its PATCH answers (the list reads again after the burst).
   const [acting, setActing] = useState<ReadonlyMap<string, IdeaActionKey>>(new Map());
+  const openAgent = useOpenAgent();
   const act = useCallback(async (id: string, body: IdeaActionBody) => {
     setError(null);
     setActing((m) => new Map(m).set(id, body.action));
-    const leaves = leavesList(filter.status, body.action);
+    const leaves = leavesList(listed.status, body.action);
     if (leaves) hide([id]);
     try {
       await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
+      if (body.action === "shortlist") toast({ tone: "success", title: shortlistedText(1), action: { label: "Open Planner", onAction: () => openAgent("planner") } });
     } catch (e) {
       if (leaves) unhide([id]);
       setError(errorMessage(e, "Couldn't update that idea. Your role may not allow it."));
@@ -279,13 +287,18 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
       setActing((m) => { const n = new Map(m); n.delete(id); return n; });
       void refreshIdeas();
     }
-  }, [base, filter.status, hide, unhide, refreshIdeas]);
+  }, [base, listed.status, hide, unhide, refreshIdeas, openAgent]);
   const noop = useCallback(() => {}, []);
   // The parent's handlers, read through a ref, so the memoised cards get the same functions on every render.
   const opens = useRef({ onOpenPost, onOpenPosts });
   opens.current = { onOpenPost, onOpenPosts };
   const openPost = useCallback((id: string) => opens.current.onOpenPost?.(id), []);
   const openPosts = useCallback(() => opens.current.onOpenPosts?.(), []);
+  const onPlanned = useCallback((id: string) => {
+    if (listed.status !== "all") hide([id]);
+    void refreshIdeas();
+  }, [listed.status, hide, refreshIdeas]);
+  const { plan: planPost, dialog: planDialog } = usePlanPost({ base, perms, onOpenPost: openPost, onPlanned, onMoved: refreshIdeas, focusId: "ideas-panel" });
 
   if (!data) return ideas.failed ? <LoadFailed what="ideas" onRetry={ideas.reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading ideas" rows={3} /></div>;
   const shown = data;
@@ -297,7 +310,8 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   const filtered = filter.platforms.length > 0;
   const total = ideas.total ?? shown.length;
   return (
-    <div className="flex flex-col">
+    <div id="ideas-panel" className="flex flex-col outline-none">
+      {planDialog}
       {/* Pinned, so the next step (Plan posts) and the filters stay in view while scrolling the ideas. */}
       <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-border bg-card px-4 py-2 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -332,7 +346,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
               selected={filter.platforms}
               onChange={setPlatforms}
             />
-            <SegmentedRadios label="Filter ideas" name="ideas-filter" value={filter.status} onChange={(status) => setFilter({ ...filter, status })} options={[{ value: "open", label: "To decide" }, { value: "all", label: "All" }]} />
+            <SegmentedRadios label="Filter ideas" name="ideas-filter" value={filter.status} onChange={(status) => setFilter({ ...filter, status })} options={[{ value: "open", label: "To decide" }, ...(compact ? [{ value: "shortlisted" as const, label: "Shortlisted" }] : []), { value: "all", label: "All" }]} />
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -364,7 +378,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
         ) : (
           <div className="flex flex-col items-start gap-3 p-4">
             {ideas.facets?.ideas ? (
-              <p className="text-sm text-muted-foreground">No open ideas. Switch to All to see past ones.</p>
+              <p className="text-sm text-muted-foreground">{filter.status === "shortlisted" ? "Nothing is shortlisted. Shortlist an idea you like and it waits here." : "No open ideas. Switch to All to see past ones."}</p>
             ) : (
               <EmptyState variant="bare" headingLevel="h3" icon={Compass} title="No ideas yet" description="The Opportunities agent finds what to post about." />
             )}
@@ -392,6 +406,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
                   canRead={false}
                   busy={acting.get(o.id) ?? null}
                   onAction={act}
+                  onPlan={planPost}
                   translating={false}
                   onTranslate={noop}
                   onShowOriginal={noop}
@@ -1209,10 +1224,13 @@ const cellTime = (iso: string | null, zones: Zones) => {
 
 /**
  * What moves this post forward, and which agent does it. Approval and publishing live in the release panel. A YouTube
- * post is never the Creator's (its video and settings are the person's): it is fixed by editing it.
+ * post is never the Creator's (its video and settings are the person's): it is fixed by editing it. Nor is a reel
+ * planned by hand, which the Brief writer leaves alone too.
  */
 function nextStep(i: ContentItem): { text: string; agent?: { key: string; label: string }; edit?: string } | null {
   const step = agentStep(i);
+  if (isHandReel(i) && (i.status === "PLANNED" || i.status === "BRIEF_READY")) return { text: "Next: write this reel and add its video yourself. The agents don't make reels.", edit: "Write it yourself" };
+  if (isHandReel(i) && step?.agent?.key === "creator") return { text: step.text, edit: step.edit };
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
 function agentStep(i: ContentItem): { text: string; agent?: { key: string; label: string }; edit?: string } | null {
@@ -1492,33 +1510,43 @@ function ShowOnCalendar({ id, at }: { id: string; at: string }) {
 }
 
 /**
- * An agent's peek on the calendar and Channels: the posts still waiting at its stage (older ones too, not only the
- * latest run's), each opening in place. `exclude`: the latest run's posts, already listed above. Brand-wide queue.
+ * The posts at an agent's stage, each opening in place, with its idea's name and its date (changeable in place). The
+ * agent's own input comes first, exactly what its card counts; then what it finished and the next step hasn't taken
+ * (older ones too), without `exclude`, the latest run's posts listed apart. Brand-wide queue. `part`: only the input
+ * ("waits", which also says loading, failed and nothing waiting) or only the rest; none: both, or nothing at all.
  */
-export function StageQueue({ base, agentKey, exclude, onOpenPost, title = "Still waiting at this stage" }: { base: string; agentKey: string; exclude: readonly string[]; onOpenPost: (id: string) => void; /** The section heading (the agent drawer names its scope). */ title?: string }) {
+export function StageQueue({ base, agentKey, exclude, onOpenPost, perms = NO_PERMS, part, title = "Still waiting at this stage" }: { base: string; agentKey: string; exclude: readonly string[]; onOpenPost: (id: string) => void; /** Whether the person may change a date (none: dates are plain text). */ perms?: readonly string[]; part?: "waits" | "next"; /** The section heading (the agent drawer names its scope). */ title?: string }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
-  const { data } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
+  const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
   const zone = useBrandZone(base).zone;
-  if (!data || !zone) return null;
-  const groups = stageQueue(agentKey, data)
-    .map((g) => ({ ...g, posts: g.posts.filter((p) => !exclude.includes(p.id)) }))
-    .filter((g) => g.posts.length);
-  if (!groups.length) return null;
+  const headId = useId();
+  const groups = data && zone
+    ? stageQueue(agentKey, data)
+        .filter((g) => !part || g.waits === (part === "waits"))
+        .map((g) => (g.waits ? g : { ...g, posts: g.posts.filter((p) => !exclude.includes(p.id)) }))
+        .filter((g) => g.posts.length)
+    : null;
+  if (!groups?.length && part !== "waits") return null;
   return (
-    <section aria-labelledby="queue-h" className="flex flex-col gap-3">
-      <h2 id="queue-h" className="text-base font-semibold">{title}</h2>
-      {groups.map((g) => (
-        <div key={g.label} className="flex flex-col gap-1.5">
+    <section aria-labelledby={headId} className="flex flex-col gap-3">
+      <h2 id={headId} className="text-base font-semibold">{title}</h2>
+      {!groups && (failed && !data ? <LoadFailed what="the waiting posts" onRetry={() => void reload()} /> : <ListSkeleton label="Loading the waiting posts" rows={2} />)}
+      {groups?.length === 0 && <p className="text-sm text-muted-foreground">Nothing is waiting for it.</p>}
+      {groups?.map((g) => (
+        <div key={g.key} className="flex flex-col gap-1.5">
           <p className="text-xs text-muted-foreground">{g.label} · {g.posts.length}</p>
-          <ul className="divide-y divide-border rounded-xl border border-border">
+          <ul className="divide-y divide-border rounded-card border border-card-line bg-card">
             {g.posts.map((p) => (
-              <li key={p.id}>
-                <button type="button" onClick={() => onOpenPost(p.id)} className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                  <span className="min-w-0">
-                    <span className="block truncate">{p.title}</span>
-                    <span className="block text-xs text-muted-foreground">{CHANNEL_LABEL[p.channel] ?? p.channel} · {p.scheduledFor ? shortDay(p.scheduledFor, zone) : "no date"}</span>
+              <li key={p.id} className="flex items-start justify-between gap-3 px-4 py-2.5 text-sm">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="break-words">{p.title}</span>
+                  <FromIdea item={p} />
+                  <span className="text-xs text-muted-foreground">
+                    {CHANNEL_LABEL[p.channel] ?? p.channel} · <ChangeDateButton base={base} item={p} perms={perms} text={p.scheduledFor ? shortDay(p.scheduledFor, zone!) : "No date"} />
                   </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">Open post</span>
+                </div>
+                <button type="button" aria-label={`Open post: ${p.title}`} onClick={() => onOpenPost(p.id)} className="min-h-6 shrink-0 rounded-sm text-xs font-medium text-primary-strong underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+                  Open post
                 </button>
               </li>
             ))}
@@ -1528,6 +1556,7 @@ export function StageQueue({ base, agentKey, exclude, onOpenPost, title = "Still
     </section>
   );
 }
+const NO_PERMS: readonly string[] = [];
 
 export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previewOn = false }: { base: string; perms: string[]; id: string; reelsOn: boolean; brandId: string; /** Flag `posteditor`: the Post Preview page is on, so the drawer's header links to it beside Show on calendar. */ previewOn?: boolean; /** Told the post once it is found (listed or read by id): a studio reel opened by link gets its Open full page. */ onLoaded?: (item: ContentItem) => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);

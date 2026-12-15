@@ -13,6 +13,7 @@ vi.mock("@/components/agents/drawer/idea-card", () => ({
   SnoozeMenu: () => null,
 }));
 vi.mock("@/components/agents/plan-with-agents", () => ({ PlanWithAgents: () => null }));
+vi.mock("next/navigation", () => { const router = { push: () => {} }; return { useRouter: () => router }; });
 
 import { ScoutIdeaList } from "@/components/agents/drawer/idea-list";
 

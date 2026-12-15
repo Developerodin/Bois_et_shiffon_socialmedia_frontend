@@ -1,10 +1,13 @@
 "use client";
 
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ReadyToPlan } from "@/components/agents/drawer/ready-to-plan";
 import { DrawerSection, LatestRun, OpenPost, runItems, Stat, WaitingNow } from "@/components/agents/drawer/shared";
 import type { DrawerData } from "@/components/agents/drawer/types";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import type { ContentItem } from "@/components/workspace/content-panels";
+import { FromIdea } from "@/components/workspace/from-idea";
+import { ChangeDateButton } from "@/components/workspace/post-date-field";
 import { briefProducts, groupBy, plannerSummary } from "@/lib/agent-drawer";
 import { CHANNEL_LABEL, STATUS_LABEL } from "@/lib/post-labels";
 import { zoneDay } from "@/lib/zoned-time";
@@ -26,11 +29,12 @@ export function PlannerSummary({ items, zone }: { items: ContentItem[]; zone: st
   );
 }
 
-/** Planner Outputs: the latest run's planned posts by channel, then what still waits for a brief across the brand. */
+/** Planner Outputs: the shortlisted ideas ready to plan, the latest run's planned posts by channel, then what still waits for a brief across the brand. */
 export function PlannerOutputs({ d }: { d: DrawerData }) {
   const { zones, fmt } = useBrandTimes(d.base);
   return (
     <>
+      <ReadyToPlan base={d.base} perms={d.perms} onOpenPost={d.onOpenPost} />
       <LatestRun d={d} noun="planned posts">
         {(items) => (
           <>
@@ -45,8 +49,9 @@ export function PlannerOutputs({ d }: { d: DrawerData }) {
                       <li key={p.id} className="flex items-start justify-between gap-3 px-3 py-2.5">
                         <div className="min-w-0">
                           <p className="truncate text-sm">{p.title}</p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {p.scheduledFor ? fmt(p.scheduledFor) : "No date"}
+                          <FromIdea item={p} />
+                          <p className="break-words text-xs text-muted-foreground">
+                            <ChangeDateButton base={d.base} item={p} perms={d.perms} text={p.scheduledFor ? fmt(p.scheduledFor) : "No date"} />
                             {products.length > 0 && ` · ${products.join(", ")}`}
                           </p>
                         </div>

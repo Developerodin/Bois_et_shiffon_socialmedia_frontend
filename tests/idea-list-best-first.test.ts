@@ -13,6 +13,7 @@ vi.mock("@/components/workspace/use-ideas-pages", () => ({
 vi.mock("@/components/shell/brand-zone", () => ({ useBrandTimes: () => ({ fmt: () => "", zones: { brand: "UTC" } }) }));
 vi.mock("@/components/agents/drawer/idea-card", () => ({ IdeaCard: ({ o }: { o: { id: string } }) => createElement("li", { "data-idea-id": o.id }), SnoozeMenu: () => null }));
 vi.mock("@/components/agents/plan-with-agents", () => ({ PlanWithAgents: () => null }));
+vi.mock("next/navigation", () => { const router = { push: () => {} }; return { useRouter: () => router }; });
 
 import { ScoutIdeaList } from "@/components/agents/drawer/idea-list";
 

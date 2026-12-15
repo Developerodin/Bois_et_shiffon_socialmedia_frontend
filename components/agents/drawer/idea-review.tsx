@@ -34,6 +34,8 @@ type Props = {
   totalNow: number | null;
   act: (id: string, body: IdeaActionBody, opts: { row: Opportunity; expect: IdeaStatus; quiet: true }) => Promise<ActResult>;
   undo: (did: IdeaActionKey, changed: IdeaBulkResult["changed"], before: ReadonlyMap<string, Opportunity>) => Promise<boolean>;
+  /** Opens the idea's "Plan post" window; `done` runs once its posts are on the calendar. */
+  onPlan?: (id: string, done: () => void) => void;
   onLeave: (left: ReviewLeft) => void;
   canDecide: boolean;
   canRead: boolean;
@@ -55,7 +57,7 @@ type Props = {
  * someone changed the idea meanwhile). Keys on the container only (reviewKey). Undo: the last decision, one level.
  * Ceiling: the queue holds every row walked (a few hundred KB at thousands); the DOM holds one card; pages of 20.
  */
-export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, undo, onLeave, canDecide, canRead, zone, fmt, translations, shownTranslated, translating, onTranslate, onShowOriginal, onOpenPost }: Props) {
+export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, undo, onPlan, onLeave, canDecide, canRead, zone, fmt, translations, shownTranslated, translating, onTranslate, onShowOriginal, onOpenPost }: Props) {
   const [run, setRun] = useState(() => ({ queue: start.rows, startOffset: start.startOffset, total: start.total }));
   const [cursor, setCursor] = useState(start.cursor);
   const [index, setIndex] = useState(0);
@@ -177,6 +179,15 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
     if (out.move && indexNow.current === at) go(reviewNext(ids, at, nowDecided), out.decided ? `${SAID[body.action] ?? "Done"}. ` : "");
   }, [row, busy, act, decided, tab, ids, index, go]);
   const onAction = useCallback((_id: string, body: IdeaActionBody) => void decide(body), [decide]);
+  /** Planned from here: decided, and on to the next one. Undo doesn't reach it: its posts are cancelled on the calendar. */
+  const planRow = useCallback((id: string) => onPlan?.(id, () => {
+    const nowDecided = new Set(decided).add(id);
+    setDecided(nowDecided);
+    setSkipped((s) => { const n = new Set(s); n.delete(id); return n; });
+    setLast(null);
+    setLine(null);
+    go(reviewNext(ids, index, nowDecided), "Planned. ");
+  }), [onPlan, decided, ids, index, go]);
   const closeSnooze = useCallback(() => setSnoozeOpen(false), []);
 
   /** Undo the last decision: back as the current idea when it went back; else review stays (Undo's toast says why). */
@@ -289,6 +300,7 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
             busy={null}
             locked={busy}
             onAction={onAction}
+            onPlan={onPlan && planRow}
             lifecycle
             translating={translating === row.id}
             onTranslate={onTranslate}

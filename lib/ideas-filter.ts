@@ -2,7 +2,7 @@ import { cleanSelection, platformParams } from "@/lib/platform-filter";
 import { IDEA_FORMATS, IDEA_FRESHNESS, IDEA_HISTORY_KINDS, IDEA_SIGNAL_FILTERS, IDEA_SORTS, IDEA_TABS, IDEAS_MAX_PAGE, IDEAS_PAGE_SIZE, MAX_WORKFLOW_IDEAS, type IdeaFormat, type IdeaFreshness, type IdeaHistoryKind, type IdeaSignalFilter, type IdeaSort, type IdeaTab } from "@/shared";
 
 /**
- * The Ideas panel's filters: the status (To decide / All) and the platforms. Kept per brand at panel level, outside
+ * The Ideas panel's filters: the status (To decide / Shortlisted / All) and the platforms. Kept per brand at panel level, outside
  * the component (IdeasPanel mounts in the Overview, the workflow peek and Scout's drawer, which remounts it after a
  * run), so they survive closing and reopening the panel, opening an idea's post, Shortlist and Plan posts. Mirrored to
  * sessionStorage so a reload in the same tab keeps them; a new tab starts at To decide, every platform. Sign-out clears
@@ -54,7 +54,7 @@ const oneOf = <T extends string>(values: readonly T[], v: unknown): T | undefine
  */
 export function cleanIdeasFilter(raw: Partial<Record<keyof IdeasFilter, unknown>> | null, kind: IdeasFilterKind): IdeasFilter {
   const platforms = Array.isArray(raw?.platforms) ? cleanSelection(raw.platforms) : [];
-  if (kind === "panel") return { status: raw?.status === "all" ? "all" : "open", platforms };
+  if (kind === "panel") return { status: oneOf(["all", "shortlisted"] as const, raw?.status) ?? "open", platforms };
   const status = oneOf(IDEA_TABS, raw?.status) ?? "review";
   const sort = oneOf(IDEA_SORTS, raw?.sort) ?? DEFAULT_DRAWER_FILTER.sort!;
   const q = typeof raw?.q === "string" ? raw.q.trim().slice(0, 200) : "";

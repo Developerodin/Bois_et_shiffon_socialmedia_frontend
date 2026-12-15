@@ -12,6 +12,7 @@ vi.mock("@/components/workspace/use-ideas-pages", async (importOriginal) => ({
 }));
 vi.mock("@/components/shell/brand-zone", () => ({ useBrandTimes: () => ({ fmt: () => "", zones: { brand: "UTC" } }) }));
 vi.mock("@/components/agents/plan-with-agents", () => ({ PlanWithAgents: () => null }));
+vi.mock("next/navigation", () => { const router = { push: () => {} }; return { useRouter: () => router }; });
 
 import { ScoutIdeaList } from "@/components/agents/drawer/idea-list";
 import { readIdeasFilter, writeIdeasFilter } from "@/lib/ideas-filter";

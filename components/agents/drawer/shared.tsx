@@ -99,10 +99,16 @@ export function LatestRun({ d, noun, children }: { d: DrawerData; noun: string; 
   );
 }
 
+const NONE: readonly string[] = [];
+/** The brand's posts waiting for this agent, first in its panel: exactly what its card counts. */
+export function WaitingHere({ d }: { d: DrawerData }) {
+  return <StageQueue base={d.base} agentKey={d.agentKey} exclude={NONE} onOpenPost={d.onOpenPost} perms={d.perms} part="waits" title="Waiting for it now" />;
+}
+
 /** The brand-wide queue after this agent's stage, without the latest run's posts (listed above). */
 export function WaitingNow({ d }: { d: DrawerData }) {
   const exclude = d.run.events ? runPosts(d.run.events).map((r) => r.id) : [];
-  return <StageQueue base={d.base} agentKey={d.agentKey} exclude={exclude} onOpenPost={d.onOpenPost} title="Waiting now across all posts" />;
+  return <StageQueue base={d.base} agentKey={d.agentKey} exclude={exclude} onOpenPost={d.onOpenPost} perms={d.perms} part="next" title="Finished, waiting for the next step" />;
 }
 
 /** A small "label value" pair for summary strips. wrap: the value wraps instead of truncating (a long time pair). */

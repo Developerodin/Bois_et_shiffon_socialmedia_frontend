@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { LatestRun, OpenPost, WaitingNow } from "@/components/agents/drawer/shared";
+import { LatestRun, OpenPost, WaitingHere, WaitingNow } from "@/components/agents/drawer/shared";
 import type { DrawerData } from "@/components/agents/drawer/types";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import type { ContentItem } from "@/components/workspace/content-panels";
+import { FromIdea } from "@/components/workspace/from-idea";
+import { ChangeDateButton } from "@/components/workspace/post-date-field";
 import { PostThumb } from "@/components/workspace/post-thumb";
 import { briefFields, briefProducts, groupBy } from "@/lib/agent-drawer";
 import { CHANNEL_LABEL, STATUS_LABEL } from "@/lib/post-labels";
@@ -14,8 +17,9 @@ import { cn } from "@/lib/utils";
 const CHECK_LABEL = { PASS: "Check passed", WARN: "Check: warnings", BLOCKER: "Revisions required" } as const;
 const CHECK_TONE = { PASS: "good", WARN: "warn", BLOCKER: "bad" } as const;
 
-/** One draft: picture, channel, version, status, products, caption preview and hashtags; Expand adds the full caption and the visual brief. */
-function DraftCard({ item, onOpenPost }: { item: ContentItem; onOpenPost: (id: string) => void }) {
+/** One draft: picture, channel, version, status, products, caption preview and hashtags; Expand adds the full caption and the visual brief. `named`: the idea is said above it already (Variants). */
+function DraftCard({ item, d, named = false }: { item: ContentItem; d: DrawerData; named?: boolean }) {
+  const { fmt } = useBrandTimes(d.base);
   const [open, setOpen] = useState(false);
   const v = item.latest;
   const products = briefProducts(item.brief);
@@ -35,6 +39,8 @@ function DraftCard({ item, onOpenPost }: { item: ContentItem; onOpenPost: (id: s
             {v && ` · v${v.version}`}
             {products.length > 0 && ` · ${products.join(", ")}`}
           </p>
+          {!named && <FromIdea item={item} />}
+          <p className="text-xs text-muted-foreground"><ChangeDateButton base={d.base} item={item} perms={d.perms} text={item.scheduledFor ? fmt(item.scheduledFor) : "No date"} /></p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           <StatusBadge status={item.status} quiet>{STATUS_LABEL[item.status] ?? item.status}</StatusBadge>
@@ -69,7 +75,7 @@ function DraftCard({ item, onOpenPost }: { item: ContentItem; onOpenPost: (id: s
         ) : (
           <span />
         )}
-        <OpenPost id={item.id} onOpenPost={onOpenPost} />
+        <OpenPost id={item.id} onOpenPost={d.onOpenPost} />
       </div>
     </div>
   );
@@ -79,7 +85,7 @@ function DraftCard({ item, onOpenPost }: { item: ContentItem; onOpenPost: (id: s
  * Drafts from one idea on several channels: a switch between the channel versions, one shown at a time. Only posts
  * that share a real idea (opportunityId) are grouped; the rest stand alone.
  */
-function Variants({ items, onOpenPost }: { items: ContentItem[]; onOpenPost: (id: string) => void }) {
+function Variants({ items, d }: { items: ContentItem[]; d: DrawerData }) {
   const [shown, setShown] = useState(items[0]!.id);
   const current = items.find((p) => p.id === shown) ?? items[0]!;
   return (
@@ -96,20 +102,21 @@ function Variants({ items, onOpenPost }: { items: ContentItem[]; onOpenPost: (id
           ))}
         </div>
       </div>
-      <DraftCard key={current.id} item={current} onOpenPost={onOpenPost} />
+      <DraftCard key={current.id} item={current} d={d} named />
     </div>
   );
 }
 
-/** Creator Outputs: the drafts its latest run wrote (channel versions of one idea switchable), then what waits for the check. */
+/** Creator Outputs: the posts waiting for a draft, the drafts its latest run wrote (channel versions of one idea switchable), then what waits for the check. */
 export function CreatorOutputs({ d }: { d: DrawerData }) {
   return (
     <>
+      <WaitingHere d={d} />
       <LatestRun d={d} noun="drafts">
         {(items) => (
           <ul className="divide-y divide-border rounded-lg border border-border">
             {groupBy(items, (p) => (p.opportunityId ? `idea:${p.opportunityId}` : `post:${p.id}`)).map((g) => (
-              <li key={g.key}>{g.items.length > 1 ? <Variants items={g.items} onOpenPost={d.onOpenPost} /> : <DraftCard item={g.items[0]!} onOpenPost={d.onOpenPost} />}</li>
+              <li key={g.key}>{g.items.length > 1 ? <Variants items={g.items} d={d} /> : <DraftCard item={g.items[0]!} d={d} />}</li>
             ))}
           </ul>
         )}
