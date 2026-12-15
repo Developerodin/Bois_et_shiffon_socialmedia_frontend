@@ -100,7 +100,7 @@ export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, la
       data-fade-start={fade.start || undefined}
       data-fade-end={fade.end || undefined}
       style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
-      className="relative flex max-w-full gap-1 self-start overflow-x-auto rounded-control bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="relative flex max-w-full gap-1 self-start overflow-x-auto rounded-control bg-background p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {/* Sentinels: 1 px wide, their negative margin cancels the 4 px gap, so the tabs sit exactly as without them. */}
       <span ref={startRef} aria-hidden="true" data-edge="start" className="-mr-[5px] w-px shrink-0" />
@@ -121,8 +121,8 @@ export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, la
             onClick={() => onPick(t.key)}
             onKeyDown={(e) => onKey(e, i)}
             className={cn(
-              "shrink-0 rounded-inset px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted pointer-coarse:min-h-11",
-              selected ? "bg-accent ring-1 ring-inset ring-control text-foreground" : "text-muted-foreground hover:text-foreground",
+              "shrink-0 rounded-inset px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:min-h-11",
+              selected ? "bg-card ring-1 ring-inset ring-border text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
             {t.label}

@@ -121,7 +121,7 @@ export function TasksPage({ workspaceId, brandId, userId, perms, crm, blog, seoH
       ) : layout === "calendar" ? (
         <TaskCalendar base={base} view={view} area={area} source={source} />
       ) : (
-        <section className="rounded-card border border-border bg-card px-5 py-2">
+        <section className="rounded-card border border-card-line bg-card px-5 py-2">
           <TaskList base={base} view={view} area={area} source={source} assign={canAssign ? team : undefined} />
         </section>
       )}

@@ -315,7 +315,7 @@ export function MonthGrid<T>({ month, today: todayKey, headId, byDay, idOf, sele
                           // The cell clips: its height comes from the row, never from its cards (cardsThatFit sizes those).
                           "@container/cell relative min-h-0 min-w-0 overflow-hidden rounded-lg border border-border @max-[640px]/cal:min-h-11 @max-[640px]/cal:border-transparent",
                           // The month's days are white; days of the next or last month sit on a muted fill with muted dates.
-                          outside ? "bg-muted/60" : "bg-card",
+                          outside ? "bg-background/50" : "bg-card",
                           // Today is marked by its date alone (a dark circle). The chosen day (popover or agenda open) gets
                           // the --control outline chosen tabs use and a faint fill; the open item marks its own card.
                           (isOpen || isPicked) && "z-[1] border-control bg-accent/40 ring-1 ring-control @max-[640px]/cal:border-control",

@@ -228,7 +228,7 @@ function Numbers({ channel, a, wide, days, pendingDays }: { channel: ReadChannel
       </AnalyticsMetricGrid>
 
       {more.length > 0 && (
-        <section data-card aria-label="Breakdown" className="rounded-card border border-border bg-card px-4 py-3">
+        <section data-card aria-label="Breakdown" className="rounded-card border border-card-line bg-card px-4 py-3">
           <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
             {more.map((m) => (
               <div key={m.key} className="flex items-baseline gap-1.5" title={m.hint || undefined}>

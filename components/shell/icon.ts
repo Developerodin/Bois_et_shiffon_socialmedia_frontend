@@ -8,3 +8,7 @@ export const tool =
 /** A row of a sidebar (links and the Collapse button); each caller adds its height and padding. */
 export const navRow =
   "flex items-center gap-3 rounded-2xl text-sm transition-colors active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** The open page's row: the page's own grey and a card's faint outline (owner 2026-12-15). Hover is the same grey, half as strong. */
+export const navRowOn = "bg-background ring-1 ring-inset ring-card-line";
+export const navRowOff = "hover:bg-background/60";

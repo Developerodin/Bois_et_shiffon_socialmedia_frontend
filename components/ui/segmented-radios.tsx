@@ -17,7 +17,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
   options: readonly { value: T; label: string; count?: number; icon?: ComponentType<{ className?: string }> }[];
   /** "sm": as tall as a small Button (32 px), for a toolbar beside one; 44 px on touch screens. */
   size?: "default" | "sm";
-  /** The chosen segment: "accent" the warm grey with the --control outline; "solid" ink, for a small switch of one panel. */
+  /** The chosen segment: "accent" white with a light outline; "solid" ink, for a small switch of one panel. */
   variant?: "accent" | "solid";
   /** Too many pills for a narrow row: the group scrolls sideways instead of overflowing (pills keep their size). */
   scrollable?: boolean;
@@ -37,7 +37,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
     <fieldset
       ref={row}
       className={cn(
-        "flex gap-1 self-start rounded-control bg-muted p-1",
+        "flex gap-1 self-start rounded-control bg-background p-1",
         // relative: the sr-only radios (absolutely placed) stay inside the scroller instead of widening the page.
         scrollable && "relative min-w-0 max-w-full overflow-x-auto",
       )}
@@ -48,11 +48,11 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
           key={o.value}
           className={cn(
             scrollable && "shrink-0",
-            "cursor-pointer rounded-inset font-medium text-muted-foreground transition-colors hover:text-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-muted",
-            // The accent on the track is 1.06:1, so its outline is what shows the choice: never drop it.
+            "cursor-pointer rounded-inset font-medium text-muted-foreground transition-colors hover:text-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background",
+            // White on the page grey is only 1.08:1, so the outline and the ink text are what show the choice: never drop them.
             variant === "solid"
               ? "has-[:checked]:bg-primary has-[:checked]:text-primary-foreground"
-              : "has-[:checked]:bg-accent has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-control has-[:checked]:text-foreground",
+              : "has-[:checked]:bg-card has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-border has-[:checked]:text-foreground",
             "pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center",
             // sm: one line, so a toolbar row too narrow for every pill scrolls sideways rather than wrapping "To review (232)".
             size === "sm" ? "whitespace-nowrap px-3 py-1 text-xs" : "px-4 py-1.5 text-sm",

@@ -6,7 +6,7 @@ import { Activity, Building2, ChartColumn, Coins, Cpu, CreditCard, LayoutDashboa
 import { ConsoleAccountMenu } from "@/components/admin/console-account-menu";
 import { usePendingHref } from "@/components/nav/nav-progress";
 import type { AccountPerson } from "@/components/shell/account-trigger";
-import { navRow, SHELL_STROKE } from "@/components/shell/icon";
+import { navRow, navRowOff, navRowOn, SHELL_STROKE } from "@/components/shell/icon";
 import { NavSheet, RailCollapseButton, RailFrame, RailLogo, useRailTip, useSidebarCollapsed } from "@/components/shell/rail";
 import { CONSOLE_NAV, consoleNavFor } from "@/lib/console-nav";
 import { cn } from "@/lib/utils";
@@ -55,7 +55,7 @@ function ConsoleSidebarBody({ user, rail = false }: Props & { rail?: boolean }) 
                     // Indented under its section; collapsed, it is an icon row like the others.
                     e.under && "pl-8",
                     // The section of an open sub-item reads as active (ink, no box), but only the sub-item is the page.
-                    shown?.id === e.id ? "bg-accent text-foreground ring-1 ring-inset ring-control" : shown?.under === e.id ? "font-medium text-foreground hover:bg-muted" : "text-muted-foreground hover:bg-muted",
+                    shown?.id === e.id ? cn(navRowOn, "text-foreground") : cn(navRowOff, shown?.under === e.id ? "font-medium text-foreground" : "text-muted-foreground"),
                   )}
                 >
                   <Icon className="size-5 shrink-0" strokeWidth={SHELL_STROKE} aria-hidden="true" />

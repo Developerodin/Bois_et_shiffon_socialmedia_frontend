@@ -325,7 +325,7 @@ function PickList({ id, label, value, options, onPick, render, sideways = false,
           onClick={() => !o.off && onPick(o.id)}
           className={cn(
             "rounded-inset",
-            o.id === value ? "bg-accent text-foreground ring-1 ring-inset ring-control group-focus-visible:ring-2 group-focus-visible:ring-ring" : o.off ? "text-muted-foreground opacity-50" : "cursor-pointer text-muted-foreground hover:bg-muted hover:text-foreground",
+            o.id === value ? "bg-background text-foreground ring-1 ring-inset ring-border group-focus-visible:ring-2 group-focus-visible:ring-ring" : o.off ? "text-muted-foreground opacity-50" : "cursor-pointer text-muted-foreground hover:bg-background/60 hover:text-foreground",
             optionClassName,
           )}
         >
@@ -363,7 +363,7 @@ function QueueRow({ item, n, zones }: { item: ContentItem; n: number; zones: Zon
 
 function NoDraft({ title }: { title: string }) {
   return (
-    <div className="flex justify-center rounded-card border border-border bg-surface-canvas px-2 py-3 sm:px-6 sm:py-6">
+    <div className="flex justify-center rounded-card border border-card-line bg-surface-canvas px-2 py-3 sm:px-6 sm:py-6">
       <PhoneOutline>
         <div className="flex min-h-80 flex-col items-center justify-center gap-2 p-6 text-center">
           <p className="text-sm font-semibold">No draft yet</p>
@@ -430,7 +430,7 @@ function PostDetails({ item, data, zones, actions }: { item: ContentItem; data: 
     }
   }
   return (
-    <aside aria-label="Post details" className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-card p-4 @min-[800px]/cal:col-start-2 @min-[1160px]/cal:col-start-4">
+    <aside aria-label="Post details" className="flex min-w-0 flex-col gap-4 rounded-card border border-card-line bg-card p-4 @min-[800px]/cal:col-start-2 @min-[1160px]/cal:col-start-4">
       <h4 className="text-sm font-semibold break-words">{item.title}</h4>
       <div className="hidden flex-wrap gap-2 @min-[1160px]/cal:flex">{actions}</div>
       <dl className="flex flex-col gap-3">

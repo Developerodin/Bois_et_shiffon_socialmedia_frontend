@@ -36,7 +36,7 @@ export function OverviewStat({ label, value, muted, hint, href, children }: { la
       {hint ? <p className="text-meta text-muted-foreground">{hint}</p> : null}
     </>
   );
-  const box = "flex min-w-0 flex-col gap-1 rounded-card border border-border bg-card px-5 py-4";
+  const box = "flex min-w-0 flex-col gap-1 rounded-card border border-card-line bg-card px-5 py-4";
   return href ? (
     <Link href={href} className={cn(box, "transition-colors hover:border-primary/50 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
       {body}

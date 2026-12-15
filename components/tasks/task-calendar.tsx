@@ -52,7 +52,7 @@ export function TaskCalendar({ base, view, area, source }: { base: string; view:
   const open = useCallback((id: string) => navigate(router, taskHref(id), pathname), [router, taskHref, pathname]);
 
   return (
-    <section aria-label="Task calendar" className="@container/cal flex min-h-[36rem] flex-col rounded-card border border-border bg-card">
+    <section aria-label="Task calendar" className="@container/cal flex min-h-[36rem] flex-col rounded-card border border-card-line bg-card">
       <div className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-2 @max-[640px]/cal:px-2">
         <h2 id={headId} aria-live="polite" className="mx-1 mr-auto text-base font-semibold tracking-tight tabular-nums @min-[900px]/cal:mr-0 @min-[900px]/cal:min-w-40">
           {new Date(month.y, month.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })}

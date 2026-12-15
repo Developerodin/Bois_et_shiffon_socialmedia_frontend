@@ -27,7 +27,7 @@ export function PageSection({ id, title, description, actions, className, childr
     );
   }
   return (
-    <section aria-labelledby={`${id}-h`} data-card className="rounded-card border border-border bg-card">
+    <section aria-labelledby={`${id}-h`} data-card className="rounded-card border border-card-line bg-card">
       <div className={cn("flex flex-wrap items-start justify-between gap-4 px-5 pt-4", !children && "pb-4")}>
         <div>
           <h2 id={`${id}-h`} className="font-display text-card-title">{title}</h2>

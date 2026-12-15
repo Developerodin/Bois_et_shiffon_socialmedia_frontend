@@ -62,7 +62,7 @@ describe("the console sidebar", () => {
       const { html, link } = links(path);
       expect(html.match(/aria-current/g), path).toHaveLength(1);
       expect(link(label), path).toContain('aria-current="page"');
-      expect(link(label), path).toContain("bg-accent");
+      expect(link(label), path).toContain("ring-card-line");
     }
   });
 
@@ -85,10 +85,10 @@ describe("the console sidebar", () => {
   it("marks the clicked section at once while its page loads", () => {
     startNavigation("/admin/people");
     const { link } = links("/admin");
-    expect(link("People")).toContain("bg-accent");
+    expect(link("People")).toContain("ring-card-line");
     expect(link("People")).not.toContain("aria-current");
     expect(link("Overview")).toContain('aria-current="page"');
-    expect(link("Overview")).not.toContain("bg-accent");
+    expect(link("Overview")).not.toContain("ring-card-line");
   });
 });
 

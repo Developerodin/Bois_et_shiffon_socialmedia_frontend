@@ -445,7 +445,7 @@ export function PanelLayout<Id extends string>({
                   <section
                     data-panel={id}
                     aria-label={p.title}
-                    className={cn("flex min-h-0 flex-col overflow-hidden rounded-card border border-border bg-card", collapsed && "flex-none")}
+                    className={cn("flex min-h-0 flex-col overflow-hidden rounded-card border border-card-line bg-card", collapsed && "flex-none")}
                     style={collapsed ? undefined : { flex: `${weight(id)} 1 0%` }}
                   >
                     <header

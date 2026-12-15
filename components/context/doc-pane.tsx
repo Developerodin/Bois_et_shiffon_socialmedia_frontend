@@ -162,7 +162,7 @@ export function DocPane({
   return (
     <article
       aria-labelledby="doc-title"
-      className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-card p-5 sm:p-6 lg:p-8"
+      className="flex min-w-0 flex-col gap-5 rounded-card border border-card-line bg-card p-5 sm:p-6 lg:p-8"
     >
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
         <div className="flex flex-col gap-2">

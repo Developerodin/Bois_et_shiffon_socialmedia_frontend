@@ -419,7 +419,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     return (
       <div className="flex flex-col gap-6">
         {groups.map(({ group, rows, notSetUp }, i) => (
-          <section key={group} aria-labelledby={`connections-group-${i}`} data-card className="rounded-card border border-border bg-card p-5 sm:p-6 lg:p-8">
+          <section key={group} aria-labelledby={`connections-group-${i}`} data-card className="rounded-card border border-card-line bg-card p-5 sm:p-6 lg:p-8">
             {/* tabIndex: the first one takes the focus when there is no button to give it back to. */}
             <h3 id={`connections-group-${i}`} tabIndex={-1} className="w-fit rounded font-display text-feature focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{group}</h3>
             <p className="mt-1 text-body text-muted-foreground">{GROUP_LINE[group]}</p>

@@ -92,7 +92,7 @@ export function ProjectHeader({
   );
 
   return (
-    <section aria-label="About this project" className="flex flex-col gap-3 rounded-card border border-border bg-card px-4 py-3">
+    <section aria-label="About this project" className="flex flex-col gap-3 rounded-card border border-card-line bg-card px-4 py-3">
       {project.description ? <p className="whitespace-pre-wrap text-sm">{project.description}</p> : null}
       <dl className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         {canManage && canAdmin

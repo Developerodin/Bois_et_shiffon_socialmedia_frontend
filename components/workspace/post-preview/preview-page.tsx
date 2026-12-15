@@ -292,7 +292,7 @@ function DetailsPanel({ data, view, saved, unsaved, byHand }: { data: PreviewRes
   );
   const note = <p className="text-xs text-muted-foreground">An accurate composition approximation, not a pixel-identical screenshot. Likes, comments and other numbers are left out.</p>;
   return (
-    <aside aria-label="About this preview" className="h-fit rounded-card border border-border bg-card p-5">
+    <aside aria-label="About this preview" className="h-fit rounded-card border border-card-line bg-card p-5">
       {/* Open beside the post on wide screens; folded under it below lg (tablet and phone), one tap to open. */}
       <details open={wide} className="group">
         <summary className="cursor-pointer text-sm font-semibold marker:text-muted-foreground">Details</summary>

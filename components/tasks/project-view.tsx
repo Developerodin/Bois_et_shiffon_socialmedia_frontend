@@ -68,7 +68,7 @@ export function ProjectView({ workspaceId, brandId, projectId, perms, userId }: 
       ) : null}
       <ProjectHeader base={base} project={project} canManage={canManage} canAdmin={perms.includes("tasks.all")} onSaved={(p) => putShared(url, { project: p })} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)] 2xl:grid-cols-[minmax(0,3fr)_minmax(20rem,1fr)]">
-        <section aria-labelledby="project-tasks" className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-card px-4 py-3">
+        <section aria-labelledby="project-tasks" className="flex min-w-0 flex-col gap-3 rounded-card border border-card-line bg-card px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="project-tasks" className="text-base font-medium">
               Tasks
@@ -91,7 +91,7 @@ export function ProjectView({ workspaceId, brandId, projectId, perms, userId }: 
 /** The linked campaign's posts in the calendar window (up to 50), each on its day in `zone` (the brand's); each opens in the Overview's post peek. */
 function CampaignPosts({ name, posts, zone }: { name: string; posts: PostRow[]; zone: string }) {
   return (
-    <section aria-labelledby="project-posts" className="flex flex-col gap-3 rounded-card border border-border bg-card px-4 py-3">
+    <section aria-labelledby="project-posts" className="flex flex-col gap-3 rounded-card border border-card-line bg-card px-4 py-3">
       <h2 id="project-posts" className="text-base font-medium">
         Posts in {name}
       </h2>

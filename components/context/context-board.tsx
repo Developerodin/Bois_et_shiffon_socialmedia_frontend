@@ -197,7 +197,7 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
           <span className="sr-only">Loading business context</span>
           <div className="h-12 rounded-card bg-border motion-safe:animate-pulse" />
           <div className={COLUMNS}>
-            <div className="hidden flex-col gap-1 rounded-card border border-border bg-card p-6 @2xl:flex">
+            <div className="hidden flex-col gap-1 rounded-card border border-card-line bg-card p-6 @2xl:flex">
               {[0, 1, 2, 3, 4].map((i) => (
                 <div key={i} className="flex items-center justify-between gap-3 py-4">
                   <div className="h-3.5 w-28 rounded bg-border motion-safe:animate-pulse" />
@@ -205,7 +205,7 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
                 </div>
               ))}
             </div>
-            <div className="flex flex-col gap-3 rounded-card border border-border bg-card p-6 lg:p-8">
+            <div className="flex flex-col gap-3 rounded-card border border-card-line bg-card p-6 lg:p-8">
               <div className="h-6 w-48 rounded bg-border motion-safe:animate-pulse" />
               <div className="h-3 w-64 rounded bg-border motion-safe:animate-pulse" />
               {[100, 92, 96, 70, 100, 88, 60].map((w, i) => (
@@ -215,7 +215,7 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
           </div>
         </div>
       ) : state.kind === "forbidden" ? (
-        <p role="status" className="rounded-card border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+        <p role="status" className="rounded-card border border-card-line bg-card px-4 py-3 text-sm text-muted-foreground">
           Your role doesn&rsquo;t include the business context.
         </p>
       ) : state.kind === "error" ? (
@@ -223,7 +223,7 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
       ) : (
         <>
           {/* One row: where Research is, how much is reviewed, and the next step. */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-card px-6 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-card-line bg-card px-6 py-3">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
               <span className="flex items-center gap-2" aria-live="polite">
                 {researchActive ? (
@@ -286,7 +286,7 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
 
           <div className="@container">
           <div className={COLUMNS}>
-            <div className="flex flex-col gap-5 rounded-card border border-border bg-card p-5 sm:p-6">
+            <div className="flex flex-col gap-5 rounded-card border border-card-line bg-card p-5 sm:p-6">
               <div className="min-w-0">
                 <h2 className="break-words text-card-title">{brandName}</h2>
                 {site ? (

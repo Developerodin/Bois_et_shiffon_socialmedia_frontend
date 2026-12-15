@@ -25,7 +25,7 @@ export function mediaText(view: PreviewView | null): string {
   return `${n} ${view?.frames.length ? "frame" : view?.video ? "video" : "picture"}${n === 1 ? "" : "s"}`;
 }
 
-/** One version in its platform's own look, on the canvas: a neutral a step darker than the page, so the white post stands on it. */
+/** One version in its platform's own look, on the canvas: the page's grey, so the white post stands on it. */
 export function PostCanvas({ data, view, name, device, className, phone = false, ...media }: { data: PreviewResponse; view: PreviewView | null; name: string; device: Device; className?: string; /** A plain phone outline around the post. */ phone?: boolean } & Media) {
   const entry = PREVIEWS[data.item.channel as SpecChannel];
   const vertical = isVertical(entry, view);
@@ -39,7 +39,7 @@ export function PostCanvas({ data, view, name, device, className, phone = false,
     <ChannelPostPreview channel={data.item.channel} posted={{ text: view.text }} />
   );
   return (
-    <div className={cn("flex min-w-0 justify-center rounded-card border border-border bg-surface-canvas px-2 py-3 sm:px-6 sm:py-8", className)}>
+    <div className={cn("flex min-w-0 justify-center rounded-card border border-card-line bg-surface-canvas px-2 py-3 sm:px-6 sm:py-8", className)}>
       {phone ? (
         <PhoneOutline className={vertical ? "max-w-[min(391px,calc((100dvh-8rem)*9/16+16px))] min-w-[min(296px,100%)]" : undefined}>{post}</PhoneOutline>
       ) : (
@@ -52,7 +52,7 @@ export function PostCanvas({ data, view, name, device, className, phone = false,
 /** A plain phone: an outline only, no platform bar or status bar, since the post is all that is simulated. It takes the place of the post's own frame. */
 export function PhoneOutline({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn("h-fit w-full max-w-[391px] rounded-[2rem] border border-control bg-card p-[7px]", className)}>
+    <div className={cn("h-fit w-full max-w-[391px] rounded-[2rem] border border-border bg-card p-[7px]", className)}>
       <div className="@container min-h-96 overflow-hidden rounded-[1.5rem] [&>article]:rounded-none [&>article]:border-0 [&>article]:shadow-none">{children}</div>
     </div>
   );

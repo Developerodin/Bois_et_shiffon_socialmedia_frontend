@@ -7,7 +7,7 @@ import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Camera, Clapperboard, Images, Inbox, Newspaper, PenSquare, Workflow, type LucideIcon } from "lucide-react";
 import { finishNavigation, usePendingHref } from "@/components/nav/nav-progress";
-import { navRow, SHELL_STROKE } from "@/components/shell/icon";
+import { navRow, navRowOff, navRowOn, SHELL_STROKE } from "@/components/shell/icon";
 import { NavSheet, RailCollapseButton, RailFrame, RailLogo, useRailTip, useSidebarCollapsed } from "@/components/shell/rail";
 import { BrandSwitcher, type BrandOption } from "@/components/shell/brand-switcher";
 import type { WorkspaceOption } from "@/components/shell/workspace-switcher";
@@ -91,7 +91,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
     <div key={g.id} className={className}>
       {/* Collapsed, the heading goes (the Create label hides) and the spacing alone sets the group apart; readers keep it. */}
       {g.label ? <p className="mb-2 px-5 text-xs text-muted-foreground collapsed:sr-only">{g.label}</p> : null}
-      <ul className="mr-7 ml-5 collapsed:mx-3">
+      <ul className="mr-7 ml-5 flex flex-col gap-2 collapsed:mx-3">
         {g.entries.map((e) => {
           const Icon = NAV_ICONS[e.id];
           return (
@@ -99,7 +99,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
               <Link
                 href={e.href}
                 aria-current={isActive(e) ? "page" : undefined}
-                className={cn(navRow, "h-10 px-3 pointer-coarse:h-12 collapsed:justify-center collapsed:px-0", isShown(e) ? "bg-accent ring-1 ring-inset ring-control text-foreground" : "text-muted-foreground hover:bg-muted")}
+                className={cn(navRow, "h-10 px-3 pointer-coarse:h-12 collapsed:justify-center collapsed:px-0", isShown(e) ? cn(navRowOn, "text-foreground") : cn(navRowOff, "text-muted-foreground"))}
               >
                 {Icon ? <Icon className="size-5 shrink-0" strokeWidth={SHELL_STROKE} aria-hidden="true" /> : null}
                 <span className="collapsed:sr-only">{e.label}</span>
@@ -140,7 +140,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
               <Link
                 href={overview.href}
                 aria-current={isActive(overview) ? "page" : undefined}
-                className={cn(navRow, iconRow, isShown(overview) ? "bg-accent ring-1 ring-inset ring-control" : "hover:bg-muted")}
+                className={cn(navRow, iconRow, isShown(overview) ? navRowOn : navRowOff)}
               >
                 <Image src="/overview.svg" alt="" width={36} height={36} className="size-9 shrink-0" />
                 <span className="truncate font-medium text-foreground collapsed:sr-only">{overview.label}</span>
@@ -149,7 +149,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
           </ul>
         ) : null}
 
-        <ul data-agents className="mx-5 mt-3 collapsed:mx-3">
+        <ul data-agents className="mx-5 mt-3 flex flex-col gap-2 collapsed:mx-3">
           {agents.map((e, i) => {
             return (
               <li
@@ -184,7 +184,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
                     refocus.current = e.id;
                     reorder(i, ev.key === "ArrowUp" ? i - 1 : i + 1);
                   }}
-                  className={cn(navRow, iconRow, isShown(e) ? "bg-accent ring-1 ring-inset ring-control" : "hover:bg-muted")}
+                  className={cn(navRow, iconRow, isShown(e) ? navRowOn : navRowOff)}
                 >
                   <Image src={`/agents/${e.id}.svg`} alt="" width={36} height={36} draggable={false} className="size-9 shrink-0" />
                   <span className="min-w-0 flex-1 collapsed:sr-only">

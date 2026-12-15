@@ -16,21 +16,21 @@ describe("SegmentedRadios", () => {
     expect(html({ size: "sm" })).toContain("whitespace-nowrap");
   });
 
-  it("sits on a muted track without a border", () => {
+  it("sits on a page-grey track without a border", () => {
     const track = /<fieldset class="([^"]*)"/.exec(html())![1];
-    expect(track).toContain("rounded-control bg-muted p-1");
+    expect(track).toContain("rounded-control bg-background p-1");
     expect(track).not.toContain("border");
   });
 
-  it("shows the choice with the accent and its outline, or with ink when solid", () => {
-    expect(html()).toContain("has-[:checked]:bg-accent");
-    expect(html()).toContain("has-[:checked]:ring-control");
+  it("shows the choice in white with an outline, or with ink when solid", () => {
+    expect(html()).toContain("has-[:checked]:bg-card");
+    expect(html()).toContain("has-[:checked]:ring-border");
     expect(html()).not.toContain("has-[:checked]:bg-primary");
     expect(html({ variant: "solid" })).toContain("has-[:checked]:bg-primary has-[:checked]:text-primary-foreground");
-    expect(html({ variant: "solid" })).not.toContain("has-[:checked]:bg-accent");
+    expect(html({ variant: "solid" })).not.toContain("has-[:checked]:bg-card");
   });
 
   it("keeps the focus ring off the segment, so it shows on an ink one", () => {
-    for (const variant of ["accent", "solid"] as const) expect(html({ variant })).toContain("has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-muted");
+    for (const variant of ["accent", "solid"] as const) expect(html({ variant })).toContain("has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background");
   });
 });

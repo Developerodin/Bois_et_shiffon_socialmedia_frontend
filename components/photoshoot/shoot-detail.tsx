@@ -23,7 +23,7 @@ import { pressAndShow, pressErrorText } from "./press";
 import { downloadLink, retryRequest, shootSteps, stepsDone } from "./shoot";
 import { useShoot } from "./use-shoots";
 
-const CARD = "rounded-card border border-border bg-card px-5 py-4";
+const CARD = "rounded-card border border-card-line bg-card px-5 py-4";
 
 function BackLink() {
   return (

@@ -59,7 +59,7 @@ export function Milestones({ base, projectId, milestones, canEdit, onChanged }: 
   };
 
   return (
-    <section aria-labelledby={ids.h} className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-card px-4 py-3">
+    <section aria-labelledby={ids.h} className="flex min-w-0 flex-col gap-3 rounded-card border border-card-line bg-card px-4 py-3">
       <h2 id={ids.h} className="text-base font-medium">
         Milestones
       </h2>

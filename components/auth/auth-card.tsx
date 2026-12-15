@@ -15,7 +15,7 @@ export function AuthCard({
   return (
     <main className="relative flex min-h-dvh flex-col items-center justify-center gap-8 bg-background px-6 py-12">
       <BrandLogo height={44} priority />
-      <div className="w-full max-w-md rounded-card border border-border bg-card p-8">
+      <div className="w-full max-w-md rounded-card border border-card-line bg-card p-8">
         <h1 className="font-display text-2xl font-semibold text-foreground">{title}</h1>
         {description ? <p className="mt-2 text-sm text-muted-foreground">{description}</p> : null}
         <div className="mt-6">{children}</div>

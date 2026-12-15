@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 export function AgentMark({ agent, size = "md", className }: { agent: AgentKey; size?: "md" | "lg"; className?: string }) {
   const px = size === "lg" ? 48 : 36;
   return (
-    <span className={cn("block shrink-0 overflow-hidden rounded-inset bg-muted", size === "lg" ? "size-12" : "size-9", className)}>
+    <span className={cn("block shrink-0", size === "lg" ? "size-12" : "size-9", className)}>
       <Image src={`/agents/${agent}.svg`} alt="" width={px} height={px} draggable={false} className="size-full" />
     </span>
   );

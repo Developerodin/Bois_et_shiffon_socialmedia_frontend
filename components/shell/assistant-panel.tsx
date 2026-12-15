@@ -185,7 +185,7 @@ export function AssistantPanel(p: Props) {
         </button>
         {/* A card like every other panel (DESIGN_SYSTEM §4): white, bordered, on the page background, not painted onto it,
             and flat like them, docked or over the page (owner 2026-12-15). */}
-        <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-card max-sm:rounded-none max-sm:border-0", dockCss && !expanded && "xl:w-[calc(20rem-0.75rem)] 2xl:w-[calc(24rem-0.75rem)]")}>
+        <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-card-line bg-card max-sm:rounded-none max-sm:border-0", dockCss && !expanded && "xl:w-[calc(20rem-0.75rem)] 2xl:w-[calc(24rem-0.75rem)]")}>
           <Body {...p} docked={dockedCss} page={page} channel={chatChannel(page, search)} expanded={expanded} onExpand={() => (expanded ? collapse() : setExpanded(true))} onHide={() => {
             setHidden(true);
             // The Hide button unmounts with the column, so focus would fall to the page: hand it to the floating button.

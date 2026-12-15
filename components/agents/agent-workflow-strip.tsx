@@ -278,7 +278,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   );
 
   return (
-    <section aria-label="Content workflow" className={cn("@container/wf min-w-0 rounded-card border border-border bg-card", className)}>
+    <section aria-label="Content workflow" className={cn("@container/wf min-w-0 rounded-card border border-card-line bg-card", className)}>
       {/* The whole header toggles. The next step shows here in both states (the open body's banner says it too). Its focus
           ring is the design system's ring, inset so it stays inside the card's border. */}
       <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className={cn("flex min-h-11 w-full min-w-0 items-center gap-3 rounded-card px-3 py-2 text-left hover:bg-muted/50 focus-visible:ring-inset", focusRing)}>

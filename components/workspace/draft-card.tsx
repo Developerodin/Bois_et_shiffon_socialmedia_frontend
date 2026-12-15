@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
  */
 export function DraftCard({ kind, title, aside, label, labelledBy, children }: { kind: string; title: ReactNode; /** Beside the title: its status, or the draft's Edit button. */ aside?: ReactNode; /** The region's name: its own words, or else its heading's id. */ label?: string; labelledBy?: string; children: ReactNode }) {
   return (
-    <section aria-label={label} aria-labelledby={labelledBy} className="rounded-card border border-border bg-card p-5">
+    <section aria-label={label} aria-labelledby={labelledBy} className="rounded-card border border-card-line bg-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-border pb-4">
         <div className="min-w-0">
           <p className="text-section text-muted-foreground">{kind}</p>

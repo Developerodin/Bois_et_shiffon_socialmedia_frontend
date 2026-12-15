@@ -34,7 +34,7 @@
  */
 :root {
   color-scheme: light;
-  --background: #f7f6f4;
+  --background: #f6f6f6;
   --foreground: #1c1917;
   --card: #ffffff;
   --card-foreground: #1c1917;
@@ -43,6 +43,7 @@
   --muted: #f1efec;
   --muted-foreground: #5f5a54;
   --border: #e0dcd6;
+  --card-line: color-mix(in srgb, var(--border) 15%, transparent); /* a card's outline: white on the grey page already sets it apart (owner 2026-12-15) */
   --input: #e0dcd6;
   --control: #8a857e;
   --disabled: #67625c;
@@ -51,7 +52,7 @@
   --primary-foreground: #ffffff;
   --secondary: #f1efec;
   --secondary-foreground: #1c1917;
-  --accent: #ebe8e3; /* light on purpose: tinted status pills sit on it at >= 4.5:1. Chosen tabs and nav items add a --control outline (3.6:1) as their cue. */
+  --accent: #ebe8e3; /* light on purpose: tinted status pills sit on it at >= 4.5:1. */
   --accent-foreground: #1c1917;
   --link: #1c1917;
   --destructive: #b42318;
@@ -64,8 +65,8 @@
      than a tinted pill, and the text of its tinted pill: a muted slate blue, so status marks don't read as the brand purple. */
   --status-info: #4f5f76;
   --ring: #1c1917;
-  /* The preview canvas a platform post stands on: a step darker than the page (--background) and the cards. */
-  --surface-canvas: #ebe8e3;
+  /* The preview canvas a platform post stands on: the page's own grey, so the white post stands out (owner 2026-12-15). */
+  --surface-canvas: var(--background);
   /* Charts are in colour though the rest of the app is ink, in soft earth tones that sit with the stone (owner 2026-12-11):
      petrol, clay, ochre, plum, sage. One measure (bars, lines) is --chart-1; parts of a whole and funnel steps take 1 to
      5 in this order, and "Other" the grey. Neighbours in this order, round the ring too, are told apart in normal and
@@ -102,6 +103,7 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-card-line: var(--card-line);
   --color-input: var(--input);
   --color-surface-canvas: var(--surface-canvas);
   --color-control: var(--control);

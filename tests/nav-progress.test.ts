@@ -86,15 +86,15 @@ describe("sidebar while a page loads", () => {
   it("marks the clicked item at once, keeps aria-current on the page you are on", () => {
     nav.pathname = "/";
     const before = renderToStaticMarkup(createElement(Sidebar, props));
-    expect(navLink(before, "Overview")).toContain("bg-accent");
+    expect(navLink(before, "Overview")).toContain("ring-card-line");
 
     startNavigation("/automations");
     const html = renderToStaticMarkup(createElement(Sidebar, props));
     const overview = navLink(html, "Overview");
     const automations = navLink(html, "Automations");
-    expect(automations).toContain("bg-accent");
+    expect(automations).toContain("ring-card-line");
     expect(automations).not.toContain("aria-current");
-    expect(overview).not.toContain("bg-accent");
+    expect(overview).not.toContain("ring-card-line");
     expect(overview).toContain('aria-current="page"');
   });
 
@@ -102,7 +102,7 @@ describe("sidebar while a page loads", () => {
     nav.pathname = "/";
     startNavigation("/performance");
     const surge = renderToStaticMarkup(createElement(Sidebar, props)).match(/<a [^>]*href="\/performance"[^>]*>/)?.[0] ?? "";
-    expect(surge).toContain("bg-accent");
+    expect(surge).toContain("ring-card-line");
     expect(surge).not.toContain("aria-current");
   });
 });
