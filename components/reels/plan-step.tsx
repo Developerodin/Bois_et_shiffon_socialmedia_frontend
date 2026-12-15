@@ -104,7 +104,7 @@ const PlanCard = memo(function PlanCard({ plan, seconds, canEdit, disabled, onCh
   const scenes = plan.scenes.length;
   const hook = plan.scenes[0]?.voiceText;
   return (
-    <div className="flex flex-col gap-3 rounded-card border border-border bg-card px-5 py-4 shadow-sm">
+    <div className="flex flex-col gap-3 rounded-card border border-border bg-card px-5 py-4">
       <div>
         <h3 className="font-medium">{plan.title}</h3>
         <p className="text-sm text-muted-foreground">

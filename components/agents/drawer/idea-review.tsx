@@ -315,6 +315,7 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
       ) : (
         <EmptyState
           icon={CheckCheck}
+          className="rounded-inset"
           title="That's every idea"
           headingId="scout-review-end"
           description={reviewEndText({ startOffset: run.startOffset, totalAtEntry: run.total, decided: decided.size, skipped: skipped.size, changed: changedElsewhere.size })}

@@ -93,7 +93,7 @@ export const ScriptStep = memo(function ScriptStep({ workspaceId, brandId, detai
       {!canCreate ? <p className="text-sm text-muted-foreground">Your role can view reels but not make them.</p> : null}
       {note ? <p role="status" className="rounded-xl border border-border bg-muted px-4 py-3 text-sm">{note}</p> : null}
 
-      <div className="rounded-card border border-border bg-card px-4 py-4 shadow-sm">
+      <div className="rounded-card border border-border bg-card px-4 py-4">
         <VoiceRow
           prefix="Voice: "
           name={voice?.name ?? plan.voiceName ?? "…"}
@@ -123,7 +123,7 @@ export const ScriptStep = memo(function ScriptStep({ workspaceId, brandId, detai
           const problem = edit ? problems[i] ?? null : null;
           const recorded = !!s.recordingId;
           return (
-            <li key={i} className="flex flex-col gap-2 rounded-card border border-border bg-card px-4 py-4 shadow-sm">
+            <li key={i} className="flex flex-col gap-2 rounded-card border border-border bg-card px-4 py-4">
               <label htmlFor={id} className="text-sm font-medium">Scene {i + 1} voiceover</label>
               <Textarea
                 id={id}

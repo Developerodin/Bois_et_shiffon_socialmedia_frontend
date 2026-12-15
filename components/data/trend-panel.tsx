@@ -109,7 +109,7 @@ export function TrendPanel({ id, days, figures, weekly = false, partialKey, data
 
 /** The report tabs' card around a trend panel, as PageSection's. */
 export function ChartCard({ label, children }: { label: string; children: ReactNode }) {
-  return <section data-card aria-label={label} className="flex flex-col gap-5 rounded-card border border-border bg-card px-5 py-4 shadow-sm">{children}</section>;
+  return <section data-card aria-label={label} className="flex flex-col gap-5 rounded-card border border-border bg-card px-5 py-4">{children}</section>;
 }
 
 /**

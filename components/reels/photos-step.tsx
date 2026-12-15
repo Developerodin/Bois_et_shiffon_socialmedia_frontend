@@ -92,7 +92,7 @@ export const PhotosStep = memo(function PhotosStep({ workspaceId, brandId, detai
           const key = keys[i] ?? s.photoKey;
           const url = picked.current.get(key) ?? detail.photoUrls[key];
           return (
-            <li key={i} className="flex gap-4 rounded-card border border-border bg-card px-4 py-4 shadow-sm">
+            <li key={i} className="flex gap-4 rounded-card border border-border bg-card px-4 py-4">
               <div className="h-28 w-16 shrink-0 overflow-hidden rounded-xl bg-muted">
                 {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs, as in the library grid */}
                 {url ? <img src={url} alt={s.shot} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : null}

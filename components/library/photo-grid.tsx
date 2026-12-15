@@ -34,7 +34,7 @@ type Props = { photos: LibraryPhoto[]; label: string; empty: { title: string; bo
 /** The library's photos as 4:5 tiles: to look at (and remove uploads), or to choose one with radios. Memoized so a confirm dialog opening above it doesn't re-render every tile. */
 export const PhotoGrid = memo(function PhotoGrid(props: Props) {
   const { photos, label, empty } = props;
-  if (photos.length === 0) return <EmptyState icon={Images} title={empty.title} description={empty.body} />;
+  if (photos.length === 0) return <EmptyState icon={Images} title={empty.title} description={empty.body} className={props.mode === "pick" ? "rounded-inset" : undefined} />;
 
   if (props.mode === "pick") {
     const { name, selected, onSelect } = props;

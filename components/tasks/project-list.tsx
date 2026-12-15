@@ -43,7 +43,7 @@ export function ProjectsPage({ workspaceId, brandId, perms }: { workspaceId: str
       </PageHeader>
       {perms.includes("tasks.manage") ? <NewProject base={base} /> : null}
       <SegmentedRadios label="Which projects" name="project-filter" value={filter} onChange={setFilter} options={FILTERS} />
-      <section className="rounded-card border border-border bg-card px-5 py-2 shadow-sm">
+      <section className="rounded-card border border-border bg-card px-5 py-2">
         <Pages key={filter} base={base} query={projectsQuery(filter)} />
       </section>
     </div>
@@ -69,7 +69,7 @@ function Pages({ base, query }: { base: string; query: string }) {
   const next = cursor === undefined ? data.nextCursor : cursor;
   const seen = new Set(data.projects.map((p) => p.id));
   const projects = [...data.projects, ...more.filter((p) => !seen.has(p.id))];
-  if (!projects.length) return <EmptyState icon={FolderKanban} title="No projects here" description="Projects you start, or that are shared with you, show here." className="py-10" />;
+  if (!projects.length) return <EmptyState icon={FolderKanban} title="No projects here" description="Projects you start, or that are shared with you, show here." variant="bare" className="py-6" />;
 
   const showMore = async () => {
     if (!next) return;

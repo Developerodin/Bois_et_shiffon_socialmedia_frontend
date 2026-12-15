@@ -276,8 +276,8 @@ function CampaignDays({ base, campaign, range, listed }: { base: string; campaig
   // A campaign in the list without spend (a live one that didn't spend): no "still connected?" hint (review L10).
   if (!c) {
     return listed
-      ? <EmptyState icon={Megaphone} title="No spend in these dates" description="Pick other dates to see its days." />
-      : <EmptyState icon={Megaphone} title="No days for this campaign in these dates" description="Pick other dates, or check that its ad account is still connected." />;
+      ? <EmptyState icon={Megaphone} title="No spend in these dates" description="Pick other dates to see its days." className="rounded-inset" />
+      : <EmptyState icon={Megaphone} title="No days for this campaign in these dates" description="Pick other dates, or check that its ad account is still connected." className="rounded-inset" />;
   }
   return (
     <div className="flex flex-col gap-4">

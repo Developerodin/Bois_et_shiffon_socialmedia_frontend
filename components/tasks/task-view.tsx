@@ -158,7 +158,7 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
   }, [base]);
 
   if (!task) {
-    if (loadError === "gone") return <EmptyState icon={SearchX} title="Task not found" description="It was deleted, or it isn't shared with you." className="py-10" />;
+    if (loadError === "gone") return <EmptyState icon={SearchX} title="Task not found" description="It was deleted, or it isn't shared with you." className="rounded-inset py-10" />;
     if (loadError === "failed") return <LoadFailed what="this task" onRetry={load} className="px-5 py-6" />;
     return (
       <div className="px-5 py-6">

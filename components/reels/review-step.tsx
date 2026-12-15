@@ -18,7 +18,7 @@ import {
 } from "./reel";
 import { DRAFT_CHANGED, saveErrorText } from "./use-reel-save";
 
-const CARD = "flex flex-col gap-3 rounded-card border border-border bg-card px-4 py-4 shadow-sm";
+const CARD = "flex flex-col gap-3 rounded-card border border-border bg-card px-4 py-4";
 
 /**
  * The Review step (the phone's R07): the transcript, the checks (waiting for them itself), the caption and hashtags,

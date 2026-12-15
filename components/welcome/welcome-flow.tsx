@@ -476,7 +476,7 @@ function ReadingRoom({
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <section aria-labelledby="log-heading" className="min-w-0 rounded-card border border-border bg-card px-5 py-4 shadow-sm">
+        <section aria-labelledby="log-heading" className="min-w-0 rounded-card border border-border bg-card px-5 py-4">
           <h2 id="log-heading" className="flex items-center gap-2 text-sm font-semibold">
             Live from the agents
             {active && <span className="status-pulse size-1.5 rounded-full bg-primary" aria-hidden="true" />}
@@ -517,7 +517,7 @@ function ReadingRoom({
         </section>
 
         <div className="flex min-w-0 flex-col gap-6">
-          <section aria-labelledby="docs-heading" className="rounded-card border border-border bg-card px-5 py-4 shadow-sm">
+          <section aria-labelledby="docs-heading" className="rounded-card border border-border bg-card px-5 py-4">
             <h2 id="docs-heading" className="text-sm font-semibold">
               Your strategy documents
             </h2>
@@ -552,7 +552,7 @@ function ReadingRoom({
             </ul>
           </section>
 
-          <section aria-labelledby="checks-heading" className="rounded-card border border-border bg-card px-5 py-4 shadow-sm">
+          <section aria-labelledby="checks-heading" className="rounded-card border border-border bg-card px-5 py-4">
             <h2 id="checks-heading" className="text-sm font-semibold">
               Site scores
             </h2>

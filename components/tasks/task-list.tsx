@@ -195,7 +195,7 @@ function Pages({ base, query, empty, assign }: { base: string; query: string; em
 
   if (!tasks.length && !posts.length) {
     if (empty) return <p className="py-1 text-sm text-muted-foreground">{empty}</p>;
-    return <EmptyState icon={ListTodo} title="Nothing here" description="No tasks in this view. Try another view or area." className="py-6" />;
+    return <EmptyState icon={ListTodo} title="Nothing here" description="No tasks in this view. Try another view or area." variant="bare" className="py-6" />;
   }
 
   return (

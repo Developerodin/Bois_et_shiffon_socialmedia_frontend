@@ -67,7 +67,7 @@ export function JobProgress({ title, steps, value = null, job, onRetry }: {
   const pct = value === null ? null : Math.min(100, Math.max(0, value));
 
   return (
-    <section aria-label={title} className="rounded-card border border-border bg-card px-5 py-4 shadow-sm">
+    <section aria-label={title} className="rounded-card border border-border bg-card px-5 py-4">
       <h3 className="text-lg font-semibold">{title}</h3>
       <div
         role="progressbar"
