@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import { groupByDay } from "@/lib/calendar-month";
+import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, parseDay, parseShow, queueOrder, resolvePreview, step, type PreviewSelection } from "@/lib/calendar-preview";
+
+const post = (id: string, channel = "FACEBOOK_POST", scheduledFor = "2026-12-16T09:00:00Z", title = id) => ({ id, title, channel, scheduledFor });
+const days = monthDays({ y: 2026, m: 11 });
+const today = "2026-12-15";
+const resolve = (posts: ReturnType<typeof post>[], sel: Partial<PreviewSelection> = {}, over: Partial<Parameters<typeof resolvePreview>[0]> = {}) =>
+  resolvePreview({ sel: { ...EMPTY_SELECTION, ...sel }, byDay: groupByDay(posts, "UTC"), days, today, openId: null, withTabs: true, ...over });
+
+describe("days", () => {
+  it("are the month's own, from the 1st, without the grid's neighbours", () => {
+    expect(days).toHaveLength(31);
+    expect([days[0], days[30]]).toEqual(["2026-12-01", "2026-12-31"]);
+    expect(monthDays({ y: 2028, m: 1 })).toHaveLength(29);
+  });
+  it("start at today, else the next day with posts, else the last one before", () => {
+    const has = (...d: string[]) => (day: string) => d.includes(day);
+    expect(firstDay(days, has("2026-12-02", "2026-12-15", "2026-12-20"), today)).toBe("2026-12-15");
+    expect(firstDay(days, has("2026-12-02", "2026-12-20"), today)).toBe("2026-12-20");
+    expect(firstDay(days, has("2026-12-02", "2026-12-04"), today)).toBe("2026-12-04");
+    expect(firstDay(days, has(), today)).toBeNull();
+  });
+  it("start at the first with posts in another month, past or coming", () => {
+    const has = (day: string) => ["2026-12-05", "2026-12-20"].includes(day);
+    expect(firstDay(days, has, "2027-01-10")).toBe("2026-12-05");
+    expect(firstDay(days, has, "2026-11-10")).toBe("2026-12-05");
+  });
+  it("hold a post near midnight on the brand's day, also when the clock changes", () => {
+    const at = (iso: string, zone: string) => [...groupByDay([post("a", "X_POST", iso)], zone).keys()][0];
+    expect(at("2026-12-15T19:30:00Z", "Asia/Kolkata")).toBe("2026-12-16");
+    expect(at("2026-12-16T04:30:00Z", "America/New_York")).toBe("2026-12-15");
+    // New York, 1 Nov 2026: 00:30 before the change (UTC-4) and 23:30 after it (UTC-5) are one day.
+    expect(at("2026-11-01T04:30:00Z", "America/New_York")).toBe("2026-11-01");
+    expect(at("2026-11-02T04:30:00Z", "America/New_York")).toBe("2026-11-01");
+    expect(monthDays({ y: 2026, m: 10 }).filter((d) => d === "2026-11-01")).toHaveLength(1);
+  });
+});
+
+describe("queue", () => {
+  it("goes by time, then title, then id, whatever order the poll brings", () => {
+    const a = post("1", "X_POST", "2026-12-16T09:00:00Z", "B"), b = post("2", "X_POST", "2026-12-16T09:00:00Z", "A"), c = post("3", "X_POST", "2026-12-16T08:00:00Z", "Z"), d = post("0", "X_POST", "2026-12-16T09:00:00Z", "B");
+    for (const list of [[a, b, c, d], [d, c, b, a]]) expect(queueOrder(list).map((p) => p.id)).toEqual(["3", "2", "0", "1"]);
+  });
+  it("steps to the neighbours and stops at the ends of the day", () => {
+    expect(step(["a", "b", "c"], "b", 1)).toBe("c");
+    expect(step(["a", "b", "c"], "b", -1)).toBe("a");
+    expect(step(["a", "b", "c"], "c", 1)).toBeNull();
+    expect(step(["a", "b", "c"], "a", -1)).toBeNull();
+    expect(step(["a", "b"], null, 1)).toBe("a");
+    expect(step([], null, 1)).toBeNull();
+  });
+});
+
+describe("channel tabs", () => {
+  it("are one per platform, Instagram's formats together, with counts", () => {
+    expect(dayTabs([post("a", "X_POST"), post("b", "INSTAGRAM_REEL"), post("c", "INSTAGRAM_STORY"), post("d", "NEW_THING")])).toEqual([{ key: "instagram", count: 2 }, { key: "x", count: 1 }, { key: "NEW_THING", count: 1 }]);
+  });
+  it("keep the post, else take the same place, else the first", () => {
+    expect(afterTab(["a", "b", "c"], "b", ["b", "c"])).toBe("b");
+    expect(afterTab(["i1", "i2"], "i2", ["f1", "f2"])).toBe("f2");
+    expect(afterTab(["i1", "i2", "i3"], "i3", ["f1", "f2"])).toBe("f1");
+    expect(afterTab(["i1"], "i1", [])).toBeNull();
+  });
+  it("only filter: Next walks the whole day on All, and one channel on its tab (plan 2.1)", () => {
+    const posts = [post("i1", "INSTAGRAM_POST", "2026-12-16T08:00:00Z"), post("f1", "FACEBOOK_POST", "2026-12-16T09:00:00Z"), post("i2", "INSTAGRAM_REEL", "2026-12-16T10:00:00Z")];
+    const all = resolve(posts, { day: "2026-12-16", id: "i1" });
+    expect(step(all.queue.map((p) => p.id), all.id, 1)).toBe("f1");
+    const ig = resolve(posts, { day: "2026-12-16", id: "i1", tab: "instagram" });
+    expect(step(ig.queue.map((p) => p.id), ig.id, 1)).toBe("i2");
+    expect(ig.day).toBe("2026-12-16");
+  });
+  it("show on two channels or more, and not under the calendar's own channel filter (plan 2.2)", () => {
+    const two = [post("a", "X_POST"), post("b", "FACEBOOK_POST")];
+    expect(resolve(two).tabs).toHaveLength(2);
+    expect(resolve([two[0]]).tabs).toEqual([]);
+    const filtered = resolve(two, { tab: "x" }, { withTabs: false });
+    expect([filtered.tabs, filtered.tab]).toEqual([[], null]);
+  });
+});
+
+describe("what is selected", () => {
+  const d = "2026-12-16";
+  const a = post("a", "X_POST", `${d}T08:00:00Z`), b = post("b", "FACEBOOK_POST", `${d}T09:00:00Z`), c = post("c", "X_POST", `${d}T10:00:00Z`);
+
+  it("starts on the first post of the first day", () => {
+    expect(resolve([b, a])).toMatchObject({ day: d, id: "a", tab: null });
+  });
+  it("after a post leaves the day: the next one, else the one before; the day stays", () => {
+    expect(afterChange(["a", "b", "c"], "b", ["a", "c"])).toBe("c");
+    expect(afterChange(["a", "b", "c"], "c", ["a", "b"])).toBe("b");
+    expect(afterChange(["a"], "a", [])).toBeNull();
+    const moved = { ...b, scheduledFor: "2026-12-20T09:00:00Z" };
+    expect(resolve([a, c, moved], { day: d, id: "b", order: ["a", "b", "c"] })).toMatchObject({ day: d, id: "c" });
+  });
+  it("keeps a day the filters emptied", () => {
+    expect(resolve([post("z", "X_POST", "2026-12-20T09:00:00Z")], { day: d, id: "b", order: ["b"] })).toMatchObject({ day: d, id: null, queue: [] });
+  });
+  it("takes another month's own day after paging", () => {
+    expect(resolve([a], { day: "2026-11-03", id: "old" })).toMatchObject({ day: d, id: "a" });
+  });
+  it("follows the post open in the review panel, its day and, when its channel differs, All", () => {
+    const later = post("l", "X_POST", "2026-12-20T09:00:00Z");
+    expect(resolve([a, b, c, later], { day: d, id: "a" }, { openId: "l" })).toMatchObject({ day: "2026-12-20", id: "l", elsewhere: false });
+    expect(resolve([a, b, c], { day: d, id: "a", tab: "x" }, { openId: "c" })).toMatchObject({ id: "c", tab: "x" });
+    expect(resolve([a, b, c], { day: d, id: "a", tab: "x" }, { openId: "b" })).toMatchObject({ id: "b", tab: null });
+  });
+  it("selects nothing while the review panel shows a post this month's list doesn't hold", () => {
+    expect(resolve([a, b], { day: d, id: "a" }, { openId: "undated" })).toMatchObject({ day: d, id: null, elsewhere: true });
+  });
+});
+
+describe("the address", () => {
+  it("takes a real day and an id, nothing else", () => {
+    expect(parseDay("2026-12-16")).toBe("2026-12-16");
+    for (const bad of [null, "", "2026-02-30", "2026-13-01", "16-12-2026", "2026-12-16T00:00"]) expect(parseDay(bad)).toBeNull();
+    expect(parseShow("cm4x_9-Z")).toBe("cm4x_9-Z");
+    for (const bad of [null, "", "a/b", "<x>", "a".repeat(65)]) expect(parseShow(bad)).toBeNull();
+  });
+});

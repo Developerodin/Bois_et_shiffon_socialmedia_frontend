@@ -1,0 +1,102 @@
+import { dayKey, monthGrid } from "@/lib/calendar-month";
+import { PLATFORM_KEYS, platformOfChannel } from "@/shared";
+
+/**
+ * The calendar's Preview view, its rules: which day shows first, the day's queue and its channel tabs, and which post is
+ * selected after anything changes. The queue is the only navigation: a tab only filters it, and stepping walks what it
+ * shows and stops at the ends of the day. The view is components/calendar/preview-view.tsx.
+ */
+
+/** The parts of a calendar post these rules read; ContentItem satisfies it. */
+type Post = { id: string; title: string; channel: string; scheduledFor: string | null };
+
+/** The month's own days as YYYY-MM-DD, from the 1st. */
+export const monthDays = (month: { y: number; m: number }): string[] => monthGrid(month.y, month.m).filter((d) => d.getMonth() === month.m).map(dayKey);
+
+/**
+ * The day a month opens on. The month `today` is in: today if it has posts, else the next day that has, else the last
+ * one before. Any other month: its first day with posts. Null for a month without any.
+ */
+export function firstDay(days: readonly string[], has: (day: string) => boolean, today: string): string | null {
+  const full = days.filter(has);
+  if (!days.includes(today)) return full[0] ?? null;
+  return full.find((d) => d >= today) ?? full[full.length - 1] ?? null;
+}
+
+/** A day's posts by time, then title, then id, so the order is the same on every poll. */
+export const queueOrder = <T extends Post>(posts: readonly T[]): T[] =>
+  [...posts].sort((a, b) => (a.scheduledFor ?? "").localeCompare(b.scheduledFor ?? "") || a.title.localeCompare(b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+/** The tab a channel is under: its platform, so Instagram's formats share one; a channel newer than this page, itself. */
+export const tabOf = (channel: string): string => platformOfChannel(channel) ?? channel;
+
+/** A day's channel tabs: one per platform present, in the platforms' usual order, with its count. */
+export function dayTabs(posts: readonly Pick<Post, "channel">[]): { key: string; count: number }[] {
+  const count = new Map<string, number>();
+  for (const p of posts) count.set(tabOf(p.channel), (count.get(tabOf(p.channel)) ?? 0) + 1);
+  const known = PLATFORM_KEYS.filter((k) => count.has(k)) as string[];
+  return [...known, ...[...count.keys()].filter((k) => !known.includes(k))].map((key) => ({ key, count: count.get(key)! }));
+}
+
+/** The post after picking a tab: the same one if the new queue has it, else the one at the same place, else the first. */
+export function afterTab(from: readonly string[], id: string | null, to: readonly string[]): string | null {
+  if (id !== null && to.includes(id)) return id;
+  return (id !== null ? to[from.indexOf(id)] : undefined) ?? to[0] ?? null;
+}
+
+/** The post after `id` left the queue (deleted, moved to another day, filtered out): the next one still there, else the one before. */
+export function afterChange(before: readonly string[], id: string, now: readonly string[]): string | null {
+  const at = before.indexOf(id);
+  if (at < 0) return now[0] ?? null;
+  return before.slice(at + 1).find((x) => now.includes(x)) ?? before.slice(0, at).reverse().find((x) => now.includes(x)) ?? now[0] ?? null;
+}
+
+/** The post `by` places on in the queue, or null past its ends. With none selected, the first. */
+export function step(ids: readonly string[], id: string | null, by: 1 | -1): string | null {
+  const at = id === null ? -1 : ids.indexOf(id);
+  return at < 0 ? (ids[0] ?? null) : (ids[at + by] ?? null);
+}
+
+/** What the person chose: the day, its tab (null: All) and post, and the queue that post was last seen in. */
+export type PreviewSelection = { day: string | null; tab: string | null; id: string | null; order: readonly string[] };
+export const EMPTY_SELECTION: PreviewSelection = { day: null, tab: null, id: null, order: [] };
+
+/**
+ * What shows, from what was chosen and the posts as they are now. While the review panel has a post open (`openId`) that
+ * post is the selected one, its day and channel with it, so nobody approves one post while looking at another; a post
+ * this list doesn't hold (another month, no date, filtered out) selects nothing (`elsewhere`).
+ */
+export function resolvePreview<T extends Post>({ sel, byDay, days, today, openId, withTabs }: {
+  sel: PreviewSelection;
+  byDay: ReadonlyMap<string, readonly T[]>;
+  days: readonly string[];
+  today: string;
+  openId: string | null;
+  /** The day offers channel tabs: the calendar itself isn't filtered to a channel. */
+  withTabs: boolean;
+}): { day: string | null; tabs: { key: string; count: number }[]; tab: string | null; all: T[]; queue: T[]; id: string | null; elsewhere: boolean } {
+  const postsOf = (d: string) => byDay.get(d) ?? [];
+  const openDay = openId === null ? undefined : days.find((d) => postsOf(d).some((p) => p.id === openId));
+  const chosen = sel.day !== null && days.includes(sel.day) ? sel.day : null;
+  const day = openDay ?? chosen ?? firstDay(days, (d) => postsOf(d).length > 0, today);
+  const all = day ? queueOrder(postsOf(day)) : [];
+  const present = withTabs ? dayTabs(all) : [];
+  const tabs = present.length > 1 ? present : [];
+  const open = openDay === undefined ? undefined : all.find((p) => p.id === openId);
+  const tab = tabs.some((t) => t.key === sel.tab) && (!open || tabOf(open.channel) === sel.tab) ? sel.tab : null;
+  const queue = tab ? all.filter((p) => tabOf(p.channel) === tab) : all;
+  const ids = queue.map((p) => p.id);
+  const elsewhere = openId !== null && !open;
+  const id = elsewhere ? null : open ? open.id : sel.id === null || day !== sel.day ? (ids[0] ?? null) : ids.includes(sel.id) ? sel.id : afterChange(sel.order, sel.id, ids);
+  return { day, tabs, tab, all, queue, id, elsewhere };
+}
+
+/** A ?day= value: a real YYYY-MM-DD, else null. */
+export function parseDay(raw: string | null): string | null {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const at = new Date(`${raw}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(raw) ? raw : null;
+}
+
+/** A ?show= value: a post's id, else null. */
+export const parseShow = (raw: string | null): string | null => (raw && /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : null);
