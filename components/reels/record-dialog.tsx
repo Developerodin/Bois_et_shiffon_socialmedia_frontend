@@ -164,7 +164,7 @@ export function RecordDialog({ workspaceId, brandId, detail, scene, save, onClos
         </div>
 
         {take ? (
-          <div className="flex flex-col gap-3 rounded-inset border border-border bg-card px-4 py-4 shadow-sm">
+          <div className="flex flex-col gap-3 rounded-inset border border-border bg-card px-4 py-4">
             <p className="text-sm">{heard || "Nothing. Check your microphone and record again, a little closer."}</p>
             {!take.result.matches && heard ? (
               <p className="text-xs text-muted-foreground">Keep it, and the scene&apos;s text becomes what you said, so approvers read what is spoken. Or record again.</p>

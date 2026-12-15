@@ -45,7 +45,7 @@ export function EmptyState({
       className={cn(
         "flex flex-col items-start",
         bare ? "gap-2" : "gap-4 rounded-card border border-border",
-        variant === "card" && "bg-card shadow-sm",
+        variant === "card" && "bg-card",
         variant === "dashed" && "border-dashed",
         !bare && (hero ? "surface-glow px-8 py-16 sm:px-12 sm:py-24" : "px-6 py-10"),
         className,

@@ -133,7 +133,7 @@ function WorkflowPeek({ workspaceId, brandId, perms, conns }: { workspaceId: str
 function Figures({ summary, items, conns }: { summary: ChannelSummary[]; items: ContentItem[] | null; conns: Conns }) {
   const n = landingCounts(summary, items ?? [], conns && typeof conns === "object" ? conns.list : null);
   const figure = (label: string, value: number | null, href: string) => (
-    <div key={label} className="min-w-0 rounded-xl border border-border bg-card px-3 py-3 sm:px-4">
+    <div key={label} className="min-w-0 rounded-card border border-border bg-card px-3 py-3 sm:px-4">
       <dt className="truncate text-xs text-muted-foreground">{label}</dt>
       <dd>
         {value === null ? (

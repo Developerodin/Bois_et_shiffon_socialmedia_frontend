@@ -669,7 +669,7 @@ function ElapsedClock({ elapsed }: { elapsed: number }) {
 function SiteIcon({ host, letter }: { host: string; letter: string | undefined }) {
   const [failed, setFailed] = useState(false);
   return (
-    <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-card shadow-sm" aria-hidden="true">
+    <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-card" aria-hidden="true">
       {failed ? (
         <span className="font-display text-xl font-medium">{letter?.toUpperCase()}</span>
       ) : (

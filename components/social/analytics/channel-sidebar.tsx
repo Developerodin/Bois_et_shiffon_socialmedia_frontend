@@ -42,7 +42,7 @@ export function ChannelSidebar({ items, current, onSelect }: { items: RailItem[]
                 onClick={() => onSelect(c.id)}
                 className={cn(
                   "flex w-full min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2 text-left @min-[36rem]/an:gap-3 @min-[36rem]/an:py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  on ? "border-foreground/15 bg-card shadow-sm" : "border-transparent hover:bg-card/70",
+                  on ? "border-foreground/15 bg-card" : "border-transparent hover:bg-card/70",
                 )}
               >
                 <span className="relative grid size-8 shrink-0 place-items-center rounded-full bg-accent">

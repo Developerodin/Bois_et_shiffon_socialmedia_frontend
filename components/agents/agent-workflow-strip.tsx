@@ -278,10 +278,10 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   );
 
   return (
-    <section aria-label="Content workflow" className={cn("@container/wf min-w-0 rounded-xl border border-border bg-card", className)}>
+    <section aria-label="Content workflow" className={cn("@container/wf min-w-0 rounded-card border border-border bg-card", className)}>
       {/* The whole header toggles. The next step shows here in both states (the open body's banner says it too). Its focus
           ring is the design system's ring, inset so it stays inside the card's border. */}
-      <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className={cn("flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-muted/50 focus-visible:ring-inset", focusRing)}>
+      <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className={cn("flex min-h-11 w-full min-w-0 items-center gap-3 rounded-card px-4 py-2 text-left hover:bg-muted/50 focus-visible:ring-inset", focusRing)}>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <span className="text-sm font-medium">Content workflow</span>
@@ -312,7 +312,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
         )}
       >
         <div className="min-h-0 overflow-clip">
-        <div className={cn("flex flex-col gap-3 border-t border-border p-3 motion-reduce:translate-y-0", ready && "transition-[opacity,translate] motion-reduce:transition-none", collapsed ? cn("-translate-y-1.5 opacity-0", CLOSE_MOTION) : cn("translate-y-0 opacity-100", OPEN_MOTION))}>
+        <div className={cn("flex flex-col gap-3 border-t border-border px-4 py-3 motion-reduce:translate-y-0", ready && "transition-[opacity,translate] motion-reduce:transition-none", collapsed ? cn("-translate-y-1.5 opacity-0", CLOSE_MOTION) : cn("translate-y-0 opacity-100", OPEN_MOTION))}>
           {workflow ? (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               {/* What the workflow stored: where it started, products · channels · planned posts, its status and the posts

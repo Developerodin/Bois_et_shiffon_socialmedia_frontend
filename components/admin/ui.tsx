@@ -68,7 +68,7 @@ export function Stat({ label, value, hint, href }: { label: string; value: React
       {hint ? <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p> : null}
     </>
   );
-  const box = "block rounded-xl border border-border bg-card px-4 py-3";
+  const box = "block rounded-card border border-border bg-card px-5 py-4";
   return href ? (
     <Link href={href} className={cn(box, "transition-colors hover:border-primary/50 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
       {body}

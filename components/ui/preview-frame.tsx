@@ -17,7 +17,7 @@ export function PreviewFrame({ photoUrl, videoUrl, alt, onScreenText, captionsUr
   children?: ReactNode;
 }) {
   return (
-    <div className="relative mx-auto aspect-[9/16] w-[min(100%,calc(60vh*9/16))] max-w-sm overflow-hidden rounded-2xl border border-border bg-muted shadow-sm md:w-full">
+    <div className="relative mx-auto aspect-[9/16] w-[min(100%,calc(60vh*9/16))] max-w-sm overflow-hidden rounded-2xl border border-border bg-muted md:w-full">
       {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs, as in the library grid */}
       {photoUrl ? <img src={photoUrl} alt={alt} className="absolute inset-0 h-full w-full object-cover" /> : null}
       {videoUrl ? (
