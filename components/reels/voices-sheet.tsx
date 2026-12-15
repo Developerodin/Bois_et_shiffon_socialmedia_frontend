@@ -68,7 +68,7 @@ function RenameDialog({ voice, onClose, onSave }: { voice: ReelVoiceOption | nul
         <DialogHeader><DialogTitle>Rename voice</DialogTitle></DialogHeader>
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="flex flex-col gap-3">
           <label htmlFor="voice-rename" className="text-sm font-medium">Name</label>
-          <Input id="voice-rename" value={name} onChange={(e) => setName(e.target.value)} maxLength={NAME_MAX} autoComplete="off" className="h-11 rounded-xl" />
+          <Input id="voice-rename" value={name} onChange={(e) => setName(e.target.value)} maxLength={NAME_MAX} autoComplete="off" className="h-11" />
           <p role="alert" className="text-sm text-destructive empty:hidden">{error}</p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
@@ -231,7 +231,7 @@ function LibraryTab({ library, current, onPick, sample }: {
     <div className="flex flex-col gap-3">
       <form onSubmit={(e) => { e.preventDefault(); library.submit(); }}>
         <label htmlFor="voice-search" className="sr-only">Search voices</label>
-        <Input id="voice-search" type="search" value={library.draft} onChange={(e) => library.setDraft(e.target.value)} placeholder="Search voices (name, style…)" autoComplete="off" className="h-11 rounded-xl" />
+        <Input id="voice-search" type="search" value={library.draft} onChange={(e) => library.setDraft(e.target.value)} placeholder="Search voices (name, style…)" autoComplete="off" className="h-11" />
       </form>
       <div className="grid grid-cols-2 gap-2">
         {FILTER_KEYS.map((key) => (

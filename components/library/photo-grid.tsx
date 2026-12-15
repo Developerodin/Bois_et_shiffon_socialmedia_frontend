@@ -75,7 +75,7 @@ export const PhotoGrid = memo(function PhotoGrid(props: Props) {
             <div className="relative aspect-[4/5]">
               {/* eslint-disable-next-line @next/next/no-img-element -- signed storage links; next/image needs each host allowed */}
               <img src={p.url} alt="" loading="lazy" className="size-full rounded-xl bg-muted object-cover" />
-              {p.kind ? <span className="absolute bottom-2 right-2 rounded-full bg-foreground/80 px-2 text-xs text-background">{p.kind}</span> : null}
+              {p.kind ? <span className="absolute bottom-2 right-2 rounded-badge bg-foreground/80 px-2 text-xs text-background">{p.kind}</span> : null}
               {onRemove ? (
                 <button
                   type="button"

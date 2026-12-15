@@ -287,7 +287,7 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {lifecycle && view.kind === "refresh" && <StatusBadge status="AWAITING_APPROVAL">Needs a re-check</StatusBadge>}
           {signals.slice(0, 2).map((s) => (
-            <span key={s.key} className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">
+            <span key={s.key} className="rounded-badge bg-muted px-2 py-0.5 font-medium text-foreground">
               {IDEA_SIGNAL_LABEL[s.key]}
             </span>
           ))}
@@ -322,7 +322,7 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
         {o.channels.length > 0 && (
           <ul aria-label="Platforms" className="flex flex-wrap gap-1">
             {o.channels.map((c) => (
-              <li key={c} className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+              <li key={c} className="flex items-center gap-1 rounded-badge border border-border px-2 py-0.5 text-xs text-muted-foreground">
                 <ChipMark channel={c} />
                 {CHANNEL_LABEL[c] ?? c}
               </li>

@@ -250,7 +250,7 @@ export function CloneDialog({ workspaceId: w, brandId: b, cloning, open, onOpenC
 
         <div className="flex flex-col gap-1">
           <label htmlFor="clone-name" className="text-sm font-medium">Voice name</label>
-          <Input id="clone-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={NAME_MAX} required placeholder="e.g. Léa's voice" autoComplete="off" className="h-11 rounded-xl" />
+          <Input id="clone-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={NAME_MAX} required placeholder="e.g. Léa's voice" autoComplete="off" className="h-11" />
         </div>
 
         <AudioRecorder

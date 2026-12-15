@@ -49,7 +49,7 @@ function DraftCard({ item, onOpenPost }: { item: ContentItem; onOpenPost: (id: s
       {tags.length > 0 && (
         <ul aria-label="Hashtags" className="flex flex-wrap gap-1">
           {(open ? tags : tags.slice(0, 5)).map((t) => (
-            <li key={t} className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t.startsWith("#") ? t : `#${t}`}</li>
+            <li key={t} className="rounded-badge bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t.startsWith("#") ? t : `#${t}`}</li>
           ))}
           {!open && tags.length > 5 && <li className="px-1 text-xs text-muted-foreground">+{tags.length - 5}</li>}
         </ul>

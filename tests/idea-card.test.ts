@@ -143,7 +143,7 @@ describe("channel logos on the idea card", () => {
       reason: "", score: 50, timing: null, sources: [], status: "NEW" as const, createdAt: new Date().toISOString(), products: [], signals: [],
     };
     const html = renderToStaticMarkup(createElement(IdeaCard, { o, onDecide: () => {} } as never));
-    const chips = [...html.matchAll(/<li class="flex items-center gap-1 rounded-full[^"]*"><span aria-hidden="true" class="shrink-0"><svg [^]*?<\/svg><\/span>([^<]+)<\/li>/g)].map((m) => m[1]);
+    const chips = [...html.matchAll(/<li class="flex items-center gap-1 rounded-badge[^"]*"><span aria-hidden="true" class="shrink-0"><svg [^]*?<\/svg><\/span>([^<]+)<\/li>/g)].map((m) => m[1]);
     expect(chips).toEqual(["Instagram carousel", "Facebook"]);
   });
 });

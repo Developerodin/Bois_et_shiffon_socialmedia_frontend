@@ -68,7 +68,7 @@ export function LegacyIdeaCard({ o, t, canSelect, selected, onToggle, canDecide,
         {o.channels.length > 0 && (
           <ul aria-label="Platforms" className="flex flex-wrap gap-1">
             {o.channels.map((c) => (
-              <li key={c} className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+              <li key={c} className="rounded-badge border border-border px-2 py-0.5 text-xs text-muted-foreground">
                 {CHANNEL_LABEL[c] ?? c}
               </li>
             ))}

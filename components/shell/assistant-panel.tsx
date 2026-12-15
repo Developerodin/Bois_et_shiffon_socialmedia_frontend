@@ -183,9 +183,9 @@ export function AssistantPanel(p: Props) {
           <X className="size-4" strokeWidth={SHELL_STROKE} aria-hidden="true" />
           <span className="sr-only">Close</span>
         </button>
-        {/* A card like every other panel (DESIGN_SYSTEM §4): white, bordered, on the page background, not painted onto it.
-            Its shadow only while it floats over the page: docked, it is flat like them. */}
-        <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-card shadow-sm max-sm:rounded-none max-sm:border-0 max-sm:shadow-none", dockCss && !expanded && "xl:shadow-none xl:w-[calc(20rem-0.75rem)] 2xl:w-[calc(24rem-0.75rem)]")}>
+        {/* A card like every other panel (DESIGN_SYSTEM §4): white, bordered, on the page background, not painted onto it,
+            and flat like them, docked or over the page (owner 2026-12-15). */}
+        <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-card max-sm:rounded-none max-sm:border-0", dockCss && !expanded && "xl:w-[calc(20rem-0.75rem)] 2xl:w-[calc(24rem-0.75rem)]")}>
           <Body {...p} docked={dockedCss} page={page} channel={chatChannel(page, search)} expanded={expanded} onExpand={() => (expanded ? collapse() : setExpanded(true))} onHide={() => {
             setHidden(true);
             // The Hide button unmounts with the column, so focus would fall to the page: hand it to the floating button.

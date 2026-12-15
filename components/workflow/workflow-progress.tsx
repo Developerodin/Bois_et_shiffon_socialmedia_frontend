@@ -222,7 +222,7 @@ export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; a
           <dd>
             <ul className="flex flex-wrap gap-1.5">
               {chips.map((c) => (
-                <li key={c.key} className="max-w-full truncate rounded-full border border-border bg-card px-2.5 py-0.5 text-xs">
+                <li key={c.key} className="max-w-full truncate rounded-badge border border-border bg-card px-2.5 py-0.5 text-xs">
                   {c.network}
                   {c.account && <span className="text-muted-foreground"> · {c.account}</span>}
                 </li>

@@ -97,7 +97,7 @@ export function TasksPage({ workspaceId, brandId, userId, perms, crm, blog, seoH
         Work on this business across content, the website and performance.
       </PageHeader>
       <div className="flex flex-wrap items-center gap-3">
-        <SegmentedRadios label="Area" name="task-area" value={area} onChange={setArea} options={areaTabs(crm)} />
+        <SegmentedRadios label="Area" name="task-area" scrollable value={area} onChange={setArea} options={areaTabs(crm)} />
         {area === "seo" ? <SegmentedRadios label="Report" name="task-source" value={source} onChange={setSource} options={SOURCE_TABS} /> : null}
         {layout === "list" || layout === "calendar" ? (
           <label className="flex items-center gap-2 text-sm">

@@ -120,7 +120,7 @@ const PlanCard = memo(function PlanCard({ plan, seconds, canEdit, disabled, onCh
       ) : null}
       {canEdit ? (
         <ul aria-label="Length" className="flex flex-wrap items-center gap-2">
-          {seconds !== null ? <li className="rounded-full border border-border px-3 py-1 text-sm text-muted-foreground">~{seconds} s now</li> : null}
+          {seconds !== null ? <li className="rounded-badge border border-border px-3 py-1 text-sm text-muted-foreground">~{seconds} s now</li> : null}
           {durationChips(seconds).map((c) => (
             <li key={c}>
               <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => onChip(c)}>
