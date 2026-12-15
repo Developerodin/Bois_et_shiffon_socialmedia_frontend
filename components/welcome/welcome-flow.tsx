@@ -217,7 +217,7 @@ function AddressStep({
             aria-describedby="brand-help"
             className="h-11 rounded-full border border-input bg-card px-4 text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:w-72"
           />
-          <Button type="submit" size="lg" disabled={pending} className="self-start sm:self-auto">
+          <Button type="submit" size="md" disabled={pending} className="self-start sm:self-auto">
             {pending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
             {pending ? "Starting…" : "Read my website"}
             {pending ? null : <ArrowRight aria-hidden="true" />}
@@ -594,7 +594,7 @@ function ReadingRoom({
             <Button variant="outline" asChild>
               <Link href="/context">See documents</Link>
             </Button>
-            <Button asChild size="lg">
+            <Button asChild size="md">
               <Link href="/">
                 Go to workspace <ArrowRight aria-hidden="true" />
               </Link>

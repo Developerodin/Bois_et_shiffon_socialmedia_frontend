@@ -26,7 +26,7 @@ export default async function ContextPage() {
           <div>
             <NewBrandDialog
               workspaceId={shell.activeWorkspaceId}
-              trigger={<Button size="lg">Create a brand</Button>}
+              trigger={<Button size="md">Create a brand</Button>}
             />
           </div>
         ) : null}
