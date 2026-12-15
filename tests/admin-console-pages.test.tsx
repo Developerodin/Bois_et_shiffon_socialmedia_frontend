@@ -13,6 +13,7 @@ import AdminLogs from "@/app/(console)/admin/logs/page";
 import AdminPeoplePage from "@/app/(console)/admin/people/page";
 import AdminPersonPage from "@/app/(console)/admin/people/[userId]/page";
 import AdminWorkspacesPage from "@/app/(console)/admin/workspaces/page";
+import AdminWorkspacePage from "@/app/(console)/admin/workspaces/[workspaceId]/page";
 import { PlanCard } from "@/components/admin/plan-card";
 
 const words = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
@@ -127,6 +128,23 @@ describe("a server older than these pages", () => {
     const out = await html(await AdminPersonPage({ params: Promise.resolve({ userId: "u1" }) }));
     expect(out).toContain("This account can’t be changed.");
     expect(out).not.toContain(">Suspend<");
+  });
+});
+
+describe("a workspace's own page", () => {
+  const detail = { workspace: { id: "w1", name: "Shop a" }, credits: 12, members: [], brands: [], invitations: [] };
+  const page = async (over: object) => {
+    sf.serverFetch.mockImplementation(async (path: string) =>
+      path.startsWith("/api/v1/admin/spend") ? { usdInr: null, aiUsd: 0, apiUsd: 0, calls: 0, apiCalls: 0, days: [] } : path.startsWith("/api/v1/admin/logs") ? { rows: [] } : { ...detail, ...over });
+    return html(await AdminWorkspacePage({ params: Promise.resolve({ workspaceId: "w1" }) }));
+  };
+  it("offers a change of plan", async () => {
+    expect(await page({ subscription: null, plans: [{ id: "starter", credits: 60 }] })).toContain('aria-label="Change plan of Shop a"');
+  });
+  it("leaves it out, and still opens, on a server that sends no plans", async () => {
+    const out = await page({});
+    expect(out).toContain("Credits left");
+    expect(out).not.toContain("Change plan");
   });
 });
 
