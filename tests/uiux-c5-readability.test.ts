@@ -18,10 +18,10 @@ describe("performance and admin readability", () => {
   it("admin text is at least 12 px and AA contrast", () => {
     expect(read("components/admin/ui.tsx")).not.toContain("text-muted-foreground/60");
     expect(read("components/admin/spend-chart.tsx")).not.toContain("text-[10px]");
-    expect(read("app/(shell)/admin/workspaces/[workspaceId]/roles/page.tsx")).not.toContain("text-[11px]");
+    expect(read("app/(console)/admin/workspaces/[workspaceId]/roles/page.tsx")).not.toContain("text-[11px]");
   });
   it("the admin page names no developer commands or hover-only data", () => {
-    const page = read("app/(shell)/admin/page.tsx");
+    const page = read("app/(console)/admin/page.tsx");
     expect(page).not.toContain("Hover a day");
     expect(page).not.toContain("npm run");
   });
