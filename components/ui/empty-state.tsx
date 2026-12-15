@@ -9,8 +9,8 @@ type Props = {
   eyebrow?: string;
   size?: "default" | "hero";
   className?: string;
-  /** h1 when the empty state is the whole page. */
-  headingLevel?: "h1" | "h2";
+  /** h1 when the empty state is the whole page, h3 under a section's own h2. */
+  headingLevel?: "h1" | "h2" | "h3";
   /** The one next step, under the description (a primary Button, or a small form). */
   action?: ReactNode;
   /**

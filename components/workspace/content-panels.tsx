@@ -364,7 +364,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
             {ideas.facets?.ideas ? (
               <p className="text-sm text-muted-foreground">No open ideas. Switch to All to see past ones.</p>
             ) : (
-              <EmptyState variant="bare" icon={Compass} title="No ideas yet" description="The Opportunities agent finds what to post about." />
+              <EmptyState variant="bare" headingLevel="h3" icon={Compass} title="No ideas yet" description="The Opportunities agent finds what to post about." />
             )}
             {perms.includes("agents.run") && (
               <Button size="sm" variant="secondary" onClick={onRunScout}>

@@ -814,7 +814,7 @@ function ContextPane({
               ))}
             </ul>
           ) : (
-            <EmptyState variant="bare" icon={Folder} title="No documents yet" description="Research drafts them from your website." className="mt-3" />
+            <EmptyState variant="bare" headingLevel="h3" icon={Folder} title="No documents yet" description="Research drafts them from your website." className="mt-3" />
           )}
           </LoadGate>
         </section>
@@ -1547,6 +1547,7 @@ function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { 
       {!report ? (
         <EmptyState
           variant="bare"
+          headingLevel="h3"
           icon={Gauge}
           title={`No ${tab === "seo" ? "SEO" : "GEO"} report yet`}
           description={tab === "seo" ? "It scores your website's search health and lists what to fix." : "It shows whether AI assistants recommend you, and who they name instead."}
@@ -1694,7 +1695,7 @@ function AgentsFeed({
           <LoadGate ready={!!agents} failed={agentsFailed} what="your agents" onRetry={onRetry} rows={2} />
         </div>
       )}
-      {agents && built.length === 0 && <EmptyState variant="bare" icon={ListChecks} title="No agents yet" description="No agents are set up for this business." className="px-3 py-3" />}
+      {agents && built.length === 0 && <EmptyState variant="bare" headingLevel="h3" icon={ListChecks} title="No agents yet" description="No agents are set up for this business." className="px-3 py-3" />}
       <ul>
         {built.map((a) => {
           const running = a.lastRun?.status === "RUNNING" || a.lastRun?.status === "QUEUED";
