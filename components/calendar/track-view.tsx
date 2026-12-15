@@ -35,8 +35,8 @@ const IDEA_STATE: Record<IdeaView["kind"], string> = {
 const STEP_TONE: Record<PostStep, Tone> = { planned: "muted", brief: "muted", writing: "info", check: "info", awaiting: "info", approved: "good", scheduled: "info", published: "good", attention: "bad", rejected: "bad" };
 const postsText = (n: number) => `${n} ${n === 1 ? "post" : "posts"}`;
 const ideasText = (n: number) => `${n} ${n === 1 ? "idea" : "ideas"}`;
-const IDEA_COLS = "@min-[900px]/cal:grid-cols-[minmax(0,5fr)_9rem_4rem_minmax(0,4fr)_minmax(0,4fr)]";
-const POST_COLS = "@min-[900px]/cal:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,4fr)_minmax(0,4fr)]";
+/** One set of columns for the ideas and their posts, so dates and steps line up; a post's title takes the State and Posts columns. */
+const COLS = "@min-[900px]/cal:grid-cols-[minmax(0,5fr)_9rem_4rem_minmax(0,4fr)_minmax(0,4fr)]";
 /** The address now, not this render's: a search typed just before another filter is picked stays. */
 const current = () => trackFromSearch(new URLSearchParams(window.location.search));
 
@@ -73,10 +73,14 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
   const [restFor, setRestFor] = useState({ key: filterKey, n: TRACK_REST });
   const rest = restFor.key === filterKey ? restFor.n : TRACK_REST;
   const { data, failed, reload } = useJob(trackUrl(base, filter, rest), { pick: pickPage as (d: never) => TrackPage, intervals: JOB_INTERVALS.agentWatch });
-  // A new filter keeps the last answer on screen until its own comes.
-  const [last, setLast] = useState<TrackPage | null>(null);
-  if (data && last !== data) setLast(data);
-  const page = data ?? last;
+  // A new filter keeps the last answer on screen until its own comes, its rows open or closed as they were. Rows are open
+  // while a filter picks out posts, since those are what was asked for.
+  const asked = { key: filterKey, open: !!(filter.step || filter.from || filter.to || filter.idea) };
+  const [last, setLast] = useState<(typeof asked & { page: TrackPage }) | null>(null);
+  // Only a new answer: on the render that changes the filter, useJob still holds the old one.
+  if (data && last?.page !== data) setLast({ ...asked, page: data });
+  const page = data ?? last?.page ?? null;
+  const shown = data || !last ? asked : last;
 
   // What was done in the post's panel shows as it closes or moves to another post, not a poll later.
   const [seenId, setSeenId] = useState(selectedId);
@@ -86,12 +90,11 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
     void reload();
   }, [seenId, selectedId, reload]);
 
-  // Rows opened or closed by hand; the others are open while a filter picks out posts, since those are what was asked for.
-  const openByDefault = !!(filter.step || filter.from || filter.to || filter.idea);
+  // Rows opened or closed by hand, until another filter's answer shows.
   const [byHand, setByHand] = useState<{ key: string; rows: ReadonlyMap<string, boolean> }>({ key: filterKey, rows: new Map() });
-  const rowsNow = byHand.key === filterKey ? byHand.rows : new Map<string, boolean>();
-  const isOpen = (id: string) => rowsNow.get(id) ?? openByDefault;
-  const toggle = (id: string, open: boolean) => setByHand({ key: filterKey, rows: new Map(rowsNow).set(id, open) });
+  const rowsNow = byHand.key === shown.key ? byHand.rows : new Map<string, boolean>();
+  const isOpen = (id: string) => rowsNow.get(id) ?? shown.open;
+  const toggle = (id: string, open: boolean) => setByHand({ key: shown.key, rows: new Map(rowsNow).set(id, open) });
 
   const onPlanned = (id: string) => {
     toggle(id, true);
@@ -145,16 +148,16 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
         <div aria-busy={!data} className={cn("flex flex-col gap-3 p-4 transition-opacity motion-reduce:transition-none @max-[640px]/cal:px-2", !data && "opacity-60")}>
           {noPosts && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-card-line bg-muted/50 px-4 py-3">
-              <p className="text-sm">No posts yet. Shortlist an idea you like, then plan its post: it shows here with its day and its step.</p>
+              <p className="text-sm">{perms.includes("content.create") ? "No posts yet. Shortlist an idea you like, then plan its post: it shows here with its day and its step." : "No posts yet. A post planned from an idea shows here with its day and its step."}</p>
               {ideasButton}
             </div>
           )}
           {page.ideas.length > 0 && (
             <div>
-              <div aria-hidden className={cn("hidden gap-4 pb-1.5 pl-11 pr-4 text-xs text-muted-foreground @min-[900px]/cal:grid", IDEA_COLS)}>
+              <div aria-hidden className={cn("hidden gap-4 pb-1.5 pl-11 pr-4 text-xs text-muted-foreground @min-[900px]/cal:grid", COLS)}>
                 <span>Idea</span><span>State</span><span>Posts</span><span>Next date</span><span>Where the posts are</span>
               </div>
-              <ul aria-labelledby={HEADING} className="divide-y divide-border rounded-card border border-card-line bg-card">
+              <ul aria-labelledby={HEADING} className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
                 {page.ideas.map((o) => (
                   <IdeaRow key={o.id} o={o} zones={zones} open={isOpen(o.id)} onToggle={toggle} onPlan={plan}>
                     <PostRows posts={o.posts} label={`Posts from ${o.title}`} zones={zones} selectedId={selectedId} onOpen={onOpen} />
@@ -167,7 +170,7 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
             </div>
           )}
           {page.rest && (
-            <section aria-label="Posts not from an idea" className="rounded-card border border-card-line bg-card">
+            <section aria-label="Posts not from an idea" className="overflow-hidden rounded-card border border-border bg-card">
               <GroupLine id="rest" open={isOpen("rest")} onToggle={toggle} title="Not from an idea" state={null} g={page.rest} zones={zones} />
               {isOpen("rest") && (
                 <div id="track-rest" className="border-t border-border bg-muted/30">
@@ -256,15 +259,15 @@ function IdeaRow({ o, zones, open, onToggle, onPlan, children }: { o: TrackIdea;
 /** Said when a filter leaves some of the group's posts out, since its line counts them all. */
 function Matching({ shown, all }: { shown: number; all: number }) {
   if (shown >= all) return null;
-  return <p className="px-4 pt-2 text-xs text-muted-foreground @min-[900px]/cal:pl-11">{shown ? `${shown} of ${postsText(all)} match the filters.` : `None of its ${postsText(all)} match the filters.`}</p>;
+  return <p className="pl-11 pr-4 pt-2 text-xs text-muted-foreground">{shown ? `${shown} of ${postsText(all)} match the filters.` : `None of its ${postsText(all)} match the filters.`}</p>;
 }
 
 /** An idea's line (or the last group's): a button that opens its posts, or plain text for an idea that has none. */
 function GroupLine({ id, open, onToggle, title, state, g, zones, action }: { id: string; open: boolean; onToggle: (id: string, open: boolean) => void; title: string; state: string | null; g: TrackGroup; zones: Zones; action?: ReactNode }) {
   const row = "flex min-h-11 w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left";
   const body = (
-    <span className={cn("grid min-w-0 flex-1 grid-cols-1 items-center gap-x-4 gap-y-0.5 text-xs", IDEA_COLS)}>
-      <span className="break-words text-sm font-medium">{title}</span>
+    <span className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-0.5 text-xs @min-[900px]/cal:grid", COLS)}>
+      <span className="min-w-0 basis-full break-words text-sm font-medium">{title}</span>
       <span className="text-muted-foreground empty:hidden @min-[900px]/cal:empty:inline">{state}</span>
       {g.postCount > 0 ? (
         <>
@@ -272,7 +275,7 @@ function GroupLine({ id, open, onToggle, title, state, g, zones, action }: { id:
           <span className="tabular-nums">
             {g.nextAt ? <><span className="text-muted-foreground @min-[900px]/cal:sr-only">Next: </span>{dateText(g.nextAt, zones.brand, zones.viewer)}</> : <span className="text-muted-foreground">No date coming up</span>}
           </span>
-          <span>{stepsText(g.steps)}</span>
+          <span className="basis-full">{stepsText(g.steps)}</span>
         </>
       ) : (
         <span className="text-muted-foreground @min-[900px]/cal:col-span-3">No posts yet</span>
@@ -289,7 +292,7 @@ function GroupLine({ id, open, onToggle, title, state, g, zones, action }: { id:
     );
   }
   return (
-    <button type="button" aria-expanded={open} aria-controls={open ? `track-${id}` : undefined} onClick={() => onToggle(id, !open)} className={cn(row, "rounded-card hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")}>
+    <button type="button" aria-expanded={open} aria-controls={open ? `track-${id}` : undefined} onClick={() => onToggle(id, !open)} className={cn(row, "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")}>
       <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", !open && "-rotate-90")} />
       {body}
     </button>
@@ -308,7 +311,7 @@ function PostRows({ posts, label, zones, selectedId, onOpen }: { posts: readonly
         const selected = selectedId === p.id;
         return (
           <li key={p.id}>
-            <button type="button" aria-current={selected ? "true" : undefined} onClick={() => onOpen(p.id)} className={cn("grid min-h-11 w-full grid-cols-1 items-center gap-x-4 gap-y-1 px-4 py-2 text-left text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @min-[900px]/cal:pl-11", POST_COLS, selected && "bg-accent hover:bg-accent")}>
+            <button type="button" aria-current={selected ? "true" : undefined} onClick={() => onOpen(p.id)} className={cn("grid min-h-11 w-full grid-cols-1 items-center gap-x-4 gap-y-1 py-2 pl-11 pr-4 text-left text-xs @min-[560px]/cal:grid-cols-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", COLS, selected && "bg-accent hover:bg-accent")}>
               <span className="flex min-w-0 items-center gap-2">
                 <span aria-hidden className="shrink-0"><Mark className="size-4" /></span>
                 <span className="min-w-0 break-words">
@@ -316,7 +319,7 @@ function PostRows({ posts, label, zones, selectedId, onOpen }: { posts: readonly
                   {account && <span className="text-muted-foreground"> &middot; {account}</span>}
                 </span>
               </span>
-              <span className="min-w-0 break-words text-sm">{p.title}</span>
+              <span className="min-w-0 break-words text-sm @min-[900px]/cal:col-span-2">{p.title}</span>
               <span className={cn("tabular-nums", !p.scheduledFor && "text-muted-foreground")}>
                 {dateText(p.scheduledFor, zones.brand, zones.viewer)}
                 {isOverdue(p, now) && <span className="font-medium text-warning-ink"> &middot; Date passed</span>}
@@ -340,7 +343,7 @@ function StageTrack({ p }: { p: TrackPost }) {
   return (
     <span className="flex shrink-0 items-center gap-0.5">
       {POST_PATH.map((s, i) => (
-        <span key={s} aria-hidden className={cn("h-1.5 w-3.5 rounded-full", i < place ? "bg-muted-foreground/50" : i === place ? TONE_DOT[STEP_TONE[p.step]] : "bg-border")} />
+        <span key={s} aria-hidden className={cn("h-1.5 w-3 rounded-full", i < place ? "bg-muted-foreground/50" : i === place ? TONE_DOT[STEP_TONE[p.step]] : "bg-border")} />
       ))}
       <span className="sr-only">Stage {place + 1} of {POST_PATH.length}:</span>
     </span>

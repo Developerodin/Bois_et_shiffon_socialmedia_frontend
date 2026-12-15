@@ -1573,7 +1573,7 @@ function ShowOnCalendar({ id, at }: { id: string; at: string }) {
   const router = useRouter();
   const go = () => {
     const here = window.location.pathname === "/calendar";
-    const q = new URLSearchParams(here ? window.location.search : "");
+    const q = new URLSearchParams(here ? withTrack(window.location.search, null) : ""); // out of Track, to its day in Month
     for (const k of ["agent", "peek", "panel"]) q.delete(k);
     q.set("post", id);
     q.set("at", at);

@@ -105,6 +105,15 @@ describe("the Track view", () => {
     expect(screen.getByText("1 of 4 posts match the filters.")).toBeTruthy();
   });
 
+  it("keeps the last answer as it was while a new filter's is on its way", async () => {
+    const r = await show(answer({ ideas: [idea("a", [post("1")])] }));
+    m.request.mockImplementation(() => new Promise(() => {}));
+    m.search = "view=track&tk_step=brief";
+    r.rerender(view());
+    await settle();
+    expect(screen.getByRole("button", { name: /Idea a/ }).getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("offers Plan post on a shortlisted idea with no post, only to a person who may", async () => {
     m.plan = vi.fn();
     const ideas = [idea("a", [], { status: "SHORTLISTED" } as Partial<TrackIdea>), idea("b", [], { status: "SHORTLISTED", inWorkflow: true } as Partial<TrackIdea>), idea("c", [])];
