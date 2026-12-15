@@ -36,6 +36,7 @@ import { pictureState, readinessPill } from "@/components/workspace/post-review/
 import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
 import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
+import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
@@ -490,7 +491,6 @@ const NEED_LABEL = { overdue: "Overdue", blocked: "Blocked", week: "Next 7 days"
 const VIEW_KEY = "cal.view.v1";
 type CalendarView = "list" | "month";
 const parseCalendarView = (raw: string | null): CalendarView => (raw === "month" ? "month" : "list");
-type FilterProduct = { id: string; name: string; imageUrl: string | null; sku: string | null };
 type FilteredAnswer = { items: ContentItem[]; filterProducts?: FilterProduct[] };
 // Module-level: useJob restarts its polling when `pick` changes.
 const pickFiltered = (d: FilteredAnswer) => d;
@@ -957,8 +957,6 @@ function FiltersMenu({ count, onClear, labelClassName, children }: { count: numb
   );
 }
 
-type RangeAnswer = { items: ContentItem[]; truncated?: boolean; filterProducts?: FilterProduct[] };
-const pickRange = (d: RangeAnswer) => d;
 /** The month's cards mark their status with a coloured edge: this says what each colour is, since colour alone is not a label. */
 const LEGEND: readonly (readonly [Tone, string])[] = [["info", "Awaiting approval · Scheduled"], ["good", "Approved · Published"], ["warn", "Needs a look"], ["bad", "Blocked · Rejected"], ["muted", "To write"]];
 
@@ -1057,27 +1055,9 @@ function DayPosts({ posts, accounts, onPick, zones, previewOn = false }: { posts
  * opens a popover (wide) or the agenda (narrow) listing its posts as DayPosts rows; an empty day offers New post.
  */
 function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, selectedId, accounts, onItems, onNewPost, onAgents, previewOn = false }: { previewOn?: boolean; base: string; filter: CalendarFilter; me: string | null; month: { y: number; m: number }; zones: Zones; headId: string; undated: ContentItem[]; onOpen: (id: string) => void; selectedId: string | null; accounts: readonly Connection[] | null; onItems: (items: ContentItem[], from: string) => void; onNewPost?: (day: string) => void; onAgents?: (day: string) => void }) {
-  const grid = useMemo(() => monthGrid(month.y, month.m), [month]);
   const zone = zones.brand;
-  // The grid's days in the brand's zone: a post at 01:00 on the 3rd in Kolkata (19:30 UTC on the 2nd) is on the 3rd.
-  const { from, to } = gridRange(grid, zone);
   const today = zoneDay(new Date(), zone);
-  // A month that is all past changes rarely: polled slower. ponytail: one cached read per month looked at, polled while Month is open.
-  const past = new Date(to).getTime() <= Date.now();
-  // The product filter is read on the server (any variant of each product), as the list's is.
-  const product = filter.product?.length ? `&product=${encodeURIComponent(filter.product.join(","))}` : "";
-  const { data, failed, reload } = useJob(`${base}/content?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${product}`, {
-    pick: pickRange as (d: never) => RangeAnswer,
-    intervals: past ? JOB_INTERVALS.preview : JOB_INTERVALS.always,
-  });
-  const byDay = useMemo(() => groupByDay(data ? filterItems(data.items, localFilter(filter, data), me, new Date(), zone) : [], zone), [data, filter, me, zone]);
-  // Reported only when what the filters and a channel's counts read changes (a post, its channel, campaign or status,
-  // or the month), not on every poll.
-  const itemsKey = data ? `${from}|${data.items.map((i) => `${i.id}:${i.channel}:${i.campaign?.id ?? i.campaignId ?? ""}:${i.status}`).join()}` : null;
-  useEffect(() => {
-    if (data) onItems(data.items, from);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemsKey, onItems]);
+  const { data, byDay, failed, reload } = useMonthPosts({ base, filter, me, month, zone, onItems });
   return (
     <MonthGrid
       month={month}
