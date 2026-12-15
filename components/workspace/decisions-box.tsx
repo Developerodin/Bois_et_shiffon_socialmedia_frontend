@@ -21,9 +21,10 @@ type Post = Pick<ContentItem, "id" | "title" | "status" | "scheduledFor" | "publ
 /**
  * What waits for this person, most pressing first, at most three: posts to approve (content.approve), tasks to review
  * (`tasksOn`: the flag and tasks.read), blocked then overdue posts (as Today counts them), and new ideas (content.create,
- * who can decide on them). A post shows once, under its first reason.
+ * who can decide on them). A post shows once, under its first reason. A kind whose row was set aside in Today
+ * ("Not now": `isAside`, by the row's id there) is left out here too; tasks have no such row.
  */
-export function nextDecisions({ posts, tasks, ideas, perms, tasksOn, now }: { posts: Post[] | null; tasks: Pick<TaskDto, "id" | "title">[] | null; ideas: Pick<Opportunity, "status" | "decision">[] | null; perms: readonly string[]; tasksOn: boolean; now: Date }): Decision[] {
+export function nextDecisions({ posts, tasks, ideas, perms, tasksOn, isAside, now }: { posts: Post[] | null; tasks: Pick<TaskDto, "id" | "title">[] | null; ideas: Pick<Opportunity, "status" | "decision">[] | null; perms: readonly string[]; tasksOn: boolean; isAside: (todayId: string) => boolean; now: Date }): Decision[] {
   const at = (p: Post) => (p.scheduledFor ? Date.parse(p.scheduledFor) : Infinity);
   // Soonest date first, undated last (two undated ones: Infinity - Infinity is NaN, so compare instead).
   const dated = [...(posts ?? [])].sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1));
@@ -33,11 +34,11 @@ export function nextDecisions({ posts, tasks, ideas, perms, tasksOn, now }: { po
       seen.add(p.id);
       return { key: `post-${p.id}`, icon: CalendarDays, title: p.title, why, open: { view: { kind: "content", id: p.id } } };
     });
-  const approvals = perms.includes("content.approve") ? postsWhere((p) => p.status === "AWAITING_APPROVAL", "Post waiting for approval") : [];
+  const approvals = perms.includes("content.approve") && !isAside("approve") ? postsWhere((p) => p.status === "AWAITING_APPROVAL", "Post waiting for approval") : [];
   const reviews = tasksOn ? (tasks ?? []).map((t): Decision => ({ key: `task-${t.id}`, icon: ListChecks, title: t.title, why: "Task waiting for your review", open: { view: { kind: "task", id: t.id } } })) : [];
-  const blocked = postsWhere((p) => isBlocked(p), "Post stuck on a problem");
-  const overdue = postsWhere((p) => isOverdue(p, now), "Post past its date");
-  const fresh = perms.includes("content.create") ? (ideas ?? []).filter((o) => o.status === "NEW" && o.decision === "RECOMMEND").length : 0;
+  const blocked = isAside("need-blocked") ? [] : postsWhere((p) => isBlocked(p), "Post stuck on a problem");
+  const overdue = isAside("need-overdue") ? [] : postsWhere((p) => isOverdue(p, now), "Post past its date");
+  const fresh = perms.includes("content.create") && !isAside("ideas") ? (ideas ?? []).filter((o) => o.status === "NEW" && o.decision === "RECOMMEND").length : 0;
   const toDecide: Decision[] = fresh ? [{ key: "ideas", icon: Compass, title: "Decide on new post ideas", why: `${fresh} recommended`, open: { panel: "ideas" } }] : [];
   return [...approvals, ...reviews, ...blocked, ...overdue, ...toDecide].slice(0, MAX_SHOWN);
 }
@@ -45,11 +46,11 @@ export function nextDecisions({ posts, tasks, ideas, perms, tasksOn, now }: { po
 type Open = { onOpen: (v: View) => void; onShowPanel: (id: PanelId) => void };
 
 /** "Your next decisions", at the top of Today & agents. Nothing at all when nothing waits, or while it loads. */
-export function DecisionsBox({ base, perms, tasksOn, ...open }: { base: string; perms: readonly string[]; tasksOn: boolean } & Open) {
+export function DecisionsBox({ base, perms, tasksOn, isAside, ...open }: { base: string; perms: readonly string[]; tasksOn: boolean; isAside: (todayId: string) => boolean } & Open) {
   const posts = useBrandData(base, "content", pickPosts as (d: never) => ContentItem[]).data;
   const ideas = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]).data;
   const tasks = useJob(`${base}/tasks?view=today`, { pick: pickApprovals as (d: never) => TaskDto[], intervals: JOB_INTERVALS.tasks, off: !tasksOn }).data;
-  return <DecisionsList decisions={nextDecisions({ posts, tasks, ideas, perms, tasksOn, now: new Date() })} {...open} />;
+  return <DecisionsList decisions={nextDecisions({ posts, tasks, ideas, perms, tasksOn, isAside, now: new Date() })} {...open} />;
 }
 
 export function DecisionsList({ decisions, onOpen, onShowPanel }: { decisions: Decision[] } & Open) {

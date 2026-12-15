@@ -6,7 +6,7 @@ const now = new Date("2026-12-15T12:00:00Z");
 const post = (id: string, status: string, scheduledFor: string | null = null) => ({ id, title: id, status, scheduledFor, publishIssue: null, latest: null });
 const idea = { status: "NEW" as const, decision: "RECOMMEND" as const };
 const ALL = ["content.approve", "content.create"];
-const decide = (over: Partial<Parameters<typeof nextDecisions>[0]>) => nextDecisions({ posts: null, tasks: null, ideas: null, perms: ALL, tasksOn: true, now, ...over });
+const decide = (over: Partial<Parameters<typeof nextDecisions>[0]>) => nextDecisions({ posts: null, tasks: null, ideas: null, perms: ALL, tasksOn: true, isAside: () => false, now, ...over });
 const keys = (over: Parameters<typeof decide>[0]) => decide(over).map((d) => d.key);
 
 describe("next decisions", () => {
@@ -32,6 +32,15 @@ describe("next decisions", () => {
   });
   it("keeps blocked and overdue posts for everyone, as Today does", () => {
     expect(decide({ posts: [post("b", "BLOCKED"), post("o", "AWAITING_APPROVAL", "2026-12-14T09:00:00Z")], perms: [] }).map((d) => d.why)).toEqual(["Post stuck on a problem", "Post past its date"]);
+  });
+  it("leaves out each kind set aside in Today, and only that kind", () => {
+    const posts = [post("a", "AWAITING_APPROVAL", "2026-12-20T09:00:00Z"), post("b", "BLOCKED"), post("o", "APPROVED", "2026-12-14T09:00:00Z")];
+    const left = (id: string) => nextDecisions({ posts, tasks: null, ideas: [idea], perms: ALL, tasksOn: true, isAside: (x) => x === id, now }).map((d) => d.key);
+    expect(left("none")).toEqual(["post-a", "post-b", "post-o"]);
+    expect(left("approve")).toEqual(["post-b", "post-o", "ideas"]);
+    expect(left("need-blocked")).toEqual(["post-a", "post-o", "ideas"]);
+    expect(left("need-overdue")).toEqual(["post-a", "post-b", "ideas"]);
+    expect(keys({ ideas: [idea], isAside: (x) => x === "ideas" })).toEqual([]);
   });
   it("draws nothing at all when nothing waits", () => {
     const draw = (decisions: ReturnType<typeof decide>) => renderToStaticMarkup(<DecisionsList decisions={decisions} onOpen={() => {}} onShowPanel={() => {}} />);

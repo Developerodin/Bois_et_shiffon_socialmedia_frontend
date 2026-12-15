@@ -334,6 +334,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
   const pickShortlisted = useCallback((d: { total?: number }) => d.total ?? 0, []);
   const overdueQ = useBrandData(base, "content", pickOverdue as (d: never) => number);
   const blockedQ = useBrandData(base, "content", pickBlocked as (d: never) => number);
+  const todayMarks = useTodayMarks(base);
   const ideas = useBrandData(base, "opportunities", pickOpps as (d: never) => number);
   const shortlistedQ = useBrandData(base, PLAN_IDEAS_PATHS.shortlisted, pickShortlisted as (d: never) => number);
   const awaitingQ = useBrandData(base, "content", pickItems as (d: never) => number);
@@ -435,8 +436,9 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
       icon: <ScanSearch />,
       render: () => (
         <>
-          <DecisionsBox base={base} perms={perms} tasksOn={tasksOn && perms.includes("tasks.read")} onOpen={open} onShowPanel={revealPanel} />
+          <DecisionsBox base={base} perms={perms} tasksOn={tasksOn && perms.includes("tasks.read")} isAside={(id) => setAside(todayMarks.marks, id)} onOpen={open} onShowPanel={revealPanel} />
           <Home
+            todayMarks={todayMarks}
             workspaceId={workspaceId}
             base={base}
             docs={docs}
@@ -914,6 +916,8 @@ function useTodayMarks(base: string) {
   );
   return { marks, mark };
 }
+/** Whether "Not now" was pressed on a Today item in the last day: Today and the decisions box both leave it out. */
+const setAside = (marks: Record<string, number>, id: string) => Date.now() - (marks[id] ?? 0) < DAY_MS;
 
 function Home({
   workspaceId,
@@ -940,8 +944,11 @@ function Home({
   showAgents,
   digestOn,
   planned,
+  todayMarks,
 }: {
   planned: typeof PLANNED;
+  /** What was set aside or read in Today (useTodayMarks), shared with the decisions box above. */
+  todayMarks: ReturnType<typeof useTodayMarks>;
   workspaceId: string;
   base: string;
   /** The agents section, for roles that can read agents. */
@@ -975,7 +982,7 @@ function Home({
 }) {
   const first = firstNameOf(user.name);
   const scoutPrice = useRunPrice(workspaceId, "scout");
-  const { marks, mark } = useTodayMarks(base);
+  const { marks, mark } = todayMarks;
   const tasks = useMemo(() => {
     const list: { id: string; done: boolean; label: string; detail?: string; action: React.ReactNode }[] = [];
     // Finished work comes first. Keyed by version, so a redrafted strategy shows up again.
@@ -1102,7 +1109,7 @@ function Home({
   }, [base, docs, marks, mark, reports, connections, pipeline, needs, canRun, canCreate, reelsOn, onOpen, onShowPanel, scoutPrice]);
 
   const done = tasks.filter((t) => t.done).length;
-  const open = tasks.filter((t) => !t.done && !(Date.now() - (marks[t.id] ?? 0) < DAY_MS));
+  const open = tasks.filter((t) => !t.done && !setAside(marks, t.id));
   const built = (agents ?? []).filter((a) => a.key !== "systems-check");
 
   return (
