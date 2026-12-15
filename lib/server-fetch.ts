@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { CLIENT_TAG } from "@/lib/net";
 import type { ShellResponse } from "@/shared";
 
@@ -11,11 +11,10 @@ export function api(strings: TemplateStringsArray, ...values: (string | number)[
 }
 
 /**
- * Call the Server API from a server component, as the signed-in person (their cookie is forwarded).
- * 401 sends them to sign in again; 403/404 show the not-found page; anything else non-2xx reaches the error page.
- * The 401 redirect carries the page being viewed (x-pathname, set in middleware) so sign-in returns there.
+ * The request both calls below make, as the signed-in person (their cookie is forwarded). 401 sends them to sign in
+ * again, carrying the page being viewed (x-pathname, set in middleware) so sign-in returns there.
  */
-export async function serverFetch<T>(path: string, init?: RequestInit): Promise<T> {
+async function request(path: string, init?: RequestInit): Promise<Response> {
   const base = process.env.SERVER_URL ?? "http://localhost:3101";
   const cookie = (await cookies()).toString();
   // A write with the person's cookie must say it comes from the website, or the server's cross-origin check refuses it.
@@ -32,9 +31,36 @@ export async function serverFetch<T>(path: string, init?: RequestInit): Promise<
     const next = here && here.startsWith("/") && !here.startsWith("//") ? `&next=${encodeURIComponent(here)}` : "";
     redirect(`/login?expired=1${next}`);
   }
+  return res;
+}
+
+/**
+ * Call the Server API from a server component. 401 goes to sign-in; 403/404 show the not-found page; anything else
+ * non-2xx reaches the error page.
+ */
+export async function serverFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await request(path, init);
   if (res.status === 403 || res.status === 404) notFound();
   if (!res.ok) throw new Error(`server ${res.status}`);
   return (await res.json()) as T;
+}
+
+/**
+ * GET one part of a page that still shows when this part fails: the caller gets the status (0: no usable answer) and the
+ * server's own words, if any, instead of the not-found or error page. 401 still goes to sign-in.
+ */
+export async function serverRead<T>(path: string): Promise<{ ok: true; data: T } | { ok: false; status: number; detail?: string }> {
+  let res: Response;
+  try {
+    res = await request(path);
+  } catch (e) {
+    unstable_rethrow(e); // the sign-in redirect
+    console.error(e);
+    return { ok: false, status: 0 };
+  }
+  const body = await res.json().catch(() => null);
+  if (res.ok && body) return { ok: true, data: body as T };
+  return { ok: false, status: res.ok ? 0 : res.status, detail: typeof body?.detail === "string" ? body.detail : undefined };
 }
 
 /** The shell data, fetched once per request however many layouts and pages ask. */

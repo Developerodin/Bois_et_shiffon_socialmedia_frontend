@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const nav = vi.hoisted(() => ({ redirect: vi.fn(), notFound: vi.fn() }));
+const nav = vi.hoisted(() => ({ redirect: vi.fn(), notFound: vi.fn(), unstable_rethrow: vi.fn() }));
 vi.mock("next/navigation", () => nav);
 const pathname = vi.hoisted(() => ({ value: null as string | null }));
 vi.mock("next/headers", () => ({
@@ -8,7 +8,7 @@ vi.mock("next/headers", () => ({
   headers: async () => ({ get: (k: string) => (k === "x-pathname" ? pathname.value : null) }),
 }));
 
-import { api, serverFetch } from "@/lib/server-fetch";
+import { api, serverFetch, serverRead } from "@/lib/server-fetch";
 
 const fetchMock = vi.fn();
 beforeEach(() => {
@@ -80,5 +80,33 @@ describe("serverFetch", () => {
   it("throws on any other failure", async () => {
     fetchMock.mockResolvedValue(new Response("{}", { status: 500 }));
     await expect(serverFetch("/api/v1/x")).rejects.toThrow("server 500");
+  });
+});
+
+describe("serverRead", () => {
+  it("returns the data, or the status and the server's words", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ a: 1 })));
+    await expect(serverRead("/x")).resolves.toEqual({ ok: true, data: { a: 1 } });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Too long." }), { status: 422 }));
+    await expect(serverRead("/x")).resolves.toEqual({ ok: false, status: 422, detail: "Too long." });
+  });
+
+  it("answers for a missing route, an unreadable body and no connection without throwing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 404 }));
+    await expect(serverRead("/x")).resolves.toMatchObject({ ok: false, status: 404 });
+    fetchMock.mockResolvedValueOnce(new Response("<html>"));
+    await expect(serverRead("/x")).resolves.toMatchObject({ ok: false, status: 0 });
+    fetchMock.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    await expect(serverRead("/x")).resolves.toMatchObject({ ok: false, status: 0 });
+    expect(nav.notFound).not.toHaveBeenCalled();
+  });
+
+  it("still sends a 401 to sign in", async () => {
+    nav.unstable_rethrow.mockImplementation((e) => {
+      throw e;
+    });
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 401 }));
+    await expect(serverRead("/x")).rejects.toThrow("NEXT_REDIRECT");
   });
 });
