@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { isOffline } from "@/lib/net";
 
 /** A page failed to render. Offline gets its own words and retries by itself once the connection is back. */
-/** `inline` is passed by app/(shell)/error.tsx so the failure renders inside the shell; Next itself never sets it. */
+/** `inline` is passed by the error pages of (shell) and (console)/admin, so the failure renders inside their frame; Next itself never sets it. */
 export default function PageError({ error, reset, inline }: { error: Error & { digest?: string }; reset: () => void; inline?: boolean }) {
   const [offline, setOffline] = useState(false);
   useEffect(() => {

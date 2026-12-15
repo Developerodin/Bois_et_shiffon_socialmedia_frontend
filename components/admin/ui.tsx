@@ -3,7 +3,7 @@ import { SegmentedLinks } from "@/components/admin/segmented-links";
 export { Table } from "@/components/ui/responsive-table";
 import { cn } from "@/lib/utils";
 
-/** Small building blocks for the platform admin console (app/(shell)/admin). Server components only. */
+/** Small building blocks for the platform admin console (app/(console)/admin). Server components only. */
 
 export type Fx = { rate: number } | null;
 /** The USD to INR rate an admin API response carries, as the money cells take it. */
