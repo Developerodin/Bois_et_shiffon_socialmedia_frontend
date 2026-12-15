@@ -40,7 +40,7 @@ const ROUTES: Record<string, string> = {
   digest: "/digest",
   welcome: "/welcome",
 };
-const ADMIN_ROUTES: Record<string, string> = { admin: "/admin", "admin-spend": "/admin/spend" };
+const ADMIN_ROUTES: Record<string, string> = { admin: "/admin", "admin-people": "/admin/people", "admin-spend": "/admin/spend", "admin-activity": "/admin/activity", "admin-logs": "/admin/logs" };
 
 /** What differs between two runs on the same data: clock times (relative to the server's own time) and the log's lines. */
 const masks = (page: Page): Locator[] => [page.locator("time"), page.locator('[role="log"]'), page.locator("[data-visual-mask]")];
@@ -124,6 +124,18 @@ test.describe("owner", () => {
     expect(task, "a seeded task").toBeTruthy();
     await open(page, `/tasks?task=${task.id}`);
     await shoot(page, "task-drawer");
+  });
+
+  test("state-composer", async ({ page }) => {
+    await open(page, "/");
+    const box = page.locator("#chat-input");
+    if (!(await box.isVisible())) await page.getByRole("button", { name: "Ask Bois & Chiffons", exact: true }).click();
+    await expect(box).toBeVisible();
+    // Past the drawer's slide.
+    await page.waitForTimeout(500);
+    await shoot(page, "state-composer-empty");
+    await box.fill("What should we post this week?");
+    await shoot(page, "state-composer");
   });
 
   test("state-focus", async ({ page, isMobile }) => {
