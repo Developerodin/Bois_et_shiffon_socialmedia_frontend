@@ -69,7 +69,7 @@ export function AgentTile({ agent, workspaceId, brandId, onRunStarted }: Props) 
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <h3 className="font-display text-lg font-medium leading-tight tracking-tight">
+        <h3 className="font-display text-card-title">
           {agent.name}
         </h3>
         <StatusBadge status={agent.enabled ? status : null} className="shrink-0">

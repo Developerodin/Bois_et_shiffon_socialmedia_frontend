@@ -27,11 +27,11 @@ export function PageSection({ id, title, description, actions, className, childr
     );
   }
   return (
-    <section aria-labelledby={`${id}-h`} data-card className="rounded-2xl border border-border bg-card shadow-sm">
+    <section aria-labelledby={`${id}-h`} data-card className="rounded-card border border-border bg-card">
       <div className={cn("flex flex-wrap items-start justify-between gap-4 px-5 pt-4", !children && "pb-4")}>
         <div>
-          <h2 id={`${id}-h`} className="font-display text-lg font-medium">{title}</h2>
-          {description ? <div className="mt-1 text-sm text-muted-foreground">{description}</div> : null}
+          <h2 id={`${id}-h`} className="font-display text-card-title">{title}</h2>
+          {description ? <div className="mt-1 text-body text-muted-foreground">{description}</div> : null}
         </div>
         {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
       </div>

@@ -34,7 +34,7 @@ export function Notice({
 }) {
   const t = TONES[tone];
   return (
-    <div role={announce ? t.role : undefined} className={cn("flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 text-sm", t.box)}>
+    <div role={announce ? t.role : undefined} className={cn("flex flex-wrap items-start gap-3 rounded-inset border px-4 py-3 text-sm", t.box)}>
       <t.Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", t.icon)} />
       {/* With a title or an action, the text keeps 16rem and the action wraps under it on a narrow screen; a bare message
           just shrinks beside its icon (in a phone card, 16rem would push the icon onto a line of its own). */}

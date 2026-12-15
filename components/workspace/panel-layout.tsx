@@ -414,7 +414,7 @@ export function PanelLayout<Id extends string>({
           // against each other until the preview closes).
           <div key={col.id} className={cn("flex min-h-0 min-w-0", offScreen(col) && "hidden")} style={{ flex: col.panels.filter((p) => p !== previewing).every((p) => layout.collapsed.includes(p)) ? "0 0 15rem" : `${col.size} 1 0%` }}>
             <div
-              className={cn("flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-2xl", dropHint === `col-${ci}` && "bg-primary/5")}
+              className={cn("flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-card", dropHint === `col-${ci}` && "bg-primary/5")}
               onDragOver={allow(`col-${ci}`)}
               onDragLeave={() => setDropHint(null)}
               onDrop={onDrop({ column: ci })}
@@ -445,7 +445,7 @@ export function PanelLayout<Id extends string>({
                   <section
                     data-panel={id}
                     aria-label={p.title}
-                    className={cn("flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm", collapsed && "flex-none")}
+                    className={cn("flex min-h-0 flex-col overflow-hidden rounded-card border border-border bg-card shadow-sm", collapsed && "flex-none")}
                     style={collapsed ? undefined : { flex: `${weight(id)} 1 0%` }}
                   >
                     <header
@@ -486,7 +486,7 @@ export function PanelLayout<Id extends string>({
                             id={`panel-head-${id}`}
                             onClick={() => toggleCollapse(id)}
                             aria-expanded={!collapsed}
-                            className="flex min-w-0 items-center gap-1.5 rounded py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="flex min-w-0 items-center gap-1.5 rounded py-1.5 text-card-title focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             {collapsed ? <ChevronRight className="size-3.5" aria-hidden="true" /> : <ChevronDown className="size-3.5" aria-hidden="true" />}
                             <span className="text-muted-foreground [&_svg]:size-4">{p.icon}</span>
@@ -560,7 +560,7 @@ export function PanelLayout<Id extends string>({
             onDragLeave={() => setDropHint(null)}
             onDrop={dropInPeek}
             className={cn(
-              "absolute right-3 top-3 z-30 flex h-30 w-50 items-center justify-center rounded-2xl border-2 border-dashed border-primary p-2 text-center text-xs font-medium text-primary",
+              "absolute right-3 top-3 z-30 flex h-30 w-50 items-center justify-center rounded-card border-2 border-dashed border-primary p-2 text-center text-xs font-medium text-primary",
               dropHint === "peek" ? "bg-primary/10" : "bg-background/80",
             )}
           >
