@@ -23,6 +23,8 @@ import { CHANNEL_PROVIDER, PROVIDER_NAME, channelCounts } from "@/lib/social-cha
 import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
 import { AddDateButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { usePeekTitle } from "@/components/workspace/peek";
+import { AgentHeader } from "@/components/agents/agent-header";
+import { DraftCard } from "@/components/workspace/draft-card";
 import { ReviewHeader } from "@/components/workspace/post-review/review-header";
 import { EDITABLE } from "@/components/workspace/release";
 import { ChecksSection } from "@/components/workspace/post-review/checks-section";
@@ -1378,23 +1380,28 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
   const body = item.latest?.body as unknown as { frames?: { label?: string; headline?: string; body?: string }[]; cta?: string; link?: string } | undefined;
   const link = body?.link ? safeHttpUrl(body.link) : null;
   return (
-    <section aria-label="Story frames" className="border-t border-border pt-5">
-      <h2 id="story-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">
-        Story {item.latest ? `v${item.latest.version}` : ""}
-        {item.latest?.byPerson && <span className="ml-2 font-normal text-muted-foreground">edited by a person</span>}
-      </h2>
+    <DraftCard
+      label="Story frames"
+      kind={CHANNEL_LABEL[item.channel] ?? item.channel}
+      title={
+        <h2 id="story-h" data-review tabIndex={-1} className="scroll-mt-12 text-feature focus-visible:outline-none">
+          Story {item.latest ? `v${item.latest.version}` : ""}
+          {item.latest?.byPerson && <span className="ml-2 text-body text-muted-foreground">edited by a person</span>}
+        </h2>
+      }
+    >
       {!data ? (
-        failed ? <LoadFailed what="the frames" onRetry={reload} className="mt-2" /> : <div className="mt-2 min-h-24"><ListSkeleton label="Loading frames" rows={1} /></div>
+        failed ? <LoadFailed what="the frames" onRetry={reload} /> : <div className="min-h-24"><ListSkeleton label="Loading frames" rows={1} /></div>
       ) : (
         <>
           {data.rendering && (
-            <p role="status" className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+            <p role="status" className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
               <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> Rendering the frames…
             </p>
           )}
-          {data.renderError && <p role="alert" className="mt-2 text-sm text-destructive">{data.renderError}</p>}
-          {data.frames.length === 0 && !data.rendering && <p className="mt-2 text-sm text-muted-foreground">No frames yet.</p>}
-          <StoryFrameStrip frames={data.frames} onZoom={setZoom} className="mt-3" />
+          {data.renderError && <p role="alert" className="mb-3 text-sm text-destructive">{data.renderError}</p>}
+          {data.frames.length === 0 && !data.rendering && <p className="text-sm text-muted-foreground">No frames yet.</p>}
+          <StoryFrameStrip frames={data.frames} onZoom={setZoom} />
         </>
       )}
       {body?.cta && <p className="mt-3 text-sm"><span className="text-muted-foreground">Button: </span>{body.cta}</p>}
@@ -1417,7 +1424,7 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
           )}
         </DialogContent>
       </Dialog>
-    </section>
+    </DraftCard>
   );
 }
 
@@ -1617,6 +1624,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
         )
       ) : (
         <div className="post-review flex flex-col gap-5 px-5 py-5">
+          <AgentHeader agent="wave" />
           <ReviewHeader
             item={item}
             when={item.scheduledFor ? (zone ? shortDay(item.scheduledFor, zone) : null) : "no date"}

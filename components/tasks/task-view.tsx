@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/input";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
+import { AgentHeader } from "@/components/agents/agent-header";
+import { DraftCard } from "@/components/workspace/draft-card";
 import { Peek } from "@/components/workspace/peek";
 import { useGuardedPeekParam } from "@/components/workspace/use-guarded-peek-param";
 import { usePeek, type PeekItem } from "@/components/workspace/use-peek";
@@ -111,6 +113,7 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
   const [noPeople, setNoPeople] = useState(false);
   // A reviewer picked in the unsaved fields, so "Send for review" starts from it (TaskFields reports it; a new task resets it).
   const [draftReviewerId, setDraftReviewerId] = useState<string | undefined>();
+  const titleId = useId();
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
 
@@ -172,30 +175,46 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
   const canEditPhotos = canManage || (!!userId && task.owner?.id === userId && perms.includes("content.create"));
   return (
     <div className="flex flex-col gap-5 px-5 py-4">
-      <div className="flex flex-wrap items-center gap-1">
-        <StatusBadge status={task.status}>{STATUS_LABEL[task.status] ?? task.status}</StatusBadge>
-        {task.blockedReason ? <StatusBadge status="BLOCKED">Blocked</StatusBadge> : null}
-        <FindingTag kind={task.findingKind} />
-        {task.findingClearedAt ? <span className="text-xs text-muted-foreground">A later audit no longer finds this.</span> : null}
-        {blog && task.areas.includes("SEO") ? (
-          <Link href={`/blog?task=${encodeURIComponent(task.id)}`} className="ml-auto text-sm font-medium underline underline-offset-2">
-            Write an article
-          </Link>
-        ) : null}
-        {seoHistory && task.url ? (
-          <Link href={urlHistoryHref(task.url)} className={cn("text-sm font-medium underline underline-offset-2", !(blog && task.areas.includes("SEO")) && "ml-auto")}>
-            SEO history
-          </Link>
-        ) : null}
-      </div>
-      {task.blockedReason ? (
-        <p className="rounded-xl border border-border bg-muted/50 px-3 py-2 text-sm">
-          <span className="font-medium">Waiting on{task.blockedOn ? ` ${ownerLabel(task.blockedOn)}` : ""}:</span> {task.blockedReason}
-        </p>
-      ) : null}
-      <TaskActions base={base} task={task} people={people} noPeople={noPeople} canManage={canManage} draftReviewerId={draftReviewerId} onChanged={show} hide={website ? ["checkedLive"] : []} />
-      {peopleFailed ? <p className="text-xs text-muted-foreground">Couldn&rsquo;t load the people on this business. Close and open the task to try again.</p> : null}
-      {canManage ? <TaskFields key={task.id} base={base} task={task} people={people} roles={roles} canAssign={perms.includes("tasks.all")} onSaved={show} onDraftReviewer={setDraftReviewerId} /> : <TaskFacts task={task} />}
+      {/* Beat's role as the sidebar words it while tasks are on, which they are here (agentEntries). */}
+      <AgentHeader agent="beat" role="Projects & tasks" />
+      <DraftCard
+        kind="Task"
+        labelledBy={titleId}
+        title={
+          <h2 id={titleId} className="break-words text-feature">
+            {task.title}
+          </h2>
+        }
+        aside={
+          <div className="flex flex-wrap items-center gap-1">
+            <StatusBadge status={task.status}>{STATUS_LABEL[task.status] ?? task.status}</StatusBadge>
+            {task.blockedReason ? <StatusBadge status="BLOCKED">Blocked</StatusBadge> : null}
+            <FindingTag kind={task.findingKind} />
+            {task.findingClearedAt ? <span className="text-xs text-muted-foreground">A later audit no longer finds this.</span> : null}
+            {blog && task.areas.includes("SEO") ? (
+              <Link href={`/blog?task=${encodeURIComponent(task.id)}`} className="ml-auto text-sm font-medium underline underline-offset-2">
+                Write an article
+              </Link>
+            ) : null}
+            {seoHistory && task.url ? (
+              <Link href={urlHistoryHref(task.url)} className={cn("text-sm font-medium underline underline-offset-2", !(blog && task.areas.includes("SEO")) && "ml-auto")}>
+                SEO history
+              </Link>
+            ) : null}
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-5">
+          {task.blockedReason ? (
+            <p className="rounded-xl border border-border bg-muted/50 px-3 py-2 text-sm">
+              <span className="font-medium">Waiting on{task.blockedOn ? ` ${ownerLabel(task.blockedOn)}` : ""}:</span> {task.blockedReason}
+            </p>
+          ) : null}
+          <TaskActions base={base} task={task} people={people} noPeople={noPeople} canManage={canManage} draftReviewerId={draftReviewerId} onChanged={show} hide={website ? ["checkedLive"] : []} />
+          {peopleFailed ? <p className="text-xs text-muted-foreground">Couldn&rsquo;t load the people on this business. Close and open the task to try again.</p> : null}
+          {canManage ? <TaskFields key={task.id} base={base} task={task} people={people} roles={roles} canAssign={perms.includes("tasks.all")} onSaved={show} onDraftReviewer={setDraftReviewerId} /> : <TaskFacts task={task} />}
+        </div>
+      </DraftCard>
       {website ? <WebsiteChecks base={base} task={task} people={people} canEditPhotos={canEditPhotos} onChanged={show} /> : null}
       <TaskChecklist base={base} task={task} canEdit={mine} />
       <TaskAttachments base={base} task={task} roles={website ? ["OTHER"] : ["BEFORE", "AFTER", "OTHER"]} canEdit={canEditPhotos} />
@@ -218,8 +237,7 @@ function TaskFacts({ task }: { task: TaskDetailDto }) {
   );
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-lg font-medium">{task.title}</h2>
-      {task.description ? <p className="whitespace-pre-wrap text-sm">{task.description}</p> : null}
+      {task.description ? <p className="whitespace-pre-wrap text-body">{task.description}</p> : null}
       <dl className="flex flex-col gap-2 text-sm">
         {row("Owner", ownerLabel(task.owner, task.ownerRole))}
         {row("Reviewer", task.reviewer ? ownerLabel(task.reviewer) : "None")}
@@ -373,7 +391,7 @@ function TaskFields({
       </div>
       <LinkedPost base={base} value={draft.contentItemId} current={task.post} onChange={(v) => set("contentItemId", v)} />
       {dirty ? (
-        <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background py-3 pr-[var(--assistant-fab-w,0px)]">
+        <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-card py-3 pr-[var(--assistant-fab-w,0px)]">
           {invalid ? (
             <p id={ids.why} className="mr-auto text-xs text-muted-foreground">
               {invalid}

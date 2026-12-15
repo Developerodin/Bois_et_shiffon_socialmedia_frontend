@@ -2,6 +2,7 @@
 
 import { ChevronRight, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DraftCard } from "@/components/workspace/draft-card";
 import { DraftEditor } from "@/components/workspace/draft-editor";
 import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
@@ -19,31 +20,36 @@ export type Posted = { text: string; title?: string; link?: string | null };
 export function DraftSection({ base, item, editing, canEdit, onEdit, onCancel, onSaved, posted }: { base: string; item: ContentItem; editing: boolean; canEdit: boolean; onEdit: () => void; onCancel: () => void; onSaved: () => void; /** The text as the publisher sends it (the post view); until it arrives, the draft's fields as written. */ posted?: Posted | null }) {
   const b = item.latest?.body;
   return (
-    <section aria-labelledby="draft-h" className="border-t border-border pt-5">
-      <div className="flex items-center justify-between gap-2">
-        {/* Focusable for "Show vN" (release panel), which moves focus here. */}
-        <h2 id="draft-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">
+    <DraftCard
+      labelledBy="draft-h"
+      kind={CHANNEL_LABEL[item.channel] ?? item.channel}
+      title={
+        // Focusable for "Show vN" (release panel), which moves focus here.
+        <h2 id="draft-h" data-review tabIndex={-1} className="scroll-mt-12 text-feature focus-visible:outline-none">
           {editing ? "Edit draft" : `Draft ${item.latest ? `v${item.latest.version}` : ""}`}
-          {!editing && item.latest?.byPerson && <span className="ml-2 font-normal text-muted-foreground">edited by a person</span>}
+          {!editing && item.latest?.byPerson && <span className="ml-2 text-body text-muted-foreground">edited by a person</span>}
         </h2>
-        {!editing && b && canEdit && (
+      }
+      aside={
+        !editing && b && canEdit && (
           <Button size="sm" variant="ghost" onClick={onEdit}>
             <Pencil aria-hidden /> Edit
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {editing ? (
         <DraftEditor url={`${base}/content/${encodeURIComponent(item.id)}`} item={item} onCancel={onCancel} onSaved={onSaved} />
       ) : !b ? (
-        <p className="mt-2 text-sm text-muted-foreground">No draft yet.</p>
+        <p className="text-body text-muted-foreground">No draft yet.</p>
       ) : posted ? (
-        <div className="mt-3 flex flex-col gap-3 text-sm">
+        <div className="flex flex-col gap-3 text-body">
           {b.youtube && <YouTubeSummary settings={b.youtube} />}
           <ChannelPostPreview channel={item.channel} posted={posted} />
           <CreativeNotes hook={b.hook && !b.caption.startsWith(b.hook) && item.channel !== "PINTEREST_PIN" ? b.hook : ""} slides={b.slides} script={b.script} />
         </div>
       ) : (
-        <div className="mt-3 flex flex-col gap-3 text-sm">
+        <div className="flex flex-col gap-3 text-body">
           {b.pinTitle && <p className="font-medium">{b.pinTitle}</p>}
           {b.youtube && <YouTubeSummary settings={b.youtube} />}
           {b.hook && item.channel !== "PINTEREST_PIN" && !b.caption.startsWith(b.hook) && <p className="font-medium">{b.hook}</p>}
@@ -66,7 +72,7 @@ export function DraftSection({ base, item, editing, canEdit, onEdit, onCancel, o
           {item.channel === "PINTEREST_PIN" && b.pinLink && <p className="break-all text-xs text-muted-foreground">Link: {b.pinLink}</p>}
         </div>
       )}
-    </section>
+    </DraftCard>
   );
 }
 
