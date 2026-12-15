@@ -55,7 +55,7 @@ export default async function AdminPlansPage({ searchParams }: { searchParams: P
               count(r.granted),
               r.spent ? count(r.spent) : <Empty key="u" />,
               count(r.credits),
-              <ChangePlan key={r.workspaceId} workspace={{ id: r.workspaceId, name: r.workspace }} subscription={r} credits={r.credits} unlimited={r.unlimited} plans={p.plans} />,
+              <ChangePlan key={r.workspaceId} workspace={{ id: r.workspaceId, name: r.workspace }} subscription={r} unlimited={r.unlimited} plans={p.plans} />,
             ])}
           />
           <Pagination label="Pages of plans" page={page} totalPages={p.pages} total={p.total} pageSize={ADMIN_PAGE_SIZE} shown={p.rows.length} link={PATH} />

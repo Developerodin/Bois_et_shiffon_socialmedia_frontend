@@ -41,7 +41,7 @@ export default async function AdminWorkspaceOverview({ params }: { params: Promi
         credits={d.credits}
         unlimited={d.unlimited}
         // A server older than this page sends no plans to choose from.
-        actions={d.plans ? <ChangePlan workspace={d.workspace} subscription={d.subscription} credits={d.credits} unlimited={d.unlimited} plans={d.plans} /> : undefined}
+        actions={d.plans ? <ChangePlan workspace={d.workspace} subscription={d.subscription} unlimited={d.unlimited} plans={d.plans} /> : undefined}
       />
 
       <Section id="trend" title="Spend per day, last 30 days" description="AI calls plus other paid APIs. Hover a day for the split.">

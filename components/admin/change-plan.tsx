@@ -16,53 +16,47 @@ import type { AdminPlanOption, AdminSubscription } from "@/shared";
 const NONE = "";
 const credits = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "credit" : "credits"}`;
 
-type Facts = { to: AdminPlanOption | null; last: AdminSubscription | null; balance: number; unlimited: boolean };
-
 // The sentences below are the server's rules: change both together. What a plan unlocks is every caller of requirePlan;
-// the credits are setPlan (server/services/subscriptions.ts).
+// the credits are setPlan and grantPeriod (server/services/subscriptions.ts).
 
 /**
  * The period and the credits of a new plan (owner 2026-12-15). Inside a period, a canceled plan's too, the period goes
- * on and a plan adds only what it gives above the credits already added; otherwise a new period starts with all of them.
+ * on and only what its credits lack up to the new plan's is added; otherwise a new period starts with all of them.
  */
-function periodAndCredits(to: AdminPlanOption, last: AdminSubscription | null, balance: number): string[] {
-  const name = planName(to.id);
-  const n = (v: number) => v.toLocaleString("en");
-  if (!last || Date.parse(last.periodEnd) <= Date.now()) {
-    return [
-      `${name} starts a new 30-day period today and renews by itself until you change or cancel it.`,
-      `${credits(to.credits)} are added now, on top of the ${n(balance)} it has, and ${n(to.credits)} more at each renewal.`,
-    ];
-  }
+function periodAndCredits(to: AdminPlanOption, last: AdminSubscription | null, plans: AdminPlanOption[]): string {
+  if (!last || Date.parse(last.periodEnd) <= Date.now()) return `Starts a new 30-day period today and adds ${credits(to.credits)}.`;
+  const ends = day(last.periodEnd);
   const more = to.credits - last.granted;
-  return [
-    `${name} continues the 30-day period that runs until ${day(last.periodEnd)}, then renews by itself until you change or cancel it.`,
-    `${more > 0 ? `${credits(more)} are added now, on top of the ${n(balance)} it has: the difference from the ${n(last.granted)} already added this period.` : `No credits are added or taken away now: this period’s ${n(last.granted)} were already added.`} From the next renewal it gets ${n(to.credits)} each time.`,
-  ];
+  if (more > 0) return `Adds ${credits(more)} now. The period still ends on ${ends}.`;
+  if (to.id === last.plan) return `The plan continues until ${ends}. No credits are added.`;
+  if (to.credits < (plans.find((p) => p.id === last.plan)?.credits ?? 0)) return `No credits are added or taken away. The period still ends on ${ends}, and the next one adds ${credits(to.credits)}.`;
+  return "No credits are added: this period already had them.";
 }
 
 /** What the change does, in the order it matters. `last`: the plan it has, or had. */
-function effects({ to, last, balance, unlimited }: Facts): string[] {
-  const from = last?.status === "ACTIVE" ? planName(last.plan) : null;
+function effects(to: AdminPlanOption | null, last: AdminSubscription | null, unlimited: boolean, plans: AdminPlanOption[]): string[] {
   if (!to) {
-    const again = last && Date.parse(last.periodEnd) > Date.now() ? ` Setting the same plan again before ${day(last.periodEnd)} continues its period and adds no new credits.` : "";
     return [
-      `The ${from} plan ends now, not at the end of its period.`,
-      unlimited ? "Nothing stops working: this workspace has unlimited credits and needs no plan." : "From then on the workspace can’t make videos, reels or photoshoots, clone a voice, or plan posts and its calendar. The automatic monthly calendar stops too.",
-      unlimited ? "No more plan credits are added." : `The ${credits(balance)} it has ${balance === 1 ? "stays" : "stay"} and can still be used for what doesn’t need a plan, such as site audits. No more plan credits are added.${again}`,
+      "The plan stops now. The workspace keeps its credits, and no more are added.",
+      ...(unlimited
+        ? ["Nothing stops working: this workspace has unlimited credits and needs no plan."]
+        : [
+            "From then on the workspace can’t make videos, reels or photoshoots, clone a voice, or plan posts and its calendar. The automatic monthly calendar stops too.",
+            "Its credits can still be used for what doesn’t need a plan, such as site audits.",
+          ]),
     ];
   }
   return [
+    periodAndCredits(to, last, plans),
+    "It renews by itself every 30 days until you change or cancel it.",
     ...(unlimited ? ["This workspace has unlimited credits, so it can already do everything a plan allows."]
-      : from ? [] : ["The workspace can make videos, reels and photoshoots, clone a voice, and plan posts and its calendar. The automatic monthly calendar runs too, where it is turned on."]),
-    ...(from ? [`The ${from} plan ends now.`] : []),
-    ...periodAndCredits(to, last, balance),
+      : last?.status === "ACTIVE" ? [] : ["The workspace can make videos, reels and photoshoots, clone a voice, and plan posts and its calendar. The automatic monthly calendar runs too, where it is turned on."]),
     "No payment is taken: payments aren’t recorded here yet.",
   ];
 }
 
 /** Change or cancel one workspace's plan, with what that does said before it is confirmed. `subscription`: the plan it has or had. */
-export function ChangePlan({ workspace, subscription, credits: balance, unlimited = false, plans }: { workspace: { id: string; name: string }; subscription: AdminSubscription | null; credits: number; unlimited?: boolean; plans: AdminPlanOption[] }) {
+export function ChangePlan({ workspace, subscription, unlimited = false, plans }: { workspace: { id: string; name: string }; subscription: AdminSubscription | null; unlimited?: boolean; plans: AdminPlanOption[] }) {
   const router = useRouter();
   const { ask, run, sending, key, dialog } = useAsk();
   const now = subscription?.status === "ACTIVE" ? subscription.plan : NONE;
@@ -113,7 +107,7 @@ export function ChangePlan({ workspace, subscription, credits: balance, unlimite
             <p className="text-muted-foreground">This is what {workspace.name} has now.</p>
           ) : (
             <ul className="flex list-disc flex-col gap-2 pl-5 text-pretty">
-              {effects({ to, last: subscription, balance, unlimited }).map((e) => (
+              {effects(to, subscription, unlimited, plans).map((e) => (
                 <li key={e}>{e}</li>
               ))}
             </ul>

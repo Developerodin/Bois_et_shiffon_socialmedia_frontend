@@ -13,8 +13,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const plans = [{ id: "starter", credits: 60 }, { id: "professional", credits: 200 }];
 /** A Starter plan inside its period (it ends far ahead), unless said otherwise. */
 const sub = (over: Partial<AdminSubscription>): AdminSubscription => ({ plan: "starter", status: "ACTIVE", periodStart: "2026-12-05T00:00:00Z", periodEnd: "2100-01-04T00:00:00Z", granted: 60, spent: 0, ...over });
-const open = (subscription: AdminSubscription | null, credits = 164, unlimited?: boolean) => {
-  render(<ChangePlan workspace={{ id: "w/1", name: "Lisbon" }} subscription={subscription} credits={credits} unlimited={unlimited} plans={plans} />);
+const open = (subscription: AdminSubscription | null, unlimited?: boolean) => {
+  render(<ChangePlan workspace={{ id: "w/1", name: "Lisbon" }} subscription={subscription} unlimited={unlimited} plans={plans} />);
   fireEvent.click(screen.getByRole("button", { name: "Change plan of Lisbon" }));
   return screen.getByRole("dialog");
 };
@@ -33,51 +33,57 @@ it("starts on the plan it has, with nothing to confirm", () => {
   expect((within(d).getByRole("button", { name: "Change plan" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
+/** The plan's own sentence, whole: the wording was agreed with the server's rules. */
+const says = (d: HTMLElement) => within(d).getAllByRole("listitem").map((li) => li.textContent);
+
 it("starts a new period with all the credits when none is running", () => {
-  for (const last of [null, sub({ status: "CANCELED", periodEnd: "2020-12-31T00:00:00Z" })]) {
-    const d = open(last, 0);
+  for (const last of [null, sub({ status: "CANCELED", periodEnd: "2020-12-31T00:00:00Z" }), sub({ plan: "professional", granted: 200, periodEnd: "2020-12-31T00:00:00Z", status: "CANCELED" })]) {
+    const d = open(last);
     pick(d, /Starter/);
-    for (const t of ["can make videos, reels and photoshoots, clone a voice, and plan posts and its calendar", "Starter starts a new 30-day period today", "60 credits are added now, on top of the 0 it has", "60 more at each renewal", "No payment is taken"]) expect(d.textContent).toContain(t);
-    expect(d.textContent).not.toContain("ends now");
+    expect(says(d)).toContain("Starts a new 30-day period today and adds 60 credits.");
+    expect(d.textContent).toContain("can make videos, reels and photoshoots, clone a voice, and plan posts and its calendar");
+    expect(d.textContent).toContain("No payment is taken");
     cleanup();
   }
 });
 
-it("adds only the difference when moving up inside the period", () => {
-  const d = open(sub({}));
-  pick(d, /Professional/);
-  for (const t of ["The Starter plan ends now", "Professional continues the 30-day period that runs until 4 Jan 2100", "140 credits are added now, on top of the 164 it has: the difference from the 60 already added this period", "From the next renewal it gets 200 each time"]) expect(d.textContent).toContain(t);
-  expect(d.textContent).not.toContain("new 30-day period");
-  expect(within(d).getByRole("button", { name: "Change to Professional" })).toBeTruthy();
-});
-
 it.each([
-  ["moving down", sub({ plan: "professional", granted: 200 }), /Starter/],
-  ["moving up a second time", sub({ granted: 200 }), /Professional/],
-  ["setting a canceled plan again", sub({ status: "CANCELED" }), /Starter/],
-])("adds nothing and takes nothing away inside the period: %s", (_, last, to) => {
+  ["moving up adds the difference", sub({}), /Professional/, "Adds 140 credits now. The period still ends on 4 Jan 2100."],
+  ["moving up from a canceled plan too", sub({ status: "CANCELED" }), /Professional/, "Adds 140 credits now. The period still ends on 4 Jan 2100."],
+  ["moving up a second time adds nothing", sub({ granted: 200 }), /Professional/, "No credits are added: this period already had them."],
+  ["moving down", sub({ plan: "professional", granted: 200 }), /Starter/, "No credits are added or taken away. The period still ends on 4 Jan 2100, and the next one adds 60 credits."],
+  ["the same plan after a cancel", sub({ status: "CANCELED" }), /Starter/, "The plan continues until 4 Jan 2100. No credits are added."],
+])("says what happens to the credits inside the period: %s", (_, last, to, sentence) => {
   const d = open(last);
   pick(d, to);
-  expect(d.textContent).toContain("No credits are added or taken away now");
-  expect(d.textContent).toContain("continues the 30-day period that runs until 4 Jan 2100");
-  expect(d.textContent).not.toContain("are added now, on top of");
+  expect(says(d)).toContain(sentence);
+  expect(d.textContent).not.toContain("new 30-day period");
+});
+
+it("has nothing to confirm for the plan already active, even when its renewal is due", () => {
+  const d = open(sub({ periodEnd: "2020-12-31T00:00:00Z" }));
+  pick(d, /Professional/);
+  pick(d, /Starter/);
+  expect(d.textContent).toContain("This is what Lisbon has now.");
+  expect((within(d).getByRole("button", { name: "Change plan" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it("says what canceling takes away at once and what stays", () => {
-  const d = open(sub({ plan: "professional", granted: 200 }), 1);
+  const d = open(sub({ plan: "professional", granted: 200 }));
   pick(d, /No plan/);
-  for (const t of ["The Professional plan ends now, not at the end of its period", "can’t make videos, reels or photoshoots, clone a voice, or plan posts and its calendar", "automatic monthly calendar stops too", "The 1 credit it has stays and can still be used for what doesn’t need a plan", "Setting the same plan again before 4 Jan 2100 continues its period and adds no new credits"]) expect(d.textContent).toContain(t);
+  expect(says(d)).toContain("The plan stops now. The workspace keeps its credits, and no more are added.");
+  for (const t of ["can’t make videos, reels or photoshoots, clone a voice, or plan posts and its calendar", "automatic monthly calendar stops too", "what doesn’t need a plan, such as site audits"]) expect(d.textContent).toContain(t);
   expect(d.textContent).not.toContain("unlimited");
   expect(within(d).getByRole("button", { name: "Cancel the plan" }).className).toContain("bg-destructive");
 });
 
 it("tells the truth for a workspace with unlimited credits", () => {
-  let d = open(sub({}), 5, true);
+  let d = open(sub({}), true);
   pick(d, /No plan/);
   expect(d.textContent).toContain("Nothing stops working: this workspace has unlimited credits and needs no plan.");
   expect(d.textContent).not.toContain("can’t make");
   cleanup();
-  d = open(null, 5, true);
+  d = open(null, true);
   pick(d, /Starter/);
   expect(d.textContent).toContain("This workspace has unlimited credits, so it can already do everything a plan allows.");
   expect(d.textContent).not.toContain("The workspace can make");
