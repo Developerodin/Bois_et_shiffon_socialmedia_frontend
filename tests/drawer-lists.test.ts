@@ -54,15 +54,16 @@ const posts = [
 ];
 
 describe("Quality drawer lists", () => {
-  it("groups blocked, passed and passed-with-notes without overlap", () => {
+  it("groups unchecked, blocked, passed and passed-with-notes without overlap", () => {
     const g = qualityGroups(posts);
+    expect(g.toCheck.map((p) => p.id)).toEqual(["unchecked"]);
     expect(g.blocked.map((p) => p.id)).toEqual(["blocked"]);
     expect(g.passed.map((p) => p.id)).toEqual(["pass"]);
     expect(g.warnings.map((p) => p.id)).toEqual(["warn"]);
   });
 
   it("gives empty groups for no posts", () => {
-    expect(qualityGroups([])).toEqual({ blocked: [], passed: [], warnings: [] });
+    expect(qualityGroups([])).toEqual({ toCheck: [], blocked: [], passed: [], warnings: [] });
   });
 
   it("counts the check state across the posts", () => {

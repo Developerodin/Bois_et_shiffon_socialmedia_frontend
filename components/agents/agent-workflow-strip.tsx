@@ -18,6 +18,7 @@ import { WorkflowDialog } from "@/components/workflow/workflow-panel";
 import { fetchShared, JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { ANALYST_STAGE, CHAIN_AGENTS, CHAIN_STAGES, FLAG_LABEL, nextAction, STAGE_LABEL, stageFlag, stageState, workflowCounts, type NextAction, type StageFlag, type StageState, type WorkflowCounts } from "@/lib/agent-workflow";
 import { calendarHref } from "@/lib/calendar-filter";
+import { ideasFacetsUrl } from "@/lib/ideas-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -25,14 +26,14 @@ import { GATE_NOUN, gateOf, newRequestId, scopeLine, WORKFLOW_SOURCE_LABEL, work
 import { failedStage, overallState, stageNow, workflowDisplays, type OverallTone } from "@/lib/workflow-card";
 import { linkedWorkflow, withoutLinkedWorkflow } from "@/lib/workflow-progress";
 import { navigate } from "@/lib/workspace-view";
-import { MAX_WORKFLOW_POSTS } from "@/shared";
+import { MAX_WORKFLOW_POSTS, type IdeaFacets } from "@/shared";
 
 const COLLAPSED_KEY = "agent-strip.collapsed.v1";
 /** Where a placement remembers open/closed: a default-collapsed one (Month) keeps its own choice. */
 const collapsedKeyOf = (defaultCollapsed: boolean) => (defaultCollapsed ? `${COLLAPSED_KEY}.compact` : COLLAPSED_KEY);
 // Module-level: useJob restarts its polling when these change.
 const pickAgents = (d: { agents: AgentSummary[] }) => d.agents;
-const pickIdeas = (d: { opportunities: { status: string }[] }) => d.opportunities;
+const pickFacets = (d: { facets?: IdeaFacets }) => d.facets ?? null;
 const pickPosts = (d: { items: { status: string; studio?: boolean; latest?: { check?: { overall?: string } | null } | null }[] }) => d.items;
 const SHOWN = new Set<string>([...CHAIN_STAGES.map((s) => s.key), ANALYST_STAGE.key]);
 const going = (run: AgentSummary["lastRun"] | undefined) => run?.status === "QUEUED" || run?.status === "RUNNING";
@@ -59,7 +60,7 @@ function stageWork(key: string, c: WorkflowCounts): { count: number | null; labe
     case "scout":
       return { count: c.newIdeas, label: "new ideas to review", short: "new ideas", next: c.newIdeas ? "Review ideas" : "Find ideas" };
     case "planner":
-      return { count: c.shortlisted, label: "ideas shortlisted", short: "shortlisted", next: c.shortlisted ? "Plan selected ideas" : c.newIdeas ? "Shortlist ideas first" : "Waits for ideas" };
+      return { count: c.shortlisted, label: "ideas shortlisted", short: "shortlisted", extra: c.heldIdeas ? `${c.heldIdeas} more waiting in a workflow` : undefined, next: c.shortlisted ? "Plan selected ideas" : c.newIdeas ? "Shortlist ideas first" : "Waits for ideas" };
     case "brief":
       return { count: c.toBrief, label: "posts waiting for a brief", short: "to brief", next: c.toBrief ? "Write briefs" : "Nothing waiting" };
     case "creator":
@@ -73,6 +74,12 @@ function stageWork(key: string, c: WorkflowCounts): { count: number | null; labe
         next: c.blocked ? "Review blocked drafts" : c.toCheck ? "Check drafts" : c.awaitingApproval ? "Review approvals" : "Nothing waiting",
       };
   }
+}
+
+/** What the counts leave out: a workflow's own ideas and posts, which wait for its approvals. */
+function countsNote(c: WorkflowCounts): string {
+  const held = [c.heldPosts ? plural(c.heldPosts, "post", "posts") : null, c.heldIdeas ? plural(c.heldIdeas, "idea", "ideas") : null].filter(Boolean).join(" and ");
+  return `Counts are what waits now for each agent, not the output of one run. Ideas and posts in a workflow are not counted${held ? ` (${held} now)` : ""}: they wait for that workflow's review.`;
 }
 
 /** The banner's sentence for a next step (also the collapsed line's). */
@@ -124,8 +131,8 @@ function Dot({ state, flag }: { state: StageState; flag?: StageFlag }) {
 /**
  * The content workflow: a next-step banner (the first open dependency, one action), the five production stages
  * (Scout → Planner → Brief writer → Creator → Quality), each with its last run's state, what waits for it now and its
- * next step, and the Analyst apart as the learning agent. Counts are the brand's current queues from the ideas and the
- * calendar's list (shared requests other panels already make), never one run's output. A stage opens its agent (never
+ * next step, and the Analyst apart as the learning agent. Counts are the brand's current queues from the ideas' totals and
+ * the calendar's list (shared requests other panels already make), never one run's output. A stage opens its agent (never
  * starts it): in the page's own peek when `onOpenAgent` is given (Scout's card and Review ideas open the Ideas panel
  * there, `onOpenIdeas`), else on the Overview. Collapsible, remembered per browser. Only for roles that read agents; starting runs needs
  * agents.run. `filter`, `conns`: a channel calendar's channel and the connections, so the Plan with agents dialog the
@@ -147,7 +154,8 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const agents = useJob(`${base}/agents`, { pick: pickAgents as (d: never) => AgentSummary[], done: idle, intervals: JOB_INTERVALS.agents, off: !canRead }).data;
   const running = agents ? busy(agents) : false;
   // Ideas and posts move with the runs: read again while one goes, once otherwise.
-  const ideas = useJob(`${base}/opportunities`, { pick: pickIdeas as (d: never) => { status: string }[], done: running ? undefined : once, intervals: JOB_INTERVALS.always, off: !canRead }).data;
+  // The ideas' totals from the paged list (the plain list stops at the best 100).
+  const ideas = useJob(ideasFacetsUrl(base, "review"), { pick: pickFacets as (d: never) => IdeaFacets | null, done: running ? undefined : once, intervals: JOB_INTERVALS.always, off: !canRead }).data;
   const posts = useJob(`${base}/content`, { pick: pickPosts as (d: never) => { status: string }[], done: running ? undefined : once, intervals: JOB_INTERVALS.always, off: !canRead }).data;
   const workspaceId = workspaceIdOf(base);
   // Prices only for roles that can start a run: others never load the subscription for this.
@@ -191,7 +199,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
     const before = seenStatus.current;
     seenStatus.current = wfStatus;
     if (!canRead || !wfStatus || !before || before === wfStatus) return;
-    void Promise.all([fetchShared(`${base}/content`, true), fetchShared(`${base}/opportunities`, true)]).catch(() => undefined);
+    void Promise.all([fetchShared(`${base}/content`, true), fetchShared(ideasFacetsUrl(base, "review"), true)]).catch(() => undefined);
   }, [wfStatus, base, canRead]);
   const toggle = () => pickCollapsed(!collapsed);
   // As Plan with agents starts one: the team language first, then the run; the strips share the agents list and poll.
@@ -441,7 +449,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
               );
             })}
           </ol>
-          <p className={cn(wideBlock, "text-xs text-muted-foreground")}>Counts are what waits now across all your ideas and posts, not the output of one run.</p>
+          <p className={cn(wideBlock, "text-xs text-muted-foreground")}>{countsNote(counts)}</p>
           {/* The Analyst learns from results; it is not a step of the chain and never blocks it. */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-border px-2.5 py-1.5 text-xs @min-[34rem]/wf:py-2.5">
             {onOpenAgent ? (

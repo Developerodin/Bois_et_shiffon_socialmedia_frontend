@@ -62,7 +62,7 @@ describe("the workflow card's overall state", () => {
       { status: "BRIEF_READY", workflowId: "b" },
       { status: "AWAITING_APPROVAL", workflowId: "a" },
     ];
-    const next = nextAction(workflowCounts([], posts), false);
+    const next = nextAction(workflowCounts({ tabs: { review: 0 }, shortlisted: 0, shortlistedFree: 0 }, posts), false);
     expect(next).toEqual({ kind: "approvals", count: 1 });
     expect(overallState({ ...base, workflow: wf("DONE", { planner: "completed" }), next })?.label).toBe("Waiting for approval");
   });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { nextAction, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, preselectedChannels, singleRunBody, stageFlag, stageHint, stageQueue, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
 
+const totals = (review: number, shortlisted: number, shortlistedFree: number) => ({ tabs: { review }, shortlisted, shortlistedFree });
+
 describe("a plain Run from the web", () => {
   it("runs the Planner alone (the runs route would chain it), and sends nothing for the other agents", () => {
     expect(JSON.parse(singleRunBody("planner")!)).toEqual({ input: { chain: false } });
@@ -31,7 +33,7 @@ describe("workflow strip", () => {
 
   it("counts what waits at each stage, and nothing for a list not read", () => {
     const c = workflowCounts(
-      [{ status: "NEW" }, { status: "SHORTLISTED" }, { status: "NEW" }],
+      totals(181, 3, 2),
       [
         { status: "PLANNED", latest: null },
         { status: "PLANNED", studio: true, latest: null },
@@ -48,18 +50,42 @@ describe("workflow strip", () => {
         { status: "AWAITING_APPROVAL" },
       ],
     );
-    expect(c).toEqual({ newIdeas: 2, shortlisted: 1, toBrief: 1, toDraft: 1, toCheck: 1, blocked: 1, awaitingApproval: 1 });
+    // The ideas' real totals (more than the plain list's 100), the shortlisted ones a workflow holds apart.
+    expect(c).toEqual({ newIdeas: 181, shortlisted: 2, heldIdeas: 1, heldPosts: 2, toBrief: 1, toDraft: 1, toCheck: 1, blocked: 1, awaitingApproval: 1 });
     expect(workflowCounts(null, null).toBrief).toBeNull();
   });
 
   it("lists a paid story not yet written under no stage; an unpaid one waits for a draft", () => {
     const paid = { status: "BRIEF_READY", channel: "INSTAGRAM_STORY", brief: { requestId: "r1" }, latest: null };
     const unpaid = { status: "BRIEF_READY", channel: "INSTAGRAM_STORY", brief: {}, latest: null };
-    expect(stageQueue("brief", [paid, unpaid])).toEqual([{ label: "Briefed, waiting for a draft", posts: [unpaid] }]);
+    expect(stageQueue("brief", [paid, unpaid])).toEqual([{ key: "toDraft", label: "Briefed, waiting for a draft", waits: false, posts: [unpaid] }]);
+  });
+
+  it("leaves a reel planned by hand to its person: no writing agent's count or list, still in the Planner's", () => {
+    const posts = [{ id: "r1", status: "PLANNED", channel: "INSTAGRAM_REEL", brief: { handReel: true }, latest: null }, { id: "r2", status: "BRIEF_READY", channel: "INSTAGRAM_REEL", brief: { handReel: true }, latest: null }];
+    expect(workflowCounts(null, posts)).toMatchObject({ toBrief: 0, toDraft: 0 });
+    expect([...stageQueue("brief", posts), ...stageQueue("creator", posts)]).toEqual([]);
+    expect(stageQueue("planner", posts).map((g) => [g.key, g.posts.length])).toEqual([["byHand", 2]]);
+  });
+
+  it("starts each agent's list with exactly what its card counts, then what it finished", () => {
+    const posts = [
+      { id: "p1", status: "PLANNED", latest: null }, { id: "p2", status: "PLANNED", latest: null, workflowId: "w" },
+      { id: "b1", status: "BRIEF_READY" }, { id: "b2", status: "BRIEF_READY", studio: true },
+      { id: "d1", status: "DRAFT_REVIEW", latest: { check: null } }, { id: "x1", status: "DRAFT_REVIEW", latest: { check: { overall: "BLOCKER" } } },
+      { id: "a1", status: "AWAITING_APPROVAL" },
+    ];
+    const list = (key: string) => stageQueue(key, posts).map((g) => [g.waits, g.label, g.posts.map((p) => p.id)]);
+    expect(list("brief")).toEqual([[true, "Waiting for a brief", ["p1"]], [false, "Briefed, waiting for a draft", ["b1"]]]);
+    expect(list("creator")).toEqual([[true, "Waiting for a draft", ["b1"]], [false, "Drafted, waiting for the quality check", ["d1"]]]);
+    expect(list("quality")).toEqual([[true, "Waiting for the check", ["d1"]], [false, "Blocked by the check: needs fixes", ["x1"]], [false, "Passed, awaiting your approval", ["a1"]]]);
+    expect(list("planner")).toEqual([[false, "Planned, waiting for a brief", ["p1"]]]);
+    const c = workflowCounts(null, posts);
+    expect([c.toBrief, c.toDraft, c.toCheck]).toEqual(["brief", "creator", "quality"].map((k) => stageQueue(k, posts).find((g) => g.waits)!.posts.length));
   });
 });
 
-const queues = (q: Partial<WorkflowCounts>): WorkflowCounts => ({ newIdeas: 0, shortlisted: 0, toBrief: 0, toDraft: 0, toCheck: 0, blocked: 0, awaitingApproval: 0, ...q });
+const queues = (q: Partial<WorkflowCounts>): WorkflowCounts => ({ newIdeas: 0, shortlisted: 0, heldIdeas: 0, heldPosts: 0, toBrief: 0, toDraft: 0, toCheck: 0, blocked: 0, awaitingApproval: 0, ...q });
 
 describe("workflow next action", () => {
   it("is the first open dependency, in order", () => {
@@ -82,7 +108,7 @@ describe("workflow next action", () => {
 
   it("gives none while a list is unread", () => {
     expect(nextAction(workflowCounts(null, []), false)).toBeNull();
-    expect(nextAction(workflowCounts([], null), false)).toBeNull();
+    expect(nextAction(workflowCounts(totals(0, 0, 0), null), false)).toBeNull();
   });
 });
 

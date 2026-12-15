@@ -169,14 +169,14 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
   /**
    * After a change here (Shortlist, Dismiss): page 1 again, the Load more pages once (marked stale: the effect above
    * fetches them on page 1's answer), the counts, and the other lists of ideas on the page: the plain one (the
-   * workflow strip, Scout's outputs, Reels) and Plan posts' two (also the Overview's shortlisted count), each only when
-   * some panel has it. Trailing debounce: actions within REFRESH_DEBOUNCE_MS of each other share one read; every
+   * Overview, Scout's outputs, Reels), Plan posts' two (also the Overview's shortlisted count) and the workflow strip's
+   * totals, each only when some panel has it. Trailing debounce: actions within REFRESH_DEBOUNCE_MS of each other share one read; every
    * caller's promise settles when it is done.
    */
   const read = useCallback(async () => {
-    for (const path of ["opportunities", PLAN_IDEAS_PATHS.open, PLAN_IDEAS_PATHS.shortlisted]) {
-      const other = `${base}/${path}`;
-      if (sharedResponse(other) !== undefined) void fetchShared(other, true).catch(() => {});
+    const own = ideasFacetsUrl(base, filter.status);
+    for (const other of [`${base}/opportunities`, `${base}/${PLAN_IDEAS_PATHS.open}`, `${base}/${PLAN_IDEAS_PATHS.shortlisted}`, ideasFacetsUrl(base, "review")]) {
+      if (other !== own && sharedResponse(other) !== undefined) void fetchShared(other, true).catch(() => {});
     }
     setTail((t) => (t ? { ...t, stale: true, staleOf: dataNow.current } : t));
     // The counts are read here once; the total-moved effect then leaves them be.
@@ -186,7 +186,7 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
     } finally {
       facetsByRefresh.current = false;
     }
-  }, [base, reload, reloadFacets]);
+  }, [base, filter.status, reload, reloadFacets]);
   const readNow = useRef(read);
   readNow.current = read;
   const [burst] = useState(() => createBurst(() => readNow.current(), REFRESH_DEBOUNCE_MS));

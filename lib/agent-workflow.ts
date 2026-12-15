@@ -1,4 +1,4 @@
-import { channelsOf, isBlocked, paidStoryUnwritten } from "@/shared";
+import { channelsOf, isBlocked, paidStoryUnwritten, type IdeaFacets } from "@/shared";
 
 /**
  * The body of a plain Run from the web (the agent drawer, the Overview, the agents board, the chat's Start): that agent
@@ -65,50 +65,76 @@ export const CHAIN_STAGES = [
 ] as const;
 export const ANALYST_STAGE = { key: "analyst", label: "Analyst" } as const;
 
-type Idea = { status: string };
 /** workflowId: a content workflow's post. Its brief and draft come from that workflow, after a person approves its plan
  * and briefs, never from a plain run of the chain, so it isn't counted as waiting for one. */
 type Post = { status: string; channel?: string; brief?: unknown; studio?: boolean; workflowId?: string | null; latest?: { check?: { overall?: string } | null } | null };
 /** Briefed and waiting for the Creator: not a studio reel, a workflow's post, or a paid story its own paid run writes. */
-const waitsForDraft = (p: Post) => p.status === "BRIEF_READY" && !p.studio && !p.workflowId && !paidStoryUnwritten({ channel: p.channel ?? "", brief: p.brief, written: !!p.latest });
+const waitsForDraft = (p: Post) => p.status === "BRIEF_READY" && !p.studio && !p.workflowId && !isHandReel(p) && !paidStoryUnwritten({ channel: p.channel ?? "", brief: p.brief, written: !!p.latest });
+
+/** A Reel a person planned from an idea (server: chain.ts HAND_REEL): theirs to write and film, so no writing agent takes it. */
+export const isHandReel = (p: { brief?: unknown }): boolean => (p.brief as { handReel?: unknown } | null | undefined)?.handReel === true;
+/** Such a reel with nothing written yet: listed in the Planner's panel, so it doesn't vanish from the agents' lists. */
+const waitsForPerson = (p: Post) => isHandReel(p) && !p.latest && (p.status === "PLANNED" || p.status === "BRIEF_READY");
+/** Planned with nothing written yet: the Brief writer's input (a studio reel and a workflow's post are not). */
+const waitsForBrief = (p: Post) => p.status === "PLANNED" && !p.studio && !p.latest && !p.workflowId && !isHandReel(p);
+/** Drafted and not checked yet: Quality's input. */
+const waitsForCheck = (p: Post) => p.status === "DRAFT_REVIEW" && !p.latest?.check;
+const isBlockedDraft = (p: Post) => p.status === "DRAFT_REVIEW" && p.latest?.check?.overall === "BLOCKER";
+const awaitsApproval = (p: Post) => p.status === "AWAITING_APPROVAL";
+/** A workflow's planned or briefed post: it waits for that workflow's own approvals, so no stage counts it. */
+const withWorkflow = (p: Post) => !!p.workflowId && !p.studio && (p.status === "PLANNED" || p.status === "BRIEF_READY");
+
+/** The ideas' real totals, from the paged list's facets (the plain list stops at the best 100). */
+type IdeaTotals = Pick<IdeaFacets, "shortlisted" | "shortlistedFree"> & { tabs: Pick<IdeaFacets["tabs"], "review"> };
 
 /**
  * What waits at each stage now, across the brand (current queues, not one run's output), counted the way the agents
- * pick their work: new ideas (Scout's output, to review), shortlisted ideas (the Planner's input), planned posts with no
+ * pick their work: ideas to review (Scout's output), shortlisted ideas no workflow holds (the Planner's input), planned posts with no
  * version yet (the Brief writer's), briefs without a draft (the Creator's; studio reels are written in Reels; a
  * workflow's posts wait for its own approvals, shown by the workflow; a paid story not yet written is its own run's), drafts not
- * yet checked and drafts whose latest check is a blocker (Quality's), posts awaiting approval. A list not read (null)
- * gives no counts for its stages, never a guessed 0.
- * ponytail: the lists are capped (ideas: 100 newest best; posts: the calendar's 200 open + 30 days), so a bigger brand
- * undercounts. Server-side queue counts (content/summary) are the upgrade.
+ * yet checked and drafts whose latest check is a blocker (Quality's), posts awaiting approval. `heldIdeas` and `heldPosts`:
+ * what a workflow holds, in no stage's count. A list not read (null) gives no counts for its stages, never a guessed 0.
+ * ponytail: the posts list is capped (the calendar's 200 open + 30 days), so a bigger brand undercounts. Server-side
+ * queue counts (content/summary) are the upgrade.
  */
-export function workflowCounts(ideas: readonly Idea[] | null, posts: readonly Post[] | null) {
-  const n = <T>(list: readonly T[] | null, test: (x: T) => boolean) => (list ? list.filter(test).length : null);
+export function workflowCounts(ideas: IdeaTotals | null, posts: readonly Post[] | null) {
+  const n = (test: (p: Post) => boolean) => (posts ? posts.filter(test).length : null);
   return {
-    newIdeas: n(ideas, (o) => o.status === "NEW"),
-    shortlisted: n(ideas, (o) => o.status === "SHORTLISTED"),
-    toBrief: n(posts, (p) => p.status === "PLANNED" && !p.studio && !p.latest && !p.workflowId),
-    toDraft: n(posts, waitsForDraft),
-    toCheck: n(posts, (p) => p.status === "DRAFT_REVIEW" && !p.latest?.check),
-    blocked: n(posts, (p) => p.status === "DRAFT_REVIEW" && p.latest?.check?.overall === "BLOCKER"),
-    awaitingApproval: n(posts, (p) => p.status === "AWAITING_APPROVAL"),
+    newIdeas: ideas ? ideas.tabs.review : null,
+    shortlisted: ideas ? ideas.shortlistedFree : null,
+    heldIdeas: ideas ? Math.max(0, ideas.shortlisted - ideas.shortlistedFree) : null,
+    toBrief: n(waitsForBrief),
+    toDraft: n(waitsForDraft),
+    toCheck: n(waitsForCheck),
+    blocked: n(isBlockedDraft),
+    awaitingApproval: n(awaitsApproval),
+    heldPosts: n(withWorkflow),
   };
 }
 export type WorkflowCounts = ReturnType<typeof workflowCounts>;
 
+/** `waits`: the group is the agent's own input, the number its card shows; else what it finished, for the next step. */
+export type QueueGroup<P> = { key: "toBrief" | "byHand" | "toDraft" | "toCheck" | "blocked" | "awaitingApproval"; label: string; waits: boolean; posts: P[] };
+const QUEUES: Record<string, readonly Omit<QueueGroup<never>, "posts">[]> = {
+  planner: [{ key: "toBrief", label: "Planned, waiting for a brief", waits: false }, { key: "byHand", label: "Reels waiting for you to write and film", waits: false }],
+  brief: [{ key: "toBrief", label: "Waiting for a brief", waits: true }, { key: "toDraft", label: "Briefed, waiting for a draft", waits: false }],
+  creator: [{ key: "toDraft", label: "Waiting for a draft", waits: true }, { key: "toCheck", label: "Drafted, waiting for the quality check", waits: false }],
+  quality: [
+    { key: "toCheck", label: "Waiting for the check", waits: true },
+    { key: "blocked", label: "Blocked by the check: needs fixes", waits: false },
+    { key: "awaitingApproval", label: "Passed, awaiting your approval", waits: false },
+  ],
+};
+const QUEUE_TEST: Record<QueueGroup<never>["key"], (p: Post) => boolean> = { toBrief: waitsForBrief, byHand: waitsForPerson, toDraft: waitsForDraft, toCheck: waitsForCheck, blocked: isBlockedDraft, awaitingApproval: awaitsApproval };
+
 /**
- * The posts waiting at an agent's stage now (the same tests as workflowCounts), in groups with a label: what the agent's
- * peek lists under its latest run, so older posts that never moved on stay in view. Unknown agent → no groups.
+ * The posts at an agent's stage now, in groups with a label, its own input first: the first group is exactly what the
+ * agent's card counts (the same tests as workflowCounts), then what it finished and the next step hasn't taken, so
+ * older posts that never moved on stay in view. The Planner's input is ideas, listed apart (ReadyToPlan). Unknown
+ * agent → no groups; empty groups are left out.
  */
-export function stageQueue<P extends Post>(key: string, posts: readonly P[]): { label: string; posts: P[] }[] {
-  const pick = (label: string, test: (p: P) => boolean) => ({ label, posts: posts.filter(test) });
-  const groups =
-    key === "planner" ? [pick("Planned, waiting for a brief", (p) => p.status === "PLANNED" && !p.studio && !p.latest && !p.workflowId)]
-    : key === "brief" ? [pick("Briefed, waiting for a draft", waitsForDraft)]
-    : key === "creator" ? [pick("Drafted, waiting for the quality check", (p) => p.status === "DRAFT_REVIEW" && !p.latest?.check)]
-    : key === "quality" ? [pick("Blocked by the check: needs fixes", (p) => p.status === "DRAFT_REVIEW" && p.latest?.check?.overall === "BLOCKER"), pick("Passed, awaiting your approval", (p) => p.status === "AWAITING_APPROVAL")]
-    : [];
-  return groups.filter((g) => g.posts.length);
+export function stageQueue<P extends Post>(key: string, posts: readonly P[]): QueueGroup<P>[] {
+  return (QUEUES[key] ?? []).map((g) => ({ ...g, posts: posts.filter(QUEUE_TEST[g.key]) })).filter((g) => g.posts.length);
 }
 
 /** A stage's workload state, apart from its last run: the person must act (Waiting for input, Needs attention) or not. */
