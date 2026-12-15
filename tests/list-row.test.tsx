@@ -29,8 +29,15 @@ describe("ListRow", () => {
     expect(html).not.toContain("<button");
   });
 
-  it("is plain text with neither href nor onSelect", () => {
-    const html = renderToStaticMarkup(<ListRow meta="Not drafted">Brand</ListRow>);
-    expect(html).not.toMatch(/<button|<a |hover:/);
+  it("is plain text with neither href nor onSelect, slots or not", () => {
+    for (const row of [<ListRow key="a" meta="Not drafted">Brand</ListRow>, <ListRow key="b">Brand</ListRow>]) expect(renderToStaticMarkup(row)).not.toMatch(/<button|<a |hover:/);
+  });
+
+  it("keeps the rounded shape when its only slot is null", () => {
+    expect(renderToStaticMarkup(<ListRow onSelect={noop} trailing={null}>Brand</ListRow>)).toContain("rounded-control");
+  });
+
+  it("takes presses on a disabled button in trailing, so they don't open the row", () => {
+    expect(renderToStaticMarkup(<ListRow onSelect={noop} trailing={<button type="button" disabled />}>Brand</ListRow>)).toContain("[&amp;_button:disabled]:pointer-events-auto");
   });
 });

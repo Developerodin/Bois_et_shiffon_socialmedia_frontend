@@ -23,11 +23,13 @@ type Props = {
 /**
  * One row of a list (an `<li>`). With `leading`, `meta`, `trailing` or `href` it is a rounded row with those slots;
  * without any it is a ListCard's edge-to-edge row, whose children lay themselves out (Quotes, Blog, Customers).
+ * Slots are read by presence: pass null, not undefined, for one that is empty on some rows, or a row with no other slot
+ * takes the edge-to-edge shape. A row with no `onSelect` is always the rounded one, so it never draws a dead button.
  * A press anywhere on a slotted row uses the row's link or button, except on a button or link in `trailing`.
  */
 export function ListRow({ selected = false, onSelect, href, leading, meta, trailing, className, children }: Props) {
   const current = selected ? "true" : undefined;
-  if (href === undefined && leading === undefined && meta === undefined && trailing === undefined)
+  if (onSelect !== undefined && href === undefined && leading === undefined && meta === undefined && trailing === undefined)
     return (
       <li>
         <button
@@ -79,8 +81,9 @@ export function ListRow({ selected = false, onSelect, href, leading, meta, trail
         <div className={inner}>{body}</div>
       )}
       {trailing ? (
-        // Above the ::after, letting presses through to it except on its own buttons and links (a disabled one included).
-        <div className={cn("relative flex shrink-0 items-center gap-2", interactive && "pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto")}>{trailing}</div>
+        // Above the ::after, letting presses through to it except on its own buttons and links. A disabled button too, or
+        // pressing it would open the row: its own rule outranks [&_button], so it needs [&_button:disabled].
+        <div className={cn("relative flex shrink-0 items-center gap-2", interactive && "pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_button:disabled]:pointer-events-auto")}>{trailing}</div>
       ) : null}
     </li>
   );
