@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentType } from "react";
+import { useEffect, useRef, type ComponentType } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -20,8 +20,20 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
   /** Too many pills for a narrow row: the group scrolls sideways instead of overflowing (pills keep their size). */
   scrollable?: boolean;
 }) {
+  const row = useRef<HTMLFieldSetElement>(null);
+  // A chosen pill outside a scrolled row (a link that sets the filter) is brought to its middle. The row's own scrollLeft,
+  // not scrollIntoView, which would move the page too.
+  useEffect(() => {
+    const el = row.current;
+    const pill = scrollable ? el?.querySelector("input:checked")?.closest("label") : null;
+    if (!el || !pill) return;
+    const r = el.getBoundingClientRect();
+    const p = pill.getBoundingClientRect();
+    if (p.left < r.left || p.right > r.right) el.scrollLeft += p.left + p.width / 2 - (r.left + r.width / 2);
+  }, [scrollable, value]);
   return (
     <fieldset
+      ref={row}
       className={cn(
         "flex gap-1 self-start rounded-full border border-border bg-card",
         size === "sm" ? "p-0.5" : "p-1",

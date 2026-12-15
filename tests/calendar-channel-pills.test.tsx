@@ -39,6 +39,18 @@ describe("calendar channel pills", () => {
     expect(onChange).toHaveBeenLastCalledWith("");
   });
 
+  it("scrolls the row, not the page, so a chosen pill outside it shows", () => {
+    const box = (left: number, right: number) => ({ left, right, width: right - left }) as DOMRect;
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.tagName === "FIELDSET" ? box(0, 200) : this.textContent === channelLabel("PINTEREST_PIN") ? box(300, 400) : box(10, 60);
+    });
+    const { container } = pills("PINTEREST_PIN", () => {});
+    expect(container.querySelector("fieldset")!.scrollLeft).toBe(250);
+    cleanup();
+    expect(pills("", () => {}).container.querySelector("fieldset")!.scrollLeft).toBe(0);
+    rect.mockRestore();
+  });
+
   it("shows each channel's mark, hidden from screen readers", () => {
     const { container } = pills("", () => {});
     expect(container.querySelectorAll("label svg[aria-hidden]")).toHaveLength(2);
