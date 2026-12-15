@@ -33,6 +33,14 @@ it("says what suspending does, with the workspaces left without an active owner"
   expect(dialog.textContent).not.toContain("no active owner");
 });
 
+it.each([["suspend", "Suspend"], ["reactivate", "Reactivate"], ["password-reset", "Send password link"]] as const)("names the account by its e-mail too before it is changed: %s", (action, button) => {
+  render(<PersonActions person={person} actions={[action]} soleOwnerOf={0} />);
+  expect(open(button).textContent).toContain("ana@example.com");
+  cleanup();
+  render(<PersonActions person={{ ...person, name: null }} actions={[action]} soleOwnerOf={0} />);
+  expect(open(button).textContent).not.toContain("("); // the e-mail once, not "ana@example.com (ana@example.com)"
+});
+
 it("sends one request however fast the button is pressed, then closes, says so and reads the page again", async () => {
   let done: (r: Response) => void = () => {};
   const fetch = stub(() => new Promise<Response>((r) => (done = r)));

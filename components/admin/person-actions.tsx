@@ -12,23 +12,24 @@ import type { AdminPersonAction } from "@/shared";
 type Person = { id: string; name: string | null; email: string };
 type Copy = { button: string; title: string; text: string; confirm: string; danger?: boolean; done: { title: string; detail: string } };
 
-const COPY: Record<AdminPersonAction, (who: string, email: string) => Copy> = {
-  suspend: (who) => ({
+/** `who`: the name, or the e-mail without one. `account`: the name with its e-mail, as two people can share a name. */
+const COPY: Record<AdminPersonAction, (p: { who: string; account: string; email: string }) => Copy> = {
+  suspend: ({ who, account }) => ({
     button: "Suspend",
     title: `Suspend ${who}?`,
-    text: "They are signed out everywhere, on the web and the phone app, and can’t sign in until you reactivate them. A password link they haven’t used stops working. Nothing they made is deleted.",
+    text: `${account} is signed out everywhere, on the web and the phone app, and can’t sign in until you reactivate them. A password link they haven’t used stops working. Nothing they made is deleted.`,
     confirm: "Suspend",
     danger: true,
     done: { title: `${who} is suspended`, detail: "They are signed out and can’t sign in until you reactivate them." },
   }),
-  reactivate: (who) => ({
+  reactivate: ({ who, account }) => ({
     button: "Reactivate",
     title: `Reactivate ${who}?`,
-    text: "They can sign in again, the way they did before, with the workspaces and roles they have now.",
+    text: `${account} can sign in again, the way they did before, with the workspaces and roles they have now.`,
     confirm: "Reactivate",
     done: { title: `${who} can sign in again`, detail: "They sign in the way they did before." },
   }),
-  "password-reset": (who, email) => ({
+  "password-reset": ({ who, email }) => ({
     button: "Send password link",
     title: `Send ${who} a password link?`,
     text: `We e-mail ${email} a link to choose a new password. It works for 1 hour and replaces any earlier link. Their current password keeps working until they choose a new one.`,
@@ -45,7 +46,7 @@ export function PersonActions({ person, actions, soleOwnerOf }: { person: Person
   const router = useRouter();
   const [asking, setAsking] = useState<AdminPersonAction | null>(null);
   const { ask, run, key, dialog } = useAsk();
-  const copy = (a: AdminPersonAction) => COPY[a](person.name ?? person.email, person.email);
+  const copy = (a: AdminPersonAction) => COPY[a]({ who: person.name ?? person.email, account: person.name ? `${person.name} (${person.email})` : person.email, email: person.email });
   const shown = asking && copy(asking);
 
   async function act(action: AdminPersonAction) {

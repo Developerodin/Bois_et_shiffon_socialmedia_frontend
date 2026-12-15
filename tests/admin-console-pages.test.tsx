@@ -109,6 +109,11 @@ describe("a person's account actions", () => {
     expect(words(suspended)).toContain("Reactivate it before sending a password link.");
   });
 
+  it("shows the e-mail beside the name, once for someone without a name", async () => {
+    expect(words(await page(person({}, [])))).toContain("People / Ana · ana@example.com");
+    expect(words(await page(person({ name: null }, [])))).toContain("People / ana@example.com ");
+  });
+
   it("says why there is nothing to do for an admin, an invited account and any other", async () => {
     const admin = await page(person({ isPlatformAdmin: true }, []));
     expect(words(admin)).toContain("Platform admin accounts, yours included, can’t be changed here.");

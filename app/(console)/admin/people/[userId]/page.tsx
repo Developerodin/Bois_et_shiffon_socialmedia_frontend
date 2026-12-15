@@ -27,9 +27,12 @@ export default async function AdminPerson({ params }: { params: Promise<{ userId
 
   return (
     <>
-      <PageHeader title={p.user.name ?? p.user.email} crumbs={[{ href: "/admin/people", label: "People" }, { label: p.user.name ?? p.user.email }]}>
-        {p.user.name ? `${p.user.email} · ` : ""}joined {day(p.user.createdAt)} · this visit is recorded in the audit log.
-      </PageHeader>
+      {/* A long e-mail breaks rather than widen the page on a phone. */}
+      <div className="[overflow-wrap:anywhere]">
+        <PageHeader title={p.user.name ?? p.user.email} crumbs={[{ href: "/admin/people", label: "People" }, { label: p.user.name ? `${p.user.name} · ${p.user.email}` : p.user.email }]}>
+          Joined {day(p.user.createdAt)} · this visit is recorded in the audit log.
+        </PageHeader>
+      </div>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Account" value={<span className="text-lg">{accountStatus(p.user.status)}</span>} hint={p.user.isPlatformAdmin ? "platform admin" : "not a platform admin"} />
