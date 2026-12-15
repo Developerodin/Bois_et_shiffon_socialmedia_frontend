@@ -72,12 +72,12 @@ describe("the console sidebar", () => {
     expect(links("/admin/logs").link("Usage &amp; Spend")).toContain("text-muted-foreground");
   });
 
-  it("gives every row an icon and a name, so the collapsed rail still shows and reads Currency rates", () => {
+  it("gives every row an icon and a name, Currency rates included, expanded and collapsed", () => {
     for (const a of links("/admin").all.slice(1)) {
       expect(a).toContain("<svg");
       expect(a).toContain("collapsed:sr-only");
     }
-    expect(links("/admin").link("Currency rates")).toMatch(/<svg[^>]*collapsed:block/);
+    expect(links("/admin").link("Currency rates")).not.toMatch(/<svg[^>]*hidden /);
   });
 
   it("marks the clicked section at once while its page loads", () => {

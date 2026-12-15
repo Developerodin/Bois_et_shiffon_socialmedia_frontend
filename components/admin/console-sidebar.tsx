@@ -52,13 +52,13 @@ function ConsoleSidebarBody({ user, rail = false }: Props & { rail?: boolean }) 
                   className={cn(
                     navRow,
                     "h-10 px-3 pointer-coarse:h-12 collapsed:justify-center collapsed:px-0",
-                    // Under its section, its name lines up with the section's; collapsed, it is an icon row like the others.
-                    e.under && "pl-11",
+                    // Indented under its section; collapsed, it is an icon row like the others.
+                    e.under && "pl-8",
                     // The section of an open sub-item reads as active (ink, no box), but only the sub-item is the page.
                     shown?.id === e.id ? "bg-accent text-foreground ring-1 ring-inset ring-control" : shown?.under === e.id ? "font-medium text-foreground hover:bg-muted" : "text-muted-foreground hover:bg-muted",
                   )}
                 >
-                  <Icon className={cn("size-5 shrink-0", e.under && "hidden collapsed:block")} strokeWidth={SHELL_STROKE} aria-hidden="true" />
+                  <Icon className="size-5 shrink-0" strokeWidth={SHELL_STROKE} aria-hidden="true" />
                   <span className="truncate collapsed:sr-only">{e.label}</span>
                 </Link>
               </li>
