@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import fs from "node:fs";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { createElement as h, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -40,6 +41,20 @@ describe("assistant hidden state", () => {
   it("starts from the server's cookie value, so the first render is already hidden", () => {
     render(h(AssistantProvider, { initialHidden: true, children: null }, h(Probe)));
     expect(screen.getByRole("button").textContent).toBe("hidden");
+  });
+});
+
+/**
+ * The layout runs on the server, where a constant imported from a "use client" file is a client reference, not its value:
+ * the cookie was never found and the chat came back on every reload.
+ */
+describe("the hidden cookie's name", () => {
+  it("is read by the shell layout from a module that isn't client-only", () => {
+    const layout = fs.readFileSync("app/(shell)/layout.tsx", "utf8");
+    const from = /import \{[^}]*\bHIDDEN_COOKIE\b[^}]*\} from "@\/([^"]+)"/.exec(layout)?.[1];
+    expect(from).toBeTruthy();
+    const file = [`${from}.ts`, `${from}.tsx`].find((f) => fs.existsSync(f))!;
+    expect(fs.readFileSync(file, "utf8")).not.toMatch(/^["']use client["']/);
   });
 });
 

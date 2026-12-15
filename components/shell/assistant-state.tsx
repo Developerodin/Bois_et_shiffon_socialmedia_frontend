@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { HIDDEN_COOKIE } from "@/lib/assistant-cookie";
 
 type Assistant = {
   open: boolean;
@@ -17,11 +18,6 @@ type Assistant = {
 export const ASSISTANT_FAB_ID = "assistant-fab";
 /** The panel's id: the floating button's aria-controls, and where it finds the composer to focus. */
 export const ASSISTANT_PANEL_ID = "assistant-panel";
-/**
- * A cookie, so the shell layout reads it on the server and the first paint is already right (no column sliding out on
- * load). Per browser, not per account: a layout preference, like the sidebar's collapse.
- */
-export const HIDDEN_COOKIE = "bc.assistant.hidden";
 
 const Ctx = createContext<Assistant | null>(null);
 
