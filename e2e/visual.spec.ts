@@ -51,7 +51,8 @@ async function open(page: Page, url: string) {
   // The sidebar's own default by width, whatever an earlier visit saved.
   await page.addInitScript(() => localStorage.removeItem("nav.sidebarCollapsed"));
   await page.goto(url, { waitUntil: "load" });
-  expect(new URL(page.url()).pathname, "signed in").not.toBe("/login");
+  // A redirect (to sign-in, or an agent's page whose flag is on) would save another page under this one's name.
+  expect(new URL(page.url()).pathname, "stayed on the page").toBe(new URL(url, page.url()).pathname);
   await loaded(page);
 }
 
@@ -125,7 +126,8 @@ test.describe("owner", () => {
     await shoot(page, "task-drawer");
   });
 
-  test("state-focus", async ({ page }) => {
+  test("state-focus", async ({ page, isMobile }) => {
+    test.skip(isMobile, "The Overview has no panel cards on a phone");
     await open(page, "/");
     const button = page.locator("[data-panel] button:visible:enabled").first();
     await button.focus();

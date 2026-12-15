@@ -1,7 +1,8 @@
 // Before/after screenshots for design work (e2e/visual.spec.ts): `npm run test:visual`, against a web app and server
 // started by hand on a throwaway database (no webServer: the default config's would probe 3100/3101, the owner's dev
-// servers). Start the web app with VISUAL=1 too, which hides Next's dev badge (next.config.ts). It compares nothing and
-// so never gates: scripts/visual-diff.mjs reports what changed between two runs.
+// servers). Start the web app with VISUAL=1, which hides Next's dev badge, and with SERVER_URL set to the throwaway
+// server: without it the web app would read the owner's server on 3101, so next.config.ts refuses to start. It compares
+// nothing and so never gates: scripts/visual-diff.mjs reports what changed between two runs.
 import { defineConfig, devices } from "@playwright/test";
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL;

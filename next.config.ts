@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 // The Server's address. In production the load balancer sends /api/* to the Server before it reaches this app, so the
 // rewrite below only serves local dev; server components call SERVER_URL directly (lib/server-fetch.ts).
+if (process.env.VISUAL === "1" && !process.env.SERVER_URL) throw new Error("VISUAL=1 needs SERVER_URL: the throwaway server, never 3101.");
 const SERVER_URL = process.env.SERVER_URL ?? "http://localhost:3101";
 
 const nextConfig: NextConfig = {
