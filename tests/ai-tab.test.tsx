@@ -1,0 +1,38 @@
+// @vitest-environment jsdom
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/performance", useSearchParams: () => new URLSearchParams("") }));
+
+import { AiReport, pageNames } from "@/components/performance/ai-tab";
+import type { SearchAiDto } from "@/shared";
+
+const f = (clicks: number, impressions: number) => ({ clicks, impressions, ctr: impressions ? clicks / impressions : null });
+const report: NonNullable<SearchAiDto["report"]> = {
+  from: "2026-12-01", to: "2026-12-03", totals: f(10, 500), previous: f(5, 250), allClicks: 100,
+  days: [{ day: "2026-12-01", ...f(4, 200) }, { day: "2026-12-02", ...f(6, 300) }, { day: "2026-12-03", ...f(0, 0) }],
+  pages: [{ name: "https://x.fr/b", ...f(0, 400) }], countries: [{ name: "FR", ...f(9, 450) }, { name: "ZZZ", ...f(1, 50) }],
+  devices: [{ name: "MOBILE", ...f(10, 500) }], places: [{ name: "web", ...f(10, 500) }],
+};
+const text = (r: SearchAiDto["report"]) => render(<AiReport r={r} />).container.textContent ?? "";
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+afterEach(cleanup);
+
+describe("the AI tab's report", () => {
+  it("shows totals with the period before, the share of search clicks, and each split by name", () => {
+    const t = text(report);
+    for (const s of ["+100%", "was 5", "10.0%", "/b", "France", "Unknown", "Phone", "AI Overviews, AI Mode", "The last day isn't reported by Google yet"]) expect(t).toContain(s);
+    expect(t).not.toContain("Average position");
+    expect(t).not.toContain("Counted from");
+  });
+  it("says why there is nothing to show", () => {
+    expect(text(null)).toContain("Pick later days");
+    cleanup();
+    expect(text({ ...report, totals: f(0, 0), places: [], pages: [] })).toContain("Google has no AI results for this site");
+  });
+  it("names pages by path, with the host only when there are several", () => {
+    expect(pageNames(["https://x.fr/a"])("https://x.fr/a?b=1")).toBe("/a?b=1");
+    expect(pageNames(["https://x.fr/a", "https://blog.x.fr/a"])("https://x.fr/a")).toBe("x.fr/a");
+  });
+});

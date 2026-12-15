@@ -4,8 +4,8 @@ import { adsRedirect, adsViewsFor, GROUPS, groupsOf, HIDDEN_VIEWS, SALES_VIEW_SH
 describe("report views", () => {
   it("groups what a person may open on Growth reports, and drops a group with nothing in it", () => {
     const all = viewsFor({ data: true, sales: true });
-    expect(all).toEqual(["reports", "website", "search", "facebook", "instagram", "threads"]);
-    expect(groupsOf(all).map((g) => [g.label, g.views])).toEqual([["Google", ["website", "search"]], ["Meta", ["facebook", "instagram", "threads"]]]);
+    expect(all).toEqual(["reports", "website", "search", "ai", "facebook", "instagram", "threads"]);
+    expect(groupsOf(all).map((g) => [g.label, g.views])).toEqual([["Google", ["website", "search", "ai"]], ["Meta", ["facebook", "instagram", "threads"]]]);
     expect(viewsFor({ data: false, sales: true })).toEqual(["reports"]);
   });
 

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Entrance } from "@/components/data/entrance";
 import { DateRangeFilter, rangeLabel } from "@/components/data/date-range";
 import { AdsTab } from "@/components/performance/ads-tab";
+import { AiTab } from "@/components/performance/ai-tab";
 import { PostsTab } from "@/components/performance/posts-tab";
 import { SalesTab } from "@/components/performance/sales-tab";
 import { SearchTab } from "@/components/performance/search-tab";
@@ -126,7 +127,7 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
     if (state.kind === "loading") {
       panel =
         active === "posts" ? <ListSkeleton label="Loading" />
-        : <PanelSkeleton count={active === "search" || (active === "website" && !seesSales) ? 4 : active === "website" || active === "sales" ? 6 : 5} line={active === "website" || active === "search" || active === "sales" ? active : "ads"} label="Loading" />;
+        : <PanelSkeleton count={active === "search" || active === "ai" || (active === "website" && !seesSales) ? 4 : active === "website" || active === "sales" ? 6 : 5} line={active === "ai" ? "search" : active === "website" || active === "search" || active === "sales" ? active : "ads"} label="Loading" />;
       // As large as the date range to come (its days on a second line where it is narrow), so nothing moves.
       filter = <div aria-hidden className="h-17 @min-[38rem]:h-[38px] @min-[42rem]:h-17 @min-[51rem]:h-[38px]" />;
     }
@@ -136,7 +137,7 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
       const { sources, timeZone } = state.data;
       const source = (kind: string) => sources.find((s) => s.kind === kind);
       const search = sources.find((s) => s.kind === "SEARCH_CONSOLE" && s.status !== "OFF"); // a site chosen before stays listed, OFF
-      const end = presetEnd(zoneToday(timeZone), active === "search" ? search?.syncedThrough : null);
+      const end = presetEnd(zoneToday(timeZone), active === "search" || active === "ai" ? search?.syncedThrough : null);
       const range = typeof picked === "number" ? presetRange(picked, end) : picked ?? readRange(new URLSearchParams({ from: initialRange.from ?? "", to: initialRange.to ?? "" }), end);
       const changeRange = (r: DateRange) => {
         const days = rangeDays(r);
@@ -148,6 +149,7 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
       const props = { workspaceId, brandId, canManage, onSourceChanged: reload, range };
       panel =
         active === "search" ? <SearchTab {...props} source={search} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
+        : active === "ai" ? <AiTab {...props} />
         : active === "sales" ? <SalesTab {...props} source={source("SHOPIFY_ORDERS")} />
         : active === "posts" ? <PostsTab {...props} source={source("POST_METRICS")} />
         : active === "website" ? <WebsiteTab {...props} seesSales={seesSales} />

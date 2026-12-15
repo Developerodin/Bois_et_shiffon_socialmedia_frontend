@@ -5,18 +5,18 @@
  * ?tab=ads was both ad platforms together and is now Meta's, except with a Google campaign open (viewOf). No React:
  * checked without rendering.
  */
-export type ReportView = "reports" | "website" | "search" | "google-ads" | "ads" | "facebook" | "instagram" | "threads" | "posts" | "sales";
+export type ReportView = "reports" | "website" | "search" | "ai" | "google-ads" | "ads" | "facebook" | "instagram" | "threads" | "posts" | "sales";
 export type ViewGroup = { key: string; label: string; views: readonly ReportView[] };
 
 export const VIEW_LABEL: Record<ReportView, string> = {
-  reports: "SEO & GEO", website: "Website", search: "Search", "google-ads": "Google Ads", ads: "Meta Ads", facebook: "Facebook", instagram: "Instagram", threads: "Threads", posts: "Posts", sales: "Sales",
+  reports: "SEO & GEO", website: "Website", search: "Search", ai: "AI", "google-ads": "Google Ads", ads: "Meta Ads", facebook: "Facebook", instagram: "Instagram", threads: "Threads", posts: "Posts", sales: "Sales",
 };
 /** Hidden 2026-12-14 by owner; take a view out of this list to show it again (its component and tab key stay). */
 export const HIDDEN_VIEWS: readonly ReportView[] = ["posts", "sales"];
 /** The Overview's Sales link shows only while the Sales view is shown. */
 export const SALES_VIEW_SHOWN = !HIDDEN_VIEWS.includes("sales");
 const ALL_GROUPS: readonly ViewGroup[] = [
-  { key: "google", label: "Google", views: ["website", "search"] },
+  { key: "google", label: "Google", views: ["website", "search", "ai"] },
   { key: "meta", label: "Meta", views: ["facebook", "instagram", "threads"] },
   { key: "posts", label: "Posts", views: ["posts"] },
   { key: "sales", label: "Sales", views: ["sales"] },
@@ -29,7 +29,7 @@ export const isChannelView = (v: ReportView): v is (typeof CHANNEL_VIEWS)[number
 /** The Growth reports views a person may open, in page order: each needs its flag and its read permission (the server checks the permission again). */
 export function viewsFor(has: { data: boolean; sales: boolean }): ReportView[] {
   const open: Partial<Record<ReportView, boolean>> = {
-    website: has.data, search: has.data, posts: has.data, facebook: has.data, instagram: has.data, threads: has.data, sales: has.sales,
+    website: has.data, search: has.data, ai: has.data, posts: has.data, facebook: has.data, instagram: has.data, threads: has.data, sales: has.sales,
   };
   return ["reports", ...GROUPS.flatMap((g) => g.views.filter((v) => open[v]))];
 }
