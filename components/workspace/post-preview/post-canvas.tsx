@@ -1,0 +1,59 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
+import { isVertical, PREVIEWS } from "@/components/workspace/post-preview/registry";
+import type { Device, MockProps, PreviewResponse, PreviewView } from "@/components/workspace/post-preview/types";
+import { cn } from "@/lib/utils";
+import type { SpecChannel } from "@/shared";
+
+/**
+ * How wide the simulated post is per view: a phone's column; the platform's desktop feed column; and the post opened on
+ * its own on desktop (Instagram's post window, Facebook's photo viewer, Pinterest's close-up), picture beside the text.
+ */
+const WIDTH: Record<Device, string> = { mobile: "max-w-[375px]", desktop: "max-w-[500px]", expanded: "max-w-[960px]" };
+
+type Media = Pick<MockProps, "failed" | "onFailed" | "nonce">;
+
+/** The account a preview is drawn for: the one asked for, else the post's own, else the first; null without any. */
+export const previewAccount = (d: PreviewResponse, wanted: string | null = null) =>
+  d.accounts.find((a) => a.id === wanted) ?? d.accounts.find((a) => a.id === d.item.connectionId) ?? d.accounts[0] ?? null;
+
+/** How many pictures, frames or videos a version posts, in words: "3 pictures". */
+export function mediaText(view: PreviewView | null): string {
+  const n = view ? (view.video ? 1 : 0) + (view.frames.length || view.pictures.length) : 0;
+  return `${n} ${view?.frames.length ? "frame" : view?.video ? "video" : "picture"}${n === 1 ? "" : "s"}`;
+}
+
+/** One version in its platform's own look, on the canvas: a neutral a step darker than the page, so the white post stands on it. */
+export function PostCanvas({ data, view, name, device, className, phone = false, ...media }: { data: PreviewResponse; view: PreviewView | null; name: string; device: Device; className?: string; /** A plain phone outline around the post. */ phone?: boolean } & Media) {
+  const entry = PREVIEWS[data.item.channel as SpecChannel];
+  const vertical = isVertical(entry, view);
+  const post = !view ? (
+    <p className="text-sm text-muted-foreground">This post has no draft yet. Its agents write the first one.</p>
+  ) : entry ? (
+    // Keyed per version: an opened "more" or the last picture's shape doesn't carry over to another one.
+    <entry.mock key={data.unsaved ? "unsaved" : data.version?.version} view={view} item={data.item} name={name} device={device} {...media} />
+  ) : (
+    // A channel newer than this page (every ContentChannel has a mock today): its posted text.
+    <ChannelPostPreview channel={data.item.channel} posted={{ text: view.text }} />
+  );
+  return (
+    <div className={cn("flex min-w-0 justify-center rounded-card border border-border bg-surface-canvas px-2 py-3 sm:px-6 sm:py-8", className)}>
+      {phone ? (
+        <PhoneOutline className={vertical ? "max-w-[min(391px,calc((100dvh-8rem)*9/16+16px))] min-w-[min(296px,100%)]" : undefined}>{post}</PhoneOutline>
+      ) : (
+        <div className={cn("@container w-full", vertical ? "max-w-[min(420px,calc((100dvh-8rem)*9/16))] min-w-[280px] max-sm:max-w-full" : WIDTH[device])}>{post}</div>
+      )}
+    </div>
+  );
+}
+
+/** A plain phone: an outline only, no platform bar or status bar, since the post is all that is simulated. */
+export function PhoneOutline({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className={cn("h-fit w-full max-w-[391px] rounded-[2rem] border border-control bg-card p-[7px]", className)}>
+      <div className="@container overflow-hidden rounded-[1.5rem]">{children}</div>
+    </div>
+  );
+}

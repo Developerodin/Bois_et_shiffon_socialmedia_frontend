@@ -1,40 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, Copy, History, Info, Pencil, TriangleAlert } from "lucide-react";
-import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import { editorRefusal, postDrawerHref, postEditorHref } from "@/components/workspace/post-editor/editor-access";
+import { mediaText, PostCanvas, previewAccount } from "@/components/workspace/post-preview/post-canvas";
 import { formatOf, isVertical, PREVIEWS } from "@/components/workspace/post-preview/registry";
 import { DRAFT_KEY, readDraft, versionLabel, type Device, type PreviewResponse, type PreviewView, type SavedVersion } from "@/components/workspace/post-preview/types";
+import { mediaFailure, usePostPreview } from "@/components/workspace/post-preview/use-post-preview";
 import { CHANNEL_LABEL, STATUS_LABEL } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { CHANNEL_SPEC, type SpecChannel } from "@/shared";
 
 const DEVICES: { id: Device; label: string }[] = [{ id: "mobile", label: "Mobile" }, { id: "desktop", label: "Desktop" }, { id: "expanded", label: "Expanded" }];
-/**
- * How wide the simulated post is per view: a phone's column; the platform's desktop feed column; and the post opened on
- * its own on desktop (Instagram's post window, Facebook's photo viewer, Pinterest's close-up), picture beside the text.
- */
-const WIDTH: Record<Device, string> = { mobile: "max-w-[375px]", desktop: "max-w-[500px]", expanded: "max-w-[960px]" };
 const deviceOf = (raw: string | null): Device => DEVICES.find((d) => d.id === raw)?.id ?? "mobile";
 const ATTEMPT_WORD: Record<string, string> = { SCHEDULED: "Scheduled", PUBLISHING: "Going out", PUBLISHED: "Published", PENDING_VERIFY: "Check the account", PARTIAL: "Partly posted" };
 const QUALITY: Record<string, string> = { PASS: "Passed", WARN: "Passed with warnings", BLOCKER: "Has blockers" };
 
-/**
- * What a media load error does: the first one in a view fetches the same version again (its keys newly signed: an
- * expired link is the usual cause); any after that shows the placeholder.
- */
-export const mediaFailure = (resignedAlready: boolean): "resign" | "placeholder" => (resignedAlready ? "placeholder" : "resign");
-
-type Load = { state: "loading" } | { state: "failed"; message?: string } | { state: "missing" } | { state: "draftGone" } | { state: "ok"; data: PreviewResponse };
+export { mediaFailure };
 
 /**
  * The Post Preview: what the post will look like on its platform, for one version (or the editor's unsaved draft),
@@ -44,7 +33,6 @@ type Load = { state: "loading" } | { state: "failed"; message?: string } | { sta
  */
 export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { workspaceId: string; brandId: string; postId: string; perms: string[] }) {
   const base = brandBase(workspaceId, brandId);
-  const url = `${base}/content/${encodeURIComponent(postId)}/preview`;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -62,13 +50,6 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${s ? `?${s}` : ""}`);
   }, []);
   const accountParam = params.get("account");
-  const [load, setLoad] = useState<Load>({ state: "loading" });
-  const [tries, setTries] = useState(0);
-  // Media that failed: a first failure fetches the preview again (fresh signed links: an expired link is the usual
-  // cause); only a failure after that shows the placeholder. `resigned`: the fetch again was made for this view.
-  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
-  const resigned = useRef(false);
-  const [nonce, setNonce] = useState(0);
   const [copied, setCopied] = useState<string | null>(null);
 
   const set = useCallback((key: string, value: string | null) => {
@@ -78,43 +59,8 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
     router.replace(`${pathname}?${q.toString()}`, { scroll: false });
   }, [params, pathname, router]);
 
-  const fetchView = useCallback(async (): Promise<Load> => {
-    try {
-      if (draftId) {
-        const draft = readDraft(sessionStorage.getItem(DRAFT_KEY(draftId)), { workspaceId, brandId, postId });
-        if (!draft) return { state: "draftGone" };
-        return { state: "ok", data: await request<PreviewResponse>(url, { method: "POST", body: JSON.stringify({ body: draft.body }) }) };
-      }
-      return { state: "ok", data: await request<PreviewResponse>(v ? `${url}?v=${encodeURIComponent(v)}` : url) };
-    } catch (e) {
-      return e instanceof ApiError && e.status === 404 ? { state: "missing" } : { state: "failed", message: errorMessage(e) };
-    }
-  }, [brandId, draftId, postId, url, v, workspaceId]);
-
-  useEffect(() => {
-    let live = true;
-    setLoad({ state: "loading" });
-    setFailed(new Set());
-    resigned.current = false;
-    void fetchView().then((r) => live && setLoad(r));
-    return () => {
-      live = false;
-    };
-  }, [fetchView, tries]);
-
-  const onFailed = useCallback((key: string) => {
-    if (mediaFailure(resigned.current) === "resign") {
-      resigned.current = true;
-      // The same version again: the same keys, newly signed. Its links replace the old ones in place.
-      void fetchView().then((r) => {
-        if (r.state !== "ok") return setFailed((f) => new Set(f).add(key));
-        setLoad(r);
-        setNonce((n) => n + 1);
-      });
-      return;
-    }
-    setFailed((f) => (f.has(key) ? f : new Set(f).add(key)));
-  }, [fetchView]);
+  const readUnsaved = useCallback(() => readDraft(sessionStorage.getItem(DRAFT_KEY(draftId!)), { workspaceId, brandId, postId }), [draftId, workspaceId, brandId, postId]);
+  const { load, failed, onFailed, nonce, retry } = usePostPreview({ base, postId, version: v, unsaved: draftId ? readUnsaved : undefined });
 
   const back = postDrawerHref(postId);
   const data = load.state === "ok" ? load.data : null;
@@ -124,7 +70,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   const item = data?.item;
   const entry = item ? PREVIEWS[item.channel as SpecChannel] : undefined;
   const vertical = isVertical(entry, view);
-  const account = data?.accounts.find((a) => a.id === accountParam) ?? data?.accounts.find((a) => a.id === item?.connectionId) ?? data?.accounts[0] ?? null;
+  const account = data ? previewAccount(data, accountParam) : null;
   const name = account?.displayName ?? data?.brandName ?? "";
   const label = versionLabel(saved, unsaved);
   const canEdit = !!item && !unsaved && editorRefusal(item, perms) === null;
@@ -177,7 +123,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
       {load.state === "loading" ? (
         <div className="min-h-48"><ListSkeleton label="Loading the preview" rows={4} /></div>
       ) : load.state === "failed" ? (
-        <LoadFailed what="the preview" message={load.message} onRetry={() => setTries((n) => n + 1)} />
+        <LoadFailed what="the preview" message={load.message} onRetry={retry} />
       ) : load.state === "missing" ? (
         <p role="status" className="text-sm">This post or version isn&rsquo;t in this business. It may belong to another one: switch business from the sidebar, then open the link again.</p>
       ) : load.state === "draftGone" ? (
@@ -219,20 +165,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
           )}
           {/* Expanded is a wide layout: the details go under it instead of beside it. */}
           <div className={cn("grid gap-5", !(device === "expanded" && !vertical) && "lg:grid-cols-[minmax(0,1fr)_18rem]")}>
-            {/* The canvas: a neutral a step darker than the page, so the white platform post stands on it. */}
-            <div className="flex min-w-0 justify-center rounded-card border border-border bg-surface-canvas px-2 py-3 sm:px-6 sm:py-8">
-              <div className={cn("@container w-full", vertical ? "max-w-[min(420px,calc((100dvh-8rem)*9/16))] min-w-[280px] max-sm:max-w-full" : WIDTH[device])}>
-                {!view ? (
-                  <p className="text-sm text-muted-foreground">This post has no draft yet. Its agents write the first one.</p>
-                ) : entry ? (
-                  // Keyed per version: an opened "more" or the last picture's shape doesn't carry over to another one.
-                  <entry.mock key={unsaved ? "unsaved" : saved?.version} view={view} item={item} name={name} device={device} failed={failed} onFailed={onFailed} nonce={nonce} />
-                ) : (
-                  // A channel newer than this page (every ContentChannel has a mock today): its posted text.
-                  <ChannelPostPreview channel={item.channel} posted={{ text: view.text }} />
-                )}
-              </div>
-            </div>
+            <PostCanvas data={data} view={view} name={name} device={device} failed={failed} onFailed={onFailed} nonce={nonce} />
             <DetailsPanel data={data} view={view} saved={saved} unsaved={unsaved} byHand={CHANNEL_SPEC[item.channel as SpecChannel]?.provider === null} />
           </div>
         </>
@@ -324,8 +257,6 @@ function DetailsPanel({ data, view, saved, unsaved, byHand }: { data: PreviewRes
   // Read once on mount: open beside the post from lg, folded below it.
   const [wide, setWide] = useState(true);
   useEffect(() => setWide(window.matchMedia("(min-width: 1024px)").matches), []);
-  const media = view ? (view.video ? 1 : 0) + (view.frames.length || view.pictures.length) : 0;
-  const unit = view?.frames.length ? "frame" : view?.video ? "video" : "picture";
   const r = view?.readiness ?? null;
   const count = view ? textCount(data.item.channel, view.text) : null;
   const zone = view?.timeZone ?? "UTC";
@@ -336,7 +267,7 @@ function DetailsPanel({ data, view, saved, unsaved, byHand }: { data: PreviewRes
     <dl className="flex flex-col gap-3">
       <Row term="Version">{unsaved ? "Unsaved edit (not a version yet)" : saved ? `v${saved.version}, ${label.text.toLowerCase()}` : "None"}</Row>
       {saved && !saved.latest && <p className="text-xs text-muted-foreground">Not what publishes: v{data.versions[0]?.version} is the latest draft.</p>}
-      <Row term="Media">{media} {unit}{media === 1 ? "" : "s"}</Row>
+      <Row term="Media">{mediaText(view)}</Row>
       {count && <Row term="Text"><span className={cn("tabular-nums", count.over && "font-medium text-destructive")}>{count.n} / {count.max} characters</span></Row>}
       {byHand && <Row term="Posting">By hand: nothing goes out on its own. Copy the text and download the picture when you post it.</Row>}
       <Row term="Publishing">
