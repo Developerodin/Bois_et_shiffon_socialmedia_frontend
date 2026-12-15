@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { SplitTable, type SplitRow } from "@/components/data/split-table";
 import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
@@ -9,6 +9,7 @@ import { request } from "@/components/settings/api";
 import { LoadError, useLoad } from "@/components/settings/shared";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
+import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
 import { countryName } from "@/lib/country-name";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
@@ -21,6 +22,8 @@ const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short",
 const dayText = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
 const DEVICE: Record<string, string> = { MOBILE: "Phone", DESKTOP: "Computer", TABLET: "Tablet" };
 const PLACE: Record<string, string> = { web: "Google Search (AI Overviews, AI Mode)", webMultimodal: "Multimodal (Lens, Circle to Search)", discover: "Discover" };
+/** Countries shown before "Show all". */
+const FEW = 6;
 const ABOUT = "How the site does in Google's AI Overviews and AI Mode, from Search Console. ChatGPT and the Gemini app aren't in these numbers.";
 
 /** A page as its path; with its host when the list holds several (a domain property covers them all). */
@@ -61,6 +64,7 @@ export function AiTab({ workspaceId, brandId, range, canManage }: { workspaceId:
 
 /** The report itself: pure given its numbers (exported for tests). Null: the days are before Google counted AI results. */
 export function AiReport({ r }: { r: SearchAiDto["report"] }) {
+  const [all, setAll] = useState(false);
   const shown = !!r && (r.totals.impressions > 0 || r.places.length > 0);
   if (!r || !shown) {
     return (
@@ -108,17 +112,25 @@ export function AiReport({ r }: { r: SearchAiDto["report"] }) {
         <SplitTable hideTitle title="Pages shown in AI results" nameHead="Page" columns={columns} rows={rows(r.pages, pageNames(r.pages.map((x) => x.name)))} />
       </PageSection>
 
+      {/* Short, Countries ends level with the two cards beside it; opened, it takes the row and they go under it side by side, so no corner stays empty. */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @min-[62rem]/site:grid-cols-2">
-        <PageSection id="ai-countries" title="Countries">
-          <SplitTable hideTitle title="Countries" nameHead="Country" columns={columns} rows={rows(r.countries, (c) => (c === "ZZZ" ? "Unknown" : countryName(c)))} />
+        <div className={cn("grid grid-cols-[minmax(0,1fr)]", all && "@min-[62rem]/site:col-span-full")}>
+        <PageSection id="ai-countries" title="Countries" className="flex flex-col items-start gap-3 [&>[data-draw]]:w-full">
+          <SplitTable hideTitle title="Countries" nameHead="Country" columns={columns} rows={rows(all ? r.countries : r.countries.slice(0, FEW), (c) => (c === "ZZZ" ? "Unknown" : countryName(c)))} />
+          {r.countries.length > FEW ? (
+            <Button size="sm" variant="outline" aria-expanded={all} onClick={() => setAll((a) => !a)} className="print:hidden">{all ? "Show fewer" : `Show all ${r.countries.length}`}</Button>
+          ) : null}
         </PageSection>
-        <div className="flex min-w-0 flex-col gap-4">
+        </div>
+        <div className={cn("flex min-w-0 flex-col gap-4", all && "@min-[62rem]/site:col-span-full @min-[62rem]/site:grid @min-[62rem]/site:grid-cols-2")}>
           <PageSection id="ai-devices" title="Devices">
             <SplitTable hideTitle title="Devices" nameHead="Device" columns={columns} rows={rows(r.devices, (d) => DEVICE[d] ?? d)} />
           </PageSection>
+          <div className="grid flex-1 grid-cols-[minmax(0,1fr)]">
           <PageSection id="ai-places" title="Where the AI results were">
             <SplitTable hideTitle title="Where the AI results were" nameHead="Place" columns={columns} rows={rows(r.places, (x) => PLACE[x] ?? x)} />
           </PageSection>
+          </div>
         </div>
       </div>
     </>

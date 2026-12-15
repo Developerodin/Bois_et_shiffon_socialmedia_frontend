@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/performance", useSearchParams: () => new URLSearchParams("") }));
@@ -30,6 +30,13 @@ describe("the AI tab's report", () => {
     expect(text(null)).toContain("Pick later days");
     cleanup();
     expect(text({ ...report, totals: f(0, 0), places: [], pages: [] })).toContain("Google has no AI results for this site");
+  });
+  it("shows six countries, and the rest on asking", () => {
+    const many = ["FR", "CA", "BE", "US", "CH", "MA", "IN"].map((name) => ({ name, ...f(1, 10) }));
+    const { getByRole, queryByText } = render(<AiReport r={{ ...report, countries: many }} />);
+    expect(queryByText("India")).toBeNull();
+    fireEvent.click(getByRole("button", { name: "Show all 7" }));
+    expect(queryByText("India")).not.toBeNull();
   });
   it("names pages by path, with the host only when there are several", () => {
     expect(pageNames(["https://x.fr/a"])("https://x.fr/a?b=1")).toBe("/a?b=1");

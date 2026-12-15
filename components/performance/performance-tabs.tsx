@@ -159,7 +159,7 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
   }
 
   return (
-    <div data-print-root className="mx-auto flex max-w-[100rem] flex-col gap-4">
+    <div data-print-root className="flex flex-col gap-4">
       {page === "ads" ? (
         <PageHeader title={navFor("/ads").title}>Google Ads and Meta Ads: spend, results, budgets and campaigns.</PageHeader>
       ) : (
