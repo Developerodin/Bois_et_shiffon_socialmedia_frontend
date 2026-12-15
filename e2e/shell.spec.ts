@@ -91,8 +91,8 @@ test.describe("owner", () => {
     const names = (await page.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
     await page.keyboard.press("Escape");
 
-    // The switcher shows the business's initial, then its name; the panel's "Working on" line names the business it is talking about.
-    const showing = (name: string) => expect(switcher).toHaveText(new RegExp(`${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+    // The switcher shows the business's initial, then its name (and its action, for screen readers); the panel's "Working on" line names the business it is talking about.
+    const showing = (name: string) => expect(switcher).toHaveText(new RegExp(`${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(, select business)?$`));
     const chip = panel(page).getByText("Working on", { exact: false });
     const choose = async (i: number) => {
       await switcher.click();
