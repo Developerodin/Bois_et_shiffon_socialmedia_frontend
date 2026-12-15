@@ -594,8 +594,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   }, [base]);
   // List, Month or Preview, remembered per browser; read after mount so the server render and the first client render agree.
   // A link's ?at= opens Month for this visit only (set, not saved).
-  // Keep this call above the ?at= effect below: the hook sets the saved view first, then that effect overrides it for the visit.
-  const { value: storedView, set: setView, pick: pickView } = useStoredChoice<CalendarView>(VIEW_KEY, parseCalendarView, "list");
+  // The ?at= effect below waits for `viewLoaded`: the saved view lands first, then the link overrides it for the visit.
+  const { value: storedView, set: setView, pick: pickView, loaded: viewLoaded } = useStoredChoice<CalendarView>(VIEW_KEY, parseCalendarView, "list");
   const view = offeredView(storedView, previewOn);
   // Month and Preview both read a month and page through months; what is the grid's alone asks for "month".
   const byMonth = view !== "list";
@@ -624,13 +624,13 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // Each ?at= is applied once: a zone that lands or changes later doesn't move a month the person has since paged.
   const atApplied = useRef<string | null>(null);
   useEffect(() => {
-    if (!at || atApplied.current === at) return;
+    if (!at || !viewLoaded || atApplied.current === at) return;
     const hit = /^(\d{4})-(\d{2})$/.exec(at);
     if (!hit && (brandZone === undefined || Number.isNaN(Date.parse(at)))) return;
     atApplied.current = at;
     setView("month");
     setMonth(hit ? { y: Number(hit[1]), m: Number(hit[2]) - 1 } : zoneMonth(new Date(at), zone));
-  }, [at, brandZone, zone, setView]);
+  }, [at, viewLoaded, brandZone, zone, setView]);
   // "Show on calendar" pressed on this page: ?at= may already name that date, so the address alone can't say it was pressed again.
   useEffect(() => {
     const show = (e: Event) => {
