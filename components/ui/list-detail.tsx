@@ -2,7 +2,8 @@
 
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { focusSectionHeading, PageSection } from "@/components/ui/page-section";
-import { cn } from "@/lib/utils";
+
+export { ListRow } from "@/components/ui/list-row";
 
 /**
  * A list card beside the open item (Quotes, Blog): two panes from a 48rem page column (`@3xl`), stacked below it. The
@@ -28,26 +29,6 @@ export function ListCard({ id, title, description, top, children }: { id: string
       {top ? <div className="px-5 pb-3 pt-1">{top}</div> : null}
       <ul className="flex flex-col">{children}</ul>
     </PageSection>
-  );
-}
-
-/** One row of a ListCard: a button that opens the item; the open one is tinted and marked `aria-current`. */
-export function ListRow({ selected, onSelect, className, children }: { selected: boolean; onSelect: () => void; className?: string; children: ReactNode }) {
-  return (
-    <li>
-      <button
-        type="button"
-        aria-current={selected ? "true" : undefined}
-        onClick={onSelect}
-        className={cn(
-          "flex w-full gap-2 px-5 py-3 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:py-3.5",
-          selected && "bg-accent hover:bg-accent",
-          className,
-        )}
-      >
-        {children}
-      </button>
-    </li>
   );
 }
 

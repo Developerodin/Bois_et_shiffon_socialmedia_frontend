@@ -88,6 +88,29 @@ export const NAV: readonly NavEntry[] = [
 
 ];
 
+/**
+ * Which sidebar agent each backend agent's work shows under (owner, 2026-12-14). Every backend agent the Overview lists
+ * needs a line here; one without shows under its own name alone.
+ */
+export const AGENT_PERSONA: Readonly<Record<string, AgentKey>> = {
+  research: "wave",
+  scout: "wave",
+  planner: "wave",
+  brief: "wave",
+  creator: "wave",
+  quality: "wave",
+  seo: "surge",
+  geo: "surge",
+  analyst: "surge",
+  competitors: "drift",
+};
+
+/** The sidebar's name for a backend agent ("Wave" for scout), or null for one AGENT_PERSONA doesn't know. */
+export function personaLabel(agentKey: string): string | null {
+  const id = Object.hasOwn(AGENT_PERSONA, agentKey) ? AGENT_PERSONA[agentKey] : null;
+  return NAV.find((e) => e.group === "agent" && e.id === id)?.label ?? null;
+}
+
 type SidebarGroup = { id: "main" | "create" | "customers"; label: string | null; entries: NavEntry[] };
 
 /** Whether an entry shows: its flag is on and the role holds one of its perms (no `perms` given: no perm filter). */
