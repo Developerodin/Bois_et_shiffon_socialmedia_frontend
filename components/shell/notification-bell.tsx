@@ -365,7 +365,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
                 aria-pressed={filter === f}
                 onClick={() => setFilter(f)}
                 className={cn(
-                  "rounded-full border px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "rounded-control border px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11",
                   filter === f ? "border-control bg-accent font-medium text-foreground" : "border-transparent text-muted-foreground hover:bg-accent",
                 )}
               >

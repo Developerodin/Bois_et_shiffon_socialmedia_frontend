@@ -56,7 +56,7 @@ export function TaskAttachments({ base, task, roles, canEdit, slots }: { base: s
     <label
       htmlFor={`${inputId}-${role}`}
       aria-disabled={uploadOff || undefined}
-      className="inline-flex h-8 cursor-pointer items-center gap-2 self-start rounded-full border border-input px-3 text-xs font-medium hover:bg-muted focus-within:ring-2 focus-within:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-50 pointer-coarse:h-11"
+      className="inline-flex h-8 cursor-pointer items-center gap-2 self-start rounded-control border border-control bg-card px-3 text-xs font-medium hover:bg-muted focus-within:ring-2 focus-within:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-50 pointer-coarse:h-11"
     >
       <Upload className="size-4" aria-hidden="true" />
       {uploading === role ? "Uploading…" : `Upload ${ROLE_LABEL[role].toLowerCase()} screenshot`}
@@ -206,7 +206,7 @@ export function TaskFiles({ base, task, canEdit }: { base: string; task: TaskDet
                   </span>
                 </span>
                 {/* A signed link, valid for an hour, sent as a download; the peek reads the task again on any change, which renews it. */}
-                <a href={f.url} download rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11">
+                <a href={f.url} download rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-control px-2 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11">
                   <Download className="size-4" aria-hidden="true" />
                   Download<span className="sr-only"> {f.fileName}</span>
                 </a>
@@ -231,7 +231,7 @@ export function TaskFiles({ base, task, canEdit }: { base: string; task: TaskDet
           <label
             htmlFor={inputId}
             aria-disabled={uploading || files.length >= TASK_FILES_MAX || undefined}
-            className="inline-flex h-8 cursor-pointer items-center gap-2 self-start rounded-full border border-input px-3 text-xs font-medium hover:bg-muted focus-within:ring-2 focus-within:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-50 pointer-coarse:h-11"
+            className="inline-flex h-8 cursor-pointer items-center gap-2 self-start rounded-control border border-control bg-card px-3 text-xs font-medium hover:bg-muted focus-within:ring-2 focus-within:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-50 pointer-coarse:h-11"
           >
             <Upload className="size-4" aria-hidden="true" />
             {uploading ? "Uploading…" : "Upload file"}

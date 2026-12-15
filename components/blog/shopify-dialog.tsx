@@ -60,7 +60,7 @@ export function ShopifyPreviewBody({ action, preview }: { action: ArticleShopify
             {p.links.map((l) => (
               <li key={l}>
                 {httpHref(l) ? <a href={httpHref(l)!} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{l}</a> : l}
-                {p.externalLinks.includes(l) ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-medium">Outside your website</span> : null}
+                {p.externalLinks.includes(l) ? <span className="ml-2 rounded-badge bg-muted px-2 py-0.5 text-xs font-medium">Outside your website</span> : null}
               </li>
             ))}
           </ul>

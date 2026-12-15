@@ -26,7 +26,7 @@ export default async function AdminWorkspaceProjects({ params }: { params: Promi
           <div key="m" className="flex flex-wrap gap-1">
             {b.members.length
               ? b.members.map((m) => (
-                  <Link key={m.userId} href={`/admin/people/${m.userId}`} prefetch={false} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Link key={m.userId} href={`/admin/people/${m.userId}`} prefetch={false} className="rounded-badge focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <StatusBadge>{`${m.name ?? m.email}: ${m.role}`}</StatusBadge>
                   </Link>
                 ))

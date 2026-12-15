@@ -46,7 +46,7 @@ export default async function AdminPeople({ searchParams }: { searchParams: Prom
           <div key="w" className="flex max-w-sm flex-wrap gap-1">
             {u.workspaces.length
               ? u.workspaces.map((w) => (
-                  <Link key={w.id} href={`/admin/workspaces/${w.id}/people`} prefetch={false} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Link key={w.id} href={`/admin/workspaces/${w.id}/people`} prefetch={false} className="rounded-badge focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <StatusBadge>{w.name}</StatusBadge>
                   </Link>
                 ))

@@ -172,7 +172,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
           // Companies read afresh: customer counts change with every customer saved, merged or erased here.
           onClick={() => (setView(v), setCreatingCompany(false), v === "companies" && reloadCompanies())}
           className={cn(
-            "rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2",
+            "rounded-control border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11",
             v === view ? "border-control bg-accent text-foreground" : "border-border text-muted-foreground hover:text-foreground",
           )}
         >

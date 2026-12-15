@@ -28,7 +28,7 @@ export function FilterSelect({ label, value, options, onChange, fill = false, di
         // Marks a control that changes only what is shown (the Settings read-only check skips it).
         data-filter=""
         className={cn(
-          "inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full border bg-card pl-3 pr-2 text-xs font-medium transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted pointer-coarse:h-11 pointer-coarse:text-sm",
+          "inline-flex h-8 min-w-0 items-center gap-1.5 rounded-control border bg-card pl-3 pr-2 text-xs font-medium transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted pointer-coarse:h-11 pointer-coarse:text-sm",
           on ? "border-control text-foreground ring-1 ring-inset ring-control" : "border-input text-muted-foreground",
           fill ? "w-full" : "max-w-56",
         )}

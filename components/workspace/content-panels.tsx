@@ -400,7 +400,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <StatusBadge status={o.decision}>{DECISION[o.decision]}</StatusBadge>
                   {o.timing && <span className="text-muted-foreground">{o.timing}</span>}
-                  {o.status !== "NEW" && <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">{o.status === "SHORTLISTED" ? "Shortlisted" : o.status === "PLANNED" ? "Planned" : "Dismissed"}</span>}
+                  {o.status !== "NEW" && <span className="rounded-badge border border-border px-2 py-0.5 text-muted-foreground">{o.status === "SHORTLISTED" ? "Shortlisted" : o.status === "PLANNED" ? "Planned" : "Dismissed"}</span>}
                 </div>
                 <p className="text-sm font-medium">{translated?.get(o.id)?.title ?? o.title}</p>
                 <p className="text-sm text-muted-foreground">{translated?.get(o.id)?.summary ?? o.summary}</p>
@@ -913,7 +913,7 @@ function FiltersMenu({ count, onClear, labelClassName, children }: { count: numb
         <SlidersHorizontal aria-hidden="true" />
         <span className={labelClassName}>Filters</span>
         {count > 0 && (
-          <span className="rounded-full bg-foreground px-1.5 text-xs leading-5 text-background tabular-nums">
+          <span className="rounded-badge bg-foreground px-1.5 text-xs leading-5 text-background tabular-nums">
             {count}
             <span className="sr-only"> on</span>
           </span>

@@ -163,7 +163,7 @@ function Figures({ summary, items, conns }: { summary: ChannelSummary[]; items: 
 // columns line up whatever a row holds; a stacked card under that. The minimums add up to ~51.5rem with the gaps.
 const ROW =
   "grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-2 py-3 @min-[54rem]/social:gap-x-5 @min-[54rem]/social:min-h-[5.25rem] @min-[54rem]/social:grid-cols-[minmax(9.5rem,1.05fr)_minmax(8.75rem,0.9fr)_minmax(10rem,2fr)_minmax(7.5rem,0.95fr)_minmax(8.25rem,0.8fr)_1.25rem] @min-[54rem]/social:items-center";
-const ACTION = "relative z-10 inline-flex h-6 items-center rounded-full border border-border bg-card px-2.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const ACTION = "relative z-10 inline-flex h-6 items-center rounded-control border border-control bg-card px-2.5 text-xs pointer-coarse:h-11 font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 // Manage is secondary: a quiet text action beside the badge, shown on the row's hover or its own focus where a pointer
 // can hover; on touch screens (no hover) it always shows.
 const GHOST = "relative z-10 rounded px-1 text-xs text-muted-foreground underline-offset-4 transition-opacity hover:text-foreground hover:underline focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100";
@@ -219,7 +219,7 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
         )}
         {/* Owner answer 6: future posts planned here can't go out until the channel is connected; they stay drafts. */}
         {cut > 0 && (
-          <Link href={calendarHref({ channel: row.filter })} aria-label={`${row.label}: ${cut} planned ${cut === 1 ? "post" : "posts"} can't go out, the channel isn't connected`} className={`${ROW_LINK} rounded-full`}>
+          <Link href={calendarHref({ channel: row.filter })} aria-label={`${row.label}: ${cut} planned ${cut === 1 ? "post" : "posts"} can't go out, the channel isn't connected`} className={`${ROW_LINK} rounded-badge`}>
             <StatusBadge tone="warn">{cut} planned, not connected</StatusBadge>
           </Link>
         )}
@@ -248,7 +248,7 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
       </div>
       <div className="flex items-center justify-end">
         {awaiting ? (
-          <Link href={calendarHref({ channel: row.filter, status: "awaiting" })} aria-label={`${row.label}: ${awaiting} awaiting approval`} className={`${ROW_LINK} rounded-full`}>
+          <Link href={calendarHref({ channel: row.filter, status: "awaiting" })} aria-label={`${row.label}: ${awaiting} awaiting approval`} className={`${ROW_LINK} rounded-badge`}>
             <StatusBadge tone="info">{awaiting} awaiting approval</StatusBadge>
           </Link>
         ) : (

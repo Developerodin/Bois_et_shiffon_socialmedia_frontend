@@ -778,7 +778,7 @@ function ContextPane({
           {/* Wraps under the heading where the panel is narrow, rather than clipping the link. */}
           <div className="flex flex-wrap items-baseline justify-between gap-x-2">
             <h2 id="docs-h" className="flex items-center gap-2 text-sm font-semibold">
-              Documents <span className="rounded-full bg-muted px-1.5 text-xs font-normal text-muted-foreground">{docs?.docs.filter((d) => d.latest).length ?? 0}</span>
+              Documents <span className="rounded-badge bg-muted px-1.5 text-meta text-muted-foreground">{docs?.docs.filter((d) => d.latest).length ?? 0}</span>
             </h2>
             {/* Business context left the sidebar (owner, 2026-12-14): its page from here. */}
             <Link href="/context" className="whitespace-nowrap rounded py-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -814,7 +814,7 @@ function ContextPane({
         {show.competitors && (
         <section aria-labelledby="comp-h" className="px-5 py-4">
           <h2 id="comp-h" className="flex items-center gap-2 text-sm font-semibold">
-            Competitors {reportsReady && <span className="rounded-full bg-muted px-1.5 text-xs font-normal text-muted-foreground">{competitors.length}</span>}
+            Competitors {reportsReady && <span className="rounded-badge bg-muted px-1.5 text-meta text-muted-foreground">{competitors.length}</span>}
           </h2>
           <LoadGate ready={reportsReady} failed={reportsFailed} what="competitors" onRetry={onRetry} rows={1} className="mt-2">
           {competitors.length ? (
@@ -845,7 +845,7 @@ function ContextPane({
           {connections?.length ? (
             <ul className="mt-2 flex flex-wrap gap-1.5">
               {connections.map((c) => (
-                <li key={c.id} className={cn("rounded-full border px-2.5 py-0.5 text-xs", c.status === "ACTIVE" ? "border-border" : "border-destructive/50 text-destructive")}>
+                <li key={c.id} className={cn("rounded-badge border px-2.5 py-0.5 text-xs", c.status === "ACTIVE" ? "border-border" : "border-destructive/50 text-destructive")}>
                   {c.status === "ACTIVE" ? c.displayName : <Link href="/settings?tab=connections" className="rounded underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{c.displayName} · reconnect</Link>}
                 </li>
               ))}
@@ -1693,7 +1693,7 @@ function AgentsFeed({
             <span className="block text-sm font-semibold">{p.name} agent</span>
             <span className="block truncate text-xs text-muted-foreground">{p.persona}</span>
           </span>
-          <span className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1 rounded-badge border border-border px-2 py-0.5 text-xs text-muted-foreground">
             <Lock className="size-3" aria-hidden="true" /> Soon
           </span>
         </li>

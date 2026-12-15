@@ -90,7 +90,7 @@ function Variants({ items, onOpenPost }: { items: ContentItem[]; onOpenPost: (id
         </p>
         <div role="group" aria-label="Channel version" className="flex flex-wrap gap-1">
           {items.map((p) => (
-            <button key={p.id} type="button" aria-pressed={p.id === current.id} onClick={() => setShown(p.id)} className={cn("rounded-full border px-2.5 py-0.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", p.id === current.id ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted")}>
+            <button key={p.id} type="button" aria-pressed={p.id === current.id} onClick={() => setShown(p.id)} className={cn("rounded-control border px-2.5 py-0.5 text-xs font-medium pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", p.id === current.id ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted")}>
               {CHANNEL_LABEL[p.channel] ?? p.channel}
             </button>
           ))}

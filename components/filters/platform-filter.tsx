@@ -123,7 +123,7 @@ export function PlatformFilter({
         aria-describedby={selected.length > 1 ? `${id}-chosen` : undefined}
         onClick={() => (open ? close(false) : setOpen(true))}
         className={cn(
-          "inline-flex h-8 min-w-0 max-w-56 items-center gap-1.5 rounded-full border bg-card pl-3 pr-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted pointer-coarse:h-11 pointer-coarse:text-sm",
+          "inline-flex h-8 min-w-0 max-w-56 items-center gap-1.5 rounded-control border bg-card pl-3 pr-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted pointer-coarse:h-11 pointer-coarse:text-sm",
           on ? "border-control text-foreground ring-1 ring-inset ring-control" : "border-input text-muted-foreground",
         )}
       >
@@ -257,7 +257,7 @@ export function PlatformChips({ selected, onChange, fallback, className }: { sel
               onChange(selected.filter((s) => s !== v));
               setFocusAt(focusAfterRemove(i, selected.length));
             }}
-            className="inline-flex h-7 items-center gap-1 rounded-full border border-control bg-card pl-2.5 pr-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-9"
+            className="inline-flex h-7 items-center gap-1 rounded-control border border-control bg-card pl-2.5 pr-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11"
           >
             {platformLabel(v)}
             <X aria-hidden className="size-3.5 text-muted-foreground" />
@@ -293,7 +293,7 @@ export function PlatformQuickChips({ options, selected, onChange, className }: {
               aria-label={`${o.label}, ${o.count} ${o.count === 1 ? "idea" : "ideas"}`}
               onClick={() => onChange(toggleValue(selected, o.value))}
               className={cn(
-                "inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center",
+                "inline-flex h-8 items-center gap-1 rounded-control border px-2.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center",
                 on ? "border-control bg-card text-foreground ring-1 ring-inset ring-control" : "border-input bg-card text-muted-foreground",
               )}
             >

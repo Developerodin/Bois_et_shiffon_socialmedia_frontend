@@ -1269,8 +1269,8 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
                 <span className="font-medium">{d.by}</span> {VERDICT[d.verdict]} {d.version ? `v${d.version}` : "an earlier draft"}
                 {d.override && ` anyway: ${d.override.join(", ")}`}
                 <span className="text-muted-foreground"> · {fmt(d.at)}</span>
-                {d.byClient && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{d.verdict === "APPROVED" ? "Approved by client" : "Client"}</span>}
-                {d.verdict === "APPROVED" && !d.current && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">no longer valid</span>}
+                {d.byClient && <span className="ml-2 rounded-badge bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{d.verdict === "APPROVED" ? "Approved by client" : "Client"}</span>}
+                {d.verdict === "APPROVED" && !d.current && <span className="ml-2 rounded-badge bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">no longer valid</span>}
               </span>
               {d.note && <span className="text-muted-foreground">&ldquo;{d.note}&rdquo;</span>}
             </li>

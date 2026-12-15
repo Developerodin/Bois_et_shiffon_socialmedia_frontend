@@ -41,7 +41,7 @@ export function RoleCard({ workspaceId, role: r, canEdit, canDelete, heldNote, c
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h4 className="font-display text-base font-medium leading-tight tracking-tight">{r.name}</h4>
-            <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+            <span className="rounded-badge border border-border px-2 py-0.5 text-xs text-muted-foreground">
               {r.isSystem ? "Built-in" : "Custom"}
             </span>
           </div>

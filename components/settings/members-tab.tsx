@@ -138,7 +138,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   function roleControl(m: Member) {
     if (m.isPrimaryOwner)
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs font-medium text-foreground">
+        <span className="inline-flex items-center gap-1.5 rounded-badge border border-border px-2 py-0.5 text-xs font-medium text-foreground">
           <Crown aria-hidden className="size-3.5 text-primary" /> Primary owner
         </span>
       );

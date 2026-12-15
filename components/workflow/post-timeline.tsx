@@ -63,7 +63,7 @@ export function PostTimeline({ base, itemId, refreshKey, onShown, needsPerson = 
                 <li key={a.runId} className="flex flex-col">
                   <span className="flex items-center gap-2">
                     <span className="font-medium">{line.name}</span>
-                    <span className={cn("rounded-full px-2 py-0.5 text-xs", a.status === "FAILED" ? "bg-destructive/10 text-destructive" : "bg-muted")}>{line.state}</span>
+                    <span className={cn("rounded-badge px-2 py-0.5 text-xs", a.status === "FAILED" ? "bg-destructive/10 text-destructive" : "bg-muted")}>{line.state}</span>
                     <span className="ml-auto text-xs text-muted-foreground">{times.fmt(a.lastAt)}</span>
                   </span>
                   <span className="text-xs text-muted-foreground">{a.message}</span>

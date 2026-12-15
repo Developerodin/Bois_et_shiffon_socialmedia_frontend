@@ -81,7 +81,7 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="preview-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">Preview</h2>
         {kind === "pictures" && min > 1 && (
-          <span className={cn("rounded-full border px-2 py-0.5 text-xs font-medium", counted.usable < min ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-border bg-muted text-muted-foreground")}>
+          <span className={cn("rounded-badge border px-2 py-0.5 text-xs font-medium", counted.usable < min ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-border bg-muted text-muted-foreground")}>
             {counted.usable} / {min} minimum
           </span>
         )}
@@ -217,7 +217,7 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
         {pictureChips(p.key, at, total, provider, maxImages).length > 0 && (
           <ul aria-label={`About picture ${at + 1}`} className="flex flex-wrap gap-1">
             {pictureChips(p.key, at, total, provider, maxImages).map((c) => (
-              <li key={c} className={cn("rounded-full border px-2 py-0.5 text-xs", c === "Cover" ? "border-border bg-background" : "border-destructive/40 bg-destructive/10 text-destructive")}>{c}</li>
+              <li key={c} className={cn("rounded-badge border px-2 py-0.5 text-xs", c === "Cover" ? "border-border bg-background" : "border-destructive/40 bg-destructive/10 text-destructive")}>{c}</li>
             ))}
           </ul>
         )}

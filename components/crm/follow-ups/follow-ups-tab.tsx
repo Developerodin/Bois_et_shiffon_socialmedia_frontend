@@ -100,7 +100,7 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
           aria-pressed={c.filter === filter}
           onClick={() => setFilter(c.filter)}
           className={cn(
-            "rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2",
+            "rounded-control border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11",
             c.filter === filter ? "border-control bg-accent text-foreground" : "border-border text-muted-foreground hover:text-foreground",
           )}
         >

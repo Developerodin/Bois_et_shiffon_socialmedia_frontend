@@ -59,7 +59,7 @@ export function WorkflowActivity({ base }: { base: string }) {
         <span className="text-xs text-muted-foreground">{stage ?? row.status}</span>
         {/* Each part stays on one line; on a phone the row wraps between them, never inside one. */}
         <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5", w.status === "FAILED" ? "bg-destructive/10 text-destructive" : "bg-muted")}>{ACTIVITY_STATE[w.status]}</span>
+          <span className={cn("whitespace-nowrap rounded-badge px-2 py-0.5", w.status === "FAILED" ? "bg-destructive/10 text-destructive" : "bg-muted")}>{ACTIVITY_STATE[w.status]}</span>
           <span className="whitespace-nowrap text-muted-foreground">Started {timeAgo(w.createdAt)}</span>
           <span className="ml-auto whitespace-nowrap text-primary-strong">View workflow →</span>
         </span>

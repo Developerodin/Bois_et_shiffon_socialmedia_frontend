@@ -114,7 +114,7 @@ function AdvancedLog({ events, zones }: { events: AgentEvent[]; zones: BrandTime
         <div id="adv-log" className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {LEVELS.map((l) => (
-              <button key={l} type="button" aria-pressed={levels.has(l)} onClick={() => toggle(l)} className={cn("rounded-full border px-2.5 py-0.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", levels.has(l) ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted")}>
+              <button key={l} type="button" aria-pressed={levels.has(l)} onClick={() => toggle(l)} className={cn("rounded-control border px-2.5 py-0.5 text-xs font-medium pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", levels.has(l) ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted")}>
                 {LEVEL_LABEL[l]} <span className="tabular-nums">{counts[l]}</span>
               </button>
             ))}

@@ -117,7 +117,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
           {source === "website" && view.website ? (
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-medium">{view.name} · Website</span>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{siteLabel(view.website)}</span>
+              <span className="rounded-badge bg-muted px-2 py-0.5 text-xs text-muted-foreground">{siteLabel(view.website)}</span>
             </p>
           ) : null}
           <div className="max-h-[60vh] overflow-y-auto p-2">
