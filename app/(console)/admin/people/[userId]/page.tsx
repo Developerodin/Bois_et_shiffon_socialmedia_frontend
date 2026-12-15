@@ -23,6 +23,7 @@ export default async function AdminPerson({ params }: { params: Promise<{ userId
   const { userId } = await params;
   const p = await serverFetch<AdminPerson>(api`/api/v1/admin/people/${userId}`);
   const audit = p.audit;
+  const actions = p.actions ?? []; // missing from a server older than this page
 
   return (
     <>
@@ -40,8 +41,8 @@ export default async function AdminPerson({ params }: { params: Promise<{ userId
       <PageSection
         id="account"
         title="Account"
-        description={!p.actions.length ? noActions(p.user) : p.user.status === "DISABLED" ? "Suspended: they can’t sign in. Reactivate it before sending a password link." : "They can sign in. Anything you do here is recorded in the platform log, not in their workspaces’ logs."}
-        actions={p.actions.length ? <PersonActions person={p.user} actions={p.actions} soleOwnerOf={p.soleOwnerOf} /> : undefined}
+        description={!actions.length ? noActions(p.user) : p.user.status === "DISABLED" ? "Suspended: they can’t sign in. Reactivate it before sending a password link." : "They can sign in. Anything you do here is recorded in the platform log, not in their workspaces’ logs."}
+        actions={actions.length ? <PersonActions person={p.user} actions={actions} soleOwnerOf={p.soleOwnerOf} /> : undefined}
       />
 
       <Section id="workspaces" title="Workspaces and what they can do" description="Their role in each workspace and project, and every permission it gives them there, with the role that grants it.">

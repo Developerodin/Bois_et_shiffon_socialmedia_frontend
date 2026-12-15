@@ -116,6 +116,19 @@ describe("a person's account actions", () => {
   });
 });
 
+describe("a server older than these pages", () => {
+  it("still shows the people, without the workspace choices", async () => {
+    sf.serverFetch.mockResolvedValue({ ...paged, rows: [] });
+    expect(await html(await AdminPeoplePage({ searchParams: Promise.resolve({}) }))).toContain("All workspaces");
+  });
+  it("still shows a person, without the actions", async () => {
+    sf.serverFetch.mockResolvedValue({ lastSignIn: null, runsStarted: 0, workspaces: [], audit: [], user: { id: "u1", email: "ana@example.com", name: "Ana", status: "ACTIVE", isPlatformAdmin: false, createdAt: "2026-12-01T00:00:00Z", signIn: ["password"] } });
+    const out = await html(await AdminPersonPage({ params: Promise.resolve({ userId: "u1" }) }));
+    expect(out).toContain("This account can’t be changed.");
+    expect(out).not.toContain(">Suspend<");
+  });
+});
+
 describe("text held back in the platform-wide Logs", () => {
   const row = (over: Partial<AdminLogRow>): AdminLogRow => ({ id: "r1", at: "2026-12-15T10:00:00Z", workspaceId: "w1", brandId: null, userId: null, who: null, workspace: "Shop a", brand: null, ...over });
   const logs = async (kind: AdminLogsResponse["kind"], rows: AdminLogRow[], query: Record<string, string>) => {

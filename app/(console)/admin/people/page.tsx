@@ -23,7 +23,8 @@ export default async function AdminPeople({ searchParams }: { searchParams: Prom
       </PageHeader>
       <div className="flex flex-wrap items-center gap-3">
         <SearchBox placeholder="Search by name or email" value={q.q} hidden={{ ws: q.ws }} />
-        <ActivityPickers ws={q.ws} options={p} hidden={{ q: q.q }} person={false} />
+        {/* A server older than this page sends no workspaces. */}
+        <ActivityPickers ws={q.ws} options={{ workspaces: p.workspaces ?? [] }} hidden={{ q: q.q }} person={false} />
       </div>
       {page > 1 && p.rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
