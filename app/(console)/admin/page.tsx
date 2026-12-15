@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { AdminOverview as Overview, AdminTrend, TrendMetric } from "@/shared";
+import { OVERVIEW_MAX_DAYS, type AdminOverview as Overview, type AdminTrend, type TrendMetric } from "@/shared";
 import { HealthRows, HealthSkeleton } from "@/components/admin/health-rows";
 import { LogTable } from "@/components/admin/log-table";
 import { readOverview, type OverviewQuery } from "@/components/admin/overview-range";
@@ -23,10 +23,10 @@ const dollars = (v: number) => `$${v.toFixed(v >= 100 || v === 0 ? 0 : v >= 1 ? 
 const rupees = (v: number, fx: Fx) => (fx && v ? ` (₹${(v * fx.rate).toFixed(v * fx.rate >= 100 ? 0 : 2)})` : "");
 const more = "text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline pointer-coarse:py-3.5";
 
-const TRENDS: Record<TrendMetric, { label: string; unit: string; about: string; empty: string }> = {
-  ai: { label: "AI usage", unit: "AI calls", about: "AI calls each day.", empty: "No AI calls in this period." },
-  active: { label: "Active users", unit: "active users", about: "People who opened a page each day, platform admins left out.", empty: "No one opened a page in this period." },
-  workspaces: { label: "Workspaces", unit: "workspaces", about: "Workspaces at the end of each day.", empty: "No workspaces in this period." },
+const TRENDS: Record<TrendMetric, { label: string; title: string; unit: string; about: string; empty: string }> = {
+  ai: { label: "AI usage", title: "AI usage per day", unit: "AI calls", about: "AI calls each day.", empty: "No AI calls in this period." },
+  active: { label: "Active users", title: "Active users per day", unit: "active users", about: "People who opened a page each day, platform admins left out.", empty: "No one opened a page in this period." },
+  workspaces: { label: "Workspaces", title: "Workspaces at the end of each day", unit: "workspaces", about: "Workspaces at the end of each day.", empty: "No workspaces in this period." },
 };
 
 /** The console's front page. Each part that fails says so in its own place; the rest of the page still shows. */
@@ -39,8 +39,9 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
   // Every server version has this route: 403 or 404 here means the person is no longer a platform admin.
   if (!overview.ok && (overview.status === 403 || overview.status === 404)) notFound();
 
-  const refused = [overview, trend].find((r) => !r.ok && r.status === 422);
-  const problem = refused && !refused.ok ? (refused.detail ?? "These dates can’t be used. Pick a first day on or before the last one, up to today, and at most 366 days.") : undefined;
+  const refused = [overview, trend].some((r) => !r.ok && r.status === 422);
+  // Our own words: the server's are for whoever calls the API.
+  const problem = refused ? `These dates can’t be used. Pick a first day on or before the last one, up to today, and at most ${OVERVIEW_MAX_DAYS} days.` : undefined;
   const shown = TRENDS[view.metric];
 
   return (
@@ -78,7 +79,10 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
               {trend.ok ? (
                 <div className="flex flex-col gap-3">
                   {trend.data.note ? <p className="text-meta text-muted-foreground">{trend.data.note}</p> : null}
-                  <DayChart bare height={330} points={trend.data.days} title={`${shown.label} per day`} unit={shown.unit} total={view.metric === "ai"} empty={shown.empty} />
+                  {/* No days and a note: they are past what is kept, which is not the same as nothing having happened. */}
+                  {trend.data.note && !trend.data.days.length ? null : (
+                    <DayChart bare height={330} points={trend.data.days} title={shown.title} unit={shown.unit} total={view.metric === "ai"} empty={shown.empty} />
+                  )}
                 </div>
               ) : trend.status === 404 ? (
                 <Notice>Not available yet: the server is older than this page and has no trend.</Notice>

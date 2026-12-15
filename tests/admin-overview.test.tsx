@@ -52,6 +52,16 @@ describe("the change line", () => {
 });
 
 describe("the daily chart", () => {
+  it("writes the year on every date when the days run over a new year", () => {
+    const points = [{ day: "2025-12-15", value: 1 }, { day: "2026-12-15", value: 2 }];
+    const html = renderToStaticMarkup(<DayChart points={points} title="T" unit="AI calls" empty="None" />);
+    expect(html).toContain("highest 2 on 15 Dec 2026.");
+    expect(html).toContain("15 Dec 2025, AI calls: 1");
+    expect(html).toContain(">15 Dec 2025</text>");
+    expect(html).not.toMatch(/15 Dec(?! 20)/);
+    const spend = points.map((p) => ({ day: p.day, aiUsd: 1, apiUsd: 0, calls: 1 }));
+    expect(renderToStaticMarkup(<SpendChart days={spend} fx={null} title="T" />)).not.toMatch(/15 Dec(?! 20)/);
+  });
   const days = [{ day: "2026-12-01", aiUsd: 1, apiUsd: 0.5, calls: 12 }, { day: "2026-12-02", aiUsd: 120, apiUsd: 0, calls: 3 }];
   it("still draws spend in dollars with the split per day", () => {
     const html = renderToStaticMarkup(<SpendChart days={days} fx={{ rate: 80 }} title="Spend" />);
@@ -85,9 +95,9 @@ const health: AdminHealth = {
   ],
 };
 
-type Answer = { ok: true; data: unknown } | { ok: false; status: number; detail?: string };
+type Answer = { ok: true; data: unknown } | { ok: false; status: number };
 const ok = (data: unknown): Answer => ({ ok: true, data });
-const fail = (status: number, detail?: string): Answer => ({ ok: false, status, detail });
+const fail = (status: number): Answer => ({ ok: false, status });
 
 async function page(answers: { overview?: Answer; trend?: Answer; health?: Answer } = {}, query: OverviewQuery = {}) {
   sf.serverRead.mockImplementation(async (path: string) => {
@@ -121,10 +131,43 @@ describe("the Overview page", () => {
     expect(text).toContain("Our cost: $86.42 (₹6914)");
   });
 
-  it("names every health state in words, unknown in the muted tone", async () => {
-    const html = await page();
-    expect(words(html)).toContain("API &amp; databaseHealthy");
-    expect(html).toMatch(/class="[^"]*bg-muted text-muted-foreground[^"]*">Unknown</);
+  it.each([
+    ["ok", "Healthy", "text-success-ink"],
+    ["warn", "Warning", "text-warning-ink"],
+    ["down", "Down", "text-destructive"],
+    ["unknown", "Unknown", "bg-muted text-muted-foreground"],
+  ] as const)("shows the health state %s as %s in its own tone", async (status, label, tone) => {
+    const html = await page({ health: ok({ rows: [{ ...health.rows[0], status }] }) });
+    expect(words(html)).toContain(`API &amp; database${label}DB 42 ms`);
+    expect(html).toMatch(new RegExp(`class="[^"]*${tone}[^"]*">${label}<`));
+  });
+
+  it("switches the trend without losing the dates", async () => {
+    const html = await page({}, { from: "2026-12-01", to: "2026-12-03", metric: "active" });
+    expect(html).toContain('href="/admin?from=2026-12-01&amp;to=2026-12-03#trend-h"');
+    expect(html).toContain('href="/admin?from=2026-12-01&amp;to=2026-12-03&amp;metric=workspaces#trend-h"');
+    expect(await page({}, { days: "90" })).toContain('href="/admin?days=90&amp;metric=active#trend-h"');
+  });
+
+  it("changes the dates without losing the trend", async () => {
+    const html = await page({}, { from: "2026-12-01", to: "2026-12-03", metric: "active" });
+    for (const href of ["/admin?metric=active&amp;days=7", "/admin?metric=active", "/admin?metric=active&amp;days=90"]) expect(html).toContain(`href="${href}"`);
+    expect(html).toContain('<input type="hidden" name="metric" value="active"/>');
+  });
+
+  it.each([
+    ["ai", "AI usage per day: 5 in all; highest 5"],
+    ["active", "Active users per day: highest 5"],
+    ["workspaces", "Workspaces at the end of each day: highest 5"],
+  ])("names the %s chart for what it measures", async (metric, name) => {
+    expect(await page({}, { metric })).toContain(`aria-label="${name}`);
+  });
+
+  it("doesn't claim no one came on days that are no longer kept", async () => {
+    const html = await page({ trend: ok({ ...trend, metric: "active", days: [], note: "Page views are kept for 180 days." }) }, { metric: "active" });
+    expect(html).toContain("Page views are kept for 180 days.");
+    expect(html).not.toContain("No one opened a page");
+    expect(await page({ trend: ok({ ...trend, days: [{ day: "2026-12-01", value: 0 }] }) }, { metric: "active" })).toContain("No one opened a page");
   });
 
   it("shows the server's note with the trend", async () => {
@@ -145,13 +188,16 @@ describe("the Overview page", () => {
     expect(html.match(/server is older than this page/g)).toHaveLength(3);
   });
 
-  it("is a 404 for someone who is no longer an admin", async () => {
-    await expect(page({ overview: fail(404) })).rejects.toThrow("NEXT_NOT_FOUND");
+  it.each([403, 404])("is a 404 for someone who is no longer an admin (%i)", async (status) => {
+    await expect(page({ overview: fail(status) })).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("explains a refused range, ties it to the fields and keeps the dates and health", async () => {
-    const html = await page({ overview: fail(422, "Pick an earlier day."), trend: fail(422) }, { from: "2026-12-20", to: "2026-12-01" });
-    expect(html).toContain("Pick an earlier day.");
+  it("explains a refused range in its own words, ties it to the fields and keeps the dates and health", async () => {
+    // What the server really sends with its 422 (OVERVIEW_RANGE_DETAIL): written for whoever calls the API.
+    const refused = { ...fail(422), detail: "from and to must be YYYY-MM-DD days, from not after to, to not after today (UTC), at most 366 days." };
+    const html = await page({ overview: refused, trend: refused }, { from: "2026-12-20", to: "2026-12-01" });
+    expect(html).toContain("These dates can’t be used. Pick a first day on or before the last one, up to today, and at most 366 days.");
+    expect(html).not.toContain("YYYY-MM-DD");
     expect(html.match(/aria-describedby="range-problem"/g)).toHaveLength(2);
     expect(html).toContain('value="2026-12-20"');
     expect(html).toContain("DB 42 ms");
