@@ -9,7 +9,7 @@ import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { PageSection } from "@/components/ui/page-section";
 import { brandApi, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
-import { BRANDED_MIN_CLICKS, BRANDED_SHARE, type BrandedRevenueDto, type BrandedRevenuePart, type SearchSourcesDto, type SearchSourceType } from "@/shared";
+import { type BrandedRevenueDto, type BrandedRevenuePart, type SearchSourcesDto, type SearchSourceType } from "@/shared";
 
 const NAME: Record<SearchSourceType, string> = { image: "Image search", webMultimodal: "Multimodal (Lens, Circle to Search)", video: "Video search", news: "News search", googleNews: "Google News", discover: "Discover" };
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -61,7 +61,6 @@ export function SearchSourceCards({ d, from, revenue }: { d: SearchSourcesDto; f
       </PageSection>
       <PageSection id="website-search-sources" title="Additional traffic sources" description="Clicks from Google outside its ordinary search results, from Search Console.">
         <SplitTable hideTitle title="Additional traffic sources" nameHead="Source" columns={["Clicks"]} rows={d.sources.map((s) => ({ key: s.type, name: NAME[s.type], value: s.clicks, cells: [s.clicks.toLocaleString()] }))} empty="No clicks from other sources in these days." />
-        <p className="mt-3 text-xs text-muted-foreground">Clicks in Google Search aren&apos;t the same as visits in Google Analytics, so don&apos;t add them to the visits above.</p>
       </PageSection>
     </div>
   );
@@ -92,16 +91,10 @@ export function BrandedRevenueTable({ d }: { d: BrandedRevenueDto }) {
   if (!d.report) return <p className="text-sm text-muted-foreground">{WHY[d.why]}</p>;
   const r = d.report;
   const row = (key: string, name: string, p: BrandedRevenuePart) => ({ key, name, value: p.revenue, cells: [p.purchases.toLocaleString(), money(p.revenue, r.currency)] });
-  const most = Math.round(BRANDED_SHARE * 100);
   return (
-    <>
-      <SplitTable
-        title="Revenue from Google Search, by page" nameHead="Landed on" columns={["Purchases", "Revenue"]}
-        rows={[row("branded", "Pages found by branded searches", r.branded), row("non-branded", "Pages found by other searches", r.nonBranded), row("unknown", "Can't tell", r.unknown)]}
-      />
-      <p className="mt-3 text-xs text-muted-foreground">
-        Real sales from Google Analytics, {money(r.total.revenue, r.currency)} in all, nothing estimated. Google doesn&apos;t say which search led to a sale, so each page counts whole where at least {most}% of its clicks are of one kind. &ldquo;Can&apos;t tell&rdquo; is the rest: mixed pages, pages with under {BRANDED_MIN_CLICKS} clicks, and sales without a known page. Visits Analytics calls Unassigned aren&apos;t in here.
-      </p>
-    </>
+    <SplitTable
+      title="Revenue from Google Search, by page" nameHead="Landed on" columns={["Purchases", "Revenue"]}
+      rows={[row("branded", "Pages found by branded searches", r.branded), row("non-branded", "Pages found by other searches", r.nonBranded), row("unknown", "Can't tell", r.unknown)]}
+    />
   );
 }

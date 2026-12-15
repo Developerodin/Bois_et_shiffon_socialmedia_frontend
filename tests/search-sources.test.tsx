@@ -25,7 +25,7 @@ describe("revenue by who finds the page", () => {
   const part = (revenue: number, purchases: number) => ({ revenue, purchases, pages: 1 });
   it("shows the three real amounts, or why there are none", () => {
     const t = renderToStaticMarkup(<BrandedRevenueTable d={{ why: null, report: { from: "2026-11-16", to: "2026-12-13", currency: "EUR", total: { revenue: 1000, purchases: 7 }, branded: part(300, 1), nonBranded: part(200, 2), unknown: part(500, 4) } }} />).replace(/<[^>]+>/g, " ");
-    for (const s of ["300", "200", "500", "1,000", "Can&#x27;t tell", "at least 80%"]) expect(t).toContain(s);
+    for (const s of ["300", "200", "500", "Can&#x27;t tell"]) expect(t).toContain(s);
     expect(renderToStaticMarkup(<BrandedRevenueTable d={{ why: "different-sites", report: null }} />)).toContain("same pages");
   });
 });
