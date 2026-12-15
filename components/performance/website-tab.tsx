@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, type ReactNode } from "react";
 import Link from "next/link";
 import { headlineMoney, money } from "@/components/data/shared";
 import { shareColours, ShareDonut } from "@/components/data/share-donut";
@@ -12,6 +12,7 @@ import { ChartCard, TrendPanel, type Trend } from "@/components/data/trend-panel
 import { request } from "@/components/settings/api";
 import { LoadError, useLoad } from "@/components/settings/shared";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
+import { SearchSources } from "@/components/performance/search-sources";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { PageSection } from "@/components/ui/page-section";
@@ -62,7 +63,7 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales =
   const stale = state.data.asked !== asked;
   return (
     <div aria-busy={stale || undefined} className={cn("@container/site flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
-      <WebsiteReport name={property.name} r={report} />
+      <WebsiteReport name={property.name} r={report} search={<SearchSources workspaceId={workspaceId} brandId={brandId} range={range} canManage={canManage} />} />
     </div>
   );
 }
@@ -111,7 +112,7 @@ export function siteTrend(r: SiteAnalytics, weeks?: boolean): Trend & { weekly: 
 }
 
 /** The report itself: pure given its numbers (exported for tests). Sales figures are null for people who can't see sales. */
-export function WebsiteReport({ name, r }: { /** Only for people who manage connections. */ name: string | null; r: SiteAnalytics }) {
+export function WebsiteReport({ name, r, search }: { /** Only for people who manage connections. */ name: string | null; r: SiteAnalytics; /** Search Console's cards, under where the visits came from. */ search?: ReactNode }) {
   const { totals: t, currency } = r;
   // No visits at all before: the property hadn't started counting, so there is nothing to compare with (as the ads tabs).
   const p = r.previous.sessions ? r.previous : null;
@@ -162,6 +163,8 @@ export function WebsiteReport({ name, r }: { /** Only for people who manage conn
           </p>
         ) : null}
       </PageSection>
+
+      {search}
 
       {/* Two to a row once each has about 30rem. */}
       <div className={cn(PAIR, r.steps && TWO)}>
