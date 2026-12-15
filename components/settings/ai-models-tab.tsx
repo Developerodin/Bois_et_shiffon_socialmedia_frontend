@@ -5,6 +5,7 @@ import { Cpu, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
 import { PageSection } from "@/components/ui/page-section";
 import { Input } from "@/components/ui/input";
 import { errorMessage, settingsApi, type AiModel, type AiModelSettings, type AiTierName } from "@/components/settings/api";
@@ -32,79 +33,60 @@ export function AiModelsTab() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const data = fresh ?? (state.kind === "ready" ? state.data : null);
 
-  // Empty and error states are boxes of their own, so only the skeleton and the list go in the card.
-  const inCard = state.kind === "loading" || (state.kind === "ready" && data !== null);
-  let body: React.ReactNode;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading AI models" />;
-  else if (state.kind === "forbidden") body = <EmptyState icon={Cpu} title="Platform admins only" description="AI models apply to every workspace, so only platform admins can change them." />;
-  else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
-  else if (data)
-    body = (
-      <>
-        <section aria-labelledby="tiers-heading" className="flex flex-col gap-3">
-          <h3 id="tiers-heading" className="text-sm font-medium text-foreground">
-            Tiers
-          </h3>
-          <ul className="-mx-5 divide-y divide-border">
-            {data.tiers.map((t) => (
-              <TierRow key={t.tier} tier={t} models={data.models.map((m) => m.name)} onSaved={setFresh} />
-            ))}
-          </ul>
-        </section>
-
-        <section aria-labelledby="models-heading" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <h3 id="models-heading" className="text-sm font-medium text-foreground">
-              Models and prices <span className="font-normal text-muted-foreground">(USD per 1M tokens)</span>
-            </h3>
-            <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
-              <Plus /> Add model
-            </Button>
-          </div>
-          <ul className="-mx-5 divide-y divide-border">
-            {data.models.map((m) => {
-              const usedBy = data.tiers.filter((t) => t.model === m.name || t.backup === m.name).map((t) => `${t.tier}${t.backup === m.name ? " backup" : ""}`);
-              return (
-                <li key={m.name} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-                  <div className="min-w-0">
-                    <p className="truncate font-mono text-sm text-foreground">{m.name}</p>
-                    <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                      <span>${m.inputUsdPerM} in</span>
-                      <span>${m.cachedUsdPerM} cached</span>
-                      <span>${m.outputUsdPerM} out</span>
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {usedBy.length ? <StatusBadge tone="good">{usedBy.join(", ")}</StatusBadge> : null}
-                    {m.evalCandidate ? <StatusBadge tone="muted">Compared in tests</StatusBadge> : null}
-                    {m.judgeRank ? <StatusBadge tone="muted">Judge {m.judgeRank}</StatusBadge> : null}
-                    {!m.cacheBreakpoints ? <StatusBadge tone="muted">No cache breakpoints</StatusBadge> : null}
-                    <Button size="sm" variant="ghost" onClick={() => setEditing(m)} aria-label={`Edit ${m.name}`}>
-                      <Pencil />
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setDeleting(m.name)} disabled={usedBy.length > 0} aria-label={`Delete ${m.name}`} title={usedBy.length ? "In use by a tier" : undefined}>
-                      <Trash2 />
-                    </Button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      </>
-    );
-
+  if (state.kind === "loading") return <ListSkeleton label="Loading AI models" />;
+  if (state.kind === "forbidden") return <EmptyState icon={Cpu} title="Platform admins only" description="AI models apply to every workspace, so only platform admins can change them." />;
+  if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
+  if (!data) return null;
   return (
     <div className="flex flex-col gap-6">
+      <PageSection id="ai-tiers" title="Tiers" description="Which model each kind of task uses. A change reaches all workspaces within a minute.">
+        <ul className="-mx-5 -my-4 divide-y divide-border">
+          {data.tiers.map((t) => (
+            <TierRow key={t.tier} tier={t} models={data.models.map((m) => m.name)} onSaved={setFresh} />
+          ))}
+        </ul>
+      </PageSection>
+
       <PageSection
         id="ai-models"
-        title="AI models"
-        description="Which model each tier uses, and what every model costs. This applies to all workspaces, within a minute."
-        className="flex flex-col gap-6"
+        title="Models and prices"
+        description="What each model costs, in USD per 1M tokens. A new price counts for new calls within a minute; past usage keeps its recorded cost."
+        actions={
+          <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
+            <Plus /> Add model
+          </Button>
+        }
       >
-        {inCard ? body : null}
+        <ul className="-mx-5 -my-4 divide-y divide-border">
+          {data.models.map((m) => {
+            const usedBy = data.tiers.filter((t) => t.model === m.name || t.backup === m.name).map((t) => `${t.tier}${t.backup === m.name ? " backup" : ""}`);
+            return (
+              <li key={m.name} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                <div className="min-w-0">
+                  <p className="truncate font-mono text-sm text-foreground">{m.name}</p>
+                  <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs tabular-nums text-muted-foreground">
+                    <span>${m.inputUsdPerM} in</span>
+                    <span>${m.cachedUsdPerM} cached</span>
+                    <span>${m.outputUsdPerM} out</span>
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {usedBy.length ? <StatusBadge tone="good">{usedBy.join(", ")}</StatusBadge> : null}
+                  {m.evalCandidate ? <StatusBadge tone="muted">Compared in tests</StatusBadge> : null}
+                  {m.judgeRank ? <StatusBadge tone="muted">Judge {m.judgeRank}</StatusBadge> : null}
+                  {!m.cacheBreakpoints ? <StatusBadge tone="muted">No cache breakpoints</StatusBadge> : null}
+                  <Button size="icon" variant="ghost" onClick={() => setEditing(m)} aria-label={`Edit ${m.name}`}>
+                    <Pencil />
+                  </Button>
+                  <Button size="icon" variant="ghost" onClick={() => setDeleting(m.name)} disabled={usedBy.length > 0} aria-label={`Delete ${m.name}`} title={usedBy.length ? "In use by a tier" : undefined}>
+                    <Trash2 />
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </PageSection>
-      {inCard ? null : body}
       {editing ? <ModelDialog model={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={setFresh} /> : null}
       <ConfirmDialog
         open={deleting !== null}
@@ -143,36 +125,38 @@ function TierRow({ tier, models, onSaved }: { tier: AiModelSettings["tiers"][num
   }
 
   return (
-    <li className="flex flex-col gap-3 px-5 py-4">
+    <li className="flex flex-col gap-3 px-5 py-4" aria-label={`${tier.tier} tier`}>
       <div>
         <p className="font-medium capitalize text-foreground">{tier.tier}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">{TIER_INFO[tier.tier]}</p>
         {!tier.model ? <p className="mt-1 text-xs text-destructive">No model set: tasks in this tier can’t run.</p> : null}
       </div>
       <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-        <label className="flex flex-col gap-1.5 text-sm">
-          <span className="text-muted-foreground">Model</span>
-          <select className={selectClass} value={model} onChange={(e) => setModel(e.target.value)}>
-            <option value="" disabled>
-              Pick a model
-            </option>
-            {models.map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5 text-sm">
-          <span className="text-muted-foreground">Backup when it’s unavailable (same standing or better)</span>
-          <select className={selectClass} value={backup} onChange={(e) => setBackup(e.target.value)}>
-            <option value="">None: the next tier up’s model, if there is one</option>
-            {models
-              .filter((m) => m !== model)
-              .map((m) => (
+        <Field label="Model">
+          {({ id }) => (
+            <select id={id} className={selectClass} value={model} onChange={(e) => setModel(e.target.value)}>
+              <option value="" disabled>
+                Pick a model
+              </option>
+              {models.map((m) => (
                 <option key={m}>{m}</option>
               ))}
-          </select>
-        </label>
-        <Button onClick={() => void save()} disabled={!changed || !model || busy}>
+            </select>
+          )}
+        </Field>
+        <Field label="Backup when it’s unavailable (same standing or better)">
+          {({ id }) => (
+            <select id={id} className={selectClass} value={backup} onChange={(e) => setBackup(e.target.value)}>
+              <option value="">None: the next tier up’s model, if there is one</option>
+              {models
+                .filter((m) => m !== model)
+                .map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+            </select>
+          )}
+        </Field>
+        <Button onClick={() => void save()} disabled={!changed || !model || busy} aria-label={`${busy ? "Saving" : "Save"} ${tier.tier} tier`}>
           {busy ? "Saving…" : "Save"}
         </Button>
       </div>
@@ -206,10 +190,9 @@ function ModelDialog({ model, onClose, onSaved }: { model: AiModel | null; onClo
   }
 
   const priceField = (k: "inputUsdPerM" | "cachedUsdPerM" | "outputUsdPerM", label: string) => (
-    <label className="flex flex-col gap-1.5 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <Input type="number" inputMode="decimal" min={0} step="any" required value={Number.isFinite(m[k]) ? m[k] : ""} onChange={(e) => set(k, e.target.valueAsNumber)} />
-    </label>
+    <Field label={label}>
+      {({ id }) => <Input id={id} type="number" inputMode="decimal" min={0} step="any" required value={Number.isFinite(m[k]) ? m[k] : ""} onChange={(e) => set(k, e.target.valueAsNumber)} />}
+    </Field>
   );
 
   return (
@@ -225,35 +208,35 @@ function ModelDialog({ model, onClose, onSaved }: { model: AiModel | null; onClo
           <DialogDescription>Prices from OpenAI’s pricing page, in USD per 1M tokens. A new name is checked with OpenAI before it’s saved.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span className="text-muted-foreground">Model id, exactly as OpenAI lists it</span>
-            <Input required value={m.name} onChange={(e) => set("name", e.target.value)} disabled={!!model} className="font-mono" autoComplete="off" spellCheck={false} />
-          </label>
+          <Field label="Model id, exactly as OpenAI lists it">
+            {({ id }) => <Input id={id} required value={m.name} onChange={(e) => set("name", e.target.value)} disabled={!!model} className="font-mono" autoComplete="off" spellCheck={false} />}
+          </Field>
           <div className="grid gap-3 sm:grid-cols-3">
             {priceField("inputUsdPerM", "Input")}
             {priceField("cachedUsdPerM", "Cached input")}
             {priceField("outputUsdPerM", "Output")}
           </div>
           <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={m.cacheBreakpoints} onChange={(e) => set("cacheBreakpoints", e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={m.cacheBreakpoints} onChange={(e) => set("cacheBreakpoints", e.target.checked)} />
             <span>
               Cache breakpoints <span className="text-muted-foreground">(OpenAI GPT-5.6 and later: shared prompt starts are billed at the cached price)</span>
             </span>
           </label>
           <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={m.evalCandidate} onChange={(e) => set("evalCandidate", e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={m.evalCandidate} onChange={(e) => set("evalCandidate", e.target.checked)} />
             <span>
               Compare in tests <span className="text-muted-foreground">(include in model comparisons)</span>
             </span>
           </label>
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span className="text-muted-foreground">Test judge</span>
-            <select className={selectClass} value={m.judgeRank ?? ""} onChange={(e) => set("judgeRank", e.target.value ? (Number(e.target.value) as 1 | 2) : null)}>
-              <option value="">Not a judge</option>
-              <option value="1">Judge 1: scores and side by side (stronger than every compared model)</option>
-              <option value="2">Judge 2: side by side (another model family)</option>
-            </select>
-          </label>
+          <Field label="Test judge">
+            {({ id }) => (
+              <select id={id} className={selectClass} value={m.judgeRank ?? ""} onChange={(e) => set("judgeRank", e.target.value ? (Number(e.target.value) as 1 | 2) : null)}>
+                <option value="">Not a judge</option>
+                <option value="1">Judge 1: scores and side by side (stronger than every compared model)</option>
+                <option value="2">Judge 2: side by side (another model family)</option>
+              </select>
+            )}
+          </Field>
           <p aria-live="polite" className="text-sm text-destructive empty:hidden">
             {error}
           </p>
