@@ -115,7 +115,7 @@ export function AgentLog({ workspaceId, brandId, compact = false }: Props) {
 
       {status === "error" ? <ServiceUnavailable /> : null}
 
-      <div className={cn("overflow-hidden bg-terminal text-terminal-foreground", compact ? "rounded-lg" : "rounded-2xl border border-border")}>
+      <div className={cn("overflow-hidden bg-terminal text-terminal-foreground", compact ? "rounded-lg" : "rounded-card border border-border")}>
         <div className={cn("flex items-center gap-1.5 border-b border-white/10 px-4 py-2.5", compact && "hidden")} aria-hidden="true">
           <span className="size-2.5 rounded-full bg-white/15" />
           <span className="size-2.5 rounded-full bg-white/15" />

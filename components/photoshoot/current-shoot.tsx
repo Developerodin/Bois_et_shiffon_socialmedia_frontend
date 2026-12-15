@@ -16,7 +16,7 @@ import { isRepeatClick } from "./press";
 import { retryRequest, shootSteps, stepsDone } from "./shoot";
 import { readListAgain, useShoot } from "./use-shoots";
 
-const CARD = "rounded-2xl border border-border bg-card px-5 py-4 shadow-sm";
+const CARD = "rounded-card border border-border bg-card px-5 py-4 shadow-sm";
 
 /**
  * The shoot just started (or named in the URL): its progress, then its four photos or the refund and Try again.

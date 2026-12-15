@@ -8,7 +8,7 @@ import { countryName } from "@/lib/country-name";
 export function AudienceInsights({ countries, followers }: { countries: { country: string; followers: number }[]; followers: number | null }) {
   const top = Math.max(...countries.map((c) => c.followers), 1);
   return (
-    <section data-card aria-labelledby="audience-title" className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section data-card aria-labelledby="audience-title" className="min-w-0 rounded-card border border-border bg-card p-4 sm:p-5">
       <h3 id="audience-title" className="text-base font-semibold leading-tight">
         Audience
       </h3>

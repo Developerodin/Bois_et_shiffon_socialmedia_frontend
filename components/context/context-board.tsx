@@ -195,7 +195,7 @@ export function ContextBoard({ workspaceId, brandId, perms }: Props) {
                 </div>
               ))}
             </div>
-            <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6">
+            <div className="flex flex-col gap-3 rounded-card border border-border bg-card p-6">
               <div className="h-6 w-48 rounded bg-border motion-safe:animate-pulse" />
               <div className="h-3 w-64 rounded bg-border motion-safe:animate-pulse" />
               {[100, 92, 96, 70, 100, 88, 60].map((w, i) => (
@@ -205,7 +205,7 @@ export function ContextBoard({ workspaceId, brandId, perms }: Props) {
           </div>
         </div>
       ) : state.kind === "forbidden" ? (
-        <p role="status" className="rounded-2xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+        <p role="status" className="rounded-card border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
           Your role doesn&rsquo;t include the business context.
         </p>
       ) : state.kind === "error" ? (
@@ -213,7 +213,7 @@ export function ContextBoard({ workspaceId, brandId, perms }: Props) {
       ) : (
         <>
           {/* One row: where Research is, how much is reviewed, and the next step. */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-card px-4 py-2.5">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
               <span className="flex items-center gap-2" aria-live="polite">
                 {researchActive ? (

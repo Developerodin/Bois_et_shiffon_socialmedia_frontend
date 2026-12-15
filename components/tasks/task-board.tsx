@@ -113,7 +113,7 @@ export function TaskBoard({ base, area, source }: { base: string; area: AreaPara
                 setDragId(null);
                 if (t) moveTo(t, col);
               }}
-              className="flex min-h-40 flex-col gap-2 rounded-2xl border border-border bg-card p-3 shadow-sm"
+              className="flex min-h-40 flex-col gap-2 rounded-card border border-border bg-card p-3 shadow-sm"
             >
               <h2 className="px-1 text-sm font-medium">
                 {STATUS_LABEL[col]} <span className="text-muted-foreground">({inCol.length})</span>

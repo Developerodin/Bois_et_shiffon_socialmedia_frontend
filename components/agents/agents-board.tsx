@@ -46,7 +46,7 @@ export function AgentsBoard({ workspaceId, brandId }: Props) {
         ) : state.kind === "error" ? (
           <ServiceUnavailable onRetry={() => void load()} />
         ) : state.agents.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border px-6 py-10">
+          <div className="rounded-card border border-dashed border-border px-6 py-10">
             <p className="font-display text-xl">No agents installed for this brand yet.</p>
             <p className="mt-1 text-sm text-muted-foreground">
               Agents appear here once they are registered for the brand.

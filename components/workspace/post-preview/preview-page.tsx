@@ -195,19 +195,19 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
             onVersion={(n) => set("v", n)}
           />
           {saved && !saved.latest && (
-            <p role="status" className="flex items-start gap-2.5 rounded-2xl border border-border bg-muted px-4 py-3 text-sm">
+            <p role="status" className="flex items-start gap-2.5 rounded-inset border border-border bg-muted px-4 py-3 text-sm">
               <History aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <span>v{saved.version} is not what publishes: v{data.versions[0]?.version} is the latest draft{saved.state === "approvedEarlier" ? ", and v" + saved.version + "'s approval no longer holds" : ""}.</span>
             </p>
           )}
           {unsaved && (
-            <p role="status" className="flex items-start gap-2.5 rounded-2xl border border-status-info/30 bg-status-info/10 px-4 py-3 text-sm">
+            <p role="status" className="flex items-start gap-2.5 rounded-inset border border-status-info/30 bg-status-info/10 px-4 py-3 text-sm">
               <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-status-info" />
               <span><span className="font-medium">Unsaved:</span> your edit as typed in the editor. It isn&rsquo;t saved or approved.</span>
             </p>
           )}
           {view?.readiness && !view.readiness.ready && (
-            <div role="status" className="flex items-start gap-2.5 rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+            <div role="status" className="flex items-start gap-2.5 rounded-inset border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
               <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
               <div className="min-w-0">
                 <p className="font-medium text-warning-ink">Publishing blocked{unsaved ? " (if saved as it is)" : ""}</p>
@@ -220,7 +220,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
           {/* Expanded is a wide layout: the details go under it instead of beside it. */}
           <div className={cn("grid gap-5", !(device === "expanded" && !vertical) && "lg:grid-cols-[minmax(0,1fr)_18rem]")}>
             {/* The canvas: a neutral a step darker than the page, so the white platform post stands on it. */}
-            <div className="flex min-w-0 justify-center rounded-2xl border border-border bg-surface-canvas px-2 py-3 sm:px-6 sm:py-8">
+            <div className="flex min-w-0 justify-center rounded-card border border-border bg-surface-canvas px-2 py-3 sm:px-6 sm:py-8">
               <div className={cn("@container w-full", vertical ? "max-w-[min(420px,calc((100dvh-8rem)*9/16))] min-w-[280px] max-sm:max-w-full" : WIDTH[device])}>
                 {!view ? (
                   <p className="text-sm text-muted-foreground">This post has no draft yet. Its agents write the first one.</p>
@@ -361,7 +361,7 @@ function DetailsPanel({ data, view, saved, unsaved, byHand }: { data: PreviewRes
   );
   const note = <p className="text-xs text-muted-foreground">An accurate composition approximation, not a pixel-identical screenshot. Likes, comments and other numbers are left out.</p>;
   return (
-    <aside aria-label="About this preview" className="h-fit rounded-2xl border border-border bg-card p-5 shadow-sm">
+    <aside aria-label="About this preview" className="h-fit rounded-card border border-border bg-card p-5 shadow-sm">
       {/* Open beside the post on wide screens; folded under it below lg (tablet and phone), one tap to open. */}
       <details open={wide} className="group">
         <summary className="cursor-pointer text-sm font-semibold marker:text-muted-foreground">Details</summary>

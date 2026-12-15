@@ -217,7 +217,7 @@ async function futureEmptyDay(page: Page) {
 async function layout(page: Page) {
   return page.evaluate(() => {
     const main = document.getElementById("content")!;
-    const card = document.querySelector("[role=table]")!.closest<HTMLElement>(".rounded-2xl")!;
+    const card = document.querySelector("[role=table]")!.closest<HTMLElement>("[data-calendar-card]")!;
     const cell = document.querySelector<HTMLElement>("[role=cell]")!;
     const m = main.getBoundingClientRect();
     const c = card.getBoundingClientRect();

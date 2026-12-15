@@ -25,7 +25,7 @@ export function IdeasDialog({ open, onOpenChange, ideas, disabled, onUse }: {
         ) : (
           <ul className="flex flex-col gap-3">
             {ideas.map((idea) => (
-              <li key={idea.id} className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4 shadow-sm">
+              <li key={idea.id} className="flex flex-col gap-2 rounded-inset border border-border bg-card p-4 shadow-sm">
                 <p className="text-sm font-medium">{idea.title}</p>
                 {idea.summary ? <p className="text-sm text-muted-foreground">{idea.summary}</p> : null}
                 <Button type="button" variant="outline" size="sm" className="self-start" disabled={disabled} onClick={() => onUse(idea)}>

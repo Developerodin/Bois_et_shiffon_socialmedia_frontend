@@ -731,7 +731,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
   // card's white so nothing shows through. Not in List, whose day headings stick to the same top.
   // Month's toolbar sticks flush to the top of the scrolling page (minus its padding), so nothing scrolls into view above it.
   const filters = (
-    <div className={cn("relative flex flex-col gap-2 border-b border-border px-4 py-2 @max-[640px]/cal:px-2", view === "month" && "sticky -top-4 z-10 rounded-t-2xl bg-card sm:-top-6")}>
+    <div className={cn("relative flex flex-col gap-2 border-b border-border px-4 py-2 @max-[640px]/cal:px-2", view === "month" && "sticky -top-4 z-10 rounded-t-card bg-card sm:-top-6")}>
       {channelHeader}
       {/* Here, in the toolbar every view shares, so switching between the list, "no match" and Month never remounts it. */}
       {productDialog}

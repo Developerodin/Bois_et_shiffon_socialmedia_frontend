@@ -5,7 +5,7 @@ export function ServiceUnavailable({ onRetry }: { onRetry?: () => void }) {
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-destructive/40 bg-destructive/5 px-6 py-5"
+      className="flex flex-wrap items-center justify-between gap-4 rounded-inset border border-destructive/40 bg-destructive/5 px-6 py-5"
     >
       <div className="flex items-start gap-3">
         <ServerCrash className="mt-0.5 size-5 text-destructive" aria-hidden="true" />

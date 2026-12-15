@@ -12,7 +12,7 @@ describe("auth screens", () => {
   });
   it("account pages share sign-in's card radius and 44 px fields", () => {
     const card = read("components/auth/auth-card.tsx");
-    expect(card).toContain("rounded-2xl");
+    expect(card).toContain("rounded-card");
     expect(card).not.toContain('className="mt-1"');
     for (const f of ["app/forgot-password/page.tsx", "app/invite/[token]/accept-invite.tsx"]) {
       expect(read(f)).not.toContain('className="mt-1"');

@@ -102,7 +102,7 @@ export function BrandLook({ workspaceId, brandId, view, canEdit, set }: Props) {
                     <span className="font-mono text-xs">{hex}</span>
                   </>
                 );
-                const box = "flex min-w-20 flex-col items-center gap-2 rounded-2xl border border-border px-3 py-3";
+                const box = "flex min-w-20 flex-col items-center gap-2 rounded-inset border border-border px-3 py-3";
                 return (
                   // Keyed by place, so an edited swatch stays the same element and focus can return to it.
                   <li key={i}>

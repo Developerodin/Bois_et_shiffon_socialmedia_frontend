@@ -29,7 +29,7 @@ const filterWord = (key: (typeof FILTER_KEYS)[number], value: string): string =>
 /** One voice as a native radio (one tab stop, arrows move) beside its row. */
 function Choice({ name, checked, disabled, onPick, children }: { name: string; checked: boolean; disabled?: boolean; onPick: () => void; children: ReactNode }) {
   return (
-    <li className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-sm has-[:checked]:border-primary">
+    <li className="flex items-center gap-3 rounded-inset border border-border bg-card px-4 py-3 shadow-sm has-[:checked]:border-primary">
       <input type="radio" name="voice" aria-label={name} checked={checked} disabled={disabled} onChange={onPick} className="size-4 shrink-0 accent-primary focus-visible:ring-2 focus-visible:ring-ring" />
       <div className="min-w-0 flex-1">{children}</div>
     </li>

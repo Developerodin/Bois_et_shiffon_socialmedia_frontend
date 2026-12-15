@@ -43,7 +43,7 @@ export function ProjectsPage({ workspaceId, brandId, perms }: { workspaceId: str
       </PageHeader>
       {perms.includes("tasks.manage") ? <NewProject base={base} /> : null}
       <SegmentedRadios label="Which projects" name="project-filter" value={filter} onChange={setFilter} options={FILTERS} />
-      <section className="rounded-2xl border border-border bg-card px-5 py-2 shadow-sm">
+      <section className="rounded-card border border-border bg-card px-5 py-2 shadow-sm">
         <Pages key={filter} base={base} query={projectsQuery(filter)} />
       </section>
     </div>

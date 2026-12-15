@@ -51,7 +51,7 @@ export function StoryboardStep({ workspaceId, brandId, detail, options, canCreat
           const next = plan.scenes[i + 1] && s.transition ? JOIN_LABELS[s.transition] : null;
           return (
             <Fragment key={i}>
-              <li className={`flex gap-4 rounded-2xl border bg-card px-4 py-4 shadow-sm ${i === current ? "border-primary" : "border-border"}`}>
+              <li className={`flex gap-4 rounded-card border bg-card px-4 py-4 shadow-sm ${i === current ? "border-primary" : "border-border"}`}>
                 <button
                   type="button"
                   onClick={() => onSelect(i)}

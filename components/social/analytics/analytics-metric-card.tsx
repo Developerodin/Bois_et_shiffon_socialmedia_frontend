@@ -44,7 +44,7 @@ export function AnalyticsMetricCard({ label, value, hint, comparison, days, plai
   const missing = value == null;
   const figure = missing ? "—" : <RollingNumber className="block" text={format(value)} />;
   return (
-    <div data-card={plain ? undefined : ""} className={cn("flex min-w-0 flex-col", plain ? "" : "rounded-2xl border border-border bg-card px-4 py-3.5")} title={hint || undefined}>
+    <div data-card={plain ? undefined : ""} className={cn("flex min-w-0 flex-col", plain ? "" : "rounded-card border border-border bg-card px-4 py-3.5")} title={hint || undefined}>
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className={cn("mt-1 font-semibold leading-tight tracking-tight tabular-nums", fit ? "[container-type:inline-size]" : "text-2xl", missing && "text-muted-foreground")}>
         {fit ? <span className="block text-[clamp(1.125rem,16cqi,1.5rem)] [overflow-wrap:anywhere]">{figure}</span> : figure}

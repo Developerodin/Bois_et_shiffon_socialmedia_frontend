@@ -101,7 +101,7 @@ export function PipelineTab({ w, b, canInbox }: { w: string; b: string; canInbox
             const total = totalsLine(col.totals);
             const closed = closesDeal(col.stage);
             return (
-              <section key={col.stage} aria-labelledby={`stage-${col.stage}-h`} className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-3">
+              <section key={col.stage} aria-labelledby={`stage-${col.stage}-h`} className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-card p-3">
                 <header className="flex flex-col gap-0.5 px-1">
                   <h2 id={`stage-${col.stage}-h`} className="flex items-baseline justify-between gap-2 font-display text-base font-medium">
                     {DEAL_STAGE_LABEL[col.stage]}
