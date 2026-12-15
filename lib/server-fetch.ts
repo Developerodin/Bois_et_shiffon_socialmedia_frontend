@@ -46,10 +46,11 @@ export async function serverFetch<T>(path: string, init?: RequestInit): Promise<
 }
 
 /**
- * GET one part of a page that still shows when this part fails: the caller gets the status (0: no usable answer) and the
- * server's own words, if any, instead of the not-found or error page. 401 still goes to sign-in.
+ * GET one part of a page that still shows when this part fails: the caller gets the status (0: no usable answer)
+ * instead of the not-found or error page. 401 still goes to sign-in. Failures on the server's side are logged here, as
+ * nothing is thrown for Next to log: the path without its query, and the status.
  */
-export async function serverRead<T>(path: string): Promise<{ ok: true; data: T } | { ok: false; status: number; detail?: string }> {
+export async function serverRead<T>(path: string): Promise<{ ok: true; data: T } | { ok: false; status: number }> {
   let res: Response;
   try {
     res = await request(path);
@@ -60,7 +61,8 @@ export async function serverRead<T>(path: string): Promise<{ ok: true; data: T }
   }
   const body = await res.json().catch(() => null);
   if (res.ok && body) return { ok: true, data: body as T };
-  return { ok: false, status: res.ok ? 0 : res.status, detail: typeof body?.detail === "string" ? body.detail : undefined };
+  if (res.ok || res.status >= 500) console.error(`server ${res.status}${res.ok ? " (unreadable answer)" : ""} ${path.split("?")[0]}`);
+  return { ok: false, status: res.ok ? 0 : res.status };
 }
 
 /** The shell data, fetched once per request however many layouts and pages ask. */

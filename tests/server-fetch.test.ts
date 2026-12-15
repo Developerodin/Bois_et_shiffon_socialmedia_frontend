@@ -84,19 +84,24 @@ describe("serverFetch", () => {
 });
 
 describe("serverRead", () => {
-  it("returns the data, or the status and the server's words", async () => {
+  it("returns the data, or the status", async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ a: 1 })));
     await expect(serverRead("/x")).resolves.toEqual({ ok: true, data: { a: 1 } });
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Too long." }), { status: 422 }));
-    await expect(serverRead("/x")).resolves.toEqual({ ok: false, status: 422, detail: "Too long." });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "from and to must be YYYY-MM-DD days, from not after to, to not after today (UTC), at most 366 days." }), { status: 422 }));
+    await expect(serverRead("/x")).resolves.toEqual({ ok: false, status: 422 });
   });
 
   it("answers for a missing route, an unreadable body and no connection without throwing", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 404 }));
-    await expect(serverRead("/x")).resolves.toMatchObject({ ok: false, status: 404 });
+    await expect(serverRead("/x")).resolves.toEqual({ ok: false, status: 404 });
+    expect(log).not.toHaveBeenCalled();
     fetchMock.mockResolvedValueOnce(new Response("<html>"));
-    await expect(serverRead("/x")).resolves.toMatchObject({ ok: false, status: 0 });
+    await expect(serverRead("/x?from=secret")).resolves.toEqual({ ok: false, status: 0 });
+    expect(log).toHaveBeenLastCalledWith("server 200 (unreadable answer) /x");
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 503 }));
+    await expect(serverRead("/x?from=secret")).resolves.toEqual({ ok: false, status: 503 });
+    expect(log).toHaveBeenLastCalledWith("server 503 /x");
     fetchMock.mockRejectedValueOnce(new Error("ECONNREFUSED"));
     await expect(serverRead("/x")).resolves.toMatchObject({ ok: false, status: 0 });
     expect(nav.notFound).not.toHaveBeenCalled();
