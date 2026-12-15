@@ -61,6 +61,8 @@ export function ConfirmDialog({
   onConfirm,
   onCloseAutoFocus,
   confirmVariant = "destructive",
+  confirmDisabled = false,
+  children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -75,6 +77,10 @@ export function ConfirmDialog({
   onCloseAutoFocus?: (event: Event) => void;
   /** The confirm button's look: red for a loss of access or data (the default), ink for a step that loses nothing. */
   confirmVariant?: "destructive" | "default";
+  /** Nothing to confirm yet (a choice still to make in `children`). */
+  confirmDisabled?: boolean;
+  /** A choice the action needs, between the description and the buttons. */
+  children?: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,6 +111,7 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {children}
         <p aria-live="polite" className="min-h-0 text-sm text-destructive empty:hidden">
           {error}
         </p>
@@ -112,7 +119,7 @@ export function ConfirmDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             {cancelLabel}
           </Button>
-          <Button variant={confirmVariant} onClick={run} disabled={busy}>
+          <Button variant={confirmVariant} onClick={run} disabled={busy || confirmDisabled}>
             {busy ? "Working…" : confirmLabel}
           </Button>
         </DialogFooter>

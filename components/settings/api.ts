@@ -3,7 +3,7 @@
 import { NetworkError, send, SLOW_MS, type SendInit } from "@/lib/net";
 import { openPaywall, refusalOf } from "@/lib/paywall";
 import { clearAllRecent } from "@/lib/recent";
-import type { AdminCurrencyRates, AdminPersonAction, AdminPersonActionResult, SetCurrencyRateBody } from "@/shared";
+import type { AdminCurrencyRates, AdminPersonAction, AdminPersonActionResult, AdminPlanRequest, AdminPlanResult, SetCurrencyRateBody } from "@/shared";
 
 export class ApiError extends Error {
   constructor(
@@ -305,6 +305,7 @@ export const settingsApi = {
   currencyRates: () => request<AdminCurrencyRates>("/api/v1/admin/rates"),
   setCurrencyRate: (body: SetCurrencyRateBody) => request<AdminCurrencyRates>("/api/v1/admin/rates", json("POST", body)),
   personAction: (userId: string, action: AdminPersonAction) => request<AdminPersonActionResult>(`/api/v1/admin/people/${encodeURIComponent(userId)}/${action}`, { method: "POST" }),
+  setWorkspacePlan: (workspaceId: string, planId: string | null) => request<AdminPlanResult>(`/api/v1/admin/workspaces/${encodeURIComponent(workspaceId)}/plan`, json("POST", { planId } satisfies AdminPlanRequest)),
   aiModels: () => request<AiModelSettings>("/api/v1/ai-models"),
   saveAiModel: (m: AiModel) => request<AiModelSettings>("/api/v1/ai-models", json("PUT", m)),
   deleteAiModel: (name: string) => request<AiModelSettings>(`/api/v1/ai-models/${encodeURIComponent(name)}`, { method: "DELETE" }),
