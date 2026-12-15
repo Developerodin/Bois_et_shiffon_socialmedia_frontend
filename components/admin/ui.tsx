@@ -4,7 +4,7 @@ export { Table } from "@/components/ui/responsive-table";
 import { planName } from "@/lib/plan-name";
 import { cn } from "@/lib/utils";
 
-/** Small building blocks for the platform admin console (app/(console)/admin). Server components only. */
+/** Small building blocks for the platform admin console (app/(console)/admin), for server and client components. */
 
 export type Fx = { rate: number } | null;
 /** The USD to INR rate an admin API response carries, as the money cells take it. */

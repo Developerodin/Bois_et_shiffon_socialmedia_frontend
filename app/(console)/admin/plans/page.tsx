@@ -29,7 +29,7 @@ export default async function AdminPlansPage({ searchParams }: { searchParams: P
         {p.plans.map((x) => (
           <OverviewStat key={x.id} label={planName(x.id)} value={count(x.workspaces)} hint={`${count(x.credits)} credits every 30 days`} />
         ))}
-        <OverviewStat label="No plan" value={count(p.withoutPlan)} hint="Never had one, or it was canceled" />
+        <OverviewStat label="No plan" value={count(p.withoutPlan)} hint="Never had one, or it was canceled. Unlimited workspaces aren’t counted." />
       </div>
 
       <PageSection

@@ -60,13 +60,17 @@ export function ChangePlan({ workspace, subscription, unlimited = false, plans }
   const router = useRouter();
   const { ask, run, sending, key, dialog } = useAsk();
   const now = subscription?.status === "ACTIVE" ? subscription.plan : NONE;
-  const [choice, setChoice] = useState(now);
+  // Null until something is picked, so an untouched dialog follows the plan when newer data arrives.
+  const [picked, setPicked] = useState<string | null>(null);
+  const choice = picked ?? now;
   const same = choice === now;
   const to = plans.find((p) => p.id === choice) ?? null;
 
   async function change() {
     const result = await settingsApi.setWorkspacePlan(workspace.id, to?.id ?? null);
-    toast({ title: to ? `${workspace.name} is on ${planName(to.id)}` : `${workspace.name} has no plan now`, detail: `It has ${credits(result.credits)} now.`, tone: "success" });
+    // The dialog's sentences come from the page as it was last read; this is what the server did.
+    const period = to && result.subscription ? ` The plan’s credits for the period that ends on ${day(result.subscription.periodEnd)}: ${result.subscription.granted.toLocaleString("en")}.` : "";
+    toast({ title: to ? `${workspace.name} is on ${planName(to.id)}` : `${workspace.name} has no plan now`, detail: `It has ${credits(result.credits)} now.${period}`, tone: "success" });
     router.refresh();
   }
 
@@ -77,7 +81,7 @@ export function ChangePlan({ workspace, subscription, unlimited = false, plans }
         size="sm"
         aria-label={`Change plan of ${workspace.name}`}
         onClick={() => {
-          setChoice(now);
+          setPicked(null);
           ask();
         }}
       >
@@ -98,11 +102,11 @@ export function ChangePlan({ workspace, subscription, unlimited = false, plans }
           legend="Plan"
           name="plan"
           value={choice}
-          onChange={(v) => sending() || setChoice(v)}
+          onChange={(v) => sending() || setPicked(v)}
           options={[...plans.map((p) => ({ value: p.id, title: planName(p.id), description: `${credits(p.credits)} every 30 days` })), { value: NONE, title: "No plan", description: "No plan credits" }]}
         />
         {/* Read out as the choice changes. */}
-        <div aria-live="polite" className="text-sm">
+        <div aria-live="polite" className="text-sm [overflow-wrap:anywhere]">
           {same ? (
             <p className="text-muted-foreground">This is what {workspace.name} has now.</p>
           ) : (

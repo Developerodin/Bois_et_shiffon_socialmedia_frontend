@@ -63,6 +63,7 @@ it.each([
 it("has nothing to confirm for the plan already active, even when its renewal is due", () => {
   const d = open(sub({ periodEnd: "2020-12-31T00:00:00Z" }));
   pick(d, /Professional/);
+  expect(says(d)).toContain("Starts a new 30-day period today and adds 200 credits.");
   pick(d, /Starter/);
   expect(d.textContent).toContain("This is what Lisbon has now.");
   expect((within(d).getByRole("button", { name: "Change plan" }) as HTMLButtonElement).disabled).toBe(true);
@@ -100,9 +101,9 @@ it("sends one change however fast it is pressed, then shows the balance the serv
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch.mock.calls[0][0]).toBe("/api/v1/admin/workspaces/w%2F1/plan");
   expect([fetch.mock.calls[0][1]?.method, fetch.mock.calls[0][1]?.body]).toEqual(["POST", '{"planId":"professional"}']);
-  done(answer(200, { subscription: null, credits: 1364 }));
+  done(answer(200, { subscription: sub({ plan: "professional", granted: 200 }), credits: 1364 }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(currentToasts().map((t) => [t.title, t.detail])).toEqual([["Lisbon is on Professional", "It has 1,364 credits now."]]);
+  expect(currentToasts().map((t) => [t.title, t.detail])).toEqual([["Lisbon is on Professional", "It has 1,364 credits now. The plan’s credits for the period that ends on 4 Jan 2100: 200."]]);
   expect(router.refresh).toHaveBeenCalledTimes(1);
 });
 
@@ -145,6 +146,18 @@ it("reads the page again once closed after a failure, as the change may have bee
   expect(router.refresh).not.toHaveBeenCalled(); // not yet: a changed row can move and take the message with it
   fireEvent.keyDown(d, { key: "Escape" });
   expect(router.refresh).toHaveBeenCalledTimes(1);
+});
+
+it("follows the plan when newer data arrives, unless something was picked", () => {
+  const page = (subscription: AdminSubscription) => <ChangePlan workspace={{ id: "w/1", name: "Lisbon" }} subscription={subscription} plans={plans} />;
+  const { rerender } = render(page(sub({})));
+  fireEvent.click(screen.getByRole("button", { name: "Change plan of Lisbon" }));
+  const d = screen.getByRole("dialog");
+  rerender(page(sub({ plan: "professional", granted: 200 })));
+  expect(d.textContent).toContain("This is what Lisbon has now.");
+  pick(d, /No plan/);
+  rerender(page(sub({})));
+  expect((within(d).getByRole("radio", { name: /No plan/ }) as HTMLInputElement).checked).toBe(true);
 });
 
 it("doesn't read it again when it is closed without a try", () => {
