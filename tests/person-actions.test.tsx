@@ -41,6 +41,11 @@ it.each([["suspend", "Suspend"], ["reactivate", "Reactivate"], ["password-reset"
   expect(open(button).textContent).not.toContain("("); // the e-mail once, not "ana@example.com (ana@example.com)"
 });
 
+it("breaks a long e-mail instead of widening the dialog", () => {
+  render(<PersonActions person={person} actions={["suspend"]} soleOwnerOf={0} />);
+  expect(within(open("Suspend")).getByRole("heading").parentElement!.className).toContain("[overflow-wrap:anywhere]");
+});
+
 it("sends one request however fast the button is pressed, then closes, says so and reads the page again", async () => {
   let done: (r: Response) => void = () => {};
   const fetch = stub(() => new Promise<Response>((r) => (done = r)));

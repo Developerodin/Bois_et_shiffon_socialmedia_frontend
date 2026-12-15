@@ -107,7 +107,8 @@ export function ConfirmDialog({
       }}
     >
       <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
-        <DialogHeader>
+        {/* A long e-mail or name breaks instead of widening the dialog. */}
+        <DialogHeader className="[overflow-wrap:anywhere]">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
