@@ -173,7 +173,8 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
   const mine = canManage || (!!userId && task.owner?.id === userId);
   const canEditPhotos = canManage || (!!userId && task.owner?.id === userId && perms.includes("content.create"));
   return (
-    <div className="flex flex-col gap-5 px-5 py-4">
+    // relative: hidden file inputs (absolute) stay in the scrolling body, or they overflow the shell and it scrolls the drawer.
+    <div className="relative flex flex-col gap-5 px-5 py-4">
       {/* Beat's role as the sidebar words it while tasks are on, which they are here (agentEntries). */}
       <AgentHeader agent="beat" role="Projects & tasks" />
       <DraftCard

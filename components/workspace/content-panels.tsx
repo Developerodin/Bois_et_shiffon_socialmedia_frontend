@@ -1623,7 +1623,8 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
           <div className="min-h-48 p-6"><ListSkeleton label="Loading post" rows={3} /></div>
         )
       ) : (
-        <div className="post-review flex flex-col gap-5 px-5 py-5">
+        // relative: hidden file inputs (absolute) stay in the scrolling body, or they overflow the shell and it scrolls the drawer.
+        <div className="post-review relative flex flex-col gap-5 px-5 py-5">
           <AgentHeader agent="wave" fromContext={!!item.latest && !item.latest.byPerson && !item.studio} />
           <ReviewHeader
             item={item}
