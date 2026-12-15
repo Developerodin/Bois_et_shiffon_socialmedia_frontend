@@ -4,7 +4,8 @@ import { CalendarDays, ChevronRight, Compass, ListChecks, type LucideIcon } from
 import { ListRow } from "@/components/ui/list-row";
 import type { ContentItem, Opportunity } from "@/components/workspace/content-panels";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
-import { isBlocked, isOverdue } from "@/lib/calendar-filter";
+import { isAwaiting, isBlocked, isOverdue } from "@/lib/calendar-filter";
+import { isNewRecommended } from "@/lib/ideas-filter";
 import type { PanelId, View } from "@/lib/workspace-view";
 import type { TaskDto, TodayDto } from "@/shared";
 
@@ -34,11 +35,11 @@ export function nextDecisions({ posts, tasks, ideas, perms, tasksOn, isAside, no
       seen.add(p.id);
       return { key: `post-${p.id}`, icon: CalendarDays, title: p.title, why, open: { view: { kind: "content", id: p.id } } };
     });
-  const approvals = perms.includes("content.approve") && !isAside("approve") ? postsWhere((p) => p.status === "AWAITING_APPROVAL", "Post waiting for approval") : [];
+  const approvals = perms.includes("content.approve") && !isAside("approve") ? postsWhere(isAwaiting, "Post waiting for approval") : [];
   const reviews = tasksOn ? (tasks ?? []).map((t): Decision => ({ key: `task-${t.id}`, icon: ListChecks, title: t.title, why: "Task waiting for your review", open: { view: { kind: "task", id: t.id } } })) : [];
   const blocked = isAside("need-blocked") ? [] : postsWhere((p) => isBlocked(p), "Post stuck on a problem");
   const overdue = isAside("need-overdue") ? [] : postsWhere((p) => isOverdue(p, now), "Post past its date");
-  const fresh = perms.includes("content.create") && !isAside("ideas") ? (ideas ?? []).filter((o) => o.status === "NEW" && o.decision === "RECOMMEND").length : 0;
+  const fresh = perms.includes("content.create") && !isAside("ideas") ? (ideas ?? []).filter(isNewRecommended).length : 0;
   const toDecide: Decision[] = fresh ? [{ key: "ideas", icon: Compass, title: "Decide on new post ideas", why: `${fresh} recommended`, open: { panel: "ideas" } }] : [];
   return [...approvals, ...reviews, ...blocked, ...overdue, ...toDecide].slice(0, MAX_SHOWN);
 }

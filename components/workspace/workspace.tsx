@@ -40,7 +40,7 @@ import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { Findings, Score } from "@/components/performance/audit-board";
 import { CompetitorView } from "@/components/workspace/competitors-panel";
-import { PLAN_IDEAS_PATHS } from "@/lib/ideas-filter";
+import { isNewRecommended, PLAN_IDEAS_PATHS } from "@/lib/ideas-filter";
 import { ActivityStrip } from "@/components/workspace/activity-strip";
 import { DecisionsBox } from "@/components/workspace/decisions-box";
 import { FeedItem } from "@/components/agents/feed-item";
@@ -67,7 +67,7 @@ import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { readable } from "@/lib/agent-message";
 import { CONNECTIONS_READ, safeHttpUrl, STATUS_GROUPS } from "@/shared";
-import { calendarHref as filterHref, isBlocked, isOverdue, type CalendarFilter } from "@/lib/calendar-filter";
+import { calendarHref as filterHref, isAwaiting, isBlocked, isOverdue, type CalendarFilter } from "@/lib/calendar-filter";
 import { timeAgo } from "@/lib/time";
 import { RunEvents } from "@/components/agents/run-events";
 import { useRunAgent } from "@/components/agents/use-run-agent";
@@ -327,8 +327,8 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
     if (reportRuns) void loadReports();
   }, [reportRuns, loadReports]);
 
-  const pickOpps = useCallback((d: { opportunities: Opportunity[] }) => d.opportunities.filter((o) => o.status === "NEW" && o.decision === "RECOMMEND").length, []);
-  const pickItems = useCallback((d: { items: ContentItem[] }) => d.items.filter((i) => i.status === "AWAITING_APPROVAL").length, []);
+  const pickOpps = useCallback((d: { opportunities: Opportunity[] }) => d.opportunities.filter(isNewRecommended).length, []);
+  const pickItems = useCallback((d: { items: ContentItem[] }) => d.items.filter(isAwaiting).length, []);
   const pickToWrite = useCallback((d: { items: ContentItem[] }) => d.items.filter((i) => (STATUS_GROUPS.toWrite as readonly string[]).includes(i.status)).length, []);
   // Every shortlisted idea (the list's total), as the Ideas panel counts them: not just those in the best 100.
   const pickShortlisted = useCallback((d: { total?: number }) => d.total ?? 0, []);

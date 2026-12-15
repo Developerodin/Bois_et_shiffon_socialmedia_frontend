@@ -6,6 +6,9 @@ import { CHANNEL_GROUPS, channelsOf, inNextWeek, isBlocked, isChannelGroup, isOv
 // The channel groups (meta, instagram) live in shared/ so the calendar export takes the same values.
 export { CHANNEL_GROUPS, channelsOf, isBlocked, isOverdue };
 
+/** A post waiting for someone to approve it (Today's count and the decisions box). */
+export const isAwaiting = (p: { status: string }): boolean => (STATUS_GROUPS.awaiting as readonly string[]).includes(p.status);
+
 /** The parts of a calendar post the filters read; ContentItem satisfies it. */
 export type CalendarItem = {
   id: string;

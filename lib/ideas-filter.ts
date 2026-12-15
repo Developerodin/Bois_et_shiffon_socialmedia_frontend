@@ -27,6 +27,8 @@ export type IdeasFilter = {
   signal?: IdeaSignalFilter;
   kind?: IdeaHistoryKind;
 };
+/** A new idea Scout recommends, still to be decided on (Today's count and the decisions box). */
+export const isNewRecommended = (o: { status: string; decision: string }): boolean => o.status === "NEW" && o.decision === "RECOMMEND";
 export const DEFAULT_IDEAS_FILTER: IdeasFilter = { status: "open", platforms: [] };
 /**
  * Scout's drawer starts on To review, Best first (sort=fit: advice, then a live product; owner Q2). Scout's ranking
