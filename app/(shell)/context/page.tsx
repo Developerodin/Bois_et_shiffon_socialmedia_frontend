@@ -49,12 +49,17 @@ export default async function ContextPage() {
     );
   }
 
+  // The shell lists only brands in the active workspace, and the active brand is one of them.
+  const brand = shell.brands.find((b) => b.id === shell.activeBrandId)!;
+
   return (
     <ContextBoard
       // Remount on brand switch so polling and selection reset cleanly.
       key={shell.activeBrandId}
       workspaceId={shell.activeWorkspaceId}
       brandId={shell.activeBrandId}
+      brandName={brand.displayName}
+      website={brand.websiteUrl}
       perms={shell.brandPermissions}
     />
   );

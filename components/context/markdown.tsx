@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 // Tiny, safe markdown subset: #/##/### headings, -/* and 1. lists, **bold**,
 // paragraphs. Everything renders as React text nodes (no HTML injection).
@@ -55,16 +56,18 @@ function parse(markdown: string): Block[] {
   return blocks;
 }
 
-export function Markdown({ source }: { source: string }) {
+/** `document`: a strategy document under its own card title, so its headings stay smaller than that title. */
+export function Markdown({ source, variant }: { source: string; variant?: "document" }) {
+  const doc = variant === "document";
   return (
-    <div className="flex flex-col gap-4 text-[0.95rem] leading-relaxed text-foreground/85">
+    <div className={cn("flex flex-col gap-4 text-foreground/85", doc ? "text-body" : "text-[0.95rem] leading-relaxed")}>
       {parse(source).map((block, i) => {
         if (block.type === "h") {
           if (block.level <= 1) {
             return (
               <h3
                 key={i}
-                className="font-display text-2xl font-medium tracking-tight text-foreground"
+                className={cn("font-display text-foreground", doc ? "text-card-title" : "text-2xl font-medium tracking-tight")}
               >
                 {inline(block.text)}
               </h3>
@@ -74,7 +77,7 @@ export function Markdown({ source }: { source: string }) {
             return (
               <h3
                 key={i}
-                className="mt-2 font-display text-xl font-medium tracking-tight text-foreground"
+                className={cn("mt-2 font-display text-foreground", doc ? "text-card-title" : "text-xl font-medium tracking-tight")}
               >
                 {inline(block.text)}
               </h3>
@@ -83,7 +86,7 @@ export function Markdown({ source }: { source: string }) {
           return (
             <h4
               key={i}
-              className="mt-1 text-xs font-medium text-primary"
+              className={cn("mt-1 text-primary", doc ? "text-section" : "text-xs font-medium")}
             >
               {inline(block.text)}
             </h4>

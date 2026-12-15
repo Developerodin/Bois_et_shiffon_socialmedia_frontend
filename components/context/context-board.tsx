@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Loader2, RefreshCw } from "lucide-react";
+import { ArrowRight, ExternalLink, Folder, Loader2, RefreshCw } from "lucide-react";
 import { ServiceUnavailable } from "@/components/agents/service-unavailable";
 import {
   fetchContextDocs,
@@ -12,6 +12,7 @@ import {
   type ContextDocKind,
   type ContextDocsResponse,
 } from "@/components/context/api";
+import { CompetitorBlock } from "@/components/context/competitor-block";
 import { DocPane } from "@/components/context/doc-pane";
 import { docState, DocStateBadge } from "@/components/context/doc-state";
 import { guardedNavigate } from "@/components/context/unsaved";
@@ -19,13 +20,18 @@ import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
 import { cn } from "@/lib/utils";
+import { ListRow } from "@/components/ui/list-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { isRunCancelled } from "@/components/languages/languages";
+import { safeHttpUrl } from "@/shared";
 
 // Poll only while research is in flight; one manager per brand makes 3s cheap.
 const RESEARCH_POLL_MS = 3000;
 // No docs could be loaded: try again on this interval (the banner says it retries automatically).
 const RETRY_MS = 15_000;
+
+/** Two cards once the page's column has room (it is narrower than the window beside the docked assistant), else stacked. */
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)] items-start gap-6 @2xl:grid-cols-[18rem_minmax(0,1fr)]";
 
 type LoadState =
   | { kind: "loading" }
@@ -41,11 +47,13 @@ const RESEARCH_LABEL = {
 } as const;
 
 /** `perms`: the person's permissions on this brand, from the shell. */
-type Props = { workspaceId: string; brandId: string; perms: string[] };
+type Props = { workspaceId: string; brandId: string; brandName: string; website: string | null; perms: string[] };
 
-export function ContextBoard({ workspaceId, brandId, perms }: Props) {
+export function ContextBoard({ workspaceId, brandId, brandName, website, perms }: Props) {
   // Hide what this role can't do (the server refuses it anyway).
   const can = (p: string) => perms.includes(p);
+  // The Overview's rule for its competitors (analytics.read), and the list's own route needs brand.read.
+  const seesCompetitors = can("analytics.read") && can("brand.read");
   const researchPrice = useRunPrice(workspaceId, "research");
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [selected, setSelected] = useState<ContextDocKind>(
@@ -173,29 +181,31 @@ export function ContextBoard({ workspaceId, brandId, perms }: Props) {
   const docs = state.kind === "ready" ? state.data.docs : [];
   const confirmedCount = docs.filter((d) => d.confirmed).length;
   const current = docs.find((d) => d.kind === selected) ?? docs[0];
+  const site = safeHttpUrl(website);
+  const choose = (kind: ContextDocKind) => kind !== current?.kind && guardedNavigate(() => setSelected(kind));
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5">
-      <PageHeader eyebrow="Strategy documents" title="Brand context">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+      <PageHeader show title="Business context">
         Agents work from the latest version of each document. Fix anything
         Research got wrong; agents use your edit on their next run.
       </PageHeader>
 
       {state.kind === "loading" ? (
         // The loaded layout's shape in grey: the status row, five document rows, the document.
-        <div role="status" aria-busy="true" className="flex flex-col gap-5">
-          <span className="sr-only">Loading brand context</span>
-          <div className="h-12 rounded-2xl bg-border motion-safe:animate-pulse" />
-          <div className="grid gap-5 md:grid-cols-[15rem_1fr]">
-            <div className="hidden flex-col gap-1 md:flex">
+        <div role="status" aria-busy="true" className="@container flex flex-col gap-6">
+          <span className="sr-only">Loading business context</span>
+          <div className="h-12 rounded-card bg-border motion-safe:animate-pulse" />
+          <div className={COLUMNS}>
+            <div className="hidden flex-col gap-1 rounded-card border border-border bg-card p-6 @2xl:flex">
               {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <div key={i} className="flex items-center justify-between gap-3 py-4">
                   <div className="h-3.5 w-28 rounded bg-border motion-safe:animate-pulse" />
-                  <div className="h-4 w-12 rounded-full bg-border motion-safe:animate-pulse" />
+                  <div className="h-4 w-12 rounded-badge bg-border motion-safe:animate-pulse" />
                 </div>
               ))}
             </div>
-            <div className="flex flex-col gap-3 rounded-card border border-border bg-card p-6">
+            <div className="flex flex-col gap-3 rounded-card border border-border bg-card p-6 lg:p-8">
               <div className="h-6 w-48 rounded bg-border motion-safe:animate-pulse" />
               <div className="h-3 w-64 rounded bg-border motion-safe:animate-pulse" />
               {[100, 92, 96, 70, 100, 88, 60].map((w, i) => (
@@ -213,7 +223,7 @@ export function ContextBoard({ workspaceId, brandId, perms }: Props) {
       ) : (
         <>
           {/* One row: where Research is, how much is reviewed, and the next step. */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-card px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-card px-6 py-3">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
               <span className="flex items-center gap-2" aria-live="polite">
                 {researchActive ? (
@@ -274,54 +284,56 @@ export function ContextBoard({ workspaceId, brandId, perms }: Props) {
             ) : null}
           </div>
 
-          <div className="grid gap-5 md:grid-cols-[15rem_1fr]">
-            {/* Mobile: compact select */}
-            <label className="flex flex-col gap-1.5 text-sm md:hidden">
-              <span className="text-xs text-muted-foreground">Document</span>
-              <select
-                value={current?.kind}
-                onChange={(e) => {
-                  const kind = e.target.value as ContextDocKind;
-                  guardedNavigate(() => setSelected(kind));
-                }}
-                className="h-10 rounded-control border border-control bg-card px-3 text-sm pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {docs.map((d) => (
-                  <option key={d.kind} value={d.kind}>
-                    {d.title} ({docState(d).label})
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div className="@container">
+          <div className={COLUMNS}>
+            <div className="flex flex-col gap-5 rounded-card border border-border bg-card p-5 sm:p-6">
+              <div className="min-w-0">
+                <h2 className="break-words text-card-title">{brandName}</h2>
+                {site ? (
+                  <a href={site.href} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 rounded py-1 text-meta text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+                    <span className="truncate">{site.hostname.replace(/^www\./, "")}</span>
+                    <ExternalLink aria-hidden="true" className="size-3 shrink-0" />
+                  </a>
+                ) : null}
+              </div>
 
-            {/* Desktop: list */}
-            <nav aria-label="Context documents" className="hidden md:block">
-              <ul className="flex flex-col gap-1">
-                {docs.map((d) => {
-                  const active = d.kind === current?.kind;
-                  return (
-                    <li key={d.kind}>
-                      <button
-                        type="button"
-                        onClick={() => d.kind !== current?.kind && guardedNavigate(() => setSelected(d.kind))}
-                        aria-current={active ? "true" : undefined}
-                        className={cn(
-                          "flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          active
-                            ? "border-primary/50 bg-primary/10"
-                            : "border-transparent hover:border-border hover:bg-card",
-                        )}
-                      >
-                        <span className="min-w-0 truncate text-sm font-medium text-foreground">
-                          {d.title}
-                        </span>
-                        <DocStateBadge entry={d} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
+              {/* Stacked over the document: a compact select. */}
+              <label className="flex flex-col gap-1.5 text-sm @2xl:hidden">
+                <span className="text-section">Source documents</span>
+                <select
+                  value={current?.kind}
+                  onChange={(e) => choose(e.target.value as ContextDocKind)}
+                  className="h-10 rounded-control border border-control bg-card px-3 text-sm pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {docs.map((d) => (
+                    <option key={d.kind} value={d.kind}>
+                      {d.title} ({docState(d).label})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* Beside it: the list. */}
+              <nav aria-labelledby="context-docs-h" className="hidden flex-col gap-2 @2xl:flex">
+                <h3 id="context-docs-h" className="text-section">Source documents</h3>
+                {/* The rows reach into the padding, so their text lines up with the headings. */}
+                <ul className="-mx-3 flex flex-col gap-1">
+                  {docs.map((d) => (
+                    <ListRow
+                      key={d.kind}
+                      selected={d.kind === current?.kind}
+                      onSelect={() => choose(d.kind)}
+                      leading={<Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+                      trailing={<DocStateBadge entry={d} />}
+                    >
+                      {d.title}
+                    </ListRow>
+                  ))}
+                </ul>
+              </nav>
+
+              {seesCompetitors ? <CompetitorBlock workspaceId={workspaceId} brandId={brandId} /> : null}
+            </div>
 
             {current ? (
               <DocPane
@@ -336,6 +348,7 @@ export function ContextBoard({ workspaceId, brandId, perms }: Props) {
                 onStale={() => void load()}
               />
             ) : null}
+          </div>
           </div>
         </>
       )}

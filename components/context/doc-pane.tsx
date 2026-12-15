@@ -162,17 +162,17 @@ export function DocPane({
   return (
     <article
       aria-labelledby="doc-title"
-      className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-card p-5 sm:p-6"
+      className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-card p-5 sm:p-6 lg:p-8"
     >
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
         <div className="flex flex-col gap-2">
           <h2
             id="doc-title"
-            className="font-display text-2xl font-medium tracking-tight"
+            className="font-display text-feature"
           >
             {entry.title}
           </h2>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-3 text-meta text-muted-foreground">
             <DocStateBadge entry={entry} />
             {latest ? (
               <>
@@ -188,11 +188,11 @@ export function DocPane({
           </div>
         </div>
         {!editing ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {canEdit ? (
             <Button
               variant="outline"
-              size="sm"
+              size="md"
               onClick={startEdit}
               disabled={busy !== null}
             >
@@ -203,7 +203,7 @@ export function DocPane({
             {canConfirm ? (
               <Button
                 variant="outline"
-                size="sm"
+                size="md"
                 onClick={() => void onConfirm()}
                 disabled={busy !== null}
               >
@@ -225,7 +225,7 @@ export function DocPane({
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+          className="rounded-inset border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive"
         >
           {error}
         </p>
@@ -268,12 +268,12 @@ export function DocPane({
           </div>
         </div>
       ) : latest ? (
-        <Markdown source={translated ?? latest.markdown} />
+        <Markdown variant="document" source={translated ?? latest.markdown} />
       ) : (
         <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-border px-6 py-10">
           <FileText className="size-5 text-primary" aria-hidden="true" />
-          <p className="font-display text-lg">Not generated yet.</p>
-          <p className="max-w-md text-sm text-muted-foreground">
+          <p className="font-display text-card-title">Not generated yet.</p>
+          <p className="max-w-md text-body text-muted-foreground">
             {researchActive
               ? "The Research agent is working on it. This page updates on its own."
               : "Re-run research to draft it from your website, or write it yourself."}
@@ -288,7 +288,7 @@ export function DocPane({
         >
           <h3
             id="doc-sources"
-            className="text-xs font-medium text-muted-foreground"
+            className="text-section text-muted-foreground"
           >
             Sources ({latest.sources.length})
           </h3>
