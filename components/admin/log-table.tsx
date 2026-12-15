@@ -1,10 +1,15 @@
-import type { AdminLogRow as LogRow, LogKind } from "@/shared";
-import { Ago, Empty, Money, Table, type Fx } from "@/components/admin/ui";
+import type { AdminLogRow as LogRow, EmailAbout, LogKind } from "@/shared";
+import { Ago, Empty, Money, Table, when, type Fx } from "@/components/admin/ui";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { actionWords, typeWords } from "@/lib/audit-words";
+import type { Tone } from "@/lib/status";
 
 const COMPACT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const CALL_STATUS: Record<string, string> = { SUCCEEDED: "succeeded", FAILED: "failed", ESCALATED: "asked again", FELL_BACK: "used a backup" };
+const JOB_STATUS: Record<string, [string, Tone]> = { PENDING: ["waiting", "warn"], RUNNING: ["running", "info"], COMPLETED: ["done", "good"], DEAD_LETTER: ["gave up", "bad"] };
+const EMAIL_STATUS: Record<string, [string, Tone]> = { PENDING: ["waiting", "warn"], SENT: ["sent", "good"], FAILED: ["failed", "bad"], NOT_CONFIGURED: ["mail not set up", "warn"] };
+const EMAIL_ABOUT: Record<EmailAbout, string> = { digest: "Weekly digest", code: "Sign-in or invite code", invitation: "Invitation", "password-reset": "Password reset", other: "Other" };
+const Outcome = ({ of, status }: { of: Record<string, [string, Tone]>; status: string }) => <StatusBadge tone={of[status]?.[1] ?? "muted"}>{of[status]?.[0] ?? status.toLowerCase()}</StatusBadge>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 /** A kind-specific field of a log row (each kind carries its own: action, agent, status…). */
 const f = (r: LogRow, key: string) => (r as Record<string, unknown>)[key];
@@ -99,6 +104,49 @@ export function LogTable({ kind, rows, fx, platform, bare, words, pick }: { kind
           project(r),
           <StatusBadge key="l" status={str(f(r, "level"))}>{str(f(r, "level")).toLowerCase()}</StatusBadge>,
           <RowText key="m" row={r} field="message" className="block max-w-prose" pick={pick} />,
+        ])}
+      />
+    );
+  }
+  if (kind === "jobs") {
+    return (
+      <Table
+        wide
+        head={["Created", "Job", ...wsHead, "Project", "Status", "Tries", "Last change", "Error"]}
+        numeric={[platform ? 5 : 4]}
+        empty="No jobs."
+        rows={rows.map((r) => [
+          <Ago key="w" at={r.at} />,
+          <span key="j" className="font-mono text-xs">{str(f(r, "job"))}</span>,
+          ...ws(r),
+          project(r),
+          <div key="s" className="flex flex-col items-start gap-1">
+            <Outcome of={JOB_STATUS} status={str(f(r, "status"))} />
+            {f(r, "status") === "PENDING" ? <span className="text-xs text-muted-foreground">due {when(str(f(r, "due")))}</span> : null}
+          </div>,
+          `${n(r, "tries") ?? 0} of ${n(r, "maxTries") ?? 0}`,
+          <Ago key="c" at={str(f(r, "changed"))} />,
+          // A finished job can keep the error of a try before, or why it was called off: not a failure.
+          <RowText key="e" row={r} field="error" className={f(r, "status") === "COMPLETED" ? "line-clamp-2 max-w-xs text-xs text-muted-foreground" : ERROR_TEXT} pick={pick} />,
+        ])}
+      />
+    );
+  }
+  if (kind === "email") {
+    return (
+      <Table
+        wide
+        head={["Created", "To", "About", "Status", "Tries", "Sent", "Error"]}
+        numeric={[4]}
+        empty="No e-mails."
+        rows={rows.map((r) => [
+          <Ago key="w" at={r.at} />,
+          f(r, "to") ? <span key="t" className="break-all">{str(f(r, "to"))}</span> : <span key="t" className="text-muted-foreground">not kept</span>,
+          EMAIL_ABOUT[f(r, "about") as EmailAbout] ?? EMAIL_ABOUT.other,
+          <Outcome key="s" of={EMAIL_STATUS} status={str(f(r, "status"))} />,
+          n(r, "tries") || <Empty key="n" />,
+          <Ago key="a" at={str(f(r, "sentAt")) || null} />,
+          <RowText key="e" row={r} field="error" className={ERROR_TEXT} />,
         ])}
       />
     );

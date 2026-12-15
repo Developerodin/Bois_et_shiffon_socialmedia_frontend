@@ -171,7 +171,7 @@ describe("a workspace's own page", () => {
 describe("text held back in the platform-wide Logs", () => {
   const row = (over: Partial<AdminLogRow>): AdminLogRow => ({ id: "r1", at: "2026-12-15T10:00:00Z", workspaceId: "w1", brandId: null, userId: null, who: null, workspace: "Shop a", brand: null, ...over });
   const logs = async (kind: AdminLogsResponse["kind"], rows: AdminLogRow[], query: Record<string, string>) => {
-    sf.serverFetch.mockResolvedValue({ ...paged, usdInr: null, kind, status: query.status ?? null, filters: [], rows, workspaces: [{ id: "w1", name: "Shop a" }] } satisfies AdminLogsResponse & { page: number });
+    sf.serverFetch.mockResolvedValue({ ...paged, capped: false, usdInr: null, kind, status: query.status ?? null, filters: [], rows, workspaces: [{ id: "w1", name: "Shop a" }] } satisfies AdminLogsResponse & { page: number });
     return html(await AdminLogs({ searchParams: Promise.resolve({ log: kind, ...query }) }));
   };
   const LINK = "Pick the workspace to see it";
