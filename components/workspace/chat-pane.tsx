@@ -5,7 +5,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { SHELL_STROKE } from "@/components/shell/icon";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
-import { ArrowUp, Check, Globe, Loader2, Play, Sparkles, Square, TriangleAlert, Wrench } from "lucide-react";
+import { Check, Globe, Loader2, Play, Sparkles, TriangleAlert, Wrench } from "lucide-react";
 import { startRun } from "@/components/agents/api";
 import { CLIENT_TAG, isOffline, NET_MESSAGE, send } from "@/lib/net";
 import { Markdown } from "@/components/context/markdown";
@@ -374,7 +374,7 @@ function ChatSession({
           Message Bois & Chiffons
         </label>
         {/* One card for the box, the hint and the button: the ring lights the whole card while typing. */}
-        <div className="flex flex-col rounded-2xl border border-input bg-card shadow-sm transition-shadow focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-ring">
+        <div className="flex flex-col rounded-control border border-control bg-card transition-shadow focus-within:ring-2 focus-within:ring-ring">
           {/* Grows with the text (field-sizing) between two lines and ~8; browsers without it keep two lines and scroll.
               16 px below sm so iOS Safari doesn't zoom in on focus. */}
           <textarea
@@ -385,13 +385,13 @@ function ChatSession({
             onKeyDown={onKey}
             aria-describedby="chat-hint"
             placeholder="Ask Bois & Chiffons anything…"
-            className="block max-h-48 min-h-14 w-full resize-none rounded-t-2xl bg-transparent px-3.5 pt-3 pb-1 text-base outline-none [field-sizing:content] placeholder:text-muted-foreground sm:text-sm"
+            className="block max-h-48 min-h-14 w-full resize-none rounded-t-control bg-transparent px-3.5 pt-3 pb-1 text-base outline-none [field-sizing:content] placeholder:text-muted-foreground sm:text-sm"
           />
           <div className="flex items-center justify-between gap-2 px-3.5 pb-2.5">
             <div className="flex min-w-0 items-center gap-2">
               {/* Which page (or channel calendar) Bois & Chiffons is told about (the server names it from its own list). */}
               {pageLabel ? (
-                <span className="truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" title="Bois & Chiffons knows which page you're on">
+                <span className="truncate rounded-badge bg-muted px-2 py-0.5 text-meta text-muted-foreground" title="Bois & Chiffons knows which page you're on">
                   Context: {pageLabel}
                 </span>
               ) : null}
@@ -400,13 +400,13 @@ function ChatSession({
               </p>
             </div>
             {busy ? (
-              <Button type="button" variant="secondary" size="icon" onClick={() => void stop()} aria-label="Stop" className="size-8 shrink-0 rounded-full active:translate-y-px">
-                <Square aria-hidden="true" />
+              <Button type="button" variant="secondary" size="lg" onClick={() => void stop()} className="shrink-0 active:translate-y-px">
+                Stop
               </Button>
             ) : (
               // Disabled reads as "not yet" (muted), not as a faded primary.
-              <Button type="submit" size="icon" disabled={!input.trim()} aria-label="Send message" className="size-8 shrink-0 rounded-full active:translate-y-px disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100">
-                <ArrowUp aria-hidden="true" />
+              <Button type="submit" size="lg" disabled={!input.trim()} className="shrink-0 active:translate-y-px disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100">
+                Ask
               </Button>
             )}
           </div>

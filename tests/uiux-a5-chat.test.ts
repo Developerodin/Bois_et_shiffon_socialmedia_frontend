@@ -25,3 +25,13 @@ describe("assistant drawer", () => {
     expect(src).toContain('"hidden sm:grid"');
   });
 });
+
+describe("composer", () => {
+  it("Ask and Stop are the same size, so the row keeps its height while a reply streams", () => {
+    const src = read("components/workspace/chat-pane.tsx");
+    const form = src.slice(src.indexOf("<form onSubmit"));
+    expect([...form.matchAll(/<Button [^]*?size="(\w+)"/g)].map((m) => m[1])).toEqual(["lg", "lg"]);
+    expect(form).toMatch(/>\s*Stop\s*<\/Button>/);
+    expect(form).toMatch(/>\s*Ask\s*<\/Button>/);
+  });
+});
