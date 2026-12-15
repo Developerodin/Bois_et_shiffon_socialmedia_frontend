@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { OVERVIEW_MAX_DAYS, type AdminOverview as Overview, type AdminTrend, type TrendMetric } from "@/shared";
+import type { AdminOverview as Overview, AdminTrend, TrendMetric } from "@/shared";
 import { HealthRows, HealthSkeleton } from "@/components/admin/health-rows";
 import { LogTable } from "@/components/admin/log-table";
-import { readOverview, type OverviewQuery } from "@/components/admin/overview-range";
-import { OverviewRangeForm } from "@/components/admin/overview-range-form";
+import { RANGE_PROBLEM, readOverview, type OverviewQuery } from "@/components/admin/overview-range";
 import { ChangeLine, OverviewStat } from "@/components/admin/overview-stat";
+import { RangeForm } from "@/components/admin/range-form";
 import { DayChart } from "@/components/admin/spend-chart";
 import { Ago, Empty, fxOf, Money, PlanName, Segmented, Table, withQuery, type Fx } from "@/components/admin/ui";
 import { Notice } from "@/components/ui/notice";
@@ -40,14 +40,13 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
   if (!overview.ok && (overview.status === 403 || overview.status === 404)) notFound();
 
   const refused = [overview, trend].some((r) => !r.ok && r.status === 422);
-  // Our own words: the server's are for whoever calls the API.
-  const problem = refused ? `These dates can’t be used. Pick a first day on or before the last one, up to today, and at most ${OVERVIEW_MAX_DAYS} days.` : undefined;
+  const problem = refused ? RANGE_PROBLEM : undefined;
   const shown = TRENDS[view.metric];
 
   return (
     <>
       <PageHeader eyebrow="Platform admin" title="Overview" />
-      <OverviewRangeForm view={view} problem={problem} />
+      <RangeForm path="/admin" view={view} problem={problem} keep={{ metric: view.params.metric }} />
 
       {problem ? null : !overview.ok ? (
         <Notice tone="error">Couldn&rsquo;t load the figures, top workspaces and recent activity. Reload the page to try again.</Notice>

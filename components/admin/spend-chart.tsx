@@ -122,12 +122,13 @@ export function DayChart({ points, title, empty, format = inWords, unit, total, 
 type Day = { day: string; aiUsd: number; apiUsd: number; calls: number };
 const spent = (d: Day) => d.aiUsd + d.apiUsd;
 
-/** Spend per day: one series (total = AI + other paid APIs), with the split in the tooltip and the table. */
+/** Spend per day, inside a card: one series (total = AI + other paid APIs), with the split in the tooltip and the table. */
 export function SpendChart({ days, fx, title }: { days: Day[]; fx: Fx; title: string }) {
   const label = labelFor(days);
   const rupees = (v: number) => (fx ? ` (₹${(v * fx.rate).toFixed(2)})` : "");
   return (
     <DayChart
+      bare
       points={days.map((d) => ({ day: d.day, value: spent(d) }))}
       title={title}
       empty="No spend in this period."
