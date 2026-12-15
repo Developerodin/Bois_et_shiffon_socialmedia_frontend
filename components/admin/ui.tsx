@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SegmentedLinks } from "@/components/admin/segmented-links";
 export { Table } from "@/components/ui/responsive-table";
+import { planName } from "@/lib/plan-name";
 import { cn } from "@/lib/utils";
 
 /** Small building blocks for the platform admin console (app/(console)/admin). Server components only. */
@@ -36,6 +37,12 @@ export const Empty = () => (
     -
   </span>
 );
+
+/** A plan by name; null: no active plan. */
+export const PlanName = ({ id }: { id: string | null }) => (id ? <span>{planName(id)}</span> : <span className="text-muted-foreground">No plan</span>);
+
+/** An account's status in words: the one an admin turned off reads "suspended", as the action that does it. */
+export const accountStatus = (status: string) => (status === "DISABLED" ? "suspended" : status.toLowerCase());
 
 /** Dollars, with rupees in small type underneath; zero is an empty cell. */
 export function Money({ usd, fx, share }: { usd: number; fx: Fx; share?: number }) {

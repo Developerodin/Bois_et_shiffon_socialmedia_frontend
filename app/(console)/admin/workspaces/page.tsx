@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { ADMIN_PAGE_SIZE, type AdminWorkspaces, type WorkspaceSort } from "@/shared";
 import { Pagination } from "@/components/ui/pagination";
-import { Ago, day, Empty, fxOf, Money, SearchBox, Segmented, Table, withQuery } from "@/components/admin/ui";
+import { Ago, day, Empty, fxOf, Money, PlanName, SearchBox, Segmented, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
 import { consoleTitle } from "@/lib/console-title";
 import { serverFetch } from "@/lib/server-fetch";
@@ -14,6 +14,7 @@ const SORTS: { value: WorkspaceSort; label: string }[] = [
   { value: "spend", label: "Spend" },
   { value: "active", label: "Last active" },
   { value: "name", label: "Name" },
+  { value: "plan", label: "Plan" },
 ];
 const usd30 = (s: { aiUsd30: number; apiUsd30: number }) => s.aiUsd30 + s.apiUsd30;
 const count = (n: number, key: string) => (n ? n.toLocaleString("en") : <Empty key={key} />);
@@ -40,8 +41,8 @@ export default async function AdminWorkspaces({ searchParams }: { searchParams: 
 
       <Table
         wide
-        head={["Workspace", "Projects", "People", "Credits", "AI calls (30 days)", "Spend (30 days)", "Last activity"]}
-        numeric={[1, 2, 3, 4, 5, 6]}
+        head={["Workspace", "Plan", "Projects", "People", "Credits", "AI calls (30 days)", "Spend (30 days)", "Last activity"]}
+        numeric={[2, 3, 4, 5, 6, 7]}
         empty={q.q ? "No workspace matches that search." : "No workspaces yet."}
         rows={w.rows.map((x) => [
           <div key="w" className="min-w-0 max-w-xs">
@@ -54,6 +55,7 @@ export default async function AdminWorkspaces({ searchParams }: { searchParams: 
               {x.owner?.email ?? "No owner"} · since {day(x.createdAt)}
             </p>
           </div>,
+          <PlanName key="l" id={x.plan} />,
           count(x._count.brands, "b"),
           count(x._count.members, "p"),
           count(x.credits, "c"),

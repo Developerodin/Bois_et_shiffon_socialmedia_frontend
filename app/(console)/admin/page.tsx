@@ -8,7 +8,7 @@ import { readOverview, type OverviewQuery } from "@/components/admin/overview-ra
 import { OverviewRangeForm } from "@/components/admin/overview-range-form";
 import { ChangeLine, OverviewStat } from "@/components/admin/overview-stat";
 import { DayChart } from "@/components/admin/spend-chart";
-import { Ago, Empty, fxOf, Money, Segmented, Table, withQuery, type Fx } from "@/components/admin/ui";
+import { Ago, Empty, fxOf, Money, PlanName, Segmented, Table, withQuery, type Fx } from "@/components/admin/ui";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
@@ -136,7 +136,7 @@ function Lists({ o }: { o: Overview }) {
             <Link key="n" href={`/admin/workspaces/${w.id}`} prefetch={false} className="font-medium underline-offset-4 hover:underline">
               {w.name}
             </Link>,
-            w.plan ? <span key="p" className="capitalize">{w.plan}</span> : <span key="p" className="text-muted-foreground">No plan</span>,
+            <PlanName key="p" id={w.plan} />,
             count(w.members),
             w.aiCalls ? count(w.aiCalls) : <Empty key="c" />,
             <Money key="m" usd={w.usd} fx={fx} />,

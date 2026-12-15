@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { AdminLogsResponse, AdminSpend, AdminWorkspaceDetail } from "@/shared";
 import { LogTable } from "@/components/admin/log-table";
+import { PlanCard } from "@/components/admin/plan-card";
 import { SpendChart } from "@/components/admin/spend-chart";
 import { fxOf, Section, Stat, withQuery, type Fx } from "@/components/admin/ui";
 import { consoleTitle } from "@/lib/console-title";
@@ -33,6 +34,8 @@ export default async function AdminWorkspaceOverview({ params }: { params: Promi
         <Stat href={`${base}/spend`} label="Spend, last 30 days" value={dollars(s30)} hint={rupees(s30, fx) ?? undefined} />
         <Stat href={`${base}/logs?log=calls`} label="AI calls, last 30 days" value={spend.calls.toLocaleString("en")} hint={`${spend.apiCalls.toLocaleString("en")} other paid API calls`} />
       </div>
+
+      <PlanCard subscription={d.subscription} credits={d.credits} />
 
       <Section id="trend" title="Spend per day, last 30 days" description="AI calls plus other paid APIs. Hover a day for the split.">
         <SpendChart days={spend.days} fx={fx} title={`${d.workspace.name}: spend per day, last 30 days`} />
