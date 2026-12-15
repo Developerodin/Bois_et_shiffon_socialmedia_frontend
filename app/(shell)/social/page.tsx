@@ -10,7 +10,7 @@ import { CONNECTIONS_READ } from "@/shared";
 
 export const metadata = { title: navFor("/social").title };
 
-/** Social & Content (Wave's slot): the channels, each with its connection, next post and approvals; a channel opens its calendar. */
+/** Social & Content (opened from the calendar's Channels button): the channels, each with its connection, next post and approvals; a channel opens its calendar. */
 export default async function SocialPage() {
   const shell = await getShell();
   if (!shell.activeWorkspaceId || !shell.activeBrandId) {

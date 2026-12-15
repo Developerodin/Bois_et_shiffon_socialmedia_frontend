@@ -5,7 +5,7 @@ import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import Link from "next/link";
 import { postPreviewHref } from "@/components/workspace/post-editor/editor-access";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Eye, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Eye, LayoutList, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -613,6 +613,15 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
       analytics={perms.includes("analytics.read")}
     />
   ) : null;
+  // Wave opens this calendar; the channels (each one's connection, next post and approvals) are one press away, also while it's empty.
+  const channelsLink = (labelClassName?: string) => (
+    <Button asChild size="sm" variant="outline">
+      <Link href="/social" title={labelClassName && "Channels"}>
+        <LayoutList aria-hidden />
+        <span className={labelClassName}>Channels</span>
+      </Link>
+    </Button>
+  );
   // Month never shows this: past months come from their own read. The switch stays, so a brand with only old posts gets there.
   if (!data.length && view === "list") {
     return (
@@ -621,9 +630,10 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
         {viewSwitch}
         <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} className="w-full" />
         <p className="text-sm text-muted-foreground">Nothing planned yet. Shortlist ideas, then run the Planner to fill your calendar.</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {planWithAgents("Plan posts", "secondary")}
           {newPost}
+          {channelsLink()}
         </div>
       </div>
     );
@@ -722,11 +732,11 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
       </Button>
     </div>
   );
-  // Two rows (owner's spec). The first: view, month and its arrows and Today (in Month), then Export and New post at the
+  // Two rows (owner's spec). The first: view, month and its arrows and Today (in Month), then Channels, Export and New post at the
   // right. The second (List only): the filter selects, once the panel is 960 px wide (all of them and Clear filters take
   // about 920 px, so they never wrap); under that they fold into a Filters button in the first row and the second row
   // goes. Month always folds them, so its toolbar is one row and the weeks get that height. Export and Generate with
-  // agents show their icons only under 1100 px (the row then fits with Filters at 1440 px), Filters its icon under 720 px.
+  // agents show their icons only under 1100 px (the row then fits with Filters at 1440 px), Channels its icon under 800 px, Filters under 720 px.
   // In Month the toolbar sticks to the top of the scrolling page (a short window scrolls under the calendar), on the
   // card's white so nothing shows through. Not in List, whose day headings stick to the same top.
   // Month's toolbar sticks flush to the top of the scrolling page (minus its padding), so nothing scrolls into view above it.
@@ -744,6 +754,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
               {filterControls(false)}
             </FiltersMenu>
           </span>
+          {channelsLink("@max-[800px]/cal:sr-only")}
           {/* A channel's calendar exports that channel (or group) only, and its file says which. */}
           {canExport && <ExportCsvButton url={`${base}/content/export${filter.channel ? `?channel=${encodeURIComponent(filter.channel)}` : ""}`} filename={`calendar-${filter.channel ? `${channelSlug(filter.channel)}-` : ""}${zoneDay(new Date(), zone)}.csv`} labelClassName="@max-[1100px]/cal:sr-only" />}
           {/* Icon only on a narrow panel, as Export, so the row's buttons keep to one line. */}

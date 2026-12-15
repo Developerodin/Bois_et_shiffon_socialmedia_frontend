@@ -61,16 +61,16 @@ export const NAV: readonly NavEntry[] = [
   // Its link is Drift's slot; this entry gives the page its title (the page wins the tie with Drift's href). The page
   // and its API need brand.read. Drift's slot itself carries no perm, so agentEntries always lists it.
   { id: "competitors", label: "Competitors", href: "/competitors", group: "page", perm: ["brand.read"] },
-  // Its link is Wave's slot; this entry gives the page its title.
+  // Opened from the calendar's Channels button; this entry gives the page its title.
   { id: "social", label: "Social & Content", href: "/social", group: "page", perm: ["brand.read"] },
   // Google Ads and Meta Ads. Its link is Pace's slot; this entry gives the page its title.
   { id: "ads", label: "Performance report", href: "/ads", group: "page", feature: "ads", perm: ADS_READ },
 
   // In the owner's order (2026-12-14). Pace is the only slot with a flag and a perm: agentEntries leaves it out without them.
   { id: "pace", label: "Pace", href: "/ads", group: "agent", role: "Performance report", feature: "ads", perm: ADS_READ },
-  // Links to Social & Content (the channels, each opening its calendar); the "social" entry titles it (the page wins the
-  // tie with Wave's href). No perm: agentEntries checks none for it (as for Drift); the page shows a no-access state without brand.read.
-  { id: "wave", label: "Wave", href: "/social", group: "agent", role: "Content calendar" },
+  // Links to the full calendar (owner, 2026-12-15), whose Channels button opens Social & Content; the "calendar" entry titles
+  // it (the page wins the tie with Wave's href). No perm: agentEntries checks none for it (as for Drift); the page shows a no-access state without brand.read.
+  { id: "wave", label: "Wave", href: "/calendar", group: "agent", role: "Content calendar" },
   { id: "beat", label: "Beat", href: "/agents/beat", group: "agent", role: "Projects & team", soon: true },
   { id: "surge", label: "Surge", href: "/performance", group: "agent", role: "Growth report" },
   { id: "drift", label: "Drift", href: "/competitors", group: "agent", role: "Competitors" },

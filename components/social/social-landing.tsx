@@ -33,7 +33,7 @@ const pickItems = (d: { items: ContentItem[] }) => d.items;
 const CONNECTIONS = "/connections";
 
 /**
- * The Social & Content page (Wave's slot): three figures, one row per channel with its connection, its next planned post
+ * The Social & Content page (opened from the calendar's Channels button): three figures, one row per channel with its connection, its next planned post
  * and how many posts wait for approval (a row opens the Content calendar filtered to it), then the posts awaiting
  * approval and the next ones going out. Counts come from GET content/summary, the posts from the calendar's list
  * (GET content), the connections from GET connections (only for roles that hold CONNECTIONS_READ: `canSeeConnections`).

@@ -58,8 +58,8 @@ describe("navFor", () => {
     expect(NAV.filter((e) => e.group === "more").map((e) => e.id)).toEqual(["agent-log", "settings"]);
   });
 
-  it("titles Social & Content over Wave, which links to it, and keeps the Content calendar's title", () => {
-    expect(NAV.find((e) => e.id === "wave")?.href).toBe("/social");
+  it("opens the Content calendar from Wave and titles it, and keeps Social & Content's title", () => {
+    expect(NAV.find((e) => e.id === "wave")?.href).toBe("/calendar");
     expect(NAV.find((e) => e.id === "social")).toMatchObject({ href: "/social", group: "page", perm: ["brand.read"] });
     expect(navFor("/social")).toMatchObject({ activeId: "social", title: "Social & Content" });
     expect(NAV.find((e) => e.id === "calendar")).toMatchObject({ href: "/calendar", group: "page", perm: ["brand.read"] });
@@ -178,7 +178,7 @@ describe("agent slots", () => {
   });
 
   it("calls Wave the Content calendar and Surge the Growth report", () => {
-    expect(slot("wave", [], [])).toMatchObject({ role: "Content calendar", href: "/social" });
+    expect(slot("wave", [], [])).toMatchObject({ role: "Content calendar", href: "/calendar" });
     expect(slot("surge", [], [])).toMatchObject({ role: "Growth report", href: "/performance" });
   });
 
