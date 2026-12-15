@@ -63,7 +63,7 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales =
   const stale = state.data.asked !== asked;
   return (
     <div aria-busy={stale || undefined} className={cn("@container/site flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
-      <WebsiteReport name={property.name} r={report} search={<SearchSources workspaceId={workspaceId} brandId={brandId} range={range} canManage={canManage} />} />
+      <WebsiteReport name={property.name} r={report} search={<SearchSources workspaceId={workspaceId} brandId={brandId} range={range} canManage={canManage} seesSales={seesSales} />} />
     </div>
   );
 }
