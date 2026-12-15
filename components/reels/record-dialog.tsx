@@ -129,7 +129,7 @@ export function RecordDialog({ workspaceId, brandId, detail, scene, save, onClos
         {saved ? (
           <>
             <div className="flex flex-col gap-1 rounded-xl border border-border bg-muted px-4 py-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Read this</p>
+              <p className="text-section text-muted-foreground">Read this</p>
               <p className="text-sm">{saved.voiceText}</p>
             </div>
 

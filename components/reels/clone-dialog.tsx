@@ -235,7 +235,7 @@ export function CloneDialog({ workspaceId: w, brandId: b, cloning, open, onOpenC
         </div>
 
         <div className="flex flex-col gap-1 rounded-xl border border-border bg-muted px-4 py-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Read this</p>
+          <p className="text-section text-muted-foreground">Read this</p>
           {current ? (
             <p lang={current.challenge.lang} className="text-sm leading-relaxed">{current.challenge.sentences.join(" ")}</p>
           ) : challengeError ? (

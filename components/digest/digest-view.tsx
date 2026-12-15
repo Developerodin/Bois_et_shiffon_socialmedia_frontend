@@ -190,7 +190,7 @@ export function DigestView({ digests }: { digests: DigestDto[] }) {
               <div className="mt-3 grid gap-4 sm:grid-cols-2">
                 {b.sections.map((s) => (
                   <div key={s.kind}>
-                    <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{TITLES[s.kind]}</h4>
+                    <h4 className="mb-1 text-section text-muted-foreground">{TITLES[s.kind]}</h4>
                     <SectionBody s={s} />
                   </div>
                 ))}

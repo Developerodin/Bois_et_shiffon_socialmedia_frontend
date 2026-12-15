@@ -122,7 +122,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
     const total = people.length + invitations.length + viaWorkspace.length;
     const shown = shownPeople.length + shownInvites.length + shownWorkspace.length;
     const row = "flex flex-col gap-3 px-5 py-4 @2xl/settings:flex-row @2xl/settings:items-center @2xl/settings:justify-between";
-    const heading = "px-5 pb-2 pt-5 text-xs font-medium uppercase tracking-wide text-muted-foreground";
+    const heading = "px-5 pb-2 pt-5 text-section text-muted-foreground";
     return (
       <div className="flex flex-col gap-4">
         <ul className="max-w-prose list-disc pl-5 text-sm text-muted-foreground">

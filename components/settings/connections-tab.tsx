@@ -90,7 +90,7 @@ const SYNC_LINE: Record<NonNullable<Connection["lastSyncState"]>, string> = {
   failed: "Last product sync failed",
 };
 // The same look as Project access's group headings.
-const GROUP_HEADING = "px-5 pb-2 pt-5 text-xs font-medium uppercase tracking-wide text-muted-foreground";
+const GROUP_HEADING = "px-5 pb-2 pt-5 text-section text-muted-foreground";
 
 /** Ad providers: listed only with the `ads` flag; Google Ads also only while the server has it switched on. */
 const shownProvider = (p: ProviderInfo, showAds: boolean) =>
