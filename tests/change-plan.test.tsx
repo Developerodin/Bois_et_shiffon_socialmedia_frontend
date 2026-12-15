@@ -81,3 +81,20 @@ it("cancels with a null plan, and keeps the choice and the reason when that is r
   expect((confirm as HTMLButtonElement).disabled).toBe(false);
   expect(currentToasts()).toEqual([]);
 });
+
+it("opens clean after a refusal, and stays open while a change is under way", async () => {
+  let done: (r: Response) => void = () => {};
+  stub(() => new Promise<Response>((r) => (done = r)));
+  let d = open("starter");
+  pick(d, /No plan/);
+  fireEvent.click(within(d).getByRole("button", { name: "Cancel the plan" }));
+  fireEvent.keyDown(d, { key: "Escape" });
+  expect(screen.getByRole("dialog")).toBe(d);
+  done(answer(503, { detail: "Couldn't change the plan. Try again." }));
+  await within(d).findByText("Couldn't change the plan. Try again.");
+  fireEvent.click(within(d).getAllByRole("button", { name: "Close" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Change plan of Lisbon" }));
+  d = screen.getByRole("dialog");
+  expect(d.textContent).not.toContain("Couldn't change the plan");
+  expect((within(d).getByRole("radio", { name: /Starter/ }) as HTMLInputElement).checked).toBe(true);
+});

@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useAsk } from "@/components/admin/use-ask";
 import { settingsApi } from "@/components/settings/api";
-import { rememberFocus } from "@/components/settings/return-focus";
 import { ConfirmDialog } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { ChoiceCards } from "@/components/ui/choice-cards";
@@ -38,9 +38,8 @@ function effects(to: AdminPlanOption | null, from: string | null, balance: numbe
 /** Change or cancel one workspace's plan, with what that does said before it is confirmed. `plan`: the active one, or null. */
 export function ChangePlan({ workspace, plan, credits: balance, plans }: { workspace: { id: string; name: string }; plan: string | null; credits: number; plans: AdminPlanOption[] }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { ask, run, key, dialog } = useAsk();
   const [choice, setChoice] = useState(plan ?? NONE);
-  const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   const same = choice === (plan ?? NONE);
   const to = plans.find((p) => p.id === choice) ?? null;
 
@@ -57,24 +56,22 @@ export function ChangePlan({ workspace, plan, credits: balance, plans }: { works
         size="sm"
         aria-label={`Change plan of ${workspace.name}`}
         onClick={() => {
-          restoreFocus.current = rememberFocus("content");
           setChoice(plan ?? NONE);
-          setOpen(true);
+          ask();
         }}
       >
         Change plan
       </Button>
       <ConfirmDialog
-        open={open}
-        onOpenChange={setOpen}
+        key={key}
+        {...dialog}
         title="Change plan"
         description={`Choose a plan for ${workspace.name}.`}
         confirmLabel={same ? "Change plan" : to ? `Change to ${planName(to.id)}` : "Cancel the plan"}
         cancelLabel="Close"
         confirmVariant={same || to ? "default" : "destructive"}
         confirmDisabled={same}
-        onConfirm={change}
-        onCloseAutoFocus={() => restoreFocus.current?.()}
+        onConfirm={() => run(change)}
       >
         <ChoiceCards
           legend="Plan"
