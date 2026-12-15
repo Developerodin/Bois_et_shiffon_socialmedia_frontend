@@ -17,8 +17,28 @@ const ShortId = ({ id }: { id: string }) => (
   </span>
 );
 
-/** One page of a log. `platform`: rows from every workspace, so a Workspace column is shown. `bare`: an audit log inside a card. `words`: an audit log in plain words, its codes on hover. */
-export function LogTable({ kind, rows, fx, platform, bare, words }: { kind: LogKind; rows: LogRow[]; fx: Fx; platform?: boolean; bare?: boolean; words?: boolean }) {
+type Pick = (workspaceId: string) => string;
+
+/**
+ * A row's `error` or `message`. It can quote a customer's content, so the platform-wide log holds it back until a
+ * workspace is picked, which records the opening. A plain link, so nothing is opened ahead of the click.
+ */
+function RowText({ row, field, className, pick }: { row: LogRow; field: "error" | "message"; className: string; pick?: Pick }) {
+  const text = str(f(row, field));
+  if (text) return <span className={className} title={field === "error" ? text : undefined}>{text}</span>;
+  if (!row.textHidden) return field === "error" ? <Empty /> : null;
+  if (!row.workspaceId || !pick) return <span className="text-xs text-muted-foreground">Text not shown</span>;
+  return (
+    <a href={pick(row.workspaceId)} className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:inline-block pointer-coarse:py-3">
+      Pick the workspace to see it
+    </a>
+  );
+}
+
+const ERROR_TEXT = "line-clamp-2 max-w-xs text-xs text-destructive";
+
+/** One page of a log. `platform`: rows from every workspace, so a Workspace column is shown. `bare`: an audit log inside a card. `words`: an audit log in plain words, its codes on hover. `pick`: this view narrowed to a workspace, for rows whose text is held back. */
+export function LogTable({ kind, rows, fx, platform, bare, words, pick }: { kind: LogKind; rows: LogRow[]; fx: Fx; platform?: boolean; bare?: boolean; words?: boolean; pick?: Pick }) {
   const ws = (r: LogRow) => (platform ? [r.workspace ?? <span key="ws" className="text-muted-foreground">platform</span>] : []);
   const wsHead = platform ? ["Workspace"] : [];
   const project = (r: LogRow) => r.brand ?? <Empty key="p" />;
@@ -62,13 +82,7 @@ export function LogTable({ kind, rows, fx, platform, bare, words }: { kind: LogK
           r.who ?? <span key="t" className="text-muted-foreground">{str(f(r, "trigger"))}</span>,
           <StatusBadge key="s" status={str(f(r, "status"))}>{str(f(r, "status")).toLowerCase()}</StatusBadge>,
           n(r, "seconds") !== null ? `${n(r, "seconds")} s` : <Empty key="d" />,
-          f(r, "error") ? (
-            <span key="e" className="line-clamp-2 max-w-xs text-xs text-destructive" title={str(f(r, "error"))}>
-              {str(f(r, "error"))}
-            </span>
-          ) : (
-            <Empty key="e" />
-          ),
+          <RowText key="e" row={r} field="error" className={ERROR_TEXT} pick={pick} />,
         ])}
       />
     );
@@ -84,7 +98,7 @@ export function LogTable({ kind, rows, fx, platform, bare, words }: { kind: LogK
           ...ws(r),
           project(r),
           <StatusBadge key="l" status={str(f(r, "level"))}>{str(f(r, "level")).toLowerCase()}</StatusBadge>,
-          <span key="m" className="block max-w-prose">{str(f(r, "message"))}</span>,
+          <RowText key="m" row={r} field="message" className="block max-w-prose" pick={pick} />,
         ])}
       />
     );
@@ -106,9 +120,10 @@ export function LogTable({ kind, rows, fx, platform, bare, words }: { kind: LogK
           {str(f(r, "model"))}
           {f(r, "tier") ? <span className="text-muted-foreground"> · {str(f(r, "tier"))}</span> : null}
         </span>,
-        <StatusBadge key="s" status={str(f(r, "status"))}>
-          {CALL_STATUS[str(f(r, "status"))] ?? str(f(r, "status")).toLowerCase()}
-        </StatusBadge>,
+        <div key="s" className="flex flex-col items-start gap-1">
+          <StatusBadge status={str(f(r, "status"))}>{CALL_STATUS[str(f(r, "status"))] ?? str(f(r, "status")).toLowerCase()}</StatusBadge>
+          {f(r, "error") || r.textHidden ? <RowText row={r} field="error" className={ERROR_TEXT} pick={pick} /> : null}
+        </div>,
         f(r, "checks") === null || f(r, "checks") === undefined ? <Empty key="c" /> : <StatusBadge key="c" tone={f(r, "checks") ? "good" : "warn"}>{f(r, "checks") ? "passed" : "flagged"}</StatusBadge>,
         n(r, "tokens") ? COMPACT.format(n(r, "tokens")!) : <Empty key="k" />,
         n(r, "ms") !== null ? `${(n(r, "ms")! / 1000).toFixed(1)} s` : <Empty key="ms" />,

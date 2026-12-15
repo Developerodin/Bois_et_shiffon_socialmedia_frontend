@@ -45,7 +45,7 @@ export async function LogsView({ path, query, workspaceId }: { path: string; que
           ) : null}
         </div>
       </div>
-      <LogTable kind={kind} rows={l.rows} fx={fx} platform={!workspaceId} />
+      <LogTable kind={kind} rows={l.rows} fx={fx} platform={!workspaceId} pick={(id) => withQuery(path, current, { ws: id, before })} />
       <CursorPager newest={before ? withQuery(path, current, {}) : undefined} older={l.next ? withQuery(path, current, { before: l.next }) : undefined} />
     </>
   );
