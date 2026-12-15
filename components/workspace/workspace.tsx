@@ -1671,9 +1671,10 @@ function AgentsFeed({
   const built = (agents ?? []).filter((a) => a.key !== "systems-check");
   async function run(key: string) {
     setBusy(key);
-    setError(null);
     try {
       await startRun(workspaceId, brandId, key);
+      // Cleared only now: the line going on the press moved the rows under a double click.
+      setError(null);
       onRan();
       void loadPlanCredits(workspaceId, true);
     } catch (e) {
