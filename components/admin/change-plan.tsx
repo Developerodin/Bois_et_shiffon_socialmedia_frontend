@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { day } from "@/components/admin/ui";
 import { useAsk } from "@/components/admin/use-ask";
 import { settingsApi } from "@/components/settings/api";
 import { ConfirmDialog } from "@/components/settings/shared";
@@ -9,52 +10,69 @@ import { Button } from "@/components/ui/button";
 import { ChoiceCards } from "@/components/ui/choice-cards";
 import { toast } from "@/components/ui/toast";
 import { planName } from "@/lib/plan-name";
-import type { AdminPlanOption } from "@/shared";
+import type { AdminPlanOption, AdminSubscription } from "@/shared";
 
 /** The radio for no plan; plan ids are never empty. */
 const NONE = "";
 const credits = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "credit" : "credits"}`;
 
+type Facts = { to: AdminPlanOption | null; last: AdminSubscription | null; balance: number; unlimited: boolean };
+
 // The sentences below are the server's rules: change both together. What a plan unlocks is every caller of requirePlan;
-// the credits are setPlan and grantRef (server/services/subscriptions.ts).
+// the credits are setPlan (server/services/subscriptions.ts).
 
-/** When a plan's credits are added, the same plan set again included (its credits are keyed by the UTC day its period starts). */
-const creditsAdded = (to: AdminPlanOption, balance: number) => [
-  `${credits(to.credits)} are added now, on top of the ${balance.toLocaleString("en")} it has, and again at each renewal.`,
-  "Setting the same plan again on the day its period started adds nothing more. From the next day it adds its credits again. The day changes at 00:00 UTC.",
-];
-/** They skip the plan check and are never charged; the server doesn't say which workspaces they are. */
-const UNLIMITED = "Test workspaces with unlimited credits can do all of this without a plan.";
-
-/** What the change does, in the order it matters. */
-function effects(to: AdminPlanOption | null, from: string | null, balance: number): string[] {
-  if (!to) {
+/**
+ * The period and the credits of a new plan (owner 2026-12-15). Inside a period, a canceled plan's too, the period goes
+ * on and a plan adds only what it gives above the credits already added; otherwise a new period starts with all of them.
+ */
+function periodAndCredits(to: AdminPlanOption, last: AdminSubscription | null, balance: number): string[] {
+  const name = planName(to.id);
+  const n = (v: number) => v.toLocaleString("en");
+  if (!last || Date.parse(last.periodEnd) <= Date.now()) {
     return [
-      `The ${planName(from!)} plan ends now, not at the end of its period.`,
-      "From then on the workspace can’t make videos, reels or photoshoots, clone a voice, or plan posts and its calendar. The automatic monthly calendar stops too.",
-      UNLIMITED,
-      `The ${credits(balance)} it has ${balance === 1 ? "stays" : "stay"} and can still be used for what doesn’t need a plan, such as site audits. No more plan credits are added.`,
+      `${name} starts a new 30-day period today and renews by itself until you change or cancel it.`,
+      `${credits(to.credits)} are added now, on top of the ${n(balance)} it has, and ${n(to.credits)} more at each renewal.`,
+    ];
+  }
+  const more = to.credits - last.granted;
+  return [
+    `${name} continues the 30-day period that runs until ${day(last.periodEnd)}, then renews by itself until you change or cancel it.`,
+    `${more > 0 ? `${credits(more)} are added now, on top of the ${n(balance)} it has: the difference from the ${n(last.granted)} already added this period.` : `No credits are added or taken away now: this period’s ${n(last.granted)} were already added.`} From the next renewal it gets ${n(to.credits)} each time.`,
+  ];
+}
+
+/** What the change does, in the order it matters. `last`: the plan it has, or had. */
+function effects({ to, last, balance, unlimited }: Facts): string[] {
+  const from = last?.status === "ACTIVE" ? planName(last.plan) : null;
+  if (!to) {
+    const again = last && Date.parse(last.periodEnd) > Date.now() ? ` Setting the same plan again before ${day(last.periodEnd)} continues its period and adds no new credits.` : "";
+    return [
+      `The ${from} plan ends now, not at the end of its period.`,
+      unlimited ? "Nothing stops working: this workspace has unlimited credits and needs no plan." : "From then on the workspace can’t make videos, reels or photoshoots, clone a voice, or plan posts and its calendar. The automatic monthly calendar stops too.",
+      unlimited ? "No more plan credits are added." : `The ${credits(balance)} it has ${balance === 1 ? "stays" : "stay"} and can still be used for what doesn’t need a plan, such as site audits. No more plan credits are added.${again}`,
     ];
   }
   return [
-    ...(from ? [`The ${planName(from)} plan ends now.`] : ["The workspace can make videos, reels and photoshoots, clone a voice, and plan posts and its calendar. The automatic monthly calendar runs too, where it is turned on.", UNLIMITED]),
-    `${planName(to.id)} starts a new 30-day period today and renews by itself until you change or cancel it.`,
-    ...creditsAdded(to, balance),
+    ...(unlimited ? ["This workspace has unlimited credits, so it can already do everything a plan allows."]
+      : from ? [] : ["The workspace can make videos, reels and photoshoots, clone a voice, and plan posts and its calendar. The automatic monthly calendar runs too, where it is turned on."]),
+    ...(from ? [`The ${from} plan ends now.`] : []),
+    ...periodAndCredits(to, last, balance),
     "No payment is taken: payments aren’t recorded here yet.",
   ];
 }
 
-/** Change or cancel one workspace's plan, with what that does said before it is confirmed. `plan`: the active one, or null. */
-export function ChangePlan({ workspace, plan, credits: balance, plans }: { workspace: { id: string; name: string }; plan: string | null; credits: number; plans: AdminPlanOption[] }) {
+/** Change or cancel one workspace's plan, with what that does said before it is confirmed. `subscription`: the plan it has or had. */
+export function ChangePlan({ workspace, subscription, credits: balance, unlimited = false, plans }: { workspace: { id: string; name: string }; subscription: AdminSubscription | null; credits: number; unlimited?: boolean; plans: AdminPlanOption[] }) {
   const router = useRouter();
   const { ask, run, sending, key, dialog } = useAsk();
-  const [choice, setChoice] = useState(plan ?? NONE);
-  const same = choice === (plan ?? NONE);
+  const now = subscription?.status === "ACTIVE" ? subscription.plan : NONE;
+  const [choice, setChoice] = useState(now);
+  const same = choice === now;
   const to = plans.find((p) => p.id === choice) ?? null;
 
   async function change() {
-    const now = await settingsApi.setWorkspacePlan(workspace.id, to?.id ?? null);
-    toast({ title: to ? `${workspace.name} is on ${planName(to.id)}` : `${workspace.name} has no plan now`, detail: `It has ${credits(now.credits)} now.`, tone: "success" });
+    const result = await settingsApi.setWorkspacePlan(workspace.id, to?.id ?? null);
+    toast({ title: to ? `${workspace.name} is on ${planName(to.id)}` : `${workspace.name} has no plan now`, detail: `It has ${credits(result.credits)} now.`, tone: "success" });
     router.refresh();
   }
 
@@ -65,7 +83,7 @@ export function ChangePlan({ workspace, plan, credits: balance, plans }: { works
         size="sm"
         aria-label={`Change plan of ${workspace.name}`}
         onClick={() => {
-          setChoice(plan ?? NONE);
+          setChoice(now);
           ask();
         }}
       >
@@ -95,7 +113,7 @@ export function ChangePlan({ workspace, plan, credits: balance, plans }: { works
             <p className="text-muted-foreground">This is what {workspace.name} has now.</p>
           ) : (
             <ul className="flex list-disc flex-col gap-2 pl-5 text-pretty">
-              {effects(to, plan, balance).map((e) => (
+              {effects({ to, last: subscription, balance, unlimited }).map((e) => (
                 <li key={e}>{e}</li>
               ))}
             </ul>
