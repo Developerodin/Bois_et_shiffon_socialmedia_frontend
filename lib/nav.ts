@@ -71,13 +71,13 @@ export const NAV: readonly NavEntry[] = [
   // Links to the full calendar (owner, 2026-12-15), whose Channels button opens Social & Content; the "calendar" entry titles
   // it (the page wins the tie with Wave's href). No perm: agentEntries checks none for it (as for Drift); the page shows a no-access state without brand.read.
   { id: "wave", label: "Wave", href: "/calendar", group: "agent", role: "Content calendar" },
-  { id: "beat", label: "Beat", href: "/agents/beat", group: "agent", role: "Projects & team", soon: true },
+  { id: "beat", label: "Beat", href: "/agents/beat", group: "agent", role: "Projects & team", soon: true, blurb: "Beat will plan projects, hand out tasks and keep the team’s work moving." },
   { id: "surge", label: "Surge", href: "/performance", group: "agent", role: "Growth report" },
   { id: "drift", label: "Drift", href: "/competitors", group: "agent", role: "Competitors" },
-  { id: "spark", label: "Spark", href: "/agents/spark", group: "agent", role: "Sales & CRM", soon: true },
+  { id: "spark", label: "Spark", href: "/agents/spark", group: "agent", role: "Sales & CRM", soon: true, blurb: "Spark will keep customers, quotes and follow-ups together." },
   // Echo has no web inbox yet; it points at Connections until one exists.
   { id: "echo", label: "Echo", href: "/settings?tab=connections", group: "agent", role: "Communication", soon: true },
-  { id: "hum", label: "Hum", href: "/agents/hum", group: "agent", role: "Admin & access", soon: true },
+  { id: "hum", label: "Hum", href: "/agents/hum", group: "agent", role: "Admin & access", soon: true, blurb: "Hum will look after who can see and do what in this workspace." },
 
   // Off the account menu (owner, 2026-12-14): Wave and Surge link to them; these entries give the pages their titles.
   // The page and the posts list it reads need brand.read.

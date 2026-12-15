@@ -3,13 +3,6 @@ import { AgentComingSoon } from "@/components/agents/agent-coming-soon";
 import type { Metadata } from "next";
 import { NAV, type AgentKey } from "@/lib/nav";
 
-/** What each agent without a page will do (an entry's own `blurb` wins). */
-const BLURB: Record<string, string> = {
-  beat: "Beat will plan projects, hand out tasks and keep the team’s work moving.",
-  spark: "Spark will keep customers, quotes and follow-ups together.",
-  hum: "Hum will look after who can see and do what in this workspace.",
-};
-
 export async function generateMetadata({ params }: { params: Promise<{ agent: string }> }): Promise<Metadata> {
   const { agent } = await params;
   return { title: NAV.find((e) => e.group === "agent" && e.id === agent)?.label ?? "Page not found" };
@@ -29,7 +22,7 @@ export default async function AgentPage({ params }: { params: Promise<{ agent: s
       agent={entry.id as AgentKey}
       name={entry.label}
       role={entry.role}
-      blurb={entry.blurb ?? BLURB[entry.id] ?? `${entry.label} is not on the web yet.`}
+      blurb={entry.blurb}
     />
   );
 }

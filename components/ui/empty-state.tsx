@@ -11,8 +11,6 @@ type Props = {
   className?: string;
   /** h1 when the empty state is the whole page. */
   headingLevel?: "h1" | "h2";
-  /** Leave out the icon tile when the page shows its own artwork. */
-  hideIcon?: boolean;
   /** The one next step, under the description (a primary Button, or a small form). */
   action?: ReactNode;
   /**
@@ -32,7 +30,6 @@ export function EmptyState({
   size = "default",
   className,
   headingLevel: Heading = "h2",
-  hideIcon = false,
   action,
   variant = "dashed",
   headingId,
@@ -51,7 +48,7 @@ export function EmptyState({
         className,
       )}
     >
-      {hideIcon ? null : bare ? (
+      {bare ? (
         <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
       ) : (
         <span
