@@ -158,3 +158,17 @@ it("keeps the choice that was sent while it is under way", async () => {
   await within(d).findByText("Try again.");
   expect((within(d).getByRole("radio", { name: /Professional/ }) as HTMLInputElement).checked).toBe(true);
 });
+
+it("says when someone else is changing the plan, and can be tried again from the same dialog", async () => {
+  const replies = [answer(409, { detail: "Someone else is changing this plan right now. Try again in a moment.", code: "plan.busy" }), answer(200, { subscription: null, credits: 304 })];
+  const fetch = stub(() => replies.shift()!);
+  const d = open(sub({}));
+  pick(d, /Professional/);
+  const confirm = within(d).getByRole("button", { name: "Change to Professional" });
+  fireEvent.click(confirm);
+  await within(d).findByText("Someone else is changing this plan right now. Try again in a moment.");
+  fireEvent.click(confirm);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(currentToasts().map((t) => t.title)).toEqual(["Lisbon is on Professional"]);
+});
