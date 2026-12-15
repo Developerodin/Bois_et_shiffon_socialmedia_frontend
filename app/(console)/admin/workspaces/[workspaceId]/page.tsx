@@ -3,9 +3,10 @@ import type { AdminLogsResponse, AdminSpend, AdminWorkspaceDetail } from "@/shar
 import { LogTable } from "@/components/admin/log-table";
 import { SpendChart } from "@/components/admin/spend-chart";
 import { fxOf, Section, Stat, withQuery, type Fx } from "@/components/admin/ui";
+import { consoleTitle } from "@/lib/console-title";
 import { api, serverFetch } from "@/lib/server-fetch";
 
-export const metadata = { title: "Workspace · Platform admin" };
+export const generateMetadata = consoleTitle("Workspace · Platform admin");
 
 const dollars = (v: number) => `$${v.toFixed(v >= 100 ? 0 : v >= 1 ? 2 : 4)}`;
 const rupees = (v: number, fx: Fx) => (fx ? `₹${(v * fx.rate).toFixed(v * fx.rate >= 100 ? 0 : 2)}` : null);

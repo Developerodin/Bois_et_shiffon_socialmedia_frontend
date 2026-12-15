@@ -1,8 +1,9 @@
 import { CreditCard } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { consoleTitle } from "@/lib/console-title";
 
-export const metadata = { title: "Plans & Billing · Platform admin" };
+export const generateMetadata = consoleTitle("Plans & Billing · Platform admin");
 
 export default function AdminPlans() {
   return (

@@ -3,9 +3,10 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { AdminWorkspaceDetail } from "@/shared";
 import { AccessMatrix } from "@/components/admin/access";
 import { day, Empty, Section, Table, when } from "@/components/admin/ui";
+import { consoleTitle } from "@/lib/console-title";
 import { api, serverFetch } from "@/lib/server-fetch";
 
-export const metadata = { title: "People · Workspace · Platform admin" };
+export const generateMetadata = consoleTitle("People · Workspace · Platform admin");
 
 export default async function AdminWorkspacePeople({ params }: { params: Promise<{ workspaceId: string }> }) {
   const d = await serverFetch<AdminWorkspaceDetail>(api`/api/v1/admin/workspaces/${(await params).workspaceId}`);
@@ -18,7 +19,7 @@ export default async function AdminWorkspacePeople({ params }: { params: Promise
           empty="No members."
           rows={d.members.map((m) => [
             <div key="p" className="min-w-0">
-              <Link href={`/admin/people/${m.user.id}`} className="font-medium underline-offset-4 hover:underline">
+              <Link href={`/admin/people/${m.user.id}`} prefetch={false} className="font-medium underline-offset-4 hover:underline">
                 {m.user.name ?? m.user.email}
               </Link>
               {m.user.name ? <p className="truncate text-xs text-muted-foreground">{m.user.email}</p> : null}

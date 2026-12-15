@@ -4,9 +4,10 @@ import { ADMIN_PAGE_SIZE, type AdminPeople } from "@/shared";
 import { Pagination } from "@/components/ui/pagination";
 import { Ago, day, Empty, SearchBox, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
+import { consoleTitle } from "@/lib/console-title";
 import { serverFetch } from "@/lib/server-fetch";
 
-export const metadata = { title: "People · Platform admin" };
+export const generateMetadata = consoleTitle("People · Platform admin");
 
 export default async function AdminPeople({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
   const q = await searchParams;
@@ -32,7 +33,7 @@ export default async function AdminPeople({ searchParams }: { searchParams: Prom
         empty={page > 1 ? "No results on this page." : q.q ? "Nobody matches that search." : "No accounts yet."}
         rows={p.rows.map((u) => [
           <div key="p" className="min-w-0 max-w-xs">
-            <Link href={`/admin/people/${u.id}`} className="font-medium underline-offset-4 hover:underline">
+            <Link href={`/admin/people/${u.id}`} prefetch={false} className="font-medium underline-offset-4 hover:underline">
               {u.name ?? u.email}
             </Link>
             {u.name ? <p className="truncate text-xs text-muted-foreground">{u.email}</p> : null}
@@ -40,7 +41,7 @@ export default async function AdminPeople({ searchParams }: { searchParams: Prom
           <div key="w" className="flex max-w-sm flex-wrap gap-1">
             {u.workspaces.length
               ? u.workspaces.map((w) => (
-                  <Link key={w.id} href={`/admin/workspaces/${w.id}/people`} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Link key={w.id} href={`/admin/workspaces/${w.id}/people`} prefetch={false} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <StatusBadge>{w.name}</StatusBadge>
                   </Link>
                 ))

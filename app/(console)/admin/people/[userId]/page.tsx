@@ -5,15 +5,15 @@ import { AccessMatrix } from "@/components/admin/access";
 import { LogTable } from "@/components/admin/log-table";
 import { Ago, day, Section, Stat, when } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
+import { consoleTitle } from "@/lib/console-title";
 import { api, serverFetch } from "@/lib/server-fetch";
 
-export const metadata = { title: "Person · Platform admin" };
+export const generateMetadata = consoleTitle("Person · Platform admin");
 
-/** One person across the platform. Read-only; the visit is recorded in the audit log. */
+/** One person across the platform. Read-only; the Server records the visit in the audit log when it answers the read. */
 export default async function AdminPerson({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = await params;
-  // Recorded alongside the read (a missing person is a 404 from both).
-  const [p] = await Promise.all([serverFetch<AdminPerson>(api`/api/v1/admin/people/${userId}`), serverFetch(api`/api/v1/admin/people/${userId}/visit`, { method: "POST" })]);
+  const p = await serverFetch<AdminPerson>(api`/api/v1/admin/people/${userId}`);
   const audit = p.audit;
 
   return (
@@ -36,7 +36,7 @@ export default async function AdminPerson({ params }: { params: Promise<{ userId
               <article key={w.id} className="rounded-xl border border-border bg-card">
                 <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
                   <div>
-                    <Link href={`/admin/workspaces/${w.id}/people`} className="font-medium underline-offset-4 hover:underline">
+                    <Link href={`/admin/workspaces/${w.id}/people`} prefetch={false} className="font-medium underline-offset-4 hover:underline">
                       {w.name}
                     </Link>
                     <p className="text-xs text-muted-foreground" title={when(w.joinedAt)}>
@@ -68,7 +68,7 @@ export default async function AdminPerson({ params }: { params: Promise<{ userId
       </Section>
 
       <Section id="activity" title="Their recent actions" description="Their page visits, agent tasks and spend are on their Activity page.">
-        <Link href={`/admin/activity/${userId}`} className="text-sm underline underline-offset-4">
+        <Link href={`/admin/activity/${userId}`} prefetch={false} className="text-sm underline underline-offset-4">
           See their activity
         </Link>
         <LogTable kind="audit" rows={audit} fx={null} platform />

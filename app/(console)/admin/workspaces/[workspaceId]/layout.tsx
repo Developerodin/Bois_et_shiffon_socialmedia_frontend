@@ -5,16 +5,12 @@ import { PageHeader } from "@/components/ui/page-header";
 import { api, serverFetch } from "@/lib/server-fetch";
 
 /**
- * One workspace's pages share this header and tab row. Entering the workspace is recorded in its audit log once
- * per visit (moving between its tabs keeps this layout, so it doesn't record again).
+ * One workspace's pages share this header and tab row. The Server records the visit in the workspace's audit log when
+ * it answers this read (at most once per admin in 10 minutes).
  */
 export default async function AdminWorkspaceLayout({ children, params }: { children: React.ReactNode; params: Promise<{ workspaceId: string }> }) {
   const { workspaceId } = await params;
-  // The header and the audit entry in one go; a missing workspace is a 404 from both.
-  const [ws] = await Promise.all([
-    serverFetch<AdminWorkspaceHeader>(api`/api/v1/admin/workspaces/${workspaceId}/header`),
-    serverFetch(api`/api/v1/admin/workspaces/${workspaceId}/visit`, { method: "POST" }),
-  ]);
+  const ws = await serverFetch<AdminWorkspaceHeader>(api`/api/v1/admin/workspaces/${workspaceId}/header`);
   const base = `/admin/workspaces/${workspaceId}`;
 
   return (
@@ -30,7 +26,7 @@ export default async function AdminWorkspaceLayout({ children, params }: { child
             { href: `${base}/people`, label: "People", count: ws._count.members },
             { href: `${base}/projects`, label: "Projects", count: ws._count.brands },
             { href: `${base}/roles`, label: "Roles", count: ws._count.roles },
-            { href: `${base}/spend`, label: "Spend & usage" },
+            { href: `${base}/spend`, label: "Usage & Spend" },
             { href: `${base}/logs`, label: "Logs" },
           ]}
         />

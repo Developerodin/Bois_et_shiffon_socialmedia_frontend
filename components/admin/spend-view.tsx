@@ -7,7 +7,7 @@ import { serverFetch } from "@/lib/server-fetch";
 const dollars = (v: number) => `$${v.toFixed(v >= 100 ? 0 : v >= 1 ? 2 : 4)}`;
 const rupees = (v: number, fx: Fx) => (fx ? `₹${(v * fx.rate).toFixed(v * fx.rate >= 100 ? 0 : 2)}` : null);
 
-/** Spend & usage for the platform (no workspaceId) or one workspace: period and test-run switches, chart, breakdowns. */
+/** Usage & Spend for the platform (no workspaceId) or one workspace: period and test-run switches, chart, breakdowns. */
 export async function SpendView({ path, query, workspaceId }: { path: string; query: { days?: string; tests?: string }; workspaceId?: string }) {
   const { value: period, param, span } = periodOf(query.days);
   const tests = !workspaceId && query.tests === "1";

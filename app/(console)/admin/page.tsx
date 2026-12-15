@@ -4,9 +4,10 @@ import { LogTable } from "@/components/admin/log-table";
 import { SpendChart } from "@/components/admin/spend-chart";
 import { Ago, fxOf, Money, Section, Stat, Table, type Fx } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
+import { consoleTitle } from "@/lib/console-title";
 import { serverFetch } from "@/lib/server-fetch";
 
-export const metadata = { title: "Platform admin" };
+export const generateMetadata = consoleTitle("Platform admin");
 
 const usd30 = (s: { aiUsd30: number; apiUsd30: number }) => s.aiUsd30 + s.apiUsd30;
 const dollars = (v: number) => `$${v.toFixed(v >= 100 ? 0 : v >= 1 ? 2 : 4)}`;

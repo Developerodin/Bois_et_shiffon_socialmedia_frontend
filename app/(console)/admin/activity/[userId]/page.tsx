@@ -4,9 +4,10 @@ import { ADMIN_PAGE_SIZE, NO_WORKSPACE, type AdminPersonTimeline } from "@/share
 import { ActivityPickers } from "@/components/admin/activity-pickers";
 import { Ago, CursorPager, Empty, fxOf, Money, period as periodOf, PERIODS, Segmented, Stat, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
+import { consoleTitle } from "@/lib/console-title";
 import { api, serverFetch } from "@/lib/server-fetch";
 
-export const metadata = { title: "Person activity · Platform admin" };
+export const generateMetadata = consoleTitle("Person activity · Platform admin");
 
 const LABEL = { visit: "Page visit", action: "Action", task: "Agent task", ai: "AI call" } as const;
 
@@ -30,7 +31,7 @@ export default async function AdminPersonActivity({ params, searchParams }: { pa
         {t.user?.name ? `${t.user.email} · ` : ""}
         {t.total.toLocaleString("en")} {t.total === 1 ? "entry" : "entries"}, {span}, newest first, {ADMIN_PAGE_SIZE} a page. An agent task’s AI calls are counted in its row. Chat text is never shown.{" "}
         {t.user ? (
-          <Link href={`/admin/people/${userId}`} className="underline underline-offset-4">
+          <Link href={`/admin/people/${userId}`} prefetch={false} className="underline underline-offset-4">
             Their workspaces and roles
           </Link>
         ) : null}

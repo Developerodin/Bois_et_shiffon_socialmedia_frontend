@@ -4,9 +4,10 @@ import { ADMIN_PAGE_SIZE, type AdminWorkspaces, type WorkspaceSort } from "@/sha
 import { Pagination } from "@/components/ui/pagination";
 import { Ago, day, Empty, fxOf, Money, SearchBox, Segmented, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
+import { consoleTitle } from "@/lib/console-title";
 import { serverFetch } from "@/lib/server-fetch";
 
-export const metadata = { title: "Workspaces · Platform admin" };
+export const generateMetadata = consoleTitle("Workspaces · Platform admin");
 
 const SORTS: { value: WorkspaceSort; label: string }[] = [
   { value: "newest", label: "Newest" },
@@ -44,7 +45,8 @@ export default async function AdminWorkspaces({ searchParams }: { searchParams: 
         empty={q.q ? "No workspace matches that search." : "No workspaces yet."}
         rows={w.rows.map((x) => [
           <div key="w" className="min-w-0 max-w-xs">
-            <Link href={`/admin/workspaces/${x.id}`} className="group inline-flex items-center gap-1 rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {/* Opening a workspace or a person is recorded, so no link to one is loaded ahead of the click, here or elsewhere in the console. */}
+            <Link href={`/admin/workspaces/${x.id}`} prefetch={false} className="group inline-flex items-center gap-1 rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {x.name}
               <ArrowUpRight className="size-3.5 text-muted-foreground transition-transform group-hover:-translate-y-px group-hover:translate-x-px motion-reduce:transition-none" aria-hidden="true" />
             </Link>

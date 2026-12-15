@@ -8,7 +8,7 @@ import { getShell } from "@/lib/server-fetch";
 /**
  * The platform admin console's own frame, outside the workspace shell. The gate runs first, with no loading.tsx or
  * Suspense above it, so anyone but a platform admin gets a real 404, the same page as any address that doesn't exist.
- * No `metadata` here for the same reason: it would put the console's name in that 404.
+ * No `metadata` here for the same reason: it would put the console's name in that 404 (pages use consoleTitle).
  */
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {
   const shell = await getShell();

@@ -1,9 +1,10 @@
 import { PERMISSIONS, type AdminWorkspaceDetail } from "@/shared";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Empty, Section, Table } from "@/components/admin/ui";
+import { consoleTitle } from "@/lib/console-title";
 import { api, serverFetch } from "@/lib/server-fetch";
 
-export const metadata = { title: "Roles · Workspace · Platform admin" };
+export const generateMetadata = consoleTitle("Roles · Workspace · Platform admin");
 
 const DESCRIPTION = new Map<string, string>(PERMISSIONS.map(([key, , description]) => [key, description]));
 

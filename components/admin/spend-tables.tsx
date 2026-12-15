@@ -19,7 +19,7 @@ export function SpendTables({ s, fx, workspaceLinks }: { s: AdminSpend; fx: Fx; 
             empty="No AI calls."
             rows={s.byWorkspace.map((r) => [
               workspaceLinks && r.id && r.name !== "Test runs" && r.name !== "Deleted workspace" ? (
-                <Link key="n" href={`/admin/workspaces/${r.id}/spend`} className="font-medium underline-offset-4 hover:underline">
+                <Link key="n" href={`/admin/workspaces/${r.id}/spend`} prefetch={false} className="font-medium underline-offset-4 hover:underline">
                   {r.name}
                 </Link>
               ) : (

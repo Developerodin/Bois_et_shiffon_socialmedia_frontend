@@ -1,6 +1,7 @@
 import { LogsView } from "@/components/admin/logs-view";
+import { consoleTitle } from "@/lib/console-title";
 
-export const metadata = { title: "Logs · Workspace · Platform admin" };
+export const generateMetadata = consoleTitle("Logs · Workspace · Platform admin");
 
 export default async function AdminWorkspaceLogs({ params, searchParams }: { params: Promise<{ workspaceId: string }>; searchParams: Promise<{ log?: string; status?: string; days?: string; before?: string }> }) {
   const [{ workspaceId }, query] = await Promise.all([params, searchParams]);

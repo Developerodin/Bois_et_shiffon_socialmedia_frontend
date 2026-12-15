@@ -4,9 +4,10 @@ import { Pagination } from "@/components/ui/pagination";
 import { ActivityPickers } from "@/components/admin/activity-pickers";
 import { Ago, Empty, fxOf, Money, period as periodOf, PERIODS, Segmented, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
+import { consoleTitle } from "@/lib/console-title";
 import { serverFetch } from "@/lib/server-fetch";
 
-export const metadata = { title: "Activity · Platform admin" };
+export const generateMetadata = consoleTitle("Activity · Platform admin");
 
 const SORTS: { value: ActivitySort; label: string }[] = [
   { value: "active", label: "Last active" },
@@ -48,7 +49,7 @@ export default async function AdminActivity({ searchParams }: { searchParams: Pr
         empty={who ? "Nobody matching that search did anything in this period." : "No activity in this period."}
         rows={a.rows.map((r) => [
           r.userId ? (
-            <Link key="p" href={withQuery(`/admin/activity/${r.userId}`, {}, { ws: r.workspaceId ?? NO_WORKSPACE, days: param })} className="font-medium underline-offset-4 hover:underline">
+            <Link key="p" href={withQuery(`/admin/activity/${r.userId}`, {}, { ws: r.workspaceId ?? NO_WORKSPACE, days: param })} prefetch={false} className="font-medium underline-offset-4 hover:underline">
               {r.who}
             </Link>
           ) : (
