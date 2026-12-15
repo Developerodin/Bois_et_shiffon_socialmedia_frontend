@@ -119,7 +119,7 @@ const notGoingOut = (d: Release) =>
     const due = new Date(a.runAt).getTime() - Date.now();
     return a.status === "PUBLISHING" || (a.status === "SCHEDULED" && due < 60_000 && due > -10 * 60_000);
   });
-const SELECT_CLASS = "h-11 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const SELECT_CLASS = "h-11 rounded-control border border-control bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const RECONNECT = "connection.reconnect";
 const PINTEREST_TRIAL = "pinterest.trialAccess";
 /**

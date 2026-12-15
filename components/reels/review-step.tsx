@@ -251,7 +251,6 @@ function CaptionEdit({ workspaceId, brandId, detail, saving, setSaving, download
       <label htmlFor="review-caption-text" className="sr-only">Caption</label>
       <Textarea
         id="review-caption-text"
-        className="rounded-xl"
         value={caption}
         disabled={off}
         aria-describedby="review-caption-length"
@@ -260,7 +259,7 @@ function CaptionEdit({ workspaceId, brandId, detail, saving, setSaving, download
       <p id="review-caption-length" className="text-xs text-muted-foreground">{length} of {captionMax}</p>
       <div className="flex flex-col gap-1">
         <label htmlFor="review-hashtags" className="text-sm font-medium">Hashtags (separated by spaces)</label>
-        <Input id="review-hashtags" className="rounded-xl" value={tagsText} disabled={off} aria-describedby="review-hashtags-count" onChange={(e) => change({ tags: e.target.value })} />
+        <Input id="review-hashtags" value={tagsText} disabled={off} aria-describedby="review-hashtags-count" onChange={(e) => change({ tags: e.target.value })} />
         <p id="review-hashtags-count" className="text-xs text-muted-foreground">{tags.length} of {hashtagsMax}</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">

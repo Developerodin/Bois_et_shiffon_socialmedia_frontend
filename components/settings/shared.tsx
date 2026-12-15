@@ -16,7 +16,7 @@ import { bothTimes, type Zones } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
 
 export const selectClass =
-  "h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
+  "h-9 w-full rounded-control border border-control bg-card px-3 text-sm pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
 
 /**
  * `rowClass`: each row's height (default h-16), as tall as the rows the list will show. `inset`: placeholders for an

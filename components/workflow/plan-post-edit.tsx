@@ -148,7 +148,7 @@ function PlanPostEditor({ post, edit, busy, onSave, onClose }: {
       <label className="flex flex-col gap-1.5">
         <span className="text-xs font-medium">Account</span>
         {choices ? (
-          <select value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:h-11">
+          <select value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 rounded-control border border-control bg-background px-2 text-sm pointer-coarse:h-11">
             {choices.map((c) => <option key={c.id} value={c.id} disabled={!c.usable}>{c.label}</option>)}
             {/* With no account the post stays a draft, unless its channel's target goes out from the first active account
                 (firstAccountPost: draft only is per target, so this post can't be made draft only on its own there). */}

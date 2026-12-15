@@ -284,7 +284,7 @@ export function ContextBoard({ workspaceId, brandId, perms }: Props) {
                   const kind = e.target.value as ContextDocKind;
                   guardedNavigate(() => setSelected(kind));
                 }}
-                className="h-10 rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-10 rounded-control border border-control bg-card px-3 text-sm pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {docs.map((d) => (
                   <option key={d.kind} value={d.kind}>

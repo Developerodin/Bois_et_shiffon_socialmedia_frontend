@@ -263,7 +263,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
 
 /** Account (the post's own platform's connected accounts), version, and device. Local only. */
 function Controls({ data, device, vertical, account, unsaved, onDevice, onAccount, onVersion }: { data: PreviewResponse; device: Device; vertical: boolean; account: string | null; unsaved: boolean; onDevice: (d: Device) => void; onAccount: (id: string) => void; onVersion: (v: string | null) => void }) {
-  const select = "h-9 min-w-0 max-w-full rounded-xl border border-input bg-card px-3 text-sm pointer-coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const select = "h-9 min-w-0 max-w-full rounded-control border border-control bg-card px-3 text-sm pointer-coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   const latest = data.versions[0]?.version;
   return (
     <div className="flex flex-wrap items-end gap-x-4 gap-y-3">

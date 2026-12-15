@@ -178,7 +178,7 @@ export function PlatformFilter({
               value={query}
               onChange={(e) => (setQuery(e.target.value), setActive(-1))}
               onKeyDown={onKey}
-              className="h-9 w-full rounded-lg border border-input bg-card pl-8 pr-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 w-full rounded-control border border-control bg-card pl-8 pr-2 text-sm pointer-coarse:min-h-11 placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
           <ul id={listId} role="listbox" aria-multiselectable="true" aria-label={label} className="flex max-h-64 min-h-0 shrink flex-col overflow-y-auto">

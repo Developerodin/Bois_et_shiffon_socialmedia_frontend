@@ -200,7 +200,7 @@ export function PlanStep({ detail, options, canCreate, chat }: { detail: ReelDet
             <label htmlFor="reel-message" className="sr-only">Ask for changes</label>
             <Textarea
               id="reel-message"
-              className="rounded-xl aria-disabled:opacity-50"
+              className="aria-disabled:opacity-50"
               rows={3}
               placeholder="Ask for changes…"
               value={text}

@@ -122,7 +122,7 @@ export function SearchBox({ placeholder, value, hidden = {} }: { placeholder: st
         type="search"
         defaultValue={value}
         placeholder={placeholder}
-        className="h-9 w-64 max-w-full rounded-full border border-input bg-card px-4 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-9 w-64 max-w-full rounded-control border border-control bg-card px-4 text-sm pointer-coarse:min-h-11 placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
     </form>
   );

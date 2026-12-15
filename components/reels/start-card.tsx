@@ -49,7 +49,6 @@ export function StartCard({ starters, ideaCount, onViewIdeas, onStart, sending, 
         <label htmlFor="reel-prompt" className="text-sm font-medium">What should your next reel be about?</label>
         <Textarea
           id="reel-prompt"
-          className="rounded-xl"
           rows={3}
           value={prompt}
           maxLength={CHAT_MESSAGE_MAX}

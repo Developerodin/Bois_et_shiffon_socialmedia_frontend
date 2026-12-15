@@ -215,7 +215,7 @@ function AddressStep({
             maxLength={80}
             autoComplete="organization"
             aria-describedby="brand-help"
-            className="h-11 rounded-full border border-input bg-card px-4 text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:w-72"
+            className="h-11 rounded-control border border-control bg-card px-4 text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:w-72"
           />
           <Button type="submit" size="md" disabled={pending} className="self-start sm:self-auto">
             {pending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}

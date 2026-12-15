@@ -259,7 +259,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
           </div>
           <label className={cn(field, label)}>
             Who can watch it
-            <select value={ytPrivacy} onChange={(e) => setYtPrivacy(e.target.value as YouTubePrivacy)} className="h-11 rounded-md border border-input bg-background px-3 text-sm font-normal">
+            <select value={ytPrivacy} onChange={(e) => setYtPrivacy(e.target.value as YouTubePrivacy)} className="h-11 rounded-control border border-control bg-background px-3 text-sm font-normal">
               {YOUTUBE_PRIVACY.map((p) => <option key={p} value={p}>{PRIVACY_LABEL[p]}</option>)}
             </select>
           </label>

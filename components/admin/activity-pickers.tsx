@@ -2,7 +2,7 @@ import { NO_WORKSPACE } from "@/shared";
 import { AutoSubmitForm } from "@/components/admin/auto-submit-form";
 import { pillButton as button } from "@/components/admin/ui";
 
-const field = "h-9 max-w-64 rounded-full border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const field = "h-9 max-w-64 rounded-control border border-control bg-card px-3 text-sm pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
  * Workspace and person filters in one plain GET form: every view has its own URL, and a new choice starts again at

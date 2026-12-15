@@ -150,7 +150,7 @@ export function RecordDialog({ workspaceId, brandId, detail, scene, save, onClos
                 accept={ACCEPT}
                 disabled={busy}
                 onChange={upload}
-                className="text-sm file:mr-3 file:rounded-full file:border file:border-border file:bg-card file:px-4 file:py-2 file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                className="text-sm file:mr-3 file:rounded-control file:border file:border-control file:bg-card file:px-4 file:py-2 file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
               />
             </div>
           </>

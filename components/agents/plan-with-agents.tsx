@@ -288,7 +288,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
         {campaigns.length > 0 && (
           <label className="mt-2 flex flex-col gap-1.5 text-sm">
             <span className="text-muted-foreground">Plan for a campaign (optional)</span>
-            <select value={withCampaign?.id ?? ""} onChange={(e) => setCampaignId(e.target.value || null)} className="h-9 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:h-11">
+            <select value={withCampaign?.id ?? ""} onChange={(e) => setCampaignId(e.target.value || null)} className="h-9 rounded-control border border-control bg-background px-2 text-sm pointer-coarse:h-11">
               <option value="">No campaign</option>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -306,7 +306,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="text-muted-foreground">Posts for each destination, at most</span>
-          <select value={per} onChange={(e) => setPerDestination(Number(e.target.value))} className="h-9 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:h-11">
+          <select value={per} onChange={(e) => setPerDestination(Number(e.target.value))} className="h-9 rounded-control border border-control bg-background px-2 text-sm pointer-coarse:h-11">
             {Array.from({ length: most }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>

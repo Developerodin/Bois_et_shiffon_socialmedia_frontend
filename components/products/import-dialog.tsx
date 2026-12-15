@@ -297,7 +297,7 @@ export function ImportDialog({
                 accept={ACCEPT}
                 disabled={busy}
                 onChange={(e) => void pick(e.target.files?.[0])}
-                className="text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-card file:px-3 file:py-1.5 file:text-sm file:text-foreground"
+                className="text-sm file:mr-3 file:rounded-control file:border file:border-control file:bg-card file:px-3 file:py-1.5 file:text-sm file:text-foreground"
               />
             </label>
             {previewing && !preview ? (

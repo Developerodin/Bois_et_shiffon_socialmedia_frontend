@@ -127,7 +127,6 @@ export const ScriptStep = memo(function ScriptStep({ workspaceId, brandId, detai
               <label htmlFor={id} className="text-sm font-medium">Scene {i + 1} voiceover</label>
               <Textarea
                 id={id}
-                className="rounded-xl"
                 value={texts[i] ?? ""}
                 maxLength={VOICE_TEXT_MAX}
                 disabled={!editable || busy}

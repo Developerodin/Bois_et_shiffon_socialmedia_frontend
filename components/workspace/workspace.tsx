@@ -660,11 +660,11 @@ function BrandEditor({ base, brandName, website, onDone }: { base: string; brand
     <form onSubmit={save} className="flex flex-col gap-3" aria-label="Edit brand">
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Brand name</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} className="h-10 rounded-md border border-input bg-background px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} className="h-10 rounded-control border border-control bg-background px-3 pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Website{needsSite ? "" : " (optional)"}</span>
-        <input value={site} onChange={(e) => setSite(e.target.value)} required={needsSite} inputMode="url" placeholder="yourbrand.com" className="h-10 rounded-md border border-input bg-background px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        <input value={site} onChange={(e) => setSite(e.target.value)} required={needsSite} inputMode="url" placeholder="yourbrand.com" className="h-10 rounded-control border border-control bg-background px-3 pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
       </label>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="flex gap-2">

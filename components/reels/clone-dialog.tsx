@@ -229,7 +229,7 @@ export function CloneDialog({ workspaceId: w, brandId: b, cloning, open, onOpenC
 
         <div className="flex flex-col gap-1">
           <label htmlFor="clone-lang" className="text-sm font-medium">Reading language</label>
-          <select id="clone-lang" className={`${selectClass} h-11 rounded-xl`} value={lang} disabled={!!take || pressing || recording} onChange={(e) => setLang(e.target.value)}>
+          <select id="clone-lang" className={`${selectClass} h-11`} value={lang} disabled={!!take || pressing || recording} onChange={(e) => setLang(e.target.value)}>
             {LANGS.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
           </select>
         </div>

@@ -39,7 +39,6 @@ export function ProductSetup({ workspaceId, brandId, canUpload, value, onChange 
         </label>
         <Textarea
           id="product-brief"
-          className="rounded-xl"
           value={value.brief}
           maxLength={BRIEF_MAX}
           placeholder="Describe the scene"

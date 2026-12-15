@@ -64,8 +64,6 @@
      than a tinted pill, and the text of its tinted pill: a muted slate blue, so status marks don't read as the brand purple. */
   --status-info: #4f5f76;
   --ring: #1c1917;
-  /* A field's edge: stronger than a card's border (--border), lighter than --control (owner 2026-12-08). */
-  --input-border: #b3ada5;
   /* The preview canvas a platform post stands on: a step darker than the page (--background) and the cards. */
   --surface-canvas: #ebe8e3;
   /* Charts are in colour though the rest of the app is ink, in soft earth tones that sit with the stone (owner 2026-12-11):
@@ -105,7 +103,6 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
-  --color-input-border: var(--input-border);
   --color-surface-canvas: var(--surface-canvas);
   --color-control: var(--control);
   --color-disabled: var(--disabled);
@@ -605,12 +602,12 @@ details[open] > :not(summary) {
  * the shared Input's utilities only inside these surfaces; checkboxes, radios and file pickers keep their own look.
  */
 .post-fields :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), textarea, select) {
-  border-color: var(--input-border);
+  border-color: var(--control);
   background-color: var(--card);
   box-shadow: inset 0 1px 2px color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 .post-fields :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), textarea, select):hover:not(:disabled) {
-  border-color: var(--control);
+  border-color: var(--muted-foreground);
 }
 .post-fields :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), textarea, select):focus-visible {
   border-color: var(--ring);

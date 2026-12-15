@@ -196,7 +196,7 @@ export function AudioRecorder({ maxSeconds, minSeconds, disabled, notice, onTake
       {allowed && devices.length > 0 ? (
         <div className="flex flex-col gap-1">
           <label htmlFor="recorder-device" className="text-sm font-medium">Microphone</label>
-          <select id="recorder-device" className={`${selectClass} rounded-xl`} value={deviceId} disabled={phase !== "idle"} onChange={(e) => changeDevice(e.target.value)}>
+          <select id="recorder-device" className={selectClass} value={deviceId} disabled={phase !== "idle"} onChange={(e) => changeDevice(e.target.value)}>
             <option value="">Default microphone</option>
             {devices.filter((d) => d.deviceId && d.deviceId !== "default").map((d, i) => (
               <option key={d.deviceId} value={d.deviceId}>{d.label || `Microphone ${i + 1}`}</option>

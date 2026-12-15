@@ -52,7 +52,7 @@ export function PostLinkDialog({ workspaceId, brandId, reel, onClose, onSaved }:
           </DialogHeader>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="post-link" className="text-sm font-medium">Post link</label>
-            <Input id="post-link" type="url" inputMode="url" autoComplete="off" className="rounded-xl" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.instagram.com/reel/…" />
+            <Input id="post-link" type="url" inputMode="url" autoComplete="off" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.instagram.com/reel/…" />
           </div>
           <p role="alert" className="text-sm text-destructive empty:hidden">{error}</p>
           <DialogFooter>

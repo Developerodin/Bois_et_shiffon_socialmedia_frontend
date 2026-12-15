@@ -237,7 +237,7 @@ function LibraryTab({ library, current, onPick, sample }: {
         {FILTER_KEYS.map((key) => (
           <div key={key} className="flex flex-col gap-1">
             <label htmlFor={`voice-filter-${key}`} className="text-xs text-muted-foreground">{LIBRARY_TITLES[key]}</label>
-            <select id={`voice-filter-${key}`} className={`${selectClass} rounded-xl`} value={fields[key]} onChange={(e) => library.set(key, e.target.value)}>
+            <select id={`voice-filter-${key}`} className={selectClass} value={fields[key]} onChange={(e) => library.set(key, e.target.value)}>
               <option value="">Any</option>
               {(LIBRARY_FILTERS[key] as readonly string[]).map((o) => <option key={o} value={o}>{filterWord(key, o)}</option>)}
             </select>

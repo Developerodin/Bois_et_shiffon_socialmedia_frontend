@@ -338,11 +338,11 @@ export function CompetitorsPanel({ base, canRun, onOpen, onFind }: { base: strin
         <form onSubmit={add} className="flex flex-wrap items-end gap-2 border-b border-border px-4 py-3">
           <label className="flex flex-col gap-1 text-xs">
             <span className="text-muted-foreground">Name</span>
-            <input required value={name} onChange={(e) => setName(e.target.value)} className="h-9 w-36 rounded-md pointer-coarse:min-h-11 border border-input bg-card px-2 text-sm" />
+            <input required value={name} onChange={(e) => setName(e.target.value)} className="h-9 w-36 rounded-control pointer-coarse:min-h-11 border border-control bg-card px-2 text-sm" />
           </label>
           <label className="flex flex-col gap-1 text-xs">
             <span className="text-muted-foreground">Website</span>
-            <input required value={site} onChange={(e) => setSite(e.target.value)} placeholder="tikamoon.com" className="h-9 w-44 rounded-md pointer-coarse:min-h-11 border border-input bg-card px-2 text-sm" />
+            <input required value={site} onChange={(e) => setSite(e.target.value)} placeholder="tikamoon.com" className="h-9 w-44 rounded-control pointer-coarse:min-h-11 border border-control bg-card px-2 text-sm" />
           </label>
           <Button size="sm" type="submit" disabled={addPending}>{addPending ? "Adding…" : "Add competitor"}</Button>
           {error && <p role="alert" className="w-full text-xs text-destructive">{error}</p>}
