@@ -1620,6 +1620,16 @@ function feedLine(key: string, a: AgentSummary | undefined, reports: { seo: Repo
   return a?.lastRun ? "Done" : "Not run yet";
 }
 
+/**
+ * "Review" for an agent with something to look at, whatever its latest run is doing: its last run worked, or its report
+ * or documents are there from an earlier one. ponytail: for the other agents the server sends only the latest run, so
+ * one running again or failed reads "Explore"; a last-success field on the agents list would fix that.
+ */
+export function feedCue(key: string, a: AgentSummary | undefined, reports: { seo: Report; geo: Report } | null, docs: ContextDocsResponse | null): "Review" | "Explore" {
+  const earlier = key === "seo" || key === "geo" ? !!reports?.[key] : key === "research" && !!docs?.docs.some((d) => d.latest);
+  return earlier || a?.lastRun?.status === "SUCCEEDED" ? "Review" : "Explore";
+}
+
 /** The feed's icon-only run button, its own component so each row reads its agent's price (shown on hover and in the name). */
 function FeedRunButton({ workspaceId, agent, disabled, spinning, onRun }: { workspaceId: string; agent: AgentSummary; disabled: boolean; spinning: boolean; onRun: () => void }) {
   const label = withPrice(`Run ${agent.name}`, useRunPrice(workspaceId, agent.key));
@@ -1676,7 +1686,7 @@ function AgentsFeed({
     <div className="@container p-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pb-1 pt-2">
         <p className="min-w-40 flex-1 text-meta text-muted-foreground">Review before anything is sent, published or assigned.</p>
-        {agents && <span className="shrink-0 rounded-badge bg-muted px-2 py-0.5 text-meta font-medium">{shown} {shown === 1 ? "agent" : "agents"}</span>}
+        {built.length > 0 && <span className="shrink-0 rounded-badge bg-muted px-2 py-0.5 text-meta font-medium">{shown} {shown === 1 ? "agent" : "agents"}</span>}
       </div>
       {error && <p role="alert" className="px-3 py-2 text-sm text-destructive">{error}</p>}
       {(!agents || agentsFailed) && (
@@ -1697,7 +1707,7 @@ function AgentsFeed({
               title={feedLine(a.key, a, reports, docs)}
               failed={a.lastRun?.status === "FAILED"}
               onOpen={() => onOpen({ kind: "agent", key: a.key })}
-              cue={a.lastRun?.status === "SUCCEEDED" ? "Review" : "Explore"}
+              cue={feedCue(a.key, a, reports, docs)}
               trailing={
                 canRun || running ? (
                   <FeedRunButton workspaceId={workspaceId} agent={a} disabled={!canRun || running || busy === a.key} spinning={running || busy === a.key} onRun={() => run(a.key)} />
