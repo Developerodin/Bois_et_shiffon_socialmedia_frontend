@@ -74,7 +74,8 @@ const waitsForDraft = (p: Post) => p.status === "BRIEF_READY" && !p.studio && !p
 /** A Reel a person planned from an idea (server: chain.ts HAND_REEL): theirs to write and film, so no writing agent takes it. */
 export const isHandReel = (p: { brief?: unknown }): boolean => (p.brief as { handReel?: unknown } | null | undefined)?.handReel === true;
 /** Such a reel with nothing written yet: listed in the Planner's panel, so it doesn't vanish from the agents' lists. */
-const waitsForPerson = (p: Post) => isHandReel(p) && !p.latest && (p.status === "PLANNED" || p.status === "BRIEF_READY");
+const toWriteByHand = (p: { status: string; brief?: unknown }) => isHandReel(p) && (p.status === "PLANNED" || p.status === "BRIEF_READY");
+const waitsForPerson = (p: Post) => toWriteByHand(p) && !p.latest;
 /** Planned with nothing written yet: the Brief writer's input (a studio reel and a workflow's post are not). */
 const waitsForBrief = (p: Post) => p.status === "PLANNED" && !p.studio && !p.latest && !p.workflowId && !isHandReel(p);
 /** Drafted and not checked yet: Quality's input. */
@@ -220,13 +221,14 @@ export const POST_STAGE_TINY: Record<PostStage, string> = {
   published: "Published",
   attention: "Attention",
 };
-type StagedPost = { status: string; publishIssue?: "FAILED" | "CHECK" | null; studio?: boolean; workflowId?: string | null; latest?: { check?: { overall?: string } | null } | null };
+type StagedPost = { status: string; brief?: unknown; publishIssue?: "FAILED" | "CHECK" | null; studio?: boolean; workflowId?: string | null; latest?: { check?: { overall?: string } | null } | null };
 const BY_STATUS: Partial<Record<string, PostStage>> = {
   PLANNED: "planned", BRIEF_READY: "brief", DRAFT_REVIEW: "check", AWAITING_APPROVAL: "awaiting", APPROVED: "approved", SCHEDULED: "scheduled", PUBLISHED: "published", REVIEWED: "published",
 };
 
 export function postStage(p: StagedPost): PostStage | null {
   if (isBlocked({ status: p.status, publishIssue: p.publishIssue ?? null, latest: p.latest?.check?.overall ? { check: { overall: p.latest.check.overall } } : null })) return "attention";
+  if (toWriteByHand(p)) return null; // "Needs a brief" would promise an agent that never comes
   return BY_STATUS[p.status] ?? null;
 }
 
@@ -234,9 +236,10 @@ export function postStage(p: StagedPost): PostStage | null {
  * The agent a post waits for, in words, for its card: only while an agent is next (the status badge says the rest:
  * approval, publishing, a blocker). A studio reel's plan and draft are written in Reels; a content workflow's planned
  * and briefed posts wait for a person's approval of its plan or briefs first (as stageQueue counts them); a checked
- * draft waits for no agent.
+ * draft waits for no agent. A reel a person planned waits for that person.
  */
 export function stageHint(p: StagedPost): string | null {
+  if (toWriteByHand(p)) return "Waiting for you to write and film it";
   const s = postStage(p);
   if (s === "planned" || s === "brief") return p.studio || p.workflowId ? null : s === "planned" ? "Waiting for a brief" : "Waiting for a draft";
   return s === "check" && !p.latest?.check ? "Waiting for the quality check" : null;

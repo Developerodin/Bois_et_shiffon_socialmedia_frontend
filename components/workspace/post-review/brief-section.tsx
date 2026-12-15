@@ -1,5 +1,6 @@
 "use client";
 
+import { isHandReel } from "@/lib/agent-workflow";
 import { ProductCards, type ProductCardData } from "@/components/workspace/post-review/product-cards";
 
 /** The brief fields the post view reads (the workflow's Brief writer, or "written by hand" in New post). */
@@ -60,7 +61,7 @@ export function BriefSection({ brief, products = [], issues }: { brief: Brief; p
       ) : brief.written ? (
         <p className="mt-2 text-sm text-muted-foreground">None: written by hand in New post.</p>
       ) : (
-        <p className="mt-2 text-sm text-muted-foreground">Angle: {brief.angle?.trim().replace(/[.\s]+$/, "") || "-"}. The Brief writer hasn&rsquo;t written the brief yet.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Angle: {brief.angle?.trim().replace(/[.\s]+$/, "") || "-"}. {isHandReel({ brief }) ? "No brief: you write and film this reel." : <>The Brief writer hasn&rsquo;t written the brief yet.</>}</p>
       )}
     </section>
   );

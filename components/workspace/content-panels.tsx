@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { postPreviewHref } from "@/components/workspace/post-editor/editor-access";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Compass, ExternalLink, Eye, LayoutList, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Compass, ExternalLink, Eye, LayoutList, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, Upload, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
@@ -30,13 +30,13 @@ import { AgentHeader } from "@/components/agents/agent-header";
 import { DraftCard } from "@/components/workspace/draft-card";
 import { ReviewHeader } from "@/components/workspace/post-review/review-header";
 import { EDITABLE } from "@/components/workspace/release";
-import { ChecksSection } from "@/components/workspace/post-review/checks-section";
+import { ChecksSection, goToSection } from "@/components/workspace/post-review/checks-section";
 import { BriefSection, type Brief } from "@/components/workspace/post-review/brief-section";
 import { DraftSection } from "@/components/workspace/post-review/draft-section";
 import type { ReviewSection } from "@/components/workspace/post-review/section-strip";
 import { pictureState, readinessPill } from "@/components/workspace/post-review/review-state";
 import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
-import { NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
+import { blockingFindings, NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
@@ -1225,15 +1225,24 @@ const cellTime = (iso: string | null, zones: Zones) => {
 /**
  * What moves this post forward, and which agent does it. Approval and publishing live in the release panel. A YouTube
  * post is never the Creator's (its video and settings are the person's): it is fixed by editing it. Nor is a reel
- * planned by hand, which the Brief writer leaves alone too.
+ * planned by hand, which the Brief writer leaves alone too: its caption comes first, then its video (`noVideo`: the
+ * saved draft has none), as the picker only shows on a saved draft. The check waits for the video, which makes a new draft.
  */
-function nextStep(i: ContentItem): { text: string; agent?: { key: string; label: string }; edit?: string } | null {
+type Step = { text: string; agent?: { key: string; label: string }; edit?: string; video?: boolean };
+function nextStep(i: ContentItem, noVideo: boolean): Step | null {
   const step = agentStep(i);
-  if (isHandReel(i) && (i.status === "PLANNED" || i.status === "BRIEF_READY")) return { text: "Next: write this reel and add its video yourself. The agents don't make reels.", edit: "Write it yourself" };
+  if (isHandReel(i) && (i.status === "PLANNED" || i.status === "BRIEF_READY")) return { text: "Write the caption, then add your video. The agents don't make reels.", edit: "Write the caption" };
+  if (isHandReel(i) && noVideo && i.latest && EDITABLE.includes(i.status))
+    return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : { text: "Next: add your video. The quality check and the approval come after it.", video: true };
   if (isHandReel(i) && step?.agent?.key === "creator") return { text: step.text, edit: step.edit };
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
-function agentStep(i: ContentItem): { text: string; agent?: { key: string; label: string }; edit?: string } | null {
+/** The quality check's only blocker is the missing video (the server's "Video" check): nothing in the draft to fix. */
+const onlyVideoMissing = (i: ContentItem) => {
+  const blockers = blockingFindings(i.latest?.check?.results ?? []);
+  return i.status === "DRAFT_REVIEW" && !i.latest?.review && blockers.length > 0 && blockers.every((r) => r.check === "Video");
+};
+function agentStep(i: ContentItem): Step | null {
   const l = i.latest;
   if (i.status === "PLANNED") return { text: "Next: the Brief writer turns this plan into a production brief.", agent: { key: "brief", label: "Write the brief" }, edit: "Skip it and write the draft" };
   if (i.status === "BRIEF_READY") return { text: "Next: write the draft from the brief.", agent: { key: "creator", label: "Write it with the Creator" }, edit: "Write it yourself" };
@@ -1250,8 +1259,8 @@ function agentStep(i: ContentItem): { text: string; agent?: { key: string; label
   return null;
 }
 
-function NextStep({ base, item, perms, onEdit, editPaused = false }: { base: string; item: ContentItem; perms: string[]; onEdit: () => void; /** Another editor (the draft editor or the alt text) is open: no Edit until it closes. */ editPaused?: boolean }) {
-  const step = nextStep(item);
+function NextStep({ base, item, noVideo, perms, onEdit, editPaused = false }: { base: string; item: ContentItem; /** The post view says the draft has no video. */ noVideo: boolean; perms: string[]; onEdit: () => void; /** Another editor (the draft editor or the alt text) is open: no Edit until it closes. */ editPaused?: boolean }) {
+  const step = nextStep(item, noVideo);
   // The agent we started, until the post moves on (status, version or check changes).
   const at = `${item.status}:${item.latest?.version ?? 0}:${item.latest?.check ? 1 : 0}`;
   const [started, setStarted] = useState<{ key: string; runId: string } | null>(null);
@@ -1313,13 +1322,18 @@ function NextStep({ base, item, perms, onEdit, editPaused = false }: { base: str
               <Sparkles aria-hidden /> {pending ? "Starting…" : withPrice(step.agent.label, price)}
             </Button>
           )}
+          {step.video && canEdit && (
+            <Button size="sm" onClick={() => goToSection("release-h")}>
+              <Upload aria-hidden /> Add your video
+            </Button>
+          )}
           {step.edit && canEdit && !editPaused && (
-            <Button size="sm" variant={step.agent && canRun ? "outline" : "default"} onClick={onEdit}>
+            <Button size="sm" variant={step.video || (step.agent && canRun) ? "outline" : "default"} onClick={onEdit}>
               <Pencil aria-hidden /> {step.edit}
             </Button>
           )}
           {story && step.edit && <p className="text-sm text-muted-foreground">Edit it on the phone.</p>}
-          {!(step.agent && canRun) && !(step.edit && canEdit) && !(story && step.edit) && (
+          {!(step.agent && canRun) && !((step.edit || step.video) && canEdit) && !(story && step.edit) && (
             <p className="text-sm text-muted-foreground">Your role can&rsquo;t do this step. Someone who runs agents or edits content will pick it up.</p>
           )}
         </div>
@@ -1527,9 +1541,11 @@ export function StageQueue({ base, agentKey, exclude, onOpenPost, perms = NO_PER
         .filter((g) => g.posts.length)
     : null;
   if (!groups?.length && part !== "waits") return null;
+  // In the drawer (`part`) it sits among the DrawerSections, so it takes their heading.
+  const Head = part ? "h3" : "h2";
   return (
     <section aria-labelledby={headId} className="flex flex-col gap-3">
-      <h2 id={headId} className="text-base font-semibold">{title}</h2>
+      <Head id={headId} className={part ? "text-sm font-semibold" : "text-base font-semibold"}>{title}</Head>
       {!groups && (failed && !data ? <LoadFailed what="the waiting posts" onRetry={() => void reload()} /> : <ListSkeleton label="Loading the waiting posts" rows={2} />)}
       {groups?.length === 0 && <p className="text-sm text-muted-foreground">Nothing is waiting for it.</p>}
       {groups?.map((g) => (
@@ -1725,7 +1741,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
                 </Button>
               ) : null}
             </section>
-          ) : editing ? null : item.needsAttention && item.status === "DRAFT_REVIEW" && item.latest?.check ? (
+          ) : editing ? null : !isHandReel(item) && item.needsAttention && item.status === "DRAFT_REVIEW" && item.latest?.check ? (
             <NeedsAttention
               base={base}
               itemId={item.id}
@@ -1738,7 +1754,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
               onChanged={reload}
             />
           ) : (
-            <NextStep base={base} item={item} perms={perms} onEdit={() => setEditing(true)} editPaused={editPaused} />
+            <NextStep base={base} item={item} noVideo={release?.hasVideo === false} perms={perms} onEdit={() => setEditing(true)} editPaused={editPaused} />
           )}
 
           {/* The review in order: what goes out (preview, then its text), the brief, the checks, then approval and publishing. */}

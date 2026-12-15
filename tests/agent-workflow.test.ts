@@ -158,6 +158,13 @@ describe("postStage (the calendar's agent stage)", () => {
     expect(Object.keys(POST_STAGE_TINY)).toEqual([...POST_STAGES]);
     for (const tiny of Object.values(POST_STAGE_TINY)) expect(tiny.length).toBeLessThanOrEqual(10);
   });
+  it("puts a reel a person planned at no agent's stage until it is written, and says who it waits for", () => {
+    for (const st of ["PLANNED", "BRIEF_READY"]) {
+      expect(postStage(p(st, { brief: { handReel: true } }))).toBeNull();
+      expect(stageHint(p(st, { brief: { handReel: true } }))).toBe("Waiting for you to write and film it");
+    }
+    expect(postStage(p("DRAFT_REVIEW", { brief: { handReel: true } }))).toBe("check");
+  });
   it("names the agent a post waits for, only while one is next (the status badge says the rest)", () => {
     expect(stageHint(p("PLANNED"))).toBe("Waiting for a brief");
     expect(stageHint(p("BRIEF_READY"))).toBe("Waiting for a draft");
