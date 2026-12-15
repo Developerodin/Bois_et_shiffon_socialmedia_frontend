@@ -103,7 +103,7 @@ export function TaskComments({ base, taskId, staff, clientVisible }: { base: str
           Add a comment
         </label>
         <Textarea id={boxId} value={body} maxLength={4_000} disabled={sending} placeholder="Add a comment" onChange={(e) => setBody(e.target.value)} className="min-h-20" />
-        <div className="flex flex-wrap items-center justify-end gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3 pr-[var(--assistant-fab-w,0px)]">
           {showShare ? (
             <label className="mr-auto flex items-center gap-2 text-sm pointer-coarse:min-h-11">
               <input type="checkbox" className="size-4 accent-primary" checked={share} disabled={sending} onChange={(e) => setShare(e.target.checked)} />
