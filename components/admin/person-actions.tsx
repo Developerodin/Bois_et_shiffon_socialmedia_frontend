@@ -17,7 +17,7 @@ const COPY: Record<AdminPersonAction, (p: { who: string; account: string; email:
   suspend: ({ who, account }) => ({
     button: "Suspend",
     title: `Suspend ${who}?`,
-    text: `${account} is signed out everywhere, on the web and the phone app, and can’t sign in until you reactivate them. A password link they haven’t used stops working. Nothing they made is deleted.`,
+    text: `${account} is signed out everywhere, on the web and the phone app, and can’t sign in until you reactivate them. Phone notifications stop too. A password link they haven’t used stops working. Nothing they made is deleted.`,
     confirm: "Suspend",
     danger: true,
     done: { title: `${who} is suspended`, detail: "They are signed out and can’t sign in until you reactivate them." },
