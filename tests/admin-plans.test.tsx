@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), us
 import AdminPlansPage from "@/app/(console)/admin/plans/page";
 
 const words = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
-const row = { plan: "professional", status: "ACTIVE" as const, periodStart: "2020-12-05T00:00:00Z", periodEnd: "2021-01-04T00:00:00Z", granted: 200, spent: 36, workspaceId: "w1", workspace: "Lisbon Ceramics", credits: 164 };
+const row = { plan: "professional", status: "ACTIVE" as const, periodStart: "2020-12-05T00:00:00Z", periodEnd: "2021-01-04T00:00:00Z", granted: 200, spent: 36, workspaceId: "w1", workspace: "Lisbon Ceramics", credits: 164, unlimited: false };
 const plans: AdminPlans = {
   page: 1, total: 60, pages: 2, next: "2", withoutPlan: 5,
   plans: [{ id: "starter", credits: 60, workspaces: 3 }, { id: "professional", credits: 200, workspaces: 1 }],
@@ -40,6 +40,12 @@ describe("Plans & Billing", () => {
     expect(text).toMatch(/Nordlicht Starter Canceled Started 5 Dec 2020 60 - 1,260/);
     expect(html).toContain('<a data-prefetch="false" href="/admin/workspaces/w1"');
     expect(html).toContain('aria-label="Change plan of Lisbon Ceramics"');
+  });
+
+  it("shows Unlimited for a workspace that needs no plan", async () => {
+    const text = words(await page({ ...plans, rows: [{ ...plans.rows[1], unlimited: true }] }));
+    expect(text).toMatch(/Nordlicht Unlimited /);
+    expect(text).not.toMatch(/Nordlicht.*Canceled Started/);
   });
 
   it("invents no payment figure", async () => {

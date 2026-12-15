@@ -55,7 +55,7 @@ export default async function AdminWorkspaces({ searchParams }: { searchParams: 
               {x.owner?.email ?? "No owner"} · since {day(x.createdAt)}
             </p>
           </div>,
-          <PlanName key="l" id={x.plan} />,
+          <PlanName key="l" id={x.plan} unlimited={x.unlimited} />,
           count(x._count.brands, "b"),
           count(x._count.members, "p"),
           count(x.credits, "c"),

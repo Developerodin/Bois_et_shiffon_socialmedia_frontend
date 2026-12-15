@@ -11,10 +11,10 @@ export const planPeriod = (s: AdminSubscription) => (s.status === "ACTIVE" ? `Re
 
 const count = (n: number) => n.toLocaleString("en");
 
-/** One workspace's plan: what it is on, until when, and what its credits did. `subscription` null: it never had a plan. */
-export function PlanCard({ subscription: s, credits, actions }: { subscription: AdminSubscription | null; credits: number; actions?: React.ReactNode }) {
+/** One workspace's plan: what it is on, until when, and what its credits did. `subscription` null: it never had a plan. `unlimited`: needs none, so a canceled one isn't named. */
+export function PlanCard({ subscription: s, credits, unlimited = false, actions }: { subscription: AdminSubscription | null; credits: number; unlimited?: boolean; actions?: React.ReactNode }) {
   const facts: [string, React.ReactNode][] = [
-    ["Plan", s ? <span key="p" className="inline-flex flex-wrap items-center gap-2"><PlanName id={s.plan} /><PlanStatus status={s.status} /></span> : <PlanName key="p" id={null} />],
+    ["Plan", s && !(unlimited && s.status === "CANCELED") ? <span key="p" className="inline-flex flex-wrap items-center gap-2"><PlanName id={s.plan} /><PlanStatus status={s.status} /></span> : <PlanName key="p" id={null} unlimited={unlimited} />],
     ...(s
       ? ([
           [s.status === "ACTIVE" ? "Current period" : "Last period", planPeriod(s)],

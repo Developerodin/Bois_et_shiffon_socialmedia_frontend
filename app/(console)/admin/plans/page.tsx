@@ -49,13 +49,13 @@ export default async function AdminPlansPage({ searchParams }: { searchParams: P
               <Link key="w" href={`/admin/workspaces/${r.workspaceId}`} prefetch={false} className="font-medium underline-offset-4 hover:underline">
                 {r.workspace}
               </Link>,
-              <PlanName key="p" id={r.plan} />,
-              <PlanStatus key="s" status={r.status} />,
+              <PlanName key="p" id={r.unlimited && r.status === "CANCELED" ? null : r.plan} unlimited={r.unlimited} />,
+              r.unlimited && r.status === "CANCELED" ? <Empty key="s" /> : <PlanStatus key="s" status={r.status} />,
               <span key="d" className="whitespace-nowrap">{planPeriod(r)}</span>,
               count(r.granted),
               r.spent ? count(r.spent) : <Empty key="u" />,
               count(r.credits),
-              <ChangePlan key={r.workspaceId} workspace={{ id: r.workspaceId, name: r.workspace }} subscription={r} credits={r.credits} plans={p.plans} />,
+              <ChangePlan key={r.workspaceId} workspace={{ id: r.workspaceId, name: r.workspace }} subscription={r} credits={r.credits} unlimited={r.unlimited} plans={p.plans} />,
             ])}
           />
           <Pagination label="Pages of plans" page={page} totalPages={p.pages} total={p.total} pageSize={ADMIN_PAGE_SIZE} shown={p.rows.length} link={PATH} />

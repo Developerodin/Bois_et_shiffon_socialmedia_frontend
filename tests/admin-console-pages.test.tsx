@@ -38,6 +38,13 @@ describe("Workspaces", () => {
     expect(text).toMatch(/Shop b .*?No plan/);
   });
 
+  it("shows Unlimited instead of No plan for a workspace that needs none, and its plan if it has one", async () => {
+    sf.serverFetch.mockResolvedValue({ ...list, rows: [{ ...row("a", null), unlimited: true }, { ...row("b", "starter"), unlimited: true }, row("c", null)] });
+    const text = words(await html(await AdminWorkspacesPage({ searchParams: Promise.resolve({}) })));
+    expect(text).toMatch(/Shop a .*?Unlimited.*?Shop b .*?Starter.*?Shop c .*?No plan/);
+    expect(text.slice(text.indexOf("Shop b"), text.indexOf("Shop c"))).not.toContain("Unlimited");
+  });
+
   it("sorts by plan, keeping the search", async () => {
     sf.serverFetch.mockResolvedValue(list);
     const out = await html(await AdminWorkspacesPage({ searchParams: Promise.resolve({ q: "shop", sort: "plan" }) }));
@@ -59,6 +66,14 @@ describe("the plan card", () => {
     expect(text).toContain("Started 1 Dec 2020");
     expect(text).not.toContain("31 Dec 2020"); // it ended when it was canceled, not then
     expect(text).not.toContain("Renews");
+  });
+  it("says Unlimited for a workspace that needs no plan, canceled or never had one", async () => {
+    for (const s of [null, { ...sub, status: "CANCELED" as const }]) {
+      const text = words(await html(<PlanCard subscription={s} credits={5} unlimited />));
+      expect(text).toContain("Unlimited");
+      expect(text).not.toMatch(/No plan|Canceled|Starter/);
+    }
+    expect(words(await html(<PlanCard subscription={sub} credits={5} unlimited />))).toContain("Starter Active");
   });
   it("says so when there was never a plan, and still shows the credits", async () => {
     const text = await card(null, 15);

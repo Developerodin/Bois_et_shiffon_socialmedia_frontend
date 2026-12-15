@@ -38,8 +38,8 @@ export const Empty = () => (
   </span>
 );
 
-/** A plan by name; null: no active plan. */
-export const PlanName = ({ id }: { id: string | null }) => (id ? <span>{planName(id)}</span> : <span className="text-muted-foreground">No plan</span>);
+/** A plan by name; null: no active plan. `unlimited`: a workspace that is never charged and needs none. */
+export const PlanName = ({ id, unlimited }: { id: string | null; unlimited?: boolean }) => (id ? <span>{planName(id)}</span> : unlimited ? <span>Unlimited</span> : <span className="text-muted-foreground">No plan</span>);
 
 /** An account's status in words: the one an admin turned off reads "suspended", as the action that does it. */
 export const accountStatus = (status: string) => (status === "DISABLED" ? "suspended" : status.toLowerCase());
