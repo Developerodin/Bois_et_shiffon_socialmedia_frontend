@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { PageViewTracker } from "@/components/page-view-tracker";
 import { AgentWatcher } from "@/components/shell/agent-watcher";
 import { AssistantFab, AssistantPanel } from "@/components/shell/assistant-panel";
@@ -19,6 +20,8 @@ import { getShell } from "@/lib/server-fetch";
 /** The Refined workspace frame: sidebar | top bar over (the page | the Bois & Chiffons panel). */
 export default async function ShellLayout({ children }: { children: React.ReactNode }) {
   const shell = await getShell();
+  // A platform admin account is for the console only. Here, above loading.tsx, so it is a real redirect and no workspace screen paints first.
+  if (shell.isPlatformAdmin) redirect("/admin");
   const workspaceId = shell.activeWorkspaceId;
   const canCreateBrand = shell.workspacePermissions.includes("brand.create");
   const brandName = shell.brands.find((b) => b.id === shell.activeBrandId)?.displayName ?? null;
@@ -33,7 +36,6 @@ export default async function ShellLayout({ children }: { children: React.ReactN
     activeWorkspaceId: workspaceId,
     activeBrandId: shell.activeBrandId,
     canCreateBrand,
-    platformAdmin: shell.isPlatformAdmin,
     features: featuresOn(workspaceId),
     perms: shell.brandPermissions,
     workspacePerms: shell.workspacePermissions,
@@ -79,7 +81,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
                 <FeaturesProvider features={sidebarProps.features}>{children}</FeaturesProvider>
               </MainArea>
             </div>
-            {/* A platform-only account has no workspace, so no conversation to hold. */}
+            {/* Someone in no workspace has no conversation to hold. */}
             {/* Suspense: the panel reads the calendar's ?cf_channel= (useSearchParams), as the sidebar reads ?panel=. */}
             {workspaceId && agents ? (
               <Suspense fallback={null}>

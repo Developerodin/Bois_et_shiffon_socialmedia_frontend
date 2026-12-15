@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Camera, Clapperboard, Images, Inbox, Newspaper, PenSquare, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
+import { Camera, Clapperboard, Images, Inbox, Newspaper, PenSquare, Workflow, type LucideIcon } from "lucide-react";
 import { finishNavigation, usePendingHref } from "@/components/nav/nav-progress";
 import { navRow, SHELL_STROKE } from "@/components/shell/icon";
 import { NavSheet, RailCollapseButton, RailFrame, RailLogo, useRailTip, useSidebarCollapsed } from "@/components/shell/rail";
@@ -34,8 +34,6 @@ type Props = {
   activeWorkspaceId: string | null;
   activeBrandId: string | null;
   canCreateBrand: boolean;
-  /** Visibility only: /admin is gated by its own layout, so hiding the link is never the access check. */
-  platformAdmin: boolean;
   /** Decided on the server (lib/features.ts is server-only) and passed down as data. */
   features: readonly WebFeature[];
   /** The role's permissions on the active business: visibility only, the pages and API check them. */
@@ -49,7 +47,7 @@ type Props = {
 const iconRow = "h-11 px-2 collapsed:px-1.5 pointer-coarse:h-[52px]";
 
 /** `rail`: the docked desktop sidebar, the one that collapses; the phone sheet always shows it expanded. */
-function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, canCreateBrand, platformAdmin, features, perms, workspacePerms, user, rail = false }: Props & { rail?: boolean }) {
+function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, canCreateBrand, features, perms, workspacePerms, user, rail = false }: Props & { rail?: boolean }) {
   const collapsedNow = useSidebarCollapsed();
   const collapsed = rail && collapsedNow;
   const { tipFor, hideTip, tipNode } = useRailTip(collapsed);
@@ -125,24 +123,12 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
         />
       </div>
 
-      {/* No workspace (a platform-only account): the business pages have nothing to show, so offer the one place that works. */}
+      {/* No workspace: the business pages have nothing to show. */}
       {!activeWorkspaceId ? (
         <nav aria-label="Workspace" className="mt-6 min-h-0 flex-1 overflow-y-auto px-5 pb-4 collapsed:px-3">
           <p className="px-3 text-sm text-muted-foreground collapsed:sr-only">
-            You aren&apos;t in a workspace yet. {platformAdmin ? "Platform admin is available below." : "Ask a workspace owner to invite you."}
+            You aren&apos;t in a workspace yet. Ask a workspace owner to invite you.
           </p>
-          {platformAdmin ? (
-            <span className="block" {...tipFor("Platform admin")}>
-            <Link
-              href="/admin"
-              aria-current={pathname.startsWith("/admin") ? "page" : undefined}
-              className={cn(navRow, "mt-3 h-12 px-3 collapsed:justify-center collapsed:px-0", pathname.startsWith("/admin") ? "bg-accent ring-1 ring-inset ring-control text-foreground" : "text-muted-foreground hover:bg-muted")}
-            >
-              <ShieldCheck className="size-5 shrink-0" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-              <span className="collapsed:sr-only">Platform admin</span>
-            </Link>
-            </span>
-          ) : null}
         </nav>
       ) : (
       // pb-6 matches the 24 px fade at the bottom edge: rows fade out under the footer mid-scroll, and the last one clears it at the end.
@@ -228,7 +214,6 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
           email={user.email}
           image={user.image}
           roleLabel={user.roleLabel}
-          platformAdmin={platformAdmin}
           workspaces={workspaces}
           activeWorkspaceId={activeWorkspaceId}
           digest={features.includes("digest")}

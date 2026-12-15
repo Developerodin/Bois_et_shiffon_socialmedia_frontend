@@ -22,7 +22,7 @@ describe("NAV", () => {
 
 describe("navFor", () => {
   it("matches the overview exactly", () => {
-    expect(navFor("/")).toMatchObject({ activeId: "overview", title: "Overview", brandScoped: true });
+    expect(navFor("/")).toMatchObject({ activeId: "overview", title: "Overview" });
   });
   it("matches a top-level page", () => {
     expect(navFor("/context")).toMatchObject({ activeId: "context", title: "Business context" });
@@ -31,17 +31,17 @@ describe("navFor", () => {
     expect(navFor("/agents")).toMatchObject({ title: "Agent log" });
     expect(navFor("/agents/spark")).toMatchObject({ activeId: "spark", title: "Spark" });
   });
-  it("resolves deep admin paths to Admin, not brand scoped", () => {
-    expect(navFor("/admin/people/abc")).toEqual({ activeId: "admin", title: "Admin", brandScoped: false });
+  it("has no entry for the platform admin console, which has its own navigation", () => {
+    expect(NAV.some((e) => e.href.startsWith("/admin"))).toBe(false);
   });
   it("does not call an unknown agent the Agent log", () => {
-    expect(navFor("/agents/nope")).toEqual({ activeId: null, title: "Page not found", brandScoped: true });
+    expect(navFor("/agents/nope")).toEqual({ activeId: null, title: "Page not found" });
   });
   it("falls back to Overview for unknown paths", () => {
-    expect(navFor("/totally/unknown")).toEqual({ activeId: null, title: "Overview", brandScoped: true });
+    expect(navFor("/totally/unknown")).toEqual({ activeId: null, title: "Overview" });
   });
   it("titles the Performance report page over Pace, and keeps the pages that left the sidebar titled", () => {
-    expect(navFor("/ads")).toMatchObject({ activeId: "ads", title: "Performance report", brandScoped: true });
+    expect(navFor("/ads")).toMatchObject({ activeId: "ads", title: "Performance report" });
     expect(NAV.find((e) => e.id === "ads")).toMatchObject({ href: "/ads", group: "page", feature: "ads", perm: ["ads.read"] });
     expect(navFor("/context").title).toBe("Business context");
     expect(navFor("/products").title).toBe("Products");
@@ -61,13 +61,13 @@ describe("navFor", () => {
   it("titles Social & Content over Wave, which links to it, and keeps the Content calendar's title", () => {
     expect(NAV.find((e) => e.id === "wave")?.href).toBe("/social");
     expect(NAV.find((e) => e.id === "social")).toMatchObject({ href: "/social", group: "page", perm: ["brand.read"] });
-    expect(navFor("/social")).toMatchObject({ activeId: "social", title: "Social & Content", brandScoped: true });
+    expect(navFor("/social")).toMatchObject({ activeId: "social", title: "Social & Content" });
     expect(NAV.find((e) => e.id === "calendar")).toMatchObject({ href: "/calendar", group: "page", perm: ["brand.read"] });
-    expect(navFor("/calendar")).toMatchObject({ activeId: "calendar", title: "Content calendar", brandScoped: true });
+    expect(navFor("/calendar")).toMatchObject({ activeId: "calendar", title: "Content calendar" });
   });
   it("titles the Competitors page over Drift, which links to it", () => {
     expect(NAV.find((e) => e.id === "drift")?.href).toBe("/competitors");
-    expect(navFor("/competitors")).toMatchObject({ activeId: "competitors", title: "Competitors", brandScoped: true });
+    expect(navFor("/competitors")).toMatchObject({ activeId: "competitors", title: "Competitors" });
   });
   it("declares that the Competitors page needs brand.read", () => {
     expect(NAV.find((e) => e.id === "competitors")?.perm).toEqual(["brand.read"]);

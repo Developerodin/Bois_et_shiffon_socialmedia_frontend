@@ -2,7 +2,8 @@
  * UI audit against a running app (npm run build && npm run start): axe-core WCAG 2.0–2.2 A/AA +
  * best practices on every page at desktop, 375px, 320px and light theme, plus horizontal overflow,
  * tap targets under 24px and keyboard focus visibility. Run: npm run audit:ui --prefix .
- * (needs SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD).
+ * (needs SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD, a workspace account; the console also needs PLATFORM_ADMIN_EMAIL and
+ * PLATFORM_ADMIN_PASSWORD).
  * Flagged pages (/library, /photoshoot, /reels) render only when the app runs with WEB_FEATURES containing their flag (library, photoshoot, reels);
  * otherwise they are a 404.
  * The 320px pass and the `offscreen` count exist because content pushed past the right edge was
@@ -18,7 +19,10 @@ const AXE = path.resolve(process.cwd(), "node_modules/axe-core/axe.min.js");
 const BASE = "http://localhost:3100";
 const PUBLIC = ["/login", "/forgot-password", "/reset-password?token=bad", "/invite/bad-token"];
 const PRIVATE = ["/", "/welcome", "/settings", "/settings?tab=connections", "/performance", "/context", "/calendar",
-  "/products", "/connections", "/agents", "/studio", "/settings?tab=members", "/admin", "/admin/people", "/library", "/photoshoot", "/reels"];
+  "/products", "/connections", "/agents", "/studio", "/settings?tab=members", "/library", "/photoshoot", "/reels"];
+
+/** Read by a platform admin account, which sees only the console; skipped without PLATFORM_ADMIN_EMAIL and PLATFORM_ADMIN_PASSWORD. */
+const CONSOLE = ["/admin", "/admin/people"];
 
 type Row = { page: string; vp: string; id: string; impact: string; help: string; n: number; sample: string };
 const rows: Row[] = [];
@@ -84,6 +88,13 @@ async function audit(page: Page, url: string, vp: string) {
     await page.fill('input[name="password"]', process.env.SEED_ADMIN_PASSWORD!);
     await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login")), page.press('input[name="password"]', "Enter")]);
     for (const u of PRIVATE) await audit(page, u, vp);
+    if (!process.env.PLATFORM_ADMIN_EMAIL || !process.env.PLATFORM_ADMIN_PASSWORD) continue;
+    const admin = await (await browser.newContext({ viewport: size, colorScheme: "dark" })).newPage();
+    await admin.goto(BASE + "/login");
+    await admin.fill('input[name="email"]', process.env.PLATFORM_ADMIN_EMAIL);
+    await admin.fill('input[name="password"]', process.env.PLATFORM_ADMIN_PASSWORD);
+    await Promise.all([admin.waitForURL((u) => !u.pathname.startsWith("/login")), admin.press('input[name="password"]', "Enter")]);
+    for (const u of CONSOLE) await audit(admin, u, vp);
   }
   // Light theme spot check of the main screen.
   const light = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });

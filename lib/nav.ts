@@ -10,7 +10,7 @@ export type NavEntry = {
   label: string;
   href: string;
   /** "page": titled by navFor but listed nowhere (its link is elsewhere, e.g. an agent slot). */
-  group: "main" | "create" | "customers" | "agent" | "more" | "admin" | "page";
+  group: "main" | "create" | "customers" | "agent" | "more" | "page";
   role?: string;
   soon?: boolean;
   blurb?: string;
@@ -86,7 +86,6 @@ export const NAV: readonly NavEntry[] = [
   { id: "agent-log", label: "Agent log", href: "/agents", group: "more" },
   { id: "settings", label: "Settings", href: "/settings", group: "more" },
 
-  { id: "admin", label: "Admin", href: "/admin", group: "admin" },
 ];
 
 type SidebarGroup = { id: "main" | "create" | "customers"; label: string | null; entries: NavEntry[] };
@@ -174,13 +173,13 @@ export function assistantDocks(pathname: string): boolean {
   return !navEntryFor(pathname)?.undocksAssistant;
 }
 
-/** The title and scope for a pathname. Unknown paths read as the Overview, inside a business. */
-export function navFor(pathname: string): { activeId: string | null; title: string; brandScoped: boolean } {
+/** The title for a pathname. Unknown paths read as the Overview. */
+export function navFor(pathname: string): { activeId: string | null; title: string } {
   const path = pathname.split(/[?#]/)[0] || "/";
   const best = navEntryFor(pathname);
   // /agents/<anything> that isn't an agent is no page: don't call it the Agent log.
   if (best?.id === "agent-log" && path !== "/agents" && path !== "/agents/")
-    return { activeId: null, title: "Page not found", brandScoped: true };
-  if (!best) return { activeId: null, title: "Overview", brandScoped: !path.startsWith("/admin") };
-  return { activeId: best.id, title: best.label, brandScoped: best.group !== "admin" };
+    return { activeId: null, title: "Page not found" };
+  if (!best) return { activeId: null, title: "Overview" };
+  return { activeId: best.id, title: best.label };
 }

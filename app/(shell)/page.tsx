@@ -11,8 +11,6 @@ export const metadata = { title: navFor("/").title };
 export default async function WorkspacePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const shell = await getShell();
 
-  // A platform-only account belongs to no workspace: its home is the admin console.
-  if (!shell.activeWorkspaceId && shell.isPlatformAdmin) redirect("/admin");
   // First run: no brand yet → the website step.
   if (shell.activeWorkspaceId && shell.brands.length === 0) redirect("/welcome");
   // Competitors was a panel here and is now a page: old links and bookmarks to it land on the page, with the competitor

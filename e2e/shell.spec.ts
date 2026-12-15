@@ -123,15 +123,20 @@ test.describe("owner", () => {
     for (const m of messages) expect(after).not.toContain(m);
   });
 
-  test("a non-admin has no Admin entry and /admin does not render the console", async ({ page }) => {
+  test("a non-admin has no Admin entry, and the console's addresses answer as any missing page does", async ({ page }) => {
     await page.goto("/connections");
     await openAccountMenu(page);
     await expect(page.getByRole("menuitem", { name: "Admin", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await page.goto("/admin");
-    // Streamed responses can send 200 before the layout calls notFound(), so assert the page itself.
-    await expect(page.getByRole("heading", { name: "This page doesn’t exist." })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Platform admin" })).toHaveCount(0);
+    const answer = async (path: string) => {
+      const res = await page.goto(path);
+      await expect(page.getByRole("heading", { name: "This page doesn’t exist." })).toBeVisible();
+      // What the person sees. The page's source still names the route's own files (Next), as any route does.
+      return { status: res!.status(), title: await page.title(), text: await page.locator("main").innerText() };
+    };
+    const missing = await answer("/no-such-page-xyz");
+    expect(missing.status).toBe(404);
+    for (const path of ["/admin", "/admin/people", "/admin/workspaces/w1", "/admin/zzz"]) expect(await answer(path), path).toEqual(missing);
   });
 });
 
@@ -161,11 +166,29 @@ test.describe("viewer", () => {
 test.describe("platform admin", () => {
   test.use({ storageState: authFile("admin"), viewport: { width: 1440, height: 900 } });
 
-  test("Admin is in the account menu and /admin renders", async ({ page }) => {
+  test("every workspace address opens the console", async ({ page }) => {
+    for (const path of ["/", "/settings", "/calendar", "/welcome"]) {
+      // A real redirect, sent before any workspace screen.
+      expect((await page.request.get(path, { maxRedirects: 0 })).status(), path).toBe(307);
+      await page.goto(path);
+      await expect(page, path).toHaveURL(/\/admin$/);
+    }
+  });
+
+  test("the console has its own navigation and none of the workspace's parts", async ({ page }) => {
     await page.goto("/admin");
-    await expect(page.getByRole("navigation", { name: "Platform admin" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Platform admin" }).getByRole("link")).toHaveText(["Overview", "Workspaces", "People", "Plans & Billing", "Usage & Spend", "Currency rates", "Activity", "Logs", "AI Models"]);
+    await expect(page.getByRole("navigation", { name: "Workspace" })).toHaveCount(0);
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /select business|search|notifications|create|credits|^logs$|^more$|ask bois/i })).toHaveCount(0);
     await openAccountMenu(page);
-    await expect(page.getByRole("menuitem", { name: "Admin", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem")).toHaveText(["Sign out"]);
+  });
+
+  test("a missing workspace offers the way back to the console", async ({ page }) => {
+    await page.goto("/admin/workspaces/no-such-workspace");
+    await page.getByRole("link", { name: "Back to the console" }).click();
+    await expect(page).toHaveURL(/\/admin$/);
   });
 });
 

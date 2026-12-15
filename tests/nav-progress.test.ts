@@ -75,7 +75,6 @@ describe("sidebar while a page loads", () => {
     activeWorkspaceId: "w1",
     activeBrandId: null,
     canCreateBrand: false,
-    platformAdmin: false,
     features: ["automations" as const],
     perms: ["products.read"],
     workspacePerms: [],
@@ -115,7 +114,6 @@ describe("sidebar order", () => {
     activeWorkspaceId: "w1",
     activeBrandId: null,
     canCreateBrand: false,
-    platformAdmin: false,
     features: ["ads", "automations", "blog", "tasks", "library", "inbox"] as const,
     perms: ["ads.read", "agents.read", "tasks.read", "inbox.read", "integrations.manage", "brand.read"],
     workspacePerms: [],
@@ -202,7 +200,7 @@ describe("collapsed sidebar icons", () => {
     nav.pathname = "/";
     const all = NAV.filter((e) => ["main", "create", "customers"].includes(e.group) && e.id !== "overview");
     const features = [...new Set(all.flatMap((e) => (e.feature ? [e.feature] : [])))];
-    const html = renderToStaticMarkup(createElement(Sidebar, { brands: [], workspaces: [], activeWorkspaceId: "w1", activeBrandId: null, canCreateBrand: false, platformAdmin: false, features, perms: ["inbox.read"], workspacePerms: [], user: { name: "Ana" } }));
+    const html = renderToStaticMarkup(createElement(Sidebar, { brands: [], workspaces: [], activeWorkspaceId: "w1", activeBrandId: null, canCreateBrand: false, features, perms: ["inbox.read"], workspacePerms: [], user: { name: "Ana" } }));
     for (const e of all) {
       const a = html.match(/<a [^>]*>(?:(?!<\/a>).)*<\/a>/g)?.find((x) => x.includes(`>${e.label.replace("&", "&amp;")}<`)) ?? "";
       expect(a, e.id).toContain("<svg");

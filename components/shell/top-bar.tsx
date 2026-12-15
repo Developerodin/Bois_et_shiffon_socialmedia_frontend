@@ -42,7 +42,7 @@ export const TOPBAR_SLOT_ID = "topbar-slot";
  */
 export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, features, perms }: Props) {
   const pathname = usePathname();
-  const { title, brandScoped } = navFor(pathname);
+  const { title } = navFor(pathname);
   // The More menu's trigger (Radix owns its id): where focus goes back to from Logs and Credits opened through it.
   const moreRef = useRef<HTMLButtonElement>(null);
   // A page's extra More entry (the Overview's Recent on a narrow phone: top-bar-more.ts).
@@ -59,7 +59,7 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
         {nav}
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1 max-md:absolute max-md:w-px">
           <ol className="flex min-w-0 items-center gap-1 text-sm max-md:sr-only">
-            {brandScoped && brandName ? (
+            {brandName ? (
               <>
                 {/* The business shows from 1280 px; below that it is in the Menu sheet and the row needs the room. */}
                 <li className="min-w-0 truncate text-muted-foreground max-xl:sr-only">{brandName}</li>

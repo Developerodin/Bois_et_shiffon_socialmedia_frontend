@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { SignOutButton } from "@/components/workspace/sign-out-item";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { PaywallDialog } from "@/components/shell/paywall-dialog";
@@ -16,6 +17,7 @@ export default async function WelcomePage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const shell = await getShell();
+  if (shell.isPlatformAdmin) redirect("/admin");
   const q = await searchParams;
   const workspaceId = shell.activeWorkspaceId;
   const canCreate = shell.workspacePermissions.includes("brand.create");
