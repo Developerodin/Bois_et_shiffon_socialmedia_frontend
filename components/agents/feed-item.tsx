@@ -46,7 +46,7 @@ export function FeedItem({ agent, meta, title, failed = false, onOpen, cue, trai
         </span>
         {cue ? (
           // Gives way to the agent's name where the panel is narrow (the feed is an @container); the row opens it all the same.
-          <span className="hidden shrink-0 items-center gap-0.5 text-sm font-medium @sm:flex">
+          <span className="hidden shrink-0 items-center gap-0.5 text-sm font-medium @xs:flex">
             <span className="sr-only">, </span>
             <span>{cue}</span>
             <ChevronRight className="size-4" aria-hidden="true" />
