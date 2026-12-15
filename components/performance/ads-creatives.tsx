@@ -23,7 +23,7 @@ export function CampaignCreatives({ base, campaign, range }: { base: string; cam
       url={`${base}/ads/creatives?${rangeQuery(range.from, range.to)}&${campaignQuery(campaign)}`}
       notFound={NONE}
       skeleton={<ListSkeleton label="Loading the campaign's ads" rows={2} rowClass="h-48" />}
-      reason={(d) => (!d.creatives ? "This campaign's ads can't be read for these dates." : d.creatives.ads.length ? null : "No ads ran in these dates.")}
+      reason={(d) => (!d.creatives ? "This campaign's ads can't be read for these dates." : d.creatives.ads.length ? null : "Meta lists no ads for these dates. Ads deleted there can be missing.")}
     >
       {(d) => <AdCards c={d.creatives!} />}
     </CampaignSection>
@@ -37,11 +37,12 @@ export function AdCards({ c }: { c: NonNullable<AdsCreativesDto["creatives"]> })
   return (
     <div className="flex flex-col items-start gap-3">
       <ul className="grid w-full grid-cols-[minmax(0,1fr)] gap-3 @min-[26rem]:grid-cols-2 @min-[48rem]:grid-cols-3">
-        {(all ? c.ads : c.ads.slice(0, FEW)).map((ad) => <AdCard key={ad.adId} ad={ad} currency={currency} alone={c.ads.length + c.more === 1} />)}
+        {(all ? c.ads : c.ads.slice(0, FEW)).map((ad) => <AdCard key={ad.adId} ad={ad} currency={currency} alone={c.whole && c.ads.length + c.more === 1} />)}
       </ul>
       {c.ads.length > FEW ? <Button size="sm" variant="outline" aria-expanded={all} onClick={() => setAll((a) => !a)}>{all ? "Show fewer" : `Show all ${c.ads.length}`}</Button> : null}
       <p className="text-xs text-muted-foreground">
-        {c.ads.length > 1 ? `Highest cost first${c.more ? `; ${c.more.toLocaleString()} more that cost less aren't listed` : ""}. Ads deleted in Meta can be missing.` : "This campaign has one ad, so its results are the campaign's, below."}
+        {c.ads.length > 1 ? `Highest cost first${c.more ? `; ${c.more.toLocaleString()} more that cost less aren't listed` : ""}. ` : ""}
+        {!c.whole ? "Meta doesn't list every ad this campaign had, so these add up to less than its results below." : c.ads.length + c.more === 1 ? "This campaign has one ad, so its results are the campaign's, below." : ""}
         {c.ads.some((a) => a.format === "catalogue") ? " In a catalogue ad Meta picks the products for each person, so its picture is only an example." : ""}
         {c.looks ? "" : " Meta didn't send the pictures and texts this time."}
       </p>
@@ -64,10 +65,10 @@ function AdCard({ ad, currency, alone }: { ad: AdCreative; currency: string; alo
   const about = [ad.format && FORMAT[ad.format], ad.on === null ? null : ad.on ? "On" : "Off"].filter(Boolean).join(" · ");
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-card border border-card-line bg-card">
-      <div className="grid aspect-square place-items-center bg-muted text-xs text-muted-foreground">
+      <div className="relative grid aspect-square place-items-center bg-muted text-xs text-muted-foreground">
         {ad.picture && !failed
           // eslint-disable-next-line @next/next/no-img-element -- Meta's own short-lived link
-          ? <img src={ad.picture} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="size-full object-contain" />
+          ? <img src={ad.picture} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="absolute inset-0 size-full object-contain" />
           : "No picture"}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">

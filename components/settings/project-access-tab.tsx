@@ -132,7 +132,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
         </ul>
         {!canManage ? <p className="text-sm text-muted-foreground">Ask a project admin to change who has access.</p> : null}
         <div className="flex flex-wrap items-center gap-2">
-          <SearchField value={q} onChange={setQ} debounceMs={0} label="Search people by name or email" placeholder="Search people" className="flex-1 basis-56" />
+          <SearchField value={q} onChange={setQ} debounceMs={0} label="Search people by name or email" placeholder="Search people" className="max-w-md flex-1 basis-56" />
           <FilterSelect label="Project role" value={roleFilter} onChange={setRoleFilter} options={[{ value: "", label: "Any role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} />
         </div>
         {filtered ? (

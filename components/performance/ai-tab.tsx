@@ -87,7 +87,7 @@ export function AiReport({ r }: { r: SearchAiDto["report"] }) {
   const trend = trendOf();
   const rows = (list: SearchAiRow[], name: (n: string) => string): SplitRow[] =>
     list.map((x) => ({ key: x.name, name: name(x.name), value: x.impressions, cells: [num(x.impressions), num(x.clicks), pct(x.ctr)] }));
-  const columns = ["Impressions", "Clicks", "Click rate"];
+  const columns = ["Impressions", "Clicks", "CTR"];
   const starts = r.from === SEARCH_AI_SINCE ? `Counted from ${dayText(r.from)}, Google's first day of AI numbers. ` : "";
 
   return (
@@ -96,7 +96,7 @@ export function AiReport({ r }: { r: SearchAiDto["report"] }) {
       <AnalyticsMetricGrid count={4} label="AI result figures">
         <AnalyticsMetricCard fit label="Clicks from AI results" value={t.clicks} before={p ? num(p.clicks) : undefined} delta={p ? change(t.clicks, p.clicks) : undefined} />
         <AnalyticsMetricCard fit label="Times shown in AI results" value={t.impressions} before={p ? num(p.impressions) : undefined} delta={p ? change(t.impressions, p.impressions) : undefined} />
-        <AnalyticsMetricCard fit label="Click rate" value={t.ctr} format={pct} missing="Not shown" before={p ? pct(p.ctr) : undefined} />
+        <AnalyticsMetricCard fit label="Click-through rate" value={t.ctr} format={pct} missing="Not shown" before={p ? pct(p.ctr) : undefined} />
         <AnalyticsMetricCard fit label="Share of all Google Search clicks" value={r.allClicks ? t.clicks / r.allClicks : null} format={pct} missing="No search clicks" hint={`${num(r.allClicks)} search clicks in all`} />
       </AnalyticsMetricGrid>
 

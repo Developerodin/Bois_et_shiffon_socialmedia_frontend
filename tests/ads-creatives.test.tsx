@@ -9,7 +9,7 @@ const ad = (adId: string, more: Partial<AdCreative> = {}): AdCreative => ({
   adId, name: `Ad ${adId}`, adSet: "Set", on: true, format: "image", picture: "https://cdn/x.jpg", title: "Table", text: "Hello", link: null,
   spend: "10.00", impressions: 100, clicks: 7, purchases: 2, purchaseValue: "300.00", ...more,
 });
-const c = (ads: AdCreative[], more = {}) => ({ range: { from: "2026-11-16", to: "2026-12-13" }, readAt: "", currency: "EUR", ads, more: 0, looks: true, ...more });
+const c = (ads: AdCreative[], more = {}) => ({ range: { from: "2026-11-16", to: "2026-12-13" }, readAt: "", currency: "EUR", ads, more: 0, looks: true, whole: true, ...more });
 
 describe("a campaign's ads", () => {
   it("shows each ad's picture, words and figures, four first", () => {
@@ -24,6 +24,11 @@ describe("a campaign's ads", () => {
     const { container } = render(<AdCards c={c([ad("1")])} />);
     expect(container.querySelector("dl")).toBeNull();
     expect(container.textContent).toContain("This campaign has one ad");
+    cleanup();
+    const missing = render(<AdCards c={c([ad("1")], { whole: false })} />).container;
+    expect(missing.querySelector("dl")).not.toBeNull();
+    expect(missing.textContent).toContain("doesn't list every ad");
+    expect(missing.textContent).not.toContain("This campaign has one ad");
   });
   it("says so without a picture, for a catalogue ad, and with no spend shows no ROAS", () => {
     const { container } = render(<AdCards c={c([ad("1", { format: "catalogue", spend: "0" }), ad("2")], { looks: false })} />);

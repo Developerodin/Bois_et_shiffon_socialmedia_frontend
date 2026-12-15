@@ -265,7 +265,7 @@ function ArticleEditor({ sectionId, w, b, article, perms, onChange, onRemoved }:
       <div className="flex min-w-0 flex-col gap-5">
         {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
         {canApprove ? (
-          <div className="flex flex-col gap-2">
+          <div className="flex max-w-prose flex-col gap-2">
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="What needs to change" maxLength={1000} aria-label="What needs to change" rows={2} />
             <Button size="sm" variant="outline" className="self-start" disabled={!!busy || !note.trim()} onClick={() => run("changes", () => blogApi.decide(w, b, article.id, { version: article.version, verdict: "CHANGES_REQUESTED", note: note.trim() }))}>
               Ask for changes
