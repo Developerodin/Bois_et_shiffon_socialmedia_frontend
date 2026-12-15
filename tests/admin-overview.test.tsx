@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import AdminOverview from "@/app/(console)/admin/page";
+import { LogTable } from "@/components/admin/log-table";
 import { readOverview, type OverviewQuery } from "@/components/admin/overview-range";
 import { ChangeLine } from "@/components/admin/overview-stat";
 import { DayChart, SpendChart } from "@/components/admin/spend-chart";
@@ -168,6 +169,19 @@ describe("the Overview page", () => {
     expect(html).toContain("Page views are kept for 180 days.");
     expect(html).not.toContain("No one opened a page");
     expect(await page({ trend: ok({ ...trend, days: [{ day: "2026-12-01", value: 0 }] }) }, { metric: "active" })).toContain("No one opened a page");
+  });
+
+  it("says recent activity in words, with the codes on hover", async () => {
+    const html = await page();
+    expect(html).toContain('title="plan.set">Plan changed<');
+    expect(html).toContain('title="Subscription">Plan<');
+    expect(html).not.toContain(">plan.set<");
+  });
+
+  it("leaves the codes in the log table everywhere else", () => {
+    const html = renderToStaticMarkup(<LogTable kind="audit" rows={overview.recent} fx={null} platform />);
+    expect(html).toContain(">plan.set<");
+    expect(html).not.toContain("Plan changed");
   });
 
   it("shows the server's note with the trend", async () => {

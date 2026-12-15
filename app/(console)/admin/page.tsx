@@ -145,7 +145,7 @@ function Lists({ o }: { o: Overview }) {
         />
       </PageSection>
       <PageSection id="activity" title="Recent activity" description="The newest entries in the audit log, whatever the dates above." actions={<Link href="/admin/logs" className={more}>All logs</Link>}>
-        <LogTable kind="audit" rows={o.recent} fx={fx} platform bare={o.recent.length > 0} />
+        <LogTable kind="audit" rows={o.recent} fx={fx} platform words bare={o.recent.length > 0} />
       </PageSection>
 
       <footer className="flex max-w-prose flex-col gap-1 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">

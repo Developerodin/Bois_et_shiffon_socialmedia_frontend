@@ -1,6 +1,7 @@
 import type { AdminLogRow as LogRow, LogKind } from "@/shared";
 import { Ago, Empty, Money, Table, type Fx } from "@/components/admin/ui";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { actionWords, typeWords } from "@/lib/audit-words";
 
 const COMPACT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const CALL_STATUS: Record<string, string> = { SUCCEEDED: "succeeded", FAILED: "failed", ESCALATED: "asked again", FELL_BACK: "used a backup" };
@@ -16,8 +17,8 @@ const ShortId = ({ id }: { id: string }) => (
   </span>
 );
 
-/** One page of a log. `platform`: rows from every workspace, so a Workspace column is shown. `bare`: an audit log inside a card. */
-export function LogTable({ kind, rows, fx, platform, bare }: { kind: LogKind; rows: LogRow[]; fx: Fx; platform?: boolean; bare?: boolean }) {
+/** One page of a log. `platform`: rows from every workspace, so a Workspace column is shown. `bare`: an audit log inside a card. `words`: an audit log in plain words, its codes on hover. */
+export function LogTable({ kind, rows, fx, platform, bare, words }: { kind: LogKind; rows: LogRow[]; fx: Fx; platform?: boolean; bare?: boolean; words?: boolean }) {
   const ws = (r: LogRow) => (platform ? [r.workspace ?? <span key="ws" className="text-muted-foreground">platform</span>] : []);
   const wsHead = platform ? ["Workspace"] : [];
   const project = (r: LogRow) => r.brand ?? <Empty key="p" />;
@@ -32,9 +33,13 @@ export function LogTable({ kind, rows, fx, platform, bare }: { kind: LogKind; ro
         rows={rows.map((r) => [
           <Ago key="w" at={r.at} />,
           r.who ?? <span key="s" className="text-muted-foreground">system</span>,
-          <span key="a" className="font-mono text-xs">{str(f(r, "action"))}</span>,
+          words ? (
+            <span key="a" title={str(f(r, "action"))}>{actionWords(str(f(r, "action")))}</span>
+          ) : (
+            <span key="a" className="font-mono text-xs">{str(f(r, "action"))}</span>
+          ),
           <span key="e" className="@3xl:whitespace-nowrap">
-            {str(f(r, "entityType"))} <ShortId id={str(f(r, "entityId"))} />
+            {words ? <span title={str(f(r, "entityType"))}>{typeWords(str(f(r, "entityType")))}</span> : str(f(r, "entityType"))} <ShortId id={str(f(r, "entityId"))} />
           </span>,
           ...ws(r),
           project(r),
