@@ -77,7 +77,7 @@ import { cachedPost, knownName } from "@/components/workspace/known-name";
 import { offersFullEditor, postEditorHref } from "@/components/workspace/post-editor/editor-access";
 import { recentKey, viewToEntry, writeRecent } from "@/lib/recent";
 import { useReopen } from "@/components/workspace/use-reopen";
-import { agreedToDrop, namesItem, peekCrumb, peekKey, peekTitle, PANEL_IDS, viewFromSearch, viewToSearch, type PanelId, type View } from "@/lib/workspace-view";
+import { agreedToDrop, namesItem, peekCrumb, peekKey, peekTitle, PANEL_IDS, postAgentHref, viewFromSearch, viewToSearch, type PanelId, type View } from "@/lib/workspace-view";
 import { plainSummary } from "@/lib/plain-summary";
 import { isRunCancelled } from "@/components/languages/languages";
 
@@ -174,7 +174,16 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
   const viewNow = useRef(view);
   viewNow.current = view;
   // open / close / Reopen / R; the last closed item resets with the brand because the page keys Workspace by brand.
-  const { open, close, forgetClosed, peekNow } = useReopen(setView, viewNow);
+  const { open: openHere, close, forgetClosed, peekNow } = useReopen(setView, viewNow);
+  // A post agent opens on the calendar, where its posts and briefs show; one started from here (`run`) stays to run.
+  const open = useCallback(
+    (v: View) => {
+      const onCalendar = v.kind === "agent" && !v.run ? postAgentHref(v.key) : null;
+      if (onCalendar) guardedNavigate(() => router.push(onCalendar));
+      else openHere(v);
+    },
+    [openHere, router],
+  );
   // The panel ?panel= last brought into view, so a later URL change (opening a post) doesn't bring it back.
   const shownPanel = useRef<string | null>(null);
   // Set when a view is dropped for being unknown: its URL replaces the bad one instead of adding a history entry.

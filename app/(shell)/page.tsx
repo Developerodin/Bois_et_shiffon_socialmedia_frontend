@@ -3,7 +3,7 @@ import { Workspace } from "@/components/workspace/workspace";
 import { getShell } from "@/lib/server-fetch";
 import { featureOn, featuresOn } from "@/lib/features";
 import { agentEntries, navFor } from "@/lib/nav";
-import { calendarRedirect, competitorsRedirect } from "@/lib/workspace-view";
+import { calendarRedirect, competitorsRedirect, postAgentHref } from "@/lib/workspace-view";
 
 export const metadata = { title: navFor("/").title };
 
@@ -16,9 +16,9 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   // Competitors was a panel here and is now a page: old links and bookmarks to it land on the page, with the competitor
   // they named (?competitor=) open in its peek. After the checks above, so those accounts still go where they belong.
   // The content calendar moved the same way: /?panel=content and /?peek=content land on /calendar, with the post they
-  // named (?post=) open and their calendar filters (cf_) kept.
+  // named (?post=) open and their calendar filters (cf_) kept. A post agent (?agent=brief) opens on the calendar too.
   const params = await searchParams;
-  const moved = competitorsRedirect(params.panel, params.competitor) ?? calendarRedirect(params);
+  const moved = competitorsRedirect(params.panel, params.competitor) ?? calendarRedirect(params) ?? postAgentHref(params.agent);
   if (moved) redirect(moved);
   if (!shell.activeWorkspaceId || !shell.activeBrandId) {
     return <p className="p-10 text-muted-foreground">Pick a business from the menu.</p>;

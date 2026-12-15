@@ -12,7 +12,7 @@ import { RUN_ID_PATTERN } from "@/shared";
  * Where an event's entity lives in the app: only types we know, never a path taken from the event's own text. Absolute,
  * since the run shows on other pages too (/competitors): the Overview opens the post in its peek, as it did on itself.
  */
-const hrefFor = (e: AgentEvent) => (e.entityType === "ContentItem" && e.entityId ? `/?post=${encodeURIComponent(e.entityId)}` : undefined);
+const hrefFor = (e: AgentEvent) => (e.entityType === "ContentItem" && e.entityId ? `/calendar?post=${encodeURIComponent(e.entityId)}` : undefined);
 
 /**
  * One run's events, oldest first (the server sends at most 200), read once and again when `again` changes (how a run

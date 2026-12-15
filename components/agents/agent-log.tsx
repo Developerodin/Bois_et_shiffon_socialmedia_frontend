@@ -6,6 +6,7 @@ import { fetchEvents, type AgentEvent, type AgentEventLevel } from "@/components
 import { ServiceUnavailable } from "@/components/agents/service-unavailable";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { readable } from "@/lib/agent-message";
+import { typeWords } from "@/lib/audit-words";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
@@ -177,9 +178,9 @@ export function AgentEventRow({ event: e, href, zones }: { event: AgentEvent; hr
         </span>
         {e.entityType ? (
           href ? (
-            <Link href={href} className="ml-2 text-white/70 underline underline-offset-2">→ {e.entityType}</Link>
+            <Link href={href} className="ml-2 text-white/70 underline underline-offset-2">→ {typeWords(e.entityType)}</Link>
           ) : (
-            <span className="ml-2 text-white/50">→ {e.entityType}</span>
+            <span className="ml-2 text-white/50">→ {typeWords(e.entityType)}</span>
           )
         ) : null}
       </span>

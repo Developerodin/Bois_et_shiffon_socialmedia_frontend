@@ -70,7 +70,7 @@ describe("Scout's page from its card", () => {
     await vi.waitFor(() => expect(currentToasts()).toHaveLength(1));
     expect(currentToasts()[0]!.title).toBe("Shortlisted. It is waiting in the Planner.");
     runToastAction(currentToasts()[0]!.id);
-    expect(window.location.search).toBe("?agent=planner");
+    expect(m.push).toEqual(["/calendar?agent=planner"]);
   });
   it("stays as before with the flag off", () => {
     panel([]);

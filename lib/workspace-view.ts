@@ -1,4 +1,4 @@
-import { DOC_KINDS, RUN_ID_PATTERN, type ContextDocKind } from "@/shared";
+import { DOC_KINDS, RUN_ID_PATTERN, WORKFLOW_STAGES, type ContextDocKind } from "@/shared";
 import { filterFromSearch, filterToSearch } from "@/lib/calendar-filter";
 
 /**
@@ -109,10 +109,19 @@ export function postHref(pathname: string, search: string, id: string): string {
 }
 
 /**
- * Where an agent's panel opens from anywhere: this page's own peek on the Overview, the calendar and Channels (keeping
- * its other parameters), else the Overview's. Never starts a run.
+ * The agents whose work is ideas and posts (Scout to Quality) open on the calendar, whose panel shows those posts and
+ * briefs; the Overview's only shows the run's log. Null for any other agent, which stays on the Overview.
+ */
+export const postAgentHref = (key: unknown): string | null =>
+  (WORKFLOW_STAGES as readonly unknown[]).includes(key) ? `/calendar?agent=${key}` : null;
+
+/**
+ * Where an agent's panel opens from anywhere: this page's own peek on the calendar and Channels (keeping its other
+ * parameters), else the calendar for the post agents (postAgentHref) and the Overview for the rest. Never starts a run.
  */
 export function agentHref(pathname: string, search: string, key: string): string {
+  const posts = pathname === "/calendar" || pathname === "/social" ? null : postAgentHref(key);
+  if (posts) return posts;
   return pathname === "/" || pathname === "/calendar" || pathname === "/social" ? `${pathname}${viewToSearch({ kind: "agent", key }, search, pathname)}` : `/?agent=${encodeURIComponent(key)}`;
 }
 

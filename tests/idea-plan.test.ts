@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromIdeaTitle, madeAsAsked, planRequest, rowPast, rowsChanged, showIn, startRows, typeWall, withAccounts, type PlanRow } from "@/lib/idea-plan";
-import { agentHref } from "@/lib/workspace-view";
+import { agentHref, postAgentHref } from "@/lib/workspace-view";
 import type { IdeaPlanStart } from "@/shared";
 
 const channel = (c: string, suggested: boolean, accounts: string[], next: string | null = "2026-12-17T09:00:00.000Z") => ({ channel: c, suggested, accounts: accounts.map((id) => ({ connectionId: id, name: id })), next });
@@ -69,9 +69,12 @@ describe("naming a post's idea", () => {
 });
 
 describe("agentHref", () => {
-  it("opens on this page when it has a peek, keeping its filters, else on the Overview", () => {
+  it("opens on this page when it has a peek, keeping its filters, else a post agent on the calendar and the rest on the Overview", () => {
     expect(agentHref("/calendar", "?cf_ch=x&peek=ideas", "planner")).toBe("/calendar?cf_ch=x&agent=planner");
-    expect(agentHref("/", "", "planner")).toBe("/?agent=planner");
-    expect(agentHref("/ads", "?x=1", "planner")).toBe("/?agent=planner");
+    for (const key of ["scout", "planner", "brief", "creator", "quality"]) expect(agentHref("/", "?panel=home", key)).toBe(`/calendar?agent=${key}`);
+    expect(agentHref("/ads", "?x=1", "planner")).toBe("/calendar?agent=planner");
+    expect(agentHref("/", "", "analyst")).toBe("/?agent=analyst");
+    expect(agentHref("/ads", "?x=1", "seo")).toBe("/?agent=seo");
+    expect(postAgentHref(["brief"])).toBeNull();
   });
 });
