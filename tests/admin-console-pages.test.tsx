@@ -55,7 +55,8 @@ describe("the plan card", () => {
   it("doesn't promise a renewal for a canceled plan", async () => {
     const text = await card({ ...sub, status: "CANCELED" });
     expect(text).toContain("Canceled");
-    expect(text).toContain("1 Dec 2020 to 31 Dec 2020");
+    expect(text).toContain("Started 1 Dec 2020");
+    expect(text).not.toContain("31 Dec 2020"); // it ended when it was canceled, not then
     expect(text).not.toContain("Renews");
   });
   it("says so when there was never a plan, and still shows the credits", async () => {

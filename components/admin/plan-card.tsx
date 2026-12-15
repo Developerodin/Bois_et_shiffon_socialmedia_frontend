@@ -3,11 +3,11 @@ import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { AdminSubscription } from "@/shared";
 
-/** Whether a workspace's plan is on. A canceled one keeps its last period, so its dates alone would look current. */
+/** Whether a workspace's plan is on. A canceled one keeps its last period, whose end can still be ahead. */
 export const PlanStatus = ({ status }: { status: AdminSubscription["status"] }) => (status === "ACTIVE" ? <StatusBadge tone="good">Active</StatusBadge> : <StatusBadge>Canceled</StatusBadge>);
 
-/** "Renews 4 Jan" while it is on, else the dates of its last period. */
-export const planPeriod = (s: AdminSubscription) => (s.status === "ACTIVE" ? `Renews ${day(s.periodEnd)}` : `${day(s.periodStart)} to ${day(s.periodEnd)}`);
+/** When it renews while it is on, else when its last period started: canceling ends it early, and that day isn't recorded here. */
+export const planPeriod = (s: AdminSubscription) => (s.status === "ACTIVE" ? `Renews ${day(s.periodEnd)}` : `Started ${day(s.periodStart)}`);
 
 const count = (n: number) => n.toLocaleString("en");
 

@@ -51,7 +51,7 @@ export default async function AdminPlansPage({ searchParams }: { searchParams: P
               </Link>,
               <PlanName key="p" id={r.plan} />,
               <PlanStatus key="s" status={r.status} />,
-              planPeriod(r),
+              <span key="d" className="whitespace-nowrap">{planPeriod(r)}</span>,
               count(r.granted),
               r.spent ? count(r.spent) : <Empty key="u" />,
               count(r.credits),

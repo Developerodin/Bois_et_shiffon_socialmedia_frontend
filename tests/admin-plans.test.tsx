@@ -35,7 +35,7 @@ describe("Plans & Billing", () => {
     const html = await page(plans);
     const text = words(html);
     expect(text).toMatch(/Lisbon Ceramics Professional Active Renews 4 Jan 2021 200 36 164/);
-    expect(text).toMatch(/Nordlicht Starter Canceled 5 Dec 2020 to 4 Jan 2021 60 - 1,260/);
+    expect(text).toMatch(/Nordlicht Starter Canceled Started 5 Dec 2020 60 - 1,260/);
     expect(html).toContain('href="/admin/workspaces/w1"');
     expect(html).toContain('aria-label="Change plan of Lisbon Ceramics"');
   });
