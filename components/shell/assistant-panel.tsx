@@ -169,7 +169,7 @@ export function AssistantPanel(p: Props) {
           // left padding of its own, and its top edge lines up with the page's cards. Hidden on a wide screen it stays in
           // the row and its width eases to 0 (owner 2026-12-14: animate it), so the page widens with it instead of jumping;
           // the card keeps its width (below) and slides out to the right, clipped.
-          dockCss && !expanded && "xl:static xl:z-auto xl:translate-x-0 xl:pl-0 xl:overflow-hidden xl:transition-[width,padding] xl:duration-300 xl:ease-out",
+          dockCss && !expanded && "xl:static xl:z-auto xl:translate-x-0 xl:pl-0 xl:overflow-hidden xl:transition-[width,padding] xl:duration-300 xl:ease-out xl:motion-reduce:transition-none",
           open || expanded ? "translate-x-0" : "translate-x-full",
         )}
       >
