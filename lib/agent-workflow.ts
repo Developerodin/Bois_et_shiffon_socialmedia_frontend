@@ -1,4 +1,4 @@
-import { channelsOf, isBlocked, isHandReel as handReel, paidStoryUnwritten, type IdeaFacets } from "@/shared";
+import { channelsOf, isHandReel as isHandBrief, paidStoryUnwritten, postStage, POST_STAGES, toWriteByHand, type IdeaFacets, type PostStage, type PostStep, type StagedPost } from "@/shared";
 
 /**
  * The body of a plain Run from the web (the agent drawer, the Overview, the agents board, the chat's Start): that agent
@@ -72,9 +72,8 @@ type Post = { status: string; channel?: string; brief?: unknown; studio?: boolea
 const waitsForDraft = (p: Post) => p.status === "BRIEF_READY" && !p.studio && !p.workflowId && !isHandReel(p) && !paidStoryUnwritten({ channel: p.channel ?? "", brief: p.brief, written: !!p.latest });
 
 /** A Reel a person planned from an idea (server: chain.ts HAND_REEL): theirs to write and film, so no writing agent takes it. */
-export const isHandReel = (p: { brief?: unknown }): boolean => handReel(p.brief);
-/** Such a reel with nothing written yet: listed in the Planner's panel, so it doesn't vanish from the agents' lists. */
-const toWriteByHand = (p: { status: string; brief?: unknown }) => isHandReel(p) && (p.status === "PLANNED" || p.status === "BRIEF_READY");
+export const isHandReel = (p: { brief?: unknown }): boolean => isHandBrief(p.brief);
+/** Such a reel with nothing written yet is listed in the Planner's panel, so it doesn't vanish from the agents' lists. */
 const waitsForPerson = (p: Post) => toWriteByHand(p) && !p.latest;
 /** Planned with nothing written yet: the Brief writer's input (a studio reel and a workflow's post are not). */
 const waitsForBrief = (p: Post) => p.status === "PLANNED" && !p.studio && !p.latest && !p.workflowId && !isHandReel(p);
@@ -182,13 +181,8 @@ export function nextAction(c: WorkflowCounts, chainBusy: boolean): NextAction | 
 /** The chain's own agents (the Planner and the posts after it): one of them queued or running means the chain is going. */
 export const CHAIN_AGENTS: readonly string[] = ["planner", "brief", "creator", "quality"];
 
-/**
- * The agent stage a post is at or waiting for, as the calendar filters and labels it: the same tests as stageQueue
- * (the status, and the check on a draft) and isBlocked for "attention" (a blocker draft, BLOCKED, or a publish that went
- * wrong, which wins over the status). Rejected and cancelled posts are at no stage.
- */
-export const POST_STAGES = ["planned", "brief", "check", "awaiting", "approved", "scheduled", "published", "attention"] as const;
-export type PostStage = (typeof POST_STAGES)[number];
+/** The stage a post is at (shared/post-stage.ts: the server's Track reads the same rule); its words are here. */
+export { postStage, POST_STAGES, type PostStage };
 export const POST_STAGE_LABEL: Record<PostStage, string> = {
   planned: "Planned, waiting for a brief",
   brief: "Briefed, waiting for a draft",
@@ -221,16 +215,19 @@ export const POST_STAGE_TINY: Record<PostStage, string> = {
   published: "Published",
   attention: "Attention",
 };
-type StagedPost = { status: string; brief?: unknown; publishIssue?: "FAILED" | "CHECK" | null; studio?: boolean; workflowId?: string | null; latest?: { check?: { overall?: string } | null } | null };
-const BY_STATUS: Partial<Record<string, PostStage>> = {
-  PLANNED: "planned", BRIEF_READY: "brief", DRAFT_REVIEW: "check", AWAITING_APPROVAL: "awaiting", APPROVED: "approved", SCHEDULED: "scheduled", PUBLISHED: "published", REVIEWED: "published",
+/** Where a post is, as Track says it: one plain word or two per step (postStep), also its filter's choices. */
+export const POST_STEP_LABEL: Record<PostStep, string> = {
+  planned: "Planned",
+  brief: "Brief ready",
+  writing: "Creator is writing",
+  check: "Quality",
+  awaiting: "Waiting for approval",
+  approved: "Approved",
+  scheduled: "Scheduled",
+  published: "Posted",
+  attention: "Needs fixes",
+  rejected: "Rejected",
 };
-
-export function postStage(p: StagedPost): PostStage | null {
-  if (isBlocked({ status: p.status, publishIssue: p.publishIssue ?? null, latest: p.latest?.check?.overall ? { check: { overall: p.latest.check.overall } } : null })) return "attention";
-  if (toWriteByHand(p)) return null; // "Needs a brief" would promise an agent that never comes
-  return BY_STATUS[p.status] ?? null;
-}
 
 /**
  * The agent a post waits for, in words, for its card: only while an agent is next (the status badge says the rest:

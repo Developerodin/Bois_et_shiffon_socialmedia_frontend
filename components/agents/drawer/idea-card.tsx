@@ -3,6 +3,7 @@
 import { memo, useEffect, useId, useRef, useState } from "react";
 import { AlarmClock, Archive, CalendarPlus, Check, ChevronDown, ExternalLink, LoaderCircle, MoreHorizontal, Undo2, X } from "lucide-react";
 import type { TranslatedIdea } from "@/components/languages/languages";
+import { TrackIdeaLink } from "@/components/calendar/track-idea-link";
 import { Thumb } from "@/components/products/thumb";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -428,6 +429,7 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
               {o.status !== "EXPIRED" && !!o.validUntil && Date.parse(o.validUntil) <= now && <span className="text-xs text-muted-foreground">Its window has passed.</span>}
             </>
           ) : null}
+          {view.kind === "planned" && <TrackIdeaLink id={o.id} title={title} />}
           {!review && <Button size="sm" variant="ghost" data-idea-expand aria-expanded={open} aria-controls={open ? detailsId : undefined} onClick={() => {
               if (compact) refocus.current = true;
               setOpen((v) => !v);

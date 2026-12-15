@@ -25,6 +25,9 @@ import { CHANNEL_PROVIDER, PROVIDER_NAME, channelCounts } from "@/lib/social-cha
 import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
 import { AddDateButton, ChangeDateButton, deletable, DeletePostButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { FromIdea } from "@/components/workspace/from-idea";
+import { TrackIdeaLink } from "@/components/calendar/track-idea-link";
+import { withTrack } from "@/lib/idea-track";
+import { navigate } from "@/lib/workspace-view";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { AgentHeader } from "@/components/agents/agent-header";
 import { DraftCard } from "@/components/workspace/draft-card";
@@ -193,7 +196,7 @@ export function LoadGate({
 }
 
 export { CHANNEL_LABEL, STATUS_LABEL };
-const PUBLISH_ISSUE = { FAILED: "Not posted", CHECK: "Check needed" };
+export const PUBLISH_ISSUE = { FAILED: "Not posted", CHECK: "Check needed" };
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommend", HOLD: "Hold", REJECT: "Reject" };
 
 /* ───────────── Ideas panel ───────────── */
@@ -517,13 +520,14 @@ function useAgentsAtWork(base: string, perms: readonly string[]): readonly strin
 const STATUS_GROUP_LABEL: Record<keyof typeof STATUS_GROUPS, string> = { toWrite: "To write", awaiting: "Awaiting approval", approved: "Approved", scheduled: "Scheduled", published: "Published" };
 const NEED_LABEL = { overdue: "Overdue", blocked: "Blocked", week: "Next 7 days" } as const;
 const VIEW_KEY = "cal.view.v1";
-type CalendarView = "list" | "month" | "preview";
-const VIEW_LABEL: Record<CalendarView, string> = { list: "List", month: "Month", preview: "Preview" };
-export const parseCalendarView = (raw: string | null): CalendarView => (raw === "month" || raw === "preview" ? raw : "list");
-/** The view to show: Preview only where the post preview is offered (flag `posteditor`), else Month, which reads the same posts. */
-export const offeredView = (stored: CalendarView, previewOn: boolean): CalendarView => (stored === "preview" && !previewOn ? "month" : stored);
+type CalendarView = "list" | "month" | "preview" | "track";
+const VIEW_LABEL: Record<CalendarView, string> = { list: "List", month: "Month", preview: "Preview", track: "Track" };
+export const parseCalendarView = (raw: string | null): CalendarView => (raw === "month" || raw === "preview" || raw === "track" ? raw : "list");
+/** The view to show: Preview only where the post preview is offered (flag `posteditor`), else Month, which reads the same posts; Track with the ideas it follows (flag `scout-ideas`), else List. */
+export const offeredView = (stored: CalendarView, previewOn: boolean, trackOn = false): CalendarView => (stored === "preview" && !previewOn ? "month" : stored === "track" && !trackOn ? "list" : stored);
 // On demand, so List and Month don't load every platform's renderer (Instagram's imports from this file, too).
 const PreviewView = dynamic(() => import("@/components/calendar/preview-view").then((m) => m.PreviewView), { loading: () => <div className="p-4"><ListSkeleton label="Loading the preview" rows={4} /></div> });
+const TrackView = dynamic(() => import("@/components/calendar/track-view").then((m) => m.TrackView), { loading: () => <div className="p-4"><ListSkeleton label="Loading the ideas and their posts" rows={4} /></div> });
 type FilteredAnswer = { items: ContentItem[]; filterProducts?: FilterProduct[] };
 // Module-level: useJob restarts its polling when `pick` changes.
 const pickFiltered = (d: FilteredAnswer) => d;
@@ -596,14 +600,23 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // A link's ?at= opens Month for this visit only (set, not saved).
   // The ?at= effect below waits for `viewLoaded`: the saved view lands first, then the link overrides it for the visit.
   const { value: storedView, set: setView, pick: pickView, loaded: viewLoaded } = useStoredChoice<CalendarView>(VIEW_KEY, parseCalendarView, "list");
-  const view = offeredView(storedView, previewOn);
+  // `view=track` in the address (a "Track this idea" link, a shared filter) opens Track whatever this browser keeps.
+  const trackOn = useFeatureOn("scout-ideas");
+  const trackLink = useSearchParams().get("view") === "track";
+  const view = offeredView(trackLink ? "track" : storedView, previewOn, trackOn);
+  const router = useRouter();
+  const chooseView = (v: CalendarView) => {
+    pickView(v);
+    // Track's filters leave the address with it, or a reload would bring it back.
+    if (trackLink && v !== "track") navigate(router, `${window.location.pathname}?${withTrack(window.location.search, null)}`, window.location.pathname, "replace");
+  };
   // Month and Preview both read a month and page through months; what is the grid's alone asks for "month".
-  const byMonth = view !== "list";
+  const byMonth = view === "month" || view === "preview";
   const viewSwitch = (
     // One height with the toolbar's buttons and selects (32 px); the chosen view carries the --control outline chosen tabs use.
     <div role="tablist" aria-label="Calendar view" className="flex h-8 items-center gap-1 rounded-control bg-muted p-1 text-xs pointer-coarse:h-auto">
-      {(previewOn ? (["list", "month", "preview"] as const) : (["list", "month"] as const)).map((v) => (
-        <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => pickView(v)} className={cn("h-6 rounded-inset font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted pointer-coarse:min-h-11", previewOn ? "px-2.5" : "px-3", view === v ? "bg-card text-foreground ring-1 ring-inset ring-control" : "text-muted-foreground hover:text-foreground")}>
+      {(["list", "month", ...(previewOn ? (["preview"] as const) : []), ...(trackOn ? (["track"] as const) : [])] as const).map((v) => (
+        <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => chooseView(v)} className={cn("h-6 rounded-inset font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted pointer-coarse:min-h-11", previewOn || trackOn ? "px-2.5" : "px-3", view === v ? "bg-card text-foreground ring-1 ring-inset ring-control" : "text-muted-foreground hover:text-foreground")}>
           {VIEW_LABEL[v]}
         </button>
       ))}
@@ -663,6 +676,9 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // A zone that can't be read isn't guessed: the calendar's days depend on it.
   const monthFill = useLockedHeight(view === "month");
   if (brand.failed) return <LoadFailed what="the business's time zone" onRetry={brand.retry} className="p-4" />;
+  if (view === "track" && brandZone !== undefined) {
+    return <TrackView base={base} perms={perms} zones={brand.zones} selectedId={selectedId ?? null} onOpen={onOpen} onOpenIdeas={onOpenIdeas} viewSwitch={viewSwitch} actions={<>{planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}{newPost}</>} notice={zoneNotice} strip={strip} />;
+  }
   if (!data || !shown || brandZone === undefined) return failed ? <LoadFailed what="the calendar" onRetry={reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading calendar" rows={3} /></div>;
   // A channel's calendar (cf_channel): its header, with counts over what this view has loaded and that range in words.
   // Month counts wait for the shown month's own read; List counts its open posts and the last 30 days of changes.
@@ -1752,7 +1768,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
           />
           <PostDateRow base={base} id={item.id} status={item.status} scheduledFor={item.scheduledFor} perms={perms} onChanged={reload} />
           <div>
-            {item.opportunity && <p className="text-sm text-muted-foreground">From the idea: {item.opportunity.title}</p>}
+            {item.opportunity && <p className="text-sm text-muted-foreground">From the idea: {item.opportunity.title}{item.opportunityId && <TrackIdeaLink id={item.opportunityId} title={item.opportunity.title} className="ml-2" />}</p>}
             {canAssign ? (
               <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                 <span aria-hidden className="text-muted-foreground">Owner</span>
