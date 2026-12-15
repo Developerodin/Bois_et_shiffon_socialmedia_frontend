@@ -16,8 +16,8 @@ const ShortId = ({ id }: { id: string }) => (
   </span>
 );
 
-/** One page of a log. `platform`: rows from every workspace, so a Workspace column is shown. */
-export function LogTable({ kind, rows, fx, platform }: { kind: LogKind; rows: LogRow[]; fx: Fx; platform?: boolean }) {
+/** One page of a log. `platform`: rows from every workspace, so a Workspace column is shown. `bare`: an audit log inside a card. */
+export function LogTable({ kind, rows, fx, platform, bare }: { kind: LogKind; rows: LogRow[]; fx: Fx; platform?: boolean; bare?: boolean }) {
   const ws = (r: LogRow) => (platform ? [r.workspace ?? <span key="ws" className="text-muted-foreground">platform</span>] : []);
   const wsHead = platform ? ["Workspace"] : [];
   const project = (r: LogRow) => r.brand ?? <Empty key="p" />;
@@ -26,13 +26,14 @@ export function LogTable({ kind, rows, fx, platform }: { kind: LogKind; rows: Lo
     return (
       <Table
         wide={platform}
+        bare={bare}
         head={["When", "Who", "Action", "On", ...wsHead, "Project"]}
         empty="Nothing recorded."
         rows={rows.map((r) => [
           <Ago key="w" at={r.at} />,
           r.who ?? <span key="s" className="text-muted-foreground">system</span>,
           <span key="a" className="font-mono text-xs">{str(f(r, "action"))}</span>,
-          <span key="e" className="whitespace-nowrap">
+          <span key="e" className="@3xl:whitespace-nowrap">
             {str(f(r, "entityType"))} <ShortId id={str(f(r, "entityId"))} />
           </span>,
           ...ws(r),

@@ -21,7 +21,7 @@ export function SegmentedLinks({ label, options, value }: { label: string; optio
             onClick={pick(o.value)}
             aria-current={on ? "true" : undefined}
             className={cn(
-              "relative rounded-full px-3 py-1 text-xs transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative rounded-full px-3 py-1 pointer-coarse:py-3.5 text-xs transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               on ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >

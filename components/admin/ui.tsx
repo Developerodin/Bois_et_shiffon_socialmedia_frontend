@@ -122,7 +122,7 @@ export function SearchBox({ placeholder, value, hidden = {} }: { placeholder: st
 }
 
 /** The small outlined pill used for pager links and filter buttons. */
-export const pillButton = "rounded-full border border-border px-3 py-1.5 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+export const pillButton = "rounded-full border border-border px-3 py-1.5 pointer-coarse:py-3.5 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /** Keyset paging for newest-first logs (`?before=` the last row shown): back to the newest, or on to older rows. */
 export function CursorPager({ newest, older }: { newest?: string; older?: string }) {
