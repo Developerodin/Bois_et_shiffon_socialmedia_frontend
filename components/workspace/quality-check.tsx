@@ -1,6 +1,7 @@
 import { Check, ChevronRight, TriangleAlert } from "lucide-react";
 import type { CheckResult } from "@/shared";
-import { TONE_CLASS, type Tone } from "@/lib/status";
+import { StatusBadge } from "@/components/ui/status-badge";
+import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 const OVERALL: Record<"PASS" | "WARN" | "BLOCKER", { text: string; tone: Tone }> = {
@@ -25,7 +26,7 @@ export function QualityCheck({ check }: { check: { overall: "PASS" | "WARN" | "B
     <section aria-labelledby="qc-h" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 id="qc-h" className="text-sm font-semibold">Content quality</h2>
-        <span className={cn("rounded-full border px-2 py-0.5 text-xs font-medium", TONE_CLASS[overall.tone])}>{overall.text}</span>
+        <StatusBadge tone={overall.tone}>{overall.text}</StatusBadge>
       </div>
       <p className="text-xs text-muted-foreground">
         {passed} of {results.length} checks passed

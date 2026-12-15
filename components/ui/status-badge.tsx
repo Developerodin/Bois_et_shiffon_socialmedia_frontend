@@ -11,14 +11,15 @@ export function StatusBadge({ status, tone, quiet, className, children }: { stat
   const t = tone ?? toneOf(status);
   if (quiet) {
     return (
-      <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-2 py-0.5 text-xs font-medium text-foreground", className)}>
+      <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-badge border border-border bg-card px-2 py-0.5 text-xs font-medium text-foreground", className)}>
         <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[t])} />
         {children}
       </span>
     );
   }
+  // No border here, though TONE_CLASS carries its colour for the boxes that have one. The 18 px line keeps the pill 22 px tall.
   return (
-    <span className={cn("inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium", TONE_CLASS[t], className)}>
+    <span className={cn("inline-flex items-center whitespace-nowrap rounded-badge px-2 py-0.5 text-meta font-medium", TONE_CLASS[t], className)}>
       {children}
     </span>
   );
