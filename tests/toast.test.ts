@@ -34,6 +34,15 @@ describe("toast action", () => {
     expect(toastMs({ ms: 15_000 })).toBe(15_000);
     expect(toastMs({})).toBe(10_000);
   });
+  it("runs the second button's own callback, and dismisses the toast", () => {
+    clearToasts();
+    const did: string[] = [];
+    const id = toast({ tone: "success", title: "a", action: { label: "Open", onAction: () => did.push("open") }, also: { label: "Undo", onAction: () => did.push("undo") } });
+    runToastAction(id, "also");
+    expect(did).toEqual(["undo"]);
+    expect(currentToasts()).toHaveLength(0);
+  });
+
   it("clearActionToasts keeps toasts without a button", () => {
     clearToasts();
     toast({ title: "plain", tone: "success" });

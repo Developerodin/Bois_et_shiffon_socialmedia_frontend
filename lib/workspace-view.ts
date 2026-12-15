@@ -109,6 +109,14 @@ export function postHref(pathname: string, search: string, id: string): string {
 }
 
 /**
+ * Where an agent's panel opens from anywhere: this page's own peek on the Overview, the calendar and Channels (keeping
+ * its other parameters), else the Overview's. Never starts a run.
+ */
+export function agentHref(pathname: string, search: string, key: string): string {
+  return pathname === "/" || pathname === "/calendar" || pathname === "/social" ? `${pathname}${viewToSearch({ kind: "agent", key }, search, pathname)}` : `/?agent=${encodeURIComponent(key)}`;
+}
+
+/**
  * Where an old link to the Overview's Competitors panel (/?panel=competitors) goes now: the Competitors page, opening the
  * competitor it named (?competitor=) when that is a well-formed id. Null when the link isn't one of those.
  */

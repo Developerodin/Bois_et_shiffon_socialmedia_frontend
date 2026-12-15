@@ -6,7 +6,8 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type ToastTone = "success" | "warning";
-export type ToastInput = { title: string; detail?: string; /** An in-app path ("/..."); anything else is ignored. */ href?: string; tone: ToastTone; /** A button on the toast: pressing it runs the callback and dismisses the toast. */ action?: { label: string; onAction(): void }; /** How long it stays, in ms (default 10 s). */ ms?: number };
+type ToastAction = { label: string; onAction(): void };
+export type ToastInput = { title: string; detail?: string; /** An in-app path ("/..."); anything else is ignored. */ href?: string; tone: ToastTone; /** A button on the toast: pressing it runs the callback and dismisses the toast. */ action?: ToastAction; /** A second button, under the first (Undo under "Open Planner"); only with `action`. */ also?: ToastAction; /** How long it stays, in ms (default 10 s). */ ms?: number };
 type Toast = ToastInput & { id: number };
 
 const MAX = 3;
@@ -41,11 +42,11 @@ export function clearActionToasts() {
   toasts = toasts.filter((t) => !t.action);
   emit();
 }
-/** Press a toast's button: dismiss it, then run its callback. */
-export function runToastAction(id: number) {
+/** Press a toast's button (`which`: its second one): dismiss it, then run its callback. */
+export function runToastAction(id: number, which: "action" | "also" = "action") {
   const t = toasts.find((x) => x.id === id);
   dismiss(id);
-  t?.action?.onAction();
+  t?.[which]?.onAction();
 }
 /** How long a toast stays. */
 export const toastMs = (t: Pick<ToastInput, "ms">) => t.ms ?? DISMISS_MS;
@@ -125,13 +126,18 @@ function ToastItem({ t }: { t: Toast }) {
         <div className="min-w-0 flex-1 px-3 py-2">{body}</div>
       )}
       {t.action ? (
-        <button
-          type="button"
-          onClick={() => runToastAction(t.id)}
-          className="shrink-0 self-center rounded-xl px-3 py-2 text-sm font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {t.action.label}
-        </button>
+        <div className="flex shrink-0 flex-col self-center">
+          {(["action", "also"] as const).map((which) => t[which] && (
+            <button
+              key={which}
+              type="button"
+              onClick={() => runToastAction(t.id, which)}
+              className="rounded-xl px-3 py-2 text-sm font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {t[which].label}
+            </button>
+          ))}
+        </div>
       ) : null}
       <button
         type="button"

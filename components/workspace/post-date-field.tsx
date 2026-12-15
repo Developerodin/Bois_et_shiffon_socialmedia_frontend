@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { CalendarClock, CircleAlert, LoaderCircle } from "lucide-react";
-import { useUnsavedGuard } from "@/components/context/unsaved";
+import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { errorMessage, request } from "@/components/settings/api";
+import { useFeatureOn } from "@/components/shell/features";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { toast } from "@/components/ui/toast";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
 import { READ_ONCE, STOP_GONE, useBrandZone } from "@/components/shell/brand-zone";
 import { TIME_INPUT_PROPS, typedTime } from "@/lib/time-input";
@@ -147,8 +149,9 @@ const storedDateOk = (iso: string) => !Number.isNaN(Date.parse(iso));
  * reason when this person can't change it. It reads the post view the release panel polls (same URL, no extra polling)
  * and saves through the one set-date action; the answer refreshes that view, the post list and every calendar month read.
  */
-export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, onDone }: { base: string; id: string; status: string; scheduledFor: string | null; perms: readonly string[]; onChanged: () => void; onDone?: () => void }) {
-  // `onDone`: the row is the body of the Add date dialog (AddDateButton): it opens on the form and closes the dialog when saved or cancelled.
+export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, onDone }: { base: string; id: string; status: string; scheduledFor: string | null; perms: readonly string[]; onChanged: () => void; onDone?: (saved?: string, warnings?: readonly PostDateWarning[]) => void }) {
+  // `onDone`: the row is the body of a date dialog (AddDateButton, ChangeDateButton): it opens on the form, filled with the
+  // post's date, and closes the dialog when saved (with what was saved, in words) or cancelled.
   const inDialog = onDone !== undefined;
   const url = `${base}/content/${encodeURIComponent(id)}`;
   const { data, failed, reload } = useJob(url, { pick: pickDate as (d: never) => ReleaseDate, intervals: JOB_INTERVALS.publishing, done: READ_ONCE, stopOn: STOP_GONE });
@@ -177,6 +180,15 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<PostDateWarning[]>([]);
   const reasonId = useId();
+  // In a dialog the form is there before the zone is: the post's date goes in once, when it can be read in that zone.
+  const [filled, setFilled] = useState(!inDialog);
+  if (!filled && zoneKnown) {
+    setFilled(true);
+    if (current && storedDateOk(current)) {
+      setWall(wallIn(new Date(current), zone));
+      setInitial(wallIn(new Date(current), zone));
+    }
+  }
   useUnsavedGuard(editing && wall !== initial);
   useEffect(() => {
     if (!saved) return;
@@ -208,10 +220,11 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
       await fetchShared(url, true).catch(() => undefined);
       setWarnings(res.dateChange?.warnings ?? []);
       const yours = to ? yourTime(to, { brand: zone, viewer: bz.viewer }) : null;
-      setSaved(to ? `Saved · ${savedText(to, zone)}${yours ? ` (${yours})` : ""}` : "Date cleared");
+      const said = to ? `Saved · ${savedText(to, zone)}${yours ? ` (${yours})` : ""}` : "Date cleared";
+      setSaved(said);
       setEditing(false);
       onChanged();
-      onDone?.();
+      onDone?.(said, res.dateChange?.warnings);
       // Every calendar month read (?from=…): the post moves day there too.
       refetchShared(`${base}/content?`);
     } catch (e) {
@@ -277,7 +290,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
             {mode === "free" && current && (
               <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void save(null, crypto.randomUUID())}>Clear date</Button>
             )}
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => (inDialog ? onDone() : setEditing(false))}>Cancel</Button>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => (onDone ? onDone() : setEditing(false))}>Cancel</Button>
           </div>
         </form>
       )}
@@ -318,6 +331,22 @@ export function approvalSummary(version: number, d: { scheduledFor?: string | nu
   return `You're approving v${version} ${when}${where}.`;
 }
 
+/** The dialog around the date form, with the button that opens it (and gets focus back); closing it with a typed date asks first. */
+function DateDialog({ open, onOpenChange, trigger, title, description, children }: { open: boolean; onOpenChange: (o: boolean) => void; trigger: ReactNode; title: string; description: ReactNode; children: ReactNode }) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : guardedNavigate(() => onOpenChange(false)))}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        {open && children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /**
  * "Add date" for a post with none (the panel's header, opened from the calendar's No date strip): a small dialog with the
  * same date form and the same set-date action as the Date and time row. Shown only when this person can set the date now.
@@ -326,20 +355,59 @@ export function AddDateButton({ base, id, title, status, perms, onChanged }: { b
   const [open, setOpen] = useState(false);
   if (postDateMode(status) !== "free" || postDateRefusal(status, new Set(perms))) return null;
   return (
-    <>
-      <Button type="button" variant="outline" size="sm" className="h-7 gap-1.5 px-2 text-xs pointer-coarse:h-11" onClick={() => setOpen(true)}>
-        <CalendarClock aria-hidden className="size-3.5" />
-        Add date
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Add a date</DialogTitle>
-            <DialogDescription>When &ldquo;{title}&rdquo; should go out. It appears on that day in the calendar; approval isn&rsquo;t needed again.</DialogDescription>
-          </DialogHeader>
-          {open && <PostDateRow base={base} id={id} status={status} scheduledFor={null} perms={perms} onChanged={onChanged} onDone={() => setOpen(false)} />}
-        </DialogContent>
-      </Dialog>
-    </>
+    <DateDialog
+        open={open}
+        onOpenChange={setOpen}
+        trigger={
+          <Button type="button" variant="outline" size="sm" className="h-7 gap-1.5 px-2 text-xs pointer-coarse:h-11">
+            <CalendarClock aria-hidden className="size-3.5" />
+            Add date
+          </Button>
+        }
+        title="Add a date"
+        description={<>When &ldquo;{title}&rdquo; should go out. It appears on that day in the calendar; approval isn&rsquo;t needed again.</>}
+      >
+        <PostDateRow base={base} id={id} status={status} scheduledFor={null} perms={perms} onChanged={onChanged} onDone={() => setOpen(false)} />
+    </DateDialog>
+  );
+}
+
+/**
+ * A post's date on a row in the agents' panels, as a control: the date in words (`text`) and "Change date" ("Set date"
+ * without one), which opens the same date form and set-date action as the opened post. Plain text when the post is out,
+ * when this person can't change the date, and with the flag `scout-ideas` off.
+ */
+export function ChangeDateButton({ base, item, perms, text }: { base: string; item: { id: string; title: string; status: string; scheduledFor: string | null }; perms: readonly string[]; text: string }) {
+  const on = useFeatureOn("scout-ideas");
+  const [open, setOpen] = useState(false);
+  if (!on || postDateRefusal(item.status, new Set(perms))) return <span>{text}</span>;
+  const verb = item.scheduledFor ? "Change date" : "Set date";
+  return (
+    <DateDialog
+        open={open}
+        onOpenChange={setOpen}
+        trigger={
+          <button type="button" aria-label={`${text} ${verb}: ${item.title}`} className="inline-flex min-h-6 max-w-full flex-wrap items-center gap-x-1.5 rounded-sm text-left text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+            <span>{text}</span>
+            <span className="font-medium text-primary-strong underline-offset-2 hover:underline">{verb}</span>
+          </button>
+        }
+        title={verb === "Set date" ? "Set a date" : "Change the date"}
+        description={<>When &ldquo;{item.title}&rdquo; should go out. It moves to that day on the calendar.</>}
+      >
+        <PostDateRow
+          base={base}
+          id={item.id}
+          status={item.status}
+          scheduledFor={item.scheduledFor}
+          perms={perms}
+          // The panels' posts list; the calendar's months are read again by the row itself.
+          onChanged={() => void fetchShared(`${base}/content`, true).catch(() => undefined)}
+          onDone={(saved, warnings) => {
+            setOpen(false);
+            if (saved) toast({ tone: warnings?.length ? "warning" : "success", title: saved, detail: [item.title, ...(warnings ?? []).map((w) => w.message)].join(". ") });
+          }}
+        />
+    </DateDialog>
   );
 }

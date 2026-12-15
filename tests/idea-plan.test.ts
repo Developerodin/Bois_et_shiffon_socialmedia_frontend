@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { fromIdeaTitle, madeAsAsked, planRequest, rowPast, rowsChanged, showIn, startRows, typeWall, withAccounts, type PlanRow } from "@/lib/idea-plan";
+import { agentHref } from "@/lib/workspace-view";
+import type { IdeaPlanStart } from "@/shared";
+
+const channel = (c: string, suggested: boolean, accounts: string[], next: string | null = "2026-12-17T09:00:00.000Z") => ({ channel: c, suggested, accounts: accounts.map((id) => ({ connectionId: id, name: id })), next });
+const start = (channels: unknown[]): IdeaPlanStart => ({ idea: { id: "i", title: "Oak care", angle: "" }, timeZone: "Europe/Paris", channels, posts: [] }) as IdeaPlanStart;
+const s = start([channel("INSTAGRAM_POST", false, ["ig"]), channel("INSTAGRAM_REEL", true, ["ig"]), channel("FACEBOOK_POST", true, ["fb1", "fb2"]), channel("PINTEREST_PIN", true, []), channel("X_POST", false, [], null)]);
+
+describe("the Plan post window's rows", () => {
+  it("puts Scout's channels first and ticks only those with an account, never a reel", () => {
+    const rows = startRows(s, "Europe/Paris");
+    expect(rows.map((r) => r.channel)).toEqual(["INSTAGRAM_REEL", "FACEBOOK_POST", "PINTEREST_PIN", "INSTAGRAM_POST", "X_POST"]);
+    expect(rows.filter((r) => r.on).map((r) => r.channel)).toEqual(["FACEBOOK_POST"]);
+    expect(rows[1]).toMatchObject({ connectionId: "fb1", wall: "2026-12-17T10:00", at: "2026-12-17T09:00:00.000Z" });
+    expect(rows[4]).toMatchObject({ connectionId: null, wall: "", at: null });
+  });
+
+  it("sends the instant typed, on both sides of a clock change", () => {
+    const row = startRows(s, "Europe/Paris")[1]!;
+    expect(typeWall(row, "2027-03-27T10:00", "Europe/Paris").at).toBe("2027-03-27T09:00:00.000Z");
+    expect(typeWall(row, "2027-03-29T10:00", "Europe/Paris").at).toBe("2027-03-29T08:00:00.000Z");
+    expect(typeWall(row, "2027-03-28T02:30", "Europe/Paris").at).toBeNull(); // the hour the clocks skip
+    expect(typeWall(row, "", "Europe/Paris").at).toBeNull();
+  });
+
+  it("shows the same instants in another zone, the repeated hour too, and that is not a change", () => {
+    const at = "2026-10-25T00:30:00.000Z"; // the first 02:30 in Paris that night
+    const rows: PlanRow[] = [{ channel: "FACEBOOK_POST", on: true, connectionId: "fb1", wall: "2026-10-25T02:30", at }];
+    const there = showIn(rows, "Asia/Kolkata");
+    expect(there[0]).toMatchObject({ wall: "2026-10-25T06:00", at });
+    expect(showIn(there, "Europe/Paris")[0]).toEqual(rows[0]);
+    expect(rowsChanged(there, rows)).toBe(false);
+    expect(rowsChanged([{ ...rows[0]!, on: false }], rows)).toBe(true);
+  });
+
+  it("asks for the ticked channels only, and knows a time that has passed", () => {
+    expect(planRequest("r-12345678", startRows(s, "Europe/Paris"))).toEqual({ requestId: "r-12345678", posts: [{ channel: "FACEBOOK_POST", connectionId: "fb1", scheduledFor: "2026-12-17T09:00:00.000Z" }] });
+    const row = startRows(s, "Europe/Paris")[1]!;
+    expect(rowPast(row, Date.parse("2026-12-17T09:00:00Z"))).toBe(true);
+    expect(rowPast(row, Date.parse("2026-12-17T08:59:00Z"))).toBe(false);
+  });
+
+  it("keeps the choices when an account went, with the first one left", () => {
+    const rows = startRows(s, "Europe/Paris").map((r) => (r.channel === "FACEBOOK_POST" ? { ...r, connectionId: "fb2" } : r));
+    expect(withAccounts(rows, s).find((r) => r.channel === "FACEBOOK_POST")!.connectionId).toBe("fb2");
+    expect(withAccounts(rows, start([channel("FACEBOOK_POST", true, ["fb1"])])).find((r) => r.channel === "FACEBOOK_POST")!.connectionId).toBe("fb1");
+  });
+
+  it("tells the first try's posts from the ones asked for now", () => {
+    const made = [{ id: "p", title: "t", channel: "FACEBOOK_POST", status: "PLANNED", scheduledFor: "2026-12-17T09:00:00.000Z" }] as never;
+    expect(madeAsAsked([{ channel: "FACEBOOK_POST", connectionId: "fb1", scheduledFor: "2026-12-17T09:00:00Z" }], made)).toBe(true);
+    expect(madeAsAsked([{ channel: "FACEBOOK_POST", connectionId: "fb1", scheduledFor: "2026-12-18T09:00:00Z" }], made)).toBe(false);
+  });
+});
+
+describe("naming a post's idea", () => {
+  it("only where it has one, and not the post's own title", () => {
+    expect(fromIdeaTitle({ title: "Post", opportunity: { title: "Oak care" } })).toBe("Oak care");
+    expect(fromIdeaTitle({ title: "Oak care ", opportunity: { title: "oak care" } })).toBeNull();
+    expect(fromIdeaTitle({ title: "Post", opportunity: null })).toBeNull();
+  });
+});
+
+describe("agentHref", () => {
+  it("opens on this page when it has a peek, keeping its filters, else on the Overview", () => {
+    expect(agentHref("/calendar", "?cf_ch=x&peek=ideas", "planner")).toBe("/calendar?cf_ch=x&agent=planner");
+    expect(agentHref("/", "", "planner")).toBe("/?agent=planner");
+    expect(agentHref("/ads", "?x=1", "planner")).toBe("/?agent=planner");
+  });
+});
