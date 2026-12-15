@@ -37,11 +37,11 @@ export function AdCards({ c }: { c: NonNullable<AdsCreativesDto["creatives"]> })
   return (
     <div className="flex flex-col items-start gap-3">
       <ul className="grid w-full grid-cols-[minmax(0,1fr)] gap-3 @min-[26rem]:grid-cols-2 @min-[48rem]:grid-cols-3">
-        {(all ? c.ads : c.ads.slice(0, FEW)).map((ad) => <AdCard key={ad.adId} ad={ad} currency={currency} />)}
+        {(all ? c.ads : c.ads.slice(0, FEW)).map((ad) => <AdCard key={ad.adId} ad={ad} currency={currency} alone={c.ads.length + c.more === 1} />)}
       </ul>
       {c.ads.length > FEW ? <Button size="sm" variant="outline" aria-expanded={all} onClick={() => setAll((a) => !a)}>{all ? "Show fewer" : `Show all ${c.ads.length}`}</Button> : null}
       <p className="text-xs text-muted-foreground">
-        Highest cost first{c.more ? `; ${c.more.toLocaleString()} more that cost less aren't listed` : ""}. Ads deleted in Meta can be missing.
+        {c.ads.length > 1 ? `Highest cost first${c.more ? `; ${c.more.toLocaleString()} more that cost less aren't listed` : ""}. Ads deleted in Meta can be missing.` : "This campaign has one ad, so its results are the campaign's, below."}
         {c.ads.some((a) => a.format === "catalogue") ? " In a catalogue ad Meta picks the products for each person, so its picture is only an example." : ""}
         {c.looks ? "" : " Meta didn't send the pictures and texts this time."}
       </p>
@@ -49,7 +49,8 @@ export function AdCards({ c }: { c: NonNullable<AdsCreativesDto["creatives"]> })
   );
 }
 
-function AdCard({ ad, currency }: { ad: AdCreative; currency: string }) {
+/** `alone`: the campaign's only ad has no figures of its own, as the campaign's totals below are the same ones. */
+function AdCard({ ad, currency, alone }: { ad: AdCreative; currency: string; alone: boolean }) {
   const [failed, setFailed] = useState(false);
   const [spend, value] = [Number(ad.spend), Number(ad.purchaseValue)];
   const figures: [string, string][] = [
@@ -77,14 +78,14 @@ function AdCard({ ad, currency }: { ad: AdCreative; currency: string }) {
         </div>
         {ad.title ? <p className="line-clamp-2 text-xs font-medium">{ad.title}</p> : null}
         {ad.text ? <p className="line-clamp-3 text-xs text-muted-foreground" title={ad.text}>{ad.text}</p> : null}
-        <dl className="mt-auto grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border pt-2">
+        {alone ? null : <dl className="mt-auto grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border pt-2">
           {figures.map(([label, v]) => (
             <div key={label} className="min-w-0">
               <dt className="text-xs text-muted-foreground">{label}</dt>
               <dd className="truncate text-sm font-medium tabular-nums">{v}</dd>
             </div>
           ))}
-        </dl>
+        </dl>}
         {ad.link ? <a href={ad.link} target="_blank" rel="noopener noreferrer" className="text-xs underline underline-offset-4">See the ad on Meta<span className="sr-only">: {ad.name} (opens in a new tab)</span></a> : null}
       </div>
     </li>

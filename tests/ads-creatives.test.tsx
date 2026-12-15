@@ -20,6 +20,11 @@ describe("a campaign's ads", () => {
     fireEvent.click(getByRole("button", { name: "Show all 5" }));
     expect(queryByText("Ad 5")).not.toBeNull();
   });
+  it("leaves the only ad's figures to the campaign's totals", () => {
+    const { container } = render(<AdCards c={c([ad("1")])} />);
+    expect(container.querySelector("dl")).toBeNull();
+    expect(container.textContent).toContain("This campaign has one ad");
+  });
   it("says so without a picture, for a catalogue ad, and with no spend shows no ROAS", () => {
     const { container } = render(<AdCards c={c([ad("1", { format: "catalogue", spend: "0" }), ad("2")], { looks: false })} />);
     expect(container.textContent).toContain("only an example");
