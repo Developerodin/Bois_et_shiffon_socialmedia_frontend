@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PersonActions } from "@/components/admin/person-actions";
+import { clearToasts, currentToasts } from "@/components/ui/toast";
+
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/admin/people/u1" }));
+beforeEach(() => { router.refresh.mockClear(); clearToasts(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const person = { id: "u/1", name: "Ana", email: "ana@example.com" };
+const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const stub = (reply: () => Response | Promise<Response>) => {
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => reply());
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+};
+const open = (name: string) => {
+  fireEvent.click(screen.getByRole("button", { name }));
+  return screen.getByRole("dialog");
+};
+
+it("says what suspending does, with the workspaces left without an active owner", () => {
+  const view = render(<PersonActions person={person} actions={["suspend", "password-reset"]} soleOwnerOf={2} />);
+  const dialog = open("Suspend");
+  expect(dialog.textContent).toContain("Suspend Ana?");
+  expect(dialog.textContent).toContain("signed out everywhere");
+  expect(dialog.textContent).toContain("2 workspaces will have no active owner. Their scheduled work keeps running.");
+  view.rerender(<PersonActions person={person} actions={["suspend"]} soleOwnerOf={1} />);
+  expect(dialog.textContent).toContain("1 workspace will have no active owner. Its scheduled work keeps running.");
+  view.rerender(<PersonActions person={person} actions={["suspend"]} soleOwnerOf={0} />);
+  expect(dialog.textContent).not.toContain("no active owner");
+});
+
+it("sends one request however fast the button is pressed, then closes, says so and reads the page again", async () => {
+  let done: (r: Response) => void = () => {};
+  const fetch = stub(() => new Promise<Response>((r) => (done = r)));
+  render(<PersonActions person={person} actions={["suspend"]} soleOwnerOf={0} />);
+  const confirm = within(open("Suspend")).getByRole("button", { name: "Suspend" });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][0]).toBe("/api/v1/admin/people/u%2F1/suspend");
+  expect(fetch.mock.calls[0][1]?.method).toBe("POST");
+  done(answer(200, { ok: true }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(currentToasts().map((t) => t.title)).toEqual(["Ana is suspended"]);
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the dialog open with the server's reason, ready for another try", async () => {
+  const fetch = stub(() => answer(409, { detail: "Mail is not configured, so no link was sent.", code: "email.notConfigured" }));
+  render(<PersonActions person={person} actions={["password-reset"]} soleOwnerOf={0} />);
+  const dialog = open("Send password link");
+  expect(dialog.textContent).toContain("ana@example.com");
+  const confirm = within(dialog).getByRole("button", { name: "Send link" });
+  fireEvent.click(confirm);
+  await within(dialog).findByText("Mail is not configured, so no link was sent.");
+  expect(currentToasts()).toEqual([]);
+  expect((confirm as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(confirm);
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+});
+
+it("reads the page again when the account had already changed", async () => {
+  stub(() => answer(409, { detail: "Not possible for this account.", code: "person.notPossible" }));
+  render(<PersonActions person={person} actions={["reactivate"]} soleOwnerOf={0} />);
+  fireEvent.click(within(open("Reactivate")).getByRole("button", { name: "Reactivate" }));
+  await screen.findByText("Not possible for this account.");
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+});

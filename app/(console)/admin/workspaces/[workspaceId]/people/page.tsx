@@ -2,7 +2,7 @@ import Link from "next/link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { AdminWorkspaceDetail } from "@/shared";
 import { AccessMatrix } from "@/components/admin/access";
-import { day, Empty, Section, Table, when } from "@/components/admin/ui";
+import { accountStatus, day, Empty, Section, Table, when } from "@/components/admin/ui";
 import { consoleTitle } from "@/lib/console-title";
 import { api, serverFetch } from "@/lib/server-fetch";
 
@@ -29,7 +29,7 @@ export default async function AdminWorkspacePeople({ params }: { params: Promise
               {m.projects.some((p) => p.projectRole) ? m.projects.filter((p) => p.projectRole).map((p) => <StatusBadge key={p.brandId}>{`${p.brand}: ${p.projectRole}`}</StatusBadge>) : <Empty />}
             </div>,
             <StatusBadge key="s" tone={m.user.status === "ACTIVE" ? "good" : "bad"}>
-              {m.user.status.toLowerCase()}
+              {accountStatus(m.user.status)}
             </StatusBadge>,
             <span key="j" className="whitespace-nowrap" title={when(m.joinedAt)}>
               {day(m.joinedAt)}

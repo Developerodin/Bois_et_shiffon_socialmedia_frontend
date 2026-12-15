@@ -65,7 +65,8 @@ export function ConfirmDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description: string;
+  /** Inline content only: it is one paragraph. */
+  description: ReactNode;
   confirmLabel: string;
   /** The button that closes it without acting. */
   cancelLabel?: string;

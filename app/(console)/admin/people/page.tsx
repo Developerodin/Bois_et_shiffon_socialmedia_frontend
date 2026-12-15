@@ -2,25 +2,29 @@ import Link from "next/link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ADMIN_PAGE_SIZE, type AdminPeople } from "@/shared";
 import { Pagination } from "@/components/ui/pagination";
-import { Ago, day, Empty, SearchBox, Table, withQuery } from "@/components/admin/ui";
+import { ActivityPickers } from "@/components/admin/activity-pickers";
+import { accountStatus, Ago, day, Empty, SearchBox, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
 import { consoleTitle } from "@/lib/console-title";
 import { serverFetch } from "@/lib/server-fetch";
 
 export const generateMetadata = consoleTitle("People · Platform admin");
 
-export default async function AdminPeople({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
+export default async function AdminPeople({ searchParams }: { searchParams: Promise<{ q?: string; ws?: string; page?: string }> }) {
   const q = await searchParams;
   const p = await serverFetch<AdminPeople>(withQuery("/api/v1/admin/people", {}, q));
   const { page } = p;
-  const current = { q: q.q, page: page > 1 ? String(page) : undefined };
+  const current = { q: q.q, ws: q.ws, page: page > 1 ? String(page) : undefined };
 
   return (
     <>
       <PageHeader eyebrow="Platform admin" title="People">
         {p.total.toLocaleString("en")} {q.q ? `matching “${q.q}”` : "accounts"}, newest first. Open someone for every workspace and project they’re in, their roles and what those allow.
       </PageHeader>
-      <SearchBox placeholder="Search by name or email" value={q.q} />
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchBox placeholder="Search by name or email" value={q.q} hidden={{ ws: q.ws }} />
+        <ActivityPickers ws={q.ws} options={p} hidden={{ q: q.q }} person={false} />
+      </div>
       {page > 1 && p.rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           <Link href={withQuery("/admin/people", current, { page: undefined })} className="underline underline-offset-4">Go to page 1</Link>
@@ -30,7 +34,7 @@ export default async function AdminPeople({ searchParams }: { searchParams: Prom
         wide
         head={["Person", "Workspaces", "Project roles", "Account", "Last sign-in", "Joined"]}
         numeric={[2]}
-        empty={page > 1 ? "No results on this page." : q.q ? "Nobody matches that search." : "No accounts yet."}
+        empty={page > 1 ? "No results on this page." : q.q ? "Nobody matches that search." : q.ws ? "Nobody is in this workspace." : "No accounts yet."}
         rows={p.rows.map((u) => [
           <div key="p" className="min-w-0 max-w-xs">
             <Link href={`/admin/people/${u.id}`} prefetch={false} className="font-medium underline-offset-4 hover:underline">
@@ -49,7 +53,7 @@ export default async function AdminPeople({ searchParams }: { searchParams: Prom
           </div>,
           u.projectRoles ? u.projectRoles.toLocaleString("en") : <Empty key="r" />,
           <div key="s" className="flex flex-wrap gap-1">
-            <StatusBadge tone={u.status === "ACTIVE" ? "good" : "bad"}>{u.status.toLowerCase()}</StatusBadge>
+            <StatusBadge tone={u.status === "ACTIVE" ? "good" : "bad"}>{accountStatus(u.status)}</StatusBadge>
             {u.isPlatformAdmin ? <StatusBadge tone="warn">platform admin</StatusBadge> : null}
           </div>,
           <Ago key="l" at={u.lastSignIn} />,

@@ -3,14 +3,22 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { AdminPerson } from "@/shared";
 import { AccessMatrix } from "@/components/admin/access";
 import { LogTable } from "@/components/admin/log-table";
-import { Ago, day, Section, Stat, when } from "@/components/admin/ui";
+import { PersonActions } from "@/components/admin/person-actions";
+import { accountStatus, Ago, day, Section, Stat, when } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageSection } from "@/components/ui/page-section";
 import { consoleTitle } from "@/lib/console-title";
 import { api, serverFetch } from "@/lib/server-fetch";
 
 export const generateMetadata = consoleTitle("Person · Platform admin");
 
-/** One person across the platform. Read-only; the Server records the visit in the audit log when it answers the read. */
+/** Why an account has no actions. Your own is a platform admin's, so it needs no line of its own. */
+const noActions = (u: AdminPerson["user"]) =>
+  u.isPlatformAdmin ? "Platform admin accounts, yours included, can’t be changed here."
+  : u.status === "INVITED" ? "This person hasn’t accepted the invitation yet, so there is no account to change."
+  : "This account can’t be changed.";
+
+/** One person across the platform, and what an admin can do to their account. The Server records the visit in the audit log when it answers the read. */
 export default async function AdminPerson({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = await params;
   const p = await serverFetch<AdminPerson>(api`/api/v1/admin/people/${userId}`);
@@ -19,15 +27,22 @@ export default async function AdminPerson({ params }: { params: Promise<{ userId
   return (
     <>
       <PageHeader title={p.user.name ?? p.user.email} crumbs={[{ href: "/admin/people", label: "People" }, { label: p.user.name ?? p.user.email }]}>
-        {p.user.name ? `${p.user.email} · ` : ""}joined {day(p.user.createdAt)} · read-only; this visit is recorded in the audit log.
+        {p.user.name ? `${p.user.email} · ` : ""}joined {day(p.user.createdAt)} · this visit is recorded in the audit log.
       </PageHeader>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat label="Account" value={<span className="text-lg">{p.user.status.toLowerCase()}</span>} hint={p.user.isPlatformAdmin ? "platform admin" : "not a platform admin"} />
+        <Stat label="Account" value={<span className="text-lg">{accountStatus(p.user.status)}</span>} hint={p.user.isPlatformAdmin ? "platform admin" : "not a platform admin"} />
         <Stat label="Workspaces" value={p.workspaces.length.toLocaleString("en")} hint={`${p.workspaces.reduce((n, w) => n + w.projects.length, 0)} project roles`} />
         <Stat label="Last sign-in" value={<span className="text-lg">{p.lastSignIn ? <Ago at={p.lastSignIn} /> : "never recorded"}</span>} hint={`signs in with ${p.user.signIn.join(" or ")}`} />
         <Stat label="Agent runs started" value={p.runsStarted.toLocaleString("en")} />
       </div>
+
+      <PageSection
+        id="account"
+        title="Account"
+        description={!p.actions.length ? noActions(p.user) : p.user.status === "DISABLED" ? "Suspended: they can’t sign in. Reactivate it before sending a password link." : "They can sign in. Anything you do here is recorded in the platform log, not in their workspaces’ logs."}
+        actions={p.actions.length ? <PersonActions person={p.user} actions={p.actions} soleOwnerOf={p.soleOwnerOf} /> : undefined}
+      />
 
       <Section id="workspaces" title="Workspaces and what they can do" description="Their role in each workspace and project, and every permission it gives them there, with the role that grants it.">
         {p.workspaces.length ? (
