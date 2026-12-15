@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAsk } from "@/components/admin/use-ask";
-import { ApiError, settingsApi } from "@/components/settings/api";
+import { settingsApi } from "@/components/settings/api";
 import { ConfirmDialog } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -49,13 +49,7 @@ export function PersonActions({ person, actions, soleOwnerOf }: { person: Person
   const shown = asking && copy(asking);
 
   async function act(action: AdminPersonAction) {
-    try {
-      await settingsApi.personAction(person.id, action);
-    } catch (e) {
-      // Refused for what the account is now: the buttons behind the dialog may be out of date.
-      if (e instanceof ApiError && e.status === 409) router.refresh();
-      throw e;
-    }
+    await settingsApi.personAction(person.id, action);
     toast({ ...copy(action).done, tone: "success" });
     router.refresh();
   }

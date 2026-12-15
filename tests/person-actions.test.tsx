@@ -63,11 +63,12 @@ it("keeps the dialog open with the server's reason, ready for another try", asyn
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
 });
 
-it("reads the page again when the account had already changed", async () => {
+it("reads the page again once closed after a refusal: the account may have changed", async () => {
   stub(() => answer(409, { detail: "Not possible for this account.", code: "person.notPossible" }));
   render(<PersonActions person={person} actions={["reactivate"]} soleOwnerOf={0} />);
   fireEvent.click(within(open("Reactivate")).getByRole("button", { name: "Reactivate" }));
   await screen.findByText("Not possible for this account.");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(router.refresh).toHaveBeenCalledTimes(1);
 });
 
