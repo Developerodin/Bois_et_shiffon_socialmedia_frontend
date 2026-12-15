@@ -388,10 +388,11 @@ function ChatSession({
             className="block max-h-48 min-h-14 w-full resize-none rounded-t-control bg-transparent px-3.5 pt-3 pb-1 text-base outline-none [field-sizing:content] placeholder:text-muted-foreground sm:text-sm"
           />
           <div className="flex items-center justify-between gap-2 px-3.5 pb-2.5">
-            <div className="flex min-w-0 items-center gap-2">
+            {/* One above the other, beside the tall button: side by side, the docked column cuts the page's name short. */}
+            <div className="flex min-w-0 flex-col items-start gap-1">
               {/* Which page (or channel calendar) Bois & Chiffons is told about (the server names it from its own list). */}
               {pageLabel ? (
-                <span className="truncate rounded-badge bg-muted px-2 py-0.5 text-meta text-muted-foreground" title="Bois & Chiffons knows which page you're on">
+                <span className="max-w-full truncate rounded-badge bg-muted px-2 py-0.5 text-meta text-muted-foreground" title="Bois & Chiffons knows which page you're on">
                   Context: {pageLabel}
                 </span>
               ) : null}
