@@ -19,11 +19,18 @@
  * Bois & Chiffons light theme. One token set, hex values. Contrast pairs: ink on canvas and surface, primary-foreground on
  * primary, primary-strong and the status colours as text on surface;
  * status text on tints uses the -ink tokens.
- * Purple is for primary buttons, today's date and focus rings only. primary-strong (emphasis text on a neutral tint:
- * initials, badges, a chosen tab) and link (underlined) are the ink; a chosen tab or nav item is the warm grey accent.
- * The neutrals (canvas, muted, borders, accent, the greys) are warm stone, untinted by the brand purple, which suits a
- * wood-furniture brand; purple (primary) is the one accent: primary buttons, today's date, focus rings.
+ * The one accent is the ink (primary): primary buttons, today's date, focus rings. primary-strong (emphasis text on a
+ * neutral tint: initials, badges, a chosen tab) and link (underlined) are the ink too; a chosen tab or nav item is the
+ * warm grey accent. The neutrals (canvas, muted, borders, accent, the greys) are warm stone, which suits a wood-furniture
+ * brand.
  * muted-foreground is 6.3:1 on background, 6.0:1 on muted and 6.8:1 on card; control is 3.6:1 on card (non-text).
+ *
+ * Radius: rounded-card (24) a card on the page; rounded-control (16) buttons, fields, the composer; rounded-inset (12,
+ * also rounded-xl) a box inside a card; rounded-badge (8) badges and count chips.
+ * Type (size/line/weight): text-page 24/30/600 a page's visible title; text-feature 20/26/600 a draft's or an empty
+ * state's title; text-card-title 16/22/600; text-body 14/21/400; text-label-strong 14/20/600 an item's title in a feed;
+ * text-meta 12/18/400 times and footnotes; text-section 12/18/600 small group headings, in sentence case.
+ * Prose is text-body, UI (buttons, nav, rows, fields) is text-sm. A new name also goes into cn (lib/utils.ts).
  */
 :root {
   color-scheme: light;
@@ -81,6 +88,10 @@
   /* Scrim behind dialogs and sheets: the ink colour, never pure black. */
   --overlay: color-mix(in srgb, var(--foreground) 45%, transparent);
   --radius: 1rem;
+  --radius-card: 24px;
+  --radius-control: 16px;
+  --radius-inset: 12px;
+  --radius-badge: 8px;
 }
 
 @theme inline {
@@ -121,7 +132,32 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) - 4px);
+  --radius-xl: var(--radius-inset);
+  --radius-card: var(--radius-card);
+  --radius-control: var(--radius-control);
+  --radius-inset: var(--radius-inset);
+  --radius-badge: var(--radius-badge);
+  --text-page: 1.5rem;
+  --text-page--line-height: 1.875rem;
+  --text-page--font-weight: 600;
+  --text-feature: 1.25rem;
+  --text-feature--line-height: 1.625rem;
+  --text-feature--font-weight: 600;
+  --text-card-title: 1rem;
+  --text-card-title--line-height: 1.375rem;
+  --text-card-title--font-weight: 600;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.3125rem;
+  --text-body--font-weight: 400;
+  --text-label-strong: 0.875rem;
+  --text-label-strong--line-height: 1.25rem;
+  --text-label-strong--font-weight: 600;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1.125rem;
+  --text-meta--font-weight: 400;
+  --text-section: 0.75rem;
+  --text-section--line-height: 1.125rem;
+  --text-section--font-weight: 600;
   --font-sans: var(--font-inter);
   --font-mono: var(--font-mono);
 }
