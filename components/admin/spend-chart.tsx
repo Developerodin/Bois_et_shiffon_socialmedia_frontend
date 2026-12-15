@@ -14,13 +14,18 @@ type Format = (v: number) => string;
 
 const M = { top: 22, right: 8, bottom: 24, left: 52 };
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const label = (d: string) => DATE.format(new Date(`${d}T00:00:00Z`));
+const DATE_YEAR = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+/** How these days are written: "15 Dec", or "15 Dec 2025" when they run over a new year. */
+const labelFor = (days: { day: string }[]) => {
+  const format = days[0]?.day.slice(0, 4) === days.at(-1)?.day.slice(0, 4) ? DATE : DATE_YEAR;
+  return (d: string) => format.format(new Date(`${d}T00:00:00Z`));
+};
 const usd = (v: number) => (v === 0 ? "$0" : v >= 100 ? `$${v.toFixed(0)}` : v >= 1 ? `$${v.toFixed(2)}` : `$${v.toFixed(v >= 0.01 ? 3 : 4)}`);
 
 const inWords: Format = (v) => v.toLocaleString("en", v >= 1e6 ? { notation: "compact", maximumFractionDigits: 1 } : undefined);
 
-type PlotProps = { points: Point[]; format: Format; tip: (i: number) => string; whole: boolean; W: number; H: number; ariaLabel: string; className: string };
-function Plot({ points, format, tip, whole, W, H, ariaLabel, className }: PlotProps) {
+type PlotProps = { points: Point[]; format: Format; label: (day: string) => string; tip: (i: number) => string; whole: boolean; W: number; H: number; ariaLabel: string; className: string };
+function Plot({ points, format, label, tip, whole, W, H, ariaLabel, className }: PlotProps) {
   const values = points.map((p) => p.value);
   const top = niceMax(Math.max(...values));
   const plotW = W - M.left - M.right;
@@ -85,6 +90,7 @@ export function DayChart({ points, title, empty, format = inWords, unit, total, 
   bare?: boolean;
   height?: number;
 }) {
+  const label = labelFor(points);
   const values = points.map((p) => p.value);
   const sum = values.reduce((a, b) => a + b, 0);
   if (!points.length || sum === 0) {
@@ -92,7 +98,7 @@ export function DayChart({ points, title, empty, format = inWords, unit, total, 
   }
   const peak = values.indexOf(Math.max(...values));
   const ariaLabel = `${title}: ${total ? `${format(sum)} in all; ` : ""}highest ${format(values[peak])} on ${label(points[peak].day)}. The table below has every day.`;
-  const plot = { points, format, H: height, whole: !!unit, ariaLabel, tip: tip ?? ((i: number) => `${label(points[i].day)}${unit ? `, ${unit}` : ""}: ${format(values[i])}`) };
+  const plot = { points, format, label, H: height, whole: !!unit, ariaLabel, tip: tip ?? ((i: number) => `${label(points[i].day)}${unit ? `, ${unit}` : ""}: ${format(values[i])}`) };
   const { head, rows } = table ?? { head: ["Day", unit ? unit[0].toUpperCase() + unit.slice(1) : "Value"], rows: points.map((p) => [label(p.day), format(p.value)]) };
 
   return (
@@ -118,6 +124,7 @@ const spent = (d: Day) => d.aiUsd + d.apiUsd;
 
 /** Spend per day: one series (total = AI + other paid APIs), with the split in the tooltip and the table. */
 export function SpendChart({ days, fx, title }: { days: Day[]; fx: Fx; title: string }) {
+  const label = labelFor(days);
   const rupees = (v: number) => (fx ? ` (₹${(v * fx.rate).toFixed(2)})` : "");
   return (
     <DayChart
