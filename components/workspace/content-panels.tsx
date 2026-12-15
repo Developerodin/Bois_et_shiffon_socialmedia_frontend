@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -40,7 +40,7 @@ import { blockingFindings, NeedsAttention, personOnly } from "@/components/works
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { isHandReel, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
+import { agentDoing, agentsAtWork, isHandReel, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { IdeaCard } from "@/components/agents/drawer/idea-card";
@@ -500,6 +500,18 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   );
 }
 
+/** Sent by a post's "Show on calendar" when the calendar is already the page; `detail` is the post's instant. */
+const SHOW_ON_CALENDAR = "calendar:show";
+const AGENT_NAME: Record<string, string> = { brief: "Brief writer", creator: "Creator", quality: "quality check" };
+/** The agents working now, for the calendar's cards and rows. */
+const AtWork = createContext<readonly string[]>([]);
+const NONE_AT_WORK: readonly string[] = [];
+const pickAtWork = (d: { agents: Parameters<typeof agentsAtWork>[0] }) => agentsAtWork(d.agents);
+/** From the agents list every panel shares (one request per address), for a role that may read it. */
+function useAgentsAtWork(base: string, perms: readonly string[]): readonly string[] {
+  return useBrandData(base, "agents", pickAtWork as (d: never) => string[], perms.includes("agents.read")).data ?? NONE_AT_WORK;
+}
+
 /* ───────────── Content (calendar) panel ───────────── */
 
 const STATUS_GROUP_LABEL: Record<keyof typeof STATUS_GROUPS, string> = { toWrite: "To write", awaiting: "Awaiting approval", approved: "Approved", scheduled: "Scheduled", published: "Published" };
@@ -528,7 +540,15 @@ export const statusText = (i: ContentItem) =>
  * `selectedId`: the post open in the side peek, which the month marks. `connections`: the brand's connections, for a
  * channel calendar's header (cf_channel set); without them it shows no connection state.
  */
-export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, previewOn = false }: { /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
+export function ContentPanel(props: ComponentProps<typeof CalendarPanel>) {
+  return (
+    <AtWork.Provider value={useAgentsAtWork(props.base, props.perms)}>
+      <CalendarPanel {...props} />
+    </AtWork.Provider>
+  );
+}
+
+function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, previewOn = false }: { /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
   const canExport = perms.includes("content.download");
@@ -611,6 +631,17 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     setView("month");
     setMonth(hit ? { y: Number(hit[1]), m: Number(hit[2]) - 1 } : zoneMonth(new Date(at), zone));
   }, [at, brandZone, zone, setView]);
+  // "Show on calendar" pressed on this page: ?at= may already name that date, so the address alone can't say it was pressed again.
+  useEffect(() => {
+    const show = (e: Event) => {
+      const iso = (e as CustomEvent<string>).detail;
+      if (brandZone === undefined || Number.isNaN(Date.parse(iso))) return;
+      setView("month");
+      setMonth(zoneMonth(new Date(iso), zone));
+    };
+    window.addEventListener(SHOW_ON_CALENDAR, show);
+    return () => window.removeEventListener(SHOW_ON_CALENDAR, show);
+  }, [brandZone, zone, setView]);
   // Opens the new post in the post view, like a calendar row.
   const canCreate = perms.includes("content.create");
   // A channel's calendar offers that channel's posts in New post, starting on it.
@@ -895,7 +926,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
                       )}
                       {/* One line on a wide panel (time and channel, title, owner, status); three on a narrow one (time,
                           channel and status; the title, wrapping; the owner). Grid placement keeps one reading order. */}
-                      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 @min-[640px]/cal:grid-cols-[9rem_minmax(0,1fr)_auto_auto]">
+                      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 @min-[640px]/cal:grid-cols-[9rem_minmax(0,1fr)_fit-content(35%)_auto]">
                         <span className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
                           {time && <span className="shrink-0 tabular-nums">{time}</span>}
                           <span className="min-w-0 flex-1 truncate">{CHANNEL_LABEL[i.channel] ?? i.channel}</span>
@@ -909,7 +940,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
                           {i.byHand && i.scheduledFor && <span className="shrink-0 font-medium text-foreground">&middot; Post by hand {brand.fmt(i.scheduledFor, "full")}</span>}
                         </span>
                         <span className="col-start-2 row-start-1 justify-self-end @min-[640px]/cal:col-start-4">
-                          <StatusBadge quiet status={i.publishIssue ?? i.status}>{statusText(i)}</StatusBadge>
+                          <PostStatus item={i} />
                         </span>
                       </span>
                     </button>
@@ -1018,13 +1049,15 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
   const product = productLabel(item.products);
   const hint = stageHint(item);
   const stage = postStage(item);
+  const doing = agentDoing(item, useContext(AtWork));
+  const spinner = doing && <LoaderCircle className="mr-0.5 inline size-3 animate-spin motion-reduce:animate-none" />;
   const thumb = useStableSignedUrl(d.thumb);
   return (
     <CalendarCard
       form={form}
       tone={toneOf(item.publishIssue ?? item.status)}
       selected={selected}
-      about={[`${time ? `${time}${yours ? ` (${yours})` : ""} · ` : ""}${item.title}`, channel, extra, product, status, hint].filter(Boolean).join(" · ")}
+      about={[`${time ? `${time}${yours ? ` (${yours})` : ""} · ` : ""}${item.title}`, channel, extra, product, status, doing ?? hint].filter(Boolean).join(" · ")}
       onClick={() => onOpen(item.id)}
       media={thumb}
       top={
@@ -1034,8 +1067,8 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
           <Icon className="size-3 shrink-0" />
           {stage && (
             <span data-card-stage className="max-w-full shrink-0 truncate">
-              <span className="hidden @min-[120px]/top:inline">{POST_STAGE_SHORT[stage]}</span>
-              <span className="@min-[120px]/top:hidden">{POST_STAGE_TINY[stage]}</span>
+              <span className="hidden @min-[120px]/top:inline">{spinner}{doing ?? POST_STAGE_SHORT[stage]}</span>
+              <span className="@min-[120px]/top:hidden">{spinner}{doing ? "Working" : POST_STAGE_TINY[stage]}</span>
             </span>
           )}
           {time && <span className="shrink-0 tabular-nums">{stage && <>&middot; </>}{time}</span>}
@@ -1048,11 +1081,22 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
       lead={
         <span aria-hidden className="flex max-w-full shrink-0 items-center gap-1 text-muted-foreground">
           <Icon className={cn("size-3 shrink-0", stage && "@max-[139px]/cell:hidden")} />
-          {stage && <span data-card-stage className="truncate">{POST_STAGE_TINY[stage]}</span>}
+          {stage && <span data-card-stage className="truncate">{spinner}{doing ? "Working" : POST_STAGE_TINY[stage]}</span>}
         </span>
       }
       title={item.title}
     />
+  );
+}
+
+/** A post's status in a row: what an agent is doing for it right now, with a spinner, else its status. */
+function PostStatus({ item }: { item: ContentItem }) {
+  const doing = agentDoing(item, useContext(AtWork));
+  return (
+    <StatusBadge quiet status={item.publishIssue ?? item.status}>
+      {doing && <LoaderCircle aria-hidden className="mr-1 inline size-3 animate-spin motion-reduce:animate-none" />}
+      {doing ?? statusText(item)}
+    </StatusBadge>
   );
 }
 
@@ -1075,7 +1119,7 @@ function DayPosts({ posts, accounts, onPick, zones, previewOn = false }: { posts
                 {[CHANNEL_LABEL[i.channel] ?? i.channel, productLabel(i.products), stageHint(i), postCardLine({ ...details, format: null }), pictureState(i.channel, CHANNEL_PROVIDER[i.channel] ?? null, i.latest?.body.photoKeys)].filter(Boolean).join(" · ")}
               </>
             }
-            status={<StatusBadge quiet status={i.publishIssue ?? i.status}>{statusText(i)}</StatusBadge>}
+            status={<PostStatus item={i} />}
             title={i.title}
             trailing={previewOn && i.latest ? (
               <PreviewLink id={i.id} channel={i.channel} title={i.title} className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" />
@@ -1285,7 +1329,10 @@ function NextStep({ base, item, noVideo, perms, onEdit, editPaused = false }: { 
     setStarted(null);
     setRanOut(true);
   }, []);
+  // Reopened while the agent still works, or started elsewhere: shown from the agents list, not from this panel's memory.
+  const atWork = useAgentsAtWork(base, perms);
   if (!step) return null;
+  const working = started || (!!step.agent && atWork.includes(step.agent.key));
   const canRun = perms.includes("agents.run");
   const story = item.channel === "INSTAGRAM_STORY";
   const canEdit = perms.includes("content.create") && !story;
@@ -1309,11 +1356,11 @@ function NextStep({ base, item, noVideo, perms, onEdit, editPaused = false }: { 
   return (
     <section aria-label="Next step" className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4">
       <p className="text-sm">{step.text}</p>
-      {started ? (
+      {working ? (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
-          Working on it. This post updates by itself; follow along in the Agents feed.
-          <RunWatch base={base} runId={started.runId} onFailed={stopped} onDone={finished} />
+          {started ? "Working on it." : `The ${AGENT_NAME[step.agent?.key ?? ""] ?? "agent"} is working through the posts waiting for it.`} This post updates by itself.
+          {started && <RunWatch base={base} runId={started.runId} onFailed={stopped} onDone={finished} />}
         </p>
       ) : (
         <div className="flex flex-wrap gap-2">
@@ -1515,6 +1562,7 @@ function ShowOnCalendar({ id, at }: { id: string; at: string }) {
     q.set("post", id);
     q.set("at", at);
     router.push(`/calendar?${q.toString()}`, { scroll: false });
+    if (here) window.dispatchEvent(new CustomEvent(SHOW_ON_CALENDAR, { detail: at }));
   };
   return (
     <Button type="button" variant="outline" size="sm" onClick={go} className="gap-1.5">

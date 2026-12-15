@@ -244,3 +244,25 @@ export function stageHint(p: StagedPost): string | null {
   if (s === "planned" || s === "brief") return p.studio || p.workflowId ? null : s === "planned" ? "Waiting for a brief" : "Waiting for a draft";
   return s === "check" && !p.latest?.check ? "Waiting for the quality check" : null;
 }
+
+/** A run older than this no longer counts as working: it is stuck, and the server lets a new one start (startAgentRun). */
+const STUCK_MS = 30 * 60_000;
+type RunState = { key: string; lastRun: { status: string; startedAt: string | null } | null };
+/** The agents with a run queued or going now, by key. */
+export const agentsAtWork = (agents: readonly RunState[], now = Date.now()): string[] =>
+  agents.filter((a) => a.lastRun && (a.lastRun.status === "QUEUED" || a.lastRun.status === "RUNNING") && !(a.lastRun.startedAt && now - Date.parse(a.lastRun.startedAt) > STUCK_MS)).map((a) => a.key);
+
+const DOING: Partial<Record<PostStage, { key: string; text: string }>> = {
+  planned: { key: "brief", text: "Writing the brief" },
+  brief: { key: "creator", text: "Writing the draft" },
+  check: { key: "quality", text: "Checking the draft" },
+};
+/**
+ * What an agent at work is doing for this post, for its card and row; null when none is. A run takes every post waiting
+ * for that agent (stageHint), one after the other, so all of them show it, not only the one it is on this second.
+ */
+export function agentDoing(p: StagedPost, atWork: readonly string[]): string | null {
+  const s = postStage(p);
+  const d = s && stageHint(p) ? DOING[s] : undefined;
+  return d && atWork.includes(d.key) ? d.text : null;
+}

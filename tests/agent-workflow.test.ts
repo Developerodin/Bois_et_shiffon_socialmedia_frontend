@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextAction, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, preselectedChannels, singleRunBody, stageFlag, stageHint, stageQueue, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
+import { agentDoing, agentsAtWork, nextAction, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, preselectedChannels, singleRunBody, stageFlag, stageHint, stageQueue, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
 
 const totals = (review: number, shortlisted: number, shortlistedFree: number) => ({ tabs: { review }, shortlisted, shortlistedFree });
 
@@ -174,5 +174,14 @@ describe("postStage (the calendar's agent stage)", () => {
     expect(stageHint(p("PLANNED", { workflowId: "w1" }))).toBeNull();
     expect(stageHint(p("BRIEF_READY", { workflowId: "w1" }))).toBeNull();
     for (const s of ["AWAITING_APPROVAL", "APPROVED", "SCHEDULED", "PUBLISHED", "BLOCKED", "REJECTED"]) expect(stageHint(p(s))).toBeNull();
+  });
+  it("says what an agent at work does for a post waiting for it, and nothing for the others", () => {
+    expect(agentDoing(p("BRIEF_READY"), ["creator"])).toBe("Writing the draft");
+    expect(agentDoing(p("BRIEF_READY"), ["brief"])).toBeNull();
+    expect(agentDoing(p("BRIEF_READY", { workflowId: "w1" }), ["creator"])).toBeNull();
+    expect(agentDoing(p("APPROVED"), ["creator", "quality"])).toBeNull();
+    const now = Date.parse("2026-12-15T12:00:00Z");
+    const run = (key: string, status: string, startedAt: string | null) => ({ key, lastRun: { status, startedAt } });
+    expect(agentsAtWork([run("brief", "QUEUED", null), run("creator", "RUNNING", "2026-12-15T11:55:00Z"), run("quality", "RUNNING", "2026-12-15T11:00:00Z"), run("planner", "SUCCEEDED", null), { key: "scout", lastRun: null }], now)).toEqual(["brief", "creator"]);
   });
 });
