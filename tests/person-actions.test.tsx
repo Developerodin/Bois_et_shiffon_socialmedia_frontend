@@ -70,3 +70,28 @@ it("reads the page again when the account had already changed", async () => {
   await screen.findByText("Not possible for this account.");
   expect(router.refresh).toHaveBeenCalledTimes(1);
 });
+
+it("doesn't carry one action's refusal into the next dialog", async () => {
+  stub(() => answer(429, { detail: "This account was sent 3 reset links in the last hour. Try again later." }));
+  render(<PersonActions person={person} actions={["suspend", "password-reset"]} soleOwnerOf={0} />);
+  const reset = open("Send password link");
+  fireEvent.click(within(reset).getByRole("button", { name: "Send link" }));
+  await screen.findByText(/3 reset links/);
+  fireEvent.click(within(reset).getByRole("button", { name: "Cancel" }));
+  expect(open("Suspend").textContent).not.toContain("3 reset links");
+});
+
+it("stays open until the server answers, so a late failure is seen", async () => {
+  let done: (r: Response) => void = () => {};
+  stub(() => new Promise<Response>((r) => (done = r)));
+  render(<PersonActions person={person} actions={["suspend"]} soleOwnerOf={0} />);
+  const dialog = open("Suspend");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Suspend" }));
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect(screen.getByRole("dialog")).toBe(dialog);
+  done(answer(503, { detail: "Couldn't suspend this account. Try again." }));
+  await within(dialog).findByText("Couldn't suspend this account. Try again.");
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useAsk } from "@/components/admin/use-ask";
 import { ApiError, settingsApi } from "@/components/settings/api";
-import { rememberFocus } from "@/components/settings/return-focus";
 import { ConfirmDialog } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -44,8 +44,7 @@ const ownerless = (n: number) => (n === 1 ? "1 workspace will have no active own
 export function PersonActions({ person, actions, soleOwnerOf }: { person: Person; actions: AdminPersonAction[]; soleOwnerOf: number }) {
   const router = useRouter();
   const [asking, setAsking] = useState<AdminPersonAction | null>(null);
-  const [open, setOpen] = useState(false);
-  const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
+  const { ask, run, key, dialog } = useAsk();
   const copy = (a: AdminPersonAction) => COPY[a](person.name ?? person.email, person.email);
   const shown = asking && copy(asking);
 
@@ -70,9 +69,8 @@ export function PersonActions({ person, actions, soleOwnerOf }: { person: Person
           variant="outline"
           className="pointer-coarse:min-h-11"
           onClick={() => {
-            restoreFocus.current = rememberFocus("content");
             setAsking(a);
-            setOpen(true);
+            ask();
           }}
         >
           {copy(a).button}
@@ -80,8 +78,8 @@ export function PersonActions({ person, actions, soleOwnerOf }: { person: Person
       ))}
       {asking && shown ? (
         <ConfirmDialog
-          open={open}
-          onOpenChange={setOpen}
+          key={key}
+          {...dialog}
           title={shown.title}
           description={
             <>
@@ -91,8 +89,7 @@ export function PersonActions({ person, actions, soleOwnerOf }: { person: Person
           }
           confirmLabel={shown.confirm}
           confirmVariant={shown.danger ? "destructive" : "default"}
-          onConfirm={() => act(asking)}
-          onCloseAutoFocus={() => restoreFocus.current?.()}
+          onConfirm={() => run(() => act(asking))}
         />
       ) : null}
     </div>
