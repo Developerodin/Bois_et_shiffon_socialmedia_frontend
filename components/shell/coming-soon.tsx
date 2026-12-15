@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -9,32 +8,35 @@ type Props = {
   icon: LucideIcon;
   title: string;
   description: string;
-  /** Artwork shown above the title instead of the icon tile (an agent's mark). */
-  mark?: string;
   backHref?: string;
   backLabel?: string;
 };
 
-export function ComingSoon({ icon, title, description, mark, backHref, backLabel }: Props) {
+/** "Back to …" above a page that has nothing else to go to. */
+export function BackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex min-h-11 w-fit items-center gap-2 rounded-xl text-sm font-medium text-link underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <ArrowLeft className="size-4" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+      {label}
+    </Link>
+  );
+}
+
+export function ComingSoon({ icon, title, description, backHref, backLabel }: Props) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       {backHref ? (
-        <Link
-          href={backHref}
-          className="inline-flex min-h-11 w-fit items-center gap-2 rounded-xl text-sm font-medium text-link underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ArrowLeft className="size-4" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-          {backLabel ?? "Back"}
-        </Link>
+        <BackLink href={backHref} label={backLabel ?? "Back"} />
       ) : null}
-      {mark ? <Image src={mark} alt="" width={48} height={48} className="size-12" /> : null}
       <EmptyState
         size="hero"
         icon={icon}
         headingLevel="h1"
         title={title}
         description={description}
-        hideIcon={Boolean(mark)}
       />
     </div>
   );

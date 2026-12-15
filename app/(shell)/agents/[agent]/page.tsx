@@ -1,8 +1,14 @@
 import { notFound, redirect } from "next/navigation";
-import { Bot } from "lucide-react";
-import { ComingSoon } from "@/components/shell/coming-soon";
+import { AgentComingSoon } from "@/components/agents/agent-coming-soon";
 import type { Metadata } from "next";
-import { NAV } from "@/lib/nav";
+import { NAV, type AgentKey } from "@/lib/nav";
+
+/** What each agent without a page will do (an entry's own `blurb` wins). */
+const BLURB: Record<string, string> = {
+  beat: "Beat will plan projects, hand out tasks and keep the team’s work moving.",
+  spark: "Spark will keep customers, quotes and follow-ups together.",
+  hum: "Hum will look after who can see and do what in this workspace.",
+};
 
 export async function generateMetadata({ params }: { params: Promise<{ agent: string }> }): Promise<Metadata> {
   const { agent } = await params;
@@ -19,13 +25,11 @@ export default async function AgentPage({ params }: { params: Promise<{ agent: s
   if (!entry.href.startsWith("/agents/")) redirect(entry.href);
 
   return (
-    <ComingSoon
-      icon={Bot}
-      mark={`/agents/${entry.id}.svg`}
-      title={entry.role ?? entry.label}
-      description={entry.blurb ?? `${entry.label} is not on the web yet, and arrives in a later release.`}
-      backHref="/"
-      backLabel="Back to Overview"
+    <AgentComingSoon
+      agent={entry.id as AgentKey}
+      name={entry.label}
+      role={entry.role}
+      blurb={entry.blurb ?? BLURB[entry.id] ?? `${entry.label} is not on the web yet.`}
     />
   );
 }
