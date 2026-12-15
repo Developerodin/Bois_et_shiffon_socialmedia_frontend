@@ -10,6 +10,7 @@
     "typecheck": "node scripts/check-shared.mjs && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:visual": "playwright test -c playwright.visual.config.ts",
     "check:net": "tsx --conditions=react-server scripts/check-net.ts",
     "audit:ui": "tsx scripts/audit-ui.ts",
     "check:bundle": "node scripts/check-bundle.mjs"
@@ -48,6 +49,8 @@
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
     "jsdom": "^31.0.1",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
