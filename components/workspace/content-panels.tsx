@@ -568,7 +568,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
     // One height with the toolbar's buttons and selects (32 px); the chosen view carries the --control outline chosen tabs use.
     <div role="tablist" aria-label="Calendar view" className="flex h-8 items-center gap-1 rounded-control bg-muted p-1 text-xs pointer-coarse:h-auto">
       {(previewOn ? (["list", "month", "preview"] as const) : (["list", "month"] as const)).map((v) => (
-        <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => pickView(v)} className={cn("h-6 rounded-inset px-3 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted pointer-coarse:min-h-11", view === v ? "bg-card text-foreground ring-1 ring-inset ring-control" : "text-muted-foreground hover:text-foreground")}>
+        <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => pickView(v)} className={cn("h-6 rounded-inset font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted pointer-coarse:min-h-11", previewOn ? "px-2.5" : "px-3", view === v ? "bg-card text-foreground ring-1 ring-inset ring-control" : "text-muted-foreground hover:text-foreground")}>
           {VIEW_LABEL[v]}
         </button>
       ))}
@@ -772,7 +772,8 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
               {filterControls(false)}
             </FiltersMenu>
           </span>
-          {channelsLink("@max-[800px]/cal:sr-only")}
+          {/* With the month's name and arrows in the row, and Preview in the switch, it needs the room sooner (one row at 1440 px beside the chat). */}
+          {channelsLink(byMonth && previewOn ? "@max-[900px]/cal:sr-only" : "@max-[800px]/cal:sr-only")}
           {/* A channel's calendar exports that channel (or group) only, and its file says which. */}
           {canExport && <ExportCsvButton url={`${base}/content/export${filter.channel ? `?channel=${encodeURIComponent(filter.channel)}` : ""}`} filename={`calendar-${filter.channel ? `${channelSlug(filter.channel)}-` : ""}${zoneDay(new Date(), zone)}.csv`} labelClassName="@max-[1100px]/cal:sr-only" />}
           {/* Icon only on a narrow panel, as Export, so the row's buttons keep to one line. */}
