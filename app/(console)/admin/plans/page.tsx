@@ -1,15 +1,68 @@
-import { CreditCard } from "lucide-react";
-import { EmptyState } from "@/components/ui/empty-state";
+import Link from "next/link";
+import { ADMIN_PAGE_SIZE, type AdminPlans } from "@/shared";
+import { ChangePlan } from "@/components/admin/change-plan";
+import { OverviewStat } from "@/components/admin/overview-stat";
+import { planPeriod, PlanStatus } from "@/components/admin/plan-card";
+import { Empty, PlanName, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageSection } from "@/components/ui/page-section";
+import { Pagination } from "@/components/ui/pagination";
 import { consoleTitle } from "@/lib/console-title";
+import { planName } from "@/lib/plan-name";
+import { serverFetch } from "@/lib/server-fetch";
 
 export const generateMetadata = consoleTitle("Plans & Billing · Platform admin");
 
-export default function AdminPlans() {
+const PATH = "/admin/plans";
+const count = (n: number) => n.toLocaleString("en");
+const link = "underline underline-offset-4 hover:text-foreground";
+
+export default async function AdminPlansPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const p = await serverFetch<AdminPlans>(withQuery("/api/v1/admin/plans", {}, { page: (await searchParams).page }));
+  const { page } = p;
+
   return (
     <>
       <PageHeader eyebrow="Platform admin" title="Plans & Billing" />
-      <EmptyState icon={CreditCard} title="Coming soon" description="You’ll see and change each workspace’s plan here." />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {p.plans.map((x) => (
+          <OverviewStat key={x.id} label={planName(x.id)} value={count(x.workspaces)} hint={`${count(x.credits)} credits every 30 days`} />
+        ))}
+        <OverviewStat label="No plan" value={count(p.withoutPlan)} hint="Never had one, or it was canceled" />
+      </div>
+
+      <PageSection
+        id="plans"
+        title="Workspaces with a plan"
+        description={<>Every workspace that has or had one. To give a workspace its first plan, open it from <Link href="/admin/workspaces" className={link}>Workspaces</Link>.</>}
+      >
+        <div className="flex flex-col gap-4">
+          {page > 1 && !p.rows.length ? <Link href={PATH} className={`text-sm ${link}`}>Go to page 1</Link> : null}
+          <Table
+            wide
+            bare={p.rows.length > 0}
+            head={["Workspace", "Plan", "Status", "Period", "Credits added", "Credits used", "Credits left", { label: "Change", srOnly: true }]}
+            numeric={[4, 5, 6, 7]}
+            empty={page > 1 ? "No results on this page." : "No workspace has had a plan yet."}
+            rows={p.rows.map((r) => [
+              <Link key="w" href={`/admin/workspaces/${r.workspaceId}`} prefetch={false} className="font-medium underline-offset-4 hover:underline">
+                {r.workspace}
+              </Link>,
+              <PlanName key="p" id={r.plan} />,
+              <PlanStatus key="s" status={r.status} />,
+              planPeriod(r),
+              count(r.granted),
+              r.spent ? count(r.spent) : <Empty key="u" />,
+              count(r.credits),
+              <ChangePlan key={r.workspaceId} workspace={{ id: r.workspaceId, name: r.workspace }} plan={r.status === "ACTIVE" ? r.plan : null} credits={r.credits} plans={p.plans} />,
+            ])}
+          />
+          <Pagination label="Pages of plans" page={page} totalPages={p.pages} total={p.total} pageSize={ADMIN_PAGE_SIZE} shown={p.rows.length} link={PATH} />
+        </div>
+      </PageSection>
+
+      <PageSection id="billing" title="Billing" description="Not available yet: no payments are recorded. Plans are set by hand on this page." />
     </>
   );
 }
