@@ -3,6 +3,7 @@
 import { eventsUrl, type AgentEvent } from "@/components/agents/api";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
+import { useMediaQuery } from "@/lib/media-query";
 import { readable } from "@/lib/agent-message";
 import { personaLabel } from "@/lib/nav";
 import { timeAgo } from "@/lib/time";
@@ -15,7 +16,9 @@ const pickEvents = (d: { events: AgentEvent[] }) => [...d.events].reverse();
 
 /** The agents' latest steps, on one line above the Overview's panels. Mounted only for roles that can read agents. */
 export function ActivityStrip({ base }: { base: string }) {
-  const { data, failed } = useJob(eventsUrl(base, SHOWN), { pick: pickEvents as (d: never) => AgentEvent[], intervals: JOB_INTERVALS.always });
+  // Tailwind's sm: under it the line below is hidden, so nothing is asked for.
+  const shown = useMediaQuery("(min-width: 640px)");
+  const { data, failed } = useJob(eventsUrl(base, SHOWN), { pick: pickEvents as (d: never) => AgentEvent[], intervals: JOB_INTERVALS.always, off: !shown });
   const { fmt } = useBrandTimes(base);
   return <ActivityLine events={data} failed={failed} fmt={(iso) => fmt(iso, "full")} />;
 }
