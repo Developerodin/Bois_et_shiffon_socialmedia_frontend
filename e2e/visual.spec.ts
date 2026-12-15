@@ -129,8 +129,10 @@ test.describe("owner", () => {
   test("state-composer", async ({ page }) => {
     await open(page, "/");
     const box = page.locator("#chat-input");
-    if (!(await box.isVisible())) await page.getByRole("button", { name: "Ask Bois & Chiffons", exact: true }).click();
-    await expect(box).toBeVisible();
+    // On a narrow window the assistant waits off-screen until its button is pressed.
+    const fab = page.getByRole("button", { name: "Ask Bois & Chiffons", exact: true });
+    if (await fab.isVisible()) await fab.click();
+    await expect(box).toBeInViewport();
     // Past the drawer's slide.
     await page.waitForTimeout(500);
     await shoot(page, "state-composer-empty");
