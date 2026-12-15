@@ -17,7 +17,7 @@ import { SpendView, type SpendQuery } from "@/components/admin/spend-view";
 
 const words = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const range = { from: "2020-12-09", to: "2020-12-15" };
-const figure = (value: number, previous: number, changePct: number | "new") => ({ value, previous, changePct });
+const figure = (value: number, previous: number, changePct: number | "new" | null) => ({ value, previous, changePct });
 const spend: AdminSpend = {
   usdInr: 80, aiUsd: 6, apiUsd: 0.5, calls: 40, apiCalls: 2, input: 100, cached: 25, output: 10, unpriced: 0, range,
   change: { usd: figure(6.5, 4, 62.5), calls: figure(40, 80, -50), apiCalls: figure(2, 0, "new") },
@@ -103,8 +103,10 @@ describe("the spend report", () => {
   });
 
   it("says how many calls have no recorded cost, only when there are some", async () => {
-    expect(words(await view({}, ok(spend)))).not.toContain("costs started being recorded");
-    expect(words(await view({ days: "all" }, ok({ ...spend, unpriced: 1204 })))).toContain("1,204 AI calls in this period are from before 29 October 2026");
+    expect(words(await view({}, ok(spend)))).not.toContain("no recorded cost");
+    expect(words(await view({ days: "all" }, ok({ ...spend, unpriced: 1204 })))).toContain("1,204 AI calls in this period have no recorded cost: they were made before 29 October 2026");
+    const uncompared = { ...spend, change: { ...spend.change!, usd: figure(6.5, 4, null) } };
+    expect(words(await view({ days: "30" }, ok(uncompared)))).toContain("No comparison: some AI calls in the previous 30 days have no recorded cost");
   });
 
   it("splits one workspace by project, with no test run switch", async () => {

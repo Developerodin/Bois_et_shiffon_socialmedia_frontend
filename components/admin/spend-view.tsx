@@ -80,7 +80,7 @@ function SpendReport({ s, period: { span, versus }, platform, tests }: { s: Admi
       </div>
       {s.unpriced ? (
         <Notice>
-          {s.unpriced.toLocaleString("en")} AI {s.unpriced === 1 ? "call" : "calls"} in this period {s.unpriced === 1 ? "is" : "are"} from before 29 October 2026, when costs started being recorded. {s.unpriced === 1 ? "It counts as a call but isn’t" : "They count as calls but aren’t"} in the spend.
+          {s.unpriced.toLocaleString("en")} AI {s.unpriced === 1 ? "call" : "calls"} in this period {s.unpriced === 1 ? "has" : "have"} no recorded cost: {s.unpriced === 1 ? "it was" : "they were"} made before 29 October 2026, or by a model without a price in AI Models. {s.unpriced === 1 ? "It counts as a call but isn’t" : "They count as calls but aren’t"} in the spend.
         </Notice>
       ) : null}
 

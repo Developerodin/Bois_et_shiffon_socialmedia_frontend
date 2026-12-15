@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-/** "↑ 12.5% vs previous 30 days"; the arrow is read out as "up" or "down". "new": there was nothing before to compare with. */
-export function ChangeLine({ change, versus }: { change: number | "new"; versus: string }) {
+/** "↑ 12.5% vs previous 30 days"; the arrow is read out as "up" or "down". "new": there was nothing before to compare with. null: what there was before is incomplete. */
+export function ChangeLine({ change, versus }: { change: number | "new" | null; versus: string }) {
   const text = "text-meta text-muted-foreground";
+  if (change === null) return <p className={text}>No comparison: some AI calls in the {versus} have no recorded cost</p>;
   if (change === "new") {
     return (
       <p className={text}>
