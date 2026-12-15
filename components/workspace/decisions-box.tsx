@@ -1,0 +1,78 @@
+"use client";
+
+import { CalendarDays, ChevronRight, Compass, ListChecks, type LucideIcon } from "lucide-react";
+import { ListRow } from "@/components/ui/list-row";
+import type { ContentItem, Opportunity } from "@/components/workspace/content-panels";
+import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
+import { isBlocked, isOverdue } from "@/lib/calendar-filter";
+import type { PanelId, View } from "@/lib/workspace-view";
+import type { TaskDto, TodayDto } from "@/shared";
+
+const MAX_SHOWN = 3;
+
+// Module-level, so a render doesn't restart the polls. The Overview already polls all three URLs: no request is added.
+const pickPosts = (d: { items: ContentItem[] }) => d.items;
+const pickIdeas = (d: { opportunities: Opportunity[] }) => d.opportunities;
+const pickApprovals = (d: TodayDto) => d.approvals.tasks;
+
+export type Decision = { key: string; icon: LucideIcon; title: string; why: string; open: { view: View } | { panel: PanelId } };
+type Post = Pick<ContentItem, "id" | "title" | "status" | "scheduledFor" | "publishIssue" | "byHand" | "latest">;
+
+/**
+ * What waits for this person, most pressing first, at most three: posts to approve (content.approve), tasks to review
+ * (`tasksOn`: the flag and tasks.read), blocked then overdue posts (as Today counts them), and new ideas (content.create,
+ * who can decide on them). A post shows once, under its first reason.
+ */
+export function nextDecisions({ posts, tasks, ideas, perms, tasksOn, now }: { posts: Post[] | null; tasks: Pick<TaskDto, "id" | "title">[] | null; ideas: Pick<Opportunity, "status" | "decision">[] | null; perms: readonly string[]; tasksOn: boolean; now: Date }): Decision[] {
+  const at = (p: Post) => (p.scheduledFor ? Date.parse(p.scheduledFor) : Infinity);
+  // Soonest date first, undated last (two undated ones: Infinity - Infinity is NaN, so compare instead).
+  const dated = [...(posts ?? [])].sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1));
+  const seen = new Set<string>();
+  const postsWhere = (test: (p: Post) => boolean, why: string): Decision[] =>
+    dated.filter((p) => !seen.has(p.id) && test(p)).map((p) => {
+      seen.add(p.id);
+      return { key: `post-${p.id}`, icon: CalendarDays, title: p.title, why, open: { view: { kind: "content", id: p.id } } };
+    });
+  const approvals = perms.includes("content.approve") ? postsWhere((p) => p.status === "AWAITING_APPROVAL", "Post waiting for approval") : [];
+  const reviews = tasksOn ? (tasks ?? []).map((t): Decision => ({ key: `task-${t.id}`, icon: ListChecks, title: t.title, why: "Task waiting for your review", open: { view: { kind: "task", id: t.id } } })) : [];
+  const blocked = postsWhere((p) => isBlocked(p), "Post stuck on a problem");
+  const overdue = postsWhere((p) => isOverdue(p, now), "Post past its date");
+  const fresh = perms.includes("content.create") ? (ideas ?? []).filter((o) => o.status === "NEW" && o.decision === "RECOMMEND").length : 0;
+  const toDecide: Decision[] = fresh ? [{ key: "ideas", icon: Compass, title: "Decide on new post ideas", why: `${fresh} recommended`, open: { panel: "ideas" } }] : [];
+  return [...approvals, ...reviews, ...blocked, ...overdue, ...toDecide].slice(0, MAX_SHOWN);
+}
+
+type Open = { onOpen: (v: View) => void; onShowPanel: (id: PanelId) => void };
+
+/** "Your next decisions", at the top of Today & agents. Nothing at all when nothing waits, or while it loads. */
+export function DecisionsBox({ base, perms, tasksOn, ...open }: { base: string; perms: readonly string[]; tasksOn: boolean } & Open) {
+  const posts = useBrandData(base, "content", pickPosts as (d: never) => ContentItem[]).data;
+  const ideas = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]).data;
+  const tasks = useJob(`${base}/tasks?view=today`, { pick: pickApprovals as (d: never) => TaskDto[], intervals: JOB_INTERVALS.tasks, off: !tasksOn }).data;
+  return <DecisionsList decisions={nextDecisions({ posts, tasks, ideas, perms, tasksOn, now: new Date() })} {...open} />;
+}
+
+export function DecisionsList({ decisions, onOpen, onShowPanel }: { decisions: Decision[] } & Open) {
+  if (!decisions.length) return null;
+  return (
+    <section aria-labelledby="decisions-h" className="mx-5 mt-5 rounded-inset bg-muted p-2">
+      <h2 id="decisions-h" className="px-3 pb-1 pt-2 text-section">
+        Your next decisions
+      </h2>
+      <ul>
+        {decisions.map(({ key, icon: Icon, title, why, open }) => (
+          <ListRow
+            key={key}
+            onSelect={() => ("view" in open ? onOpen(open.view) : onShowPanel(open.panel))}
+            leading={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+            meta={why}
+            trailing={<ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />}
+            className="hover:bg-card"
+          >
+            <span className="line-clamp-2 text-label-strong">{title}</span>
+          </ListRow>
+        ))}
+      </ul>
+    </section>
+  );
+}

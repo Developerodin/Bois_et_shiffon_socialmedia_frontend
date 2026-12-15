@@ -68,6 +68,9 @@ export async function startRun(workspaceId: string, brandId: string, agentKey: s
   );
 }
 
+/** The brand's latest `limit` events, oldest first: for a shared poll (useJob). fetchEvents tails the log instead. */
+export const eventsUrl = (brandBase: string, limit: number) => `${brandBase}/agent-events?limit=${limit}`;
+
 export function fetchEvents(
   workspaceId: string,
   brandId: string,

@@ -12,6 +12,7 @@ import {
   Compass,
   ExternalLink,
   FileText,
+  Folder,
   Gauge,
   LineChart,
   ListChecks,
@@ -40,6 +41,11 @@ import { Button } from "@/components/ui/button";
 import { Findings, Score } from "@/components/performance/audit-board";
 import { CompetitorView } from "@/components/workspace/competitors-panel";
 import { PLAN_IDEAS_PATHS } from "@/lib/ideas-filter";
+import { ActivityStrip } from "@/components/workspace/activity-strip";
+import { DecisionsBox } from "@/components/workspace/decisions-box";
+import { FeedItem } from "@/components/agents/feed-item";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListRow } from "@/components/ui/list-row";
 import { ContentView, IdeasPanel, LoadFailed, LoadGate, StageQueue, useBrandData, type ContentItem, type Opportunity } from "@/components/workspace/content-panels";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { Peek } from "@/components/workspace/peek";
@@ -55,7 +61,7 @@ import { usePeek, type PeekItem } from "@/components/workspace/use-peek";
 import { reelHref } from "@/components/reels/href";
 import { Markdown } from "@/components/context/markdown";
 import { PanelLayout, type PanelDef, type Preset } from "@/components/workspace/panel-layout";
-import { NAV } from "@/lib/nav";
+import { AGENT_PERSONA, NAV, personaLabel, type AgentKey } from "@/lib/nav";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -428,6 +434,8 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
       title: "Today & agents",
       icon: <ScanSearch />,
       render: () => (
+        <>
+          <DecisionsBox base={base} perms={perms} tasksOn={tasksOn && perms.includes("tasks.read")} onOpen={open} onShowPanel={revealPanel} />
           <Home
             workspaceId={workspaceId}
             base={base}
@@ -454,6 +462,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
             digestOn={digestOn}
             planned={planned}
           />
+        </>
       ),
     },
     {
@@ -566,6 +575,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
       <h1 className="sr-only">Overview</h1>
       {/* A competitor opens on the Competitors page, its home now; the rest open in this peek. */}
       {rKey && topSlot && createPortal(<RecentMenu storageKey={rKey} base={base} docs={docs} agents={agents} canAgents={canAgents} onOpen={openRecent} />, topSlot)}
+      {canAgents && <ActivityStrip base={base} />}
       <div className="relative min-h-0 flex-1">
         <PanelLayout panels={panels} presets={PRESETS} storageKey="ws.layout.v1" focus={focus} revealRef={revealRef} onOpenInPeek={(id) => open({ kind: "panel", id })} previewing={view.kind === "panel" ? view.id : null} />
         {peek.shown && (
@@ -730,7 +740,7 @@ function ContextPane({
           ) : (
           <>
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-display text-lg font-medium">{brandName}</h2>
+            <h2 className="font-display text-card-title">{brandName}</h2>
             {canEdit && (
               <button type="button" onClick={() => { setSiteSaved(false); setEditing(true); }} aria-label="Edit business details" className="inline-block rounded py-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 Edit
@@ -757,13 +767,13 @@ function ContextPane({
           )}
           {!show.docs ? null : summary ? (
             <>
-              <p className="mt-3 line-clamp-4 text-sm leading-relaxed text-muted-foreground">{summary}</p>
+              <p className="mt-3 line-clamp-4 text-body text-muted-foreground">{summary}</p>
               <button type="button" onClick={() => onOpenDoc("product-information")} className="mt-1 rounded py-1 text-xs font-medium hover:underline pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 View more
               </button>
             </>
           ) : (
-            <p className="mt-3 text-sm text-muted-foreground">{researching && !product?.latest ? "Reading your website…" : "Your brand summary appears once Research has drafted the product document."}</p>
+            <p className="mt-3 text-body text-muted-foreground">{researching && !product?.latest ? "Reading your website…" : "Your brand summary appears once Research has drafted the product document."}</p>
           )}
           {/* Products left the sidebar (owner, 2026-12-14): its way in from the Overview. */}
           <Link href="/products" className="mt-1 block w-fit rounded py-1 text-xs font-medium hover:underline pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -777,8 +787,8 @@ function ContextPane({
         <section aria-labelledby="docs-h" className="px-5 py-4">
           {/* Wraps under the heading where the panel is narrow, rather than clipping the link. */}
           <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-            <h2 id="docs-h" className="flex items-center gap-2 text-sm font-semibold">
-              Documents <span className="rounded-badge bg-muted px-1.5 text-meta text-muted-foreground">{docs?.docs.filter((d) => d.latest).length ?? 0}</span>
+            <h2 id="docs-h" className="flex items-center gap-2 text-section">
+              Strategy documents <span className="rounded-badge bg-muted px-1.5 text-meta text-muted-foreground">{docs?.docs.filter((d) => d.latest).length ?? 0}</span>
             </h2>
             {/* Business context left the sidebar (owner, 2026-12-14): its page from here. */}
             <Link href="/context" className="whitespace-nowrap rounded py-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -786,40 +796,37 @@ function ContextPane({
             </Link>
           </div>
           <LoadGate ready={!!docs} failed={docsFailed} what="your documents" onRetry={onRetry} rows={2} className="mt-2">
-          {/* Rows bleed into the padding so their hover fills edge to edge while the text lines up with the headings. */}
-          <ul className="-mx-2 mt-2">
-            {(docs?.docs ?? []).map((d) => (
-              <li key={d.kind}>
-                <button
-                  type="button"
-                  onClick={() => onOpenDoc(d.kind)}
-                  disabled={!d.latest}
-                  className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent"
-                >
-                  <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className={cn("min-w-0 flex-1 truncate", !d.latest && "text-muted-foreground")}>{d.title}</span>
-                  {docBadge(d, researching)}
-                  {d.latest && <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />}
-                </button>
-              </li>
-            ))}
-            {docs?.docs.length === 0 && (
-              <li className="px-2 py-2 text-sm text-muted-foreground">No documents yet. Research drafts them from your website.</li>
-            )}
-          </ul>
+          {docs?.docs.length ? (
+            // Rows bleed into the padding so their text lines up with the headings.
+            <ul className="@container -mx-3 mt-2">
+              {docs.docs.map((d) => (
+                // A document not drafted yet has nothing to open: its row is plain text.
+                <ListRow key={d.kind} onSelect={d.latest ? () => onOpenDoc(d.kind) : undefined} leading={<Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}>
+                  {/* In a narrow panel the badge drops under the title and the chevron goes, so the title stays whole. */}
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className={cn("min-w-20 flex-1", !d.latest && "font-normal text-muted-foreground")}>{d.title}</span>
+                    {docBadge(d, researching)}
+                    {d.latest && <ChevronRight className="hidden size-4 text-muted-foreground @[16rem]:block" aria-hidden="true" />}
+                  </span>
+                </ListRow>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState variant="bare" icon={Folder} title="No documents yet" description="Research drafts them from your website." className="mt-3" />
+          )}
           </LoadGate>
         </section>
         )}
 
         {show.competitors && (
         <section aria-labelledby="comp-h" className="px-5 py-4">
-          <h2 id="comp-h" className="flex items-center gap-2 text-sm font-semibold">
+          <h2 id="comp-h" className="flex items-center gap-2 text-section">
             Competitors {reportsReady && <span className="rounded-badge bg-muted px-1.5 text-meta text-muted-foreground">{competitors.length}</span>}
           </h2>
           <LoadGate ready={reportsReady} failed={reportsFailed} what="competitors" onRetry={onRetry} rows={1} className="mt-2">
           {competitors.length ? (
             <>
-              <p className="mt-1 text-xs text-muted-foreground">Brands AI assistants recommend instead of you. Audit them on the{" "}<Link href="/competitors" className="rounded font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Competitors page</Link>.</p>
+              <p className="mt-1 text-meta text-muted-foreground">Brands AI assistants recommend instead of you. Audit them on the{" "}<Link href="/competitors" className="rounded font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Competitors page</Link>.</p>
               <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5">
                 {competitors.map((c) => (
                   <li key={c.name} className="flex min-w-0 items-center gap-2 text-sm">
@@ -838,7 +845,7 @@ function ContextPane({
 
         {show.accounts && (
         <section aria-labelledby="conn-h" className="px-5 pb-6 pt-4">
-          <h2 id="conn-h" className="text-sm font-semibold">
+          <h2 id="conn-h" className="text-section">
             Accounts
           </h2>
           <LoadGate ready={!!connections} failed={connectionsFailed} what="your accounts" onRetry={onRetry} rows={1} className="mt-2">
@@ -1527,25 +1534,30 @@ function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { 
   const ps = tab === "seo" ? ((report?.metrics.pageSpeed as PageSpeed | null) ?? null) : null;
   const questions = tab === "geo" ? ((report?.metrics.questions ?? []) as { question: string; mentioned: boolean; branded?: boolean }[]) : [];
   return (
-    <div className="flex flex-col gap-4 p-4">
+    <div className="flex flex-col gap-4 p-5">
       <SegmentedRadios label="Report" name="analytics-report" variant="solid" value={tab} onChange={setTab} options={[{ value: "seo", label: "SEO" }, { value: "geo", label: "AI visibility (GEO)" }]} />
       <LoadGate ready={!!reports} failed={failed} what="your reports" onRetry={onRetry} rows={2}>
       {!report ? (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-sm text-muted-foreground">No {tab === "seo" ? "SEO" : "GEO"} report yet.</p>
-          <Button size="sm" variant="secondary" onClick={() => onOpenAgent(tab)}>
-            Run the {tab === "seo" ? "SEO" : "GEO"} agent
-          </Button>
-        </div>
+        <EmptyState
+          variant="bare"
+          icon={Gauge}
+          title={`No ${tab === "seo" ? "SEO" : "GEO"} report yet`}
+          description={tab === "seo" ? "It scores your website's search health and lists what to fix." : "It shows whether AI assistants recommend you, and who they name instead."}
+          action={
+            <Button size="md" variant="outline" onClick={() => onOpenAgent(tab)}>
+              Run the {tab === "seo" ? "SEO" : "GEO"} agent
+            </Button>
+          }
+        />
       ) : (
         <>
           <div className="flex items-end justify-between gap-3">
             <Score label="out of 100" value={report.score} big />
-            <span className="text-xs text-muted-foreground">Last run {timeAgo(report.createdAt)}</span>
+            <span className="text-meta text-muted-foreground">Last run {timeAgo(report.createdAt)}</span>
           </div>
           {ps && (
             <div className="rounded-xl border border-border p-4">
-              <p className="text-xs font-medium text-muted-foreground">PageSpeed on mobile</p>
+              <p className="text-section text-muted-foreground">PageSpeed on mobile</p>
               <div className="mt-3 grid grid-cols-4 gap-2">
                 <Score label="Performance" value={ps.performance} />
                 <Score label="Accessibility" value={ps.accessibility} />
@@ -1553,7 +1565,7 @@ function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { 
                 <Score label="SEO" value={ps.seo} />
               </div>
               {ps.lcpMs != null && (
-                <p className="mt-3 text-xs text-muted-foreground">
+                <p className="mt-3 text-meta text-muted-foreground">
                   Main image appears after {(ps.lcpMs / 1000).toFixed(1)} s (target under 2.5 s)
                   {ps.cls != null ? `, layout shift ${ps.cls.toFixed(2)} (target under 0.1)` : ""}.
                 </p>
@@ -1573,8 +1585,8 @@ function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { 
               ))}
             </ul>
           )}
-          {questions.length > 0 && <p className="text-xs text-muted-foreground">Green: mentioned · Amber: not mentioned · Grey: names the brand</p>}
-          <p className="text-sm leading-relaxed">{report.summary}</p>
+          {questions.length > 0 && <p className="text-meta text-muted-foreground">Green: mentioned · Amber: not mentioned · Grey: names the brand</p>}
+          <p className="text-body">{report.summary}</p>
           <Findings findings={report.findings as Parameters<typeof Findings>[0]["findings"]} />
         </>
       )}
@@ -1652,53 +1664,56 @@ function AgentsFeed({
       setBusy(null);
     }
   }
+  const shown = built.length + planned.length;
   return (
-    <ul className="divide-y divide-border">
-      {error && (
-        <li role="alert" className="px-4 py-2 text-sm text-destructive">
-          {error}
-        </li>
-      )}
+    <div className="@container p-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pb-1 pt-2">
+        <p className="min-w-40 flex-1 text-meta text-muted-foreground">Review before anything is sent, published or assigned.</p>
+        {agents && <span className="shrink-0 rounded-badge bg-muted px-2 py-0.5 text-meta font-medium">{shown} {shown === 1 ? "agent" : "agents"}</span>}
+      </div>
+      {error && <p role="alert" className="px-3 py-2 text-sm text-destructive">{error}</p>}
       {(!agents || agentsFailed) && (
-        <li className="px-4 py-3">
+        <div className="px-3 py-2">
           <LoadGate ready={!!agents} failed={agentsFailed} what="your agents" onRetry={onRetry} rows={2} />
-        </li>
+        </div>
       )}
-      {agents && built.length === 0 && <li className="px-4 py-3 text-sm text-muted-foreground">No agents are set up for this business yet.</li>}
-      {built.map((a) => {
-        const meta = AGENT_META[a.key] ?? { icon: ScanSearch, tint: "text-primary-strong" };
-        const Icon = meta.icon;
-        const running = a.lastRun?.status === "RUNNING" || a.lastRun?.status === "QUEUED";
-        return (
-          <li key={a.key} className="flex items-center gap-3 px-4 py-3.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted">
-              <Icon className={cn("size-4", meta.tint)} aria-hidden="true" />
-            </span>
-            <button type="button" onClick={() => onOpen({ kind: "agent", key: a.key })} className="min-w-0 flex-1 text-left">
-              <span className="block text-sm font-semibold">{a.name} agent</span>
-              <span className={cn("block truncate text-xs", a.lastRun?.status === "FAILED" ? "text-destructive" : "text-muted-foreground")}>{feedLine(a.key, a, reports, docs)}</span>
-            </button>
-            {(canRun || running) && (
-              <FeedRunButton workspaceId={workspaceId} agent={a} disabled={!canRun || running || busy === a.key} spinning={running || busy === a.key} onRun={() => run(a.key)} />
-            )}
-          </li>
-        );
-      })}
-      {planned.map((p) => (
-        <li key={p.key} className="flex items-center gap-3 px-4 py-3.5">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted">
-            <p.icon className="size-4 text-muted-foreground" aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold">{p.name} agent</span>
-            <span className="block truncate text-xs text-muted-foreground">{p.persona}</span>
-          </span>
-          <span className="flex items-center gap-1 rounded-badge border border-border px-2 py-0.5 text-xs text-muted-foreground">
-            <Lock className="size-3" aria-hidden="true" /> Soon
-          </span>
-        </li>
-      ))}
-    </ul>
+      {agents && built.length === 0 && <EmptyState variant="bare" icon={ListChecks} title="No agents yet" description="No agents are set up for this business." className="px-3 py-3" />}
+      <ul>
+        {built.map((a) => {
+          const running = a.lastRun?.status === "RUNNING" || a.lastRun?.status === "QUEUED";
+          const persona = personaLabel(a.key);
+          return (
+            <FeedItem
+              key={a.key}
+              agent={persona ? AGENT_PERSONA[a.key] : null}
+              meta={persona ? `${persona} · ${a.name}` : a.name}
+              title={feedLine(a.key, a, reports, docs)}
+              failed={a.lastRun?.status === "FAILED"}
+              onOpen={() => onOpen({ kind: "agent", key: a.key })}
+              cue={a.lastRun?.status === "SUCCEEDED" ? "Review" : "Explore"}
+              trailing={
+                canRun || running ? (
+                  <FeedRunButton workspaceId={workspaceId} agent={a} disabled={!canRun || running || busy === a.key} spinning={running || busy === a.key} onRun={() => run(a.key)} />
+                ) : undefined
+              }
+            />
+          );
+        })}
+        {planned.map((p) => (
+          <FeedItem
+            key={p.key}
+            agent={p.key as AgentKey}
+            meta={p.persona}
+            title={p.name}
+            trailing={
+              <span className="flex items-center gap-1 rounded-badge bg-muted px-2 py-0.5 text-meta font-medium text-muted-foreground">
+                <Lock className="size-3" aria-hidden="true" /> Soon
+              </span>
+            }
+          />
+        ))}
+      </ul>
+    </div>
   );
 }
 

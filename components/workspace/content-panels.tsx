@@ -5,7 +5,8 @@ import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import Link from "next/link";
 import { postPreviewHref } from "@/components/workspace/post-editor/editor-access";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Eye, LayoutList, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Compass, ExternalLink, Eye, LayoutList, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -360,7 +361,11 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
           </div>
         ) : (
           <div className="flex flex-col items-start gap-3 p-4">
-            <p className="text-sm text-muted-foreground">{ideas.facets?.ideas ? "No open ideas. Switch to All to see past ones." : "No ideas yet. The Opportunities agent finds what to post about."}</p>
+            {ideas.facets?.ideas ? (
+              <p className="text-sm text-muted-foreground">No open ideas. Switch to All to see past ones.</p>
+            ) : (
+              <EmptyState variant="bare" icon={Compass} title="No ideas yet" description="The Opportunities agent finds what to post about." />
+            )}
             {perms.includes("agents.run") && (
               <Button size="sm" variant="secondary" onClick={onRunScout}>
                 {withPrice("Get ideas", scoutPrice)}
