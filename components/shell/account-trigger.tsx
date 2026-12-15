@@ -13,11 +13,14 @@ export type AccountPerson = {
   roleLabel?: string | null;
 };
 
-/** The sidebar's account row: the button that opens the account menu. Inside a DropdownMenu. */
-export function AccountTrigger({ name, email, image, roleLabel }: AccountPerson) {
+/** The sidebar's account row: the button that opens the account menu, inside a DropdownMenu; `plain`: only its looks, before hydration (UntilHydrated). */
+export function AccountTrigger({ name, email, image, roleLabel, plain = false }: AccountPerson & { plain?: boolean }) {
+  const Button = plain ? "button" : DropdownMenuTrigger;
   const initial = (name ?? email ?? "?").trim().charAt(0).toUpperCase();
   return (
-    <DropdownMenuTrigger
+    <Button
+      type="button"
+      aria-haspopup="menu"
       className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-2xl py-2 text-left hover:bg-muted active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring collapsed:justify-center"
     >
       {/* A photo if the account has one; otherwise the initial on lavender (V01). */}
@@ -33,6 +36,6 @@ export function AccountTrigger({ name, email, image, roleLabel }: AccountPerson)
         <span className="sr-only">, account menu</span>
       </span>
       <ChevronUp className="size-4 shrink-0 text-muted-foreground collapsed:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" />
-    </DropdownMenuTrigger>
+    </Button>
   );
 }

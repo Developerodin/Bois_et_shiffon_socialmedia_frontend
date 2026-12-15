@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({ pathname: "/admin" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) }));
+// Past hydration: the menu is a plain button before it (UntilHydrated).
+vi.mock("@/components/shell/until-hydrated", () => ({ UntilHydrated: ({ children }: { children?: ReactNode }) => children }));
 // The menu's contents open in a portal: render them in place.
 vi.mock("@/components/ui/dropdown-menu", () => {
   const Box = ({ children }: { children?: ReactNode }) => createElement("div", null, children);
