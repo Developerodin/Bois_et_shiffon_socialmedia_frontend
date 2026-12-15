@@ -22,7 +22,7 @@ export function SpendTables({ s, fx, platform }: { s: AdminSpend; fx: Fx; platfo
   const share = "The bars show each row’s share of AI spend.";
   return (
     <>
-      <div className="grid items-start gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         {platform ? (
           <Breakdown
             id="by-workspace"

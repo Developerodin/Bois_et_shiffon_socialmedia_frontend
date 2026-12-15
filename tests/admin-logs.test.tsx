@@ -64,7 +64,7 @@ describe("every log", () => {
   it.each([
     ["audit", "Kept for good."],
     ["events", "Kept 90 days."],
-    ["jobs", "Finished ones are kept 30 days, ones that gave up for good."],
+    ["jobs", "Finished jobs are kept 30 days; jobs that gave up are never deleted."],
     ["email", "Kept 30 days."],
   ] as const)("says how long the %s log is kept", async (kind, kept) => {
     expect(words(await view(kind, []))).toContain(kept);

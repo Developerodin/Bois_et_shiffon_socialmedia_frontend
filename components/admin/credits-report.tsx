@@ -42,11 +42,11 @@ export function CreditsReport({ c, period: { span, versus }, platform }: { c: Ad
         <OverviewStat label="Charges" value={c.uses.toLocaleString("en")} hint="Refunded ones left out" />
       </div>
 
-      <PageSection id="trend" title={title} description="Refunded charges are left out. A workspace with unlimited credits is charged nothing, so it adds charges but no credits.">
+      <PageSection id="trend" title={title} description="Refunded charges are left out. A workspace with unlimited credits is charged nothing, so it adds charges but no credits, and its failed runs count as charges too.">
         <DayChart bare points={c.days} title={title} unit="credits" total empty="No credits used in this period." />
       </PageSection>
 
-      <div className="grid items-start gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <Breakdown id="by-reason" title="What credits were used on" head={["Used on", "Charges", "Credits used"]} numeric={[1, 2]} empty="No credits used." rows={c.byReason.map((r) => [reason(r.reason), count(r.uses), count(r.used)])} />
         <Breakdown id="by-source" title="Where credits came from" head={["Source", "Credits added"]} numeric={[1]} empty="No credits added." rows={c.bySource.map((r) => [reason(r.reason), count(r.added)])} />
       </div>

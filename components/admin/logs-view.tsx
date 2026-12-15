@@ -10,8 +10,8 @@ const KINDS: { value: LogKind; label: string; about: string; kept?: string }[] =
   { value: "runs", label: "Agent runs", about: "Every agent run, who or what started it, and how it ended." },
   { value: "events", label: "Agent log", about: "The lines agents write as they work (the Agent Log people see in the app).", kept: `Kept ${LOG_KEPT_DAYS.events} days.` },
   { value: "calls", label: "AI calls", about: "Every AI call: task, tier and model, cost, speed, and whether the answer passed every check." },
-  { value: "jobs", label: "Jobs", about: "Work done in the background: syncs, posts going out, videos, mail.", kept: `Finished ones are kept ${LOG_KEPT_DAYS.jobs} days, ones that gave up for good.` },
-  { value: "email", label: "E-mail", about: "Every e-mail the app sends: to whom, what kind and whether it went. Never what it says.", kept: `Kept ${LOG_KEPT_DAYS.email} days.` },
+  { value: "jobs", label: "Jobs", about: "Work done in the background: syncs, posts going out, videos, mail.", kept: `Finished jobs are kept ${LOG_KEPT_DAYS.jobs} days; jobs that gave up are never deleted.` },
+  { value: "email", label: "E-mail", about: "Every e-mail the app sends: to whom, what kind and whether it went. Never what it says.", kept: `Kept ${LOG_KEPT_DAYS.email} days. A sent digest keeps no address, so searching for one doesn’t find it.` },
 ];
 const KEPT = "Kept for good.";
 
