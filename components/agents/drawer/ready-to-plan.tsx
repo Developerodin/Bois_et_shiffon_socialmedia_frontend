@@ -20,8 +20,8 @@ type Props = { base: string; perms: readonly string[]; onOpenPost: (id: string) 
 
 /**
  * "Ready to plan (n)", first in the Planner's panel: the shortlisted ideas, each with Scout's channels and "Plan post".
- * `n` is the server's count of those no workflow holds (what the Planner's card shows), never the loaded rows, and is
- * left out until it is read. An idea a workflow holds is listed without a button. Flag `scout-ideas`.
+ * `n` is the server's count of those no workflow holds (what the Planner's card shows) until every idea is loaded,
+ * then the rows' own, and is left out until it is read. An idea a workflow holds is listed without a button. Flag `scout-ideas`.
  */
 export function ReadyToPlan(props: Props) {
   return useFeatureOn("scout-ideas") ? <ReadyList {...props} /> : null;
@@ -35,8 +35,10 @@ function ReadyList({ base, perms, onOpenPost }: Props) {
     void refresh();
   }, [hide, refresh]);
   const { plan, dialog } = usePlanPost({ base, perms, onOpenPost, onPlanned, onMoved: refresh, focusId: HEADING });
-  const free = ideas.facets ? Math.max(0, ideas.facets.shortlistedFree - ideas.hiddenCount) : null;
-  const held = ideas.facets ? ideas.facets.shortlisted - ideas.facets.shortlistedFree : 0;
+  // Every idea loaded: counted from the rows, so the heading and the list can't disagree between two reads.
+  const rows = items && !ideas.hasMore ? items : null;
+  const free = rows ? rows.filter((o) => !o.inWorkflow).length : ideas.facets ? Math.max(0, ideas.facets.shortlistedFree - ideas.hiddenCount) : null;
+  const held = rows ? rows.filter((o) => o.inWorkflow).length : ideas.facets ? ideas.facets.shortlisted - ideas.facets.shortlistedFree : 0;
   return (
     <DrawerSection
       id={HEADING}

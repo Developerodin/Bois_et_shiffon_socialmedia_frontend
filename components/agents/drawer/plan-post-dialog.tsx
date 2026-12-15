@@ -102,7 +102,7 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
   }
   const posts = already ?? start?.posts ?? [];
   const planned = posts.length > 0;
-  useUnsavedGuard(!!rows && !planned && rowsChanged(rows, first));
+  useUnsavedGuard(!!rows && !planned && rowsChanged(rows, first), { bar: false });
   const close = () => !busy && guardedNavigate(onClose);
 
   // The calendar's own list, for "another post is there that day"; nothing is said while it can't be read.
@@ -164,8 +164,10 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
       if (code === "already_planned") setAlready(((e as ApiError).data as { posts?: IdeaPost[] } | undefined)?.posts ?? []);
       if (code && FIX_CHOICES.includes(code)) setLook(false);
       // The accounts as they are now; the other choices stay.
-      if (code === "bad_account") reload();
       const gone = e instanceof ApiError && e.status === 404;
+      // No clear answer (a lost connection, a server error): the first try may have worked. Read the idea's posts, so the
+      // window shows them instead of letting changed choices be sent as a retry of it.
+      if (code === "bad_account" || (!code && !gone)) reload();
       if (gone || (code && IDEA_MOVED.includes(code))) void onMoved();
       setError(code ? REFUSAL_TEXT[code] : gone ? "This idea is no longer there." : errorMessage(e, "Couldn't add it to the calendar. Try again: nothing is made twice."));
     }
@@ -186,7 +188,7 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
         {planned ? (
           <section aria-labelledby="plan-there-h" className="flex flex-col gap-3">
             <h3 id="plan-there-h" ref={headRef} tabIndex={-1} className="text-sm font-semibold outline-none">This idea is already on the calendar</h3>
-            <p className="text-sm text-muted-foreground">Open a post to change its date. To plan the idea again, cancel its posts first.</p>
+            <p className="text-sm text-muted-foreground">Open a post to change its date. To plan the idea again, open its posts and remove them from the calendar first.</p>
             <ul className="divide-y divide-border rounded-card border border-card-line bg-card">
               {posts.map((p) => (
                 <li key={p.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
@@ -289,7 +291,7 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
           </section>
         ) : null}
 
-        {error && !already && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {error && !already && !planned && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
           {look && !planned && !already ? (
             <>

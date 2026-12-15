@@ -12,13 +12,15 @@ import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { approveGate, approveIdeas, cancelWorkflow, retryWorkflow, useWorkflow } from "@/components/workflow/api";
+import { approveGate, approveIdeas, cancelWorkflow, retryWorkflow, useWorkflow, workflowUrl } from "@/components/workflow/api";
 import { PlanPostControls, type PlanEdit } from "@/components/workflow/plan-post-edit";
 import { WorkflowActivityFeed } from "@/components/workflow/workflow-activity-feed";
 import { WorkflowProgressLoading, WorkflowProgressView } from "@/components/workflow/workflow-progress";
+import { ChangeDateButton } from "@/components/workspace/post-date-field";
+import { BriefRows } from "@/components/workspace/post-review/brief-section";
 import { fetchShared, useBrandData } from "@/components/workspace/use-job";
 import { groupBy } from "@/lib/agent-drawer";
-import { calendarHref } from "@/lib/calendar-filter";
+import { calendarHref, isAwaiting } from "@/lib/calendar-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import type { Tone } from "@/lib/status";
@@ -35,6 +37,8 @@ const DECISION: Record<WorkflowIdeaView["decision"], { label: string; tone: "goo
 };
 const channelName = (c: string) => CHANNEL_LABEL[c] ?? c;
 // Module-level: useBrandData restarts its polling when `pick` changes.
+type WorkflowPost = { id: string; status: string; workflowId?: string | null };
+const pickPosts = (d: { items: WorkflowPost[] }) => d.items;
 const pickConns = (d: { connections: Connection[] }) => d.connections;
 
 /** The header's status pill: restrained, its colour on its dot only. */
@@ -135,7 +139,9 @@ function IdeasReview({ review, limit, kept, setKept, productsOf, setProductsOf, 
   );
 }
 
-/** The plan's or the briefs' posts, by channel: date, account, idea, products, and the brief's main lines once written.
+const CAN_EDIT: readonly string[] = ["content.create"];
+
+/** The plan's or the briefs' posts, by channel: date, account, idea, products, what it will say, and the whole brief once written.
  * `edit` (the plan, agents.run): each post can be changed or removed before approving. */
 function PostsReview({ review, input, accounts, fmt, edit }: { review: WorkflowReview; input: WorkflowView["input"]; accounts: Map<string, string>; fmt: BrandTimes["fmt"]; edit?: Omit<PlanEdit, "products"> }) {
   const product = new Map(review.products.map((p) => [p.id, p]));
@@ -152,16 +158,20 @@ function PostsReview({ review, input, accounts, fmt, edit }: { review: WorkflowR
               <li key={p.id} className="flex flex-col gap-1 px-3 py-2.5">
                 <p className="text-sm">{p.title}</p>
                 <p className="text-xs text-muted-foreground">
-                  {p.scheduledFor ? fmt(p.scheduledFor) : "No free day in the next 30 days"}
+                  {edit ? (
+                    // The server checks this person's right to it; a save answers with the workflow's own fresh read.
+                    <ChangeDateButton base={edit.base} item={p} perms={CAN_EDIT} text={p.scheduledFor ? fmt(p.scheduledFor) : "No free day in the next 30 days"} onSaved={() => void fetchShared(workflowUrl(edit.base, edit.w.id), true).catch(() => undefined)} />
+                  ) : p.scheduledFor ? fmt(p.scheduledFor) : "No free day in the next 30 days"}
                   {" · "}
                   {p.connectionId ? (accounts.get(p.connectionId) ?? "Connected account") : firstAccountPost(input, p.channel) ? FIRST_ACCOUNT : "Draft only or posted by hand"}
                   {p.ideaTitle ? ` · Idea: ${p.ideaTitle}` : ""}
                 </p>
-                {review.gate === "briefs" && p.brief && (p.brief.keyMessage || p.brief.cta) && (
-                  <p className="text-xs">
-                    {p.brief.keyMessage}
-                    {p.brief.cta ? <span className="text-muted-foreground"> · Call to action: {p.brief.cta}</span> : null}
-                  </p>
+                {review.gate === "plan" && p.brief?.angle && <BriefRows rows={[["What it will say", p.brief.angle]]} />}
+                {review.gate === "briefs" && p.brief && (
+                  <BriefRows
+                    rows={[["Goal", p.brief.goal], ["Audience", p.brief.audience], ["Message", p.brief.keyMessage], ["Call to action", p.brief.cta], ["Visual", p.brief.visual]]}
+                    questions={p.brief.questions}
+                  />
                 )}
                 {p.productIds.length > 0 ? (
                   <ul aria-label="Products" className="flex flex-wrap gap-1.5">
@@ -221,6 +231,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
 
   const gate = w ? gateOf(w.status) : null;
   // A post's account can be changed at the plan: the brand's connections (null when the role can't read them).
+  const posts = useBrandData(base, "content", pickPosts as (d: never) => WorkflowPost[], w?.status === "DONE").data;
   const conns = useBrandData(base, "connections", pickConns as (d: never) => Connection[], canRun && gate === "plan");
   const close = closeCopy(w?.status ?? "SCOUTING");
   const header = (
@@ -303,6 +314,8 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
   const canRetry = canRun && !!retry;
   // One black button: Approve or Try again when there is one, else the close button.
   const reviewDrafts = w.status === "DONE" && doneSummary(w).ready > 0;
+  // The first of its drafts opens beside the calendar; until the posts are read (or past the list's cap) only the filter.
+  const firstDraft = reviewDrafts ? posts?.find((p) => p.workflowId === workflowId && isAwaiting(p))?.id : undefined;
   const closeVariant = canApprove || canRetry || reviewDrafts ? "outline" : "default";
 
   return (
@@ -368,7 +381,8 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
                 <Button size="sm" variant={closeVariant} onClick={onClose} autoFocus={focusClose}>{close.button}</Button>
                 {reviewDrafts && (
                   <Button size="sm" asChild>
-                    <Link href={calendarHref({ status: "awaiting" })}>Review drafts</Link>
+                    {/* Closed as it goes: on the calendar the link changes only the address, and the dialog would stay over the post. */}
+                    <Link href={calendarHref({ status: "awaiting" }, firstDraft)} onClick={onClose}>Review drafts</Link>
                   </Button>
                 )}
                 {canRetry && retry && (

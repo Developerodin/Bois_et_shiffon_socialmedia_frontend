@@ -6,7 +6,7 @@ import { ProductCards, type ProductCardData } from "@/components/workspace/post-
 /** The brief fields the post view reads (the workflow's Brief writer, or "written by hand" in New post). */
 export type Brief = { goal?: string; audience?: string; keyMessage?: string; products?: string[]; cta?: string; visual?: string; questions?: string[]; angle?: string; written?: boolean };
 
-function BriefRows({ rows, questions }: { rows: readonly (readonly [string, string | undefined])[]; questions?: string[] }) {
+export function BriefRows({ rows, questions }: { rows: readonly (readonly [string, string | undefined])[]; questions?: string[] }) {
   return (
     <dl className="mt-3 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[8rem_1fr]">
       {rows.map(([k, v]) => (

@@ -38,8 +38,8 @@ export function startRows(s: IdeaPlanStart, zone: string): PlanRow[] {
 /** A time as typed in `zone`. */
 export const typeWall = (r: PlanRow, wall: string, zone: string): PlanRow => ({ ...r, wall, at: instantOf(wall, zone)?.toISOString() ?? null });
 
-/** The same instants shown in another zone; a field with no real time yet stays as typed. */
-export const showIn = (rows: readonly PlanRow[], zone: string): PlanRow[] => rows.map((r) => (r.at ? { ...r, wall: wallOf(r.at, zone) } : r));
+/** The same instants shown in another zone; a field with no real time yet stays as typed, read in the new zone. */
+export const showIn = (rows: readonly PlanRow[], zone: string): PlanRow[] => rows.map((r) => (r.at ? { ...r, wall: wallOf(r.at, zone) } : typeWall(r, r.wall, zone)));
 
 /** The rows against a fresh answer (an account went meanwhile): the choices stay; an account that is gone becomes the first one left. */
 export const withAccounts = (rows: readonly PlanRow[], s: IdeaPlanStart): PlanRow[] =>
@@ -78,7 +78,7 @@ export const REFUSAL_TEXT: Record<IdeaPlanRefusal, string> = {
   past_date: "One of the times has passed. Pick a later one.",
   bad_channel: "This idea can't be planned on one of these channels. Choose another.",
   bad_account: "One of the accounts is not connected any more. Check the accounts and try again.",
-  same_twice: "The same channel and account is in the list twice. Change one of them.",
+  same_twice: "The same channel is in the list twice. Choose another account for one of them, or remove it.",
 };
 /** The refusals about the choices, not the idea: the window goes back to them. */
 export const FIX_CHOICES: readonly IdeaPlanRefusal[] = ["past_date", "bad_channel", "bad_account", "same_twice"];

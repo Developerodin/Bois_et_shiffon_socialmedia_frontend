@@ -17,8 +17,10 @@ export type UnsavedOpts = {
   label?: string;
   save?: () => Promise<boolean | void> | boolean | void;
   discard?: () => void;
+  /** false: no bar for it (a form in a dialog: the bar would sit behind it). Closing it and leaving the page still ask. */
+  bar?: boolean;
 };
-export type UnsavedEntry = { owner: symbol; label: string; canSave: boolean; canDiscard: boolean };
+export type UnsavedEntry = { owner: symbol; label: string; canSave: boolean; canDiscard: boolean; /** Guarded, but not shown in the bar. */ noBar?: true };
 /** `returnFocus`: what had focus when the dialog opened, focused again when it closes (Radix can't: it opened from code). */
 type Prompt = { proceed: () => void; stay?: () => void; reload: boolean; returnFocus: Element | null };
 export type UnsavedState = {
@@ -61,7 +63,7 @@ export function setUnsaved(owner: symbol, value: boolean, read: () => UnsavedOpt
   if (value) {
     const o = read();
     const isNew = !dirty.has(owner);
-    dirty.set(owner, { entry: { owner, label: o?.label ?? "this editor", canSave: !!o?.save, canDiscard: !!o?.discard }, read });
+    dirty.set(owner, { entry: { owner, label: o?.label ?? "this editor", canSave: !!o?.save, canDiscard: !!o?.discard, ...(o?.bar === false ? { noBar: true as const } : {}) }, read });
     update(isNew ? { dismissed: false } : {});
   } else if (dirty.delete(owner)) {
     agreed.delete(owner);

@@ -122,7 +122,8 @@ export function UnsavedHost() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  const shown = entries.length > 0 && !dismissed;
+  const barred = entries.filter((e) => !e.noBar);
+  const shown = barred.length > 0 && !dismissed;
   // Kept after the prompt clears, for the dialog's close (its focus is put back once it has finished closing).
   const [returnFocus, setReturnFocus] = useState<Element | null>(null);
   if (prompt && prompt.returnFocus !== returnFocus) setReturnFocus(prompt.returnFocus);
@@ -161,7 +162,7 @@ export function UnsavedHost() {
             className="pointer-events-auto border-t border-border bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgb(0_0_0/0.06)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
           >
             <UnsavedBarView
-              entries={entries}
+              entries={barred}
               reload={reload}
               busy={busy}
               error={error}

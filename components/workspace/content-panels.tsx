@@ -23,7 +23,7 @@ import { ChannelCalendarHeader } from "@/components/social/channel-calendar-head
 import type { Conns } from "@/components/social/channel-connection";
 import { CHANNEL_PROVIDER, PROVIDER_NAME, channelCounts } from "@/lib/social-channels";
 import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
-import { AddDateButton, ChangeDateButton, PostDateRow } from "@/components/workspace/post-date-field";
+import { AddDateButton, ChangeDateButton, PostDateRow, removable, RemovePostButton } from "@/components/workspace/post-date-field";
 import { FromIdea } from "@/components/workspace/from-idea";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { AgentHeader } from "@/components/agents/agent-header";
@@ -279,7 +279,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
     if (leaves) hide([id]);
     try {
       await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
-      if (body.action === "shortlist") toast({ tone: "success", title: shortlistedText(1), action: { label: "Open Planner", onAction: () => openAgent("planner") } });
+      if (body.action === "shortlist" && compact) toast({ tone: "success", title: shortlistedText(1), action: { label: "Open Planner", onAction: () => openAgent("planner") } });
     } catch (e) {
       if (leaves) unhide([id]);
       setError(errorMessage(e, "Couldn't update that idea. Your role may not allow it."));
@@ -287,7 +287,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
       setActing((m) => { const n = new Map(m); n.delete(id); return n; });
       void refreshIdeas();
     }
-  }, [base, listed.status, hide, unhide, refreshIdeas, openAgent]);
+  }, [base, listed.status, compact, hide, unhide, refreshIdeas, openAgent]);
   const noop = useCallback(() => {}, []);
   // The parent's handlers, read through a ref, so the memoised cards get the same functions on every render.
   const opens = useRef({ onOpenPost, onOpenPosts });
@@ -662,7 +662,7 @@ export function ContentPanel({ base, perms, me, filter, onFilter, onOpen, select
         {channelHeader && <div className="w-full">{channelHeader}</div>}
         {viewSwitch}
         <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} className="w-full" />
-        <p className="text-sm text-muted-foreground">Nothing planned yet. Shortlist ideas, then run the Planner to fill your calendar.</p>
+        <p className="text-sm text-muted-foreground">Nothing planned yet. Shortlist an idea in Scout, then press Plan post on it in the Planner to choose its channels and dates.</p>
         <div className="flex flex-wrap gap-2">
           {planWithAgents("Plan posts", "secondary")}
           {newPost}
@@ -1233,7 +1233,7 @@ function nextStep(i: ContentItem, noVideo: boolean): Step | null {
   const step = agentStep(i);
   if (isHandReel(i) && (i.status === "PLANNED" || i.status === "BRIEF_READY")) return { text: "Write the caption, then add your video. The agents don't make reels.", edit: "Write the caption" };
   if (isHandReel(i) && noVideo && i.latest && EDITABLE.includes(i.status))
-    return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : { text: "Next: add your video. The quality check and the approval come after it.", video: true };
+    return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : { text: "Next: add your video. It is checked again with the video, then goes to approval.", video: true };
   if (isHandReel(i) && step?.agent?.key === "creator") return { text: step.text, edit: step.edit };
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
@@ -1600,6 +1600,8 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
   }, [missing, base, id, tries]);
   const item = listed ?? (outside?.id === id ? outside : undefined);
   const found = !!item;
+  // Taken off the calendar from here: said so, where a post that is gone says it no longer exists.
+  const [removed, setRemoved] = useState<string | null>(null);
   useEffect(() => {
     if (item) onLoaded?.(item);
     // Once per post found, not on every poll of the list.
@@ -1661,7 +1663,9 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
 
   return (
     <div>
-      {!item ? (
+      {removed === id ? (
+        <p role="status" className="p-6 text-sm text-muted-foreground">Removed from the calendar.</p>
+      ) : !item ? (
         data ? (
           lookup === "done" ? (
             <p className="p-6 text-sm text-muted-foreground">This post no longer exists.</p>
@@ -1693,6 +1697,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
                   // The full Post Preview (its own page): the post as its platform shows it, at every status.
                   <PreviewLink id={item.id} channel={item.channel} className="font-medium text-foreground underline underline-offset-2 hover:text-primary-strong" />
                 )}
+                {removable(item, perms) && <RemovePostButton base={base} item={item} onRemoved={() => setRemoved(id)} />}
               </div>
             }
           />

@@ -191,14 +191,15 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
     });
     return () => cancelAnimationFrame(id);
   }, [collapsedKey, defaultCollapsed]);
-  // A workflow step finishing moves posts and ideas: read both lists again when the current workflow's status changes
+  // A workflow step finishing moves posts and ideas: read both lists again when the current workflow's status changes or it
+  // is no longer current (cancelled, dismissed)
   // (not on its first read), so the next step and "All stages completed" never rest on counts from before it.
   const wfStatus = workflow?.status;
   const seenStatus = useRef<string | undefined>(undefined);
   useEffect(() => {
     const before = seenStatus.current;
     seenStatus.current = wfStatus;
-    if (!canRead || !wfStatus || !before || before === wfStatus) return;
+    if (!canRead || !before || before === wfStatus) return;
     void Promise.all([fetchShared(`${base}/content`, true), fetchShared(ideasFacetsUrl(base, "review"), true)]).catch(() => undefined);
   }, [wfStatus, base, canRead]);
   const toggle = () => pickCollapsed(!collapsed);

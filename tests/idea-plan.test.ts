@@ -34,6 +34,12 @@ describe("the Plan post window's rows", () => {
     expect(rowsChanged([{ ...rows[0]!, on: false }], rows)).toBe(true);
   });
 
+  it("reads an hour the clocks skip again in the zone chosen next, where it is a real one", () => {
+    const row = typeWall({ channel: "FACEBOOK_POST", on: true, connectionId: "fb1", wall: "", at: null }, "2027-03-28T02:30", "Europe/Paris");
+    expect(row.at).toBeNull();
+    expect(showIn([row], "Asia/Kolkata")[0]).toMatchObject({ wall: "2027-03-28T02:30", at: "2027-03-27T21:00:00.000Z" });
+  });
+
   it("asks for the ticked channels only, and knows a time that has passed", () => {
     expect(planRequest("r-12345678", startRows(s, "Europe/Paris"))).toEqual({ requestId: "r-12345678", posts: [{ channel: "FACEBOOK_POST", connectionId: "fb1", scheduledFor: "2026-12-17T09:00:00.000Z" }] });
     const row = startRows(s, "Europe/Paris")[1]!;

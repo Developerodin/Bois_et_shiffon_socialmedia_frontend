@@ -1,4 +1,4 @@
-import { channelsOf, isBlocked, paidStoryUnwritten, type IdeaFacets } from "@/shared";
+import { channelsOf, isBlocked, isHandReel as handReel, paidStoryUnwritten, type IdeaFacets } from "@/shared";
 
 /**
  * The body of a plain Run from the web (the agent drawer, the Overview, the agents board, the chat's Start): that agent
@@ -72,7 +72,7 @@ type Post = { status: string; channel?: string; brief?: unknown; studio?: boolea
 const waitsForDraft = (p: Post) => p.status === "BRIEF_READY" && !p.studio && !p.workflowId && !isHandReel(p) && !paidStoryUnwritten({ channel: p.channel ?? "", brief: p.brief, written: !!p.latest });
 
 /** A Reel a person planned from an idea (server: chain.ts HAND_REEL): theirs to write and film, so no writing agent takes it. */
-export const isHandReel = (p: { brief?: unknown }): boolean => (p.brief as { handReel?: unknown } | null | undefined)?.handReel === true;
+export const isHandReel = (p: { brief?: unknown }): boolean => handReel(p.brief);
 /** Such a reel with nothing written yet: listed in the Planner's panel, so it doesn't vanish from the agents' lists. */
 const toWriteByHand = (p: { status: string; brief?: unknown }) => isHandReel(p) && (p.status === "PLANNED" || p.status === "BRIEF_READY");
 const waitsForPerson = (p: Post) => toWriteByHand(p) && !p.latest;

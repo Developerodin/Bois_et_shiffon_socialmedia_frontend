@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { CalendarClock, CircleAlert, LoaderCircle } from "lucide-react";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { errorMessage, request } from "@/components/settings/api";
+import { ConfirmDialog } from "@/components/settings/shared";
 import { useFeatureOn } from "@/components/shell/features";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -13,7 +14,7 @@ import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/
 import { READ_ONCE, STOP_GONE, useBrandZone } from "@/components/shell/brand-zone";
 import { TIME_INPUT_PROPS, typedTime } from "@/lib/time-input";
 import { bothTimes, browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, usableZone, wallIn, wallText, yourTime, yourTimeHint, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
-import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
+import { paidStoryUnwritten, postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
 export const PAST_DATE_HINT = "This date has passed. The post won't go out by itself on a past date: schedule it, or pick a new date.";
 
@@ -189,7 +190,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
       setInitial(wallIn(new Date(current), zone));
     }
   }
-  useUnsavedGuard(editing && wall !== initial);
+  useUnsavedGuard(editing && wall !== initial, { bar: !inDialog });
   useEffect(() => {
     if (!saved) return;
     const t = setTimeout(() => setSaved(null), 6000);
@@ -377,7 +378,7 @@ export function AddDateButton({ base, id, title, status, perms, onChanged }: { b
  * without one), which opens the same date form and set-date action as the opened post. Plain text when the post is out,
  * when this person can't change the date, and with the flag `scout-ideas` off.
  */
-export function ChangeDateButton({ base, item, perms, text }: { base: string; item: { id: string; title: string; status: string; scheduledFor: string | null }; perms: readonly string[]; text: string }) {
+export function ChangeDateButton({ base, item, perms, text, onSaved }: { base: string; item: { id: string; title: string; status: string; scheduledFor: string | null }; perms: readonly string[]; text: string; /** After a save, beside the posts list's own read. */ onSaved?: () => void }) {
   const on = useFeatureOn("scout-ideas");
   const [open, setOpen] = useState(false);
   if (!on || postDateRefusal(item.status, new Set(perms))) return <span>{text}</span>;
@@ -402,12 +403,49 @@ export function ChangeDateButton({ base, item, perms, text }: { base: string; it
           scheduledFor={item.scheduledFor}
           perms={perms}
           // The panels' posts list; the calendar's months are read again by the row itself.
-          onChanged={() => void fetchShared(`${base}/content`, true).catch(() => undefined)}
+          onChanged={() => {
+            void fetchShared(`${base}/content`, true).catch(() => undefined);
+            onSaved?.();
+          }}
           onDone={(saved, warnings) => {
             setOpen(false);
             if (saved) toast({ tone: warnings?.length ? "warning" : "success", title: saved, detail: [item.title, ...(warnings ?? []).map((w) => w.message)].join(". ") });
           }}
         />
     </DateDialog>
+  );
+}
+
+/** A post nobody has written yet, which a person may take off the calendar (the server's rule, removePlanned, decides). */
+export const removable = (p: { status: string; channel: string; brief?: unknown; studio?: boolean; latest?: unknown }, perms: readonly string[]) =>
+  perms.includes("content.create") && (p.status === "PLANNED" || p.status === "BRIEF_READY") && !p.latest && !p.studio && !paidStoryUnwritten({ channel: p.channel, brief: p.brief, written: false });
+
+/**
+ * "Remove from calendar" on an opened post that isn't written yet. It asks first; its idea goes back to "Ready to plan"
+ * when this was its last post. A refusal (written meanwhile, in a running workflow) shows in the dialog.
+ */
+export function RemovePostButton({ base, item, onRemoved }: { base: string; item: { id: string; title: string; opportunity?: { title: string } | null }; onRemoved: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="rounded-sm font-medium text-foreground underline underline-offset-2 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+        Remove from calendar
+      </button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Remove this post from the calendar?"
+        description={<>&ldquo;{item.title}&rdquo; isn&rsquo;t written yet.{item.opportunity ? " If it is the idea's only post, the idea goes back to Ready to plan in the Planner." : ""}</>}
+        confirmLabel="Remove from calendar"
+        onConfirm={async () => {
+          await request(`${base}/content/${encodeURIComponent(item.id)}`, { method: "POST", body: JSON.stringify({ action: "remove" }) });
+          void fetchShared(`${base}/content`, true).catch(() => undefined);
+          refetchShared(`${base}/content?`);
+          refetchShared(`${base}/opportunities`);
+          toast({ tone: "success", title: "Removed from the calendar", detail: item.title });
+          onRemoved();
+        }}
+      />
+    </>
   );
 }
