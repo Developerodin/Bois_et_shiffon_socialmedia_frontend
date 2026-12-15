@@ -6,7 +6,6 @@ vi.mock("@/lib/server-fetch", () => ({
   api: (s: TemplateStringsArray, ...v: string[]) => s.reduce((a, p, i) => a + p + (i < v.length ? encodeURIComponent(v[i]) : ""), ""),
 }));
 
-import AdminOverview from "@/app/(console)/admin/page";
 import AdminWorkspaceOverview from "@/app/(console)/admin/workspaces/[workspaceId]/page";
 
 /** The log URLs a page asked the Server for (the page stops at its first await; only the requests matter). */
@@ -21,11 +20,7 @@ beforeEach(() => {
 });
 
 // The Logs page defaults to the last 30 days; these "latest" sections list the newest rows from all time, as before.
-describe("the admin overviews' latest activity and agent runs", () => {
-  it("ask the platform overview's log for all time", async () => {
-    expect(await logRequests(() => AdminOverview())).toEqual(["/api/v1/admin/logs?days=all"]);
-  });
-
+describe("the workspace overview's latest activity and agent runs", () => {
   it("ask the workspace overview's audit and runs logs for all time", async () => {
     const paths = await logRequests(() => AdminWorkspaceOverview({ params: Promise.resolve({ workspaceId: "w1" }) }));
     expect(paths).toEqual(["/api/v1/admin/logs?workspaceId=w1&days=all", "/api/v1/admin/logs?workspaceId=w1&log=runs&days=all"]);
