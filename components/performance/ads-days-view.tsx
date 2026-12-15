@@ -9,6 +9,7 @@ import { headlineMoney, money, Stat } from "@/components/data/shared";
 import { ChartCard } from "@/components/data/trend-panel";
 import { AdsPairCharts } from "@/components/performance/ads-pair-charts";
 import { adsShortReason, adsTrend, campaignParam, campaignQuery, closeHow, DEFAULT_SORT, parseCampaignParam, partialKey, partialNote, partialShort, pickCurrency, purchasesFormat, roasPartialName, sortRows, syncedFrom, tableRows, withoutCampaign, type CampaignRef, type DayFigureKey, type DaySort } from "@/components/performance/ads-days";
+import { CampaignCreatives } from "@/components/performance/ads-creatives";
 import { CampaignTargeting } from "@/components/performance/ads-targeting";
 import { CampaignProducts } from "@/components/performance/ads-products";
 import { AD_WORDS } from "@/shared";
@@ -315,6 +316,7 @@ export function CampaignPeek({ base, range, campaigns, open, onClose }: { base: 
       </PeekSlot>
       <div className="@container flex flex-col gap-6 px-5 py-4 max-sm:px-3">
         <CampaignTargeting key={`targeting:${campaignParam(ref)}`} base={base} campaign={ref} />
+        {ref.platform === "META" ? <CampaignCreatives key={`creatives:${campaignParam(ref)}`} base={base} campaign={ref} range={range} /> : null}
         {ref.platform === "GOOGLE" ? <CampaignProducts key={`products:${campaignParam(ref)}`} base={base} campaign={ref} /> : null}
         <CampaignDays key={campaignParam(ref)} base={base} campaign={ref} range={range} listed={!!row && row.campaignId === ref.campaignId} />
       </div>
