@@ -21,11 +21,11 @@ const ROUTES: Record<string, string> = {
   "social-analytics": "/social/analytics",
   calendar: "/calendar",
   tasks: "/tasks",
-  "tasks-board": "/tasks?view=board",
   projects: "/projects",
   performance: "/performance",
   competitors: "/competitors",
   crm: "/crm",
+  "crm-pipeline": "/crm?tab=pipeline",
   context: "/context",
   connections: "/connections",
   "settings-connections": "/settings?tab=connections",
@@ -51,6 +51,7 @@ async function open(page: Page, url: string) {
   // The sidebar's own default by width, whatever an earlier visit saved.
   await page.addInitScript(() => localStorage.removeItem("nav.sidebarCollapsed"));
   await page.goto(url, { waitUntil: "load" });
+  expect(new URL(page.url()).pathname, "signed in").not.toBe("/login");
   await loaded(page);
 }
 
@@ -91,16 +92,33 @@ test.describe("owner", () => {
     });
   }
 
-  test("post-drawer", async ({ page }) => {
-    const posts = await rows<{ id: string; status: string; title: string }>(page, "/", /\/content$/, (j) => (j as { items: [] }).items);
+  // Layouts kept in the browser, not in the address.
+  for (const [name, url, role, label] of [
+    ["tasks-board", "/tasks", "radio", "Board"],
+    ["tasks-calendar", "/tasks", "radio", "Calendar"],
+    ["calendar-month", "/calendar", "tab", "Month"],
+  ] as const) {
+    test(name, async ({ page }) => {
+      await open(page, url);
+      // The radio itself is hidden under its label.
+      await page.locator("#content").getByRole(role, { name: label, exact: true }).click({ force: true });
+      await loaded(page);
+      await shoot(page, name);
+    });
+  }
+
+  test("post", async ({ page }) => {
+    const posts = await rows<{ id: string; status: string; title: string }>(page, "/", /^\/api\/.*\/content$/, (j) => (j as { items: [] }).items);
     const post = posts.filter((p) => p.status === "AWAITING_APPROVAL").sort((a, b) => a.title.localeCompare(b.title))[0];
     expect(post, "a seeded post awaiting approval").toBeTruthy();
-    await open(page, `/?content=${post.id}`);
-    await shoot(page, "post-drawer");
+    for (const [name, url] of [["post-drawer", `/?post=${post.id}`], ["post-edit", `/calendar/${post.id}/edit`], ["post-preview", `/calendar/${post.id}/preview`]]) {
+      await open(page, url);
+      await shoot(page, name);
+    }
   });
 
   test("task-drawer", async ({ page }) => {
-    const tasks = await rows<{ id: string; title: string }>(page, "/tasks", /\/tasks$/, (j) => (j as { tasks: [] }).tasks);
+    const tasks = await rows<{ id: string; title: string }>(page, "/tasks", /^\/api\/.*\/tasks$/, (j) => (j as { tasks: [] }).tasks);
     const task = [...tasks].sort((a, b) => a.title.localeCompare(b.title))[0];
     expect(task, "a seeded task").toBeTruthy();
     await open(page, `/tasks?task=${task.id}`);
