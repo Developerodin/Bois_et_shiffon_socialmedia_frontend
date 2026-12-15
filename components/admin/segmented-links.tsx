@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 export function SegmentedLinks({ label, options, value }: { label: string; options: { value: string; label: string; href: string }[]; value: string }) {
   const { ref, style, shown, pick } = useIndicator<HTMLDivElement>(value, "box");
   return (
-    <div ref={ref} role="group" aria-label={label} className="relative inline-flex flex-wrap items-center gap-1 rounded-full border border-border bg-card p-1">
-      <span aria-hidden="true" className="slide-indicator pointer-events-none absolute left-0 top-0 rounded-full bg-accent ring-1 ring-inset ring-control" style={style} />
+    <div ref={ref} role="group" aria-label={label} className="relative inline-flex w-fit flex-wrap items-center gap-1 rounded-control bg-muted p-1">
+      <span aria-hidden="true" className="slide-indicator pointer-events-none absolute left-0 top-0 rounded-inset bg-accent ring-1 ring-inset ring-control" style={style} />
       {options.map((o) => {
         const on = o.value === shown;
         return (
@@ -21,7 +21,7 @@ export function SegmentedLinks({ label, options, value }: { label: string; optio
             onClick={pick(o.value)}
             aria-current={on ? "true" : undefined}
             className={cn(
-              "relative rounded-full px-3 py-1 pointer-coarse:py-3.5 text-xs transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative rounded-inset px-3 py-1 pointer-coarse:py-3.5 text-xs transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted",
               on ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >

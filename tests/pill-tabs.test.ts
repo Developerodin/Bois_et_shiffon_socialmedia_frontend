@@ -39,6 +39,16 @@ describe("PillTabs", () => {
     expect(html).not.toContain("mask-image");
   });
 
+  it("sits on a muted track; the chosen tab has the accent and its outline, and a tab is 44 px tall on touch screens", () => {
+    const html = render("roles");
+    const strip = /^<div[^>]*class="([^"]*)"/.exec(html)![1];
+    expect(strip).toContain("rounded-control bg-muted p-1");
+    expect(strip).not.toContain("border");
+    const tags = buttons(html);
+    expect(tags.filter((b) => b.includes("bg-accent ring-1 ring-inset ring-control"))).toEqual([expect.stringContaining('id="settings-tab-roles"')]);
+    for (const b of tags) expect(b).toContain("pointer-coarse:min-h-11");
+  });
+
   it("scrolls the strip itself, never the page", () => {
     const src = fs.readFileSync(path.join(process.cwd(), "components/ui/pill-tabs.tsx"), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
     expect(src).not.toContain("scrollIntoView");

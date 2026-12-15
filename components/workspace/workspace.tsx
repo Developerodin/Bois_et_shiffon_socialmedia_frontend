@@ -1528,7 +1528,7 @@ function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { 
   const questions = tab === "geo" ? ((report?.metrics.questions ?? []) as { question: string; mentioned: boolean; branded?: boolean }[]) : [];
   return (
     <div className="flex flex-col gap-4 p-4">
-      <SegmentedRadios label="Report" name="analytics-report" value={tab} onChange={setTab} options={[{ value: "seo", label: "SEO" }, { value: "geo", label: "AI visibility (GEO)" }]} />
+      <SegmentedRadios label="Report" name="analytics-report" variant="solid" value={tab} onChange={setTab} options={[{ value: "seo", label: "SEO" }, { value: "geo", label: "AI visibility (GEO)" }]} />
       <LoadGate ready={!!reports} failed={failed} what="your reports" onRetry={onRetry} rows={2}>
       {!report ? (
         <div className="flex flex-col items-start gap-3">
