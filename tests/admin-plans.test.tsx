@@ -4,6 +4,8 @@ import type { AdminPlans } from "@/shared";
 
 const sf = vi.hoisted(() => ({ serverFetch: vi.fn() }));
 vi.mock("@/lib/server-fetch", () => ({ serverFetch: sf.serverFetch }));
+// What each link is told about loading ahead, which the real one doesn't leave in the page.
+vi.mock("next/link", () => ({ default: ({ prefetch, ...rest }: { prefetch?: boolean; href: string }) => <a data-prefetch={String(prefetch)} {...rest} /> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => "/admin/plans" }));
 
 import AdminPlansPage from "@/app/(console)/admin/plans/page";
@@ -36,7 +38,7 @@ describe("Plans & Billing", () => {
     const text = words(html);
     expect(text).toMatch(/Lisbon Ceramics Professional Active Renews 4 Jan 2021 200 36 164/);
     expect(text).toMatch(/Nordlicht Starter Canceled Started 5 Dec 2020 60 - 1,260/);
-    expect(html).toContain('href="/admin/workspaces/w1"');
+    expect(html).toContain('<a data-prefetch="false" href="/admin/workspaces/w1"');
     expect(html).toContain('aria-label="Change plan of Lisbon Ceramics"');
   });
 

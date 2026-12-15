@@ -33,14 +33,15 @@ it("starts on the plan it has, with nothing to confirm", () => {
 it("says what another plan does, credits included, before it can be confirmed", () => {
   const d = open("starter");
   pick(d, /Professional/);
-  for (const t of ["The Starter plan ends now", "starts a new 30-day period today", "200 credits are added now, on top of the 164 it has", "already added today", "No payment is taken"]) expect(d.textContent).toContain(t);
+  for (const t of ["The Starter plan ends now", "starts a new 30-day period today", "200 credits are added now, on top of the 164 it has", "on the day its period started adds nothing more", "00:00 UTC", "No payment is taken"]) expect(d.textContent).toContain(t);
   expect(within(d).getByRole("button", { name: "Change to Professional" })).toBeTruthy();
 });
 
 it("says what a first plan unlocks, with no word of one ending", () => {
   const d = open(null, 0);
   pick(d, /Starter/);
-  expect(d.textContent).toContain("make videos and generate its posts calendar");
+  expect(d.textContent).toContain("can make videos, reels and photoshoots, clone a voice, and plan posts and its calendar");
+  expect(d.textContent).toContain("Test workspaces with unlimited credits can do all of this without a plan.");
   expect(d.textContent).toContain("60 credits are added now, on top of the 0 it has");
   expect(d.textContent).not.toContain("ends now");
 });
@@ -48,7 +49,7 @@ it("says what a first plan unlocks, with no word of one ending", () => {
 it("says what canceling takes away at once and what stays", () => {
   const d = open("professional", 1);
   pick(d, /No plan/);
-  for (const t of ["The Professional plan ends now, not at the end of its period", "can’t make videos or generate its posts calendar", "The 1 credit it has stays"]) expect(d.textContent).toContain(t);
+  for (const t of ["The Professional plan ends now, not at the end of its period", "can’t make videos, reels or photoshoots, clone a voice, or plan posts and its calendar", "automatic monthly calendar stops too", "The 1 credit it has stays and can still be used for what doesn’t need a plan", "Test workspaces with unlimited credits can do all of this without a plan."]) expect(d.textContent).toContain(t);
   expect(within(d).getByRole("button", { name: "Cancel the plan" }).className).toContain("bg-destructive");
 });
 
@@ -97,4 +98,33 @@ it("opens clean after a refusal, and stays open while a change is under way", as
   d = screen.getByRole("dialog");
   expect(d.textContent).not.toContain("Couldn't change the plan");
   expect((within(d).getByRole("radio", { name: /Starter/ }) as HTMLInputElement).checked).toBe(true);
+});
+
+it("reads the page again once closed after a failure, as the change may have been saved", async () => {
+  stub(() => answer(503, { detail: "Can't reach the server right now." }));
+  const d = open("starter");
+  pick(d, /Professional/);
+  fireEvent.click(within(d).getByRole("button", { name: "Change to Professional" }));
+  await within(d).findByText("Can't reach the server right now.");
+  expect(router.refresh).not.toHaveBeenCalled(); // not yet: a changed row can move and take the message with it
+  fireEvent.keyDown(d, { key: "Escape" });
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+});
+
+it("doesn't read it again when it is closed without a try", () => {
+  fireEvent.keyDown(open("starter"), { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(router.refresh).not.toHaveBeenCalled();
+});
+
+it("keeps the choice that was sent while it is under way", async () => {
+  let done: (r: Response) => void = () => {};
+  stub(() => new Promise<Response>((r) => (done = r)));
+  const d = open("starter");
+  pick(d, /Professional/);
+  fireEvent.click(within(d).getByRole("button", { name: "Change to Professional" }));
+  pick(d, /No plan/);
+  done(answer(503, { detail: "Try again." }));
+  await within(d).findByText("Try again.");
+  expect((within(d).getByRole("radio", { name: /Professional/ }) as HTMLInputElement).checked).toBe(true);
 });

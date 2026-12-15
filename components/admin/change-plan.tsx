@@ -15,22 +15,31 @@ import type { AdminPlanOption } from "@/shared";
 const NONE = "";
 const credits = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "credit" : "credits"}`;
 
-/**
- * What the change does, in the order it matters. These are the server's rules (setPlan, server/services/subscriptions.ts):
- * change both together.
- */
+// The sentences below are the server's rules: change both together. What a plan unlocks is every caller of requirePlan;
+// the credits are setPlan and grantRef (server/services/subscriptions.ts).
+
+/** When a plan's credits are added, the same plan set again included (its credits are keyed by the UTC day its period starts). */
+const creditsAdded = (to: AdminPlanOption, balance: number) => [
+  `${credits(to.credits)} are added now, on top of the ${balance.toLocaleString("en")} it has, and again at each renewal.`,
+  "Setting the same plan again on the day its period started adds nothing more. From the next day it adds its credits again. The day changes at 00:00 UTC.",
+];
+/** They skip the plan check and are never charged; the server doesn't say which workspaces they are. */
+const UNLIMITED = "Test workspaces with unlimited credits can do all of this without a plan.";
+
+/** What the change does, in the order it matters. */
 function effects(to: AdminPlanOption | null, from: string | null, balance: number): string[] {
   if (!to) {
     return [
       `The ${planName(from!)} plan ends now, not at the end of its period.`,
-      "From then on the workspace can’t make videos or generate its posts calendar.",
-      `The ${credits(balance)} it has ${balance === 1 ? "stays" : "stay"} and can still be used. No more plan credits are added.`,
+      "From then on the workspace can’t make videos, reels or photoshoots, clone a voice, or plan posts and its calendar. The automatic monthly calendar stops too.",
+      UNLIMITED,
+      `The ${credits(balance)} it has ${balance === 1 ? "stays" : "stay"} and can still be used for what doesn’t need a plan, such as site audits. No more plan credits are added.`,
     ];
   }
   return [
-    ...(from ? [`The ${planName(from)} plan ends now.`] : ["The workspace can make videos and generate its posts calendar."]),
+    ...(from ? [`The ${planName(from)} plan ends now.`] : ["The workspace can make videos, reels and photoshoots, clone a voice, and plan posts and its calendar. The automatic monthly calendar runs too, where it is turned on.", UNLIMITED]),
     `${planName(to.id)} starts a new 30-day period today and renews by itself until you change or cancel it.`,
-    `${credits(to.credits)} are added now, on top of the ${balance.toLocaleString("en")} it has, and again at each renewal. If this plan’s credits were already added today, they aren’t added twice.`,
+    ...creditsAdded(to, balance),
     "No payment is taken: payments aren’t recorded here yet.",
   ];
 }
@@ -38,7 +47,7 @@ function effects(to: AdminPlanOption | null, from: string | null, balance: numbe
 /** Change or cancel one workspace's plan, with what that does said before it is confirmed. `plan`: the active one, or null. */
 export function ChangePlan({ workspace, plan, credits: balance, plans }: { workspace: { id: string; name: string }; plan: string | null; credits: number; plans: AdminPlanOption[] }) {
   const router = useRouter();
-  const { ask, run, key, dialog } = useAsk();
+  const { ask, run, sending, key, dialog } = useAsk();
   const [choice, setChoice] = useState(plan ?? NONE);
   const same = choice === (plan ?? NONE);
   const to = plans.find((p) => p.id === choice) ?? null;
@@ -77,7 +86,7 @@ export function ChangePlan({ workspace, plan, credits: balance, plans }: { works
           legend="Plan"
           name="plan"
           value={choice}
-          onChange={setChoice}
+          onChange={(v) => sending() || setChoice(v)}
           options={[...plans.map((p) => ({ value: p.id, title: planName(p.id), description: `${credits(p.credits)} every 30 days` })), { value: NONE, title: "No plan", description: "No plan credits" }]}
         />
         {/* Read out as the choice changes. */}
