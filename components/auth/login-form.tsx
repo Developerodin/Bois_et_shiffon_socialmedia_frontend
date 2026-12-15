@@ -16,7 +16,7 @@ const ERRORS: Record<string, string> = {
   unavailable: "We couldn't check your sign-in just now. Try again in a moment.",
   rate_limited: "Too many sign-in attempts. Wait 15 minutes and try again.",
   google_unverified: "Google didn't confirm this email address. Use a verified Google account or sign in with email.",
-  disabled: "This account is disabled. Ask a workspace owner to restore it.",
+  disabled: "This account is suspended. Contact support to restore it.",
   AccessDenied: "Google sign-in was cancelled or not allowed for this account.",
   OAuthAccountNotLinked: "This email already has an account. Sign in with email and password.",
   OAuthCallbackError: "Google sign-in didn't complete. Try again.",

@@ -36,7 +36,7 @@ describe("redirectErrorMessage (?error= from Auth.js)", () => {
     expect(redirectErrorMessage("MissingCSRF")).toBe("Sign-in didn't complete. Try again.");
   });
   it("known errors keep their message", () => {
-    expect(redirectErrorMessage("disabled")).toBe("This account is disabled. Ask a workspace owner to restore it.");
+    expect(redirectErrorMessage("disabled")).toBe("This account is suspended. Contact support to restore it.");
   });
   it("no error, no message", () => {
     expect(redirectErrorMessage(undefined)).toBeNull();
