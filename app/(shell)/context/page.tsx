@@ -18,7 +18,7 @@ export default async function ContextPage() {
           headingLevel="h1"
           size="hero"
           icon={Library}
-          eyebrow="Brand context"
+          eyebrow="Business context"
           title="No brand yet. Add one and the agents get to work."
           description="Give us a name and a website. The Research agent drafts five strategy documents; you review them, and agents work from the latest version."
         />
@@ -41,7 +41,7 @@ export default async function ContextPage() {
           headingLevel="h1"
           size="hero"
           icon={Library}
-          eyebrow="Brand context"
+          eyebrow="Business context"
           title="Your role doesn't include the business context."
           description="Ask someone who manages this brand if you need it."
         />

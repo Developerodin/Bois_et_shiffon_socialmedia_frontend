@@ -39,6 +39,8 @@ describe("Business context", () => {
     expect(screen.getByRole("link", { name: "example.fr" })).toBeTruthy();
     const list = within(screen.getByRole("navigation", { name: "Source documents" }));
     expect(list.getAllByRole("button").map((b) => b.getAttribute("aria-current"))).toEqual(["true", null]);
+    // Its status is part of the name, though the badge sits beside the button.
+    expect(list.getByRole("button", { name: /^Brand voice\s*, In use$/ })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Product information" })).toBeTruthy();
   });
 
@@ -56,6 +58,7 @@ describe("Business context", () => {
     expect(await block.findByText("Five")).toBeTruthy();
     expect(block.queryByText("Six")).toBeNull();
     expect(block.getByText("and 1 more")).toBeTruthy();
+    expect(request.mock.calls.filter(([url]) => url.endsWith("/competitors"))).toHaveLength(1);
     expect(block.getByRole("link", { name: "Manage competitors" }).getAttribute("href")).toBe("/competitors");
   });
 });

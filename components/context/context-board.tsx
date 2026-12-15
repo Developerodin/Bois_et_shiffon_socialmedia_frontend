@@ -324,9 +324,11 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
                       selected={d.kind === current?.kind}
                       onSelect={() => choose(d.kind)}
                       leading={<Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
-                      trailing={<DocStateBadge entry={d} />}
+                      trailing={<span aria-hidden="true" className="flex"><DocStateBadge entry={d} /></span>}
                     >
                       {d.title}
+                      {/* The badge sits beside the button: its words go in the button's name too. */}
+                      <span className="sr-only">, {docState(d).label}</span>
                     </ListRow>
                   ))}
                 </ul>

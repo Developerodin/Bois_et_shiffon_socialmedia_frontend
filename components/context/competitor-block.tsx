@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { brandBase } from "@/components/languages/languages";
@@ -12,13 +13,16 @@ const pickCompetitors = (d: unknown) => (d as CompetitorsListDto).competitors;
 
 /**
  * The tracked competitors by name, read-only; they are managed on /competitors. Mount it only for someone who may see
- * them (ContextBoard checks): it asks for the list as soon as it is mounted.
+ * them (ContextBoard checks): it reads the list once, when it is mounted. `off` stops the job's polling; the names
+ * rarely change while someone reads a document.
  */
 export function CompetitorBlock({ workspaceId, brandId }: { workspaceId: string; brandId: string }) {
   const { data, failed, reload } = useJob(`${brandBase(workspaceId, brandId)}/competitors`, {
     pick: pickCompetitors,
     intervals: JOB_INTERVALS.competitorsIdle,
+    off: true,
   });
+  useEffect(() => void reload(), [reload]);
   const more = (data?.length ?? 0) - SHOWN;
   return (
     <section aria-labelledby="context-competitors-h" className="flex flex-col gap-3 border-t border-border pt-5">
