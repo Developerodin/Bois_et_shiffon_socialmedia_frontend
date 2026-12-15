@@ -6,13 +6,13 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { postPreviewHref } from "@/components/workspace/post-editor/editor-access";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Compass, ExternalLink, Eye, LayoutList, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, Upload, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Compass, ExternalLink, Eye, LayoutList, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, Upload, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
@@ -1517,9 +1517,10 @@ function ShowOnCalendar({ id, at }: { id: string; at: string }) {
     router.push(`/calendar?${q.toString()}`, { scroll: false });
   };
   return (
-    <button type="button" onClick={go} className="w-fit rounded-sm font-medium text-foreground underline underline-offset-2 hover:text-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <Button type="button" variant="outline" size="sm" onClick={go} className="gap-1.5">
+      <CalendarDays aria-hidden />
       Show on calendar
-    </button>
+    </Button>
   );
 }
 
@@ -1691,11 +1692,11 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
             sections={sections}
             extra={readyPill && <StatusBadge tone={readyPill.tone} className="px-2">{readyPill.text}</StatusBadge>}
             dateAction={
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                {item.scheduledFor ? <ShowOnCalendar id={item.id} at={item.scheduledFor} /> : <AddDateButton base={base} id={item.id} title={item.title} status={item.status} perms={perms} onChanged={reload} />}
+              <div className="flex flex-wrap items-center gap-2">
+                {item.scheduledFor ? <ShowOnCalendar id={item.id} at={item.scheduledFor} /> : <AddDateButton base={base} id={item.id} title={item.title} status={item.status} perms={perms} onChanged={reload} className="h-8 px-3" />}
                 {previewOn && item.latest && (
                   // The full Post Preview (its own page): the post as its platform shows it, at every status.
-                  <PreviewLink id={item.id} channel={item.channel} className="font-medium text-foreground underline underline-offset-2 hover:text-primary-strong" />
+                  <PreviewLink id={item.id} channel={item.channel} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-1.5 [&_svg]:mx-0")} />
                 )}
                 {deletable(item, perms) && <DeletePostButton base={base} item={item} onDeleted={() => setDeleted(id)} />}
               </div>

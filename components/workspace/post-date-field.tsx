@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { CalendarClock, CircleAlert, LoaderCircle } from "lucide-react";
+import { CalendarClock, CircleAlert, LoaderCircle, Trash2 } from "lucide-react";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { ConfirmDialog } from "@/components/settings/shared";
@@ -13,6 +13,7 @@ import { toast } from "@/components/ui/toast";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
 import { READ_ONCE, STOP_GONE, useBrandZone } from "@/components/shell/brand-zone";
 import { TIME_INPUT_PROPS, typedTime } from "@/lib/time-input";
+import { cn } from "@/lib/utils";
 import { bothTimes, browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, usableZone, wallIn, wallText, yourTime, yourTimeHint, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
 import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
@@ -352,7 +353,7 @@ function DateDialog({ open, onOpenChange, trigger, title, description, children 
  * "Add date" for a post with none (the panel's header, opened from the calendar's No date strip): a small dialog with the
  * same date form and the same set-date action as the Date and time row. Shown only when this person can set the date now.
  */
-export function AddDateButton({ base, id, title, status, perms, onChanged }: { base: string; id: string; title: string; status: string; perms: readonly string[]; onChanged: () => void }) {
+export function AddDateButton({ base, id, title, status, perms, onChanged, className }: { base: string; id: string; title: string; status: string; perms: readonly string[]; onChanged: () => void; className?: string }) {
   const [open, setOpen] = useState(false);
   if (postDateMode(status) !== "free" || postDateRefusal(status, new Set(perms))) return null;
   return (
@@ -360,7 +361,7 @@ export function AddDateButton({ base, id, title, status, perms, onChanged }: { b
         open={open}
         onOpenChange={setOpen}
         trigger={
-          <Button type="button" variant="outline" size="sm" className="h-7 gap-1.5 px-2 text-xs pointer-coarse:h-11">
+          <Button type="button" variant="outline" size="sm" className={cn("h-7 gap-1.5 px-2 text-xs pointer-coarse:h-11", className)}>
             <CalendarClock aria-hidden className="size-3.5" />
             Add date
           </Button>
@@ -428,9 +429,10 @@ export function DeletePostButton({ base, item, onDeleted }: { base: string; item
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="rounded-sm font-medium text-destructive underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} className="gap-1.5 border-destructive/50 text-destructive hover:bg-destructive/10">
+        <Trash2 aria-hidden />
         Delete post
-      </button>
+      </Button>
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
