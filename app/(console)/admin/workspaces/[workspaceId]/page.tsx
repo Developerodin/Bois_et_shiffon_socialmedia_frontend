@@ -5,6 +5,7 @@ import { LogTable } from "@/components/admin/log-table";
 import { PlanCard } from "@/components/admin/plan-card";
 import { SpendChart } from "@/components/admin/spend-chart";
 import { fxOf, Section, Stat, withQuery, type Fx } from "@/components/admin/ui";
+import { PageSection } from "@/components/ui/page-section";
 import { consoleTitle } from "@/lib/console-title";
 import { api, serverFetch } from "@/lib/server-fetch";
 
@@ -44,9 +45,9 @@ export default async function AdminWorkspaceOverview({ params }: { params: Promi
         actions={d.plans ? <ChangePlan workspace={d.workspace} subscription={d.subscription} unlimited={d.unlimited} plans={d.plans} /> : undefined}
       />
 
-      <Section id="trend" title="Spend per day, last 30 days" description="AI calls plus other paid APIs. Hover a day for the split.">
+      <PageSection id="trend" title="Spend per day, last 30 days" description="AI calls plus other paid APIs. Hover a day for the split.">
         <SpendChart days={spend.days} fx={fx} title={`${d.workspace.name}: spend per day, last 30 days`} />
-      </Section>
+      </PageSection>
 
       <div className="flex flex-col gap-6">
         <Section id="activity" title="Latest activity">
