@@ -256,7 +256,12 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   /** For a dialog nothing on the page opened. After Radix's own return of focus, which finds no opener. */
   const focusHeading = () =>
     setTimeout(() => {
-      document.getElementById(FIRST_GROUP)?.focus();
+      const group = document.getElementById(FIRST_GROUP);
+      if (group) return group.focus();
+      // Closed before the list arrived: the list's title, so the place on the page isn't lost.
+      const title = document.getElementById("connections-h");
+      title?.setAttribute("tabindex", "-1");
+      title?.focus();
     }, 50);
 
   /** The list of a login's accounts closes: its login leaves the URL. Focus goes to the heading (nothing opened it). */
