@@ -30,7 +30,7 @@ import type { SpecChannel } from "@/shared";
 const READ_AFTER_MS = 150;
 
 /** What changes when the post does: the month's poll brings it, and the preview is then read again. */
-const revisionOf = (i: ContentItem) => [i.latest?.version, i.latest?.packageHash, i.latest?.check?.overall, i.latest?.review?.verdict, i.status, i.scheduledFor, i.publishIssue].join("|");
+const revisionOf = (i: ContentItem) => [i.latest?.version, i.latest?.packageHash, i.latest?.check?.overall, i.latest?.review?.verdict, i.status, i.scheduledFor, i.publishIssue, i.publishConnectionId, i.plannedBoardId].join("|");
 
 /** A YYYY-MM-DD day in words ("Wed 16 Dec"), whatever the viewer's zone. */
 const dayText = (day: string) => shortDay(`${day}T12:00:00Z`, "UTC");
@@ -121,7 +121,8 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
   const place = at < 0 ? itemCount(ids.length) : `Post ${at + 1} of ${ids.length}`;
   const channels = dayTabs(now.all).length;
   const filtered = Object.keys(filter).length > 0;
-  const monthHas = !!data && data.items.some((i) => i.scheduledFor && days.includes(zoneDay(new Date(i.scheduledFor), zone)));
+  // The product filter is the server's: what it hides isn't in the answer, so the month may have posts.
+  const monthHas = !!filter.product?.length || !!data && data.items.some((i) => i.scheduledFor && days.includes(zoneDay(new Date(i.scheduledFor), zone)));
   const arrows = (
     <span className="flex shrink-0 items-center gap-1">
       <StepButton label="Previous post" to={at <= 0 ? null : step(ids, now.id, -1)} onStep={pickPost} icon={<ChevronLeft aria-hidden className="size-4" />} />
@@ -236,7 +237,7 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
                 {actions && <span className="flex flex-wrap gap-2 @min-[1160px]/cal:hidden">{actions}</span>}
               </div>
               {now.elsewhere ? (
-                <p role="status" className="rounded-inset border border-border bg-muted px-4 py-3 text-sm">The post open in the review panel isn&rsquo;t in this list: it is in another month, has no date, or a filter hides it. Pick a post here to see it in both.</p>
+                <p role="status" className="rounded-inset border border-border bg-muted px-4 py-3 text-sm">The post open in the review panel isn&rsquo;t in this list: it may be in another month, have no date, be hidden by a filter, or no longer exist. Pick a post here to see it in both.</p>
               ) : item && !item.latest ? (
                 <NoDraft title={item.title} />
               ) : preview.load.state === "loading" ? (
@@ -245,7 +246,7 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
                 <LoadFailed what="the preview" message={preview.load.message} onRetry={preview.retry} />
               ) : item && shown ? (
                 <>
-                  <PostCanvas key={item.id} phone device="mobile" className="sm:py-6" data={shown} view={shown.version ?? null} name={previewAccount(shown)?.displayName ?? shown.brandName} failed={preview.failed} onFailed={preview.onFailed} nonce={preview.nonce} />
+                  <PostCanvas key={item.id} phone device="mobile" className="sm:py-6" data={shown} view={shown.version ?? null} name={accountOf(shown)?.displayName ?? shown.brandName} failed={preview.failed} onFailed={preview.onFailed} nonce={preview.nonce} />
                   <PostNotes data={shown} />
                 </>
               ) : (
@@ -374,10 +375,17 @@ function NoDraft({ title }: { title: string }) {
   );
 }
 
-const CARRIED: Record<string, string> = { SCHEDULED: "the version that is scheduled", PUBLISHING: "the version that is going out" };
+const CARRIED: Record<string, string> = { SCHEDULED: "the version that is scheduled", PUBLISHING: "the version that is going out", PENDING_VERIFY: "the version that may have gone out" };
 
-/** Why this version can't publish yet, in the server's words; none once the post is out. */
-const blockersOf = (data: PreviewResponse | null) => (data?.version?.readiness && !data.version.readiness.ready && data.item.status !== "PUBLISHED" ? data.version.readiness.blockers : []);
+/**
+ * Why this version can't publish yet, in the server's words. As the review panel's readinessPill: none once scheduled or
+ * out (the server then says "cancel it first"), and neither waiting for approval nor posting by hand is a fault.
+ */
+const blockersOf = (data: PreviewResponse | null) =>
+  !data || data.item.status === "SCHEDULED" || data.item.status === "PUBLISHED" ? [] : (data.version?.readiness?.blockers ?? []).filter((b) => b.code !== "approval" && b.code !== "manual");
+
+/** The account the post goes out from; null with several and none chosen yet, when naming one would be a guess. */
+const accountOf = (data: PreviewResponse | null) => (data && (data.item.connectionId || data.accounts.length === 1) ? previewAccount(data) : null);
 
 /** Under the post: which version it is when that isn't the latest, and whether publishing is blocked (the reasons are in the details). */
 function PostNotes({ data }: { data: PreviewResponse }) {
@@ -411,8 +419,7 @@ function PostDetails({ item, data, zones, actions }: { item: ContentItem; data: 
   const [copied, setCopied] = useState<string | null>(null);
   const view = data?.version ?? null;
   const entry = PREVIEWS[item.channel as SpecChannel];
-  // With several accounts and none chosen yet, naming one would be a guess.
-  const account = data && (data.item.connectionId || data.accounts.length === 1) ? previewAccount(data) : null;
+  const account = accountOf(data);
   const blockers = blockersOf(data);
   async function copy(text: string) {
     try {

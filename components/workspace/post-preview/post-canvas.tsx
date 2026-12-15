@@ -49,11 +49,11 @@ export function PostCanvas({ data, view, name, device, className, phone = false,
   );
 }
 
-/** A plain phone: an outline only, no platform bar or status bar, since the post is all that is simulated. */
+/** A plain phone: an outline only, no platform bar or status bar, since the post is all that is simulated. It takes the place of the post's own frame. */
 export function PhoneOutline({ className, children }: { className?: string; children: ReactNode }) {
   return (
     <div className={cn("h-fit w-full max-w-[391px] rounded-[2rem] border border-control bg-card p-[7px]", className)}>
-      <div className="@container overflow-hidden rounded-[1.5rem]">{children}</div>
+      <div className="@container min-h-96 overflow-hidden rounded-[1.5rem] [&>article]:rounded-none [&>article]:border-0 [&>article]:shadow-none">{children}</div>
     </div>
   );
 }

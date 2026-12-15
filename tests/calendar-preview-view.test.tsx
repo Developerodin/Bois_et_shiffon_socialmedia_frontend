@@ -99,6 +99,33 @@ describe("the calendar's Preview", () => {
     expect(screen.getByText(/Showing v1, the version that went out/)).toBeTruthy();
   });
 
+  it("says publishing is blocked only for a fault: not for a scheduled post, one awaiting approval or one posted by hand", async () => {
+    const blockers = ["approval", "manual", "account"].map((code) => ({ code, message: `Because ${code}`, action: null }));
+    const read = (status: string) => async (url: string) => {
+      if (!url.includes("/preview")) return { items: POSTS };
+      const r = answer("a");
+      return { ...r, item: { ...r.item, status }, version: { ...r.version, readiness: { ready: false, blockers } } };
+    };
+    m.request.mockImplementation(read("AWAITING_APPROVAL"));
+    const first = render(view());
+    await settle();
+    expect(screen.getByText("Publishing blocked: 1 reason")).toBeTruthy();
+    expect(screen.queryByText("Because approval")).toBeNull();
+    first.unmount();
+    base++;
+    m.request.mockImplementation(read("SCHEDULED"));
+    render(view());
+    await settle();
+    expect(screen.queryByText(/Publishing blocked/)).toBeNull();
+  });
+
+  it("offers Clear filters when a product filter leaves nothing", async () => {
+    m.request.mockImplementation(async () => ({ items: [] }));
+    render(view({ filter: { product: ["p1"] } }));
+    await settle();
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeTruthy();
+  });
+
   it("moves with Up and Down, filters by channel tab, and keeps the day", async () => {
     render(view());
     await settle();

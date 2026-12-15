@@ -80,7 +80,10 @@ export function usePeek<I extends PeekBase>(item: I | null, keyOf?: (i: I) => st
   // The element that opened the peek and its panel's header, for giving focus back on close.
   const opener = useRef<{ el: HTMLElement; head: string | null } | null>(null);
   const key = item ? (keyOf ? keyOf(item) : peekKey((item as unknown as PeekItem).view)) : null;
+  const keyBefore = useRef<string | null>(null);
   useEffect(() => {
+    const wasOpen = keyBefore.current !== null;
+    keyBefore.current = key;
     if (!key) return;
     const a = document.activeElement;
     // Opening another item from inside the peek keeps the first opener.
@@ -90,6 +93,8 @@ export function usePeek<I extends PeekBase>(item: I | null, keyOf?: (i: I) => st
       const panel = a.closest<HTMLElement>("[data-panel]")?.dataset.panel;
       opener.current = { el: el ?? a, head: panel ? "panel-head-" + panel : null };
     }
+    // The calendar's Preview walks its posts with the peek open beside it: focus stays there.
+    if (wasOpen && a?.closest("[data-preview-view]")) return;
     ref.current?.querySelector<HTMLElement>("[data-peek-title]")?.focus({ preventScroll: true });
   }, [key]);
 
