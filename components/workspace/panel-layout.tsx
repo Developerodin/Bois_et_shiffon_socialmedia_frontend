@@ -486,7 +486,7 @@ export function PanelLayout<Id extends string>({
                             id={`panel-head-${id}`}
                             onClick={() => toggleCollapse(id)}
                             aria-expanded={!collapsed}
-                            className="flex min-w-0 items-center gap-1.5 rounded py-1.5 text-card-title focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="flex min-w-0 items-center gap-1.5 rounded py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             {collapsed ? <ChevronRight className="size-3.5" aria-hidden="true" /> : <ChevronDown className="size-3.5" aria-hidden="true" />}
                             <span className="text-muted-foreground [&_svg]:size-4">{p.icon}</span>
