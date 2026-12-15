@@ -113,7 +113,6 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
   const [noPeople, setNoPeople] = useState(false);
   // A reviewer picked in the unsaved fields, so "Send for review" starts from it (TaskFields reports it; a new task resets it).
   const [draftReviewerId, setDraftReviewerId] = useState<string | undefined>();
-  const titleId = useId();
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
 
@@ -179,9 +178,9 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
       <AgentHeader agent="beat" role="Projects & tasks" />
       <DraftCard
         kind="Task"
-        labelledBy={titleId}
+        label="Task"
         title={
-          <h2 id={titleId} className="break-words text-feature">
+          <h2 className="break-words text-feature">
             {task.title}
           </h2>
         }

@@ -1624,7 +1624,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
         )
       ) : (
         <div className="post-review flex flex-col gap-5 px-5 py-5">
-          <AgentHeader agent="wave" />
+          <AgentHeader agent="wave" fromContext={!!item.latest && !item.latest.byPerson && !item.studio} />
           <ReviewHeader
             item={item}
             when={item.scheduledFor ? (zone ? shortDay(item.scheduledFor, zone) : null) : "no date"}
