@@ -255,7 +255,7 @@ describe("where it opens", () => {
 it("the Connections list and its disconnect question show the ad account's id", async () => {
   open("/connections");
   expect(await screen.findByText("act_1")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect Shop (act_1)" }));
   expect(screen.getByText("Disconnect Shop (act_1)?")).toBeTruthy();
 });
 
@@ -317,12 +317,12 @@ describe("the other logins", () => {
     expect(api.saveLogin).toHaveBeenCalledWith("w1", "b1", { state: "s1", accountIds: [b.id], disconnect: [{ id: a.id, updatedAt: at }] });
   });
 
-  it("focus goes to the heading when it closes, also right after a tick", async () => {
+  it("focus goes to the first group's heading when it closes, also right after a tick", async () => {
     open();
     await screen.findByText("act_3 · EUR");
     box("act_2").focus();
     fireEvent.click(button("Cancel"));
-    await waitFor(() => expect(document.activeElement?.id).toBe("connections-h"));
+    await waitFor(() => expect(document.activeElement?.id).toBe("connections-group-0"));
   });
 
   it("nothing opens for a provider without a list", async () => {

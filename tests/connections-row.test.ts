@@ -41,7 +41,7 @@ const answer = () => ({
 });
 
 const { ConnectionsTab, groupOf, groupProviders } = await import("@/components/settings/connections-tab");
-const tab = (canManage = true, showAds = false) => createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage, notice: null, showAds });
+const tab = (canManage = true, showAds = false, showSearch = false) => createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage, notice: null, showAds, showSearch });
 
 beforeEach(() => {
   api.shopify = {};
@@ -150,6 +150,27 @@ describe("Connections groups", () => {
     expect(search.queryAllByRole("listitem")).toHaveLength(0);
     expect(search.getByText("Not set up on this server: Google, Google Business Profile")).toBeTruthy();
     expect(screen.getAllByText(/need app keys on the server/)).toHaveLength(1);
+  });
+});
+
+describe("Connections: the agents that use a provider", () => {
+  const line = (label: string) => screen.getByText(label, { selector: "p" }).parentElement!.textContent;
+  it("both reports on: Surge for Meta's channels, Pace for the store", async () => {
+    render(tab(true, true, true));
+    await screen.findAllByText(/^Last updated /);
+    expect(line("Instagram")).toMatch(/Used by Wave and Surge\.$/);
+    expect(line("Shopify")).toMatch(/Used by Wave and Pace\.$/);
+    expect(line("Meta Ads")).toMatch(/Used by Pace\.$/);
+  });
+  it("without them, only Wave", async () => {
+    render(tab());
+    await screen.findAllByText(/^Last updated /);
+    expect(line("Instagram")).toMatch(/Used by Wave\.$/);
+    expect(line("Shopify")).toMatch(/Used by Wave\.$/);
+  });
+  it("an account's buttons name the account", async () => {
+    render(tab());
+    expect(await screen.findByRole("button", { name: "Disconnect @shop" })).toBeTruthy();
   });
 });
 

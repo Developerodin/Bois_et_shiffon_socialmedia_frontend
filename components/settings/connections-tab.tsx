@@ -49,20 +49,31 @@ const PURPOSE: Record<Provider, string> = {
   GOOGLE_ADS: "Read ad spend, purchases and ROAS from your Google Ads accounts. We only read; nothing is changed. To remove our access entirely, also remove it at myaccount.google.com.",
 };
 /**
- * The agents whose pages use a provider's accounts: Wave's posts, Pace's ads, website, search and sales views. None
- * named for Reddit and Google reviews, which no page of an agent shows yet.
+ * The agents whose pages use a provider's accounts, named only while those pages show (the flags): Wave publishes and
+ * shows each channel's numbers; Surge's Growth reports has Website, Search, Facebook, Instagram and Threads (viewsFor),
+ * with the `data` flag; Pace's Performance report has Google Ads and Meta Ads (adsViewsFor) and reads the store's
+ * products in them, with the `ads` flag. None for Reddit and Google reviews, which no agent's page shows yet.
  */
-const USED_BY: Partial<Record<Provider, string>> = {
-  META: "Wave",
-  INSTAGRAM: "Wave",
-  THREADS: "Wave",
-  PINTEREST: "Wave",
-  YOUTUBE: "Wave",
-  SHOPIFY: "Wave and Pace",
-  GOOGLE: "Pace",
-  META_ADS: "Pace",
-  GOOGLE_ADS: "Pace",
-};
+function usedBy(provider: Provider, { showAds, showSearch }: { showAds: boolean; showSearch: boolean }): string | null {
+  switch (provider) {
+    case "META":
+    case "INSTAGRAM":
+    case "THREADS":
+      return showSearch ? "Wave and Surge" : "Wave";
+    case "PINTEREST":
+    case "YOUTUBE":
+      return "Wave";
+    case "SHOPIFY":
+      return showAds ? "Wave and Pace" : "Wave";
+    case "GOOGLE":
+      return showSearch ? "Surge" : null;
+    case "META_ADS":
+    case "GOOGLE_ADS":
+      return showAds ? "Pace" : null;
+    default:
+      return null;
+  }
+}
 /**
  * The list's groups, in the order shown (A26). Not lib/social-channels' SOCIAL_PROVIDERS: that one answers "which
  * connections does a channel row publish through" (no Reddit); this one only says where a provider sits on this page.
@@ -74,7 +85,7 @@ const GROUP_LINE: Record<Group, string> = {
   Social: "Where approved posts go out, and where their results come from.",
   Commerce: "Your store's products, prices and stock.",
   "Insights & ads": "What your ads cost and what they bring in.",
-  Search: "How people find you on Google.",
+  Search: "Your website's visitors, and how people find you on Google.",
   Other: "Other accounts this business can connect.",
 };
 const GROUP: Record<Provider, Group> = {
@@ -113,6 +124,11 @@ const SYNC_LINE: Record<NonNullable<Connection["lastSyncState"]>, string> = {
   incomplete: "Product sync incomplete",
   failed: "Last product sync failed",
 };
+
+/** Where focus goes with no button to return to: the first group's heading. The list's own title is for screen readers only. */
+const FIRST_GROUP = "connections-group-0";
+/** An account as its buttons and the disconnect question name it. */
+const accountName = (c: Connection) => `${c.displayName}${c.accountId ? ` (${c.accountId})` : ""}`;
 
 /** Ad providers: listed only with the `ads` flag; Google Ads also only while the server has it switched on. */
 const shownProvider = (p: ProviderInfo, showAds: boolean) =>
@@ -240,9 +256,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   /** For a dialog nothing on the page opened. After Radix's own return of focus, which finds no opener. */
   const focusHeading = () =>
     setTimeout(() => {
-      const heading = document.getElementById("connections-h");
-      heading?.setAttribute("tabindex", "-1");
-      heading?.focus();
+      document.getElementById(FIRST_GROUP)?.focus();
     }, 50);
 
   /** The list of a login's accounts closes: its login leaves the URL. Focus goes to the heading (nothing opened it). */
@@ -287,6 +301,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     const groups = groupProviders(data.providers.filter((p) => shownProvider(p, showAds)), (p) => accountsOf(p).length > 0);
     const providerRow = (p: ProviderInfo) => {
         const accounts = accountsOf(p);
+        const agents = usedBy(p.provider, { showAds, showSearch });
         return (
           <li key={p.provider} className="flex flex-col gap-3 py-5">
             {/* ListRow's look, not ListRow: that is one line, and this row holds the provider's accounts under it.
@@ -298,7 +313,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                   <p className="text-card-title">{p.label}</p>
                   <p className="mt-1 text-body text-muted-foreground">
                     {PURPOSE[p.provider]}
-                    {USED_BY[p.provider] ? ` Used by ${USED_BY[p.provider]}.` : ""}
+                    {agents ? ` Used by ${agents}.` : ""}
                   </p>
                 </div>
               </div>
@@ -318,7 +333,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                   ) : null}
                   {picks(p.provider) && accounts.some((c) => c.status === "ACTIVE") ? (
                     <Button size="md" variant="outline" disabled={busy !== null} onClick={() => {
-                      changeFocus.current = rememberFocus("connections-h");
+                      changeFocus.current = rememberFocus(FIRST_GROUP);
                       setPicking(p.provider as PickProvider);
                     }}>
                       {changeLabel(p.provider)}
@@ -377,13 +392,13 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                 {canManage && (
                   <div className="flex gap-2">
                     {c.status === "ERROR" && p.configured && (
-                      <Button size="sm" onClick={() => connect(p)} disabled={busy !== null}>
+                      <Button size="sm" onClick={() => connect(p)} disabled={busy !== null} aria-label={`${busy === c.provider ? "Opening…" : "Reconnect"} ${accountName(c)}`}>
                         {busy === c.provider ? "Opening…" : "Reconnect"}
                       </Button>
                     )}
-                    <Button size="sm" variant="ghost" onClick={() => {
+                    <Button size="sm" variant="ghost" aria-label={`Disconnect ${accountName(c)}`} onClick={() => {
                       // On /connections there is no Settings panel to fall back to; after Cancel the opener is still there,
-                      // and after a disconnect focus goes to a neighbour row or the card heading (both pages have them).
+                      // and after a disconnect focus goes to a neighbour row or the first group's heading (both pages have them).
                       restoreFocus.current = rememberFocus("settings-panel-connections");
                       setRemoving(c);
                     }}>
@@ -400,7 +415,8 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
       <div className="flex flex-col gap-6">
         {groups.map(({ group, rows, notSetUp }, i) => (
           <section key={group} aria-labelledby={`connections-group-${i}`} data-card className="rounded-card border border-border bg-card p-5 sm:p-6 lg:p-8">
-            <h3 id={`connections-group-${i}`} className="font-display text-feature">{group}</h3>
+            {/* tabIndex: the first one takes the focus when there is no button to give it back to. */}
+            <h3 id={`connections-group-${i}`} tabIndex={-1} className="w-fit rounded font-display text-feature focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{group}</h3>
             <p className="mt-1 text-body text-muted-foreground">{GROUP_LINE[group]}</p>
             {rows.length ? <ul className="-mb-5 mt-1 divide-y divide-border">{rows.map(providerRow)}</ul> : null}
             {notSetUp.length ? (
@@ -462,7 +478,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           setRemoving(null);
           restoreFocus.current?.();
         }}
-        title={`Disconnect ${removing?.displayName ?? ""}${removing?.accountId ? ` (${removing.accountId})` : ""}?`}
+        title={`Disconnect ${removing ? accountName(removing) : ""}?`}
         description={
           removing?.provider === "SHOPIFY"
             ? "Products stop syncing from this store; the next sync reads your website's product feed instead. You can reconnect any time."
@@ -473,7 +489,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           const c = removing!;
           const { cancelled } = await settingsApi.disconnect(workspaceId, brandId, c.id);
           // The row goes away: focus its neighbour (or the heading) now, not the opener; nothing more on close.
-          restoreFocus.current?.({ removed: "connections-h" });
+          restoreFocus.current?.({ removed: FIRST_GROUP });
           restoreFocus.current = null;
           setGone((g) => new Set(g).add(c.id));
           setError(null);

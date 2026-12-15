@@ -78,7 +78,7 @@ test.describe("owner", () => {
 
   test("Shopify connect refuses an address outside myshopify.com", async ({ page }) => {
     await page.goto("/connections");
-    await page.locator("li", { has: page.getByText("Shopify", { exact: true }) }).getByRole("button", { name: /^(re)?connect$/i }).click();
+    await page.locator("li", { has: page.getByText("Shopify", { exact: true }) }).getByRole("button", { name: /^(re)?connect shopify$/i }).click();
     const dialog = page.getByRole("dialog", { name: "Connect Shopify" });
     await expect(dialog).toBeVisible();
     await dialog.getByLabel("Store address", { exact: true }).fill("evil.example.com");

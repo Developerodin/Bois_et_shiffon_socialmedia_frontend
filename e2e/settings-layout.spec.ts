@@ -212,7 +212,7 @@ test.describe("owner", () => {
       ["members", "Remove Claire Dupont", "Cancel"],
       ["members", "Make Claire Dupont the primary owner", "Escape"],
       ["project", "Remove Marc Leroy from this project", "Cancel"],
-      ["connections", "Disconnect", "Escape"],
+      ["connections", `Disconnect ${CONNECTED}`, "Escape"],
     ];
     for (const [tab, name, how] of cases) {
       await openTab(page, tab);
