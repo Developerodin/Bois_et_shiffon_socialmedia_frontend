@@ -239,12 +239,14 @@ export function useLoad<T>(fetcher: (() => Promise<T>) | null, options?: { cache
  * applies to both, so the card's padding doesn't jump when the rows arrive. Empty (`empty` given and the data an empty
  * list), forbidden or failed: the card keeps only its header and `intro`, and the empty state or the error sits below it, never a card in a card (DESIGN_SYSTEM §4).
  */
-export function LoadedSection<T>({ id, title, description, actions, className, state, onRetry, loadingLabel, loadingRows, rowClass, inset, intro, empty, forbidden, children }: {
+export function LoadedSection<T>({ id, title, description, actions, className, quiet, state, onRetry, loadingLabel, loadingRows, rowClass, inset, intro, empty, forbidden, children }: {
   id: string;
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
   className?: string;
+  /** No card of its own (PageSection's `quiet`): the body brings its cards. */
+  quiet?: boolean;
   state: Load<T>;
   onRetry: () => void;
   loadingLabel: string;
@@ -273,7 +275,7 @@ export function LoadedSection<T>({ id, title, description, actions, className, s
   const introText = intro ? <p className="-mt-2 max-w-prose text-sm text-muted-foreground text-pretty">{intro}</p> : null;
   return (
     <>
-      <PageSection id={id} title={title} description={description} actions={actions} className={(ready && !isEmpty) || state.kind === "loading" ? className : undefined}>
+      <PageSection id={id} title={title} description={description} actions={actions} quiet={quiet} className={(ready && !isEmpty) || state.kind === "loading" ? className : undefined}>
         {introText ? (
           <div className="flex flex-col gap-4">
             {introText}

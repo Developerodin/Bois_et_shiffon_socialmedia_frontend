@@ -136,8 +136,10 @@ describe("Connections groups", () => {
     const rows = social.getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector("p")?.textContent)).toEqual(["Instagram", "Facebook Pages"]);
     expect(within(rows[0]).getByText("@shop")).toBeTruthy();
-    expect(within(rows[0]).getByRole("button", { name: "Reconnect" })).toBeTruthy();
-    expect(within(rows[1]).getByRole("button", { name: "Connect" })).toBeTruthy();
+    expect(within(rows[0]).getByRole("button", { name: "Reconnect Instagram" })).toBeTruthy();
+    expect(within(rows[1]).getByRole("button", { name: "Connect Facebook Pages" })).toBeTruthy();
+    expect(within(rows[0]).queryByText("Not connected")).toBeNull();
+    expect(within(rows[1]).getByText("Not connected")).toBeTruthy();
     expect(social.getByText("Not set up on this server: Threads, YouTube")).toBeTruthy();
 
     const ads = within(screen.getByRole("region", { name: "Insights & ads" }));

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plug } from "lucide-react";
+import { Link2, Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -32,6 +32,7 @@ import { useBrandTimes } from "@/components/shell/brand-zone";
 import { brandBase } from "@/lib/tasks-api";
 import { pollDelay } from "@/lib/sync-poll";
 import { timeAgo } from "@/lib/time";
+import { cn } from "@/lib/utils";
 
 const PURPOSE: Record<Provider, string> = {
   META: "Publish to your Facebook Pages and read Page insights.",
@@ -48,11 +49,34 @@ const PURPOSE: Record<Provider, string> = {
   GOOGLE_ADS: "Read ad spend, purchases and ROAS from your Google Ads accounts. We only read; nothing is changed. To remove our access entirely, also remove it at myaccount.google.com.",
 };
 /**
+ * The agents whose pages use a provider's accounts: Wave's posts, Pace's ads, website, search and sales views. None
+ * named for Reddit and Google reviews, which no page of an agent shows yet.
+ */
+const USED_BY: Partial<Record<Provider, string>> = {
+  META: "Wave",
+  INSTAGRAM: "Wave",
+  THREADS: "Wave",
+  PINTEREST: "Wave",
+  YOUTUBE: "Wave",
+  SHOPIFY: "Wave and Pace",
+  GOOGLE: "Pace",
+  META_ADS: "Pace",
+  GOOGLE_ADS: "Pace",
+};
+/**
  * The list's groups, in the order shown (A26). Not lib/social-channels' SOCIAL_PROVIDERS: that one answers "which
  * connections does a channel row publish through" (no Reddit); this one only says where a provider sits on this page.
  */
 const GROUPS = ["Social", "Commerce", "Insights & ads", "Search", "Other"] as const;
 type Group = (typeof GROUPS)[number];
+/** The line under a group's title. */
+const GROUP_LINE: Record<Group, string> = {
+  Social: "Where approved posts go out, and where their results come from.",
+  Commerce: "Your store's products, prices and stock.",
+  "Insights & ads": "What your ads cost and what they bring in.",
+  Search: "How people find you on Google.",
+  Other: "Other accounts this business can connect.",
+};
 const GROUP: Record<Provider, Group> = {
   INSTAGRAM: "Social",
   META: "Social",
@@ -89,8 +113,6 @@ const SYNC_LINE: Record<NonNullable<Connection["lastSyncState"]>, string> = {
   incomplete: "Product sync incomplete",
   failed: "Last product sync failed",
 };
-// The same look as Project access's group headings.
-const GROUP_HEADING = "px-5 pb-2 pt-5 text-section text-muted-foreground";
 
 /** Ad providers: listed only with the `ads` flag; Google Ads also only while the server has it switched on. */
 const shownProvider = (p: ProviderInfo, showAds: boolean) =>
@@ -266,24 +288,36 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     const providerRow = (p: ProviderInfo) => {
         const accounts = accountsOf(p);
         return (
-          <li key={p.provider} className="flex flex-col gap-3 px-5 py-4">
-            {/* Stacked in a narrow tab (description, then the action); side by side from a 576 px tab. */}
-            <div className="flex flex-col items-start gap-3 @xl/settings:flex-row @xl/settings:justify-between @xl/settings:gap-4">
-              <div className="min-w-0">
-                <p className="font-medium">{p.label}</p>
-                <p className="mt-0.5 text-sm text-muted-foreground">{PURPOSE[p.provider]}</p>
+          <li key={p.provider} className="flex flex-col gap-3 py-5">
+            {/* ListRow's look, not ListRow: that is one line, and this row holds the provider's accounts under it.
+                The actions drop under the description where they don't fit beside it. */}
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+              <div className="flex min-w-0 flex-1 basis-80 gap-3">
+                <Link2 aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0">
+                  <p className="text-card-title">{p.label}</p>
+                  <p className="mt-1 text-body text-muted-foreground">
+                    {PURPOSE[p.provider]}
+                    {USED_BY[p.provider] ? ` Used by ${USED_BY[p.provider]}.` : ""}
+                  </p>
+                </div>
               </div>
+              <div className="flex flex-wrap items-center gap-3">
+              {/* With accounts, each account's own badge below says how it is. */}
               {!p.configured ? (
-                <StatusBadge tone="muted" className="shrink-0">Not set up</StatusBadge>
-              ) : canManage ? (
-                <div className="flex flex-wrap gap-2">
+                <StatusBadge tone="muted">Not set up</StatusBadge>
+              ) : !accounts.length ? (
+                <StatusBadge tone="muted">Not connected</StatusBadge>
+              ) : null}
+              {p.configured && canManage ? (
+                <>
                   {p.provider === "META_ADS" ? (
-                    <Button size="sm" variant="outline" onClick={() => setSystemOpen(true)} disabled={busy !== null}>
+                    <Button size="md" variant="outline" onClick={() => setSystemOpen(true)} disabled={busy !== null}>
                       Use a system user token
                     </Button>
                   ) : null}
                   {picks(p.provider) && accounts.some((c) => c.status === "ACTIVE") ? (
-                    <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => {
+                    <Button size="md" variant="outline" disabled={busy !== null} onClick={() => {
                       changeFocus.current = rememberFocus("connections-h");
                       setPicking(p.provider as PickProvider);
                     }}>
@@ -291,15 +325,18 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                     </Button>
                   ) : null}
                   <Button
-                    size="sm"
-                    variant={accounts.length ? "outline" : "default"}
+                    size="md"
+                    variant="outline"
                     onClick={() => connect(p)}
                     disabled={busy !== null}
+                    // Starts with the words on the button, then which provider: every row has one.
+                    aria-label={busy === p.provider ? `Opening… ${p.label}` : `${accounts.length ? "Reconnect" : "Connect"} ${p.label}`}
                   >
                     {busy === p.provider ? "Opening…" : accounts.length ? "Reconnect" : "Connect"}
                   </Button>
-                </div>
+                </>
               ) : null}
+              </div>
             </div>
             {accounts.map((c) => (
               <div
@@ -360,19 +397,20 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
         );
     };
     return (
-      <div className="-mx-5">
+      <div className="flex flex-col gap-6">
         {groups.map(({ group, rows, notSetUp }, i) => (
-          <section key={group} aria-labelledby={`connections-group-${i}`}>
-            <h3 id={`connections-group-${i}`} className={GROUP_HEADING}>{group}</h3>
-            {rows.length ? <ul className="divide-y divide-border">{rows.map(providerRow)}</ul> : null}
+          <section key={group} aria-labelledby={`connections-group-${i}`} data-card className="rounded-card border border-border bg-card p-5 sm:p-6 lg:p-8">
+            <h3 id={`connections-group-${i}`} className="font-display text-feature">{group}</h3>
+            <p className="mt-1 text-body text-muted-foreground">{GROUP_LINE[group]}</p>
+            {rows.length ? <ul className="-mb-5 mt-1 divide-y divide-border">{rows.map(providerRow)}</ul> : null}
             {notSetUp.length ? (
-              <p className="px-5 pb-4 pt-2 text-xs text-muted-foreground">Not set up on this server: {notSetUp.map((p) => p.label).join(", ")}</p>
+              <p className={cn("text-meta text-muted-foreground", rows.length ? "mt-5 border-t border-border pt-5" : "mt-3")}>Not set up on this server: {notSetUp.map((p) => p.label).join(", ")}</p>
             ) : null}
           </section>
         ))}
         {/* Once, for the folded providers and for a "Not set up" row that still has accounts. */}
         {groups.some((g) => g.notSetUp.length || g.rows.some((p) => !p.configured)) ? (
-          <p className="border-t border-border px-5 py-4 text-xs text-muted-foreground">
+          <p className="px-1 text-meta text-muted-foreground">
             Providers that aren&apos;t set up need app keys on the server. Ask your platform admin.
           </p>
         ) : null}
@@ -404,15 +442,15 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
         id="connections"
         title="Connected accounts"
         description="This brand's own channel accounts. Tokens are stored encrypted and never shown."
-        className="pb-0"
+        quiet
+        className="-mx-1 mt-2"
         // Read-only (A7): rows without actions, and who to ask.
         intro={canManage ? undefined : "Ask someone who manages connections to connect or disconnect accounts."}
         state={state}
         onRetry={reload}
         loadingLabel="Loading connections"
-        // Near the real rows (measured 2026-12-08): 78–207 px side by side, 123–311 px stacked, by provider and accounts.
-        rowClass="h-40 @xl/settings:h-28"
-        inset
+        // A card per group: the list's shape in grey.
+        rowClass="h-64 rounded-card"
         forbidden={<EmptyState icon={Plug} title="You can't see this brand's connections" description="Your role doesn't include access to this brand." />}
       >
         {list}
