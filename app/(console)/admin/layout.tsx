@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { AdminNav } from "@/components/admin/admin-nav";
+import { ConsoleSidebar } from "@/components/admin/console-sidebar";
+import { ConsoleTopBar } from "@/components/admin/console-top-bar";
 import { Toaster } from "@/components/ui/toast";
 import { MainArea } from "@/components/workspace/main-area";
 import { getShell } from "@/lib/server-fetch";
@@ -10,17 +11,19 @@ import { getShell } from "@/lib/server-fetch";
  * No `metadata` here for the same reason: it would put the console's name in that 404.
  */
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {
-  if (!(await getShell()).isPlatformAdmin) notFound();
+  const shell = await getShell();
+  if (!shell.isPlatformAdmin) notFound();
+  const { name, email, image } = shell.user;
+  const user = { name, email, image };
   return (
     <div className="flex h-dvh bg-background text-foreground">
+      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-2xl focus:bg-card focus:px-4 focus:py-3 focus:shadow-lg focus:ring-2 focus:ring-ring">Skip to content</a>
+      <ConsoleSidebar user={user} />
       <div className="flex min-w-0 flex-1 flex-col">
+        <ConsoleTopBar user={user} />
         <MainArea>
-          <div className="mx-auto grid max-w-[96rem] gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-6 lg:py-2">
-            <aside className="lg:border-r lg:border-border lg:pr-4">
-              <AdminNav />
-            </aside>
-            <div className="flex min-w-0 flex-col gap-6">{children}</div>
-          </div>
+          {/* Fills the window beside the sidebar up to a 1920 px one; wider than that, the column stops growing and centres. */}
+          <div className="mx-auto flex max-w-[104rem] min-w-0 flex-col gap-6">{children}</div>
         </MainArea>
       </div>
       <Toaster />
