@@ -37,7 +37,6 @@ export const ACTION_WORDS: Record<string, string> = {
   "content.date.move": "Post date moved",
   "content.date.set": "Post date set",
   "content.delete": "Post deleted",
-  "content.removed": "Post removed from the calendar",
   "content.edit": "Post edited",
   "content.export": "Posts exported",
   "content.owner": "Post owner changed",

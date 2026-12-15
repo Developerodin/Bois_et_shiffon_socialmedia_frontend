@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { CalendarClock, CircleAlert, LoaderCircle } from "lucide-react";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
-import { errorMessage, request } from "@/components/settings/api";
+import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { ConfirmDialog } from "@/components/settings/shared";
 import { useFeatureOn } from "@/components/shell/features";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/
 import { READ_ONCE, STOP_GONE, useBrandZone } from "@/components/shell/brand-zone";
 import { TIME_INPUT_PROPS, typedTime } from "@/lib/time-input";
 import { bothTimes, browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, usableZone, wallIn, wallText, yourTime, yourTimeHint, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
-import { paidStoryUnwritten, postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
+import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
 export const PAST_DATE_HINT = "This date has passed. The post won't go out by itself on a past date: schedule it, or pick a new date.";
 
@@ -416,34 +416,41 @@ export function ChangeDateButton({ base, item, perms, text, onSaved }: { base: s
   );
 }
 
-/** A post nobody has written yet, which a person may take off the calendar (the server's rule, removePlanned, decides). */
-export const removable = (p: { status: string; channel: string; brief?: unknown; studio?: boolean; latest?: unknown }, perms: readonly string[]) =>
-  perms.includes("content.create") && (p.status === "PLANNED" || p.status === "BRIEF_READY") && !p.latest && !p.studio && !paidStoryUnwritten({ channel: p.channel, brief: p.brief, written: false });
+/** A post that hasn't gone out can be deleted; a scheduled one only by who may publish (the server's deletePost decides). */
+export const deletable = (p: { status: string; byHand?: boolean }, perms: readonly string[]) =>
+  perms.includes("content.create") && p.status !== "PUBLISHED" && p.status !== "REVIEWED" && ((p.status !== "SCHEDULED" && !p.byHand) || perms.includes("publish.execute"));
 
 /**
- * "Remove from calendar" on an opened post that isn't written yet. It asks first; its idea goes back to "Ready to plan"
- * when this was its last post. A refusal (written meanwhile, in a running workflow) shows in the dialog.
+ * "Delete post" on an opened post that isn't published. It asks first, and says what goes with it; a refusal (it went
+ * out meanwhile, its video is being made) shows in the dialog. A post someone else deleted first counts as deleted.
  */
-export function RemovePostButton({ base, item, onRemoved }: { base: string; item: { id: string; title: string; opportunity?: { title: string } | null }; onRemoved: () => void }) {
+export function DeletePostButton({ base, item, onDeleted }: { base: string; item: { id: string; title: string; status: string; opportunity?: { title: string } | null }; onDeleted: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="rounded-sm font-medium text-foreground underline underline-offset-2 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
-        Remove from calendar
+      <button type="button" onClick={() => setOpen(true)} className="rounded-sm font-medium text-destructive underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+        Delete post
       </button>
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
-        title="Remove this post from the calendar?"
-        description={<>&ldquo;{item.title}&rdquo; isn&rsquo;t written yet.{item.opportunity ? " If it is the idea's only post, the idea goes back to Ready to plan in the Planner." : ""}</>}
-        confirmLabel="Remove from calendar"
+        title="Delete this post?"
+        description={<>&ldquo;{item.title}&rdquo; is deleted for good, with its brief, drafts and approvals.{item.status === "SCHEDULED" ? " It won’t go out." : ""}{item.opportunity ? " If it is its idea’s only post, the idea goes back to Ready to plan." : ""} This can&rsquo;t be undone.</>}
+        confirmLabel="Delete post"
+        cancelLabel="Keep it"
         onConfirm={async () => {
-          await request(`${base}/content/${encodeURIComponent(item.id)}`, { method: "POST", body: JSON.stringify({ action: "remove" }) });
+          try {
+            await request(`${base}/content/${encodeURIComponent(item.id)}`, { method: "POST", body: JSON.stringify({ action: "remove" }) });
+          } catch (e) {
+            if (!(e instanceof ApiError && e.status === 404)) throw e;
+          }
+          onDeleted();
+          toast({ tone: "success", title: "Post deleted", detail: item.title });
           void fetchShared(`${base}/content`, true).catch(() => undefined);
-          refetchShared(`${base}/content?`);
-          refetchShared(`${base}/opportunities`);
-          toast({ tone: "success", title: "Removed from the calendar", detail: item.title });
-          onRemoved();
+          refetchShared(`${base}/content?`, true);
+          refetchShared(`${base}/opportunities`, true);
+          refetchShared(`${base}/agents`, true);
+          refetchShared(`${base}/content-workflows`, true);
         }}
       />
     </>

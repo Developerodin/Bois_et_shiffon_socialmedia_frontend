@@ -188,7 +188,7 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
         {planned ? (
           <section aria-labelledby="plan-there-h" className="flex flex-col gap-3">
             <h3 id="plan-there-h" ref={headRef} tabIndex={-1} className="text-sm font-semibold outline-none">This idea is already on the calendar</h3>
-            <p className="text-sm text-muted-foreground">Open a post to change its date. To plan the idea again, open its posts and remove them from the calendar first.</p>
+            <p className="text-sm text-muted-foreground">Open a post to change its date. To plan the idea again, delete its posts first.</p>
             <ul className="divide-y divide-border rounded-card border border-card-line bg-card">
               {posts.map((p) => (
                 <li key={p.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">

@@ -23,7 +23,7 @@ import { ChannelCalendarHeader } from "@/components/social/channel-calendar-head
 import type { Conns } from "@/components/social/channel-connection";
 import { CHANNEL_PROVIDER, PROVIDER_NAME, channelCounts } from "@/lib/social-channels";
 import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
-import { AddDateButton, ChangeDateButton, PostDateRow, removable, RemovePostButton } from "@/components/workspace/post-date-field";
+import { AddDateButton, ChangeDateButton, deletable, DeletePostButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { FromIdea } from "@/components/workspace/from-idea";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { AgentHeader } from "@/components/agents/agent-header";
@@ -1600,8 +1600,8 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
   }, [missing, base, id, tries]);
   const item = listed ?? (outside?.id === id ? outside : undefined);
   const found = !!item;
-  // Taken off the calendar from here: said so, where a post that is gone says it no longer exists.
-  const [removed, setRemoved] = useState<string | null>(null);
+  // Deleted from here: said so at once, while the lists are read again.
+  const [deleted, setDeleted] = useState<string | null>(null);
   useEffect(() => {
     if (item) onLoaded?.(item);
     // Once per post found, not on every poll of the list.
@@ -1663,8 +1663,8 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
 
   return (
     <div>
-      {removed === id ? (
-        <p role="status" className="p-6 text-sm text-muted-foreground">Removed from the calendar.</p>
+      {deleted === id ? (
+        <p role="status" className="p-6 text-sm text-muted-foreground">This post is deleted.</p>
       ) : !item ? (
         data ? (
           lookup === "done" ? (
@@ -1697,7 +1697,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
                   // The full Post Preview (its own page): the post as its platform shows it, at every status.
                   <PreviewLink id={item.id} channel={item.channel} className="font-medium text-foreground underline underline-offset-2 hover:text-primary-strong" />
                 )}
-                {removable(item, perms) && <RemovePostButton base={base} item={item} onRemoved={() => setRemoved(id)} />}
+                {deletable(item, perms) && <DeletePostButton base={base} item={item} onDeleted={() => setDeleted(id)} />}
               </div>
             }
           />

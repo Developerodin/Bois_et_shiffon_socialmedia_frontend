@@ -92,9 +92,18 @@ export function putShared(url: string, d: unknown): void {
 
 /**
  * Fetch again, fresh, every URL a panel is showing that starts with `prefix` (e.g. every month the calendar has read
- * after a post's date changed), so each shows the change now, not on its next poll.
+ * after a post's date changed), so each shows the change now, not on its next poll. `forget`: also drop the answers no
+ * panel is showing, for what a later visit must not show again even for a moment (a deleted post), or would never read
+ * again by itself (a workflow waiting at a gate).
  */
-export function refetchShared(prefix: string): void {
+export function refetchShared(prefix: string, forget = false): void {
+  if (forget) {
+    for (const url of [...lastResponse.keys()]) {
+      if (!url.startsWith(prefix) || listeners.get(url)?.size) continue;
+      lastResponse.delete(url);
+      fetchedAt.delete(url);
+    }
+  }
   for (const [url, set] of listeners) if (url.startsWith(prefix) && set.size) void fetchShared(url, true).catch(() => undefined);
 }
 

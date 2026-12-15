@@ -15,7 +15,7 @@ vi.mock("@/components/workspace/use-job", async (original) => ({
 vi.mock("@/components/shell/brand-zone", async (original) => ({ ...(await original<object>()), useBrandZone: () => ({ zone: "UTC" }) }));
 vi.mock("@/components/workspace/peek", async (original) => ({ ...(await original<object>()), usePeekTitle: () => {} }));
 vi.mock("@/components/workspace/post-review/review-header", () => ({ ReviewHeader: () => null }));
-vi.mock("@/components/workspace/post-date-field", () => ({ AddDateButton: () => null, PostDateRow: () => null, removable: () => false }));
+vi.mock("@/components/workspace/post-date-field", () => ({ AddDateButton: () => null, PostDateRow: () => null, deletable: () => false }));
 vi.mock("@/components/workspace/post-review/preview-section", () => ({ PreviewSection: () => null, previewKind: () => "none" }));
 vi.mock("@/components/workspace/post-review/brief-section", () => ({ BriefSection: () => null }));
 vi.mock("@/components/workspace/post-review/checks-section", () => ({ ChecksSection: () => null }));
