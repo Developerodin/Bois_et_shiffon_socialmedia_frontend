@@ -59,8 +59,7 @@ export default async function ConnectionsPage({
       : null;
 
   return (
-    // The dashboard cap (max-w-7xl), not 5xl: beside the docked chat on a wide screen, 5xl left a wide empty band on each side.
-    <div className="mx-auto flex max-w-7xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <PageHeader show title="Connections">
         The accounts this business has connected, and what each one lets the agents do.
       </PageHeader>

@@ -39,7 +39,7 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
 
   if (!view) {
     return (
-      <div className="mx-auto max-w-7xl">
+      <div>
         {failed ? <LoadError message="Couldn't load your brand and photos." onRetry={() => void reload()} /> : <PageSkeleton header={false} />}
       </div>
     );
@@ -103,7 +103,7 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
   }
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <PageHeader
         title={navFor("/library").title}
         actions={

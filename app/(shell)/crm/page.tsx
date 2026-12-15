@@ -23,7 +23,7 @@ export default async function CrmRoute() {
   // Erase and export also need members.manage in the workspace (cached: featureAccess read the same shell).
   const shell = await getShell();
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <CrmTabs key={access.brandId} w={access.workspaceId} b={access.brandId} perms={[...access.perms]} workspacePerms={shell.workspacePermissions} />
     </div>
   );

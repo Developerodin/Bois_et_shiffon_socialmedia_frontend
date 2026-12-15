@@ -22,7 +22,7 @@ export default async function BlogRoute({ searchParams }: { searchParams: Promis
   // The page holds the header here; Quotes' board holds its own because its New quote button needs the board's state.
   // Blog has no header action: a new article starts from the topic form in the list (or the empty state).
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <PageHeader title="Blog">Articles for the store&rsquo;s blog. Approved ones go to Shopify hidden; nobody sees them there until you press Publish.</PageHeader>
       <BlogBoard key={access.brandId} w={access.workspaceId} b={access.brandId} perms={shell.brandPermissions} taskId={typeof task === "string" && task.length <= 40 ? task : null} />
     </div>
