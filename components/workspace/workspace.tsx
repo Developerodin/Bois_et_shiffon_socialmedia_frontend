@@ -395,8 +395,9 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
   useEffect(() => {
     if (!rKey) return;
     setTopBarMoreItem(<RecentMenu variant="sub" storageKey={rKey} base={base} docs={docs} agents={agents} canAgents={canAgents} onOpen={openRecent} />);
-    return () => setTopBarMoreItem(null);
   }, [rKey, base, docs, agents, canAgents, openRecent]);
+  // Cleared apart from the effect above: clearing on every poll's new docs and agents remounted an open Recent, which read everything again.
+  useEffect(() => () => setTopBarMoreItem(null), [rKey]);
   // Buttons that point at a panel bring it into view: a collapsed or absent one is expanded or added (saved), then
   // scrolled to and flashed (panel-layout's reveal; the sidebar's ?panel= goes through `focus`). A revealed panel can sit under the peek, so an open peek closes first (asking about unsaved work).
   const revealRef = useRef<((id: PanelId) => void) | null>(null);
