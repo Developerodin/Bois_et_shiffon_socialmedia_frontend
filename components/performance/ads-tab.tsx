@@ -151,29 +151,33 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   // Ongoing by default; "All" adds paused, ended and removed ones that spent (the server falls back to the spend list
   // for accounts whose campaigns haven't been read yet).
   const [filter, setFilter] = useState<AdCampaignFilter>("active");
-  const fetcher = useCallback(() => {
-    return Promise.all([
-      request<AdsSummaryDto>(`${base}/ads/summary?${range}`),
-      // Meta's campaigns carry their ad sets (R4); Google has none.
-      request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}&status=${filter}${platform === "META" ? "&adsets=1" : ""}`),
-      request<AdsDaysDto>(`${base}/ads/days?${range}`),
-    ]).then(([summary, c, daysView]) => ({
-      range: { from, to },
-      filter,
-      summary,
-      campaigns: [...c.campaigns].sort((a, b) => Number(b.spend) - Number(a.spend)),
-      days: daysView,
-    }));
-  }, [base, range, from, to, filter, platform]);
-  const { state, reload } = useLoad(fetcher);
+  const figuresFetcher = useCallback(
+    () => Promise.all([request<AdsSummaryDto>(`${base}/ads/summary?${range}`), request<AdsDaysDto>(`${base}/ads/days?${range}`)])
+      .then(([summary, daysView]) => ({ range: { from, to }, summary, days: daysView })),
+    [base, range, from, to],
+  );
+  // On its own: Ongoing / All changes only this list.
+  const campaignsFetcher = useCallback(
+    // Meta's campaigns carry their ad sets (R4); Google has none.
+    () => request<AdsCampaignsDto>(`${base}/ads/campaigns?${range}&status=${filter}${platform === "META" ? "&adsets=1" : ""}`)
+      .then((c) => ({ range: { from, to }, filter, campaigns: [...c.campaigns].sort((a, b) => Number(b.spend) - Number(a.spend)) })),
+    [base, range, from, to, filter, platform],
+  );
+  const { state: figures, reload: reloadFigures } = useLoad(figuresFetcher);
+  const { state: list, reload: reloadList } = useLoad(campaignsFetcher);
+  const reload = useCallback(() => {
+    reloadFigures();
+    reloadList();
+  }, [reloadFigures, reloadList]);
   useReloadWhenSynced(sources, reload);
-  useReloadOnFocus(reload, state);
+  useReloadOnFocus(reloadFigures, figures);
+  useReloadOnFocus(reloadList, list);
   const campaignParam = useCampaignParam();
   // A ?campaign= link to a campaign Ongoing leaves out (paused, ended): switch to All once, so the panel gets its name
   // (review L10). Once per opened campaign, so pressing Ongoing again afterwards is respected.
   const switchedFor = useRef<string | null>(null);
   const openKey = campaignParam.open ? `${campaignParam.open.platform}|${campaignParam.open.accountId}|${campaignParam.open.campaignId}` : null;
-  const loaded = state.kind === "ready" ? state.data : null;
+  const loaded = list.kind === "ready" ? list.data : null;
   useEffect(() => {
     const o = campaignParam.open;
     if (!o || !loaded || loaded.filter !== "active" || switchedFor.current === openKey) return;
@@ -182,14 +186,15 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   }, [openKey, loaded, campaignParam.open]);
 
   let body: ReactNode;
-  if (state.kind === "loading") body = <PanelSkeleton count={5} line="ads" label="Loading ad results" />;
-  else if (state.kind === "forbidden") body = <EmptyState icon={Megaphone} title="You can't see ad results" description="Ask a workspace owner for access." />;
-  else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
+  const failed = [figures, list].find((s) => s.kind === "error");
+  if (figures.kind === "forbidden" || list.kind === "forbidden") body = <EmptyState icon={Megaphone} title="You can't see ad results" description="Ask a workspace owner for access." />;
+  else if (failed?.kind === "error") body = <LoadError message={failed.message} onRetry={reload} />;
+  else if (figures.kind !== "ready" || list.kind !== "ready") body = <PanelSkeleton count={5} line="ads" label="Loading ad results" />;
   else {
     // A range change keeps the last figures until the new ones land: dimmed and marked busy, never the new range's
     // label over the old figures at full ink (M6). Read against the figures' own range.
-    const stale = state.data.range.from !== from || state.data.range.to !== to || state.data.filter !== filter;
-    const tab = <AdsTabBody {...{ workspaceId, brandId, platform, sources, canManage, canSetBudgets, onSourceChanged, filter }} onFilter={setFilter} days={state.data.range} data={state.data} onOpenCampaign={campaignParam.show} />;
+    const stale = [figures.data.range, list.data.range].some((r) => r.from !== from || r.to !== to) || list.data.filter !== filter;
+    const tab = <AdsTabBody {...{ workspaceId, brandId, platform, sources, canManage, canSetBudgets, onSourceChanged, filter }} onFilter={setFilter} days={figures.data.range} data={{ ...figures.data, campaigns: list.data.campaigns }} onOpenCampaign={campaignParam.show} />;
     // Always the same wrapper: adding and removing it would mount the tab again, and its live Meta read with it.
     body = <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50")}>{tab}</div>;
   }
@@ -197,7 +202,7 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
     <>
       {body}
       {/* Beside the body, so the tab's loading and error states never unmount an open panel. */}
-      <CampaignPeek base={base} range={days} campaigns={state.kind === "ready" ? state.data.campaigns : null} open={campaignParam.open} onClose={campaignParam.close} canManage={canManage} />
+      <CampaignPeek base={base} range={days} campaigns={loaded?.campaigns ?? null} open={campaignParam.open} onClose={campaignParam.close} canManage={canManage} />
     </>
   );
 }
@@ -255,8 +260,8 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         }
         actions={empty ? undefined : <ExportCsvButton url={`${base}/ads/export?format=xlsx&${range}`} label="Export campaign days to Excel" filename={`${AD_PLATFORMS[platform].slug}-${from}-${to}.xlsx`} />}
       >
-        {/* A first sync still running reads as that, not as a period without spend. */}
-        {empty && !firstSyncRunning(daysView.synced) ? <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[platform], from) ? "Not synced for these dates yet." : "No ad spend in these dates."}</p> : null}
+        {/* A first sync still running reads as that, not as a period without spend. Live campaigns without spend still list below. */}
+        {!summary.totals.length && !firstSyncRunning(daysView.synced) ? <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[platform], from) ? "Not synced for these dates yet." : "No ad spend in these dates."}</p> : null}
       </PageSection>
       {empty ? null : (
         <>

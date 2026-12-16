@@ -10,14 +10,14 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const source = (id: string, over: Partial<DataSourceDto> = {}): DataSourceDto => ({ id, kind: "META_ADS", status: "ACTIVE", lastResult: null, sync: null, syncedThrough: "2026-12-10", reportsInZone: "Asia/Kolkata", ...over });
-const answer = (refuse: boolean) => {
+const answer = (refuse: boolean, campaigns: object[] = []) => {
   const asked: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     asked.push(String(url));
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     if (url.includes("/ads/breakdown")) return refuse ? json({ detail: "Meta is busy." }, 503) : json({ breakdown: null });
     if (url.includes("/ads/summary")) return json({ totals: [], previous: [], previousRange: { from: "2026-11-01", to: "2026-11-02" }, byPlatform: [], previousCovered: true });
-    if (url.includes("/ads/campaigns")) return json({ campaigns: [] });
+    if (url.includes("/ads/campaigns")) return json({ campaigns });
     if (url.includes("/ads/days")) return json({ currencies: [], synced: { META: { from: "2026-06-01", through: "2026-12-10" } } });
     return json({ connections: [], providers: [], budgets: [], pacing: [] });
   }));
@@ -36,6 +36,19 @@ it("a new range asks once, for that range; a new account asks again", async () =
   expect(breakdowns().map((u) => new URL(u, "http://x").searchParams.get("from"))).toEqual(["2026-12-01", "2026-12-04"]);
   view.rerender(tab("2026-12-04", [source("s1", { status: "OFF" }), source("s2")]));
   await waitFor(() => expect(breakdowns()).toHaveLength(3));
+});
+
+it("a live campaign without spend still gets the line saying nothing was spent; Ongoing / All reads the campaigns only", async () => {
+  answer(false, [{ platform: "META", accountId: "act_1", campaignId: "c1", campaignName: "Quiet", currency: "EUR", spend: "0.00", purchases: 0, purchaseValue: "0.00", roas: null, costPerPurchase: null, impressions: 0, clicks: 0, ctr: null, cpc: null, status: "ACTIVE", deliveryStatus: null, budget: null }]);
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  render(tab("2026-12-01", [source("s1")]));
+  expect(await screen.findByText("No ad spend in these dates.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Quiet" })).toBeTruthy();
+  const asked = (part: string) => vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes(part));
+  const before = [asked("/ads/summary").length, asked("/ads/days").length];
+  fireEvent.click(screen.getByRole("button", { name: "All" }));
+  await waitFor(() => expect(asked("status=all")).toHaveLength(1));
+  expect([asked("/ads/summary").length, asked("/ads/days").length]).toEqual(before);
 });
 
 it("after Meta refused, coming back to the window doesn't ask again at once", async () => {
