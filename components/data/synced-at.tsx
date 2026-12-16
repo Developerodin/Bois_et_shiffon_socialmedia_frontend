@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Clock, LoaderCircle, RefreshCw } from "lucide-react";
+import { FixProblem, knownProblem } from "@/components/data/fix-problem";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
+import type { PickProvider } from "@/components/settings/pick-source-dialog";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
-import { type DataSourceDto, type DataSyncResult, type DataSyncRun } from "@/shared";
+import { SYNC_PROVIDER, type DataSourceDto, type DataSourceKind, type DataSyncResult, type DataSyncRun } from "@/shared";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { bothTimes, yourTime, type Zones } from "@/lib/zoned-time";
@@ -26,6 +28,9 @@ function runSpan(startedAt: string | null | undefined, at: string, zones: Zones,
   const yours = from && to ? ` (${from.replace(/ your time$/, "")} – ${to})` : "";
   return `${brand(startedAt)} – ${brand(at)}${yours}`;
 }
+
+/** The choice in Connections a kind's account or website is made in. */
+const PICK: Partial<Record<DataSourceKind, PickProvider>> = { SEARCH_CONSOLE: "GOOGLE", META_ADS: "META_ADS", GOOGLE_ADS: "GOOGLE_ADS" };
 
 /** A queued run due within this long reads "starts in a moment" rather than a time. */
 const SOON_MS = 30_000;
@@ -88,17 +93,20 @@ export function useReloadWhenSynced(sources: (DataSourceDto | undefined)[], relo
  * is announced here and the tab reloads its numbers (useReloadWhenSynced). Sync now queues a job (POST …/sync):
  * `queued: false` = synced in the last 5 minutes or already queued; 429 = 3 presses this hour (the server says so).
  * `name` tells several sources of one kind apart (two ad accounts). The reason's text is the server's fixed one
- * (`lastResult.error`, shared DATA_SYNC_ERRORS); `reason` only picks the tone and the Connections link. `base`: the
- * brand's API path, for its time zone. `problem`: said in place of the reason's text and link, given the Sync now action.
+ * (`lastResult.error`, shared DATA_SYNC_ERRORS); `reason` only picks the tone and the Connections link. A known cause
+ * (`lastResult.cause`) is said by FixProblem instead, with how to fix it, also while the failed sync waits to be tried
+ * again; not for an account that was disconnected, which has nothing to fix or sync. `base`: the brand's API path, for
+ * its time zone. `canManage`: integrations.manage.
  */
 /** `neverSynced`: what an idle source that has never synced says instead of "Not synced yet" (the Ads tab's first sync). */
-export function SyncedAt({ base, source, syncUrl, name, onChanged, neverSynced, problem }: { base: string; source: DataSourceDto; syncUrl: string; name?: string; onChanged: () => void; neverSynced?: string; problem?: (sync: () => void) => ReactNode }) {
+export function SyncedAt({ base, source, syncUrl, name, canManage, onChanged, neverSynced }: { base: string; source: DataSourceDto; syncUrl: string; name?: string; canManage: boolean; onChanged: () => void; neverSynced?: string }) {
   const { zones } = useBrandTimes(base);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
   const last = source.lastResult;
   const reason = last?.reason ?? null;
   const run = source.sync ?? null;
+  const cause = reason && !source.disconnected && knownProblem(last?.cause) ? last?.cause : undefined;
 
   // A run seen going and now gone: say it finished (the numbers reload through useReloadWhenSynced).
   const wasRunning = useRef(!!run);
@@ -125,6 +133,7 @@ export function SyncedAt({ base, source, syncUrl, name, onChanged, neverSynced, 
     }
   };
 
+  const tone = reason === "partial" ? "text-muted-foreground" : "text-warning";
   const label = name ? `${name}: ` : "";
   const shown = syncStatus(run, last, zones);
   const status =
@@ -158,8 +167,20 @@ export function SyncedAt({ base, source, syncUrl, name, onChanged, neverSynced, 
           {busy ? "Starting…" : run?.state === "running" ? "Syncing…" : run ? "Queued" : "Sync now"}
         </Button>
       </div>
-      {reason && last?.error && !run && problem ? problem(() => void sync()) : reason && last?.error && !run ? (
-        <p className={reason === "partial" ? "text-muted-foreground" : "text-warning"}>
+      {cause ? (
+        <FixProblem
+          cause={cause}
+          provider={SYNC_PROVIDER[source.kind]}
+          canManage={canManage}
+          asOf={clockIn(last!.at, zones, Date.now())}
+          account={source.label}
+          pick={PICK[source.kind]}
+          syncing={busy || !!run}
+          onSync={() => void sync()}
+          className={tone}
+        />
+      ) : reason && last?.error && !run ? (
+        <p className={tone}>
           {last.error}{" "}
           {reason === "reconnect" || reason === "permission" ? (
             <Link href="/connections" className="font-medium underline underline-offset-2 print:hidden">

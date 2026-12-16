@@ -47,7 +47,7 @@ export function SearchTab({ workspaceId, brandId, range, source, canManage, canM
   return (
     <div className="flex flex-col gap-4">
       {source.disconnected ? <ChooseInConnections pick="GOOGLE" canManage={canManage}>The Google login behind these numbers was disconnected, so nothing new arrives.</ChooseInConnections> : null}
-      <SearchNumbers base={base} range={range} source={source} onSourceChanged={onSourceChanged} />
+      <SearchNumbers base={base} range={range} source={source} canManage={canManage} onSourceChanged={onSourceChanged} />
       <Declines base={base} source={source} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
     </div>
   );
@@ -160,7 +160,7 @@ function DeclineTask({ base, alert }: { base: string; alert: SeoAlertView }) {
   );
 }
 
-function SearchNumbers({ base, range, source, onSourceChanged }: { base: string; range: DateRange; source: DataSourceDto; onSourceChanged: () => void }) {
+function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { base: string; range: DateRange; source: DataSourceDto; canManage: boolean; onSourceChanged: () => void }) {
   const { from, to } = range; // the parent makes a new range object each render; refetch on its days only
   const fetcher = useCallback(
     () =>
@@ -177,7 +177,7 @@ function SearchNumbers({ base, range, source, onSourceChanged }: { base: string;
 
   const header = (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-      <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SEARCH_CONSOLE}/sync`} onChanged={onSourceChanged} />
+      <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SEARCH_CONSOLE}/sync`} canManage={canManage} onChanged={onSourceChanged} />
       <p className="text-xs text-muted-foreground">
         {source.label ? `${source.label} · ` : ""}
         {source.reportsInZone ? "Google's days (Pacific time). " : ""}

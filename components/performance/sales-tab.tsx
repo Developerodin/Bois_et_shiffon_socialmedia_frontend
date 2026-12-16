@@ -38,10 +38,10 @@ export function SalesTab({ workspaceId, brandId, range, source, canManage, onSou
       </PageSection>
     );
   }
-  return <SalesNumbers base={base} range={range} source={source} onSourceChanged={onSourceChanged} />;
+  return <SalesNumbers base={base} range={range} source={source} canManage={canManage} onSourceChanged={onSourceChanged} />;
 }
 
-function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; range: DateRange; source: DataSourceDto; onSourceChanged: () => void }) {
+function SalesNumbers({ base, range, source, canManage, onSourceChanged }: { base: string; range: DateRange; source: DataSourceDto; canManage: boolean; onSourceChanged: () => void }) {
   const { from, to } = range; // the parent makes a new range object each render; refetch on its days only
   // A server from before `unread` can't say: every day is then one that may miss orders, never a false 0, and nothing is compared.
   const fetcher = useCallback(
@@ -78,7 +78,7 @@ function SalesNumbers({ base, range, source, onSourceChanged }: { base: string; 
         title="Sales"
         description={
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SHOPIFY_ORDERS}/sync`} onChanged={onSourceChanged} />
+            <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SHOPIFY_ORDERS}/sync`} canManage={canManage} onChanged={onSourceChanged} />
             <p className="text-xs text-muted-foreground">
               {source.label ? `${source.label} · ` : ""}Days in the brand&apos;s time zone. Test and cancelled orders left out. Amounts include VAT where the shop&apos;s prices do, unless they say excl. VAT.
             </p>

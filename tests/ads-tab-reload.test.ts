@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AdsTab } from "@/components/performance/ads-tab";
-import type { DataSourceDto } from "@/shared";
+import type { AccountProblemId, DataSourceDto } from "@/shared";
 
 /** How often the Meta tab asks Meta: its breakdown is a live read, so a needless one costs the ad account's allowance. */
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) }));
@@ -54,42 +54,44 @@ it("says when the account was disconnected", async () => {
   expect(await screen.findByText(/was disconnected, so nothing new arrives/)).toBeTruthy();
 });
 
-const refused = source("s1", { label: "Shop", lastResult: { at: "2026-12-11T08:27:57Z", okAt: "2026-12-11T08:27:50Z", reason: "permission", count: 0, error: "The account didn't grant access to these numbers. Reconnect it and allow access." } });
-const fixTab = (canManage: boolean) => createElement(AdsTab, { workspaceId: "w", brandId: "b", platform: "META", range: { from: "2026-12-01", to: "2026-12-10" }, sources: [refused], canManage, canSetBudgets: false, onSourceChanged: () => {} });
+const refused = (cause?: AccountProblemId, over: Partial<DataSourceDto> = {}) => source("s1", { label: "Shop", lastResult: { at: "2026-12-11T08:27:57Z", okAt: "2026-12-11T08:27:50Z", reason: "permission", ...(cause && { cause }), count: 0, error: "The account didn't grant access to these numbers. Reconnect it and allow access." }, ...over });
+const fixTab = (canManage: boolean, s: DataSourceDto) => createElement(AdsTab, { workspaceId: "w", brandId: "b", platform: "META", range: { from: "2026-12-01", to: "2026-12-10" }, sources: [s], canManage, canSetBudgets: false, onSourceChanged: () => {} });
 
-it.each([
-  ["payment due", [{ id: "act_1", note: "Payment due in Meta" }], /Payment is due on this ad account/, "https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=1"],
-  ["not seen", [], /can't see this ad account as active/, "https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=1"],
-  ["readable again", [{ id: "act_1" }], /lets us read this account now/, null],
-])("a refused sync's popup asks Meta and gives the steps: %s", async (_, accounts, found, manager) => {
+it("a refused sync's window shows the stored cause without asking Meta, and Sync now checks again", async () => {
   answer(false);
-  const inner = fetch;
-  const asked: string[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    asked.push(`${init?.method ?? "GET"} ${url}`);
-    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
-    if (url.includes("/meta-ads/accounts")) return json({ accounts, connectionAccountId: "act_1" });
-    if (url.endsWith("/sync")) return json({ queued: true });
-    if (url.endsWith("/connections")) return json({ providers: [], connections: [{ id: "c1", provider: "META_ADS", status: "ACTIVE", displayName: "Shop" }, { id: "c2", provider: "META_ADS", status: "ACTIVE", displayName: "Other" }] });
-    return inner(url, init);
-  }));
-  render(fixTab(true));
-  const open = await screen.findByRole("button", { name: "How to fix it" });
-  expect(asked.some((u) => u.includes("/meta-ads/accounts"))).toBe(false); // only when it opens
-  fireEvent.click(open);
-  const dialog = await screen.findByRole("dialog");
-  await within(dialog).findByText(found);
-  expect(asked.filter((u) => u.includes("/meta-ads/accounts"))).toEqual([expect.stringContaining("connectionId=c1")]);
-  expect(within(dialog).queryByRole("link", { name: /Open Ads Manager/ })?.getAttribute("href") ?? null).toBe(manager);
-  fireEvent.click(within(dialog).getByRole("button", { name: "Sync now" }));
-  await waitFor(() => expect(asked.some((u) => u.startsWith("POST") && u.endsWith("/data-sources/meta-ads/sync"))).toBe(true));
-  expect(screen.queryByRole("dialog")).toBeNull();
+  render(fixTab(true, refused("meta-payment-due")));
+  fireEvent.click(await screen.findByRole("button", { name: /How to fix it/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("Payment is due on this ad account, so Meta refuses its numbers.")).toBeTruthy();
+  fireEvent.click(dialog.getByRole("button", { name: "Sync now" }));
+  const asked = () => vi.mocked(fetch).mock.calls.map(([u, init]) => `${init?.method ?? "GET"} ${u}`);
+  await waitFor(() => expect(asked().some((u) => u.startsWith("POST") && u.endsWith("/data-sources/meta-ads/sync"))).toBe(true));
+  expect(asked().some((u) => /meta-ads\/accounts|\/connections/.test(u))).toBe(false);
 });
 
-it("someone who can't manage connections is told who to ask, and Meta isn't asked", async () => {
+it("keeps saying why while the failed sync waits to be tried again", async () => {
   answer(false);
-  render(fixTab(false));
-  fireEvent.click(await screen.findByRole("button", { name: "How to fix it" }));
-  expect(await screen.findByText(/Ask a workspace owner/)).toBeTruthy();
-  expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes("/meta-ads/accounts"))).toBe(false);
+  render(fixTab(true, refused("meta-payment-due", { sync: { state: "queued", since: null, backfill: false } })));
+  expect(await screen.findByText(/^Payment is due/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /How to fix it/ }));
+  expect(within(await screen.findByRole("dialog")).getByRole("button", { name: "Syncing…" })).toHaveProperty("disabled", true);
+});
+
+it.each([
+  ["no cause", undefined, {}],
+  ["a cause this version doesn't know", "new-one" as AccountProblemId, {}],
+  ["its account was disconnected", "meta-payment-due" as AccountProblemId, { disconnected: true as const }],
+])("the server's sentence and the link to Connections, as before: %s", async (_, cause, over) => {
+  answer(false);
+  render(fixTab(true, refused(cause, over)));
+  expect(await screen.findByText(/didn't grant access to these numbers/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open Connections" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /How to fix it/ })).toBeNull();
+});
+
+it("someone who can't manage connections is told who to ask", async () => {
+  answer(false);
+  render(fixTab(false, refused("meta-payment-due")));
+  expect(await screen.findByText(/^Payment is due .* Ask someone who manages connections\.$/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /How to fix it/ })).toBeNull();
 });

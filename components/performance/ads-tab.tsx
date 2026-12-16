@@ -10,7 +10,6 @@ import { PageSection } from "@/components/ui/page-section";
 import { cn } from "@/lib/utils";
 import { headlineMoney } from "@/components/data/shared";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
-import { MetaAccessFix } from "@/components/performance/meta-access-fix";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { AdBudgets } from "@/components/performance/ad-budgets";
 import { campaignDays, firstSyncRunning, notSyncedFor, pct, syncLines, whole } from "@/components/performance/ads-days";
@@ -244,8 +243,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
             {sources.map((s) => {
               const name = sources.length > 1 && s.label ? s.label : undefined;
               // "First sync running" rather than "Not synced yet", so it doesn't repeat the line below (S11).
-              return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${AD_PLATFORMS[platform].slug}/sync`} name={name} onChanged={onSourceChanged} neverSynced="First sync running"
-                problem={platform === "META" && s.lastResult?.reason === "permission" && !s.disconnected ? (sync) => <MetaAccessFix workspaceId={workspaceId} brandId={brandId} account={s.label ?? null} canManage={canManage} onSync={sync} /> : undefined} />;
+              return <SyncedAt key={s.id} base={base} source={s} syncUrl={`${base}/data-sources/${AD_PLATFORMS[platform].slug}/sync`} name={name} canManage={canManage} onChanged={onSourceChanged} neverSynced="First sync running" />;
             })}
             {synced.map((l) => <p key={l}>{l}</p>)}
             {empty ? null : (

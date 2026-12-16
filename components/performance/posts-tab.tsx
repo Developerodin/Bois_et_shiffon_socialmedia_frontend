@@ -47,7 +47,7 @@ const byReach = (a: PostInsightDto, b: PostInsightDto) =>
  * Published posts in the range (brand-local "YYYY-MM-DD") and how each did. analytics.read; the shell hides it otherwise.
  * `source`: the POST_METRICS source from PerformanceTabs' data-sources load, undefined before the first sync.
  */
-export function PostsTab({ workspaceId, brandId, range, source, onSourceChanged }: { workspaceId: string; brandId: string; range: DateRange; source: DataSourceDto | undefined; onSourceChanged: () => void }) {
+export function PostsTab({ workspaceId, brandId, range, source, canManage, onSourceChanged }: { workspaceId: string; brandId: string; range: DateRange; source: DataSourceDto | undefined; canManage: boolean; onSourceChanged: () => void }) {
   const base = brandApi(workspaceId, brandId);
   const { from, to } = range; // the parent makes a new range object each render; refetch on its days only
   const fetcher = useCallback(
@@ -83,7 +83,7 @@ export function PostsTab({ workspaceId, brandId, range, source, onSourceChanged 
       description="Each post's latest numbers, highest reach first."
       className="flex flex-col gap-3"
     >
-      {source ? <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.POST_METRICS}/sync`} onChanged={onSourceChanged} /> : null}
+      {source ? <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.POST_METRICS}/sync`} canManage={canManage} onChanged={onSourceChanged} /> : null}
       {posts.length ? (
         <div className="-mx-5 overflow-x-auto">
           <table className="w-full text-left text-sm">
