@@ -13,16 +13,29 @@ import { PostThumb } from "@/components/workspace/post-thumb";
 import { briefFields, briefProducts, groupBy } from "@/lib/agent-drawer";
 import { isBlockedDraft } from "@/lib/agent-workflow";
 import { CHANNEL_LABEL, STATUS_LABEL } from "@/lib/post-labels";
+import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 const CHECK_LABEL = { PASS: "Check passed", WARN: "Check: warnings", BLOCKER: "Revisions required" } as const;
 const CHECK_TONE = { PASS: "good", WARN: "warn", BLOCKER: "bad" } as const;
+
+/**
+ * The check's badge on a draft: what a person's optional one found is only suggestions, and an agent's failed one counts
+ * until someone decided on it (isBlockedDraft).
+ */
+export function checkBadge(item: ContentItem): { text: string; tone: Tone } | null {
+  const overall = item.latest?.check?.overall;
+  if (!overall) return null;
+  if (item.latest?.checkOptional && overall !== "PASS") return { text: "Suggestions", tone: "muted" };
+  return overall !== "BLOCKER" || isBlockedDraft(item) ? { text: CHECK_LABEL[overall], tone: CHECK_TONE[overall] } : null;
+}
 
 /** One draft: picture, channel, version, status, products, caption preview and hashtags; Expand adds the full caption and the visual brief. `named`: the idea is said above it already (Variants). */
 function DraftCard({ item, d, named = false }: { item: ContentItem; d: DrawerData; named?: boolean }) {
   const { fmt } = useBrandTimes(d.base);
   const [open, setOpen] = useState(false);
   const v = item.latest;
+  const badge = checkBadge(item);
   const products = briefProducts(item.brief);
   const visual = briefFields(item.brief).find((f) => f.key === "visual");
   const caption = v ? [v.body.hook, v.body.caption].filter(Boolean).join("\n\n") || v.body.pinTitle : "";
@@ -45,7 +58,7 @@ function DraftCard({ item, d, named = false }: { item: ContentItem; d: DrawerDat
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           <StatusBadge status={item.status} quiet>{STATUS_LABEL[item.status] ?? item.status}</StatusBadge>
-          {v?.check && (v.check.overall !== "BLOCKER" || isBlockedDraft(item)) && <StatusBadge tone={CHECK_TONE[v.check.overall]}>{CHECK_LABEL[v.check.overall]}</StatusBadge>}
+          {badge && <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>}
         </div>
       </div>
       {v ? (

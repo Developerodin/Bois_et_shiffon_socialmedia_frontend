@@ -19,7 +19,7 @@ import { formatOf, isVertical, PREVIEWS } from "@/components/workspace/post-prev
 import { DRAFT_KEY, publishBlockers, readDraft, versionLabel, type Device, type PreviewResponse, type PreviewView, type SavedVersion } from "@/components/workspace/post-preview/types";
 import { mediaFailure, usePostPreview } from "@/components/workspace/post-preview/use-post-preview";
 import { BriefSection, type Brief } from "@/components/workspace/post-review/brief-section";
-import { MakeMain, makeMainCall, type MadeMain } from "@/components/workspace/make-main";
+import { makeMainCall, VersionList, type MadeMain } from "@/components/workspace/make-main";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import { CHANNEL_LABEL, channelIcon, STATUS_LABEL } from "@/lib/post-labels";
@@ -335,7 +335,7 @@ const BARE = "[&>section]:border-t-0 [&>section]:pt-0";
  * Everything the simulation doesn't show, in tabs: the version's facts; its text as it posts; and, with the review
  * panel's own parts, the brief, the quality check and the timeline (read when their tab is first opened).
  */
-function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeMain }: { /** An older version was made the main one: read the preview again. */ onMadeMain: () => void; base: string; data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
+export function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeMain }: { /** An older version was made the main one: read the preview again. */ onMadeMain: () => void; base: string; data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
   const [tab, setTab] = useState<Tab>("details");
   const { id } = data.item;
   // The brief and the check aren't in the preview's answer: the post itself is read for them, once.
@@ -343,6 +343,13 @@ function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeMain }: 
   const [post, setPost] = useState<ContentItem | null | "failed">(null);
   const [tries, setTries] = useState(0);
   const wanted = needsPost && post === null;
+  // Another version is the latest now (an older one made the main one): what was read is about the old one.
+  const latest = data.versions[0]?.version;
+  const [readFor, setReadFor] = useState(latest);
+  if (readFor !== latest) {
+    setReadFor(latest);
+    setPost(null);
+  }
   useEffect(() => {
     if (!wanted) return;
     let live = true;
@@ -353,7 +360,7 @@ function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeMain }: 
     return () => {
       live = false;
     };
-  }, [wanted, base, id, tries]);
+  }, [wanted, base, id, latest, tries]);
   const loadedPost = post === "failed" ? (
     <LoadFailed what={tab === "brief" ? "the brief" : "the checks"} onRetry={() => { setPost(null); setTries((n) => n + 1); }} />
   ) : post === null ? (
@@ -397,10 +404,8 @@ function Content({ channel, view }: { channel: string; view: PreviewView | null 
 /** Its versions, newest first (the first is the main one), then the post's steps. `onMadeMain`: absent on an unsaved edit. */
 export function PostHistory({ base, data, onMadeMain }: { base: string; data: PreviewResponse; onMadeMain?: () => void }) {
   const latest = data.versions[0]?.version ?? 0;
-  // What the latest one is a copy of is the main version already.
-  const copyOf = data.versions[0]?.from ?? null;
-  const make = async (from: number) => {
-    const { madeMain } = await request<{ madeMain?: MadeMain }>(`${base}/content/${encodeURIComponent(data.item.id)}`, { method: "POST", body: JSON.stringify(makeMainCall(latest, from)) });
+  const make = async (shown: number, from: number) => {
+    const { madeMain } = await request<{ madeMain?: MadeMain }>(`${base}/content/${encodeURIComponent(data.item.id)}`, { method: "POST", body: JSON.stringify(makeMainCall(shown, from)) });
     onMadeMain?.();
     return madeMain;
   };
@@ -409,17 +414,7 @@ export function PostHistory({ base, data, onMadeMain }: { base: string; data: Pr
       {data.versions.length > 0 && (
         <section aria-labelledby="pv-versions">
           <h2 id="pv-versions" className="text-sm font-semibold">Versions</h2>
-          <ul className="mt-2 flex flex-col gap-1.5 text-sm">
-            {data.versions.map((x, n) => (
-              <li key={x.version} className="flex flex-col items-start gap-1.5">
-                <span className="flex w-full justify-between gap-3">
-                  <span>v{x.version}{n === 0 && data.versions.length > 1 && <span className="font-medium"> · Main version</span>}{x.from != null && <span className="text-muted-foreground"> · taken from v{x.from}</span>}</span>
-                  <span className="text-right text-muted-foreground">{versionLabel({ ...x, latest: n === 0 }, false, data.versions).text}</span>
-                </span>
-                {n > 0 && onMadeMain && data.canMakeMain && x.version !== copyOf && <MakeMain from={x.version} latest={latest} focusId="pv-title" onMake={() => make(x.version)} />}
-              </li>
-            ))}
-          </ul>
+          <div className="mt-2"><VersionList versions={data.versions} focusId="pv-title" onMake={onMadeMain && data.canMakeMain ? make : undefined} /></div>
         </section>
       )}
       <div className={BARE}><PostTimeline base={base} itemId={data.item.id} refreshKey={`${data.item.status}:${latest}`} /></div>

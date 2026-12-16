@@ -117,6 +117,9 @@ describe("the approver's line", () => {
     expect(s).toMatch(/^You're approving v2 to go out .*9.*Dec.*10:00 Paris time on Instagram @boisetchiffons\.$/);
   });
   it("says when there is no date yet, and leaves out an account it doesn't know", () => {
+    // Approved anyway: nothing is booked, so no date is promised.
+    expect(approvalSummary(3, { scheduledFor: "2026-12-09T09:00:00Z", goesOut: { channel: "Instagram", account: "@boisetchiffons" } }, undefined, false)).toBe("You're approving v3 to go out on Instagram @boisetchiffons.");
+    expect(approvalSummary(3, { scheduledFor: "2026-12-09T09:00:00Z" }, undefined, false)).toBe("You're approving v3.");
     expect(approvalSummary(1, { scheduledFor: null, date: { timeZone: "Europe/Paris" }, goesOut: { channel: "Facebook", account: null } })).toBe("You're approving v1 with no date yet on Facebook.");
   });
   it("reads No date for an undated post", () => {

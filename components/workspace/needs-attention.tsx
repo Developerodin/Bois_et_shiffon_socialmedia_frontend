@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { LoaderCircle, Pencil, Sparkles } from "lucide-react";
 import { errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
+import { goToSection } from "@/components/workspace/post-review/checks-section";
 import type { CheckResult } from "@/shared";
 
 /**
@@ -86,6 +87,10 @@ export function useRewrite({ base, itemId, version, settled, failed, late, onCha
   return { pending, started, error, send };
 }
 
+/** What an approver who can't fix the draft does instead: its decision waits in the approval section. `canOverride`: rules.approve. */
+export const decideText = (canOverride: boolean) => `Decide: ${canOverride ? "approve it anyway, request changes or reject it" : "request changes or reject it"}.`;
+export const GoToApproval = () => <Button size="sm" onClick={() => goToSection("release-h")}>Go to approval</Button>;
+
 export function NeedsAttention({
   base,
   itemId,
@@ -94,6 +99,7 @@ export function NeedsAttention({
   canRewrite,
   canEdit,
   editPaused = false,
+  decide = null,
   onEdit,
   onChanged,
 }: {
@@ -105,6 +111,8 @@ export function NeedsAttention({
   canEdit: boolean;
   /** Another editor (the drawer's alt text) is open: no Fix it yourself until it closes. */
   editPaused?: boolean;
+  /** A decision on this draft waits for this person (decideText): said instead of "your role can't", with the way there. */
+  decide?: string | null;
   onEdit: () => void;
   onChanged: () => void;
 }) {
@@ -152,7 +160,7 @@ export function NeedsAttention({
               <Pencil aria-hidden /> Fix it yourself
             </Button>
           )}
-          {!rewrite && !canEdit && <p className="text-sm text-muted-foreground">Your role can&rsquo;t change this post. Someone who edits content will pick it up.</p>}
+          {!rewrite && !canEdit && (decide ? <div className="flex flex-col items-start gap-3"><p className="text-sm">{decide}</p><GoToApproval /></div> : <p className="text-sm text-muted-foreground">Your role can&rsquo;t change this post. Someone who edits content will pick it up.</p>)}
         </div>
       )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

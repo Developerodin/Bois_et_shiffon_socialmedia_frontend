@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, CircleAlert, Info, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -63,17 +64,29 @@ function OptionalCheck({ base, item, canRun, onChanged }: { base: string; item: 
     failed: "Couldn't start the quality check. Try again.",
     late: "The quality check didn't finish. Try again in a while.",
   });
+  // The result takes the button away: focus that was on it goes to the section's heading. React delivers no blur for a
+  // removed element, so `onButton` still says where focus was.
+  const onButton = useRef(false);
+  const was = useRef(checked);
+  const [finished, setFinished] = useState(false);
+  useEffect(() => {
+    if (checked === was.current) return;
+    was.current = checked;
+    setFinished(checked);
+    if (checked && onButton.current) document.getElementById("checks-h")?.focus({ preventScroll: true });
+    onButton.current = false;
+  }, [checked]);
   return (
     <div className="flex flex-col items-start gap-2">
       <p className="text-sm text-muted-foreground">Quality check is optional for posts you write</p>
       {!checked && canRun && (
         // Stays in place while it works, so focus isn't lost.
-        <Button size="sm" variant="outline" onClick={() => void (started || send())} aria-disabled={pending || started} className="aria-disabled:opacity-50">
+        <Button size="sm" variant="outline" onClick={() => void (started || send())} onFocus={() => { onButton.current = true; }} onBlur={() => { onButton.current = false; }} aria-disabled={pending || started} className="aria-disabled:opacity-50">
           {started && <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />}
           {pending ? "Starting…" : started ? "Checking…" : "Run quality check"}
         </Button>
       )}
-      <p role="status" className="text-sm text-muted-foreground empty:hidden">{started && !checked ? `Checking v${version}. The result shows here by itself.` : ""}</p>
+      <p role="status" className="text-sm text-muted-foreground empty:hidden">{started && !checked ? `Checking v${version}. The result shows here by itself.` : finished ? "Check finished." : ""}</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   );

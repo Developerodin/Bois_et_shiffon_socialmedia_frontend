@@ -325,12 +325,14 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
 /**
  * The approver's line: "You're approving v2 to go out Tue 9 Dec, 10:00 (Paris time) on Instagram @account" (with the
  * viewer's own time when `viewer` is given and differs), or "with no date yet" when undated. Older servers send no channel: the line then names the date only.
+ * `booked` false: an approval that books nothing (a blocked draft approved anyway), so no date is promised.
  */
-export function approvalSummary(version: number, d: { scheduledFor?: string | null; date?: { timeZone?: string | null }; goesOut?: { channel: string; account: string | null } }, viewer?: string): string {
+export function approvalSummary(version: number, d: { scheduledFor?: string | null; date?: { timeZone?: string | null }; goesOut?: { channel: string; account: string | null } }, viewer?: string, booked = true): string {
   // UTC when the brand has none, as the server judges it (or when this browser can't format its zone).
   const zone = (d.date?.timeZone && usableZone(d.date.timeZone)) || "UTC";
   const when = d.scheduledFor ? `to go out ${dateText(d.scheduledFor, zone, viewer)}` : "with no date yet";
   const where = d.goesOut ? ` on ${d.goesOut.channel}${d.goesOut.account ? ` ${d.goesOut.account}` : ""}` : "";
+  if (!booked) return `You're approving v${version}${where && ` to go out${where}`}.`;
   return `You're approving v${version} ${when}${where}.`;
 }
 

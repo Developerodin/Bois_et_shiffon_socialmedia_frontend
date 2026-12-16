@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const send = vi.hoisted(() => vi.fn(async (..._: unknown[]) => ({})));
 vi.mock("@/components/settings/api", async (original) => ({ ...(await original<object>()), request: send }));
 
+import { checkBadge } from "@/components/agents/drawer/creator-outputs";
 import { qualityGroups } from "@/components/agents/drawer/drawer-lists";
 import { statusText, type ContentItem } from "@/components/workspace/content-panels";
 import { ChecksSection } from "@/components/workspace/post-review/checks-section";
@@ -107,5 +108,36 @@ describe("what an optional check found", () => {
     expect(screen.getByText("Needs fixes")).toBeTruthy();
     expect(screen.getByLabelText("Blocker")).toBeTruthy();
     expect(container.innerHTML).toMatch(red);
+  });
+});
+
+describe("when an optional check finishes", () => {
+  const done = { check: { overall: "PASS", results: [] } };
+  it("moves focus from the button to the section's heading and says so", () => {
+    const { rerender } = render(checks(item()));
+    run()!.focus();
+    rerender(checks(item({}, done)));
+    expect(document.activeElement?.id).toBe("checks-h");
+    expect(screen.getByRole("status").textContent).toBe("Check finished.");
+  });
+  it("leaves focus where it is otherwise, and announces nothing for a check that was already there", () => {
+    const { rerender } = render(checks(item()));
+    run()!.focus();
+    run()!.blur();
+    rerender(checks(item({}, done)));
+    expect(document.activeElement).toBe(document.body);
+    cleanup();
+    render(checks(item({}, done)));
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+});
+
+describe("the check's badge on a draft in the Creator's drawer", () => {
+  it("reads Suggestions for a person's draft, and nothing once an agent's blocked one was decided", () => {
+    expect(checkBadge(item({}, { check: BLOCKER }))).toEqual({ text: "Suggestions", tone: "muted" });
+    expect(checkBadge(item({}, { check: { overall: "PASS", results: [] } }))).toMatchObject({ tone: "good" });
+    expect(checkBadge(item({ status: "DRAFT_REVIEW" }, { checkOptional: false, check: BLOCKER }))).toEqual({ text: "Revisions required", tone: "bad" });
+    expect(checkBadge(item({ status: "APPROVED" }, { checkOptional: false, check: BLOCKER }))).toBeNull();
+    expect(checkBadge(item())).toBeNull();
   });
 });

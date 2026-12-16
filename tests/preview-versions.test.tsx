@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/
 vi.mock("@/components/settings/api", async (original) => ({ ...(await original<object>()), request: send }));
 vi.mock("@/components/workflow/post-timeline", () => ({ PostTimeline: () => null }));
 
-import { PostHistory } from "@/components/workspace/post-preview/preview-page";
+import { DetailsPanel, PostHistory } from "@/components/workspace/post-preview/preview-page";
 import type { PreviewResponse } from "@/components/workspace/post-preview/types";
 
 const data = (canMakeMain?: boolean) => ({ item: { id: "p1", status: "AWAITING_APPROVAL" }, canMakeMain, versions: [{ version: 3, state: "none", from: 1 }, { version: 2, state: "none" }, { version: 1, state: "approvedEarlier" }] }) as unknown as PreviewResponse;
@@ -30,5 +30,27 @@ describe("the preview's versions", () => {
     render(<PostHistory base="/b" data={data(false)} onMadeMain={() => {}} />);
     render(<PostHistory base="/b" data={data()} onMadeMain={() => {}} />);
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("the preview's Checks and Brief", () => {
+  it("are read again once another version is the latest, and a late answer about the old one is dropped", async () => {
+    const answers: ((v: unknown) => void)[] = [];
+    send.mockReset();
+    send.mockImplementation(() => new Promise((r) => answers.push(r)));
+    const panel = (latest: number) => <DetailsPanel base="/b" data={{ ...data(), versions: [{ version: latest, state: "none" }], item: { id: "p1", status: "AWAITING_APPROVAL", channel: "FACEBOOK_POST" } } as unknown as PreviewResponse} view={null} saved={null} unsaved={false} byHand={false} onMadeMain={() => {}} />;
+    const post = (note: string) => ({ items: [{ id: "p1", brief: null, latest: { version: 1, check: { overall: "WARN", results: [{ check: "Tone", status: "warn", note }] } } }] });
+    const { rerender } = render(panel(3));
+    fireEvent.click(screen.getByRole("tab", { name: "Checks" }));
+    expect(answers).toHaveLength(1);
+    rerender(panel(4));
+    expect(answers).toHaveLength(2);
+    answers[0]!(post("old"));
+    answers[1]!(post("new"));
+    await waitFor(() => expect(screen.getByText("new")).toBeTruthy());
+    expect(screen.queryByText("old")).toBeNull();
+    rerender(panel(5));
+    expect(screen.queryByText("new")).toBeNull();
+    expect(answers).toHaveLength(3);
   });
 });

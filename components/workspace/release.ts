@@ -1,4 +1,4 @@
-import { EDITABLE_STATUSES } from "@/shared";
+import { CHANNEL_SPEC, EDITABLE_STATUSES, postedLength, type SpecChannel } from "@/shared";
 
 /**
  * The calls that publish a version, in order. The server accepts an approval only while the status is
@@ -221,6 +221,26 @@ export function afterShow(
   // "Typed" means what the unsaved check means: not empty and not the prefill it started from.
   const typed = current.note.trim() !== "" && current.note !== current.startNote;
   return { startNote, note: typed ? current.note : startNote, switchPick: null, keptFor: null, confirmReject: false };
+}
+
+/** Readiness codes the server also refuses an approval for (decide), whoever wrote the draft and whatever is overridden. */
+const STOPS_APPROVAL = ["noVideo", "youtube", "textOver", "hashtagsOver", "pinTitleOver", "altTextOver", "tooManyPictures"];
+/**
+ * Why nobody can approve this draft as it is, not even anyway, or null. Readiness says most of it (the server's words).
+ * It names no text limit for a channel posted by hand (LinkedIn, X) and never an empty caption: those are judged here.
+ * A studio reel and a story have their own checks. `caption`, `channel`: undefined when the parent has no draft row.
+ */
+export function approvalStop(d: { requirements: { provider: string | null; needsVideo: boolean; studio?: boolean; frames?: unknown }; hasVideo?: boolean; readiness?: { blockers: readonly { code: string; message: string }[] }; posted?: { text: string } | null }, channel: string | undefined, caption: string | undefined): string | null {
+  const { provider, needsVideo, studio, frames } = d.requirements;
+  if (studio || frames) return null;
+  if (provider !== "YOUTUBE") {
+    if (needsVideo && d.hasVideo === false) return "This reel has no video yet. Add it first.";
+    if (caption !== undefined && !caption.trim()) return "The caption is empty. Edit the post first.";
+  }
+  const said = d.readiness?.blockers.find((b) => STOPS_APPROVAL.includes(b.code))?.message;
+  if (said) return said.endsWith(".") ? said : `${said}.`;
+  const max = !provider && channel ? CHANNEL_SPEC[channel as SpecChannel]?.text.max : null;
+  return max && d.posted && postedLength(channel!, d.posted.text) > max ? `The text is over this channel's ${max}-character limit.` : null;
 }
 
 /** What a save that keeps the words leads to: an agent's draft is checked again, a person's goes to approval. */
