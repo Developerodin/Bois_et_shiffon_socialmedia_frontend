@@ -110,7 +110,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
       const who = nameOf(member);
       // An Owner stepping down can't undo it: only someone who manages the workspace can give it back (the server would say 409).
       const leftOwnSeat = member.userId === me && ownRoleChange(member.role.slug, role?.slug) === "stepDown";
-      setStatus({ ok: true, text: leftOwnSeat ? `You're now ${role?.name ?? "updated"}. Only an owner can make you Owner again.` : `${who} is now ${role?.name ?? "updated"}.` });
+      setStatus({ ok: true, text: leftOwnSeat ? `You're now ${role?.name ?? "updated"}. Only someone who manages the workspace can make you Owner again.` : `${who} is now ${role?.name ?? "updated"}.` });
       if (offerUndo && !leftOwnSeat)
         toast({
           title: "Role changed",
@@ -211,7 +211,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
     const withActions = can.has("members.manage") || iAmPrimary;
     return (
       <div className="flex flex-col gap-4">
-        {!can.has("members.manage") ? <p className="text-sm text-muted-foreground">Ask an owner or admin to change roles.</p> : null}
+        {!can.has("members.manage") ? <p className="text-sm text-muted-foreground">Ask someone who manages members to change roles.</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           <SearchField value={q} onChange={setQ} debounceMs={0} label="Search members by name or email" placeholder="Search members" className="flex-1 basis-56" />
           <FilterSelect
@@ -287,7 +287,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
         rowClass="h-40 @3xl/settings:h-[69px]"
         inset
         empty={<EmptyState icon={Users} title="No members yet" description="Invite someone from the Invitations tab." />}
-        forbidden={<EmptyState icon={Users} title="You can't view members" description="Your role can't see the member list." />}
+        forbidden={<EmptyState icon={Users} title="You can't view members" description="Ask someone who manages members to give you a role that can see members." />}
       >
         {body}
       </LoadedSection>
@@ -317,7 +317,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
         onOpenChange={(open) => !open && setSteppingDown(null)}
         returnFocus={{ fallbackId: "settings-panel-members" }}
         title={steppingDown ? `Step down to ${roles.find((r) => r.id === steppingDown.roleId)?.name ?? "this role"}?` : ""}
-        description="Only an owner can make you Owner again."
+        description="Only someone who manages the workspace can make you Owner again."
         confirmLabel="Step down"
         onConfirm={async () => {
           if (!steppingDown) return;

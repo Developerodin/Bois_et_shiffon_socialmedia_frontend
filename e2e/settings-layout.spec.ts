@@ -419,11 +419,11 @@ test.describe("read-only user", () => {
       await expect(enabled, `${tab}: enabled edit controls`).toHaveCount(0);
     }
     await openTab(page, "roles");
-    await expect(page.getByText("Ask an owner or admin to change roles.")).toBeVisible();
+    await expect(page.getByText("Ask someone who manages roles to change these.")).toBeVisible();
     // Languages and Time & scheduling show their values as text: no control left, not even a disabled one.
     const controls = (tab: string) => page.locator(`#settings-panel-${tab}`).locator("button, select, input, textarea, fieldset");
     await openTab(page, "languages");
-    await expect(page.getByText("Team language: ")).toBeVisible();
+    await expect(page.getByText("Team working language: ")).toBeVisible();
     await expect(page.getByText("Ask someone who edits the business context to change these.")).toBeVisible();
     await expect(controls("languages")).toHaveCount(0);
     await openTab(page, "timezone");

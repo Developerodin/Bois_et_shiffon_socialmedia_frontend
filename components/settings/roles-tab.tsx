@@ -98,8 +98,8 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
         title="Roles"
         description={
           manage
-            ? "Owners can change what any built-in role may do (except Owner and Admin). Custom roles let you build your own."
-            : "Ask an owner or admin to change roles."
+            ? "People who manage the workspace can change any built-in role except Owner and Admin. Custom roles let you build your own."
+            : "Ask someone who manages roles to change these."
         }
         actions={
           manage ? (
@@ -114,7 +114,7 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
         // Role cards (Phase 3): an estimate until the Phase 3 browser check measures them.
         rowClass="h-40"
         empty={<EmptyState icon={ShieldCheck} title="No roles yet" description="Create a role to group permissions." />}
-        forbidden={<EmptyState icon={ShieldCheck} title="You can't view roles" description="Your role doesn't include roles.read." />}
+        forbidden={<EmptyState icon={ShieldCheck} title="You can't view roles" description="Ask someone who manages members to give you a role that can see roles." />}
       >
         {list}
       </LoadedSection>

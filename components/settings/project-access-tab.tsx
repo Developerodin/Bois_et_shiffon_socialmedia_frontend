@@ -123,7 +123,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
           <li>Workspace membership alone shows no project: a Member sees only the projects they are added to.</li>
           <li>Workspace owners and admins reach every project through their workspace role.</li>
         </ul>
-        {!canManage ? <p className="text-sm text-muted-foreground">Ask a project admin to change who has access.</p> : null}
+        {!canManage ? <p className="text-sm text-muted-foreground">Ask someone who manages this project&apos;s people to change who has access.</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           <SearchField value={q} onChange={setQ} debounceMs={0} label="Search people by name or email" placeholder="Search people" className="max-w-md flex-1 basis-56" />
           <FilterSelect label="Project role" value={roleFilter} onChange={setRoleFilter} options={[{ value: "", label: "Any role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} />
@@ -242,7 +242,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
         // The real rows (measured 2026-12-08): 73 px side by side, 105–121 px stacked.
         rowClass="h-28 @2xl/settings:h-[73px]"
         inset
-        forbidden={<EmptyState icon={FolderLock} title="You can't see this project's people" description="Ask a project admin for access." />}
+        forbidden={<EmptyState icon={FolderLock} title="You can't see this project's people" description="Ask someone who manages this project's people for access." />}
       >
         {(data) => (
           <>

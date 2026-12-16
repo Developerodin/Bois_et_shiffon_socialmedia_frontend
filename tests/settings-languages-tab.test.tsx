@@ -15,7 +15,7 @@ async function open(stored: BrandLanguages, canEdit = true) {
   const save = vi.spyOn(languagesApi, "save").mockImplementation(async (_base, patch) => ({ ...stored, ...patch }) as BrandLanguages);
   const view = render(<LanguagesTab workspaceId="w" brandId="b" canEdit={canEdit} />);
   if (canEdit) await screen.findByLabelText(/^Team working language/);
-  else await screen.findByText(/^Team language/);
+  else await screen.findByText(/^Team working language/);
   return { save, view };
 }
 const work = () => screen.getByLabelText(/^Team working language/) as HTMLSelectElement;
@@ -144,7 +144,7 @@ describe("Settings → Languages", () => {
     ["the default pair when never chosen, with no marker", NEVER, "English", "French"],
   ])("read-only: %s as text, no control, and who can change it", async (_name, stored, team, posts) => {
     const { view } = await open(stored, false);
-    expect(screen.getByText(`Team language: ${team}`)).toBeTruthy();
+    expect(screen.getByText(`Team working language: ${team}`)).toBeTruthy();
     expect(screen.getByText(`Post language: ${posts}`)).toBeTruthy();
     expect(screen.getByText("Ask someone who edits the business context to change these.")).toBeTruthy();
     expect(view.container.querySelectorAll("select, button, input")).toHaveLength(0);

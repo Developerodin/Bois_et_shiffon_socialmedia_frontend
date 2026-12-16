@@ -101,7 +101,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
     <EmptyState
       icon={ShieldOff}
       title="You don't have access to workspace settings"
-      description="Ask a workspace owner or admin to grant you a role with member, role or invitation permissions."
+      description="Ask someone who manages members to give you a role that can see settings."
     />
   );
 

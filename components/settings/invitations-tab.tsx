@@ -206,7 +206,7 @@ export function InvitationsTab({ workspaceId, can, roles }: Props) {
           <EmptyState
             icon={Mail}
             title="You can't manage invitations"
-            description="Your role doesn't include invitations.manage."
+            description="Ask someone who manages members to give you a role that can invite people."
           />
         }
       >
