@@ -37,5 +37,10 @@ describe("a campaign's ads", () => {
     expect(container.textContent).toContain("ROAS—");
     fireEvent.error(container.querySelector("img")!);
     expect(container.textContent).toContain("No picture");
+    expect(container.textContent).not.toContain("archived");
+  });
+  it("says why an ad Meta no longer lists has no picture", () => {
+    const { container } = render(<AdCards c={c([ad("1", { on: null, format: null, picture: null }), ad("2", { picture: null })])} />);
+    expect(container.textContent!.match(/No picture: archived or deleted on Meta/g)).toHaveLength(1);
   });
 });

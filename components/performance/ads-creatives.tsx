@@ -38,7 +38,7 @@ export function AdCards({ c }: { c: NonNullable<AdsCreativesDto["creatives"]> })
   return (
     <div className="flex flex-col items-start gap-3">
       <ul className="grid w-full grid-cols-[minmax(0,1fr)] gap-3 @min-[26rem]:grid-cols-2 @min-[48rem]:grid-cols-3">
-        {(all ? c.ads : c.ads.slice(0, FEW)).map((ad) => <AdCard key={ad.adId} ad={ad} currency={currency} alone={c.whole && c.ads.length + c.more === 1} />)}
+        {(all ? c.ads : c.ads.slice(0, FEW)).map((ad) => <AdCard key={ad.adId} ad={ad} currency={currency} alone={c.whole && c.ads.length + c.more === 1} gone={c.looks && ad.on === null} />)}
       </ul>
       {c.ads.length > FEW ? <Button size="sm" variant="outline" aria-expanded={all} onClick={() => setAll((a) => !a)}>{all ? "Show fewer" : `Show all ${c.ads.length}`}</Button> : null}
       <p className="text-xs text-muted-foreground">
@@ -51,8 +51,8 @@ export function AdCards({ c }: { c: NonNullable<AdsCreativesDto["creatives"]> })
   );
 }
 
-/** `alone`: the campaign's only ad has no figures of its own, as the campaign's totals below are the same ones. */
-function AdCard({ ad, currency, alone }: { ad: AdCreative; currency: string; alone: boolean }) {
+/** `alone`: the campaign's only ad has no figures of its own, as the campaign's totals below are the same ones. `gone`: Meta's list of the campaign's ads came without this one. */
+function AdCard({ ad, currency, alone, gone }: { ad: AdCreative; currency: string; alone: boolean; gone: boolean }) {
   const [failed, setFailed] = useState(false);
   const [spend, value] = [Number(ad.spend), Number(ad.purchaseValue)];
   const figures: [string, string][] = [
@@ -66,11 +66,11 @@ function AdCard({ ad, currency, alone }: { ad: AdCreative; currency: string; alo
   const about = [ad.format && FORMAT[ad.format], ad.on === null ? null : ad.on ? "On" : "Off"].filter(Boolean).join(" · ");
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-card border border-card-line bg-card">
-      <div className="relative grid aspect-square place-items-center bg-muted text-xs text-muted-foreground">
+      <div className="relative grid aspect-square place-items-center bg-muted px-3 text-center text-xs text-muted-foreground">
         {ad.picture && !failed
           // eslint-disable-next-line @next/next/no-img-element -- Meta's own short-lived link
           ? <img src={ad.picture} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="absolute inset-0 size-full object-contain" />
-          : "No picture"}
+          : gone ? "No picture: archived or deleted on Meta" : "No picture"}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
         <div className="min-w-0">

@@ -180,7 +180,7 @@ export function WebsiteReport({ name, r, search }: { /** Only for people who man
 
       </div>
 
-      <div className={cn(PAIR, TWO)}>
+      <div className={cn(PAIR, TWO, "items-start")}>
       <PageSection id="website-pages" title="Landing pages" description="The first page of a visit, top 10.">
         <SplitTable hideTitle title="Landing pages" nameHead="Page" columns={columns} rows={rows(r.pages)} />
       </PageSection>
