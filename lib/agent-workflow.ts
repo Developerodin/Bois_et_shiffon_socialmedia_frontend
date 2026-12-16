@@ -80,7 +80,8 @@ const waitsForPerson = (p: Post) => toWriteByHand(p) && !p.latest;
 const waitsForBrief = (p: Post) => p.status === "PLANNED" && !p.studio && !p.latest && !p.workflowId && !isHandReel(p);
 /** Drafted and not checked yet: Quality's input. */
 const waitsForCheck = (p: Post) => p.status === "DRAFT_REVIEW" && !p.latest?.check;
-const isBlockedDraft = (p: Post) => p.status === "DRAFT_REVIEW" && p.latest?.check?.overall === "BLOCKER";
+/** A failed check that still needs something: not once the draft is approved anyway, sent on or rejected. */
+export const isBlockedDraft = (p: Post) => p.status === "DRAFT_REVIEW" && p.latest?.check?.overall === "BLOCKER";
 const awaitsApproval = (p: Post) => p.status === "AWAITING_APPROVAL";
 /** A workflow's planned or briefed post: it waits for that workflow's own approvals, so no stage counts it. */
 const withWorkflow = (p: Post) => !!p.workflowId && !p.studio && (p.status === "PLANNED" || p.status === "BRIEF_READY");

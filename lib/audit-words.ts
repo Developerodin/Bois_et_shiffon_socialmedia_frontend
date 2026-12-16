@@ -19,6 +19,7 @@ export const ACTION_WORDS: Record<string, string> = {
   "analytics.property.chosen": "Google Analytics property chosen",
   "analytics.search_site.chosen": "Search Console site chosen",
   "approval.product_override": "Post approved despite a product check",
+  "approval.quality_override": "Post approved despite a quality check",
   "auth.email_verified_claim": "E-mail address confirmed at sign-in",
   "auth.login": "Signed in",
   "auth.login_failed": "Sign-in failed",

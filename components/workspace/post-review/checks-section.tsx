@@ -5,7 +5,7 @@ import { Check, CircleAlert, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import type { ContentItem } from "@/components/workspace/content-panels";
-import { approvalPill, type Readiness, type ReadinessAction, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
+import { approvalPill, decisionWaits, type Readiness, type ReadinessAction, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { CONNECTIONS_PAGE } from "@/lib/social-channels";
 
@@ -25,7 +25,7 @@ export function goToSection(id: string, fallback: string | null = "release-h") {
 }
 
 /** A blocker's action as a control: it goes to the control that fixes it, never re-implements it. */
-function BlockerAction({ action, canEdit, canSeeConnections, onEdit }: { action: ReadinessAction; canEdit: boolean; canSeeConnections: boolean; onEdit: () => void }) {
+function BlockerAction({ action, canEdit, canDecide, canSeeConnections, onEdit }: { action: ReadinessAction; canEdit: boolean; canDecide: boolean; canSeeConnections: boolean; onEdit: () => void }) {
   const go = (id: string, label: string) => (
     <Button size="sm" variant="outline" onClick={() => goToSection(id)}>{label}</Button>
   );
@@ -44,7 +44,7 @@ function BlockerAction({ action, canEdit, canSeeConnections, onEdit }: { action:
     case "shorten":
       return canEdit ? <Button size="sm" variant="outline" onClick={onEdit}>Edit the text</Button> : null;
     case "approve":
-      return go("release-h", "Go to approval");
+      return canDecide ? go("release-h", "Go to approval") : null;
     default:
       return null;
   }
@@ -54,9 +54,10 @@ function BlockerAction({ action, canEdit, canSeeConnections, onEdit }: { action:
  * The review's three checks, kept apart: Content quality (the quality check of the latest draft), Approval (whether an
  * approval of the latest draft holds, and whose) and Publishing readiness (the server's reasons, verbatim). A readiness
  * problem never shows as a quality failure. `release`: the post view; until it arrives only quality shows.
- * `canEdit`: this person may edit the post now (the actions that change the draft).
+ * `canEdit`: this person may edit the post now (the actions that change the draft). `canApprove`: they may decide on it
+ * now: "Go to approval" shows only when a decision waits there.
  */
-export function ChecksSection({ base, item, release, canEdit, canSeeConnections, onEdit }: { base: string; item: ContentItem; release?: ReleaseSummary; canEdit: boolean; /** Holds CONNECTIONS_READ: Settings shows this person the Connections tab. */ canSeeConnections: boolean; onEdit: () => void }) {
+export function ChecksSection({ base, item, release, canEdit, canApprove, canSeeConnections, onEdit }: { base: string; item: ContentItem; release?: ReleaseSummary; canEdit: boolean; canApprove: boolean; /** Holds CONNECTIONS_READ: Settings shows this person the Connections tab. */ canSeeConnections: boolean; onEdit: () => void }) {
   // The approval's time in the brand's zone, the viewer's beside it when it differs.
   const times = useBrandTimes(base);
   const approval = approvalPill(item.status, release);
@@ -88,7 +89,7 @@ export function ChecksSection({ base, item, release, canEdit, canSeeConnections,
                   {/* A format posted by hand isn't a fault: said plainly, not in red. */}
                   {b.code === "manual" ? <Info aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />}
                   <span className="min-w-0 flex-1">{b.message}</span>
-                  <BlockerAction action={b.action} canEdit={canEdit} canSeeConnections={canSeeConnections} onEdit={onEdit} />
+                  <BlockerAction action={b.action} canEdit={canEdit} canDecide={decisionWaits(item.status, release, canApprove)} canSeeConnections={canSeeConnections} onEdit={onEdit} />
                 </li>
               ))}
             </ul>

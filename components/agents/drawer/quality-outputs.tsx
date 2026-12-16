@@ -67,7 +67,7 @@ export function QualityOverview({ base, agent }: DrawerOutputsProps) {
             </div>
             <p className="text-sm">
               {c.blocked
-                ? `Next: fix ${c.blocked} blocked ${c.blocked === 1 ? "draft" : "drafts"} (Outputs). Blocked drafts never go to approval.`
+                ? `Next: fix ${c.blocked} blocked ${c.blocked === 1 ? "draft" : "drafts"} (Outputs), or let an approver decide on ${c.blocked === 1 ? "it" : "them"}.`
                 : c.awaitingApproval
                   ? `Next: ${c.awaitingApproval} ${c.awaitingApproval === 1 ? "post awaits" : "posts await"} your approval.`
                   : c.toCheck
@@ -160,7 +160,7 @@ function Section({ id, title, count, note, children }: { id: string; title: stri
 /**
  * Quality's Outputs: the drafts waiting for the check (what its card counts), then review: A blocked drafts (each blocking check with its note, Fix with the Creator for this
  * post), B posts that passed and await approval, C those that passed with notes. Groups come from the same queue the
- * workflow strip counts, the nearest dates first, narrowed to one channel by the filter. Blocked drafts are never offered for approval here.
+ * workflow strip counts, the nearest dates first, narrowed to one channel by the filter. Blocked drafts are never offered for approval here: that is decided in the post.
  */
 export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "content", pickPosts as (d: never) => ContentItem[]);
@@ -245,7 +245,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
           </Section>
         )}
         {groups && groups.blocked.length > 0 && (
-          <Section id="q-blocked-h" title="Blocked drafts" count={groups.blocked.length} note="These need fixes before they can go to approval.">
+          <Section id="q-blocked-h" title="Blocked drafts" count={groups.blocked.length} note="These need fixes, or an approver who decides on them in the post.">
             {groups.blocked.map((p) => {
               const s = sent.get(p.id);
               const waiting = !!s && s.version === (p.latest?.version ?? 0);
