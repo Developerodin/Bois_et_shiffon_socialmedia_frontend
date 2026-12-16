@@ -145,10 +145,11 @@ export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asid
           <div className="flex items-start gap-3 sm:row-span-2">
             {fullPageHref && (
               // Phones: an icon only, so the title keeps the room.
-              <Button variant="ghost" size="sm" asChild className="max-sm:size-8 max-sm:px-0 max-sm:pointer-coarse:size-11">
+              <Button variant={editsPost ? "outline" : "ghost"} size="sm" asChild className="max-sm:size-8 max-sm:px-0 max-sm:pointer-coarse:size-11">
                 <Link href={fullPageHref}>
+                  {editsPost && <Pencil strokeWidth={SHELL_STROKE} aria-hidden="true" />}
                   <span className="max-sm:sr-only">{editsPost ? "Edit post" : "Open full page"}</span>
-                  {editsPost ? <Pencil className="sm:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" /> : <Maximize2 className="sm:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" />}
+                  {!editsPost && <Maximize2 className="sm:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" />}
                 </Link>
               </Button>
             )}
