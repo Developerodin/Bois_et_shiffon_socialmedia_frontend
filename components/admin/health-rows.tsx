@@ -6,7 +6,7 @@ import { serverRead } from "@/lib/server-fetch";
 import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
-const NAME: Record<HealthKey, string> = { database: "API & database", ai: "AI services", jobs: "Background jobs", email: "E-mail", storage: "Storage" };
+const NAME: Record<HealthKey, string> = { database: "API & database", ai: "AI services", jobs: "Background jobs", email: "E-mail", storage: "Storage", setup: "Setup" };
 const STATUS: Record<HealthStatus, { tone: Tone; label: string }> = {
   ok: { tone: "good", label: "Healthy" },
   warn: { tone: "warn", label: "Warning" },
