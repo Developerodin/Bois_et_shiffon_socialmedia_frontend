@@ -39,7 +39,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
       ref={row}
       disabled={disabled}
       className={cn(
-        "flex gap-1 self-start rounded-control bg-background p-1",
+        "group flex gap-1 self-start rounded-control bg-background p-1 disabled:opacity-50",
         // relative: the sr-only radios (absolutely placed) stay inside the scroller instead of widening the page.
         scrollable && "relative min-w-0 max-w-full overflow-x-auto",
       )}
@@ -50,7 +50,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
           key={o.value}
           className={cn(
             scrollable && "shrink-0",
-            "cursor-pointer rounded-inset font-medium text-muted-foreground transition-colors hover:text-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background",
+            "cursor-pointer rounded-inset font-medium text-muted-foreground transition-colors hover:text-foreground group-disabled:cursor-not-allowed group-disabled:hover:text-muted-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background",
             // White on the page grey is only 1.08:1, so the outline and the ink text are what show the choice: never drop them.
             variant === "solid"
               ? "has-[:checked]:bg-primary has-[:checked]:text-primary-foreground"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { useUnsavedGuard } from "@/components/context/unsaved";
@@ -114,8 +114,20 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const [ch, setType] = useState(savedType);
   const typeDirty = ch !== savedType;
   const [typeNote, setTypeNote] = useState("");
-  // A video chosen while changing the post to a reel (a saved reel's own is changed on the post, not here).
+  // A video chosen here, for a post becoming a reel or instead of a saved reel's own.
   const [clip, setClip] = useState<{ key: string; previewUrl: string; title: string } | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  // A saved reel's own video, to see what is being edited: the post view's signed link (undefined: not read yet).
+  const ownVideo = types.length > 0 && savedType === "INSTAGRAM_REEL" && typeof (item.latest?.body as { videoKey?: unknown } | undefined)?.videoKey === "string";
+  const [ownLink, setOwnLink] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!ownVideo) return;
+    let live = true;
+    request<{ videoUrl?: string | null }>(url).then((r) => live && setOwnLink(r.videoUrl ?? null), () => live && setOwnLink(null));
+    return () => {
+      live = false;
+    };
+  }, [ownVideo, url]);
   const [uploading, setUploading] = useState(false);
   // The pictures "Keep only the cover" took off: back again when the type changes back before saving.
   const [beforeCover, setBeforeCover] = useState<string[] | null>(null);
@@ -134,8 +146,13 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const hadProducts = linkedProducts(item);
   const [products, setProducts] = useState<PickedProduct[]>(hadProducts);
   const productsDirty = !!library && (products.length !== hadProducts.length || products.some((p) => !hadProducts.some((h) => h.id === p.id)));
+  // The links of pictures added here, kept while another type hides the pictures.
+  const [addedLinks, setAddedLinks] = useState<Record<string, string>>({});
+  // The button pressed goes with its line: focus moves to the chosen type.
+  const focusType = () => requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[name="ed-type"]:checked')?.focus());
   const changePictures = (keys: string[], op: PictureOp) => {
     setPhotoKeys(keys);
+    if (op.kind === "add" && op.url) setAddedLinks((links) => ({ ...links, [keys[keys.length - 1]!]: op.url! }));
     if (beforeCover) {
       // The pictures were cut to the cover and are changed again: the others' notes go with them.
       setBeforeCover(null);
@@ -201,8 +218,10 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const [saved, setSaved] = useState(false);
   const picturesDirty = !!library && JSON.stringify(photoKeys) !== JSON.stringify(hadKeys);
   const savedVideo = (start as { videoKey?: unknown }).videoKey;
-  const videoKey = typeDirty ? (ch === "INSTAGRAM_REEL" ? clip?.key : undefined) : typeof savedVideo === "string" ? savedVideo : undefined;
-  const tooMany = typeDirty && spec && photoKeys.length > spec.max ? (spec.max === 1 ? "An Instagram post takes 1 picture." : `An Instagram carousel takes ${spec.max} pictures at most.`) : null;
+  const newVideo = ch === "INSTAGRAM_REEL" ? clip?.key : undefined;
+  const videoKey = newVideo ?? (typeDirty ? undefined : typeof savedVideo === "string" ? savedVideo : undefined);
+  // Only for a new type or a picture added: an older draft with too many still saves its text, as the server takes it.
+  const tooMany = types.length > 0 && (typeDirty || photoKeys.some((k) => !hadKeys.includes(k))) && spec && photoKeys.length > spec.max ? (spec.max === 1 ? "An Instagram post takes 1 picture." : `An Instagram carousel takes ${spec.max} pictures at most.`) : null;
   // What the chosen type doesn't have: what is saved stays on the old version; what was only typed here goes.
   const slidesTyped = slides.trim() !== (start.slides ?? []).join("\n").trim();
   const scriptTyped = script.trim() !== (start.script ?? []).join("\n").trim();
@@ -213,7 +232,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   };
   const lost = [...(typeDirty && ch !== "INSTAGRAM_REEL" && scriptTyped && script.trim() ? ["script"] : []), ...(typeDirty && ch !== "INSTAGRAM_CAROUSEL" && slidesTyped && slides.trim() ? ["slides"] : []), ...(ch !== "INSTAGRAM_REEL" && clip ? ["video"] : [])];
   const leavesText = [staysOn((["video", "script", "slides"] as const).filter((k) => leaves[k]), baseVersion), lost.length ? `The ${lost.join(" and the ")} you added here won’t be saved with this type.` : null].filter(Boolean).join(" ");
-  const dirty = !saved && (typeDirty || ytDirty || picturesDirty || productsDirty || JSON.stringify(body) !== JSON.stringify(startBody));
+  const dirty = !saved && (typeDirty || !!newVideo || ytDirty || picturesDirty || productsDirty || JSON.stringify(body) !== JSON.stringify(startBody));
 
   // Leaving the page with unsaved text asks first; the unsaved-changes bar can save it or close the editor.
   useUnsavedGuard(dirty, { label: "this draft", save: submit, discard: onCancel });
@@ -251,7 +270,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       // the approved version's pictures can be published, and pictures are added to it as a new draft.
       // Pictures changed just before the type became a reel are sent too: the first is its calendar cover.
       const pictures = editsPictures || picturesDirty ? { photoKeys } : item.latest?.body.photoKeys === undefined ? { photoKeys: [] } : {};
-      await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, ...(typeDirty ? { channel: ch } : {}), body: { ...body, ...pictures, ...(typeDirty && videoKey ? { videoKey } : {}), ...(productsDirty ? { productIds: products.map((p) => p.id) } : {}), ...(youtube ? { youtube } : {}) } }) });
+      await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, ...(typeDirty ? { channel: ch } : {}), body: { ...body, ...pictures, ...(newVideo ? { videoKey: newVideo } : {}), ...(productsDirty ? { productIds: products.map((p) => p.id) } : {}), ...(youtube ? { youtube } : {}) } }) });
       setSaved(true);
       onSaved();
       return true;
@@ -286,18 +305,29 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
         <section aria-labelledby="ed-type-h" className="flex flex-col gap-2">
           <h2 id="ed-type-h" className="text-sm font-medium">Type</h2>
           <SegmentedRadios label="Type" name="ed-type" value={ch} onChange={chooseType} options={types.map((value) => ({ value, label: FORMAT[value]! }))} disabled={uploading || pending} />
-          <p role="status" className="text-xs text-muted-foreground empty:hidden">{typeNote}</p>
+          {/* Always there, so the first change is read out too. */}
+          <p role="status" className={typeNote ? "text-xs text-muted-foreground" : "sr-only"}>{typeNote}</p>
           {leavesText && <p className="text-xs text-muted-foreground">{leavesText}</p>}
         </section>
       )}
-      {typeDirty && ch === "INSTAGRAM_REEL" && (
+      {types.length > 0 && ch === "INSTAGRAM_REEL" && (
         <section aria-labelledby="ed-video-h" className="flex flex-col gap-2 text-sm">
           <h2 id="ed-video-h" className="font-medium">Video</h2>
           {clip ? (
             <ClipPreview url={clip.previewUrl} title={clip.title} onChange={() => setClip(null)} />
+          ) : ownVideo && !replacing ? (
+            ownLink === undefined ? (
+              <p className="text-xs text-muted-foreground">Loading the video…</p>
+            ) : (
+              <ClipPreview url={ownLink} title={`The video on v${baseVersion}`} onChange={() => setReplacing(true)} />
+            )
           ) : (
             <>
-              <p className="text-xs text-muted-foreground">You can save the reel and add its video later. It can&rsquo;t be approved without one.</p>
+              {ownVideo ? (
+                <Button type="button" variant="outline" size="sm" className="self-start" disabled={uploading} onClick={() => setReplacing(false)}>Keep the video on v{baseVersion}</Button>
+              ) : (
+                <p className="text-xs text-muted-foreground">You can save the reel and add its video later. It can&rsquo;t be approved without one.</p>
+              )}
               <ClipUpload base={brandBase(library!.workspaceId, library!.brandId)} kind="reel" help={`${REEL_UPLOAD_TEXT}.`} onClip={(c) => setClip({ key: c.key!, previewUrl: c.previewUrl, title: c.title })} onBusy={setUploading} />
             </>
           )}
@@ -312,16 +342,16 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-xs text-destructive">{tooMany}</p>
                 {ch === "INSTAGRAM_POST" && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => { setBeforeCover(photoKeys); setPhotoKeys(photoKeys.slice(0, 1)); }}>Keep only the cover</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setBeforeCover(photoKeys); setPhotoKeys(photoKeys.slice(0, 1)); focusType(); }}>Keep only the cover</Button>
                 )}
               </div>
             ) : ch === "INSTAGRAM_CAROUSEL" && photoKeys.length === 1 && types.includes("INSTAGRAM_POST") ? (
-              <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => chooseType("INSTAGRAM_POST")}>Make it a post</Button>
+              <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => { chooseType("INSTAGRAM_POST"); focusType(); }}>Make it a post</Button>
             ) : growsToCarousel && photoKeys.length === 1 ? (
               <p className="text-xs text-muted-foreground">Add another picture to make it a carousel.</p>
             ) : null
           }
-          channel={ch} keys={photoKeys} previews={Object.fromEntries(hadKeys.map((k, n) => [k, item.latest?.photoUrls?.[n] ?? ""]).filter(([, u]) => u))} onChange={changePictures} workspaceId={library.workspaceId} brandId={library.brandId} />
+          channel={ch} keys={photoKeys} previews={{ ...addedLinks, ...Object.fromEntries(hadKeys.map((k, n) => [k, item.latest?.photoUrls?.[n] ?? ""]).filter(([, u]) => u)) }} onChange={changePictures} workspaceId={library.workspaceId} brandId={library.brandId} />
       )}
       {library && (
         <section aria-labelledby="ed-products-h" className="flex flex-col gap-2">

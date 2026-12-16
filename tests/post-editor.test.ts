@@ -100,7 +100,7 @@ describe("the full page's pictures (MediaManager)", () => {
   });
   it("a full one-picture channel says to remove before adding; a short carousel says it needs more", () => {
     expect(withPics("INSTAGRAM_POST", ["a.jpg"])).toContain("Remove a picture to add another");
-    expect(withPics("INSTAGRAM_CAROUSEL", ["a.jpg"])).toContain("needs at least 2 pictures");
+    expect(withPics("INSTAGRAM_CAROUSEL", ["a.jpg"])).toContain("A carousel needs at least 2 pictures before it can be scheduled.");
   });
   it("checks the spec's limits before sending, as the server does", () => {
     expect(picturesProblem("INSTAGRAM_POST", ["a.jpg", "b.jpg"], ["a.jpg"])).toMatch(/posts 1 picture at most/);

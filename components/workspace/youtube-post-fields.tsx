@@ -125,11 +125,11 @@ export function ClipUpload({ base, kind, help, onClip, onBusy }: { base: string;
 }
 
 /** The chosen clip, small, with its name, a note and "Change video". Codecs aren't checked, so a browser may not play one that posts fine. */
-export function ClipPreview({ url, title, note, onChange }: { url: string; title: string; note?: ReactNode; onChange: () => void }) {
+export function ClipPreview({ url, title, note, onChange }: { /** null: it couldn't be signed. */ url: string | null; title: string; note?: ReactNode; onChange: () => void }) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="flex items-center gap-3">
-      {failed ? (
+      {failed || !url ? (
         <p className="w-32 shrink-0 text-xs text-muted-foreground">Can&rsquo;t preview this video here.</p>
       ) : (
         <video src={url} className="h-24 w-auto max-w-32 rounded-md border border-border bg-black" muted playsInline controls preload="metadata" aria-label={`Preview of ${title}`} onError={() => setFailed(true)} />
