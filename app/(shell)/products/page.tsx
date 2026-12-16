@@ -47,6 +47,7 @@ export default async function ProductsPage() {
       canEdit={perms.has("context.edit")}
       canVouch={perms.has("rules.approve")}
       canManageCommercial={perms.has("commercial.manage")}
+      canManage={perms.has("integrations.manage")}
     />
   );
 }

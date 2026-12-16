@@ -11,16 +11,19 @@ import { PageSection } from "@/components/ui/page-section";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { PAGE_SIZES, productsApi, stockLabel, thumbUrl, type CatalogSync, type FullProduct, type PageQuery, type Product, type ProductPage } from "@/components/products/api";
+import { FixProblem, knownProblem } from "@/components/data/fix-problem";
 import { CampaignsSection } from "@/components/products/campaigns";
 import { ImportDialog } from "@/components/products/import-dialog";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { ConfirmDialog, ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
+import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Pagination } from "@/components/ui/pagination";
+import { brandApi } from "@/lib/data-api";
 import { pollDelay } from "@/lib/sync-poll";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { personOwned, safeHttpUrl } from "@/shared";
+import { personOwned, safeHttpUrl, SYNC_PROVIDER } from "@/shared";
 
 const SOURCE_LINE = {
   SHOPIFY: "From your Shopify store",
@@ -66,8 +69,9 @@ export function price(p: Pick<Product, "price" | "currency">) {
 /**
  * `canVouch` (rules.approve): may set stock, prices and product facts; the server refuses them otherwise.
  * `canManageCommercial` (commercial.manage): may set campaigns, offers and priorities.
+ * `canManage` (integrations.manage): is told how to fix a failed sync; others, who to ask.
  */
-type Props = { workspaceId: string; brandId: string; canEdit: boolean; canVouch: boolean; canManageCommercial: boolean };
+type Props = { workspaceId: string; brandId: string; canEdit: boolean; canVouch: boolean; canManageCommercial: boolean; canManage: boolean };
 const count = (n: number) => n.toLocaleString();
 
 /**
@@ -83,7 +87,8 @@ function readQuery(sp: URLSearchParams): PageQuery {
   };
 }
 
-export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canManageCommercial }: Props) {
+export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canManageCommercial, canManage }: Props) {
+  const { fmt } = useBrandTimes(brandApi(workspaceId, brandId));
   const fetcher = useCallback(() => productsApi.list(workspaceId, brandId), [workspaceId, brandId]);
   const { state, reload } = useLoad(fetcher);
   const [editing, setEditing] = useState<FullProduct | "new" | null>(null);
@@ -218,6 +223,8 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
     return () => clearTimeout(timer);
   }, [syncing, workspaceId, brandId, reloadAll]);
   const banner = syncBanner(lastSync);
+  // A failure whose cause is known stays on the page while the sync waits to be tried again (up to about 7 minutes).
+  const cause = lastSync?.error && knownProblem(lastSync.cause) ? lastSync.cause : undefined;
   const refresh = () => {
     setStale(false);
     setLive(null);
@@ -383,16 +390,29 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
           </>
         ) : null}
       </PageHeader>
-      {banner && lastSync && (!syncing || banner.tone === "info") ? (
-        <p
+      {banner && lastSync && (!syncing || cause || banner.tone === "info") ? (
+        <div
           role="status"
           className={cn(
             "rounded-xl border px-4 py-3 text-sm",
             banner.tone === "warning" ? "border-warning/40 bg-warning/10" : "border-border bg-muted/40",
           )}
         >
-          {banner.text} <span className="text-muted-foreground">({timeAgo(lastSync.at)})</span>
-        </p>
+          {cause ? (
+            <FixProblem
+              cause={cause}
+              provider={SYNC_PROVIDER.SHOPIFY_ORDERS}
+              canManage={canManage}
+              asOf={fmt(lastSync.at, "clock")}
+              syncing={syncing}
+              onSync={canEdit && data?.source ? () => void syncNow() : undefined}
+            >
+              {" "}<span className="text-muted-foreground">({timeAgo(lastSync.at)})</span>
+            </FixProblem>
+          ) : (
+            <>{banner.text} <span className="text-muted-foreground">({timeAgo(lastSync.at)})</span></>
+          )}
+        </div>
       ) : null}
       {stale ? (
         <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
