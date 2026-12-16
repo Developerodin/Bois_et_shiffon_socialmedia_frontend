@@ -53,6 +53,37 @@ describe("NotificationItem", () => {
     expect(html(dto({ kind: "TASK_APPROVED" }))).toContain("Done: ");
   });
 
+  describe("an account problem", () => {
+    const problem = { provider: "META_ADS", cause: "meta-payment-due", text: "Payment is due.", place: "META_ADS" as const, since: at(3, 13), attempt: false, until: null, fixedAt: null };
+    const notice = (over: Partial<NonNullable<NotificationDto["problem"]>> = {}, rest: Partial<NotificationDto> = {}) =>
+      dto({ kind: "ACCOUNT_PROBLEM", taskId: null, taskTitle: null, actor: null, problem: { ...problem, ...over }, ...rest });
+
+    it("names the account, says the server's sentence and leads to where it is fixed", () => {
+      expect(itemText(notice(), "UTC", "UTC")).toEqual({ title: "Meta Ads needs attention", description: "Payment is due.", context: null });
+      const out = html(notice());
+      expect(out).toContain("Action needed: ");
+      expect(out).toContain("See what to do");
+      expect(itemText(notice({ provider: "SOMETHING_NEW" })).title).toBe("A connection needs attention");
+    });
+
+    it("a weekly reminder says since when", () => {
+      expect(itemText(notice({ since: new Date(Date.UTC(2026, 10, 26, 13)).toISOString() }), "UTC", "UTC").context).toMatch(/^Since .*26/);
+    });
+
+    it("access that ends soon names the day in the brand's zone", () => {
+      const n = notice({ cause: "meta-access-ending", text: "Meta's access ends on 20 December.", until: "2026-12-20T23:30:00Z" });
+      expect(itemText(n, "UTC", "Europe/Paris").description).toMatch(/21/);
+      expect(itemText(n, "UTC", "UTC").description).toMatch(/20/);
+    });
+
+    it("a failed attempt and a fixed one say so", () => {
+      expect(itemText(notice({ attempt: true })).title).toBe("Meta Ads couldn't be connected");
+      const fixed = notice({ fixedAt: at(3, 13) }, { readAt: at(3, 13) });
+      expect(itemText(fixed)).toEqual({ title: "Fixed: Meta Ads works again", description: null, context: null });
+      expect(html(fixed)).toContain("Done: ");
+    });
+  });
+
   it("an alert keeps its server text as the description under a plain title", () => {
     const ad = dto({ kind: "AD_ALERT", taskId: null, taskTitle: null, alert: { kind: "SPEND_UP", text: "Spend up 40% on Spring" } });
     expect(itemText(ad)).toEqual({ title: "Ads alert", description: "Spend up 40% on Spring", context: null });

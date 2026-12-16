@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ReportProblemDialog } from "@/components/support/report-problem";
 import { SignOutItem } from "@/components/workspace/sign-out-item";
-import { DigestEmailItem } from "@/components/digest/digest-email-item";
+import { DigestEmailItem, ProblemNoticesItem } from "@/components/digest/digest-email-item";
 
 type Props = AccountPerson & {
   /** The workspaces to switch between. */
@@ -23,10 +23,12 @@ type Props = AccountPerson & {
   activeWorkspaceId?: string | null;
   /** The digest flag is on: offers "Email me the weekly digest". */
   digest?: boolean;
+  /** They manage connections, so the bell tells them about failing ones: offers to turn that off. */
+  problemNotices?: boolean;
 };
 
 /** The sidebar's account row and its menu: the "more" pages (Agent log, Settings), the workspaces, reporting a problem, sign out. */
-export function AccountMenu({ name, email, image, roleLabel, workspaces = [], activeWorkspaceId = null, digest = false }: Props) {
+export function AccountMenu({ name, email, image, roleLabel, workspaces = [], activeWorkspaceId = null, digest = false, problemNotices = false }: Props) {
   const [reporting, setReporting] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
@@ -45,6 +47,7 @@ export function AccountMenu({ name, email, image, roleLabel, workspaces = [], ac
             </DropdownMenuItem>
           ))}
           {digest ? <DigestEmailItem /> : null}
+          {problemNotices ? <ProblemNoticesItem /> : null}
           {workspaces.length > 1 ? (
             <>
               <DropdownMenuSeparator />

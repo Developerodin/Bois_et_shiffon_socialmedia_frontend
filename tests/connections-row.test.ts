@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * The Connections list: groups, each provider's row with its accounts beneath, and on an account row when the
  * connection last changed (A25) and, for the Shopify store products are read from, how the last product sync went.
  */
+const nav = vi.hoisted(() => ({ query: "tab=connections" }));
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams("tab=connections"),
+  useSearchParams: () => new URLSearchParams(nav.query),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("@/components/shell/brand-zone", () => ({
@@ -54,6 +55,18 @@ afterEach(() => {
 });
 
 describe("Connections account row", () => {
+  it("a notice's link goes to its provider's row once, and leaves the address", async () => {
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    nav.query = "problem=INSTAGRAM";
+    window.history.replaceState(null, "", "/connections?problem=INSTAGRAM");
+    render(tab());
+    await waitFor(() => expect(document.activeElement?.id).toBe("connection-INSTAGRAM"));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(window.location.search).toBe("");
+    nav.query = "tab=connections";
+  });
+
   it("shows Last updated on every account and Shopify's last product sync", async () => {
     api.shopify = { lastSyncState: "ok", lastSyncAt: hoursAgo(2) };
     render(tab());

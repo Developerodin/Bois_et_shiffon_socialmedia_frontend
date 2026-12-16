@@ -143,11 +143,11 @@ export const searchBrand = (base: string, q: string, signal?: AbortSignal, kind?
 /** The person's notifications in the current workspace: the /me routes read it from X-Workspace-Id. */
 const inWorkspace = (workspaceId: string) => ({ "X-Workspace-Id": workspaceId });
 export const notificationsApi = {
-  /** Unread grouped by kind and business first (each with its count), then read ones newest first, 20 a page. */
+  /** `problems=1`: this bell can word ACCOUNT_PROBLEM notices. Unread grouped by kind and business first (each with its count), then read ones newest first, 20 a page. */
   page: (workspaceId: string, cursor?: string) =>
-    request<NotificationPageDto>(`/api/v1/me/notifications${cursor ? `?cursor=${enc(cursor)}` : ""}`, { headers: inWorkspace(workspaceId) }),
+    request<NotificationPageDto>(`/api/v1/me/notifications?problems=1${cursor ? `&cursor=${enc(cursor)}` : ""}`, { headers: inWorkspace(workspaceId) }),
   /** Unread, counted up to 100. */
-  count: (workspaceId: string) => request<{ count: number }>("/api/v1/me/notifications/count", { headers: inWorkspace(workspaceId) }).then((d) => d.count),
+  count: (workspaceId: string) => request<{ count: number }>("/api/v1/me/notifications/count?problems=1", { headers: inWorkspace(workspaceId) }).then((d) => d.count),
   read: (workspaceId: string, which: { ids: string[] } | { all: true } | { group: { kind: string; brandId: string; upTo: string; workflowId?: string } }) =>
     request<{ updated: number }>("/api/v1/me/notifications/read", { method: "POST", body: JSON.stringify(which), headers: inWorkspace(workspaceId) }),
 };

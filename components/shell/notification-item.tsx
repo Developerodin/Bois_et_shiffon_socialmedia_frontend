@@ -1,7 +1,7 @@
 "use client";
 
 import { Activity, CircleCheck, Info, ListTodo, TriangleAlert, type LucideIcon } from "lucide-react";
-import { notificationMeta, zoneCity, type NotificationCategory, type NotificationDto } from "@/shared";
+import { notificationMeta, problemText, zoneCity, type AccountProblemId, type NotificationCategory, type NotificationDto } from "@/shared";
 import { groupByDay as byKey } from "@/lib/calendar-month";
 import { bothTimes, canonicalZone, dayStart, usableZone, yourTime, zonedDayTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { PROVIDER_NAME } from "@/lib/social-channels";
@@ -77,6 +77,28 @@ export function disconnectedText(n: NotificationDto): string {
   return `${d.count === 1 ? "1 planned post" : `${d.count} planned posts`} on ${name} can't go out: ${name} isn't connected`;
 }
 
+/** The providers whose accounts can fail, as Connections names them. */
+const ACCOUNT_NAME: Readonly<Record<string, string>> = {
+  ...PROVIDER_NAME, META_ADS: "Meta Ads", GOOGLE: "Google", GOOGLE_ADS: "Google Ads", GOOGLE_BUSINESS: "Google Business Profile", SHOPIFY: "Shopify", REDDIT: "Reddit",
+};
+const WEEK = 7 * 86_400_000;
+
+/**
+ * An account problem in words: whose account, then the server's sentence. A weekly reminder says since when, as the
+ * notice itself is new. `zone`: the brand's, for the day access ends and the day the problem began.
+ */
+export function accountProblemText(n: NotificationDto, zone?: string): { title: string; description: string | null; context: string | null } {
+  const p = n.problem;
+  if (!p) return { title: "A connection needs attention", description: null, context: null };
+  const name = ACCOUNT_NAME[p.provider] ?? "A connection";
+  const day = (iso: string, month: "short" | "long") => new Date(iso).toLocaleDateString(undefined, { timeZone: zone && usableZone(zone) ? zone : undefined, day: "numeric", month });
+  if (p.fixedAt) return { title: `Fixed: ${name} works again`, description: null, context: null };
+  const text = (p.until && problemText(p.cause as AccountProblemId, name, day(p.until, "long"))) || p.text;
+  if (p.attempt) return { title: `${name} couldn't be connected`, description: text, context: null };
+  const reminder = new Date(n.createdAt).getTime() - new Date(p.since).getTime() >= WEEK - 86_400_000;
+  return { title: `${name} needs attention`, description: text, context: reminder ? `Since ${day(p.since, "short")}` : null };
+}
+
 /** What happened, in words. The task's title shows beside it as text (never as HTML). A group says how many. `viewer`: see postDateText. */
 export function notificationText(n: NotificationDto, viewer?: string): string {
   const flow = workflowNoticeText(n);
@@ -137,6 +159,8 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
       return n.publishProblem?.message ? `Auto-publish couldn't schedule this post: ${n.publishProblem.message.replace(/\.?$/, ".")}` : "Auto-publish couldn't schedule an approved post.";
     case "CHANNEL_DISCONNECTED":
       return disconnectedText(n);
+    case "ACCOUNT_PROBLEM":
+      return accountProblemText(n).title;
     default:
       return "A task changed";
   }
@@ -153,9 +177,10 @@ const CATEGORY: Record<NotificationCategory, { icon: LucideIcon; tint: string; l
 
 /**
  * A notice's lines: a short title, the one-or-two-line description and an optional context line (a workflow's
- * products and channels). Alerts keep their server text as the description under a plain title. `viewer`: see postDateText.
+ * products and channels). Alerts keep their server text as the description under a plain title. `viewer`: see
+ * postDateText; `brand`: the brand's zone.
  */
-export function itemText(n: NotificationDto, viewer?: string): { title: string; description: string | null; context: string | null } {
+export function itemText(n: NotificationDto, viewer?: string, brand?: string): { title: string; description: string | null; context: string | null } {
   const flow = workflowNoticeText(n);
   if (flow) {
     const context = n.workflow ? scopeLine({ input: n.workflow.input as Parameters<typeof scopeLine>[0]["input"] }) : null;
@@ -164,6 +189,7 @@ export function itemText(n: NotificationDto, viewer?: string): { title: string; 
   if ((n.kind === "AD_ALERT" || n.kind === "SEO_ALERT") && n.count === 1) {
     return { title: n.kind === "AD_ALERT" ? "Ads alert" : "Search traffic alert", description: n.alert?.text ?? null, context: null };
   }
+  if (n.kind === "ACCOUNT_PROBLEM") return accountProblemText(n, brand);
   if (n.kind === "POST_DATE" && n.count === 1) return { title: notificationText(n, viewer), description: n.postDate?.title || null, context: null };
   if (n.kind === "PUBLISH_PROBLEM" && n.count === 1) return { title: notificationText(n), description: n.publishProblem?.title || null, context: null };
   return { title: notificationText(n), description: n.count === 1 ? n.taskTitle : null, context: null };
@@ -189,7 +215,7 @@ export function NotificationItem({ n, now, zones, action, onOpen }: { n: Notific
   const cat = CATEGORY[n.category ?? notificationMeta(n).category] ?? CATEGORY.activity;
   const Icon = cat.icon;
   const unread = !n.readAt;
-  const text = itemText(n, zones.viewer);
+  const text = itemText(n, zones.viewer, zones.brand);
   return (
     <button
       type="button"

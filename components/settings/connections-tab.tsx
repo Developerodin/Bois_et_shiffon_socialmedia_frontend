@@ -258,6 +258,19 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     window.history.replaceState(null, "", url); // null: Next then keeps its own copy of the URL in step
   }, [notice, login, query, router]);
 
+  // From a notice in the bell (?problem=<provider>): to that provider's row, once, when the list is there.
+  const ready = state.kind === "ready";
+  const problem = query.get("problem");
+  useEffect(() => {
+    if (!ready || !problem) return;
+    const row = document.getElementById(`connection-${problem}`);
+    row?.scrollIntoView({ block: "center" });
+    row?.focus({ preventScroll: true });
+    const url = new URL(window.location.href);
+    url.searchParams.delete("problem");
+    window.history.replaceState(null, "", url);
+  }, [ready, problem]);
+
   /** For a dialog nothing on the page opened. After Radix's own return of focus, which finds no opener. */
   const focusHeading = () =>
     setTimeout(() => {
@@ -316,7 +329,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
         const accounts = accountsOf(p);
         const agents = usedBy(p.provider, { showAds, showSearch });
         return (
-          <li key={p.provider} className="flex flex-col gap-3 py-5">
+          <li key={p.provider} id={`connection-${p.provider}`} tabIndex={-1} className="flex scroll-mt-24 flex-col gap-3 py-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {/* ListRow's look, not ListRow: that is one line, and this row holds the provider's accounts under it.
                 The actions drop under the description where they don't fit beside it. */}
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
