@@ -1,14 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { errorMessage, request } from "@/components/settings/api";
+import { useFeatureOn } from "@/components/shell/features";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { AddPictures, type Release } from "@/components/workspace/release-panel";
 import { addPhotosEdit, afterSave, altTextEdit, draftPictureCount, EDITABLE, photoShortfall, removePhotoEdit } from "@/components/workspace/release";
+import { postEditorHref } from "@/components/workspace/post-editor/editor-access";
 import { PictureStage, StablePicture } from "@/components/workspace/picture-stage";
 import { fetchShared } from "@/components/workspace/use-job";
 import { pictureChips, previewPictures, slideNotes } from "@/components/workspace/post-review/review-state";
@@ -50,6 +54,9 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
   const version = item.latest?.version ?? null;
   useEffect(() => setFailed(new Set()), [version]);
 
+  const editorOn = useFeatureOn("posteditor");
+  const pathname = usePathname();
+
   if (kind === "none" || !item.latest) return null;
   const provider = CHANNEL_PROVIDER[item.channel] ?? null;
   const [min, max] = (CHANNEL_IMAGES as Record<string, readonly [number, number]>)[item.channel] ?? [0, 0];
@@ -75,6 +82,9 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
     await fetchShared(url, true).catch(() => undefined);
     onChanged();
   }
+
+  // A full Instagram post takes more pictures as a carousel: that change is made on the edit page, where it is on.
+  const growsOnPage = editorOn && canChange && !editing && item.channel === "INSTAGRAM_POST" && !!item.changeTypes?.includes("INSTAGRAM_CAROUSEL") && counted.usable >= max;
 
   return (
     <section aria-labelledby="preview-h" className="flex flex-col gap-3 border-t border-border pt-5">
@@ -135,6 +145,13 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
             />
           )}
         </div>
+      )}
+      {growsOnPage && (
+        <p className="text-sm">
+          <Link href={postEditorHref(item.id, pathname === "/" ? "overview" : undefined)} className="inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+            Add more on the edit page: it becomes a carousel.
+          </Link>
+        </p>
       )}
     </section>
   );

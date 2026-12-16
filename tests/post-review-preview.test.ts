@@ -9,6 +9,7 @@ vi.mock("@/components/workspace/use-job", () => ({
   fetchShared: async () => undefined,
 }));
 
+import { FeaturesProvider } from "@/components/shell/features";
 import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
 import { pictureChips, previewPictures, slideNotes } from "@/components/workspace/post-review/review-state";
 import { ReleasePanel, type Release } from "@/components/workspace/release-panel";
@@ -65,6 +66,19 @@ describe("the preview's pictures", () => {
     expect(html).toContain("Picture 1 couldn");
     expect(html).not.toContain('src="https://s/1"');
     expect(html).toContain("Every picture has to show before this draft can be approved.");
+  });
+  it("a full Instagram post leads to the edit page for a second picture, for editors, where that page is on", () => {
+    const more = "Add more on the edit page: it becomes a carousel.";
+    const full = item([key(1)], ["https://s/1"], { channel: "INSTAGRAM_POST", changeTypes: ["INSTAGRAM_CAROUSEL", "INSTAGRAM_REEL"] });
+    const on = (i: ContentItem, perms = ["content.create"], editing = false) =>
+      renderToStaticMarkup(createElement(FeaturesProvider, { features: ["posteditor"] } as unknown as Parameters<typeof FeaturesProvider>[0], createElement(PreviewSection, { base: "/b", item: i, release, perms, editing, onChanged: () => {}, onMediaReady: () => {} })));
+    expect(on(full)).toContain(more);
+    expect(on(full)).toContain('href="/calendar/p1/edit"');
+    expect(preview(full)).not.toContain(more);
+    expect(on(full, ["content.approve"])).not.toContain(more);
+    expect(on(full, ["content.create"], true)).not.toContain(more);
+    expect(on({ ...full, changeTypes: undefined })).not.toContain(more);
+    expect(on(item([key(1)], ["https://s/1"], { channel: "FACEBOOK_POST", changeTypes: [] }))).not.toContain(more);
   });
   it("offers the dashed + and Add pictures to editors while there is room; Remove only to editors", () => {
     const short = item([key(1)], ["https://s/1"]);
