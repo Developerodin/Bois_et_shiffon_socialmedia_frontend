@@ -69,12 +69,22 @@ describe("Post Preview media errors", () => {
     expect(m.request).toHaveBeenCalledTimes(2);
   });
 
+  it.each([["SCHEDULED", "schedule", "Scheduled"], ["AWAITING_APPROVAL", "approval", "Waiting for approval"], ["REJECTED", "approval", "Not approved"], ["APPROVED", "manual", "By hand"]])("%s isn't called blocked", async (status, code, says) => {
+    const r = response(1);
+    m.request.mockResolvedValueOnce({ ...r, item: { ...r.item, status }, version: { ...r.version, readiness: { ready: false, blockers: [{ code, message: "Cancel it first" }] } } });
+    render(<PostPreviewPage workspaceId="w" brandId="b" postId="p1" perms={["brand.read"]} />);
+    const term = await screen.findByText("Publishing");
+    expect(term.nextElementSibling?.textContent).toBe(says);
+    expect(screen.queryByText(/Publishing blocked/)).toBeNull();
+  });
+
   it("says what blocks publishing beside the post, and reads the brief and checks only when their tab is opened", async () => {
     const r = response(1);
-    const readiness = { ready: false, blockers: [{ code: "approval", message: "Only an approved version can be published" }] };
+    const readiness = { ready: false, blockers: [{ code: "approval", message: "Only an approved version can be published" }, { code: "account", message: "Connect Instagram first" }] };
     m.request.mockResolvedValueOnce({ ...r, version: { ...r.version, readiness } });
     render(<PostPreviewPage workspaceId="w" brandId="b" postId="p1" perms={["brand.read"]} />);
-    expect(await screen.findByText("Only an approved version can be published")).toBeTruthy();
+    expect(await screen.findByText("Connect Instagram first")).toBeTruthy();
+    expect(screen.queryByText("Only an approved version can be published")).toBeNull();
     expect(screen.getByText("Blocked: 1 reason")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Content" }));
     expect(screen.getByRole("tabpanel").textContent).toContain("Hi");

@@ -12,7 +12,7 @@ import { LoadGate, statusText, type ContentItem } from "@/components/workspace/c
 import { postPreviewHref } from "@/components/workspace/post-editor/editor-access";
 import { mediaText, PhoneOutline, PostCanvas, previewAccount } from "@/components/workspace/post-preview/post-canvas";
 import { formatOf, PREVIEWS } from "@/components/workspace/post-preview/registry";
-import { versionLabel, type PreviewResponse } from "@/components/workspace/post-preview/types";
+import { publishBlockers, versionLabel, type PreviewResponse } from "@/components/workspace/post-preview/types";
 import { usePostPreview } from "@/components/workspace/post-preview/use-post-preview";
 import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
@@ -377,12 +377,7 @@ function NoDraft({ title }: { title: string }) {
 
 const CARRIED: Record<string, string> = { SCHEDULED: "the version that is scheduled", PUBLISHING: "the version that is going out", PENDING_VERIFY: "the version that may have gone out" };
 
-/**
- * Why this version can't publish yet, in the server's words. As the review panel's readinessPill: none once scheduled or
- * out (the server then says "cancel it first"), and neither waiting for approval nor posting by hand is a fault.
- */
-const blockersOf = (data: PreviewResponse | null) =>
-  !data || data.item.status === "SCHEDULED" || data.item.status === "PUBLISHED" ? [] : (data.version?.readiness?.blockers ?? []).filter((b) => b.code !== "approval" && b.code !== "manual");
+const blockersOf = (data: PreviewResponse | null) => (data ? publishBlockers(data.item.status, data.version) : []);
 
 /** The account the post goes out from; null with several and none chosen yet, when naming one would be a guess. */
 const accountOf = (data: PreviewResponse | null) => (data && (data.item.connectionId || data.accounts.length === 1) ? previewAccount(data) : null);
