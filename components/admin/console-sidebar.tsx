@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Building2, ChartColumn, Coins, Cpu, CreditCard, LayoutDashboard, ScrollText, Users, type LucideIcon } from "lucide-react";
+import { Activity, Building2, ChartColumn, Coins, Cpu, CreditCard, Inbox, LayoutDashboard, ScrollText, Users, type LucideIcon } from "lucide-react";
 import { ConsoleAccountMenu } from "@/components/admin/console-account-menu";
 import { usePendingHref } from "@/components/nav/nav-progress";
 import type { AccountPerson } from "@/components/shell/account-trigger";
+import { badgeLabel } from "@/components/shell/notification-bell";
 import { navRow, navRowOff, navRowOn, SHELL_STROKE } from "@/components/shell/icon";
 import { NavSheet, RailCollapseButton, RailFrame, RailLogo, useRailTip, useSidebarCollapsed } from "@/components/shell/rail";
 import { CONSOLE_NAV, consoleNavFor } from "@/lib/console-nav";
@@ -16,6 +17,7 @@ const ICONS: Record<string, LucideIcon> = {
   overview: LayoutDashboard,
   workspaces: Building2,
   people: Users,
+  requests: Inbox,
   plans: CreditCard,
   spend: ChartColumn,
   rates: Coins,
@@ -24,10 +26,14 @@ const ICONS: Record<string, LucideIcon> = {
   models: Cpu,
 };
 
-type Props = { user: Omit<AccountPerson, "roleLabel"> };
+type Props = {
+  user: Omit<AccountPerson, "roleLabel">;
+  /** Open problem reports. Next keeps the layout on in-app clicks, so it changes on a reload or after an action (router.refresh). Upgrade: poll, as the bell does. */
+  openRequests?: number;
+};
 
 /** `rail`: the docked sidebar, the one that collapses; the phone sheet always shows it expanded. */
-function ConsoleSidebarBody({ user, rail = false }: Props & { rail?: boolean }) {
+function ConsoleSidebarBody({ user, openRequests = 0, rail = false }: Props & { rail?: boolean }) {
   const collapsedNow = useSidebarCollapsed();
   const collapsed = rail && collapsedNow;
   const { tipFor, hideTip, tipNode } = useRailTip(collapsed);
@@ -44,14 +50,16 @@ function ConsoleSidebarBody({ user, rail = false }: Props & { rail?: boolean }) 
         <ul className="mx-5 flex flex-col gap-1 collapsed:mx-3">
           {CONSOLE_NAV.map((e) => {
             const Icon = ICONS[e.id];
+            const open = e.id === "requests" ? badgeLabel(openRequests) : null;
             return (
-              <li key={e.id} {...tipFor(e.label)}>
+              <li key={e.id} {...tipFor(open ? `${e.label}, ${open} open` : e.label)}>
                 <Link
                   href={e.href}
+                  aria-label={open ? `${e.label}, ${open} open` : undefined}
                   aria-current={active?.id === e.id ? "page" : undefined}
                   className={cn(
                     navRow,
-                    "h-10 px-3 pointer-coarse:h-12 collapsed:justify-center collapsed:px-0",
+                    "relative h-10 px-3 pointer-coarse:h-12 collapsed:justify-center collapsed:px-0",
                     // Indented under its section; collapsed, it is an icon row like the others.
                     e.under && "pl-8",
                     // The section of an open sub-item reads as active (ink, no box), but only the sub-item is the page.
@@ -60,6 +68,12 @@ function ConsoleSidebarBody({ user, rail = false }: Props & { rail?: boolean }) 
                 >
                   <Icon className="size-5 shrink-0" strokeWidth={SHELL_STROKE} aria-hidden="true" />
                   <span className="truncate collapsed:sr-only">{e.label}</span>
+                  {open ? (
+                    <>
+                      <span aria-hidden="true" className="ml-auto rounded-badge bg-primary/10 px-2 py-0.5 text-xs font-medium tabular-nums text-primary collapsed:hidden">{open}</span>
+                      <span aria-hidden="true" className="absolute top-2 right-2 hidden size-2 rounded-full bg-primary collapsed:block" />
+                    </>
+                  ) : null}
                 </Link>
               </li>
             );

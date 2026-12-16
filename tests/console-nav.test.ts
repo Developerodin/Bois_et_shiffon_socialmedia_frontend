@@ -25,9 +25,9 @@ import { finishNavigation, startNavigation } from "@/components/nav/nav-progress
 import { CONSOLE_NAV, consoleNavFor } from "@/lib/console-nav";
 
 const user = { name: "Ada", email: "ada@example.com" };
-const links = (path: string) => {
+const links = (path: string, openRequests?: number) => {
   nav.pathname = path;
-  const html = renderToStaticMarkup(createElement(ConsoleSidebar, { user }));
+  const html = renderToStaticMarkup(createElement(ConsoleSidebar, { user, openRequests }));
   const all = html.match(/<a [^>]*>(?:(?!<\/a>).)*<\/a>/g) ?? [];
   return { html, all, link: (label: string) => all.find((a) => a.includes(`>${label}<`)) ?? "" };
 };
@@ -53,7 +53,7 @@ describe("the console sidebar", () => {
   it("lists the sections in the owner's order, with Currency rates under Usage & Spend", () => {
     const { all } = links("/admin");
     const order = all.slice(1).map((a) => a.match(/href="([^"]*)"/)![1]);
-    expect(order).toEqual(["/admin", "/admin/workspaces", "/admin/people", "/admin/plans", "/admin/spend", "/admin/rates", "/admin/activity", "/admin/logs", "/admin/models"]);
+    expect(order).toEqual(["/admin", "/admin/workspaces", "/admin/people", "/admin/requests", "/admin/plans", "/admin/spend", "/admin/rates", "/admin/activity", "/admin/logs", "/admin/models"]);
     expect(CONSOLE_NAV.filter((e) => e.under).map((e) => [e.id, e.under])).toEqual([["rates", "spend"]]);
   });
 
@@ -80,6 +80,21 @@ describe("the console sidebar", () => {
       expect(a).toContain("collapsed:sr-only");
     }
     expect(links("/admin").link("Currency rates")).not.toMatch(/<svg[^>]*hidden /);
+  });
+
+  it("counts the open requests beside Requests, and shows nothing at 0 or when they weren't counted", () => {
+    const row = (n?: number) => links("/admin", n).link("Requests");
+    const seen = (n?: number) => row(n).replace(/<[^>]+>/g, "");
+    expect([seen(3), seen(99), seen(100)]).toEqual(["Requests3", "Requests99", "Requests99+"]);
+    expect(row(3)).toContain('aria-label="Requests, 3 open"');
+    expect(row(100)).toContain('aria-label="Requests, 99+ open"');
+    for (const none of [0, undefined]) {
+      expect(seen(none)).toBe("Requests");
+      expect(row(none)).not.toContain("aria-label");
+    }
+    // Collapsed: a dot instead of the number.
+    expect(links("/admin", 3).link("Requests")).toMatch(/collapsed:hidden">3<.*hidden size-2 [^"]*collapsed:block/);
+    expect(links("/admin", 3).link("People")).not.toContain("collapsed:block");
   });
 
   it("marks the clicked section at once while its page loads", () => {

@@ -12,6 +12,7 @@ export const CONSOLE_NAV: readonly ConsoleNavEntry[] = [
   { id: "overview", label: "Overview", href: "/admin" },
   { id: "workspaces", label: "Workspaces", href: "/admin/workspaces" },
   { id: "people", label: "People", href: "/admin/people" },
+  { id: "requests", label: "Requests", href: "/admin/requests" },
   { id: "plans", label: "Plans & Billing", href: "/admin/plans" },
   { id: "spend", label: "Usage & Spend", href: "/admin/spend" },
   { id: "rates", label: "Currency rates", href: "/admin/rates", under: "spend" },

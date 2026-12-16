@@ -305,6 +305,7 @@ export const settingsApi = {
   currencyRates: () => request<AdminCurrencyRates>("/api/v1/admin/rates"),
   setCurrencyRate: (body: SetCurrencyRateBody) => request<AdminCurrencyRates>("/api/v1/admin/rates", json("POST", body)),
   personAction: (userId: string, action: AdminPersonAction) => request<AdminPersonActionResult>(`/api/v1/admin/people/${encodeURIComponent(userId)}/${action}`, { method: "POST" }),
+  resolveRequest: (id: string) => request<{ ok: true }>(`/api/v1/admin/requests/${encodeURIComponent(id)}/resolve`, { method: "POST" }),
   setWorkspacePlan: (workspaceId: string, planId: string | null) => request<AdminPlanResult>(`/api/v1/admin/workspaces/${encodeURIComponent(workspaceId)}/plan`, json("POST", { planId } satisfies AdminPlanRequest)),
   aiModels: () => request<AiModelSettings>("/api/v1/ai-models"),
   saveAiModel: (m: AiModel) => request<AiModelSettings>("/api/v1/ai-models", json("PUT", m)),
