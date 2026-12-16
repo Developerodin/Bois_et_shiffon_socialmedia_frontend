@@ -16,7 +16,7 @@ import type { ContentItem } from "@/components/workspace/content-panels";
 import { editorRefusal, postDrawerHref, postEditorHref } from "@/components/workspace/post-editor/editor-access";
 import { mediaText, PostCanvas, previewAccount } from "@/components/workspace/post-preview/post-canvas";
 import { formatOf, isVertical, PREVIEWS } from "@/components/workspace/post-preview/registry";
-import { DRAFT_KEY, readDraft, versionLabel, type Device, type PreviewResponse, type PreviewView, type SavedVersion } from "@/components/workspace/post-preview/types";
+import { DRAFT_KEY, publishBlockers, readDraft, versionLabel, type Device, type PreviewResponse, type PreviewView, type SavedVersion } from "@/components/workspace/post-preview/types";
 import { mediaFailure, usePostPreview } from "@/components/workspace/post-preview/use-post-preview";
 import { BriefSection, type Brief } from "@/components/workspace/post-review/brief-section";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
@@ -284,7 +284,7 @@ function PostSummary({ data, view, unsaved, name, reviewHref }: { data: PreviewR
   const { item } = data;
   const entry = PREVIEWS[item.channel as SpecChannel];
   const Channel = channelIcon(item.channel);
-  const blockers = view?.readiness && !view.readiness.ready ? view.readiness.blockers : [];
+  const blockers = publishBlockers(item.status, view);
   return (
     <>
       <section aria-labelledby="pv-summary" className={CARD}>
@@ -413,6 +413,12 @@ function PostHistory({ base, data }: { base: string; data: PreviewResponse }) {
 function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
   const label = versionLabel(saved, unsaved);
   const r = view?.readiness ?? null;
+  const { status } = data.item;
+  const blocked = publishBlockers(status, view).length;
+  const publishing = blocked ? `Blocked: ${blocked} reason${blocked === 1 ? "" : "s"}`
+    : status === "SCHEDULED" || status === "PUBLISHED" ? STATUS_LABEL[status]
+    : r?.ready ? "Ready to publish"
+    : r?.blockers.some((b) => b.code === "manual") ? "By hand" : status === "AWAITING_APPROVAL" ? "Waiting for approval" : "Not approved";
   const count = view ? textCount(data.item.channel, view.text) : null;
   const zone = view?.timeZone ?? "UTC";
   return (
@@ -425,8 +431,8 @@ function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; 
         <Row icon={ImageIcon} term="Media"><span className="inline-block first-letter:uppercase">{mediaText(view)}</span></Row>
         {count && <Row icon={Type} term="Text"><span className={cn("tabular-nums", count.over && "font-medium text-destructive")}>{count.n} / {count.max} characters</span></Row>}
         {byHand && <Row icon={Hand} term="Posting">By hand: nothing goes out on its own. Copy the text and download the picture when you post it.</Row>}
-        <Row icon={r && !r.ready ? Ban : Send} term="Publishing">
-          {!r ? <span className="text-muted-foreground">Judged on the latest draft only.</span> : r.ready ? "Ready to publish" : `Blocked: ${r.blockers.length} reason${r.blockers.length === 1 ? "" : "s"}`}
+        <Row icon={blocked ? Ban : Send} term="Publishing">
+          {!r ? <span className="text-muted-foreground">Judged on the latest draft only.</span> : publishing}
         </Row>
         {!unsaved && <Row icon={ShieldCheck} term="Quality">{saved?.quality ? QUALITY[saved.quality] ?? saved.quality : "Not checked yet"}</Row>}
         <Row icon={UserRoundCheck} term="Approval">{label.text}</Row>

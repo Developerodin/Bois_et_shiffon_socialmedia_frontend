@@ -74,3 +74,10 @@ export function readDraft(raw: string | null, route: { workspaceId: string; bran
   if (typeof o.baseVersion !== "number" || typeof o.channel !== "string" || typeof o.savedAt !== "string" || !o.body || typeof o.body !== "object" || Array.isArray(o.body)) return null;
   return o as StoredDraft;
 }
+
+/**
+ * Why this version can't publish yet, in the server's words: none once scheduled or
+ * out (the server then says "cancel it first"), and neither waiting for approval nor posting by hand is a fault.
+ */
+export const publishBlockers = (status: string, view: Pick<PreviewView, "readiness"> | null | undefined): Blocker[] =>
+  status === "SCHEDULED" || status === "PUBLISHED" ? [] : (view?.readiness?.blockers ?? []).filter((b) => b.code !== "approval" && b.code !== "manual");
