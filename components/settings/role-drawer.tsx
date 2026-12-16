@@ -68,7 +68,8 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
   const permissions = [...draft.selected].filter((k) => allowed.has(k));
   // A key the saved role already holds needs no giving (the server checks only keys being added): anyone editing the
   // role may untick it, and tick it back. Except workspace.manage: taking it off would demote the people who hold the role.
-  const reasonOf = (key: string) => (mine.state.kind === "ready" && (key === "workspace.manage" || !base?.permissions.includes(key)) ? cantGiveReason(key, mine.state.data) : null);
+  const reasonOf = ({ key, off }: Permission) =>
+    mine.state.kind === "ready" && (key === "workspace.manage" || !base?.permissions.includes(key)) ? (off ?? cantGiveReason(key, mine.state.data)) : null;
   const needle = q.trim().toLowerCase();
   const groups = new Map<string, Permission[]>();
   for (const p of visible) {
@@ -213,7 +214,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
                   // All / some / none over the keys the editor can give, so the toggle never sticks on keys they can't.
                   // The client key is left out: it turns the role's people into clients, so only its own checkbox ticks it.
                   const own = perms.filter((p) => p.key !== CLIENT_KEY);
-                  const givable = own.filter((p) => !reasonOf(p.key));
+                  const givable = own.filter((p) => !reasonOf(p));
                   const givableOn = givable.filter((p) => draft.selected.has(p.key)).length;
                   const anyOn = own.some((p) => draft.selected.has(p.key));
                   const state = givable.length && givableOn === givable.length ? "true" : anyOn ? "mixed" : "false";
@@ -224,9 +225,11 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
                         type="button"
                         role="checkbox"
                         aria-checked={state}
+                        // Ticks only the keys shown that the editor can give: say so when that isn't all of them.
+                        aria-label={moduleLabel(category) + (needle ? ", the permissions found" : givable.length && givable.length < own.length ? ", the permissions you can give" : "")}
                         disabled={givable.length === 0}
                         // Off because every key under it is: the first one's line says why.
-                        aria-describedby={givable.length === 0 ? `${id}-${perms[0]!.key}-note` : undefined}
+                        aria-describedby={givable.length === 0 && own[0] ? `${id}-${own[0].key}-note` : undefined}
                         onClick={() => setSelected((s) => givable.forEach((p) => (state === "true" ? s.delete(p.key) : s.add(p.key))))}
                         className="mb-3 inline-flex items-center gap-2.5 text-sm font-medium disabled:opacity-60 pointer-coarse:min-h-11"
                       >
@@ -237,7 +240,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
                       </button>
                       <div className="grid gap-3 @md/role:grid-cols-2">
                         {perms.map((p) => {
-                          const reason = reasonOf(p.key);
+                          const reason = reasonOf(p);
                           const hint = alsoNeeds(p.key, draft.selected);
                           const noteId = `${id}-${p.key}-note`;
                           return (
