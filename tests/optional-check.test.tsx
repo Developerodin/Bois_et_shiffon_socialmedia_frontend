@@ -91,3 +91,21 @@ describe("a check that doesn't ask for anything", () => {
     expect(afterSave()).toBe("it goes through the quality check and needs approval again");
   });
 });
+
+describe("what an optional check found", () => {
+  const red = /destructive|status-bad|warning/;
+  it("reads as suggestions in neutral colours, never as fixes or blockers", () => {
+    const { container } = render(checks(item({}, { check: BLOCKER })));
+    expect(screen.getByText("Suggestions")).toBeTruthy();
+    expect(screen.getByText(/1 suggestion$/)).toBeTruthy();
+    expect(screen.getByLabelText("Suggestion")).toBeTruthy();
+    expect(screen.queryByText(/Needs fixes|blocker/)).toBeNull();
+    expect(container.innerHTML).not.toMatch(red);
+  });
+  it("stays a failed check on an agent's draft", () => {
+    const { container } = render(checks(item({ status: "DRAFT_REVIEW" }, { checkOptional: false, check: BLOCKER })));
+    expect(screen.getByText("Needs fixes")).toBeTruthy();
+    expect(screen.getByLabelText("Blocker")).toBeTruthy();
+    expect(container.innerHTML).toMatch(red);
+  });
+});

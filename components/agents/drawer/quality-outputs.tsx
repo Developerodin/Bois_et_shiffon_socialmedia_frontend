@@ -120,7 +120,7 @@ function PostRow({ base, perms, item, open, onToggle, onOpenPost, fmt, children,
       {/* One open at a time: QualityCheck's heading id is fixed. */}
       {open && item.latest?.check && (
         <div className="rounded-lg border border-border p-3">
-          <QualityCheck check={item.latest.check} />
+          <QualityCheck check={item.latest.check} optional={item.latest.checkOptional} />
         </div>
       )}
     </li>

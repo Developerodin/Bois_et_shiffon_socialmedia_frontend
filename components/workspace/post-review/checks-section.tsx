@@ -99,7 +99,7 @@ export function ChecksSection({ base, item, release, canEdit, canApprove, canSee
       <h2 id="checks-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">Checks</h2>
       {/* The server checks one only while it waits for approval. */}
       {optional && <OptionalCheck key={item.id} base={base} item={item} canRun={canEdit && item.status === "AWAITING_APPROVAL"} onChanged={onChanged} />}
-      {item.latest?.check && <QualityCheck check={item.latest.check} />}
+      {item.latest?.check && <QualityCheck check={item.latest.check} optional={optional} />}
       {approval && (
         <div className="flex flex-col gap-1">
           <h3 className="text-sm font-semibold">Approval</h3>

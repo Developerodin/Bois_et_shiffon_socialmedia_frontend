@@ -363,7 +363,7 @@ function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeMain }: 
   ) : post.latest?.check ? (
     <div className="flex flex-col gap-3">
       {(unsaved || (saved && saved.version !== post.latest.version)) && <p className="text-xs text-muted-foreground">These are for v{post.latest.version}, the latest saved draft, not the version shown here.</p>}
-      <QualityCheck check={post.latest.check} />
+      <QualityCheck check={post.latest.check} optional={post.latest.checkOptional} />
     </div>
   ) : (
     <p className="text-sm text-muted-foreground">{post.latest?.checkOptional ? "Not checked. Quality check is optional for posts you write." : "Not checked yet. The quality check runs after the draft is written."}</p>
@@ -452,7 +452,7 @@ function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; 
         <Row icon={blocked ? Ban : Send} term="Publishing">
           {!r ? <span className="text-muted-foreground">Judged on the latest draft only.</span> : publishing}
         </Row>
-        {!unsaved && <Row icon={ShieldCheck} term="Quality">{saved?.quality ? QUALITY[saved.quality] ?? saved.quality : saved?.checkOptional ? "Optional, not checked" : "Not checked yet"}</Row>}
+        {!unsaved && <Row icon={ShieldCheck} term="Quality">{saved?.quality ? saved.checkOptional && saved.quality !== "PASS" ? "Suggestions" : QUALITY[saved.quality] ?? saved.quality : saved?.checkOptional ? "Optional, not checked" : "Not checked yet"}</Row>}
         <Row icon={UserRoundCheck} term="Approval">{label.text}</Row>
         <Row icon={CalendarDays} term="Planned for">{plannedFor(data, zone)}</Row>
         {data.attempts?.map((a) => (
