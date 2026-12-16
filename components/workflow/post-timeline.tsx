@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { request } from "@/components/settings/api";
 import { useBrandTimes } from "@/components/shell/brand-zone";
-import { agentRunLine, mainVersionText, timelineSteps, type PostTimeline as Timeline } from "@/lib/post-timeline";
+import { agentRunLine, mainVersionText, timelineSteps, typeChangeText, type PostTimeline as Timeline } from "@/lib/post-timeline";
 import { cn } from "@/lib/utils";
 
 /**
@@ -59,6 +59,16 @@ export function PostTimeline({ base, itemId, refreshKey, onShown, needsPerson = 
             <li key={m.version} className="flex items-center gap-2">
               <span className="min-w-0 break-words">{mainVersionText(m)}</span>
               <span className="ml-auto shrink-0 text-xs text-muted-foreground">{times.fmt(m.at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data.typeChanges && data.typeChanges.length > 0 && (
+        <ul aria-label="Type changes" className="mt-3 flex flex-col gap-1.5 text-sm">
+          {data.typeChanges.map((t) => (
+            <li key={t.version} className="flex items-center gap-2">
+              <span className="min-w-0 break-words">{typeChangeText(t)}</span>
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">{times.fmt(t.at)}</span>
             </li>
           ))}
         </ul>

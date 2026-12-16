@@ -1742,7 +1742,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
         { id: "brief-h", label: "Brief" },
         ...(item.latest?.check || item.latest?.checkOptional || release ? [{ id: "checks-h", label: "Checks" }] : []),
         { id: "release-h", label: "Publish" },
-        ...(release && (release.decisions.length || (release.mainVersions && (release.latestVersion ?? 0) > 1) || release.attempts.length || release.photoRemovals?.length) ? [{ id: "history-h", label: "History" }] : []),
+        ...(release && (release.decisions.length || (release.mainVersions && (release.latestVersion ?? 0) > 1) || release.attempts.length || release.photoRemovals?.length || release.typeChanges?.length) ? [{ id: "history-h", label: "History" }] : []),
         ...(timelineShown ? [{ id: "timeline-h", label: "Timeline" }] : []),
       ]
     : [];
