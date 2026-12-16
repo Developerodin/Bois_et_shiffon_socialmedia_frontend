@@ -63,6 +63,17 @@ describe("RoleDrawer", () => {
     expect((screen.getByLabelText(/Create tasks and edit your own/) as HTMLInputElement).disabled).toBe(true);
   });
 
+  it("an editor who doesn't manage the workspace can't untick workspace.manage, nor clear it with the module checkbox", async () => {
+    const manage: Permission = { key: "workspace.manage", category: "workspace", description: "Manage the workspace", scope: "WORKSPACE" };
+    open(role({ scope: "WORKSPACE", permissions: ["workspace.manage"] }), ["roles.manage"], [...CATALOG, manage]);
+    const key = (await screen.findByLabelText("Manage the workspace")) as HTMLInputElement;
+    expect([key.checked, key.disabled]).toEqual([true, true]);
+    expect((screen.getByRole("checkbox", { name: "Workspace" }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    open(role({ scope: "WORKSPACE", permissions: ["workspace.manage"] }), ["roles.manage", "workspace.manage"], [...CATALOG, manage]);
+    expect(((await screen.findByLabelText("Manage the workspace")) as HTMLInputElement).disabled).toBe(false);
+  });
+
   it("the module checkbox never ticks or unticks the client key, and leaves it out of all / some / none", async () => {
     open(role({ permissions: [] }), ["workspace.manage"], [...CATALOG, CLIENT]);
     const content = await screen.findByRole("checkbox", { name: "Content" });

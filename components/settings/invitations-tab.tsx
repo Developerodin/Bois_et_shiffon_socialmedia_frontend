@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { InviteLink } from "@/components/settings/invite-link";
-import { invitationEnds } from "@/components/settings/people";
+import { givableRoles, invitationEnds } from "@/components/settings/people";
 import { rememberFocus } from "@/components/settings/return-focus";
 import { Mail, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -55,10 +55,10 @@ const DELIVERY: Record<EmailDelivery, string> = {
   not_configured: "Email not configured — share this link.",
 };
 
-type Props = { workspaceId: string; roles: Role[] };
+type Props = { workspaceId: string; can: ReadonlySet<string>; roles: Role[] };
 type StatusChoice = "" | InvitationStatus;
 
-export function InvitationsTab({ workspaceId, roles }: Props) {
+export function InvitationsTab({ workspaceId, can, roles }: Props) {
   // Workspace invitations, not a brand's: the viewer's days.
   const { zones } = useBrandTimes(null);
   const [page, setPage] = useState(1);
@@ -212,7 +212,7 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
       {inviting ? (
         <InviteDialog
           workspaceId={workspaceId}
-          roles={roles}
+          roles={givableRoles(roles, can)}
           onClose={() => {
             setInviting(false);
             restoreFocus.current?.();

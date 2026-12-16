@@ -1,5 +1,6 @@
 import type { InvitationStatus } from "@/components/settings/api";
 import { timeAgo } from "@/lib/time";
+import { cantGiveReason } from "@/components/settings/permission-groups";
 import { CLIENT_KEY } from "@/shared";
 
 /**
@@ -40,6 +41,13 @@ export function invitationEnds(
 export function ownRoleChange(currentSlug: string | null | undefined, targetSlug: string | null | undefined): "stepDown" | "refused" {
   return currentSlug === "owner" && targetSlug !== "owner" ? "stepDown" : "refused";
 }
+
+/**
+ * The workspace roles someone may give (the server's assertCanGive): every key of the role is one they can give. `can`
+ * may hold an open project's keys too, so a role can be offered that the server then refuses, with its reason.
+ */
+export const givableRoles = <R extends { permissions: readonly string[] }>(roles: readonly R[], can: ReadonlySet<string>) =>
+  roles.filter((r) => r.permissions.every((k) => cantGiveReason(k, can) === null));
 
 export const SELF_PROJECT_ROLE = "You can't change your own project role.";
 export const PEER_PROJECT_ROLE = "Their project role is equal to or stronger than yours.";

@@ -17,7 +17,7 @@ import {
   type MemberStatus,
   type Role,
 } from "@/components/settings/api";
-import { lastActiveLabel, ownRoleChange } from "@/components/settings/people";
+import { givableRoles, lastActiveLabel, ownRoleChange } from "@/components/settings/people";
 import { undoRoleChange } from "@/components/settings/role-undo";
 import { rememberFocus } from "@/components/settings/return-focus";
 import { toast } from "@/components/ui/toast";
@@ -40,6 +40,7 @@ const STATUS: Record<MemberStatus, { label: string }> = {
 };
 
 const SELF_ROLE = "You can't change your own role.";
+const MANAGES_WORKSPACE = "Only someone who manages the workspace can change this.";
 
 type Props = {
   workspaceId: string;
@@ -93,6 +94,9 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   const me = data?.me ?? null;
   const iAmPrimary = !!data?.members.some((m) => m.isPrimaryOwner && m.userId === me);
   const manage = can.has("members.manage") && roles.length > 0;
+  const givable = givableRoles(roles, can);
+  /** They hold workspace.manage and the viewer doesn't: the server refuses a change or a removal. */
+  const outOfReach = (m: Member) => !can.has("workspace.manage") && !!roles.find((r) => r.id === m.role.id)?.permissions.includes("workspace.manage");
 
   // Undo re-sends the old role (last write wins): if someone else changed it meanwhile, Undo overwrites that too.
   // The toast outlives this tab for up to 10 s; the call is then harmless (it only writes that role again).
@@ -145,14 +149,14 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
     if (!manage) return <span className="text-sm text-foreground">{m.role.name}</span>;
     // Your own row: only an Owner may change it, and only to step down (the server refuses anything else).
     const own = m.userId === me;
-    const locked = own && ownRoleChange(m.role.slug, undefined) === "refused";
+    const why = own ? (ownRoleChange(m.role.slug, undefined) === "refused" ? SELF_ROLE : null) : outOfReach(m) ? MANAGES_WORKSPACE : null;
     return (
       <div className="flex flex-col gap-1">
         {/* The reason is in the name, not linked by id: a cell renders twice (table and card), and an id can't. */}
         <select
-          aria-label={locked ? `Your role: ${m.role.name}. ${SELF_ROLE}` : own ? `Your role: ${m.role.name}` : `Role for ${nameOf(m)}`}
+          aria-label={`${own ? `Your role: ${m.role.name}` : `Role for ${nameOf(m)}${why ? `: ${m.role.name}` : ""}`}${why ? `. ${why}` : ""}`}
           value={m.role.id}
-          disabled={locked || pending === m.id}
+          disabled={!!why || pending === m.id}
           onChange={(e) => {
             const roleId = e.target.value;
             const target = roles.find((r) => r.id === roleId);
@@ -162,15 +166,16 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
           }}
           className={selectClass}
         >
-          {roles.map((r) => (
+          {/* The role they have always shows, also one the viewer couldn't give. */}
+          {roles.filter((r) => r.id === m.role.id || givable.includes(r)).map((r) => (
             <option key={r.id} value={r.id}>
               {r.name}
             </option>
           ))}
         </select>
-        {locked ? (
+        {why ? (
           <p aria-hidden className="text-xs text-muted-foreground">
-            {SELF_ROLE}
+            {why}
           </p>
         ) : null}
       </div>
@@ -183,7 +188,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
         <Crown />
       </Button>
     ) : null;
-    const remove = can.has("members.manage") && !m.isPrimaryOwner ? (
+    const remove = can.has("members.manage") && !m.isPrimaryOwner && !outOfReach(m) ? (
       <Button variant="ghost" size="icon" aria-label={`Remove ${nameOf(m)}`} onClick={() => openDialog(() => setRemoving(m))} className="text-muted-foreground hover:text-destructive">
         <Trash2 />
       </Button>

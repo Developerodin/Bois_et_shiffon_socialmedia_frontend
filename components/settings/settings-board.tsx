@@ -139,7 +139,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
             ) : current.key === "roles" ? (
               <RolesTab workspaceId={workspaceId} can={can!} roles={roles} />
             ) : current.key === "invitations" ? (
-              <InvitationsTab workspaceId={workspaceId} roles={roleList} />
+              <InvitationsTab workspaceId={workspaceId} can={can!} roles={roleList} />
             ) : current.key === "languages" ? (
               <LanguagesTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit")} />
             ) : current.key === "timezone" ? (
