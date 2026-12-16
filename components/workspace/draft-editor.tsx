@@ -31,7 +31,7 @@ export function slideLines(s: string, channel: string): string[] {
 }
 
 /**
- * Edit the draft by hand. Saving makes a new version that goes back to the Quality check;
+ * Edit the draft by hand. Saving makes a new version that goes to approval (through the Quality check when only an agent's pictures or notes changed);
  * any approval of the old version stops holding, and the editor can't approve their own version.
  */
 export function DraftEditor(props: EditorProps) {
@@ -226,7 +226,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       {!page && (item.status === "AWAITING_APPROVAL" || item.status === "APPROVED") && (
         <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
           <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-          Saving makes v{baseVersion + 1}. It goes back to the quality check and needs a fresh approval.
+          Saving makes v{baseVersion + 1}, which needs a fresh approval.
         </p>
       )}
       {editsPictures && library && (
@@ -325,7 +325,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
           {discarding ? "Discard changes" : "Cancel"}
         </Button>
         {discarding && <span className="text-xs text-muted-foreground">Click again to throw away your edits.</span>}
-        {page && !discarding && <span className="text-xs text-muted-foreground">Saving makes v{baseVersion + 1}: it needs the Quality check and a fresh approval.</span>}
+        {page && !discarding && <span className="text-xs text-muted-foreground">Saving makes v{baseVersion + 1}: it needs a fresh approval.</span>}
       </div>
       <p className="text-xs text-muted-foreground">Someone else with approval rights signs off your version.</p>
     </form>

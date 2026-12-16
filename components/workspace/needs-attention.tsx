@@ -43,6 +43,49 @@ export function oneAtATime<T>(fn: () => Promise<T>): () => Promise<T> {
   };
 }
 
+/**
+ * The content route's "rewrite" for one version: the Creator writes a new draft, or a draft with no check gets its
+ * check. `started` until `settled` changes (a new version, or the check landed); after REWRITE_WAIT_MS without that
+ * the button comes back with `late`.
+ * ponytail: a timer, not the run's own state; a run still queued behind others after 3 minutes reads as not finished.
+ */
+export function useRewrite({ base, itemId, version, settled, failed, late, onChanged }: { base: string; itemId: string; version: number; settled: string | number; failed: string; late: string; onChanged: () => void }) {
+  const [pending, setPending] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setStarted(false);
+    setError(null);
+  }, [settled]);
+  useEffect(() => {
+    if (!started) return;
+    const t = setTimeout(() => {
+      setStarted(false);
+      setError(late);
+    }, REWRITE_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [started, late]);
+  // One guard per version: a double click sends one request; a new version gets a fresh one.
+  const send = useMemo(
+    () =>
+      oneAtATime(async () => {
+        setPending(true);
+        setError(null);
+        try {
+          await request(`${base}/content/${encodeURIComponent(itemId)}`, { method: "POST", body: JSON.stringify({ action: "rewrite", version }) });
+          setStarted(true);
+          onChanged();
+        } catch (e) {
+          setError(errorMessage(e, failed));
+        } finally {
+          setPending(false);
+        }
+      }),
+    [base, itemId, version, onChanged, failed],
+  );
+  return { pending, started, error, send };
+}
+
 export function NeedsAttention({
   base,
   itemId,
@@ -65,42 +108,12 @@ export function NeedsAttention({
   onEdit: () => void;
   onChanged: () => void;
 }) {
-  const [pending, setPending] = useState(false);
-  const [started, setStarted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   // A new version (the rewrite landed, or someone edited) ends the "working" state.
-  useEffect(() => {
-    setStarted(false);
-    setError(null);
-  }, [version]);
-  // No new version in time: the run ended without one. Give the buttons back and say where to look.
-  // ponytail: a timer, not the run's own state; a run still queued behind others after 3 minutes reads as not finished.
-  useEffect(() => {
-    if (!started) return;
-    const t = setTimeout(() => {
-      setStarted(false);
-      setError("The rewrite didn't finish. Check the Agents feed, then try again or fix it yourself.");
-    }, REWRITE_WAIT_MS);
-    return () => clearTimeout(t);
-  }, [started]);
-  // One guard per version: a double click sends one request; a new version gets a fresh one.
-  const send = useMemo(
-    () =>
-      oneAtATime(async () => {
-        setPending(true);
-        setError(null);
-        try {
-          await request(`${base}/content/${encodeURIComponent(itemId)}`, { method: "POST", body: JSON.stringify({ action: "rewrite", version }) });
-          setStarted(true);
-          onChanged();
-        } catch (e) {
-          setError(errorMessage(e, "Couldn't start the rewrite. Try again."));
-        } finally {
-          setPending(false);
-        }
-      }),
-    [base, itemId, version, onChanged],
-  );
+  const { pending, started, error, send } = useRewrite({
+    base, itemId, version, settled: version, onChanged,
+    failed: "Couldn't start the rewrite. Try again.",
+    late: "The rewrite didn't finish. Check the Agents feed, then try again or fix it yourself.",
+  });
 
   const findings = blockingFindings(results);
   const rewrite = canRewrite && !personOnly(results);

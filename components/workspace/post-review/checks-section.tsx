@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Check, CircleAlert, Info } from "lucide-react";
+import { Check, CircleAlert, Info, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useRewrite } from "@/components/workspace/needs-attention";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { approvalPill, decisionWaits, type Readiness, type ReadinessAction, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
@@ -51,22 +52,53 @@ function BlockerAction({ action, canEdit, canDecide, canSeeConnections, onEdit }
 }
 
 /**
+ * The quality check of a draft a person wrote: optional, and only advice. The line always; "Run quality check" for
+ * people who can edit, while it has none. The result lands in the posts list (polled), so the section updates by itself.
+ */
+function OptionalCheck({ base, item, canRun, onChanged }: { base: string; item: ContentItem; canRun: boolean; onChanged: () => void }) {
+  const version = item.latest!.version;
+  const checked = !!item.latest!.check;
+  const { pending, started, error, send } = useRewrite({
+    base, itemId: item.id, version, settled: `${version}:${checked}`, onChanged,
+    failed: "Couldn't start the quality check. Try again.",
+    late: "The quality check didn't finish. Try again in a while.",
+  });
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className="text-sm text-muted-foreground">Quality check is optional for posts you write</p>
+      {!checked && canRun && (
+        // Stays in place while it works, so focus isn't lost.
+        <Button size="sm" variant="outline" onClick={() => void (started || send())} aria-disabled={pending || started} className="aria-disabled:opacity-50">
+          {started && <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />}
+          {pending ? "Starting…" : started ? "Checking…" : "Run quality check"}
+        </Button>
+      )}
+      <p role="status" className="text-sm text-muted-foreground empty:hidden">{started && !checked ? `Checking v${version}. The result shows here by itself.` : ""}</p>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </div>
+  );
+}
+
+/**
  * The review's three checks, kept apart: Content quality (the quality check of the latest draft), Approval (whether an
  * approval of the latest draft holds, and whose) and Publishing readiness (the server's reasons, verbatim). A readiness
  * problem never shows as a quality failure. `release`: the post view; until it arrives only quality shows.
  * `canEdit`: this person may edit the post now (the actions that change the draft). `canApprove`: they may decide on it
  * now: "Go to approval" shows only when a decision waits there.
  */
-export function ChecksSection({ base, item, release, canEdit, canApprove, canSeeConnections, onEdit }: { base: string; item: ContentItem; release?: ReleaseSummary; canEdit: boolean; canApprove: boolean; /** Holds CONNECTIONS_READ: Settings shows this person the Connections tab. */ canSeeConnections: boolean; onEdit: () => void }) {
+export function ChecksSection({ base, item, release, canEdit, canApprove, canSeeConnections, onEdit, onChanged }: { base: string; item: ContentItem; release?: ReleaseSummary; canEdit: boolean; canApprove: boolean; /** Holds CONNECTIONS_READ: Settings shows this person the Connections tab. */ canSeeConnections: boolean; onEdit: () => void; /** The post changed or is being worked on: read the list again. */ onChanged: () => void }) {
   // The approval's time in the brand's zone, the viewer's beside it when it differs.
   const times = useBrandTimes(base);
   const approval = approvalPill(item.status, release);
   const current = release?.decisions.find((d) => d.current);
   const readiness: Readiness | undefined = release?.readiness;
-  if (!item.latest?.check && !release) return null;
+  const optional = !!item.latest?.checkOptional;
+  if (!item.latest?.check && !optional && !release) return null;
   return (
     <section aria-labelledby="checks-h" className="flex flex-col gap-4 border-t border-border pt-5">
       <h2 id="checks-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">Checks</h2>
+      {/* The server checks one only while it waits for approval. */}
+      {optional && <OptionalCheck key={item.id} base={base} item={item} canRun={canEdit && item.status === "AWAITING_APPROVAL"} onChanged={onChanged} />}
       {item.latest?.check && <QualityCheck check={item.latest.check} />}
       {approval && (
         <div className="flex flex-col gap-1">

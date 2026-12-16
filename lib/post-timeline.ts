@@ -41,7 +41,9 @@ export const NEEDS_PERSON = "Needs a person";
  */
 export function timelineSteps(t: Pick<PostTimeline, "status" | "stages">, needsPerson = false): { key: string; label: string; at: string | null; next: boolean }[] {
   const reached = t.stages.filter((s) => s.reached).map((s) => ({ key: s.key, label: TIMELINE_STEP_LABEL[s.key] ?? s.key, at: s.at, next: false }));
-  const upcoming = ENDED.includes(t.status) ? undefined : t.stages.find((s) => !s.reached && s.key !== "idea");
+  // A draft a person wrote can wait for approval unchecked: a step it already went past is never its next one.
+  const past = t.stages.some((s) => s.reached && s.key === "awaiting");
+  const upcoming = ENDED.includes(t.status) ? undefined : t.stages.find((s) => !s.reached && s.key !== "idea" && !(past && s.key === "checked"));
   if (!upcoming) return reached;
   return [...reached, { key: upcoming.key, label: needsPerson ? NEEDS_PERSON : (TIMELINE_STEP_LABEL[upcoming.key] ?? upcoming.key), at: null, next: true }];
 }

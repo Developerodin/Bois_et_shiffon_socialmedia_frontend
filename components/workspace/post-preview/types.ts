@@ -15,7 +15,7 @@ export type PreviewView = {
   readiness: { ready: boolean; blockers: Blocker[] } | null;
   timeZone: string | null;
 };
-export type SavedVersion = PreviewView & { version: number; state: PreviewState; latest: boolean; quality: "PASS" | "WARN" | "BLOCKER" | null };
+export type SavedVersion = PreviewView & { version: number; state: PreviewState; latest: boolean; quality: "PASS" | "WARN" | "BLOCKER" | null; /** A person wrote it: the check is optional. Older servers omit it. */ checkOptional?: boolean };
 export type PreviewItem = { id: string; title: string; channel: string; status: string; studio: boolean; scheduledFor: string | null; plannedBoardName: string | null; connectionId: string | null };
 export type PreviewResponse = {
   item: PreviewItem;

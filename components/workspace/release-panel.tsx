@@ -13,7 +13,7 @@ import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary, DateTimeField, rowDateProblem, wallProblem } from "@/components/workspace/post-date-field";
 import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PREFILL, PlannedNotBooked, plannedNotBooked, sameMinute, type DateChanged } from "@/components/workspace/publish-date";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
-import { addedTooMany, addPhotosEdit, EDITABLE, afterShow, arrivedSince, ownSaveOnPin, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, arrivedSince, ownSaveOnPin, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
@@ -263,7 +263,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         )
       )}
       {carried && data.videoUrl && <p className="text-sm">The rewrite kept the earlier draft&rsquo;s video. Keep it when you approve, or choose a new video.</p>}
-      {chooseVideo && <ReelVideo base={base} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
+      {chooseVideo && <ReelVideo base={base} checkOptional={data.checkOptional} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && EDITABLE.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
       {quality && <p className="text-sm">The quality check found problems in v{version}. Nothing goes out until someone decides.</p>}
       {issues.length + (quality?.length ?? 0) > 0 && (
@@ -354,7 +354,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
             <p className="text-sm text-muted-foreground">Approved. Someone who can publish will post it.</p>
             {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
             {/* An editor who can't publish can still add the pictures a short carousel lacks. */}
-            {short > 0 && version !== null && !previewOwnsMedia && <AddPictures base={base} requirements={data.requirements} counted={counted} version={version} addPhotos={addPhotos} />}
+            {short > 0 && version !== null && !previewOwnsMedia && <AddPictures base={base} checkOptional={data.checkOptional} requirements={data.requirements} counted={counted} version={version} addPhotos={addPhotos} />}
           </>
         )
       ) : status === "APPROVED" ? (
@@ -863,7 +863,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
         {short > 0 && previewOwnsMedia ? (
           <p className="text-xs text-muted-foreground">Fix the pictures in Preview: adding them makes a new draft to approve.</p>
         ) : short > 0 ? (
-          <AddPictures base={base} requirements={req} counted={counted} version={version} addPhotos={addPhotos} onPending={setPhotosAdded} />
+          <AddPictures base={base} checkOptional={data.checkOptional} requirements={req} counted={counted} version={version} addPhotos={addPhotos} onPending={setPhotosAdded} />
         ) : (
           <p className="text-xs text-muted-foreground">This post publishes the pictures on its approved draft. To use another picture, edit the post first.</p>
         )}
@@ -906,7 +906,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
  * at once (onChosen: a new version, back through Quality and approval). Only a verified clip of this brand can be
  * named; there is no link to paste.
  */
-function ReelVideo({ base, version, hasVideo, carried, editing, onChosen }: { base: string; version: number; hasVideo: boolean; carried: boolean; /** Which editor is open, if any: choosing a video waits for it. */ editing: "draft" | "alt" | null; onChosen: (key: string) => Promise<void> }) {
+function ReelVideo({ base, checkOptional, version, hasVideo, carried, editing, onChosen }: { base: string; checkOptional?: boolean; version: number; hasVideo: boolean; carried: boolean; /** Which editor is open, if any: choosing a video waits for it. */ editing: "draft" | "alt" | null; onChosen: (key: string) => Promise<void> }) {
   const [rights, setRights] = useState(false);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -934,7 +934,7 @@ function ReelVideo({ base, version, hasVideo, carried, editing, onChosen }: { ba
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
       <p className="text-sm font-medium">{carried ? "Or choose a new video" : hasVideo ? "Change the video" : "Choose the reel’s video"}</p>
-      <p className="text-xs text-muted-foreground">{REEL_UPLOAD_TEXT}. Saving it makes draft v{version + 1}: it goes through the quality check and needs approval again before it can publish.</p>
+      <p className="text-xs text-muted-foreground">{REEL_UPLOAD_TEXT}. Saving it makes draft v{version + 1}: {afterSave(checkOptional)} before it can publish.</p>
       <label className="flex min-h-11 items-start gap-2 text-sm">
         <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} disabled={step !== null} className="mt-0.5 size-4 accent-primary" />
         <span>I have the rights to post this video, its music and anyone in it.</span>
@@ -966,7 +966,7 @@ async function uploadMedia(base: string, files: readonly File[], onOne: (u: { ke
  * same edit a person's save sends), which goes through Quality and needs approval again; never posted with this
  * approval. addPhotos absent: this person can't edit the post. onPending: added pictures wait to be saved.
  */
-export function AddPictures({ base, requirements: req, counted, version, addPhotos, onPending, approved = true, intro }: { /** The draft is the approved one (the wording says "the approved draft"); otherwise "this draft". */ approved?: boolean; /** The opening line when the draft isn't short (the drawer adds pictures up to the channel's most). */ intro?: string; base: string; requirements: Release["requirements"]; counted: { all: number; usable: number }; version: number; addPhotos?: (added: string[]) => Promise<void>; onPending?: (pending: boolean) => void }) {
+export function AddPictures({ base, checkOptional, requirements: req, counted, version, addPhotos, onPending, approved = true, intro }: { /** The draft is the approved one (the wording says "the approved draft"); otherwise "this draft". */ approved?: boolean; /** The opening line when the draft isn't short (the drawer adds pictures up to the channel's most). */ intro?: string; base: string; /** A person wrote the draft (afterSave). */ checkOptional?: boolean; requirements: Release["requirements"]; counted: { all: number; usable: number }; version: number; addPhotos?: (added: string[]) => Promise<void>; onPending?: (pending: boolean) => void }) {
   const many = req.maxImages > 1;
   const [added, setAdded] = useState<{ key: string; previewUrl: string }[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -1017,7 +1017,7 @@ export function AddPictures({ base, requirements: req, counted, version, addPhot
       <p className="text-sm">{intro ?? (many ? `This carousel needs at least ${req.minImages} pictures; ${approved ? "the approved draft" : "this draft"} has ${counted.usable} usable.` : `This post needs a picture; ${approved ? "the approved draft" : "this draft"} has none.`)}</p>
       {addPhotos ? (
         <>
-          <p className="text-xs text-muted-foreground">Add {req.provider === "INSTAGRAM" ? "JPG" : "JPG or PNG"} pictures (up to 4 MB each). Saving them makes draft v{version + 1}: it goes through the quality check and needs approval again before it can publish.{counted.all > counted.usable ? " The draft's pictures this channel can't post come off it." : ""}</p>
+          <p className="text-xs text-muted-foreground">Add {req.provider === "INSTAGRAM" ? "JPG" : "JPG or PNG"} pictures (up to 4 MB each). Saving them makes draft v{version + 1}: {afterSave(checkOptional)} before it can publish.{counted.all > counted.usable ? " The draft's pictures this channel can't post come off it." : ""}</p>
           {added.length > 0 && (
             <ul className="flex flex-wrap gap-2" aria-label="Pictures to add">
               {added.map((u, i) => (

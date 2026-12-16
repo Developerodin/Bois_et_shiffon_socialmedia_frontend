@@ -68,7 +68,7 @@ export const ANALYST_STAGE = { key: "analyst", label: "Analyst" } as const;
 
 /** workflowId: a content workflow's post. Its brief and draft come from that workflow, after a person approves its plan
  * and briefs, never from a plain run of the chain, so it isn't counted as waiting for one. */
-type Post = { status: string; channel?: string; brief?: unknown; studio?: boolean; workflowId?: string | null; latest?: { check?: { overall?: string } | null } | null };
+type Post = { status: string; channel?: string; brief?: unknown; studio?: boolean; workflowId?: string | null; latest?: { check?: { overall?: string } | null; /** A person wrote it: its check is only advice, so it waits for none. */ checkOptional?: boolean } | null };
 /** Briefed and waiting for the Creator: not a studio reel, a workflow's post, or a paid story its own paid run writes. */
 const waitsForDraft = (p: Post) => p.status === "BRIEF_READY" && !p.studio && !p.workflowId && !isHandReel(p) && !paidStoryUnwritten({ channel: p.channel ?? "", brief: p.brief, written: !!p.latest });
 
@@ -79,9 +79,9 @@ const waitsForPerson = (p: Post) => toWriteByHand(p) && !p.latest;
 /** Planned with nothing written yet: the Brief writer's input (a studio reel and a workflow's post are not). */
 const waitsForBrief = (p: Post) => p.status === "PLANNED" && !p.studio && !p.latest && !p.workflowId && !isHandReel(p);
 /** Drafted and not checked yet: Quality's input. */
-const waitsForCheck = (p: Post) => p.status === "DRAFT_REVIEW" && !p.latest?.check;
+const waitsForCheck = (p: Post) => p.status === "DRAFT_REVIEW" && !p.latest?.check && !p.latest?.checkOptional;
 /** A failed check that still needs something: not once the draft is approved anyway, sent on or rejected. */
-export const isBlockedDraft = (p: Post) => p.status === "DRAFT_REVIEW" && p.latest?.check?.overall === "BLOCKER";
+export const isBlockedDraft = (p: Post) => p.status === "DRAFT_REVIEW" && p.latest?.check?.overall === "BLOCKER" && !p.latest.checkOptional;
 const awaitsApproval = (p: Post) => p.status === "AWAITING_APPROVAL";
 /** A workflow's planned or briefed post: it waits for that workflow's own approvals, so no stage counts it. */
 const withWorkflow = (p: Post) => !!p.workflowId && !p.studio && (p.status === "PLANNED" || p.status === "BRIEF_READY");
@@ -124,7 +124,7 @@ const QUEUES: Record<string, readonly Omit<QueueGroup<never>, "posts">[]> = {
   quality: [
     { key: "toCheck", label: "Waiting for the check", waits: true },
     { key: "blocked", label: "Blocked by the check: needs fixes", waits: false },
-    { key: "awaitingApproval", label: "Passed, awaiting your approval", waits: false },
+    { key: "awaitingApproval", label: "Awaiting your approval", waits: false },
   ],
 };
 const QUEUE_TEST: Record<QueueGroup<never>["key"], (p: Post) => boolean> = { toBrief: waitsForBrief, byHand: waitsForPerson, toDraft: waitsForDraft, toCheck: waitsForCheck, blocked: isBlockedDraft, awaitingApproval: awaitsApproval };
@@ -236,17 +236,20 @@ const LINE = { idea: "Idea", planned: "Planned", brief: "Brief", draft: "Draft",
 type LineKey = keyof typeof LINE;
 /** Where on the line each of Track's stages is; the ones after approval are past its end. */
 const LINE_AT: Partial<Record<PostStage, LineKey>> = { planned: "planned", brief: "brief", check: "check", awaiting: "approval" };
+type OptionalCheck = StagedPost & { latest?: Post["latest"] };
 /**
  * An opened post's step line, read from Track's own rule (postStep, postPlace) and said in its words, so the two agree.
  * No Idea step without an idea. Approved or later: every step is done and the words say the rest. Rejected or with a
  * problem: at the step where it stopped. Cancelled: no steps, since nothing records how far it got.
  * `writing`: a Creator run has the post now (the posts list says so; an older server doesn't: it reads as before its draft).
  */
-export function postStepLine(p: StagedPost & { opportunity?: object | null; writing?: boolean }): { steps: { key: LineKey; label: string; state: "done" | "now" | "next" }[]; step: PostStep | null; words: string } {
+export function postStepLine(p: OptionalCheck & { opportunity?: object | null; writing?: boolean }): { steps: { key: LineKey; label: string; state: "done" | "now" | "next" }[]; step: PostStep | null; words: string } {
   if (p.status === "CANCELLED") return { steps: [], step: null, words: "Cancelled" };
   const step = postStep(p, p.writing);
-  const keys = (Object.keys(LINE) as LineKey[]).filter((k) => k !== "idea" || p.opportunity);
   const now = step === "writing" ? "draft" : LINE_AT[POST_PATH[postPlace(p.status)]!];
+  // A person's draft nobody checked: no Check step, which would read as done.
+  const unchecked = !!p.latest?.checkOptional && !p.latest.check && now !== "check";
+  const keys = (Object.keys(LINE) as LineKey[]).filter((k) => (k !== "idea" || p.opportunity) && (k !== "check" || !unchecked));
   const at = now ? keys.indexOf(now) : keys.length;
   return { steps: keys.map((key, i) => ({ key, label: LINE[key], state: i < at ? "done" : i === at ? "now" : "next" })), step, words: POST_STEP_LABEL[step] };
 }
@@ -257,11 +260,11 @@ export function postStepLine(p: StagedPost & { opportunity?: object | null; writ
  * and briefed posts wait for a person's approval of its plan or briefs first (as stageQueue counts them); a checked
  * draft waits for no agent. A reel a person planned waits for that person.
  */
-export function stageHint(p: StagedPost): string | null {
+export function stageHint(p: OptionalCheck): string | null {
   if (toWriteByHand(p)) return "Waiting for you to write and film it";
   const s = postStage(p);
   if (s === "planned" || s === "brief") return p.studio || p.workflowId ? null : s === "planned" ? "Waiting for a brief" : "Waiting for a draft";
-  return s === "check" && !p.latest?.check ? "Waiting for the quality check" : null;
+  return s === "check" && !p.latest?.check && !p.latest?.checkOptional ? "Waiting for the quality check" : null;
 }
 
 /** A run older than this no longer counts as working: it is stuck, and the server lets a new one start (startAgentRun). */
@@ -280,7 +283,7 @@ const DOING: Partial<Record<PostStage, { key: string; text: string }>> = {
  * What an agent at work is doing for this post, for its card and row; null when none is. A run takes every post waiting
  * for that agent (stageHint), one after the other, so all of them show it, not only the one it is on this second.
  */
-export function agentDoing(p: StagedPost, atWork: readonly string[]): string | null {
+export function agentDoing(p: OptionalCheck, atWork: readonly string[]): string | null {
   const s = postStage(p);
   const d = s && stageHint(p) ? DOING[s] : undefined;
   return d && atWork.includes(d.key) ? d.text : null;

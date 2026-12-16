@@ -8,7 +8,7 @@ export const metadata = { title: `Edit post · ${navFor("/calendar").title}` };
 
 /**
  * The full-page post editor (flag `posteditor`): the channel's fields beside a preview of the post as it goes out.
- * Saving makes a new version, which needs the Quality check and a fresh approval; nothing is approved here.
+ * Saving makes a new version, which needs a fresh approval (words an agent wrote, the Quality check first); nothing is approved here.
  * Who may edit is decided by the role (content.create), checked on the page and again by the server's edit action.
  */
 export default async function EditPostRoute({ params, searchParams }: { params: Promise<{ postId: string }>; searchParams: Promise<{ from?: string | string[] }> }) {

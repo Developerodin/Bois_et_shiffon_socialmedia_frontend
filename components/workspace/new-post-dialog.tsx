@@ -170,7 +170,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
               {choice.kind === "ai"
                 ? "Pick a photo and what the post is for. We’ll draft it, then you review it."
                 : choice.kind === "written" || yt
-                  ? yt ? "Pick the video and write its title and description. It goes to the quality check, then to approval." : "Write it here. It goes to the quality check, then to approval."
+                  ? yt ? "Pick the video and write its title and description. It goes straight to approval; the quality check is optional." : "Write it here. It goes straight to approval; the quality check is optional."
                   : "This one is made in its own place."}
             </DialogDescription>
           </DialogHeader>

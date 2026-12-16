@@ -44,7 +44,7 @@ import { blockingFindings, NeedsAttention, personOnly } from "@/components/works
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { agentDoing, agentsAtWork, isHandReel, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
+import { agentDoing, agentsAtWork, isBlockedDraft, isHandReel, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { IdeaCard } from "@/components/agents/drawer/idea-card";
@@ -152,6 +152,8 @@ export type ContentItem = {
     /** The draft's pictures, signed for an hour; the first is the cover (a studio reel's first scene). */
     photoUrls?: string[];
     byPerson: boolean;
+    /** A person wrote these words: the quality check is optional and only advice; older servers omit it. */
+    checkOptional?: boolean;
     check: { overall: "PASS" | "WARN" | "BLOCKER"; results: CheckResult[] } | null;
     review: { verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"; note: string | null } | null;
   } | null;
@@ -541,7 +543,7 @@ const pickFiltered = (d: FilteredAnswer) => d;
 export const statusText = (i: ContentItem) =>
   i.publishIssue
     ? PUBLISH_ISSUE[i.publishIssue]
-    : i.latest?.check?.overall === "BLOCKER" && i.status === "DRAFT_REVIEW"
+    : isBlockedDraft(i)
       ? i.needsAttention ? "Needs attention" : "Needs fixes"
       : (STATUS_LABEL[i.status] ?? i.status);
 
@@ -1306,7 +1308,7 @@ function nextStep(i: ContentItem, noVideo: boolean): Step | null {
   const step = agentStep(i);
   if (isHandReel(i) && (i.status === "PLANNED" || i.status === "BRIEF_READY")) return { text: "Write the caption, then add your video. The agents don't make reels.", edit: "Write the caption" };
   if (isHandReel(i) && noVideo && i.latest && EDITABLE.includes(i.status))
-    return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : { text: "Next: add your video. It is checked again with the video, then goes to approval.", video: true };
+    return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : { text: i.latest.checkOptional ? "Next: add your video. Then it can be approved." : "Next: add your video. It is checked again with the video, then goes to approval.", video: true };
   if (isHandReel(i) && step?.agent?.key === "creator") return { text: step.text, edit: step.edit };
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
@@ -1731,7 +1733,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
         ...(previewKind(item) !== "none" ? [{ id: "preview-h", label: "Preview" }] : []),
         { id: item.channel === "INSTAGRAM_STORY" ? "story-h" : "draft-h", label: "Content" },
         { id: "brief-h", label: "Brief" },
-        ...(item.latest?.check || release ? [{ id: "checks-h", label: "Checks" }] : []),
+        ...(item.latest?.check || item.latest?.checkOptional || release ? [{ id: "checks-h", label: "Checks" }] : []),
         { id: "release-h", label: "Publish" },
         ...(release && (release.decisions.length || release.attempts.length || release.photoRemovals?.length) ? [{ id: "history-h", label: "History" }] : []),
         ...(timelineShown ? [{ id: "timeline-h", label: "Timeline" }] : []),
@@ -1867,10 +1869,10 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
 
           <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} />
 
-          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canApprove={perms.includes("content.approve") && !editPaused} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} />
+          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canApprove={perms.includes("content.approve") && !editPaused} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} onChanged={reload} />
 
 
-          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
+          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER" && !item.latest.checkOptional} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
 
           {/* Last, after the approvals and posting tries: the post's steps from idea to published and the agents' runs. */}
           <PostTimeline base={base} itemId={item.id} refreshKey={`${item.status}:${item.latest?.version ?? 0}:${item.latest?.check?.overall ?? ""}`} onShown={setTimelineShown} needsPerson={item.status === "BLOCKED" || (item.status === "DRAFT_REVIEW" && !!item.needsAttention)} />

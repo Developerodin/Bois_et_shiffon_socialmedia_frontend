@@ -365,7 +365,7 @@ function DetailsPanel({ base, data, view, saved, unsaved, byHand }: { base: stri
       <QualityCheck check={post.latest.check} />
     </div>
   ) : (
-    <p className="text-sm text-muted-foreground">Not checked yet. The quality check runs after the draft is written.</p>
+    <p className="text-sm text-muted-foreground">{post.latest?.checkOptional ? "Not checked. Quality check is optional for posts you write." : "Not checked yet. The quality check runs after the draft is written."}</p>
   );
   return (
     <aside aria-label="About this preview" className={cn(CARD, "flex min-w-0 flex-col gap-3")}>
@@ -435,7 +435,7 @@ function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; 
         <Row icon={blocked ? Ban : Send} term="Publishing">
           {!r ? <span className="text-muted-foreground">Judged on the latest draft only.</span> : publishing}
         </Row>
-        {!unsaved && <Row icon={ShieldCheck} term="Quality">{saved?.quality ? QUALITY[saved.quality] ?? saved.quality : "Not checked yet"}</Row>}
+        {!unsaved && <Row icon={ShieldCheck} term="Quality">{saved?.quality ? QUALITY[saved.quality] ?? saved.quality : saved?.checkOptional ? "Optional, not checked" : "Not checked yet"}</Row>}
         <Row icon={UserRoundCheck} term="Approval">{label.text}</Row>
         <Row icon={CalendarDays} term="Planned for">{plannedFor(data, zone)}</Row>
         {data.attempts?.map((a) => (

@@ -159,7 +159,7 @@ function Section({ id, title, count, note, children }: { id: string; title: stri
 
 /**
  * Quality's Outputs: the drafts waiting for the check (what its card counts), then review: A blocked drafts (each blocking check with its note, Fix with the Creator for this
- * post), B posts that passed and await approval, C those that passed with notes. Groups come from the same queue the
+ * post), B posts that passed and await approval, C those that passed with notes, D those a person wrote. Groups come from the same queue the
  * workflow strip counts, the nearest dates first, narrowed to one channel by the filter. Blocked drafts are never offered for approval here: that is decided in the post.
  */
 export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: DrawerOutputsProps) {
@@ -174,7 +174,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
   }, [all, channel]);
   const groups = useMemo(() => {
     const on = (posts: ContentItem[]) => (channel ? posts.filter((p) => p.channel === channel) : posts);
-    return all && { toCheck: on(all.toCheck), blocked: on(all.blocked), passed: on(all.passed), warnings: on(all.warnings) };
+    return all && { toCheck: on(all.toCheck), blocked: on(all.blocked), passed: on(all.passed), warnings: on(all.warnings), byPeople: on(all.byPeople) };
   }, [all, channel]);
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -217,7 +217,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
 
   const passed = groups ? (showAll ? groups.passed : groups.passed.slice(0, COLLAPSED)) : [];
   const toCheck = groups ? (allToCheck ? groups.toCheck : groups.toCheck.slice(0, COLLAPSED)) : [];
-  const empty = groups && !groups.toCheck.length && !groups.blocked.length && !groups.passed.length && !groups.warnings.length;
+  const empty = groups && !groups.toCheck.length && !groups.blocked.length && !groups.passed.length && !groups.warnings.length && !groups.byPeople.length;
 
   return (
     <div className="flex flex-col pb-4">
@@ -302,6 +302,13 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
               <PostRow key={p.id} base={base} perms={perms} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost} fmt={fmt}>
                 <Findings item={p} level="warn" />
               </PostRow>
+            ))}
+          </Section>
+        )}
+        {groups && groups.byPeople.length > 0 && (
+          <Section id="q-people-h" title="Written by people, awaiting approval" count={groups.byPeople.length} note="The quality check is optional for these.">
+            {groups.byPeople.map((p) => (
+              <PostRow key={p.id} base={base} perms={perms} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost} fmt={fmt} />
             ))}
           </Section>
         )}
