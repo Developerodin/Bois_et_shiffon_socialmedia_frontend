@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/performance", useSearchParams: () => new URLSearchParams("") }));
 
@@ -17,7 +17,11 @@ const report: NonNullable<SearchAiDto["report"]> = {
 const text = (r: SearchAiDto["report"]) => render(<AiReport r={r} />).container.textContent ?? "";
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-afterEach(cleanup);
+beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-04T20:00:00Z") })); // Google's yesterday: 3 Dec
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("the AI tab's report", () => {
   it("shows totals with the period before, the share of search clicks, and each split by name", () => {
@@ -25,6 +29,10 @@ describe("the AI tab's report", () => {
     for (const s of ["+100%", "was 5", "10.0%", "/b", "France", "Unknown", "Phone", "AI Overviews, AI Mode", "The last day isn't reported by Google yet"]) expect(t).toContain(s);
     expect(t).not.toContain("Average position");
     expect(t).not.toContain("Counted from");
+  });
+  it("a past range's quiet last day is a quiet day, not a late one", () => {
+    vi.setSystemTime(new Date("2026-12-10T20:00:00Z"));
+    expect(text(report)).not.toContain("reported by Google yet");
   });
   it("says why there is nothing to show", () => {
     expect(text(null)).toContain("Pick later days");

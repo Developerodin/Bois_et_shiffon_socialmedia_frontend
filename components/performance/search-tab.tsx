@@ -16,7 +16,7 @@ import { PageSection } from "@/components/ui/page-section";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { cn } from "@/lib/utils";
-import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
+import { addDays, brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { urlHistoryHref } from "@/lib/seo-links";
 import { tasksApi } from "@/lib/tasks-api";
 import { WriteBrief } from "@/components/performance/seo-brief";
@@ -201,8 +201,8 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
     ) : !summary.previousCovered && summary.dataFrom ? (
       <p className="text-xs text-muted-foreground">Search Console data from {dayLabel(summary.dataFrom)}, so there&apos;s no comparison with the days before.</p>
     ) : null;
-    const late = unreported(summary.days);
-    const trend = none ? null : searchTrend(summary, read);
+    const late = unreported(summary.days, source.syncedThrough);
+    const trend = none ? null : searchTrend(summary, read, source.syncedThrough);
     report = none ? null : (
       <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
         <Totals now={summary.totals} before={summary.previousCovered ? summary.previous : undefined} />
@@ -211,7 +211,7 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
             id="search"
             heading="h2"
             {...trend!}
-            table={trend!.weekly ? searchTrend(summary, read, false) : trend!}
+            table={trend!.weekly ? searchTrend(summary, read, source.syncedThrough, false) : trend!}
             dataFrom={summary.dataFrom}
             partialKey="Lighter: a week not all in range, or with days missing"
             note={late.size ? `The last ${late.size === 1 ? "day isn't" : `${late.size} days aren't`} reported by Google yet, so ${late.size === 1 ? "it is" : "they are"} left out.` : undefined}
@@ -232,22 +232,27 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
 }
 
 /**
- * The days at the end without an impression, after the last day that has some: Google is 2 to 3 days late, and the server
- * stores zeros for a day Google has no row for yet. Empty when no day has any: then the zeros are all there is to show.
- * Ceiling: a site that really dropped out of Google on the range's last days reads as not reported too.
+ * The days at the end without an impression, after the last day that has some, that Google may still owe: it is 2 to 3
+ * days late, and the server stores zeros for a day Google has no row for yet. `readTo`: the last day asked of Google;
+ * only its last LATE_DAYS can be late (the daily sync reads them again), so an older one is a quiet day, a real 0.
+ * Not known yet (a first sync): every one of them. Empty when no day has any: then the zeros are all there is to show.
+ * Ceiling: a site really not shown on those last days reads as not reported until the next syncs.
  */
-export function unreported(days: SearchSummaryDto["days"]): Set<string> {
+export function unreported(days: SearchSummaryDto["days"], readTo: string | null | undefined): Set<string> {
   const last = days.findLastIndex((d) => d.impressions > 0);
-  return new Set(last < 0 ? [] : days.slice(last + 1).map((d) => d.day));
+  if (last < 0) return new Set();
+  const settled = readTo ? addDays(readTo, -LATE_DAYS) : "";
+  return new Set(days.slice(last + 1).flatMap((d) => (d.day > settled ? [d.day] : [])));
 }
+const LATE_DAYS = 3;
 
 /**
  * The range's days (or weeks, when it is long) as the trend charts draw them: a day Google's numbers aren't stored for, or
  * aren't in yet, is a gap, never a 0. A week's click rate and position come from its sums, the position weighted by impressions.
  */
-export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range: DateRange, weeks?: boolean): Trend & { weekly: boolean } {
+export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range: DateRange, readTo: string | null | undefined, weeks?: boolean): Trend & { weekly: boolean } {
   const held = new Map(s.days.map((d) => [d.day, d]));
-  const late = unreported(s.days);
+  const late = unreported(s.days, readTo);
   const { weekly, days, rows } = trendPoints<SearchMetrics>(
     range,
     (day) => ({ row: late.has(day) ? null : held.get(day) ?? null, missing: late.has(day) ? "Not reported by Google yet" : held.has(day) ? "No searches showed the site" : "Not synced" }),

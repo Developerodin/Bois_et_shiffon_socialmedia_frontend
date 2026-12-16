@@ -12,9 +12,9 @@ import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
 import { countryName } from "@/lib/country-name";
-import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
+import { addDays, brandApi, change, rangeQuery, useReloadOnFocus, zoneToday, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
-import { SEARCH_AI_SINCE, type SearchAiDto, type SearchAiRow } from "@/shared";
+import { SEARCH_AI_SINCE, SEARCH_CONSOLE_ZONE, type SearchAiDto, type SearchAiRow } from "@/shared";
 
 const num = (n: number) => n.toLocaleString();
 const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(1)}%`);
@@ -79,9 +79,10 @@ export function AiReport({ r }: { r: SearchAiDto["report"] }) {
   // Nothing at all before: no comparison rather than a rise from zero (as the other tabs).
   const p = previous?.impressions ? previous : null;
   const days = r.days.map((d) => ({ ...d, position: null }));
-  const late = unreported(days);
+  const readTo = addDays(zoneToday(SEARCH_CONSOLE_ZONE), -1); // read live, so up to Google's yesterday
+  const late = unreported(days, readTo);
   const trendOf = (weeks?: boolean) => {
-    const x = searchTrend({ days, totals: { ...t, position: null } }, r, weeks);
+    const x = searchTrend({ days, totals: { ...t, position: null } }, r, readTo, weeks);
     return { ...x, figures: x.figures.filter((f) => f.key !== "position") }; // Google gives none for AI results
   };
   const trend = trendOf();
