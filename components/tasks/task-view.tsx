@@ -7,6 +7,7 @@ import { SEARCH_MAX, SEARCH_MIN, TASK_PRIORITIES, type TaskDetailDto, type TaskD
 import { UnsavedGuardOff, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { ListSkeleton, selectClass } from "@/components/settings/shared";
+import { SearchHit } from "@/components/shell/search-hit";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -420,7 +421,7 @@ function TaskFields({
  */
 function LinkedPost({ base, value, current, onChange }: { base: string; value: string; current: { id: string; title: string } | null; onChange: (id: string) => void }) {
   const [q, setQ] = useState("");
-  const [found, setFound] = useState<{ id: string; title: string }[] | null>(null);
+  const [found, setFound] = useState<{ id: string; title: string; idea?: string }[] | null>(null);
   const [picked, setPicked] = useState<{ id: string; title: string } | null>(null);
   const [searchError, setSearchError] = useState("");
   const inputId = useId();
@@ -471,9 +472,9 @@ function LinkedPost({ base, value, current, onChange }: { base: string; value: s
                     onChange(p.id);
                     setQ("");
                   }}
-                  className="w-full truncate rounded-lg px-2 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {p.title}
+                  <SearchHit hit={p} />
                 </button>
               </li>
             ))}

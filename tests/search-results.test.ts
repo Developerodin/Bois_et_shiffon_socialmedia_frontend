@@ -1,6 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { SearchResultsDto } from "@/shared";
 import { groupResults, resultHref } from "@/components/shell/search-box";
+import { SearchHit } from "@/components/shell/search-hit";
 
 const empty: SearchResultsDto = { tasks: [], projects: [], posts: [], products: [], campaigns: [] };
 
@@ -28,6 +31,15 @@ describe("search results", () => {
     expect(resultHref({ kind: "post", id: "p1", title: "" }, "/calendar", "?cf_need=week")).toBe("/calendar?cf_need=week&post=p1");
     expect(resultHref({ kind: "product", id: "x", title: "Silk scarf" }, "/", "")).toBe("/products?q=Silk+scarf");
     expect(resultHref({ kind: "campaign", id: "c1", title: "" }, "/library", "")).toBe("/calendar?cf_campaignId=c1");
+  });
+});
+
+describe("a post found by its idea", () => {
+  it("says which idea, unless the post has the idea's own name", () => {
+    const row = (idea?: string) => renderToStaticMarkup(createElement(SearchHit, { hit: { title: "Wait, wipe", idea } }));
+    expect(row("Oiled oak")).toContain("From idea: Oiled oak");
+    expect(row("wait, wipe")).not.toContain("From idea");
+    expect(row()).not.toContain("From idea");
   });
 });
 
