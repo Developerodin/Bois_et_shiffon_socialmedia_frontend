@@ -1,6 +1,7 @@
 import { rangeQuery } from "@/lib/data-api";
+import { knownProblem } from "@/lib/known-problem";
 import { timeAgo } from "@/lib/time";
-import { AD_SOURCE_KINDS, type AdsSummaryDto, type DataSourceDto, type DataSyncReason, type SalesCurrency, type SalesSummaryDto } from "@/shared";
+import { AD_SOURCE_KINDS, type AdsSummaryDto, type DataSourceDto, type DataSyncReason, type DataSyncResult, type SalesCurrency, type SalesSummaryDto } from "@/shared";
 
 /**
  * The Overview's performance figures, decided without rendering. Each source is in one of four states, and only the
@@ -52,6 +53,17 @@ const REASON: Record<DataSyncReason, string> = {
   rate_limited: "Some days still loading",
 };
 
+/**
+ * A run's problem in a few words; null when it had none. A known cause can say more than the reason: a "permission" stop
+ * may be an unpaid bill, which reconnecting doesn't mend, or our own fault.
+ */
+function problemWords({ reason, cause }: DataSyncResult): string | null {
+  if (!reason) return null;
+  const known = knownProblem(cause);
+  if (known?.steps.length) return known.buttons.some((b) => b === "reconnect" || b === "connections") ? "Needs reconnecting" : "Needs attention";
+  return known && (reason === "reconnect" || reason === "permission") ? REASON.failed : REASON[reason];
+}
+
 const live = (sources: DataSourceDto[]) => sources.filter((s) => s.status !== "OFF");
 
 /** The waiting line for sources that never synced: running or queued says so, else "Not synced yet". */
@@ -68,9 +80,9 @@ function waitingText(sources: DataSourceDto[]): string {
 function statusLine(synced: DataSourceDto[], notSynced: number, now: number): string {
   const oldest = synced.map((s) => s.lastResult!.okAt!).sort()[0];
   const parts = [`Updated ${timeAgo(oldest, now)}`];
-  const reasons = synced.flatMap((s) => (s.lastResult?.reason ? [s.lastResult.reason] : []));
-  const worst = (["reconnect", "permission", "failed", "partial", "rate_limited"] as const).find((r) => reasons.includes(r));
-  if (worst) parts.push(REASON[worst]);
+  const problems = synced.map((s) => problemWords(s.lastResult!));
+  const worst = ["Needs reconnecting", "Needs attention", REASON.failed, REASON.partial].find((w) => problems.includes(w));
+  if (worst) parts.push(worst);
   if (notSynced) parts.push(`${notSynced} ${notSynced === 1 ? "account" : "accounts"} not synced yet`);
   return parts.join(" · ");
 }

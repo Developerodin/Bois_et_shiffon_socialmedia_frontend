@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { adLinks, adSourcesOf, adsHref, adsView, salesView } from "@/lib/performance-summary";
 import { timeAgo } from "@/lib/time";
-import type { AdsSummaryDto, AdsTotals, DataSourceDto, SalesCurrency, SalesSummaryDto } from "@/shared";
+import type { AccountProblemId, AdsSummaryDto, AdsTotals, DataSourceDto, SalesCurrency, SalesSummaryDto } from "@/shared";
 
 const now = Date.parse("2026-11-27T12:00:00Z");
 const hoursAgo = (h: number) => new Date(now - h * 3600_000).toISOString();
@@ -76,6 +76,20 @@ describe("adsView", () => {
       status: `Updated ${timeAgo(hoursAgo(5), now)} · Needs reconnecting`,
     });
   });
+});
+
+it.each([
+  ["permission", "meta-permission", "Needs reconnecting"],
+  ["permission", "meta-payment-due", "Needs attention"],
+  ["permission", "ours", "Last sync failed"],
+  ["partial", "ours", "Some days still loading"],
+  ["partial", "account-skipped", "Needs reconnecting"],
+  ["rate_limited", "google-ads-allowance", "Some days still loading"],
+  ["failed", "provider-down", "Last sync failed"],
+  ["permission", "new-one", "Needs reconnecting"],
+] as const)("a failed source (%s) whose cause is %s: %s", (reason, cause, words) => {
+  const failed = source({ lastResult: { at: hoursAgo(1), okAt: hoursAgo(5), reason, cause: cause as AccountProblemId, count: 0, error: "x" } });
+  expect(adsView([failed], ads([]), now)).toEqual({ kind: "empty", status: `Updated ${timeAgo(hoursAgo(5), now)} · ${words}` });
 });
 
 describe("salesView", () => {

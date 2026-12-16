@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { FixProblem, knownProblem } from "@/components/data/fix-problem";
+import { FixProblem } from "@/components/data/fix-problem";
+import { knownProblem } from "@/lib/known-problem";
 import { ACCOUNT_PROBLEMS, PROBLEM_LINKS, type AccountProblemId } from "@/shared";
 
 afterEach(cleanup);

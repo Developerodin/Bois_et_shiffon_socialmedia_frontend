@@ -11,7 +11,7 @@ import { PageSection } from "@/components/ui/page-section";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { PAGE_SIZES, productsApi, stockLabel, thumbUrl, type CatalogSync, type FullProduct, type PageQuery, type Product, type ProductPage } from "@/components/products/api";
-import { FixProblem, knownProblem } from "@/components/data/fix-problem";
+import { FixProblem } from "@/components/data/fix-problem";
 import { CampaignsSection } from "@/components/products/campaigns";
 import { ImportDialog } from "@/components/products/import-dialog";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
@@ -20,6 +20,7 @@ import { ConfirmDialog, ListSkeleton, LoadError, selectClass, useLoad } from "@/
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Pagination } from "@/components/ui/pagination";
 import { brandApi } from "@/lib/data-api";
+import { knownProblem } from "@/lib/known-problem";
 import { pollDelay } from "@/lib/sync-poll";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";

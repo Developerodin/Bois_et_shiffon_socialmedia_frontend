@@ -6,12 +6,9 @@ import { ExternalLink } from "lucide-react";
 import type { PickProvider } from "@/components/settings/pick-source-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { knownProblem } from "@/lib/known-problem";
 import { cn } from "@/lib/utils";
-import { ACCOUNT_PROBLEMS, PROBLEM_LINKS, problemText, type AccountProblemId, type ProblemButton } from "@/shared";
-
-/** A stored cause's steps and buttons; undefined for none, or one this version doesn't know (a newer server's). */
-export const knownProblem = (cause: AccountProblemId | undefined): { steps: readonly string[]; buttons: readonly ProblemButton[] } | undefined =>
-  cause && Object.hasOwn(ACCOUNT_PROBLEMS, cause) ? ACCOUNT_PROBLEMS[cause] : undefined;
+import { PROBLEM_LINKS, problemText, type AccountProblemId, type ProblemButton } from "@/shared";
 
 /**
  * Why a sync or a connection doesn't work: the cause's sentence and "How to fix it", a window with its steps and

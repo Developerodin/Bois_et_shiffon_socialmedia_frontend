@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Clock, LoaderCircle, RefreshCw } from "lucide-react";
-import { FixProblem, knownProblem } from "@/components/data/fix-problem";
+import { FixProblem } from "@/components/data/fix-problem";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import type { PickProvider } from "@/components/settings/pick-source-dialog";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { SYNC_PROVIDER, type DataSourceDto, type DataSourceKind, type DataSyncResult, type DataSyncRun } from "@/shared";
+import { knownProblem } from "@/lib/known-problem";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { bothTimes, yourTime, type Zones } from "@/lib/zoned-time";
