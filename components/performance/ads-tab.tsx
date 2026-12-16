@@ -261,7 +261,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         actions={empty ? undefined : <ExportCsvButton url={`${base}/ads/export?format=xlsx&${range}`} label="Export campaign days to Excel" filename={`${AD_PLATFORMS[platform].slug}-${from}-${to}.xlsx`} />}
       >
         {/* A first sync still running reads as that, not as a period without spend. Live campaigns without spend still list below. */}
-        {!summary.totals.length && !firstSyncRunning(daysView.synced) ? <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[platform], from) ? "Not synced for these dates yet." : "No ad spend in these dates."}</p> : null}
+        {!summary.totals.length && !firstSyncRunning(daysView.synced) ? <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[platform], days) ? "Not synced for these dates yet." : "No ad spend in these dates."}</p> : null}
       </PageSection>
       {empty ? null : (
         <>

@@ -22,11 +22,16 @@ describe("?campaign= (owner B5)", () => {
 });
 
 describe("a stalled platform is not 'no spend' (review L1)", () => {
-  it("not synced for the range when its first sync runs or its sync stopped before the range's first day", () => {
-    expect(notSyncedFor(null, "2026-11-08")).toBe(true);
-    expect(notSyncedFor({ from: "2026-06-01", through: "2026-11-07" }, "2026-11-08")).toBe(true);
-    expect(notSyncedFor({ from: "2026-06-01", through: "2026-11-08" }, "2026-11-08")).toBe(false);
-    expect(notSyncedFor(undefined, "2026-11-08")).toBe(false);
+  it("not synced for the range when its first sync runs, its sync stopped before the range, or its history starts after it", () => {
+    const DAY8 = { from: "2026-11-08", to: "2026-11-30" };
+    expect(notSyncedFor(null, DAY8)).toBe(true);
+    expect(notSyncedFor({ from: "2026-06-01", through: "2026-11-07" }, DAY8)).toBe(true);
+    expect(notSyncedFor({ from: "2026-06-01", through: "2026-11-08" }, DAY8)).toBe(false);
+    expect(notSyncedFor(undefined, DAY8)).toBe(false);
+    // Before the first day held: never read, so not a range without spend. One day held is enough to say so.
+    const held = { from: "2026-06-01", through: "2026-11-30" };
+    expect(notSyncedFor(held, { from: "2026-05-01", to: "2026-05-31" })).toBe(true);
+    expect(notSyncedFor(held, { from: "2026-05-01", to: "2026-06-01" })).toBe(false);
   });
 });
 

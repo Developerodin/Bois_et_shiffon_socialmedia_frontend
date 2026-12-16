@@ -103,9 +103,9 @@ export function closeHow(pushedBase: string | null, href: string): "back" | "rep
   return pushedBase !== null && withoutCampaign(href) === pushedBase ? "back" : "replace";
 }
 
-/** A platform with nothing synced on or after `from` (its first sync, or a sync that stopped before the range). */
-export function notSyncedFor(w: AdsDaysDto["synced"][AdBudgetPlatform], from: string): boolean {
-  return w === null || (w !== undefined && w.through < from);
+/** A platform with no synced day in the range: its first sync runs, or its history ends before the range or starts after it. */
+export function notSyncedFor(w: AdsDaysDto["synced"][AdBudgetPlatform], range: DateRange): boolean {
+  return w === null || (w !== undefined && (w.through < range.from || range.to < w.from));
 }
 
 /** The first day any connected platform's synced history holds (the chart's "Data from"); null when none has one. */
