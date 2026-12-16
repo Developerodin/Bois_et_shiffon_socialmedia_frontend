@@ -19,7 +19,7 @@ import { DateTimeField, wallProblem } from "@/components/workspace/post-date-fie
 import { cn } from "@/lib/utils";
 import { CAPTION_LIMITS, CONTENT_GOALS, CONTENT_GOAL_LABELS, captionMaxFor, postedLength, writtenPostProblem, type ContentGoal, type LibraryPhoto } from "@/shared";
 
-const DIRECTION_MAX = 500;
+const DIRECTION_MAX = 2000;
 
 /** A wall time in `from` as the same instant's wall time in `to` (unchanged when it isn't one). */
 const rezone = (wall: string, from: string, to: string) => {
