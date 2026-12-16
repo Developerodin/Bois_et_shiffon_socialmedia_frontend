@@ -4,7 +4,7 @@ import { ACTION_WORDS, actionWords, typeWords } from "@/lib/audit-words";
 /** Every action the server writes to the audit log (its auditEvent writes and their helpers), 2026-12-15. */
 const ACTIONS = `
 ads.budget.cleared ads.budget.set ads.export agent.run.requested ai_model.added ai_model.deleted ai_model.updated ai_tier.updated
-analytics.ad_account.chosen analytics.property.chosen analytics.search_site.chosen approval.product_override
+analytics.ad_account.chosen analytics.property.chosen analytics.search_site.chosen approval.product_override approval.quality_override
 auth.email_verified_claim auth.login auth.login_failed auth.password_set_locally
 blog.article.approved blog.article.archived blog.article.changes-requested blog.article.created blog.article.deleted blog.article.edited
 blog.article.gone-from-shopify blog.article.written blog.shopify-blog.picked
@@ -13,7 +13,7 @@ campaign.archived campaign.created campaign.updated catalog.pages company.create
 content.approved content.autopublish.failed content.board content.changes_requested content.create content.date.clear content.date.move content.date.set
 content.delete content.edit content.export content.owner content.package.download content.photo.removed content.products_switched
 content.publish.cancel content.publish.failed content.publish.manual content.publish.not-posted content.publish.partial content.publish.partial-done
-content.publish.pending_verify content.publish.post-rest content.publish.posted content.publish.published content.publish.settle-frame content.rejected
+content.version.main content.publish.pending_verify content.publish.post-rest content.publish.posted content.publish.published content.publish.settle-frame content.rejected
 context_doc.confirmed context_doc.draft_saved
 conversation.created conversation.drafted conversation.message.logged conversation.summarized conversation.updated
 customer.created customer.edited customer.erased customer.exported customer.identity.added customer.identity.removed customer.listed customer.merged

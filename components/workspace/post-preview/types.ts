@@ -21,7 +21,9 @@ export type PreviewResponse = {
   item: PreviewItem;
   brandName: string;
   accounts: { id: string; displayName: string; provider: string }[];
-  versions: { version: number; state: PreviewState }[];
+  versions: { version: number; state: PreviewState; /** It is a copy of that older version; older servers omit it. */ from?: number | null }[];
+  /** This person may make an older version the main one now; older servers omit it. */
+  canMakeMain?: boolean;
   /** Scheduled, going-out or published attempts and the version each carries (absent for an unsaved draft). */
   attempts?: { status: string; at: string; version: number | null }[];
   version?: SavedVersion | null;

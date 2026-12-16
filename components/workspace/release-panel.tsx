@@ -17,11 +17,13 @@ import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, arrivedSin
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
+import { MakeMain, makeMainCall, type MadeMain } from "@/components/workspace/make-main";
 import { ManualPostTools } from "@/components/workspace/manual-post-tools";
 import { goToSection } from "@/components/workspace/post-review/checks-section";
 import { approvalMark, type Readiness } from "@/components/workspace/post-review/review-state";
 import type { ProductCardData } from "@/components/workspace/post-review/product-cards";
 import { downloadFile } from "@/lib/download";
+import { mainVersionText, type MainVersion } from "@/lib/post-timeline";
 import { instantOf, usableZone, wallIn } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/settings/shared";
@@ -51,7 +53,7 @@ type Attempt = {
    */
   code?: string | null;
 };
-type Decision = { id: string; verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"; note: string | null; by: string; byClient?: boolean; at: string; current: boolean; version: number | null; override: string[] | null };
+type Decision = { id: string; verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"; note: string | null; by: string; byClient?: boolean; at: string; current: boolean; version: number | null; override: string[] | null; /** This approval was given on that version and carried to a copy of it; older servers omit it. */ carriedFrom?: number | null };
 /** One blocker of a quality check: which check, and what it found. */
 type QualityBlocker = { check: string; note: string };
 /** A gate issue: a linked product (availability, price) or the post's offer. `overridable`: "Approve anyway" can cover it. */
@@ -72,6 +74,10 @@ export type Release = {
    * named finding); null when there is no such decision here. Older servers omit it.
    */
   approvalBlockers?: QualityBlocker[] | null;
+  /** This person may make an older version the main one now; older servers omit it. */
+  canMakeMain?: boolean;
+  /** The older versions made the main one again, newest first; older servers omit it. */
+  mainVersions?: MainVersion[];
   /** `studio`: a reel made in the app; it posts its own video, so no link is asked. An older server sends none. */
   requirements: { provider: string | null; needsImage: boolean; minImages: number; maxImages: number; needsVideo: boolean; needsBoard: boolean; frames?: [number, number]; studio?: boolean };
   /** A story marked to be posted by hand, and when it is due. */
@@ -169,6 +175,17 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
     wasGoingOut.current = goingOut;
   }, [goingOut, onChanged]);
 
+  // The version this person's "make main" was pressed on: the copy it saved is their own, so Approve moves to it.
+  const [madeOn, setMadeOn] = useState<{ id: string; from: number } | null>(null);
+  async function makeMain(latest: number, from: number): Promise<MadeMain | undefined> {
+    const { madeMain } = await request<Release & { madeMain?: MadeMain }>(url, { method: "POST", body: JSON.stringify(makeMainCall(latest, from)) });
+    setMadeOn({ id, from: latest });
+    // Not awaited: the copy is saved, so a slow read mustn't hold the dialog open.
+    void reload();
+    onChanged();
+    return madeMain;
+  }
+
   async function act(body: Record<string, unknown>) {
     await request<Release>(url, { method: "POST", body: JSON.stringify(body) });
     await reload();
@@ -246,7 +263,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   // The draft or the alt text is open: the forms stay mounted but hidden and inert, and ApproveForm puts nothing in
   // the peek's footer (a portal, outside the hidden wrapper).
   const suspended = editing || altEditing;
-  const decideProps = { suspended, version: version!, packageHash, ownSaveFrom, issues, canOverride, carriedVideo: carried, removals, unseen: mediaReady ? null : "Every picture has to show before you approve: see Preview.", dateCheck, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null } : {}), ...extra })).then(focusPanel) };
+  const decideProps = { suspended, version: version!, packageHash, ownSaveFrom: Math.max(ownSaveFrom ?? 0, madeOn?.id === id ? madeOn.from : 0) || null, issues, canOverride, carriedVideo: carried, removals, unseen: mediaReady ? null : "Every picture has to show before you approve: see Preview.", dateCheck, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null } : {}), ...extra })).then(focusPanel) };
 
   return (
     <section aria-labelledby="release-h" className={cn("flex flex-col gap-4 rounded-xl border border-border p-4", className)}>
@@ -372,7 +389,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           Posted by hand <ExternalLink aria-hidden className="size-3.5" />
         </a>
       )}
-      <History fmt={times.fmt} data={data} removals={data.photoRemovals ?? []} canPublish={canPublish} onSettle={(attemptId, action, link) => act({ action, attemptId, ...(link ? { url: link } : {}) })} onAct={act} />
+      <History fmt={times.fmt} data={data} removals={data.photoRemovals ?? []} canPublish={canPublish} onSettle={(attemptId, action, link) => act({ action, attemptId, ...(link ? { url: link } : {}) })} onAct={act} onMakeMain={!suspended && data.canMakeMain ? makeMain : undefined} />
       {slow && <p className="text-sm text-muted-foreground">Still not confirmed. Check the account to see whether it posted.</p>}
     </section>
   );
@@ -1259,19 +1276,33 @@ const ATTEMPT: Record<Attempt["status"], string> = {
 };
 const VERDICT: Record<Decision["verdict"], string> = { APPROVED: "approved", CHANGES_REQUESTED: "asked for changes to", REJECTED: "rejected" };
 
-function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A time in the brand's zone and the viewer's (useBrandTimes). */ fmt: (iso: string) => string; removals: PhotoRemoval[]; data: Release; canPublish: boolean; onSettle: (attemptId: string, action: "cancel" | "posted" | "not-posted", link?: string) => Promise<void>; onAct: (body: Record<string, unknown>) => Promise<void> }) {
+function History({ fmt, data, removals, canPublish, onSettle, onAct, onMakeMain }: { /** A time in the brand's zone and the viewer's (useBrandTimes). */ fmt: (iso: string) => string; removals: PhotoRemoval[]; data: Release; canPublish: boolean; onSettle: (attemptId: string, action: "cancel" | "posted" | "not-posted", link?: string) => Promise<void>; onAct: (body: Record<string, unknown>) => Promise<void>; /** Absent when this person can't change the main version now. */ onMakeMain?: (latest: number, from: number) => Promise<MadeMain | undefined> }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [link, setLink] = useState("");
   // A partly posted story whose posted frames expired: the server said so; the next "Post the rest" confirms.
   const [expiredOk, setExpiredOk] = useState<string | null>(null);
   const [doneAsk, setDoneAsk] = useState<string | null>(null);
+  const mains = data.mainVersions ?? [];
+  const latest = data.latestVersion;
   const rows = [
     ...data.decisions.map((d) => ({ at: d.at, key: d.id, d, a: null as Attempt | null })),
     ...data.attempts.map((a) => ({ at: a.publishedAt ?? a.runAt, key: a.id, d: null as Decision | null, a })),
     ...removals.map((r) => ({ at: r.at, key: `removed:${r.at}`, d: null as Decision | null, a: null as Attempt | null, r })),
+    ...mains.map((m) => ({ at: m.at, key: `main:${m.version}`, d: null as Decision | null, a: null as Attempt | null, m })),
   ].sort((x, y) => +new Date(y.at) - +new Date(x.at));
   if (!rows.length) return null;
+  // The main version is always the latest. The one it was copied from is it already, so that has no button; every other
+  // older version named here has one, on its newest row.
+  const copyOf = mains.find((m) => m.version === latest)?.from ?? null;
+  const offered = new Map<number, string>();
+  if (onMakeMain && latest !== null)
+    for (const row of rows) {
+      const v = row.d ? row.d.version : "m" in row ? row.m.replaced : null;
+      if (v !== null && v < latest && v !== copyOf && !offered.has(v)) offered.set(v, row.key);
+    }
+  const makeMain = (v: number | null, key: string, label?: string) =>
+    onMakeMain && latest !== null && v !== null && offered.get(v) === key ? <span><MakeMain from={v} latest={latest} label={label} focusId="history-h" onMake={() => onMakeMain(latest, v)} /></span> : null;
 
   async function settle(id: string, action: "cancel" | "posted" | "not-posted") {
     if (action === "posted" && link.trim() && !safeHttpUrl(link.trim())) return setError("That post link isn't a web address.");
@@ -1304,6 +1335,7 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
   return (
     <div className="border-t border-border pt-4">
       <h3 id="history-h" tabIndex={-1} className="text-xs font-semibold text-muted-foreground focus-visible:outline-none">History</h3>
+      {latest !== null && latest > 1 && data.mainVersions && <p className="mt-2 text-sm">Main version: <span className="font-medium">v{latest}</span>{copyOf !== null && `, taken from v${copyOf}`}</p>}
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       <ol className="mt-2 flex flex-col divide-y divide-border">
         {rows.map((row) => {
@@ -1317,6 +1349,17 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
               </li>
             );
           }
+          if ("m" in row) {
+            return (
+              <li key={key} className="flex flex-col gap-1.5 py-2.5 text-sm">
+                <span>
+                  {mainVersionText(row.m)}
+                  <span className="text-muted-foreground"> · {fmt(row.m.at)}</span>
+                </span>
+                {makeMain(row.m.replaced, key, `Make v${row.m.replaced} the main version`)}
+              </li>
+            );
+          }
           const mark = d && approvalMark(d, data);
           const overdue = a?.status === "SCHEDULED" && new Date(a.runAt).getTime() < Date.now();
           return d ? (
@@ -1324,11 +1367,13 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
               <span>
                 <span className="font-medium">{d.by}</span> {VERDICT[d.verdict]} {d.version ? `v${d.version}` : "an earlier draft"}
                 {d.override && ` anyway: ${d.override.join(", ")}`}
+                {d.carriedFrom != null && `, kept from v${d.carriedFrom}`}
                 <span className="text-muted-foreground"> · {fmt(d.at)}</span>
                 {d.byClient && <span className="ml-2 rounded-badge bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{d.verdict === "APPROVED" ? "Approved by client" : "Client"}</span>}
                 {mark && <span className="ml-2 rounded-badge bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{mark}</span>}
               </span>
               {d.note && <span className="text-muted-foreground">&ldquo;{d.note}&rdquo;</span>}
+              {makeMain(d.version, key)}
             </li>
           ) : a ? (
             <li key={key} className="flex flex-col gap-1.5 py-2.5 text-sm">
