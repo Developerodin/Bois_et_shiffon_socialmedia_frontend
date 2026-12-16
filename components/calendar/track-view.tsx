@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Route } from "lucide-react";
 import { ideaView, type IdeaView } from "@/components/agents/drawer/idea-actions";
@@ -66,6 +66,8 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
   const filter = trackFromSearch(new URLSearchParams(useSearchParams().toString()));
   const narrowed = trackNarrowed(filter);
   const go = useCallback((f: TrackFilter) => navigate(router, `${pathname}?${withTrack(window.location.search, f)}`, pathname, "replace"), [router, pathname]);
+  // Clear filters starts a new search box, so a search still waiting in the old one (SearchField's delay) doesn't come back.
+  const [cleared, setCleared] = useState(0);
   const search = useCallback((q: string) => go({ ...current(), page: undefined, q: q || undefined }), [go]);
 
   const filterKey = trackUrl(base, { ...filter, page: undefined }, TRACK_REST);
@@ -113,12 +115,12 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
           <span className="ml-auto flex items-center gap-2">{actions}</span>
         </div>
         <div role="group" aria-label="Filter ideas" className="flex flex-wrap items-center gap-2">
-          <SearchField label="Search by idea name" placeholder="Search by idea name" value={filter.q ?? ""} onChange={search} className="min-w-48 flex-1 basis-56" />
+          <SearchField key={cleared} label="Search by idea name" placeholder="Search by idea name" value={filter.q ?? ""} onChange={search} className="min-w-48 flex-1 basis-56" />
           <FilterSelect label="Step" value={filter.step ?? ""} onChange={(v) => go({ ...current(), page: undefined, step: (v || undefined) as PostStep | undefined })} options={[{ value: "", label: "Any step" }, ...POST_STEPS.map((s) => ({ value: s, label: POST_STEP_LABEL[s] }))]} />
-          <DayField label="From" value={filter.from ?? ""} onChange={(d) => go(withDay(current(), "from", d))} />
-          <DayField label="To" value={filter.to ?? ""} onChange={(d) => go(withDay(current(), "to", d))} />
+          <DayField label="From" value={filter.from ?? ""} max={filter.to} onChange={(d) => go(withDay(current(), "from", d))} />
+          <DayField label="To" value={filter.to ?? ""} min={filter.from} onChange={(d) => go(withDay(current(), "to", d))} />
           {narrowed && (
-            <Button size="sm" variant="ghost" onClick={() => go({})}>
+            <Button size="sm" variant="ghost" onClick={() => { setCleared((n) => n + 1); go({}); }}>
               {filter.idea ? "Show all ideas" : "Clear filters"}
             </Button>
           )}
@@ -198,8 +200,13 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
 }
 
 const wholeDay = (v: string) => /^20\d{2}-/.test(v);
-/** A day of the range. A native date field reports a half-typed year ("0002-12-10") as a date: that waits for the rest. */
-function DayField({ label, value, onChange }: { label: string; value: string; onChange: (day: string) => void }) {
+/**
+ * A day of the range. A native date field reports each key as a date: a half-typed year ("0002-12-10") waits for the
+ * rest, and so does a typed day past the range's other end (`min`, `max`: "2" of "25"), until the field is left. Applied
+ * at once, it would pull the other end along. A day picked with the mouse is whole.
+ */
+function DayField({ label, value, min, max, onChange }: { label: string; value: string; min?: string; max?: string; onChange: (day: string) => void }) {
+  const typing = useRef(false);
   const [text, setText] = useState(value);
   const [seen, setSeen] = useState(value);
   if (value !== seen) {
@@ -216,11 +223,17 @@ function DayField({ label, value, onChange }: { label: string; value: string; on
         value={text}
         onChange={(e) => {
           setText(e.target.value);
-          if (wholeDay(e.target.value)) onChange(e.target.value);
+          const day = e.target.value;
+          if (wholeDay(day) && !(typing.current && ((min && day < min) || (max && day > max)))) onChange(day);
         }}
+        onKeyDown={() => { typing.current = true; }}
+        onPointerDown={() => { typing.current = false; }}
         onBlur={(e) => {
+          if (wholeDay(e.target.value)) {
+            if (e.target.value !== value) onChange(e.target.value);
+            return;
+          }
           // Emptied, or left half typed: no day.
-          if (wholeDay(e.target.value)) return;
           setText("");
           if (value) onChange("");
         }}

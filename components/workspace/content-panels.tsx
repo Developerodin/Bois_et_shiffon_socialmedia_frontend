@@ -53,7 +53,7 @@ import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
 import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaActionKey, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
-import { activeFilterCount, filterItems, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
+import { activeFilterCount, filterItems, filterToSearch, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { PostTimeline } from "@/components/workflow/post-timeline";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime, zoneMonth } from "@/lib/calendar-month";
@@ -554,7 +554,22 @@ export function ContentPanel(props: ComponentProps<typeof CalendarPanel>) {
 
 function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, previewOn = false }: { /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
-  const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[]);
+  // List, Month, Preview or Track, remembered per browser; read after mount so the server render and the first client render agree.
+  // A link's ?at= opens Month for this visit only (set, not saved).
+  // The ?at= effect below waits for `viewLoaded`: the saved view lands first, then the link overrides it for the visit.
+  const { value: storedView, set: setView, pick: pickView, loaded: viewLoaded } = useStoredChoice<CalendarView>(VIEW_KEY, parseCalendarView, "list");
+  // `view=track` in the address (a "Track this idea" link, a shared filter) opens Track whatever this browser keeps.
+  const trackOn = useFeatureOn("scout-ideas");
+  const trackLink = useSearchParams().get("view") === "track" && trackOn;
+  // Track doesn't read the calendar's filters, so a link that carries one ("Review approvals") opens List over a kept
+  // Track. For the visit, as ?at= does: clearing the filter later doesn't jump back to Track.
+  const filtered = storedView === "track" && !!filterToSearch(filter);
+  useEffect(() => {
+    if (filtered && !trackLink) setView("list");
+  }, [filtered, trackLink, setView]);
+  const view = offeredView(trackLink ? "track" : filtered ? "list" : storedView, previewOn, trackOn);
+  // Track reads its own list.
+  const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[], view !== "track");
   const canExport = perms.includes("content.download");
   // The brand's connections when this role reads them: cards name a Facebook Post's Page from them.
   const accounts = connections && typeof connections === "object" ? connections.list : null;
@@ -575,7 +590,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // options and a channel's counts. Until the filtered list arrives (or if it fails) the window's posts are filtered here
   // (filterItems tests productIds), so the panel and its product dialog never fall back to the loading skeleton.
   const productQuery = filter.product?.length ? `content?product=${encodeURIComponent(filter.product.join(","))}` : null;
-  const byProduct = useBrandData(base, productQuery ?? "content", pickFiltered as (d: never) => FilteredAnswer, !!productQuery);
+  const byProduct = useBrandData(base, productQuery ?? "content", pickFiltered as (d: never) => FilteredAnswer, !!productQuery && view !== "track");
   const served = productQuery ? byProduct.data : null;
   const rows = served ? served.items : data;
   const shown = useMemo(() => (rows ? filterItems(rows, localFilter(filter, served), me, new Date(), zone) : null), [rows, served, filter, me, zone]);
@@ -596,19 +611,12 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     setMonthItems([]);
     setMonthFrom(null);
   }, [base]);
-  // List, Month or Preview, remembered per browser; read after mount so the server render and the first client render agree.
-  // A link's ?at= opens Month for this visit only (set, not saved).
-  // The ?at= effect below waits for `viewLoaded`: the saved view lands first, then the link overrides it for the visit.
-  const { value: storedView, set: setView, pick: pickView, loaded: viewLoaded } = useStoredChoice<CalendarView>(VIEW_KEY, parseCalendarView, "list");
-  // `view=track` in the address (a "Track this idea" link, a shared filter) opens Track whatever this browser keeps.
-  const trackOn = useFeatureOn("scout-ideas");
-  const trackLink = useSearchParams().get("view") === "track";
-  const view = offeredView(trackLink ? "track" : storedView, previewOn, trackOn);
   const router = useRouter();
   const chooseView = (v: CalendarView) => {
     pickView(v);
     // Track's filters leave the address with it, or a reload would bring it back.
-    if (trackLink && v !== "track") navigate(router, `${window.location.pathname}?${withTrack(window.location.search, null)}`, window.location.pathname, "replace");
+    // Track itself is named there, so it opens also while the address has a calendar filter.
+    if (trackLink !== (v === "track")) navigate(router, `${window.location.pathname}?${withTrack(window.location.search, v === "track" ? {} : null)}`, window.location.pathname, "replace");
   };
   // Month and Preview both read a month and page through months; what is the grid's alone asks for "month".
   const byMonth = view === "month" || view === "preview";

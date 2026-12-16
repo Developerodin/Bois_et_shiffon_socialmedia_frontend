@@ -248,7 +248,7 @@ export function namesItem(search: string): boolean {
 
 /**
  * The Overview's or the content calendar's URL without what belongs to the old brand (the open item, and on /calendar
- * the campaign filter), or null when there's nothing to drop (or another page). A brand switch uses it: the new brand's
+ * the campaign filter and the idea Track follows), or null when there's nothing to drop (or another page). A brand switch uses it: the new brand's
  * page must not open that item or filter by a campaign it doesn't have. The other cf_ filters stay.
  */
 export function withoutOpenItem(search: string, pathname: string): string | null {
@@ -266,7 +266,9 @@ export function withoutOpenItem(search: string, pathname: string): string | null
   // Only /calendar reads the cf_ filters now; on the Overview they are left as they are.
   const hadCampaign = pathname === "/calendar" && q.has("cf_campaignId");
   if (hadCampaign) q.delete("cf_campaignId");
-  if (!namesItem(search) && !hadCampaign) return null;
+  const hadIdea = pathname === "/calendar" && q.has("tk_idea");
+  if (hadIdea) for (const k of ["tk_idea", "tk_page"]) q.delete(k);
+  if (!namesItem(search) && !hadCampaign && !hadIdea) return null;
   return viewToSearch({ kind: "home" }, q.toString(), pathname);
 }
 

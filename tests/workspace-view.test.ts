@@ -102,6 +102,10 @@ describe("brand switch", () => {
     expect(withoutOpenItem("?cf_campaignId=c1", "/calendar")).toBe("/calendar");
     expect(withoutOpenItem("?cf_status=draft", "/calendar")).toBeNull();
   });
+  it("drops the idea Track follows, keeping Track and its other filters", () => {
+    expect(withoutOpenItem("?view=track&tk_idea=i1&tk_page=2&tk_step=brief", "/calendar")).toBe("?view=track&tk_step=brief");
+    expect(withoutOpenItem("?view=track&tk_step=brief", "/calendar")).toBeNull();
+  });
   it("leaves the URL alone when nothing is open or the page isn't the Overview", () => {
     expect(withoutOpenItem("?panel=content", "/")).toBeNull();
     expect(withoutOpenItem("", "/")).toBeNull();

@@ -181,6 +181,28 @@ describe("the Track view", () => {
     expect(m.request.mock.calls.length).toBe(n + 1);
   });
 
+  it("waits with a typed day past the other end until the field is left, and takes a picked one at once", async () => {
+    await show(answer({ ideas: [idea("a", [post("1")])] }), "view=track&tk_from=2026-12-10&tk_to=2026-12-20");
+    const to = screen.getByLabelText("To");
+    fireEvent.keyDown(to, { key: "2" });
+    fireEvent.change(to, { target: { value: "2026-12-02" } }); // the "2" of 25
+    expect(window.location.search).toBe("?view=track&tk_from=2026-12-10&tk_to=2026-12-20");
+    fireEvent.blur(to);
+    expect(window.location.search).toBe("?view=track&tk_from=2026-12-02&tk_to=2026-12-02");
+    window.history.replaceState(null, "", "/calendar?view=track&tk_from=2026-12-10&tk_to=2026-12-20");
+    fireEvent.pointerDown(to);
+    fireEvent.change(to, { target: { value: "2026-12-05" } });
+    expect(window.location.search).toBe("?view=track&tk_from=2026-12-05&tk_to=2026-12-05");
+  });
+
+  it("doesn't bring back a search that was still waiting when the filters were cleared", async () => {
+    await show(answer({ ideas: [idea("a", [post("1")])] }), "view=track&tk_step=awaiting");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "oak" } });
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+    expect(window.location.search).toBe("?view=track");
+  });
+
   it("puts the filter in the address", async () => {
     await show(answer({ ideas: [idea("a", [post("1")])] }), "view=track&tk_page=2&post=p9");
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "0002-12-10" } });
