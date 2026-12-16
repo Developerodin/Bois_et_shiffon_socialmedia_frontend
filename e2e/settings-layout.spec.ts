@@ -283,7 +283,7 @@ test.describe("owner", () => {
   }
 
   for (const [w, h] of [[390, 844], [1440, 900]] as const) {
-    for (const page_ of ["/performance", "/crm"]) {
+    for (const page_ of ["/performance?tab=website", "/crm"]) {
       test(`${page_} strip at ${w}×${h}`, async ({ page }) => {
         await page.setViewportSize({ width: w, height: h });
         await page.goto(page_);
