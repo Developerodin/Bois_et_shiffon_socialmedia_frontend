@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FixProblem } from "@/components/data/fix-problem";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
@@ -48,8 +48,17 @@ export type LiveFix = Pick<Parameters<typeof FixProblem>[0], "canManage" | "pick
  */
 export function LoadError({ message, onRetry, problem }: { message: string; onRetry: () => void; problem?: LiveFix & { cause?: AccountProblemId; said?: AccountProblemId } }) {
   const { cause, said, ...fix } = problem ?? { canManage: false };
+  const box = useRef<HTMLDivElement>(null);
+  // Try again worked: its button goes, and the focus with it, so it moves to the page instead of being lost.
+  useLayoutEffect(() => {
+    const el = box.current;
+    return () => {
+      if (el?.contains(document.activeElement)) setTimeout(() => document.activeElement === document.body && document.getElementById("content")?.focus({ preventScroll: true }));
+    };
+  }, []);
   return (
     <div
+      ref={box}
       role="alert"
       className="flex flex-wrap items-center justify-between gap-4 rounded-inset border border-destructive/40 bg-destructive/5 px-6 py-5"
     >

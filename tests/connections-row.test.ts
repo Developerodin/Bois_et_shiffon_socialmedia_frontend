@@ -63,6 +63,7 @@ describe("Connections account row", () => {
     render(tab());
     await waitFor(() => expect(document.activeElement?.id).toBe("connection-INSTAGRAM"));
     expect(scroll).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(api.connections).toHaveBeenCalledTimes(2)); // the list may be older than the notice
     expect(window.location.search).toBe("");
     nav.query = "tab=connections";
   });

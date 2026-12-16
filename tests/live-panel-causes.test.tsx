@@ -93,6 +93,16 @@ it("Try again in the window reads again; Open Ads Manager opens the campaign's a
   await waitFor(() => expect(asked).toHaveLength(2));
 });
 
+it("a Try again that works leaves the focus on the page", async () => {
+  refuse("meta-payment-due");
+  render(<main id="content" tabIndex={-1}>{PANELS[3][2](true)}</main>);
+  const w = await openWindow();
+  refuse(undefined, { "/ads/creatives": { ads: [] } });
+  fireEvent.click(w.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "How to fix it" })).toBeNull());
+  await waitFor(() => expect(document.activeElement?.id).toBe("content"));
+});
+
 it("the website's panel names Connections under the server's words only: a window has its own button", async () => {
   refuse();
   render(PANELS[0][2](true));
@@ -166,6 +176,25 @@ describe("the pickers in Connections", () => {
     render(el);
     pick("Google login");
     await screen.findByText(DETAIL);
+  });
+
+  it("Google Ads: another account picked after a refusal drops it, so Try again can't save the first; a list is asked for afresh", async () => {
+    const account = (id: string) => ({ id, name: `Shop ${id}`, currency: "EUR", timeZone: "Europe/Paris", viaManager: null, testAccount: false });
+    refuse("google-ads-inactive", { "/google-ads/accounts": { accounts: [account("1111111111"), account("2222222222")] } });
+    const el = <GoogleAdsPicker {...brand} logins={[login("GOOGLE_ADS")]} onSaved={() => {}} onReconnect={() => {}} />;
+    render(el);
+    pick("Google login");
+    fireEvent.change(await screen.findByLabelText("Ad account"), { target: { value: "1111111111" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this account" }));
+    await screen.findByRole("button", { name: "How to fix it" });
+    fireEvent.change(screen.getByLabelText("Ad account"), { target: { value: "2222222222" } });
+    expect(screen.queryByRole("button", { name: "How to fix it" })).toBeNull();
+    cleanup();
+    const asked = refuse("google-two-step");
+    render(el);
+    pick("Google login");
+    fireEvent.click((await openWindow()).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(asked.at(-1)).toMatch(/refresh=1/));
   });
 
   it("Google: a box left unticked is reconnected from here", async () => {

@@ -90,7 +90,8 @@ const WEEK = 7 * 86_400_000;
 export function accountProblemText(n: NotificationDto, zone?: string): { title: string; description: string | null; context: string | null } {
   const p = n.problem;
   if (!p) return { title: "A connection needs attention", description: null, context: null };
-  const name = ACCOUNT_NAME[p.provider] ?? "A connection";
+  // The posts sync reads Facebook, Instagram and Threads through one login.
+  const name = p.place === "POST_METRICS" ? "Posts sync" : (ACCOUNT_NAME[p.provider] ?? "A connection");
   const day = (iso: string, month: "short" | "long") => new Date(iso).toLocaleDateString(undefined, { timeZone: zone && usableZone(zone) ? zone : undefined, day: "numeric", month });
   if (p.fixedAt) return { title: `Fixed: ${name} works again`, description: null, context: null };
   const text = (p.until && problemText(p.cause as AccountProblemId, name, day(p.until, "long"))) || p.text;

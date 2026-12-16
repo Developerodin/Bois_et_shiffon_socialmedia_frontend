@@ -149,7 +149,7 @@ export const notificationsApi = {
   /** Unread, counted up to 100. */
   count: (workspaceId: string) => request<{ count: number }>("/api/v1/me/notifications/count?problems=1", { headers: inWorkspace(workspaceId) }).then((d) => d.count),
   read: (workspaceId: string, which: { ids: string[] } | { all: true } | { group: { kind: string; brandId: string; upTo: string; workflowId?: string } }) =>
-    request<{ updated: number }>("/api/v1/me/notifications/read", { method: "POST", body: JSON.stringify(which), headers: inWorkspace(workspaceId) }),
+    request<{ updated: number }>("/api/v1/me/notifications/read?problems=1", { method: "POST", body: JSON.stringify(which), headers: inWorkspace(workspaceId) }),
 };
 
 /** GET work-projects: 30 a page, soonest due first; archived ones only with status=ARCHIVED. */

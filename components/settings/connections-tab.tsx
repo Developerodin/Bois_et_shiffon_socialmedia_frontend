@@ -263,13 +263,18 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   const problem = query.get("problem");
   useEffect(() => {
     if (!ready || !problem) return;
-    const row = document.getElementById(`connection-${problem}`);
-    row?.scrollIntoView({ block: "center" });
-    row?.focus({ preventScroll: true });
-    const url = new URL(window.location.href);
-    url.searchParams.delete("problem");
-    window.history.replaceState(null, "", url);
-  }, [ready, problem]);
+    // After the bell has closed and given the focus back to its button (clicked while already on this page).
+    const t = setTimeout(() => {
+      const row = document.getElementById(`connection-${problem}`);
+      row?.scrollIntoView({ block: "center" });
+      row?.focus({ preventScroll: true });
+      const url = new URL(window.location.href);
+      url.searchParams.delete("problem");
+      window.history.replaceState(null, "", url);
+      poll(); // the list may be older than the notice
+    }, 50);
+    return () => clearTimeout(t);
+  }, [ready, problem, poll]);
 
   /** For a dialog nothing on the page opened. After Radix's own return of focus, which finds no opener. */
   const focusHeading = () =>

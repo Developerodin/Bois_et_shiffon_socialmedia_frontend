@@ -41,8 +41,10 @@ export function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved, o
   const [live, setLive] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Failed | null>(null);
+  const asked = useRef(0);
 
   const pick = async (id: string) => {
+    const mine = ++asked.current;
     setPicked(id);
     setLive(null);
     setError(null);
@@ -53,7 +55,8 @@ export function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved, o
       const a = d.accounts.find((x) => x.id === d.connectionAccountId);
       setLive({ id, text: a ? `Reports in ${a.currency}, ${a.timeZone} days.` : "Meta doesn't list this account as active any more." });
     } catch (e) {
-      setError(failed(e, "Couldn't read the ad accounts. Try again.", () => void pick(id)));
+      // One that comes after another account was picked isn't about the one shown.
+      if (mine === asked.current) setError(failed(e, "Couldn't read the ad accounts. Try again.", () => void pick(id)));
     }
   };
   const save = async () => {
@@ -115,7 +118,7 @@ export function GoogleAdsPicker({ workspaceId, brandId, logins, onSaved, onRecon
       const d = await request<GoogleAdAccountsDto>(`${base}/google-ads/accounts?connectionId=${encodeURIComponent(id)}${refresh ? "&refresh=1" : ""}`);
       if (mine === asked.current) setList(d.accounts);
     } catch (e) {
-      if (mine === asked.current) setError(failed(e, "Couldn't read the Google Ads accounts. Try again.", () => void read(id, refresh)));
+      if (mine === asked.current) setError(failed(e, "Couldn't read the Google Ads accounts. Try again.", () => void read(id, true))); // past the refusal the server keeps (once it is a minute old)
     } finally {
       if (mine === asked.current) setLoading(false);
     }
@@ -149,7 +152,7 @@ export function GoogleAdsPicker({ workspaceId, brandId, logins, onSaved, onRecon
           <>
             <label htmlFor="google-ads-account" className="text-sm font-medium">Ad account</label>
             <div className="flex flex-wrap items-center gap-2">
-              <select id="google-ads-account" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={account} onChange={(e) => setAccount(e.target.value)}>
+              <select id="google-ads-account" className={cn(selectClass, "sm:w-auto sm:min-w-72")} value={account} onChange={(e) => { setAccount(e.target.value); setError(null); }}>
                 <option value="">Pick an ad account</option>
                 {list.map((a) => (
                   <option key={a.id} value={a.id}>
