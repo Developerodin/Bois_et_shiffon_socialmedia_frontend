@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { captionMaxFor, CHANNEL_SPEC, hashtagLimitFor, postedLength, postText, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
+import { captionMaxFor, CHANNEL_SPEC, countedHashtags, hashtagLimitFor, postedLength, postText, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { ClipPreview, ClipUpload, MadeForKids, PRIVACY_LABEL, REEL_UPLOAD_TEXT, tagList } from "@/components/workspace/youtube-post-fields";
 import { FORMAT } from "@/lib/post-card";
@@ -183,6 +183,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   // Hashtags are added under the caption when it posts (server/services/publishing.ts postText), so they count too.
   const tagText = body.hashtags.map((h) => `#${h.replace(/^#*/, "")}`).join(" ");
   const postLength = postedLength(ch, tagText ? `${caption.trim()}\n\n${tagText}` : caption.trim());
+  const tagCount = countedHashtags(ch, body);
   const ytDirty = !!youtube && JSON.stringify(youtube) !== JSON.stringify({ title: yt?.title ?? "", privacy: yt?.privacy ?? "public", ...(yt?.madeForKids === undefined ? {} : { madeForKids: yt.madeForKids }), tags: yt?.tags ?? [] });
   // Only the fields this form edits, read back the way the form reads them: the saved draft also holds pictures,
   // products and claims to confirm, which this form doesn't edit and which must not make an untouched draft "unsaved".
@@ -234,7 +235,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       captionRef.current?.focus();
       return false;
     }
-    if (tagLimit.over === "blocker" && body.hashtags.length > tagLimit.max) {
+    if (tagLimit.over === "blocker" && tagCount > tagLimit.max) {
       setError(`Instagram allows ${tagLimit.max} hashtags at most.`);
       return false;
     }
@@ -372,7 +373,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
         <Textarea id="ed-caption" ref={captionRef} value={caption} onChange={(e) => setCaption(e.target.value)} rows={8} aria-invalid={!caption.trim() && Boolean(error)} />
       </div>
       <div className={field}>
-        <span className="flex justify-between"><label htmlFor="ed-tags" className={label}>Hashtags <span className="font-normal text-muted-foreground">(separate with spaces, {tagLimit.max} at most)</span></label>{count(body.hashtags.length, tagLimit.max)}</span>
+        <span className="flex justify-between"><label htmlFor="ed-tags" className={label}>Hashtags <span className="font-normal text-muted-foreground">(separate with spaces, {tagLimit.max} at most{tagLimit.over === "blocker" ? ", with the caption’s" : ""})</span></label>{count(tagCount, tagLimit.max)}</span>
         <Input id="ed-tags" value={hashtags} onChange={(e) => setHashtags(e.target.value)} className="h-11" placeholder="#boismassif #artdevivre" />
       </div>
       {ch === "INSTAGRAM_CAROUSEL" && (

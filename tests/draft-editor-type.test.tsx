@@ -70,6 +70,22 @@ describe("the Type control", () => {
   });
 });
 
+describe("Instagram's hashtag limit", () => {
+  it("counts the caption's too, once each, and stops the save past 5", async () => {
+    edit(item("INSTAGRAM_POST", { caption: "Oak #a #b", hashtags: ["#b", "#c", "#d"] }));
+    expect(screen.getByText("4/5")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Caption/), { target: { value: "Oak #a #b #e #f" } });
+    expect(screen.getByText("6/5")).toBeTruthy();
+    save();
+    expect((await screen.findByRole("alert")).textContent).toBe("Instagram allows 5 hashtags at most.");
+    expect(sent).toEqual([]);
+  });
+  it("elsewhere only the list is counted", () => {
+    edit(item("LINKEDIN_POST", { caption: "Oak #a #b", hashtags: ["#b", "#c"] }));
+    expect(screen.getByText("2/5")).toBeTruthy();
+  });
+});
+
 describe("changing the type", () => {
   it("a second picture makes a post a carousel, says so, and is sent with its type", async () => {
     edit(item("INSTAGRAM_POST"));

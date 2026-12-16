@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import { CAPTION_LIMITS, CHANNEL_SPEC, safeHttpUrl, type ReelDetail } from "@/shared";
+import { CAPTION_LIMITS, CHANNEL_SPEC, countedHashtags, safeHttpUrl, type ReelDetail } from "@/shared";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { ChecksList } from "@/components/ui/checks-list";
@@ -213,7 +213,8 @@ function CaptionEdit({ workspaceId, brandId, detail, saving, setSaving, download
   const { captionMax } = CAPTION_LIMITS;
   const hashtagsMax = CHANNEL_SPEC.INSTAGRAM_REEL.hashtags.max;
   // The caption limit is checked against the whole posted text (caption, AI line, tags), as Instagram counts it.
-  const reason = tags.length > hashtagsMax ? `A reel takes at most ${hashtagsMax} hashtags.`
+  const tagCount = countedHashtags("INSTAGRAM_REEL", { caption, hashtags: tags });
+  const reason = tagCount > hashtagsMax ? `A reel takes at most ${hashtagsMax} hashtags.`
     : length > captionMax ? `The post is over ${captionMax} characters. Shorten the caption or the hashtags.`
     : lock ?? (downloading ? "Wait for the download to start." : null);
 
@@ -260,7 +261,7 @@ function CaptionEdit({ workspaceId, brandId, detail, saving, setSaving, download
       <div className="flex flex-col gap-1">
         <label htmlFor="review-hashtags" className="text-sm font-medium">Hashtags (separated by spaces)</label>
         <Input id="review-hashtags" value={tagsText} disabled={off} aria-describedby="review-hashtags-count" onChange={(e) => change({ tags: e.target.value })} />
-        <p id="review-hashtags-count" className="text-xs text-muted-foreground">{tags.length} of {hashtagsMax}</p>
+        <p id="review-hashtags-count" className="text-xs text-muted-foreground">{tagCount} of {hashtagsMax}</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" variant="outline" disabled={saving || !dirty || reason !== null} onClick={() => void saveCaption()}>
