@@ -30,6 +30,7 @@ export default function PrivacyPage() {
         <li>
           Customer records: the customers, companies, notes, conversations, deals and quotes your team keeps in the app.
         </li>
+        <li>Problem reports: what you write to us, when, and the page and workspace you were in.</li>
         <li>Technical data: log entries, device and browser information, used to keep the service secure and working.</li>
       </ul>
 
@@ -108,6 +109,10 @@ export default function PrivacyPage() {
           Accepted quotes are kept as a record of the sale, unless the person asks us to delete their data.
         </li>
       </ul>
+      <p>
+        Problems you report are deleted 90 days after we have dealt with them, and never later than 12 months after you
+        sent them.
+      </p>
       <p>
         When you disconnect an account, we delete its access tokens at once. You can ask us to delete your data at any
         time; see{" "}

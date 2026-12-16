@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 
-export const LEGAL_UPDATED = "23 November 2026";
+export const LEGAL_UPDATED = "16 December 2026";
 
 /**
  * Where people write about privacy, terms or deletion. Set LEGAL_CONTACT_EMAIL on the deployment; without it the
