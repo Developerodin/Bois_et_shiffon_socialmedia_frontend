@@ -31,6 +31,12 @@ export function approvalPill(status: string, r: ReleaseSummary | undefined): { t
   return { text: "Not approved", tone: "muted" };
 }
 
+/**
+ * An older version's approval that only a newer version stands in the way of: on hold, or null when the latest is a copy
+ * of it that kept that approval (`keptFrom`). The history (approvalMark) and the Post Preview (versionLabel) share it.
+ */
+export const holdMark = (version: number, latest: number, keptFrom: number | null | undefined): string | null => (version === keptFrom ? null : `On hold: v${latest} is newer`);
+
 type Approvals = Pick<ReleaseSummary, "latestVersion" | "decisions">;
 /**
  * What the history says beside an approval that doesn't hold: "On hold: v3 is newer" when only a newer version stands
@@ -41,9 +47,10 @@ export function approvalMark(d: Approvals["decisions"][number], r: Approvals): s
   if (d.verdict !== "APPROVED" || d.current) return null;
   const v = d.version;
   if (v === null || r.latestVersion === null || v >= r.latestVersion) return "no longer valid";
-  if (r.decisions.some((x) => x.current && x.carriedFrom === v)) return null;
+  const hold = holdMark(v, r.latestVersion, r.decisions.find((x) => x.current)?.carriedFrom);
+  if (!hold) return null;
   const later = r.decisions.slice(0, r.decisions.indexOf(d)).some((x) => x.version === v && x.verdict !== "APPROVED");
-  return later ? "no longer valid" : `On hold: v${r.latestVersion} is newer`;
+  return later ? "no longer valid" : hold;
 }
 
 /** The approval section has a decision for this person: a draft waiting for approval, or an agent's that failed its check. */

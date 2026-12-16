@@ -439,7 +439,7 @@ function PostDetails({ item, data, zones, actions }: { item: ContentItem; data: 
         {account && <Detail term="Account">{account.displayName}</Detail>}
         <Detail term="Channel">{entry ? `${entry.platform} · ${formatOf(entry, view)}` : CHANNEL_LABEL[item.channel] ?? item.channel}</Detail>
         <Detail term="Status"><StatusBadge quiet status={item.publishIssue ?? item.status}>{statusText(item)}</StatusBadge></Detail>
-        {data && <Detail term="Approval">{versionLabel(view, false).text}</Detail>}
+        {data && <Detail term="Approval">{versionLabel(view, false, data.versions).text}</Detail>}
         {item.scheduledFor && <Detail term="Planned for">{bothTimes(item.scheduledFor, zones, "full")} ({zones.brand})</Detail>}
         {/* A story posts its frames only: no text. */}
         {view && item.channel !== "INSTAGRAM_STORY" && (

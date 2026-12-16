@@ -84,7 +84,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   const expanded = device === "expanded" && !vertical;
   const account = data ? previewAccount(data, accountParam) : null;
   const name = account?.displayName ?? data?.brandName ?? "";
-  const label = versionLabel(saved, unsaved);
+  const label = versionLabel(saved, unsaved, data?.versions ?? []);
   const canEdit = !!item && !unsaved && editorRefusal(item, perms) === null;
 
   async function copy(text: string, done: string, refused: string) {
@@ -166,7 +166,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
           {saved && !saved.latest && (
             <p role="status" className="flex items-start gap-2.5 rounded-inset border border-border bg-muted px-4 py-3 text-sm">
               <History aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <span>v{saved.version} is not what publishes: v{data.versions[0]?.version} is the latest draft{saved.state === "approvedEarlier" ? ", and v" + saved.version + "'s approval no longer holds" : ""}.</span>
+              <span>v{saved.version} is not what publishes: v{data.versions[0]?.version} is the latest draft.</span>
             </p>
           )}
           {unsaved && (
@@ -236,7 +236,7 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
         <label className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           Version
           <select className={select} value={String(data.version?.version ?? latest)} onChange={(e) => onVersion(Number(e.target.value) === latest ? null : e.target.value)}>
-            {data.versions.map((x) => <option key={x.version} value={x.version}>v{x.version} · {versionLabel({ state: x.state, latest: x.version === latest }, false).text}</option>)}
+            {data.versions.map((x) => <option key={x.version} value={x.version}>v{x.version} · {versionLabel({ ...x, latest: x.version === latest }, false, data.versions).text}</option>)}
           </select>
         </label>
       )}
@@ -414,7 +414,7 @@ export function PostHistory({ base, data, onMadeMain }: { base: string; data: Pr
               <li key={x.version} className="flex flex-col items-start gap-1.5">
                 <span className="flex w-full justify-between gap-3">
                   <span>v{x.version}{n === 0 && data.versions.length > 1 && <span className="font-medium"> · Main version</span>}{x.from != null && <span className="text-muted-foreground"> · taken from v{x.from}</span>}</span>
-                  <span className="text-right text-muted-foreground">{versionLabel({ state: x.state, latest: n === 0 }, false).text}</span>
+                  <span className="text-right text-muted-foreground">{versionLabel({ ...x, latest: n === 0 }, false, data.versions).text}</span>
                 </span>
                 {n > 0 && onMadeMain && data.canMakeMain && x.version !== copyOf && <MakeMain from={x.version} latest={latest} focusId="pv-title" onMake={() => make(x.version)} />}
               </li>
@@ -429,7 +429,7 @@ export function PostHistory({ base, data, onMadeMain }: { base: string; data: Pr
 
 /** Version, media, readiness (the server's own words), quality, approval and the planned date in the brand's zone. */
 function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
-  const label = versionLabel(saved, unsaved);
+  const label = versionLabel(saved, unsaved, data.versions);
   const r = view?.readiness ?? null;
   const { status } = data.item;
   const blocked = publishBlockers(status, view).length;
