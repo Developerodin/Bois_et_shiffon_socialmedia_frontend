@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useId, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Maximize2, X } from "lucide-react";
+import { Maximize2, Pencil, X } from "lucide-react";
 import { SHELL_STROKE } from "@/components/shell/icon";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -60,6 +60,8 @@ export function usePeekTitle(title: string | undefined) {
 // sits inside the Overview, next to the assistant, and leaves the board usable behind it.
 /** A side peek over the right of the Overview (the open post, document, agent, competitor or task), or of a tasks page. */
 export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asideRef, placement = "board", children }: Props) {
+  // A post's full page is its editor (postEditorHref); a studio reel's is the studio.
+  const editsPost = !!fullPageHref && /\/edit(\?|$)/.test(fullPageHref);
   const titleId = useId();
   // Mounted off-screen, then slid in: the style is read first so the browser has a start for the transition.
   const [entered, setEntered] = useState(false);
@@ -145,8 +147,8 @@ export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asid
               // Phones: an icon only, so the title keeps the room.
               <Button variant="ghost" size="sm" asChild className="max-sm:size-8 max-sm:px-0 max-sm:pointer-coarse:size-11">
                 <Link href={fullPageHref}>
-                  <span className="max-sm:sr-only">Open full page</span>
-                  <Maximize2 className="sm:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" />
+                  <span className="max-sm:sr-only">{editsPost ? "Edit post" : "Open full page"}</span>
+                  {editsPost ? <Pencil className="sm:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" /> : <Maximize2 className="sm:hidden" strokeWidth={SHELL_STROKE} aria-hidden="true" />}
                 </Link>
               </Button>
             )}
