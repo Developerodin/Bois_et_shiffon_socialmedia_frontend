@@ -313,7 +313,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
           {error}
         </p>
       )}
-      <div className={cn("flex flex-wrap items-center gap-2", page && "sticky bottom-0 z-10 -mx-4 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6")}>
+      <div className={cn("flex flex-wrap items-center gap-2", page && "sticky bottom-0 z-10 -mx-4 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6", page && "pr-[max(1rem,var(--assistant-fab-w,0px))] sm:pr-[max(1.5rem,var(--assistant-fab-w,0px))]")}>
         <Button type="submit" className={cn(page && "min-h-11")} disabled={pending || !dirty}>{pending ? "Saving…" : `Save as v${baseVersion + 1}`}</Button>
         <Button
           type="button"
