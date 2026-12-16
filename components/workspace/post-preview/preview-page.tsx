@@ -335,7 +335,7 @@ const BARE = "[&>section]:border-t-0 [&>section]:pt-0";
  * Everything the simulation doesn't show, in tabs: the version's facts; its text as it posts; and, with the review
  * panel's own parts, the brief, the quality check and the timeline (read when their tab is first opened).
  */
-function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeMain }: { /** An older version was made the main one: read the preview again. */ onMadeMain: () => void; base: string; data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
+export function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeMain }: { /** An older version was made the main one: read the preview again. */ onMadeMain: () => void; base: string; data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
   const [tab, setTab] = useState<Tab>("details");
   const { id } = data.item;
   // The brief and the check aren't in the preview's answer: the post itself is read for them, once.
@@ -343,6 +343,13 @@ function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeMain }: 
   const [post, setPost] = useState<ContentItem | null | "failed">(null);
   const [tries, setTries] = useState(0);
   const wanted = needsPost && post === null;
+  // Another version is the latest now (an older one made the main one): what was read is about the old one.
+  const latest = data.versions[0]?.version;
+  const [readFor, setReadFor] = useState(latest);
+  if (readFor !== latest) {
+    setReadFor(latest);
+    setPost(null);
+  }
   useEffect(() => {
     if (!wanted) return;
     let live = true;
@@ -353,7 +360,7 @@ function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeMain }: 
     return () => {
       live = false;
     };
-  }, [wanted, base, id, tries]);
+  }, [wanted, base, id, latest, tries]);
   const loadedPost = post === "failed" ? (
     <LoadFailed what={tab === "brief" ? "the brief" : "the checks"} onRetry={() => { setPost(null); setTries((n) => n + 1); }} />
   ) : post === null ? (

@@ -156,3 +156,20 @@ describe("what the server refuses whoever approves", () => {
     expect(screen.queryByText(/A new draft goes back|being checked|Approval opens/)).toBeNull();
   });
 });
+
+describe("Approve anyway on a blocked draft", () => {
+  it("names no date in the line about what is approved", () => {
+    show(FULL, { scheduledFor: "2026-12-21T10:50:00Z", date: { timeZone: "Europe/Paris" }, goesOut: { channel: "Instagram", account: "@bois" } });
+    expect(screen.getByTestId("approval-summary").textContent).toBe("You're approving v3 to go out on Instagram @bois.");
+  });
+  it("says why it is off: a picture that didn't show, or a kept video not confirmed", () => {
+    job.data = release();
+    render(<ReleasePanel base="/b" id="p1" status="DRAFT_REVIEW" version={3} packageHash="h3" qualityBlocked perms={FULL} onChanged={() => {}} mediaReady={false} />);
+    expect((button("Approve anyway") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Every picture has to show/)).toBeTruthy();
+    cleanup();
+    show(FULL, { requirements: { provider: "INSTAGRAM", needsImage: false, minImages: 0, maxImages: 0, needsVideo: true, needsBoard: false }, hasVideo: true, videoCarried: true });
+    expect((button("Approve anyway") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Tick “Keep this video”/)).toBeTruthy();
+  });
+});

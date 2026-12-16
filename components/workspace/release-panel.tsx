@@ -330,7 +330,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           </p>
         )
       ) : quality && version !== null && canApprove ? (
-        <ApproveForm {...decideProps} blocked={false} quality ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data, times.viewer)} />
+        <ApproveForm {...decideProps} blocked={false} quality ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data, times.viewer, false)} />
       ) : status === "AWAITING_APPROVAL" && version !== null ? (
         canApprove ? (
           <ApproveForm {...decideProps} blocked={qualityBlocked} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data, times.viewer)} />
@@ -470,7 +470,8 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
   const [keptFor, setKeptFor] = useState<ApprovalPin | null>(null);
   const keepVideo = keepsVideo(keptFor, pin);
   const videoOpen = !carriedVideo || keepVideo;
-  const primaryOff = pending !== null || blocked || !!stop || !!ownDraft || !videoOpen || !!unseen || arrived !== null;
+  const notSeen = unseen ?? (videoOpen ? null : "Tick “Keep this video”, or choose a new video above.");
+  const primaryOff = pending !== null || blocked || !!stop || !!ownDraft || !!notSeen || arrived !== null;
   const keep = carriedVideo && keepVideo ? { keepVideo: true } : {};
 
   async function run(verdict: Decision["verdict"] | "OVERRIDE") {
@@ -595,7 +596,7 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
               <Check aria-hidden /> {pending === "OVERRIDE" ? "Approving…" : "Approve anyway"}
             </Button>
           ) : !approved && !quality ? (
-            <Button key="approve" size="md" className={APPROVAL_PRIMARY} onClick={() => run("APPROVED")} disabled={primaryOff || refused} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : stop || blocked || refused || !videoOpen || unseen ? "approve-why" : undefined}>
+            <Button key="approve" size="md" className={APPROVAL_PRIMARY} onClick={() => run("APPROVED")} disabled={primaryOff || refused} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : stop || blocked || refused || notSeen ? "approve-why" : undefined}>
               <Check aria-hidden /> {pending === "APPROVED" ? "Approving…" : `Approve v${pin.version}`}
             </Button>
           ) : null
@@ -622,11 +623,11 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
         }
         note={
           overrideShown ? (
-            <p id="override-why" className="text-meta text-muted-foreground">{stop ? stop : quality ? "Approves with the problems above; your note is recorded. You schedule it yourself afterwards." : "Approves with the issue; your note is recorded."}</p>
+            <p id="override-why" className="text-meta text-muted-foreground">{stop ?? notSeen ?? (quality ? "Approves with the problems above; your note is recorded. You schedule it yourself afterwards." : "Approves with the issue; your note is recorded.")}</p>
           ) : quality && !ownDraft ? (
             <p id="approve-why" className="text-meta text-muted-foreground">{canOverride ? "An issue above can’t be approved anyway: it needs a new draft." : "Your role can’t approve past a failed quality check."} You can request changes or reject.</p>
-          ) : !approved && !ownDraft && (stop || blocked || refused || !videoOpen || unseen) ? (
-            <p id="approve-why" className="text-meta text-muted-foreground">{blocked ? "Fix the quality blockers first." : stop ? stop : refused ? "An issue stops this post." : unseen ? unseen : "Tick “Keep this video”, or choose a new video above."}</p>
+          ) : !approved && !ownDraft && (stop || blocked || refused || notSeen) ? (
+            <p id="approve-why" className="text-meta text-muted-foreground">{blocked ? "Fix the quality blockers first." : stop ?? (refused ? "An issue stops this post." : notSeen)}</p>
           ) : null
         }
       />
