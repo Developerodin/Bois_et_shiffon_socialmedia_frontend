@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { captionMaxFor, CHANNEL_SPEC, hashtagLimitFor, postText, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
+import { captionMaxFor, CHANNEL_SPEC, hashtagLimitFor, postedLength, postText, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
 import { MadeForKids, PRIVACY_LABEL, tagList } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import type { Posted } from "@/components/workspace/post-review/draft-section";
@@ -31,7 +31,7 @@ export function slideLines(s: string, channel: string): string[] {
 }
 
 /**
- * Edit the draft by hand. Saving makes a new version that goes back to the Quality check;
+ * Edit the draft by hand. Saving makes a new version that goes to approval (through the Quality check when only an agent's pictures or notes changed);
  * any approval of the old version stops holding, and the editor can't approve their own version.
  */
 export function DraftEditor(props: EditorProps) {
@@ -144,7 +144,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const youtube = ch === "YOUTUBE_VIDEO" ? { title: ytTitle, privacy: ytPrivacy, ...(ytKids === null ? {} : { madeForKids: ytKids }), tags: tagList(ytTags) } : null;
   // Hashtags are added under the caption when it posts (server/services/publishing.ts postText), so they count too.
   const tagText = body.hashtags.map((h) => `#${h.replace(/^#*/, "")}`).join(" ");
-  const postLength = caption.trim().length + (tagText ? tagText.length + 2 : 0);
+  const postLength = postedLength(ch, tagText ? `${caption.trim()}\n\n${tagText}` : caption.trim());
   const ytDirty = !!youtube && JSON.stringify(youtube) !== JSON.stringify({ title: yt?.title ?? "", privacy: yt?.privacy ?? "public", ...(yt?.madeForKids === undefined ? {} : { madeForKids: yt.madeForKids }), tags: yt?.tags ?? [] });
   // Only the fields this form edits, read back the way the form reads them: the saved draft also holds pictures,
   // products and claims to confirm, which this form doesn't edit and which must not make an untouched draft "unsaved".
@@ -226,7 +226,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       {!page && (item.status === "AWAITING_APPROVAL" || item.status === "APPROVED") && (
         <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
           <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-          Saving makes v{baseVersion + 1}. It goes back to the quality check and needs a fresh approval.
+          Saving makes v{baseVersion + 1}, which needs a fresh approval.
         </p>
       )}
       {editsPictures && library && (
@@ -313,7 +313,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
           {error}
         </p>
       )}
-      <div className={cn("flex flex-wrap items-center gap-2", page && "sticky bottom-0 z-10 -mx-4 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6")}>
+      <div className={cn("flex flex-wrap items-center gap-2", page && "sticky bottom-0 z-10 -mx-4 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6", page && "pr-[max(1rem,var(--assistant-fab-w,0px))] sm:pr-[max(1.5rem,var(--assistant-fab-w,0px))]")}>
         <Button type="submit" className={cn(page && "min-h-11")} disabled={pending || !dirty}>{pending ? "Saving…" : `Save as v${baseVersion + 1}`}</Button>
         <Button
           type="button"
@@ -325,7 +325,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
           {discarding ? "Discard changes" : "Cancel"}
         </Button>
         {discarding && <span className="text-xs text-muted-foreground">Click again to throw away your edits.</span>}
-        {page && !discarding && <span className="text-xs text-muted-foreground">Saving makes v{baseVersion + 1}: it needs the Quality check and a fresh approval.</span>}
+        {page && !discarding && <span className="text-xs text-muted-foreground">Saving makes v{baseVersion + 1}: it needs a fresh approval.</span>}
       </div>
       <p className="text-xs text-muted-foreground">Someone else with approval rights signs off your version.</p>
     </form>

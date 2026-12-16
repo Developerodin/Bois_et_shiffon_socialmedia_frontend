@@ -189,6 +189,8 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
   });
   const now = Date.now();
   const age = ideaFoundAgo(o, now);
+  // Scout often writes just "Evergreen" as the timing, which the signal beside it already says.
+  const timing = o.timing?.trim().toLowerCase() === "evergreen" && signals.slice(0, 2).some((s) => s.key === "evergreen") ? null : o.timing;
   const view = ideaView(o, now);
   // Without the lifecycle, the panel's three actions only.
   const actions = new Set(lifecycle ? view.actions : view.actions.filter((a) => a === "shortlist" || a === "restore" || a === "dismiss"));
@@ -303,9 +305,9 @@ function IdeaCardView({ o, t, canSelect, canPlan = false, selected, onToggle, ca
           ))}
           {o.decision === "REJECT" && <StatusBadge status="REJECT">{DECISION.REJECT}</StatusBadge>}
           {statusText && <StatusBadge quiet status={STATUS_TONE[view.kind === "expired" ? "EXPIRED" : o.status] ?? "AWAITING_APPROVAL"}>{statusText}</StatusBadge>}
-          {o.timing && <span className="text-muted-foreground">{o.timing}</span>}
+          {timing && <span className="text-muted-foreground">{timing}</span>}
           {/* The dot only joins the age to the timing text before it; badges are pills and need none. */}
-          {age && <span className="text-muted-foreground">{o.timing ? `· ${age}` : age}</span>}
+          {age && <span className="text-muted-foreground">{timing ? `· ${age}` : age}</span>}
         </div>
         {review ? (
           <h3 tabIndex={-1} data-review-title className="break-words text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">{title}</h3>

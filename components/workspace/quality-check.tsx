@@ -1,4 +1,4 @@
-import { Check, ChevronRight, TriangleAlert } from "lucide-react";
+import { Check, ChevronRight, Info, TriangleAlert } from "lucide-react";
 import type { CheckResult } from "@/shared";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Tone } from "@/lib/status";
@@ -15,13 +15,14 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
  * A draft's quality check in the post inspector: the overall result, how many checks passed and the warnings and
  * blockers, then each check as a row that opens to its note and, for a problem, its suggested fix (checks from
  * 2026-12-03 on). Warnings and blockers start open and are tinted; passes start closed. Every check's text stays in the page.
+ * `optional`: a person wrote the draft, so whatever it found is a suggestion, in neutral colours, never a fault to fix.
  */
-export function QualityCheck({ check }: { check: { overall: "PASS" | "WARN" | "BLOCKER"; results: readonly CheckResult[] } }) {
+export function QualityCheck({ check, optional = false }: { optional?: boolean; check: { overall: "PASS" | "WARN" | "BLOCKER"; results: readonly CheckResult[] } }) {
   const { results } = check;
   const passed = results.filter((r) => r.status === "pass").length;
   const warnings = results.filter((r) => r.status === "warn").length;
   const blockers = results.filter((r) => r.status === "blocker").length;
-  const overall = OVERALL[check.overall];
+  const overall = optional && check.overall !== "PASS" ? { text: "Suggestions", tone: "muted" as const } : OVERALL[check.overall];
   return (
     <section aria-labelledby="qc-h" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -30,18 +31,21 @@ export function QualityCheck({ check }: { check: { overall: "PASS" | "WARN" | "B
       </div>
       <p className="text-xs text-muted-foreground">
         {passed} of {results.length} checks passed
-        {warnings > 0 && <> · <span className="font-medium text-warning-ink">{plural(warnings, "warning")}</span></>}
-        {blockers > 0 && <> · <span className="font-medium text-destructive">{plural(blockers, "blocker")}</span></>}
+        {optional && warnings + blockers > 0 && ` · ${plural(warnings + blockers, "suggestion")}`}
+        {!optional && warnings > 0 && <> · <span className="font-medium text-warning-ink">{plural(warnings, "warning")}</span></>}
+        {!optional && blockers > 0 && <> · <span className="font-medium text-destructive">{plural(blockers, "blocker")}</span></>}
       </p>
       <ul className="flex flex-col gap-1 text-sm">
         {results.map((r, i) => {
           const pass = r.status === "pass";
           return (
             <li key={i}>
-              <details open={!pass} className={cn("group rounded-md", !pass && (r.status === "blocker" ? "bg-destructive/5" : "bg-warning/10"))}>
+              <details open={!pass} className={cn("group rounded-md", !pass && (optional ? "bg-muted" : r.status === "blocker" ? "bg-destructive/5" : "bg-warning/10"))}>
                 <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                   {pass ? (
                     <Check className="size-4 shrink-0 text-success" aria-label="Pass" />
+                  ) : optional ? (
+                    <Info className="size-4 shrink-0 text-muted-foreground" aria-label="Suggestion" />
                   ) : (
                     <TriangleAlert className={cn("size-4 shrink-0", r.status === "blocker" ? "text-destructive" : "text-warning-ink")} aria-label={r.status === "blocker" ? "Blocker" : "Warning"} />
                   )}

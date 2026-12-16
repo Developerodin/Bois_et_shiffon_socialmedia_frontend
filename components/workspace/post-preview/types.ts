@@ -1,4 +1,5 @@
 import type { Tone } from "@/lib/status";
+import { holdMark } from "@/components/workspace/post-review/review-state";
 import type { PlatformFields } from "@/shared";
 
 /** The server's Post Preview read (server/services/post-preview.ts): one version, or an unsaved draft. */
@@ -15,13 +16,15 @@ export type PreviewView = {
   readiness: { ready: boolean; blockers: Blocker[] } | null;
   timeZone: string | null;
 };
-export type SavedVersion = PreviewView & { version: number; state: PreviewState; latest: boolean; quality: "PASS" | "WARN" | "BLOCKER" | null };
+export type SavedVersion = PreviewView & { version: number; state: PreviewState; latest: boolean; quality: "PASS" | "WARN" | "BLOCKER" | null; /** A person wrote it: the check is optional. Older servers omit it. */ checkOptional?: boolean };
 export type PreviewItem = { id: string; title: string; channel: string; status: string; studio: boolean; scheduledFor: string | null; plannedBoardName: string | null; connectionId: string | null };
 export type PreviewResponse = {
   item: PreviewItem;
   brandName: string;
   accounts: { id: string; displayName: string; provider: string }[];
-  versions: { version: number; state: PreviewState }[];
+  versions: { version: number; state: PreviewState; /** It is a copy of that older version; older servers omit it. */ from?: number | null }[];
+  /** This person may make an older version the main one now; older servers omit it. */
+  canMakeMain?: boolean;
   /** Scheduled, going-out or published attempts and the version each carries (absent for an unsaved draft). */
   attempts?: { status: string; at: string; version: number | null }[];
   version?: SavedVersion | null;
@@ -43,12 +46,17 @@ export type MockProps = {
   nonce: number;
 };
 
-/** The version's label, as the header and panel say it (owner, 2026-12-08: Q1). */
-export function versionLabel(v: { state: PreviewState; latest: boolean } | null, unsaved: boolean): { text: string; tone: Tone } {
+/**
+ * The version's label, as the header and panel say it (owner, 2026-12-08: Q1). `versions`: the post's, newest first; an
+ * older approved one (the server says so only while nobody sent it back or rejected it later) is on hold, as in the
+ * post's history.
+ */
+export function versionLabel(v: { version: number; state: PreviewState; latest: boolean } | null, unsaved: boolean, versions: PreviewResponse["versions"]): { text: string; tone: Tone } {
   if (unsaved) return { text: "Unsaved", tone: "warn" };
   if (!v) return { text: "No draft", tone: "muted" };
   if (v.state === "approvedCurrent") return { text: "Approved, publishes", tone: "good" };
-  if (v.state === "approvedEarlier") return { text: "Approved earlier, superseded", tone: "muted" };
+  const newest = versions[0];
+  if (v.state === "approvedEarlier" && newest) return { text: holdMark(v.version, newest.version, newest.state === "approvedCurrent" ? newest.from : null) ?? `Approval kept in v${newest.version}`, tone: "muted" };
   return v.latest ? { text: "Not approved", tone: "info" } : { text: "Older draft, not approved", tone: "muted" };
 }
 

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { request } from "@/components/settings/api";
 import { useBrandTimes } from "@/components/shell/brand-zone";
-import { agentRunLine, timelineSteps, type PostTimeline as Timeline } from "@/lib/post-timeline";
+import { agentRunLine, mainVersionText, timelineSteps, type PostTimeline as Timeline } from "@/lib/post-timeline";
 import { cn } from "@/lib/utils";
 
 /**
@@ -53,6 +53,16 @@ export function PostTimeline({ base, itemId, refreshKey, onShown, needsPerson = 
           </li>
         ))}
       </ol>
+      {data.mainVersions && data.mainVersions.length > 0 && (
+        <ul aria-label="Main version changes" className="mt-3 flex flex-col gap-1.5 text-sm">
+          {data.mainVersions.map((m) => (
+            <li key={m.version} className="flex items-center gap-2">
+              <span className="min-w-0 break-words">{mainVersionText(m)}</span>
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">{times.fmt(m.at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {data.agents && data.agents.length > 0 && (
         <>
           <h3 className="mt-4 text-xs font-semibold text-muted-foreground">Agents on this post</h3>

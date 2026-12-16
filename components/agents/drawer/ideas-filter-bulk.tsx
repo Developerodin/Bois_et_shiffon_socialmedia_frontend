@@ -45,10 +45,10 @@ type Confirm = { body: IdeaActionBody; count: number; digest: string; was?: numb
  * group or answers that it changed (the confirm then shows the new count to confirm again). `onDone`: the answer, for
  * the list (hide, read again, offer Undo unless final).
  */
-export function IdeasFilterBulk({ base, filter, total, zone, onDone }: { base: string; filter: IdeasFilter; total: number; zone: string; onDone: (body: IdeaActionBody, r: IdeaFilterResult, expected: number, final: boolean) => void }) {
+export function IdeasFilterBulk({ base, filter, product, total, zone, onDone }: { base: string; filter: IdeasFilter; /** The product filter's title. */ product?: string; total: number; zone: string; onDone: (body: IdeaActionBody, r: IdeaFilterResult, expected: number, final: boolean) => void }) {
   const tab = filter.status as IdeaTab;
   const final = filter.kind === "expired";
-  const group = filterGroupText(filter);
+  const group = filterGroupText(filter, product);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

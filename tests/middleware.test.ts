@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import { unstable_doesMiddlewareMatch, unstable_getResponseFromNextConfig } from "next/experimental/testing/server";
+import { getScriptNonceFromHeader } from "next/dist/server/app-render/get-script-nonce-from-header";
+import nextConfig from "@/next.config";
 import middleware, { config, contentSecurityPolicy, hasSessionCookie } from "@/middleware";
 
 describe("hasSessionCookie", () => {
@@ -50,7 +52,6 @@ describe("framing and CSP headers", () => {
   it("refuses framing and starts a report-only policy with a nonce on a page", () => {
     const res = page();
     expect(res.headers.get("x-frame-options")).toBe("DENY");
-    expect(res.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
     const policy = res.headers.get("content-security-policy-report-only");
     expect(policy).toContain("'nonce-");
     expect(policy).toContain("default-src 'self'");
@@ -66,7 +67,21 @@ describe("framing and CSP headers", () => {
   it("refuses framing on the sign-in redirect too", () => {
     const res = middleware(req("/agents"));
     expect(res.headers.get("x-frame-options")).toBe("DENY");
+  });
+
+  it.each(["/", "/agents", "/login", "/admin/people"])("refuses framing by policy on %s, from next.config.ts", async (path) => {
+    const res = await unstable_getResponseFromNextConfig({ url: `http://localhost:3100${path}`, nextConfig });
     expect(res.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+  });
+
+  // Next copies every header the middleware answers with onto the request it renders from (resolve-routes.js), and takes
+  // the nonce from that request's content-security-policy, or else its report-only one (app-render.js).
+  it("leaves Next the request's nonce to stamp on its scripts", () => {
+    const res = page();
+    const request = { csp: res.headers.get("content-security-policy"), reportOnly: res.headers.get("content-security-policy-report-only")! };
+    const nonce = getScriptNonceFromHeader(request.csp || request.reportOnly);
+    expect(nonce).toBeTruthy();
+    expect(request.reportOnly).toContain(`'nonce-${nonce}'`);
   });
 
   it("allows the storage origin for media and uploads, and leaves it out when unset", () => {

@@ -1,5 +1,10 @@
 import { STAGE_NAME } from "@/lib/workflow-progress";
 
+/** One time a person made an older version the main one again (newest first in the server's lists). */
+export type MainVersion = { by: string; version: number; from: number; replaced: number; at: string; approvalKept: boolean };
+/** "Asha made v1 the main version (as v4)", as the history and the timeline say it. */
+export const mainVersionText = (m: MainVersion) => `${m.by} made v${m.from} the main version (as v${m.version})`;
+
 /** A post's timeline as the server sends it (GET .../content/[id]/timeline, server/content/timeline.ts). */
 export type PostTimeline = {
   itemId: string;
@@ -8,6 +13,8 @@ export type PostTimeline = {
   stages: { key: string; reached: boolean; at: string | null }[];
   /** The agents' runs on the post, oldest first; null without agents.read. */
   agents: { runId: string; agentKey: string; status: string; firstAt: string; lastAt: string; level: string; message: string }[] | null;
+  /** The older versions made the main one again, newest first; older servers omit it. */
+  mainVersions?: MainVersion[];
 };
 
 export const TIMELINE_STEP_LABEL: Record<string, string> = {
@@ -41,7 +48,9 @@ export const NEEDS_PERSON = "Needs a person";
  */
 export function timelineSteps(t: Pick<PostTimeline, "status" | "stages">, needsPerson = false): { key: string; label: string; at: string | null; next: boolean }[] {
   const reached = t.stages.filter((s) => s.reached).map((s) => ({ key: s.key, label: TIMELINE_STEP_LABEL[s.key] ?? s.key, at: s.at, next: false }));
-  const upcoming = ENDED.includes(t.status) ? undefined : t.stages.find((s) => !s.reached && s.key !== "idea");
+  // A draft a person wrote can wait for approval unchecked: a step it already went past is never its next one.
+  const past = t.stages.some((s) => s.reached && s.key === "awaiting");
+  const upcoming = ENDED.includes(t.status) ? undefined : t.stages.find((s) => !s.reached && s.key !== "idea" && !(past && s.key === "checked"));
   if (!upcoming) return reached;
   return [...reached, { key: upcoming.key, label: needsPerson ? NEEDS_PERSON : (TIMELINE_STEP_LABEL[upcoming.key] ?? upcoming.key), at: null, next: true }];
 }

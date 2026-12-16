@@ -78,7 +78,7 @@ describe("workflow strip", () => {
     const list = (key: string) => stageQueue(key, posts).map((g) => [g.waits, g.label, g.posts.map((p) => p.id)]);
     expect(list("brief")).toEqual([[true, "Waiting for a brief", ["p1"]], [false, "Briefed, waiting for a draft", ["b1"]]]);
     expect(list("creator")).toEqual([[true, "Waiting for a draft", ["b1"]], [false, "Drafted, waiting for the quality check", ["d1"]]]);
-    expect(list("quality")).toEqual([[true, "Waiting for the check", ["d1"]], [false, "Blocked by the check: needs fixes", ["x1"]], [false, "Passed, awaiting your approval", ["a1"]]]);
+    expect(list("quality")).toEqual([[true, "Waiting for the check", ["d1"]], [false, "Blocked by the check: needs fixes", ["x1"]], [false, "Awaiting your approval", ["a1"]]]);
     expect(list("planner")).toEqual([[false, "Planned, waiting for a brief", ["p1"]]]);
     const c = workflowCounts(null, posts);
     expect([c.toBrief, c.toDraft, c.toCheck]).toEqual(["brief", "creator", "quality"].map((k) => stageQueue(k, posts).find((g) => g.waits)!.posts.length));

@@ -13,15 +13,17 @@ import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { approvalSummary, DateTimeField, rowDateProblem, wallProblem } from "@/components/workspace/post-date-field";
 import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PREFILL, PlannedNotBooked, plannedNotBooked, sameMinute, type DateChanged } from "@/components/workspace/publish-date";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
-import { addedTooMany, addPhotosEdit, EDITABLE, afterShow, arrivedSince, ownSaveOnPin, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, arrivedSince, ownSaveOnPin, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
+import { MakeMain, makeMainCall, type MadeMain } from "@/components/workspace/make-main";
 import { ManualPostTools } from "@/components/workspace/manual-post-tools";
 import { goToSection } from "@/components/workspace/post-review/checks-section";
-import type { Readiness } from "@/components/workspace/post-review/review-state";
+import { approvalMark, type Readiness } from "@/components/workspace/post-review/review-state";
 import type { ProductCardData } from "@/components/workspace/post-review/product-cards";
 import { downloadFile } from "@/lib/download";
+import { mainVersionText, type MainVersion } from "@/lib/post-timeline";
 import { instantOf, usableZone, wallIn } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/settings/shared";
@@ -51,7 +53,9 @@ type Attempt = {
    */
   code?: string | null;
 };
-type Decision = { id: string; verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"; note: string | null; by: string; byClient?: boolean; at: string; current: boolean; version: number | null; override: string[] | null };
+type Decision = { id: string; verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"; note: string | null; by: string; byClient?: boolean; at: string; current: boolean; version: number | null; override: string[] | null; /** This approval was given on that version and carried to a copy of it; older servers omit it. */ carriedFrom?: number | null };
+/** One blocker of a quality check: which check, and what it found. */
+type QualityBlocker = { check: string; note: string };
 /** A gate issue: a linked product (availability, price) or the post's offer. `overridable`: "Approve anyway" can cover it. */
 type ProductIssue = { productId?: string; campaignId?: string; kind: "availability" | "price" | "offer"; message: string; refuses: boolean; overridable: boolean };
 /** The post's campaign; times are brand wall-clock strings, `ends` null for a standing priority. */
@@ -63,6 +67,17 @@ export type Release = {
   approvalValid: boolean;
   /** Why this person can't approve the latest draft (they wrote it and someone else can approve), or null. Older servers omit it. */
   approveRefusal?: string | null;
+  /** A person wrote the latest draft: its quality check is only advice. Older servers omit it. */
+  checkOptional?: boolean;
+  /**
+   * What the quality check found on an agent's draft that failed it, for an approver to decide on (empty: blocked, no
+   * named finding); null when there is no such decision here. Older servers omit it.
+   */
+  approvalBlockers?: QualityBlocker[] | null;
+  /** This person may make an older version the main one now; older servers omit it. */
+  canMakeMain?: boolean;
+  /** The older versions made the main one again, newest first; older servers omit it. */
+  mainVersions?: MainVersion[];
   /** `studio`: a reel made in the app; it posts its own video, so no link is asked. An older server sends none. */
   requirements: { provider: string | null; needsImage: boolean; minImages: number; maxImages: number; needsVideo: boolean; needsBoard: boolean; frames?: [number, number]; studio?: boolean };
   /** A story marked to be posted by hand, and when it is due. */
@@ -160,6 +175,17 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
     wasGoingOut.current = goingOut;
   }, [goingOut, onChanged]);
 
+  // The version this person's "make main" was pressed on: the copy it saved is their own, so Approve moves to it.
+  const [madeOn, setMadeOn] = useState<{ id: string; from: number } | null>(null);
+  async function makeMain(latest: number, from: number): Promise<MadeMain | undefined> {
+    const { madeMain } = await request<Release & { madeMain?: MadeMain }>(url, { method: "POST", body: JSON.stringify(makeMainCall(latest, from)) });
+    setMadeOn({ id, from: latest });
+    // Not awaited: the copy is saved, so a slow read mustn't hold the dialog open.
+    void reload();
+    onChanged();
+    return madeMain;
+  }
+
   async function act(body: Record<string, unknown>) {
     await request<Release>(url, { method: "POST", body: JSON.stringify(body) });
     await reload();
@@ -214,7 +240,9 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const short = photoShortfall({ photoCount: counted.usable, minImages: data.requirements.minImages, maxImages: data.requirements.maxImages });
   // "Approve anyway" past a product issue vouches for product data too (rules.approve).
   const canOverride = canApprove && perms.includes("rules.approve");
-  const issues = ["AWAITING_APPROVAL", "APPROVED", "SCHEDULED"].includes(status) ? data.productIssues : [];
+  // An agent's draft that failed its quality check: an approver decides on it here (read for this version only).
+  const quality = status === "DRAFT_REVIEW" && data.latestVersion === version ? data.approvalBlockers ?? null : null;
+  const issues = quality || ["AWAITING_APPROVAL", "APPROVED", "SCHEDULED"].includes(status) ? data.productIssues : [];
   const refused = issues.some((i) => i.refuses);
   const allOverridable = issues.every((i) => !i.refuses || i.overridable);
   // A studio reel's approval never books a post of its own (on the first account, at an old time): publishing does that.
@@ -235,7 +263,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   // The draft or the alt text is open: the forms stay mounted but hidden and inert, and ApproveForm puts nothing in
   // the peek's footer (a portal, outside the hidden wrapper).
   const suspended = editing || altEditing;
-  const decideProps = { suspended, version: version!, packageHash, ownSaveFrom, issues, canOverride, carriedVideo: carried, removals, unseen: mediaReady ? null : "Every picture has to show before you approve: see Preview.", dateCheck, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null } : {}), ...extra })) };
+  const decideProps = { suspended, version: version!, packageHash, ownSaveFrom: Math.max(ownSaveFrom ?? 0, madeOn?.id === id ? madeOn.from : 0) || null, issues, canOverride, carriedVideo: carried, removals, unseen: mediaReady ? null : "Every picture has to show before you approve: see Preview.", dateCheck, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null } : {}), ...extra })).then(focusPanel) };
 
   return (
     <section aria-labelledby="release-h" className={cn("flex flex-col gap-4 rounded-xl border border-border p-4", className)}>
@@ -252,10 +280,17 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         )
       )}
       {carried && data.videoUrl && <p className="text-sm">The rewrite kept the earlier draft&rsquo;s video. Keep it when you approve, or choose a new video.</p>}
-      {chooseVideo && <ReelVideo base={base} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
+      {chooseVideo && <ReelVideo base={base} checkOptional={data.checkOptional} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && EDITABLE.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
-      {issues.length > 0 && (
+      {quality && <p className="text-sm">The quality check found problems in v{version}. Nothing goes out until someone decides.</p>}
+      {issues.length + (quality?.length ?? 0) > 0 && (
         <ul aria-label="Issues" className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm">
+          {quality?.map((b, n) => (
+            <li key={`quality-${n}`} className="flex items-start gap-2 text-destructive">
+              <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span className="min-w-0 break-words"><span className="font-medium">{b.check}:</span> {b.note}</span>
+            </li>
+          ))}
           {issues.map((i) => (
             <li key={(i.productId ?? i.campaignId) + i.kind + i.message} className={cn("flex items-start gap-2", i.refuses ? "text-destructive" : "text-muted-foreground")}>
               <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -290,6 +325,8 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
             {canPublish ? "Your role can't approve reels, so it can't publish this one." : "Your role can't publish reels. Someone who can publish will post it."}
           </p>
         )
+      ) : quality && version !== null && canApprove ? (
+        <ApproveForm {...decideProps} blocked={false} quality ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data, times.viewer)} />
       ) : status === "AWAITING_APPROVAL" && version !== null ? (
         canApprove ? (
           <ApproveForm {...decideProps} blocked={qualityBlocked} ownDraft={data.approveRefusal ?? null} summary={approvalSummary(version, data, times.viewer)} />
@@ -334,14 +371,14 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
             <p className="text-sm text-muted-foreground">Approved. Someone who can publish will post it.</p>
             {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
             {/* An editor who can't publish can still add the pictures a short carousel lacks. */}
-            {short > 0 && version !== null && !previewOwnsMedia && <AddPictures base={base} requirements={data.requirements} counted={counted} version={version} addPhotos={addPhotos} />}
+            {short > 0 && version !== null && !previewOwnsMedia && <AddPictures base={base} checkOptional={data.checkOptional} requirements={data.requirements} counted={counted} version={version} addPhotos={addPhotos} />}
           </>
         )
       ) : status === "APPROVED" ? (
         <p className="text-sm text-muted-foreground">The approved draft has changed since. The latest version needs a fresh approval.</p>
       ) : status === "DRAFT_REVIEW" || status === "PLANNED" || status === "BRIEF_READY" ? (
         <p className="text-sm text-muted-foreground">
-          {qualityBlocked ? "A new draft goes back to the approver once the quality problems are fixed." : "Approval opens once a draft passes the quality check."}
+          {reviewText(data, version, qualityBlocked)}
         </p>
       ) : status === "REJECTED" ? (
         <p className="text-sm text-muted-foreground">Rejected. Editing the draft sends it back through review.</p>
@@ -352,18 +389,37 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           Posted by hand <ExternalLink aria-hidden className="size-3.5" />
         </a>
       )}
-      <History fmt={times.fmt} data={data} removals={data.photoRemovals ?? []} canPublish={canPublish} onSettle={(attemptId, action, link) => act({ action, attemptId, ...(link ? { url: link } : {}) })} onAct={act} />
+      <History fmt={times.fmt} data={data} removals={data.photoRemovals ?? []} canPublish={canPublish} onSettle={(attemptId, action, link) => act({ action, attemptId, ...(link ? { url: link } : {}) })} onAct={act} onMakeMain={!suspended && data.canMakeMain ? makeMain : undefined} />
       {slow && <p className="text-sm text-muted-foreground">Still not confirmed. Check the account to see whether it posted.</p>}
     </section>
   );
 }
 
 /**
+ * Why a post in review has no decision form for this person. Only where the server says who decides (approvalBlockers,
+ * not a studio reel or a story); else the older line.
+ */
+function reviewText(data: Release, version: number | null, qualityBlocked: boolean): string {
+  const last = data.decisions[0];
+  if (version !== null && data.approvalBlockers !== undefined && !data.requirements.studio && !data.requirements.frames) {
+    if (data.approvalBlockers) return "An approver decides whether it can go out anyway. A new draft is checked again.";
+    if (last?.verdict === "CHANGES_REQUESTED" && last.version === version) return `Changes were asked for on v${version}. The next version comes back here.`;
+    if (!qualityBlocked) return `v${version} is being checked. You can decide once the quality check is done.`;
+  }
+  return qualityBlocked ? "A new draft goes back to the approver once the quality problems are fixed." : "Approval opens once a draft passes the quality check.";
+}
+
+/** After a decision its buttons go away: focus moves to the panel's heading instead of being lost, without scrolling. */
+const focusPanel = () => document.getElementById("release-h")?.focus({ preventScroll: true });
+
+/**
+ * quality: an agent's draft that failed its quality check (its blockers are listed above the form): no plain approve,
+ * only "Approve anyway" for those who may, with a note.
  * approved: the post is already approved but an issue now stops it (only "Approve anyway" or "Ask for changes").
  * ownDraft: the server's reason this person can't approve (they wrote the draft): both approve buttons stay off and the
  * reason shows first; changes and reject stay open.
  */
-function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = null, blocked, issues, canOverride, ownDraft, approved = false, summary, carriedVideo = false, removals = [], unseen = null, dateCheck, onDecide }: { /** The draft or the alt text is open: the form stays mounted (its note kept) but puts no actions in the footer. */ suspended?: boolean; /** Pictures taken off on the way to this version (photoRemovals). */ removals?: PhotoRemoval[]; /** Why the draft can't be approved yet: a picture of it didn't render. */ unseen?: string | null; /** The approval's date check: the brand's zone dates are shown in (the viewer's beside it), whether this person may Override, and a reload. */ dateCheck?: { zone: string; viewer: string; canOverride: boolean; reload: () => Promise<void> }; version: number; /** See ReleasePanel. */ ownSaveFrom?: number | null; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The latest version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
+function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = null, blocked, issues, quality = false, canOverride, ownDraft, approved = false, summary, carriedVideo = false, removals = [], unseen = null, dateCheck, onDecide }: { /** The draft or the alt text is open: the form stays mounted (its note kept) but puts no actions in the footer. */ suspended?: boolean; /** Pictures taken off on the way to this version (photoRemovals). */ removals?: PhotoRemoval[]; /** Why the draft can't be approved yet: a picture of it didn't render. */ unseen?: string | null; /** The approval's date check: the brand's zone dates are shown in (the viewer's beside it), whether this person may Override, and a reload. */ dateCheck?: { zone: string; viewer: string; canOverride: boolean; reload: () => Promise<void> }; version: number; /** See ReleasePanel. */ ownSaveFrom?: number | null; /** The latest draft's, as listed; pinned with the version at mount. */ packageHash?: string | null; blocked: boolean; issues: ProductIssue[]; quality?: boolean; canOverride: boolean; ownDraft: string | null; approved?: boolean; /** The latest version's video was carried over by a rewrite: approving needs "Keep this video" ticked (decide's keepVideo). */ carriedVideo?: boolean; /** "You're approving v2 to go out …" (approvalSummary). */ summary?: string; onDecide: (pin: ApprovalPin, v: Decision["verdict"], note: string, extra: object) => Promise<void> }) {
   // An issue only a rewrite fixes (a wrong price, a changed or withdrawn offer): the note starts with what to fix.
   // Fixed at mount (and at "Show vN"): a poll that changes the issues mustn't make an untouched note count as unsaved.
   const [startNote, setStartNote] = useState(() => issueNote(issues));
@@ -396,7 +452,9 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
   const wrongPrice = issues.some((i) => i.refuses && i.kind === "price");
   // Only what the server marks overridable (availability, an ended offer) can be approved past; anything else needs a
   // rewrite (decide refuses the override).
-  const overrideShown = canOverride && refused && issues.every((i) => !i.refuses || i.overridable);
+  const overrideShown = canOverride && (refused || quality) && issues.every((i) => !i.refuses || i.overridable);
+  // This person may sign it off at all: not their own draft, nor a failed check they can't approve past.
+  const signs = !ownDraft && (!quality || overrideShown);
   // "Suggest another product" starts ticked when a product is unavailable; null = not touched yet.
   const [switchPick, setSwitchPick] = useState<boolean | null>(null);
   const switchProducts = switchPick ?? unavailable;
@@ -440,14 +498,14 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
           <span>{ownDraft}.</span>
         </p>
       )}
-      {!ownDraft && arrived === null && summary && <p data-testid="approval-summary" className="text-sm font-medium">{summary}</p>}
+      {signs && arrived === null && summary && <p data-testid="approval-summary" className="text-sm font-medium">{summary}</p>}
       {removals.length > 0 && (
         <ul aria-label="Pictures removed" className="flex flex-col gap-1 text-sm">
           {removals.map((r) => <li key={r.at} className="flex items-start gap-2"><Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{removalText(r)}.</li>)}
         </ul>
       )}
       {/* Someone who can't approve isn't signing anything off. */}
-      {!ownDraft && arrived === null && (
+      {signs && arrived === null && (
         <p className="flex items-start gap-2 text-sm">
           <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
           <span>
@@ -459,7 +517,7 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
         <label htmlFor="approval-note" className="text-sm font-medium">
           Note
         </label>
-        <p id="approval-note-help" className="text-xs text-muted-foreground">{issues.length ? "Needed to approve anyway, ask for changes or reject." : "Needed to request changes or reject."}</p>
+        <p id="approval-note-help" className="text-xs text-muted-foreground">{overrideShown ? "Needed to approve anyway, ask for changes or reject." : "Needed to request changes or reject."}</p>
         <Textarea id="approval-note" ref={noteRef} value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={overrideShown ? 500 : 2000} aria-invalid={Boolean(error)} aria-describedby={error ? "approval-note-help approval-error" : "approval-note-help"} />
         {error && <p id="approval-error" role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
@@ -528,7 +586,7 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
             <Button key="override" size="md" className={APPROVAL_PRIMARY} onClick={() => run("OVERRIDE")} disabled={pending !== null || blocked || !!ownDraft || !videoOpen || !!unseen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : "override-why"}>
               <Check aria-hidden /> {pending === "OVERRIDE" ? "Approving…" : "Approve anyway"}
             </Button>
-          ) : !approved ? (
+          ) : !approved && !quality ? (
             <Button key="approve" size="md" className={APPROVAL_PRIMARY} onClick={() => run("APPROVED")} disabled={pending !== null || blocked || refused || !!ownDraft || !videoOpen || !!unseen || arrived !== null} aria-describedby={arrived !== null ? "arrived" : ownDraft ? "own-draft" : blocked || refused || !videoOpen || unseen ? "approve-why" : undefined}>
               <Check aria-hidden /> {pending === "APPROVED" ? "Approving…" : `Approve v${pin.version}`}
             </Button>
@@ -537,7 +595,7 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
         secondary={
           // Sending back or rejecting the pinned draft once a newer one arrived would only be refused: off until it is shown.
           <Button size="md" variant="outline" onClick={() => run("CHANGES_REQUESTED")} disabled={pending !== null || arrived !== null} aria-describedby={arrived !== null ? "arrived" : undefined}>
-            <Undo2 aria-hidden /> {pending === "CHANGES_REQUESTED" ? "Sending…" : issues.length ? "Ask for changes" : "Request changes"}
+            <Undo2 aria-hidden /> {pending === "CHANGES_REQUESTED" ? "Sending…" : issues.length || quality ? "Ask for changes" : "Request changes"}
           </Button>
         }
         destructive={
@@ -556,7 +614,9 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
         }
         note={
           overrideShown ? (
-            <p id="override-why" className="text-meta text-muted-foreground">Approves with the issue; your note is recorded.</p>
+            <p id="override-why" className="text-meta text-muted-foreground">{quality ? "Approves with the problems above; your note is recorded. You schedule it yourself afterwards." : "Approves with the issue; your note is recorded."}</p>
+          ) : quality && !ownDraft ? (
+            <p id="approve-why" className="text-meta text-muted-foreground">{canOverride ? "An issue above can’t be approved anyway: it needs a new draft." : "Your role can’t approve past a failed quality check."} You can ask for changes or reject.</p>
           ) : !approved && !ownDraft && (blocked || refused || !videoOpen || unseen) ? (
             <p id="approve-why" className="text-meta text-muted-foreground">{blocked ? "Fix the quality blockers first." : refused ? "An issue stops this post." : unseen ? unseen : "Tick “Keep this video”, or choose a new video above."}</p>
           ) : null
@@ -820,7 +880,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
         {short > 0 && previewOwnsMedia ? (
           <p className="text-xs text-muted-foreground">Fix the pictures in Preview: adding them makes a new draft to approve.</p>
         ) : short > 0 ? (
-          <AddPictures base={base} requirements={req} counted={counted} version={version} addPhotos={addPhotos} onPending={setPhotosAdded} />
+          <AddPictures base={base} checkOptional={data.checkOptional} requirements={req} counted={counted} version={version} addPhotos={addPhotos} onPending={setPhotosAdded} />
         ) : (
           <p className="text-xs text-muted-foreground">This post publishes the pictures on its approved draft. To use another picture, edit the post first.</p>
         )}
@@ -863,7 +923,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
  * at once (onChosen: a new version, back through Quality and approval). Only a verified clip of this brand can be
  * named; there is no link to paste.
  */
-function ReelVideo({ base, version, hasVideo, carried, editing, onChosen }: { base: string; version: number; hasVideo: boolean; carried: boolean; /** Which editor is open, if any: choosing a video waits for it. */ editing: "draft" | "alt" | null; onChosen: (key: string) => Promise<void> }) {
+function ReelVideo({ base, checkOptional, version, hasVideo, carried, editing, onChosen }: { base: string; checkOptional?: boolean; version: number; hasVideo: boolean; carried: boolean; /** Which editor is open, if any: choosing a video waits for it. */ editing: "draft" | "alt" | null; onChosen: (key: string) => Promise<void> }) {
   const [rights, setRights] = useState(false);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -891,7 +951,7 @@ function ReelVideo({ base, version, hasVideo, carried, editing, onChosen }: { ba
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
       <p className="text-sm font-medium">{carried ? "Or choose a new video" : hasVideo ? "Change the video" : "Choose the reel’s video"}</p>
-      <p className="text-xs text-muted-foreground">{REEL_UPLOAD_TEXT}. Saving it makes draft v{version + 1}: it goes through the quality check and needs approval again before it can publish.</p>
+      <p className="text-xs text-muted-foreground">{REEL_UPLOAD_TEXT}. Saving it makes draft v{version + 1}: {afterSave(checkOptional)} before it can publish.</p>
       <label className="flex min-h-11 items-start gap-2 text-sm">
         <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} disabled={step !== null} className="mt-0.5 size-4 accent-primary" />
         <span>I have the rights to post this video, its music and anyone in it.</span>
@@ -923,7 +983,7 @@ async function uploadMedia(base: string, files: readonly File[], onOne: (u: { ke
  * same edit a person's save sends), which goes through Quality and needs approval again; never posted with this
  * approval. addPhotos absent: this person can't edit the post. onPending: added pictures wait to be saved.
  */
-export function AddPictures({ base, requirements: req, counted, version, addPhotos, onPending, approved = true, intro }: { /** The draft is the approved one (the wording says "the approved draft"); otherwise "this draft". */ approved?: boolean; /** The opening line when the draft isn't short (the drawer adds pictures up to the channel's most). */ intro?: string; base: string; requirements: Release["requirements"]; counted: { all: number; usable: number }; version: number; addPhotos?: (added: string[]) => Promise<void>; onPending?: (pending: boolean) => void }) {
+export function AddPictures({ base, checkOptional, requirements: req, counted, version, addPhotos, onPending, approved = true, intro }: { /** The draft is the approved one (the wording says "the approved draft"); otherwise "this draft". */ approved?: boolean; /** The opening line when the draft isn't short (the drawer adds pictures up to the channel's most). */ intro?: string; base: string; /** A person wrote the draft (afterSave). */ checkOptional?: boolean; requirements: Release["requirements"]; counted: { all: number; usable: number }; version: number; addPhotos?: (added: string[]) => Promise<void>; onPending?: (pending: boolean) => void }) {
   const many = req.maxImages > 1;
   const [added, setAdded] = useState<{ key: string; previewUrl: string }[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -974,7 +1034,7 @@ export function AddPictures({ base, requirements: req, counted, version, addPhot
       <p className="text-sm">{intro ?? (many ? `This carousel needs at least ${req.minImages} pictures; ${approved ? "the approved draft" : "this draft"} has ${counted.usable} usable.` : `This post needs a picture; ${approved ? "the approved draft" : "this draft"} has none.`)}</p>
       {addPhotos ? (
         <>
-          <p className="text-xs text-muted-foreground">Add {req.provider === "INSTAGRAM" ? "JPG" : "JPG or PNG"} pictures (up to 4 MB each). Saving them makes draft v{version + 1}: it goes through the quality check and needs approval again before it can publish.{counted.all > counted.usable ? " The draft's pictures this channel can't post come off it." : ""}</p>
+          <p className="text-xs text-muted-foreground">Add {req.provider === "INSTAGRAM" ? "JPG" : "JPG or PNG"} pictures (up to 4 MB each). Saving them makes draft v{version + 1}: {afterSave(checkOptional)} before it can publish.{counted.all > counted.usable ? " The draft's pictures this channel can't post come off it." : ""}</p>
           {added.length > 0 && (
             <ul className="flex flex-wrap gap-2" aria-label="Pictures to add">
               {added.map((u, i) => (
@@ -1216,19 +1276,33 @@ const ATTEMPT: Record<Attempt["status"], string> = {
 };
 const VERDICT: Record<Decision["verdict"], string> = { APPROVED: "approved", CHANGES_REQUESTED: "asked for changes to", REJECTED: "rejected" };
 
-function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A time in the brand's zone and the viewer's (useBrandTimes). */ fmt: (iso: string) => string; removals: PhotoRemoval[]; data: Release; canPublish: boolean; onSettle: (attemptId: string, action: "cancel" | "posted" | "not-posted", link?: string) => Promise<void>; onAct: (body: Record<string, unknown>) => Promise<void> }) {
+function History({ fmt, data, removals, canPublish, onSettle, onAct, onMakeMain }: { /** A time in the brand's zone and the viewer's (useBrandTimes). */ fmt: (iso: string) => string; removals: PhotoRemoval[]; data: Release; canPublish: boolean; onSettle: (attemptId: string, action: "cancel" | "posted" | "not-posted", link?: string) => Promise<void>; onAct: (body: Record<string, unknown>) => Promise<void>; /** Absent when this person can't change the main version now. */ onMakeMain?: (latest: number, from: number) => Promise<MadeMain | undefined> }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [link, setLink] = useState("");
   // A partly posted story whose posted frames expired: the server said so; the next "Post the rest" confirms.
   const [expiredOk, setExpiredOk] = useState<string | null>(null);
   const [doneAsk, setDoneAsk] = useState<string | null>(null);
+  const mains = data.mainVersions ?? [];
+  const latest = data.latestVersion;
   const rows = [
     ...data.decisions.map((d) => ({ at: d.at, key: d.id, d, a: null as Attempt | null })),
     ...data.attempts.map((a) => ({ at: a.publishedAt ?? a.runAt, key: a.id, d: null as Decision | null, a })),
     ...removals.map((r) => ({ at: r.at, key: `removed:${r.at}`, d: null as Decision | null, a: null as Attempt | null, r })),
+    ...mains.map((m) => ({ at: m.at, key: `main:${m.version}`, d: null as Decision | null, a: null as Attempt | null, m })),
   ].sort((x, y) => +new Date(y.at) - +new Date(x.at));
   if (!rows.length) return null;
+  // The main version is always the latest. The one it was copied from is it already, so that has no button; every other
+  // older version named here has one, on its newest row.
+  const copyOf = mains.find((m) => m.version === latest)?.from ?? null;
+  const offered = new Map<number, string>();
+  if (onMakeMain && latest !== null)
+    for (const row of rows) {
+      const v = row.d ? row.d.version : "m" in row ? row.m.replaced : null;
+      if (v !== null && v < latest && v !== copyOf && !offered.has(v)) offered.set(v, row.key);
+    }
+  const makeMain = (v: number | null, key: string, label?: string) =>
+    onMakeMain && latest !== null && v !== null && offered.get(v) === key ? <span><MakeMain from={v} latest={latest} label={label} focusId="history-h" onMake={() => onMakeMain(latest, v)} /></span> : null;
 
   async function settle(id: string, action: "cancel" | "posted" | "not-posted") {
     if (action === "posted" && link.trim() && !safeHttpUrl(link.trim())) return setError("That post link isn't a web address.");
@@ -1261,6 +1335,7 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
   return (
     <div className="border-t border-border pt-4">
       <h3 id="history-h" tabIndex={-1} className="text-xs font-semibold text-muted-foreground focus-visible:outline-none">History</h3>
+      {latest !== null && latest > 1 && data.mainVersions && <p className="mt-2 text-sm">Main version: <span className="font-medium">v{latest}</span>{copyOf !== null && `, taken from v${copyOf}`}</p>}
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       <ol className="mt-2 flex flex-col divide-y divide-border">
         {rows.map((row) => {
@@ -1274,17 +1349,31 @@ function History({ fmt, data, removals, canPublish, onSettle, onAct }: { /** A t
               </li>
             );
           }
+          if ("m" in row) {
+            return (
+              <li key={key} className="flex flex-col gap-1.5 py-2.5 text-sm">
+                <span>
+                  {mainVersionText(row.m)}
+                  <span className="text-muted-foreground"> · {fmt(row.m.at)}</span>
+                </span>
+                {makeMain(row.m.replaced, key, `Make v${row.m.replaced} the main version`)}
+              </li>
+            );
+          }
+          const mark = d && approvalMark(d, data);
           const overdue = a?.status === "SCHEDULED" && new Date(a.runAt).getTime() < Date.now();
           return d ? (
             <li key={key} className="flex flex-col gap-0.5 py-2.5 text-sm">
               <span>
                 <span className="font-medium">{d.by}</span> {VERDICT[d.verdict]} {d.version ? `v${d.version}` : "an earlier draft"}
                 {d.override && ` anyway: ${d.override.join(", ")}`}
+                {d.carriedFrom != null && `, kept from v${d.carriedFrom}`}
                 <span className="text-muted-foreground"> · {fmt(d.at)}</span>
                 {d.byClient && <span className="ml-2 rounded-badge bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{d.verdict === "APPROVED" ? "Approved by client" : "Client"}</span>}
-                {d.verdict === "APPROVED" && !d.current && <span className="ml-2 rounded-badge bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">no longer valid</span>}
+                {mark && <span className="ml-2 rounded-badge bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{mark}</span>}
               </span>
               {d.note && <span className="text-muted-foreground">&ldquo;{d.note}&rdquo;</span>}
+              {makeMain(d.version, key)}
             </li>
           ) : a ? (
             <li key={key} className="flex flex-col gap-1.5 py-2.5 text-sm">

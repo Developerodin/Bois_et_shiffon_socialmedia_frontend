@@ -11,6 +11,7 @@ import { FromIdea } from "@/components/workspace/from-idea";
 import { ChangeDateButton } from "@/components/workspace/post-date-field";
 import { PostThumb } from "@/components/workspace/post-thumb";
 import { briefFields, briefProducts, groupBy } from "@/lib/agent-drawer";
+import { isBlockedDraft } from "@/lib/agent-workflow";
 import { CHANNEL_LABEL, STATUS_LABEL } from "@/lib/post-labels";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +45,7 @@ function DraftCard({ item, d, named = false }: { item: ContentItem; d: DrawerDat
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           <StatusBadge status={item.status} quiet>{STATUS_LABEL[item.status] ?? item.status}</StatusBadge>
-          {v?.check && <StatusBadge tone={CHECK_TONE[v.check.overall]}>{CHECK_LABEL[v.check.overall]}</StatusBadge>}
+          {v?.check && (v.check.overall !== "BLOCKER" || isBlockedDraft(item)) && <StatusBadge tone={CHECK_TONE[v.check.overall]}>{CHECK_LABEL[v.check.overall]}</StatusBadge>}
         </div>
       </div>
       {v ? (

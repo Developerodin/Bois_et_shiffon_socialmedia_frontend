@@ -226,21 +226,18 @@ export function PanelLayout<Id extends string>({
   // Pixels per unit of a panel pair, from the two sections either side of the separator.
   const panelPx = (el: HTMLElement, p: Pair) => ((el.previousElementSibling as HTMLElement).offsetHeight + (el.nextElementSibling as HTMLElement).offsetHeight) / (p.a + p.b);
   // Drag: the layout follows the pointer and is saved on release.
-  const startResize = ({ a, b, set }: Pair, pxPerUnit: number, minPx: number, axis: "x" | "y", e: React.PointerEvent) =>
+  const startResize = ({ a, b, set }: Pair, pxPerUnit: number, minPx: number, axis: "x" | "y", e: React.PointerEvent) => {
+    let last: Layout<Id> | null = null;
     drag(
       e,
       axis,
-      (px) => setLayout((l) => set(l, ...split(a, b, px / pxPerUnit, minPx / pxPerUnit))),
-      () =>
-        setLayout((l) => {
-          try {
-            localStorage.setItem(storageKey, JSON.stringify(l));
-          } catch {
-            // ignore
-          }
-          return l;
-        }),
+      (px) => {
+        last = set(layoutRef.current, ...split(a, b, px / pxPerUnit, minPx / pxPerUnit));
+        setLayout(last);
+      },
+      () => last && commit(last),
     );
+  };
   // Arrow keys: a step of the pair's total, never below `min` (in the pair's units).
   const nudge = ({ a, b, set }: Pair, min: number, axis: "x" | "y", e: React.KeyboardEvent) => {
     const dir = arrow(e.key, axis);

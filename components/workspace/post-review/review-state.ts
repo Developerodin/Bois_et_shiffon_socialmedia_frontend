@@ -6,7 +6,9 @@ import { CHANNEL_IMAGES } from "@/shared";
 export type ReleaseSummary = {
   latestVersion: number | null;
   approvalValid: boolean;
-  decisions: { verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"; version: number | null; by?: string; at?: string; current?: boolean }[];
+  decisions: { verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"; version: number | null; by?: string; at?: string; current?: boolean; /** The version this approval was given on, when it was carried to a copy of it. */ carriedFrom?: number | null }[];
+  /** An agent's draft that failed its check waits for a decision (null: no such decision). Older servers omit it. */
+  approvalBlockers?: readonly unknown[] | null;
   goesOut?: { channel: string; account: string | null };
   /** Older servers omit it. */
   readiness?: Readiness;
@@ -28,6 +30,32 @@ export function approvalPill(status: string, r: ReleaseSummary | undefined): { t
   if (["SCHEDULED", "REVIEWED", "CANCELLED", "PLANNED", "BRIEF_READY"].includes(status)) return null;
   return { text: "Not approved", tone: "muted" };
 }
+
+/**
+ * An older version's approval that only a newer version stands in the way of: on hold, or null when the latest is a copy
+ * of it that kept that approval (`keptFrom`). The history (approvalMark) and the Post Preview (versionLabel) share it.
+ */
+export const holdMark = (version: number, latest: number, keptFrom: number | null | undefined): string | null => (version === keptFrom ? null : `On hold: v${latest} is newer`);
+
+type Approvals = Pick<ReleaseSummary, "latestVersion" | "decisions">;
+/**
+ * What the history says beside an approval that doesn't hold: "On hold: v3 is newer" when only a newer version stands
+ * in its way, "no longer valid" for any other reason (that version was sent back or rejected later). Null for one that
+ * holds, also through a copy of its version (carriedFrom). Decisions come newest first.
+ */
+export function approvalMark(d: Approvals["decisions"][number], r: Approvals): string | null {
+  if (d.verdict !== "APPROVED" || d.current) return null;
+  const v = d.version;
+  if (v === null || r.latestVersion === null || v >= r.latestVersion) return "no longer valid";
+  const hold = holdMark(v, r.latestVersion, r.decisions.find((x) => x.current)?.carriedFrom);
+  if (!hold) return null;
+  const later = r.decisions.slice(0, r.decisions.indexOf(d)).some((x) => x.version === v && x.verdict !== "APPROVED");
+  return later ? "no longer valid" : hold;
+}
+
+/** The approval section has a decision for this person: a draft waiting for approval, or an agent's that failed its check. */
+export const decisionWaits = (status: string, r: ReleaseSummary | undefined, canApprove: boolean): boolean =>
+  canApprove && (status === "AWAITING_APPROVAL" || (status === "DRAFT_REVIEW" && !!r?.approvalBlockers));
 
 /** The header's "where": the account approval sends it to, when this person may see it (null otherwise: not shown). */
 export const goesOutAccount = (r: ReleaseSummary | undefined) => r?.goesOut?.account ?? null;

@@ -32,7 +32,7 @@ describe("the full-page editor's form, per channel", () => {
     for (const t of hasNot) expect(html).not.toContain(t);
     expect(html).toContain("As it posts on");
     expect(html).toContain("Save as v3");
-    expect(html).toContain("Saving makes v3: it needs the Quality check and a fresh approval.");
+    expect(html).toContain("Saving makes v3: it needs a fresh approval.");
     expect(html).toMatch(/class="[^"]*sticky bottom-0/);
     // Nothing to approve here.
     expect(html).not.toMatch(/>Approve</);
@@ -50,7 +50,7 @@ describe("the full-page editor's form, per channel", () => {
     const html = renderToStaticMarkup(createElement(DraftEditor, { url: "/b", item: post("INSTAGRAM_POST"), onSaved: () => {}, onCancel: () => {} }));
     expect(html).not.toContain("As it posts on");
     expect(html).not.toContain("sticky bottom-0");
-    expect(html).toContain("Saving makes v3. It goes back to the quality check");
+    expect(html).toContain("Saving makes v3, which needs a fresh approval");
   });
 });
 

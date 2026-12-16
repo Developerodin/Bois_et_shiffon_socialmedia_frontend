@@ -110,7 +110,8 @@ describe("a rewrite that never lands", () => {
   it("gives the buttons back after the wait, pointing at the Agents feed", () => {
     const src = fs.readFileSync(path.join(__dirname, "../components/workspace/needs-attention.tsx"), "utf8");
     expect(REWRITE_WAIT_MS).toBe(180_000);
-    expect(src).toMatch(/setTimeout\([\s\S]*setStarted\(false\)[\s\S]*Agents feed[\s\S]*REWRITE_WAIT_MS/);
+    expect(src).toMatch(/setTimeout\([\s\S]*setStarted\(false\)[\s\S]*setError\(late\)[\s\S]*REWRITE_WAIT_MS/);
+    expect(src).toMatch(/late: "[^"]*Agents feed/);
   });
 });
 

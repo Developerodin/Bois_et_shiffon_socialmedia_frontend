@@ -182,7 +182,8 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
         kind="Task"
         label="Task"
         title={
-          <h2 className="break-words text-feature">
+          // Who can edit the task reads its title in the Title field below; the peek's header has it too.
+          <h2 className={canManage ? "sr-only" : "break-words text-feature"}>
             {task.title}
           </h2>
         }

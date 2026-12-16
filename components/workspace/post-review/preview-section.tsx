@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { AddPictures, type Release } from "@/components/workspace/release-panel";
-import { addPhotosEdit, altTextEdit, draftPictureCount, EDITABLE, photoShortfall, removePhotoEdit } from "@/components/workspace/release";
+import { addPhotosEdit, afterSave, altTextEdit, draftPictureCount, EDITABLE, photoShortfall, removePhotoEdit } from "@/components/workspace/release";
 import { PictureStage, StablePicture } from "@/components/workspace/picture-stage";
 import { fetchShared } from "@/components/workspace/use-job";
 import { pictureChips, previewPictures, slideNotes } from "@/components/workspace/post-review/review-state";
@@ -102,11 +102,13 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
           remove={canChange && b ? (key, at) => act(removePhotoEdit(at, b, key), at) : undefined}
           editing={editing}
           nextVersion={(version ?? 0) + 1}
+          checkOptional={item.latest?.checkOptional}
         />
       )}
       {kind === "pictures" && b && (
         <AltText
           channel={item.channel}
+          checkOptional={item.latest?.checkOptional}
           text={b.altText ?? ""}
           // Saved against the version the field was opened on: a newer one meanwhile is refused (409), the text kept.
           save={canChange && !editing && version !== null ? (alt, at) => act(altTextEdit(at, b, alt), at) : undefined}
@@ -122,6 +124,7 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
             <p className="text-sm text-muted-foreground">Save or cancel your edit first: adding pictures saves a new draft.</p>
           ) : (
             <AddPictures
+              checkOptional={item.latest?.checkOptional}
               base={base}
               requirements={release.requirements}
               counted={counted}
@@ -143,7 +146,7 @@ export function PreviewSection({ base, item, release, perms, editing, onChanged,
  * step. Full originals: the active one loads first, the thumbnails lazily. ponytail: server-side thumbnails if
  * carousels get heavy (10 originals of up to 4 MB).
  */
-function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, showAdd, remove, editing, nextVersion, version }: {
+function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, showAdd, remove, editing, nextVersion, checkOptional, version }: {
   pictures: { key: string; url: string | null }[];
   provider: string | null;
   maxImages: number;
@@ -155,6 +158,8 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
   remove?: (key: string, version: number) => Promise<void>;
   editing: boolean;
   nextVersion: number;
+  /** A person wrote the draft (afterSave). */
+  checkOptional?: boolean;
   version: number | null;
 }) {
   const [active, setActive] = useState(0);
@@ -258,7 +263,7 @@ function MediaStage({ pictures, provider, maxImages, slides, failed, onFailed, s
       </ul>
       {confirm !== null && (
         <div role="alertdialog" aria-labelledby="remove-confirm" className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm">
-          <p id="remove-confirm">Remove picture {confirm.index + 1}{notes.paired[confirm.index] ? " and its slide note" : ""}? Saving makes draft v{nextVersion}: it goes through the quality check and needs approval again. The removal is noted in the post&rsquo;s history.</p>
+          <p id="remove-confirm">Remove picture {confirm.index + 1}{notes.paired[confirm.index] ? " and its slide note" : ""}? Saving makes draft v{nextVersion}: {afterSave(checkOptional)}. The removal is noted in the post&rsquo;s history.</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="destructive" disabled={pending} onClick={() => void doRemove(confirm)}>{pending ? "Removing…" : `Remove picture ${confirm.index + 1}`}</Button>
             <Button ref={keepRef} size="sm" variant="ghost" disabled={pending} onClick={() => setConfirm(null)}>Keep it</Button>
@@ -313,7 +318,7 @@ function VideoStage({ release, reel }: { release?: Release; reel: boolean }) {
  * (CHANNEL_SPEC fields.altText, Pinterest 500) is checked before sending, as the server checks it.
  * `onOpenChange`: told true when the field opens and false when it closes (saved, cancelled, or the field goes away).
  */
-export function AltText({ channel, text, save, version, editing, onOpenChange }: { channel: string; text: string; save?: (alt: string, version: number) => Promise<void>; version: number | null; editing: boolean; onOpenChange?: (open: boolean) => void }) {
+export function AltText({ channel, checkOptional, text, save, version, editing, onOpenChange }: { channel: string; checkOptional?: boolean; text: string; save?: (alt: string, version: number) => Promise<void>; version: number | null; editing: boolean; onOpenChange?: (open: boolean) => void }) {
   const spec = CHANNEL_SPEC[channel as SpecChannel];
   const [open, setOpen] = useState<{ version: number } | null>(null);
   const [value, setValue] = useState(text);
@@ -382,7 +387,7 @@ export function AltText({ channel, text, save, version, editing, onOpenChange }:
           {max && <span className={cn("text-xs tabular-nums", value.trim().length > max ? "text-destructive" : "text-muted-foreground")}>{value.trim().length}/{max}</span>}
         </span>
         <Textarea id="alt-edit" ref={fieldRef} value={value} onChange={(e) => setValue(e.target.value)} rows={3} placeholder="Describe the picture for people who can't see it" />
-        <p className="text-xs text-muted-foreground">Saving makes draft v{open.version + 1}: it goes through the quality check and needs approval again.</p>
+        <p className="text-xs text-muted-foreground">Saving makes draft v{open.version + 1}: {afterSave(checkOptional)}.</p>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" className="min-h-11" disabled={pending || !dirty}>{pending ? "Saving…" : value.trim() ? "Save alt text" : "Save without alt text"}</Button>
           {value && <Button type="button" variant="ghost" className="min-h-11" disabled={pending} onClick={() => { setValue(""); fieldRef.current?.focus(); }}>Clear</Button>}

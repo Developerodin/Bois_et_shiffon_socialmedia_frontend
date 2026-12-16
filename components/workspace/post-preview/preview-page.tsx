@@ -19,12 +19,13 @@ import { formatOf, isVertical, PREVIEWS } from "@/components/workspace/post-prev
 import { DRAFT_KEY, publishBlockers, readDraft, versionLabel, type Device, type PreviewResponse, type PreviewView, type SavedVersion } from "@/components/workspace/post-preview/types";
 import { mediaFailure, usePostPreview } from "@/components/workspace/post-preview/use-post-preview";
 import { BriefSection, type Brief } from "@/components/workspace/post-review/brief-section";
+import { MakeMain, makeMainCall, type MadeMain } from "@/components/workspace/make-main";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import { CHANNEL_LABEL, channelIcon, STATUS_LABEL } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
-import { CHANNEL_SPEC, type SpecChannel } from "@/shared";
+import { CHANNEL_SPEC, postedLength, type SpecChannel } from "@/shared";
 
 const DEVICES: { id: Device; label: string }[] = [{ id: "mobile", label: "Mobile" }, { id: "desktop", label: "Desktop" }, { id: "expanded", label: "Expanded" }];
 const deviceOf = (raw: string | null): Device => DEVICES.find((d) => d.id === raw)?.id ?? "mobile";
@@ -83,7 +84,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   const expanded = device === "expanded" && !vertical;
   const account = data ? previewAccount(data, accountParam) : null;
   const name = account?.displayName ?? data?.brandName ?? "";
-  const label = versionLabel(saved, unsaved);
+  const label = versionLabel(saved, unsaved, data?.versions ?? []);
   const canEdit = !!item && !unsaved && editorRefusal(item, perms) === null;
 
   async function copy(text: string, done: string, refused: string) {
@@ -105,7 +106,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
         </Link>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
-            <h1 className="text-xl font-semibold leading-7 break-words">{item ? `Preview: ${item.title}` : "Post preview"}</h1>
+            <h1 id="pv-title" tabIndex={-1} className="text-xl font-semibold leading-7 break-words focus-visible:outline-none">{item ? `Preview: ${item.title}` : "Post preview"}</h1>
             {item && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                 <Channel aria-hidden className="size-4 shrink-0" />
@@ -165,7 +166,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
           {saved && !saved.latest && (
             <p role="status" className="flex items-start gap-2.5 rounded-inset border border-border bg-muted px-4 py-3 text-sm">
               <History aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <span>v{saved.version} is not what publishes: v{data.versions[0]?.version} is the latest draft{saved.state === "approvedEarlier" ? ", and v" + saved.version + "'s approval no longer holds" : ""}.</span>
+              <span>v{saved.version} is not what publishes: v{data.versions[0]?.version} is the latest draft.</span>
             </p>
           )}
           {unsaved && (
@@ -188,7 +189,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
               <PostCanvas phone={device === "mobile" || vertical} className="border-0 bg-accent sm:px-4 sm:py-4" data={data} view={view} name={name} device={device} failed={failed} onFailed={onFailed} nonce={nonce} />
             </div>
             <div className={cn("min-w-0", expanded ? "@min-[700px]/pv:col-start-2 @min-[700px]/pv:row-start-2" : "@min-[700px]/pv:col-start-2 @min-[700px]/pv:row-start-2 @min-[1000px]/pv:col-start-3 @min-[1000px]/pv:row-start-1")}>
-              <DetailsPanel base={base} data={data} view={view} saved={saved} unsaved={unsaved} byHand={CHANNEL_SPEC[item.channel as SpecChannel]?.provider === null} />
+              <DetailsPanel base={base} data={data} view={view} saved={saved} unsaved={unsaved} byHand={CHANNEL_SPEC[item.channel as SpecChannel]?.provider === null} onMadeMain={() => (v ? set("v", null) : retry())} />
             </div>
           </div>
         </>
@@ -235,7 +236,7 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
         <label className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           Version
           <select className={select} value={String(data.version?.version ?? latest)} onChange={(e) => onVersion(Number(e.target.value) === latest ? null : e.target.value)}>
-            {data.versions.map((x) => <option key={x.version} value={x.version}>v{x.version} · {versionLabel({ state: x.state, latest: x.version === latest }, false).text}</option>)}
+            {data.versions.map((x) => <option key={x.version} value={x.version}>v{x.version} · {versionLabel({ ...x, latest: x.version === latest }, false, data.versions).text}</option>)}
           </select>
         </label>
       )}
@@ -259,7 +260,8 @@ const COUNTED: readonly string[] = ["X_POST"];
 export function textCount(channel: string, text: string): { n: number; max: number; over: boolean } | null {
   const max = CHANNEL_SPEC[channel as SpecChannel]?.text.max;
   if (!max || !COUNTED.includes(channel)) return null;
-  return { n: text.length, max, over: text.length > max };
+  const n = postedLength(channel, text);
+  return { n, max, over: n > max };
 }
 
 type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
@@ -333,7 +335,7 @@ const BARE = "[&>section]:border-t-0 [&>section]:pt-0";
  * Everything the simulation doesn't show, in tabs: the version's facts; its text as it posts; and, with the review
  * panel's own parts, the brief, the quality check and the timeline (read when their tab is first opened).
  */
-function DetailsPanel({ base, data, view, saved, unsaved, byHand }: { base: string; data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
+function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeMain }: { /** An older version was made the main one: read the preview again. */ onMadeMain: () => void; base: string; data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
   const [tab, setTab] = useState<Tab>("details");
   const { id } = data.item;
   // The brief and the check aren't in the preview's answer: the post itself is read for them, once.
@@ -361,16 +363,16 @@ function DetailsPanel({ base, data, view, saved, unsaved, byHand }: { base: stri
   ) : post.latest?.check ? (
     <div className="flex flex-col gap-3">
       {(unsaved || (saved && saved.version !== post.latest.version)) && <p className="text-xs text-muted-foreground">These are for v{post.latest.version}, the latest saved draft, not the version shown here.</p>}
-      <QualityCheck check={post.latest.check} />
+      <QualityCheck check={post.latest.check} optional={post.latest.checkOptional} />
     </div>
   ) : (
-    <p className="text-sm text-muted-foreground">Not checked yet. The quality check runs after the draft is written.</p>
+    <p className="text-sm text-muted-foreground">{post.latest?.checkOptional ? "Not checked. Quality check is optional for posts you write." : "Not checked yet. The quality check runs after the draft is written."}</p>
   );
   return (
     <aside aria-label="About this preview" className={cn(CARD, "flex min-w-0 flex-col gap-3")}>
       <PillTabs size="sm" tabs={TABS} current={tab} onPick={setTab} idPrefix="pv" label="Post details" />
       <div role="tabpanel" id={`pv-panel-${tab}`} aria-labelledby={`pv-tab-${tab}`} className="min-w-0">
-        {tab === "details" ? <Facts data={data} view={view} saved={saved} unsaved={unsaved} byHand={byHand} /> : tab === "content" ? <Content channel={data.item.channel} view={view} /> : tab === "history" ? <PostHistory base={base} data={data} /> : loadedPost}
+        {tab === "details" ? <Facts data={data} view={view} saved={saved} unsaved={unsaved} byHand={byHand} /> : tab === "content" ? <Content channel={data.item.channel} view={view} /> : tab === "history" ? <PostHistory base={base} data={data} onMadeMain={unsaved ? undefined : onMadeMain} /> : loadedPost}
       </div>
     </aside>
   );
@@ -392,26 +394,42 @@ function Content({ channel, view }: { channel: string; view: PreviewView | null 
   );
 }
 
-/** Its versions, newest first, then the post's steps. */
-function PostHistory({ base, data }: { base: string; data: PreviewResponse }) {
+/** Its versions, newest first (the first is the main one), then the post's steps. `onMadeMain`: absent on an unsaved edit. */
+export function PostHistory({ base, data, onMadeMain }: { base: string; data: PreviewResponse; onMadeMain?: () => void }) {
+  const latest = data.versions[0]?.version ?? 0;
+  // What the latest one is a copy of is the main version already.
+  const copyOf = data.versions[0]?.from ?? null;
+  const make = async (from: number) => {
+    const { madeMain } = await request<{ madeMain?: MadeMain }>(`${base}/content/${encodeURIComponent(data.item.id)}`, { method: "POST", body: JSON.stringify(makeMainCall(latest, from)) });
+    onMadeMain?.();
+    return madeMain;
+  };
   return (
     <div className="flex flex-col gap-4">
       {data.versions.length > 0 && (
         <section aria-labelledby="pv-versions">
           <h2 id="pv-versions" className="text-sm font-semibold">Versions</h2>
           <ul className="mt-2 flex flex-col gap-1.5 text-sm">
-            {data.versions.map((x, n) => <li key={x.version} className="flex justify-between gap-3"><span>v{x.version}</span><span className="text-muted-foreground">{versionLabel({ state: x.state, latest: n === 0 }, false).text}</span></li>)}
+            {data.versions.map((x, n) => (
+              <li key={x.version} className="flex flex-col items-start gap-1.5">
+                <span className="flex w-full justify-between gap-3">
+                  <span>v{x.version}{n === 0 && data.versions.length > 1 && <span className="font-medium"> · Main version</span>}{x.from != null && <span className="text-muted-foreground"> · taken from v{x.from}</span>}</span>
+                  <span className="text-right text-muted-foreground">{versionLabel({ ...x, latest: n === 0 }, false, data.versions).text}</span>
+                </span>
+                {n > 0 && onMadeMain && data.canMakeMain && x.version !== copyOf && <MakeMain from={x.version} latest={latest} focusId="pv-title" onMake={() => make(x.version)} />}
+              </li>
+            ))}
           </ul>
         </section>
       )}
-      <div className={BARE}><PostTimeline base={base} itemId={data.item.id} refreshKey={data.item.status} /></div>
+      <div className={BARE}><PostTimeline base={base} itemId={data.item.id} refreshKey={`${data.item.status}:${latest}`} /></div>
     </div>
   );
 }
 
 /** Version, media, readiness (the server's own words), quality, approval and the planned date in the brand's zone. */
 function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; view: PreviewView | null; saved: SavedVersion | null; unsaved: boolean; byHand: boolean }) {
-  const label = versionLabel(saved, unsaved);
+  const label = versionLabel(saved, unsaved, data.versions);
   const r = view?.readiness ?? null;
   const { status } = data.item;
   const blocked = publishBlockers(status, view).length;
@@ -434,7 +452,7 @@ function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; 
         <Row icon={blocked ? Ban : Send} term="Publishing">
           {!r ? <span className="text-muted-foreground">Judged on the latest draft only.</span> : publishing}
         </Row>
-        {!unsaved && <Row icon={ShieldCheck} term="Quality">{saved?.quality ? QUALITY[saved.quality] ?? saved.quality : "Not checked yet"}</Row>}
+        {!unsaved && <Row icon={ShieldCheck} term="Quality">{saved?.quality ? saved.checkOptional && saved.quality !== "PASS" ? "Suggestions" : QUALITY[saved.quality] ?? saved.quality : saved?.checkOptional ? "Optional, not checked" : "Not checked yet"}</Row>}
         <Row icon={UserRoundCheck} term="Approval">{label.text}</Row>
         <Row icon={CalendarDays} term="Planned for">{plannedFor(data, zone)}</Row>
         {data.attempts?.map((a) => (

@@ -8,7 +8,7 @@ import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { cn } from "@/lib/utils";
-import { CAPTION_LIMITS, CHANNEL_TEXT_MAX } from "@/shared";
+import { CAPTION_LIMITS, CHANNEL_TEXT_MAX, postedLength } from "@/shared";
 
 /** The text a post is sent with (the post view's `posted`): a Pin also has its title and link, cut as Pinterest takes them. */
 export type Posted = { text: string; title?: string; link?: string | null };
@@ -86,7 +86,7 @@ const BY_HAND = ["LINKEDIN_POST", "X_POST"];
 export function ChannelPostPreview({ channel, posted }: { channel: string; posted: Posted }) {
   const pin = channel === "PINTEREST_PIN";
   const limit = pin ? CAPTION_LIMITS.pinDescriptionMax : (CHANNEL_TEXT_MAX as Record<string, number>)[channel];
-  const n = posted.text.length;
+  const n = postedLength(channel, posted.text);
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
       <p className="text-xs font-medium text-muted-foreground">As it posts on {CHANNEL_LABEL[channel] ?? channel}</p>

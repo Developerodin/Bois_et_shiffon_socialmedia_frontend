@@ -67,7 +67,7 @@ export function QualityOverview({ base, agent }: DrawerOutputsProps) {
             </div>
             <p className="text-sm">
               {c.blocked
-                ? `Next: fix ${c.blocked} blocked ${c.blocked === 1 ? "draft" : "drafts"} (Outputs). Blocked drafts never go to approval.`
+                ? `Next: fix ${c.blocked} blocked ${c.blocked === 1 ? "draft" : "drafts"} (Outputs), or let an approver decide on ${c.blocked === 1 ? "it" : "them"}.`
                 : c.awaitingApproval
                   ? `Next: ${c.awaitingApproval} ${c.awaitingApproval === 1 ? "post awaits" : "posts await"} your approval.`
                   : c.toCheck
@@ -120,7 +120,7 @@ function PostRow({ base, perms, item, open, onToggle, onOpenPost, fmt, children,
       {/* One open at a time: QualityCheck's heading id is fixed. */}
       {open && item.latest?.check && (
         <div className="rounded-lg border border-border p-3">
-          <QualityCheck check={item.latest.check} />
+          <QualityCheck check={item.latest.check} optional={item.latest.checkOptional} />
         </div>
       )}
     </li>
@@ -159,8 +159,8 @@ function Section({ id, title, count, note, children }: { id: string; title: stri
 
 /**
  * Quality's Outputs: the drafts waiting for the check (what its card counts), then review: A blocked drafts (each blocking check with its note, Fix with the Creator for this
- * post), B posts that passed and await approval, C those that passed with notes. Groups come from the same queue the
- * workflow strip counts, the nearest dates first, narrowed to one channel by the filter. Blocked drafts are never offered for approval here.
+ * post), B posts that passed and await approval, C those that passed with notes, D those a person wrote. Groups come from the same queue the
+ * workflow strip counts, the nearest dates first, narrowed to one channel by the filter. Blocked drafts are never offered for approval here: that is decided in the post.
  */
 export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "content", pickPosts as (d: never) => ContentItem[]);
@@ -174,7 +174,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
   }, [all, channel]);
   const groups = useMemo(() => {
     const on = (posts: ContentItem[]) => (channel ? posts.filter((p) => p.channel === channel) : posts);
-    return all && { toCheck: on(all.toCheck), blocked: on(all.blocked), passed: on(all.passed), warnings: on(all.warnings) };
+    return all && { toCheck: on(all.toCheck), blocked: on(all.blocked), passed: on(all.passed), warnings: on(all.warnings), byPeople: on(all.byPeople) };
   }, [all, channel]);
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -217,7 +217,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
 
   const passed = groups ? (showAll ? groups.passed : groups.passed.slice(0, COLLAPSED)) : [];
   const toCheck = groups ? (allToCheck ? groups.toCheck : groups.toCheck.slice(0, COLLAPSED)) : [];
-  const empty = groups && !groups.toCheck.length && !groups.blocked.length && !groups.passed.length && !groups.warnings.length;
+  const empty = groups && !groups.toCheck.length && !groups.blocked.length && !groups.passed.length && !groups.warnings.length && !groups.byPeople.length;
 
   return (
     <div className="flex flex-col pb-4">
@@ -245,7 +245,7 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
           </Section>
         )}
         {groups && groups.blocked.length > 0 && (
-          <Section id="q-blocked-h" title="Blocked drafts" count={groups.blocked.length} note="These need fixes before they can go to approval.">
+          <Section id="q-blocked-h" title="Blocked drafts" count={groups.blocked.length} note="These need fixes, or an approver who decides on them in the post.">
             {groups.blocked.map((p) => {
               const s = sent.get(p.id);
               const waiting = !!s && s.version === (p.latest?.version ?? 0);
@@ -302,6 +302,13 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
               <PostRow key={p.id} base={base} perms={perms} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost} fmt={fmt}>
                 <Findings item={p} level="warn" />
               </PostRow>
+            ))}
+          </Section>
+        )}
+        {groups && groups.byPeople.length > 0 && (
+          <Section id="q-people-h" title="Written by people, awaiting approval" count={groups.byPeople.length} note="The quality check is optional for these.">
+            {groups.byPeople.map((p) => (
+              <PostRow key={p.id} base={base} perms={perms} item={p} open={open === p.id} onToggle={() => toggle(p.id)} onOpenPost={onOpenPost} fmt={fmt} />
             ))}
           </Section>
         )}

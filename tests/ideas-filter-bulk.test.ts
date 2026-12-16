@@ -54,6 +54,8 @@ describe("filterGroupText", () => {
     expect(filterGroupText({ status: "history", platforms: [], kind: "expired" })).toBe("History · Window passed");
     expect(filterGroupText({ status: "review", platforms: [], q: "linen", format: ["reel"], timing: "evergreen", signal: "product_fit", fresh: "new" })).toBe("To review · “linen” · Reel · Found this week · Evergreen · Strong product fit");
     expect(filterGroupText({ status: "shortlisted", platforms: [] })).toBe("Shortlisted");
+    expect(filterGroupText({ status: "review", platforms: [], product: "p1" }, "Oak chair")).toBe("To review · Oak chair");
+    expect(filterGroupText({ status: "review", platforms: [], product: "p1" })).toBe("To review · One product");
   });
 });
 

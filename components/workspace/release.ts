@@ -66,7 +66,7 @@ export function publishBlocker(c: PublishCheck): string | null {
   }
   if (c.uploading) return "Wait for the upload to finish.";
   if (c.noVideo) return "This reel has no video yet. Choose one above: it makes a new draft that needs approval before it can publish.";
-  if (c.photosAdded) return "Save the added pictures first. The new draft needs the quality check and approval before it can publish.";
+  if (c.photosAdded) return "Save the added pictures first. The new draft needs approval before it can publish.";
   if (c.shortBy) return c.minImages > 1 ? `This carousel needs ${c.shortBy} more picture${c.shortBy === 1 ? "" : "s"}. Add them above as a new draft.` : "This post needs a picture. Add it above as a new draft.";
   if (c.imageCount < c.minImages) return c.minImages > 1 ? `Add at least ${c.minImages} images.` : "Add an image.";
   if (c.imageCount > c.maxImages) return c.maxImages ? `Use at most ${c.maxImages} image${c.maxImages === 1 ? "" : "s"}.` : "Reels take a video, not images.";
@@ -222,6 +222,9 @@ export function afterShow(
   const typed = current.note.trim() !== "" && current.note !== current.startNote;
   return { startNote, note: typed ? current.note : startNote, switchPick: null, keptFor: null, confirmReject: false };
 }
+
+/** What a save that keeps the words leads to: an agent's draft is checked again, a person's goes to approval. */
+export const afterSave = (checkOptional?: boolean) => (checkOptional ? "it needs approval again" : "it goes through the quality check and needs approval again");
 
 /** decide's fields for a pin: its version and, when the server listed one, its packageHash (the server refuses another draft's, "approval.stale"). */
 export const pinFields = (pin: ApprovalPin) => ({ version: pin.version, ...(pin.packageHash ? { packageHash: pin.packageHash } : {}) });

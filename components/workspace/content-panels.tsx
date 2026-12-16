@@ -44,7 +44,7 @@ import { blockingFindings, NeedsAttention, personOnly } from "@/components/works
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
-import { agentDoing, agentsAtWork, isHandReel, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
+import { agentDoing, agentsAtWork, isBlockedDraft, isHandReel, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { IdeaCard } from "@/components/agents/drawer/idea-card";
@@ -152,6 +152,8 @@ export type ContentItem = {
     /** The draft's pictures, signed for an hour; the first is the cover (a studio reel's first scene). */
     photoUrls?: string[];
     byPerson: boolean;
+    /** A person wrote these words: the quality check is optional and only advice; older servers omit it. */
+    checkOptional?: boolean;
     check: { overall: "PASS" | "WARN" | "BLOCKER"; results: CheckResult[] } | null;
     review: { verdict: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"; note: string | null } | null;
   } | null;
@@ -541,7 +543,7 @@ const pickFiltered = (d: FilteredAnswer) => d;
 export const statusText = (i: ContentItem) =>
   i.publishIssue
     ? PUBLISH_ISSUE[i.publishIssue]
-    : i.latest?.check?.overall === "BLOCKER" && i.status === "DRAFT_REVIEW"
+    : isBlockedDraft(i)
       ? i.needsAttention ? "Needs attention" : "Needs fixes"
       : (STATUS_LABEL[i.status] ?? i.status);
 
@@ -687,7 +689,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // The same dialog, opened from an empty day in Month, set to that day (newPostTime; a day that is over starts undated).
   const [dayNewPost, setDayNewPost] = useState<{ at: string | null } | null>(null);
   // A zone that can't be read isn't guessed: the calendar's days depend on it.
-  const monthFill = useLockedHeight(view === "month");
+  const monthFill = useHeightWithCardClosed(month);
   if (brand.failed) return <LoadFailed what="the business's time zone" onRetry={brand.retry} className="p-4" />;
   if (view === "track" && brandZone !== undefined) {
     return <TrackView base={base} perms={perms} zones={brand.zones} selectedId={selectedId ?? null} onOpen={onOpen} onOpenIdeas={onOpenIdeas} viewSwitch={viewSwitch} actions={<>{planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}{newPost}</>} notice={zoneNotice} strip={strip} />;
@@ -873,8 +875,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
       // A column that fills the card, so the month grid can take the height that is left.
       <div className="flex flex-1 flex-col @container/cal">
         {/* Owner 2026-12-14: opening the workflow card below must not squeeze the grid, so the grid's column keeps the
-            height it had on first layout (useLockedHeight) and the card opens below it, the page scrolling instead. */}
-        <div ref={monthFill.ref} style={monthFill.style} className="flex flex-1 flex-col">
+            height it has with the card closed (useHeightWithCardClosed) and the card opens below it, the page scrolling instead. */}
+        <div ref={monthFill} className="flex flex-1 flex-col">
         {filters}
         {zoneNotice}
         {channelPills}
@@ -895,7 +897,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
           onAgents={perms.includes("agents.run") ? setDayAgents : undefined}
         />
         </div>
-        {strip}
+        <div>{strip}</div>
         <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => !o && setDayAgents(null)} />
         <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => !o && setDayNewPost(null)} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} />
       </div>
@@ -1306,7 +1308,7 @@ function nextStep(i: ContentItem, noVideo: boolean): Step | null {
   const step = agentStep(i);
   if (isHandReel(i) && (i.status === "PLANNED" || i.status === "BRIEF_READY")) return { text: "Write the caption, then add your video. The agents don't make reels.", edit: "Write the caption" };
   if (isHandReel(i) && noVideo && i.latest && EDITABLE.includes(i.status))
-    return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : { text: "Next: add your video. It is checked again with the video, then goes to approval.", video: true };
+    return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : { text: i.latest.checkOptional ? "Next: add your video. Then it can be approved." : "Next: add your video. It is checked again with the video, then goes to approval.", video: true };
   if (isHandReel(i) && step?.agent?.key === "creator") return { text: step.text, edit: step.edit };
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
@@ -1731,7 +1733,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
         ...(previewKind(item) !== "none" ? [{ id: "preview-h", label: "Preview" }] : []),
         { id: item.channel === "INSTAGRAM_STORY" ? "story-h" : "draft-h", label: "Content" },
         { id: "brief-h", label: "Brief" },
-        ...(item.latest?.check || release ? [{ id: "checks-h", label: "Checks" }] : []),
+        ...(item.latest?.check || item.latest?.checkOptional || release ? [{ id: "checks-h", label: "Checks" }] : []),
         { id: "release-h", label: "Publish" },
         ...(release && (release.decisions.length || release.attempts.length || release.photoRemovals?.length) ? [{ id: "history-h", label: "History" }] : []),
         ...(timelineShown ? [{ id: "timeline-h", label: "Timeline" }] : []),
@@ -1867,10 +1869,10 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
 
           <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} />
 
-          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} />
+          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canApprove={perms.includes("content.approve") && !editPaused} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} onChanged={reload} />
 
 
-          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER"} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
+          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER" && !item.latest.checkOptional} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
 
           {/* Last, after the approvals and posting tries: the post's steps from idea to published and the agents' runs. */}
           <PostTimeline base={base} itemId={item.id} refreshKey={`${item.status}:${item.latest?.version ?? 0}:${item.latest?.check?.overall ?? ""}`} onShown={setTimelineShown} needsPerson={item.status === "BLOCKED" || (item.status === "DRAFT_REVIEW" && !!item.needsAttention)} />
@@ -1881,30 +1883,46 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
 }
 
 /**
- * Keeps an element at least as tall as it was laid out, so a sibling that grows later (the Month view's workflow card)
- * pushes the page down instead of squeezing it. Measured again, unlocked first, when the window is resized.
- * Ceiling: a card already open on first load is measured with it open (the grid starts shorter); good enough for a
- * card that starts collapsed in Month.
+ * Keeps an element as tall as the page leaves it with the workflow card after it (its next sibling) closed, so opening
+ * that card pushes the page down instead of squeezing the month. Measured in one go (card body hidden, height read, both
+ * put back, nothing painted in between) when the month changes, the window is resized, or the card's header comes in or
+ * changes height (its "Next" line arrives with the counts), and not while the card opens or closes.
+ * Ceiling: a page that gets shorter another way (the unsaved bar) is measured again only on the next of those.
  */
-function useLockedHeight(active: boolean) {
+function useHeightWithCardClosed({ y, m }: { y: number; m: number }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const [h, setH] = useState<number | null>(null);
   useEffect(() => {
-    if (!active || !el) return;
-    let frame = 0;
+    const card = el?.nextElementSibling;
+    if (!el || !card) return;
+    const main = el.closest("main");
+    const header = () => card.querySelector<HTMLElement>("button[aria-expanded]");
+    let seen = header()?.offsetHeight ?? 0;
     const measure = () => {
-      setH(null);
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setH(el.offsetHeight));
+      const body = header()?.nextElementSibling as HTMLElement | null | undefined;
+      const scrolled = main?.scrollTop ?? 0;
+      el.style.minHeight = "";
+      if (body) body.style.display = "none";
+      const h = el.offsetHeight;
+      if (body) body.style.display = "";
+      el.style.minHeight = `${h}px`;
+      if (main) main.scrollTop = scrolled;
     };
     measure();
+    const ro = new ResizeObserver(() => {
+      const h = header()?.offsetHeight ?? 0;
+      if (h === seen) return;
+      seen = h;
+      measure();
+    });
+    ro.observe(card);
     window.addEventListener("resize", measure);
     return () => {
-      cancelAnimationFrame(frame);
+      ro.disconnect();
       window.removeEventListener("resize", measure);
+      el.style.minHeight = "";
     };
-  }, [active, el]);
-  return { ref: setEl, style: active && h ? { minHeight: h } : undefined };
+  }, [el, y, m]);
+  return setEl;
 }
 
 /**

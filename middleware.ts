@@ -29,9 +29,11 @@ export function contentSecurityPolicy(nonce: string, storageOrigin?: string): st
 
 // Set here rather than in next.config.ts headers(): the nonce is new per request and the image bakes no env.
 // Report-only, and there is no report endpoint yet: browsers log violations to the console only.
+// Never set Content-Security-Policy here: Next copies the middleware's response headers onto the request it renders from
+// and reads the script nonce from that one first, so a policy without the nonce leaves every script without it. The one
+// enforced policy (frame-ancestors) is in next.config.ts.
 function withSecurityHeaders(res: NextResponse, policy: string): NextResponse {
   res.headers.set("X-Frame-Options", "DENY");
-  res.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
   res.headers.set("Content-Security-Policy-Report-Only", policy);
   return res;
 }

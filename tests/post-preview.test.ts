@@ -5,6 +5,8 @@ import { readDraft, versionLabel } from "@/components/workspace/post-preview/typ
 const route = { workspaceId: "w", brandId: "b", postId: "p" };
 const draft = { ...route, baseVersion: 3, channel: "INSTAGRAM_POST", body: { caption: "x" }, savedAt: "2026-12-08T10:00:00Z" };
 
+const VERSIONS = [{ version: 3, state: "none" as const }, { version: 1, state: "approvedEarlier" as const }];
+
 describe("Post Preview", () => {
   it("re-signs once after a media error, then shows the placeholder", () => {
     expect(mediaFailure(false)).toBe("resign");
@@ -12,12 +14,16 @@ describe("Post Preview", () => {
   });
 
   it("labels versions: approved and publishing, approved earlier, not approved, unsaved", () => {
-    expect(versionLabel({ state: "approvedCurrent", latest: true }, false).text).toBe("Approved, publishes");
-    expect(versionLabel({ state: "approvedEarlier", latest: false }, false).text).toBe("Approved earlier, superseded");
-    expect(versionLabel({ state: "none", latest: true }, false).text).toBe("Not approved");
-    expect(versionLabel({ state: "none", latest: false }, false).text).toBe("Older draft, not approved");
+    expect(versionLabel({ version: 3, state: "approvedCurrent", latest: true }, false, VERSIONS).text).toBe("Approved, publishes");
+    expect(versionLabel({ version: 1, state: "approvedEarlier", latest: false }, false, VERSIONS).text).toBe("On hold: v3 is newer");
+    expect(versionLabel({ version: 3, state: "none", latest: true }, false, VERSIONS).text).toBe("Not approved");
+    expect(versionLabel({ version: 1, state: "none", latest: false }, false, VERSIONS).text).toBe("Older draft, not approved");
+    // The latest is a copy of it: on hold unless the copy kept its approval.
+    const copy = (state: "approvedCurrent" | "none") => versionLabel({ version: 1, state: "approvedEarlier", latest: false }, false, [{ version: 4, state, from: 1 }]).text;
+    expect(copy("approvedCurrent")).toBe("Approval kept in v4");
+    expect(copy("none")).toBe("On hold: v4 is newer");
     // An unsaved draft is never labelled saved or approved, whatever version it was based on.
-    expect(versionLabel({ state: "approvedCurrent", latest: true }, true).text).toBe("Unsaved");
+    expect(versionLabel({ version: 3, state: "approvedCurrent", latest: true }, true, VERSIONS).text).toBe("Unsaved");
   });
 
   it("takes an unsaved draft only for this route's workspace, brand and post", () => {

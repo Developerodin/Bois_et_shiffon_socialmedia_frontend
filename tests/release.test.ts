@@ -124,7 +124,7 @@ describe("adding pictures a fixed draft lacks", () => {
   });
   it("blocks Publish while added pictures wait to be saved as a new draft", () => {
     const ok: PublishCheck = { needsBoard: false, boards: [], boardId: "", uploading: false, imageCount: 2, minImages: 2, maxImages: 10, allHttps: true, later: false, runAt: "", now: new Date() };
-    expect(publishBlocker({ ...ok, photosAdded: true })).toBe("Save the added pictures first. The new draft needs the quality check and approval before it can publish.");
+    expect(publishBlocker({ ...ok, photosAdded: true })).toBe("Save the added pictures first. The new draft needs approval before it can publish.");
     expect(publishBlocker({ ...ok, photosAdded: false })).toBeNull();
   });
 });

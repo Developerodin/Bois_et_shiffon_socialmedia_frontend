@@ -70,7 +70,7 @@ describe("Quality drawer lists", () => {
   });
 
   it("gives empty groups for no posts", () => {
-    expect(qualityGroups([])).toEqual({ toCheck: [], blocked: [], passed: [], warnings: [] });
+    expect(qualityGroups([])).toEqual({ toCheck: [], blocked: [], passed: [], warnings: [], byPeople: [] });
   });
 
   it("counts the check state across the posts", () => {

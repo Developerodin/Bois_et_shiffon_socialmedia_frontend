@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
     // React ids and made the top bar's menus (Radix trigger ids) fail hydration. Nothing in production uses it.
     devtoolSegmentExplorer: false,
   },
+  // Refuses framing. Here and not in middleware.ts, which would hide the script nonce from Next (see withSecurityHeaders there).
+  async headers() {
+    return [{ source: "/((?!api/).*)", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }] }];
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${SERVER_URL}/api/:path*` }];
   },

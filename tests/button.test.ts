@@ -17,6 +17,9 @@ describe("Button", () => {
     expect(buttonVariants({ size: "md" })).toMatch(/\bh-11 px-5\b/);
     expect(buttonVariants({ size: "lg" })).toMatch(/\bh-12 px-6\b/);
   });
+  it.each(["default", "destructive", "secondary"] as const)("%s is flat", (variant) => {
+    expect(buttonVariants({ variant })).not.toContain("shadow");
+  });
   it("outline: a flat white button with the --control edge", () => {
     const c = buttonVariants({ variant: "outline" });
     expect(c).toContain("border border-control bg-card");

@@ -47,21 +47,24 @@ export function planLabel(ideas: readonly Idea[], selected: ReadonlySet<string>,
 
 export const ideaNoun = (n: number) => (n === 1 ? "idea" : "ideas");
 
-type Post = { id: string; status: string; studio?: boolean; latest?: { check?: { overall?: string } | null } | null };
+type Post = { id: string; status: string; studio?: boolean; latest?: { check?: { overall?: string } | null; checkOptional?: boolean } | null };
 
 /**
  * Quality's groups, from the same queue the workflow strip counts (stageQueue("quality")): unchecked drafts, blocked drafts, then the
- * posts awaiting approval split into clean passes and passes with notes (WARN), so the two never overlap.
+ * posts awaiting approval split into those a person wrote (their check is optional, so they passed nothing), clean
+ * passes and passes with notes (WARN), so no two overlap.
  */
 export function qualityGroups<P extends Post>(posts: readonly P[]) {
   const q = stageQueue("quality", posts);
   const of = (key: (typeof q)[number]["key"]) => q.find((g) => g.key === key)?.posts ?? [];
-  const awaiting = of("awaitingApproval");
+  const waiting = of("awaitingApproval");
+  const awaiting = waiting.filter((p) => !p.latest?.checkOptional);
   return {
     toCheck: of("toCheck"),
     blocked: of("blocked"),
     passed: awaiting.filter((p) => p.latest?.check?.overall !== "WARN"),
     warnings: awaiting.filter((p) => p.latest?.check?.overall === "WARN"),
+    byPeople: waiting.filter((p) => !!p.latest?.checkOptional),
   };
 }
 
