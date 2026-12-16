@@ -36,7 +36,10 @@ describe("redirectErrorMessage (?error= from Auth.js)", () => {
     expect(redirectErrorMessage("MissingCSRF")).toBe("Sign-in didn't complete. Try again.");
   });
   it("known errors keep their message", () => {
-    expect(redirectErrorMessage("disabled")).toBe("This account is suspended. Contact support to restore it.");
+    expect(redirectErrorMessage("AccessDenied")).toBe("Google sign-in was cancelled or not allowed for this account.");
+  });
+  it("a suspended account has no message: the report form takes the fields' place", () => {
+    expect(redirectErrorMessage("disabled")).toBeNull();
   });
   it("no error, no message", () => {
     expect(redirectErrorMessage(undefined)).toBeNull();

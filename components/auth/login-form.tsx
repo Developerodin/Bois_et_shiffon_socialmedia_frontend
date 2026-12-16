@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getProviders, getSession, signIn } from "next-auth/react";
 import { Loader2 } from "lucide-react";
+import { settingsApi } from "@/components/settings/api";
+import { useReport } from "@/components/support/report-form";
+import { SuspendedReport } from "@/components/support/suspended-report";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -16,7 +19,6 @@ const ERRORS: Record<string, string> = {
   unavailable: "We couldn't check your sign-in just now. Try again in a moment.",
   rate_limited: "Too many sign-in attempts. Wait 15 minutes and try again.",
   google_unverified: "Google didn't confirm this email address. Use a verified Google account or sign in with email.",
-  disabled: "This account is suspended. Contact support to restore it.",
   AccessDenied: "Google sign-in was cancelled or not allowed for this account.",
   OAuthAccountNotLinked: "This email already has an account. Sign in with email and password.",
   OAuthCallbackError: "Google sign-in didn't complete. Try again.",
@@ -25,12 +27,15 @@ const ERRORS: Record<string, string> = {
   Configuration: "Google sign-in couldn't finish. If this browser is signed in to another account, sign out of it first, then try again. If it keeps happening, ask an admin.",
 };
 
+/** The code for a suspended account, after the right password or Google: the report form takes the fields' place, not a message. */
+const SUSPENDED = "disabled";
+
 /**
  * The message for ?error= on the way back from Auth.js. Unknown values get a plain retry, never "wrong password".
  * Own keys only: ?error=constructor or __proto__ must not pick up Object.prototype's members (they crash the page).
  */
 export function redirectErrorMessage(error: string | undefined): string | null {
-  if (!error) return null;
+  if (!error || error === SUSPENDED) return null;
   return Object.hasOwn(ERRORS, error) ? ERRORS[error]! : "Sign-in didn't complete. Try again.";
 }
 
@@ -49,7 +54,7 @@ const buttonMotion = "transition-[color,background-color,border-color,transform]
 
 /**
  * The message for a failed credentials sign-in. Only a CredentialsSignin means "wrong email/password" (or a code the
- * server set on it: rate_limited, disabled); anything else, such as the database being unreachable, must not tell
+ * server set on it: rate_limited; `disabled` never gets here); anything else, such as the database being unreachable, must not tell
  * people their password is wrong.
  */
 export function loginMessage(result: { error?: string | null; code?: string | null }): string | null {
@@ -70,6 +75,12 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
   const [google, setGoogle] = useState(false);
   // The account this browser is still signed in to, when an error came back (see offerSignOut).
   const [signedInAs, setSignedInAs] = useState<string | null>(null);
+  const [suspended, setSuspended] = useState(error === SUSPENDED);
+  // Where the focus goes when the fields come back after the report form.
+  const [focusOn, setFocusOn] = useState<"email" | "password" | null>(null);
+  const report = useReport(settingsApi.reportSuspension, "For your safety this form closes after 30 minutes. Sign in again to send your message. With Google, copy it first: going there leaves this page.");
+  // Whose message it is, as far as a password told us: it must not go out under the next person's name.
+  const writer = useRef("");
 
   useEffect(() => {
     let live = true;
@@ -98,6 +109,16 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
     setMessage(null);
     try {
       const result = await signIn("credentials", { email, password, redirect: false });
+      if (result?.error === "CredentialsSignin" && result.code === SUSPENDED) {
+        const who = email.trim().toLowerCase();
+        if (writer.current && writer.current !== who) report.reset();
+        else report.clearProblem();
+        writer.current = who;
+        setPassword("");
+        setSuspended(true);
+        setPending(false);
+        return;
+      }
       if (!result || result.error) {
         setMessage(loginMessage(result ?? { error: "Configuration" }));
         setPending(false);
@@ -108,6 +129,31 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
       setMessage(ERRORS.unavailable);
       setPending(false);
     }
+  }
+
+  function showFields(focus: "email" | "password") {
+    // Read on the first render, so a reload would bring the form back.
+    const url = new URL(window.location.href);
+    url.searchParams.delete("error");
+    window.history.replaceState(null, "", url);
+    setMessage(null);
+    setFocusOn(focus);
+    setSuspended(false);
+  }
+
+  if (suspended) {
+    return (
+      <SuspendedReport
+        report={report}
+        onSignIn={() => showFields(email ? "password" : "email")}
+        onOther={() => {
+          report.reset();
+          writer.current = "";
+          setEmail("");
+          showFields("email");
+        }}
+      />
+    );
   }
 
   return (
@@ -161,6 +207,7 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
             name="email"
             type="email"
             required
+            autoFocus={focusOn === "email"}
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -174,6 +221,7 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
             name="password"
             placeholder="Your password"
             required
+            autoFocus={focusOn === "password"}
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
