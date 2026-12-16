@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from "lucide-react";
 import { LibraryPicker } from "@/components/library/library-picker";
 import { Button } from "@/components/ui/button";
@@ -61,14 +61,15 @@ export function notesAfter(notes: string, pictures: number, op: PictureOp): stri
 /**
  * The draft's pictures on the full-page editor: add from the brand's library, remove, and reorder with up and down
  * buttons (the first is the cover). Changes stay in the form until Save, which sends the ordered photoKeys with the
- * text as one new version (Quality and a fresh approval again).
+ * text as one new version (Quality and a fresh approval again). `most`: how many can be added when the post can grow past
+ * its channel's own most (an Instagram post becoming a carousel). `note`: what the editor says about them.
  */
-export function MediaManager({ channel, keys, previews, onChange, workspaceId, brandId }: { channel: string; keys: string[]; /** Signed links of the version's own pictures, by key; added ones get the library's. */ previews: Record<string, string>; onChange: (keys: string[], op: PictureOp) => void; workspaceId: string; brandId: string }) {
+export function MediaManager({ channel, keys, previews, onChange, workspaceId, brandId, most, note }: { most?: number; note?: ReactNode; channel: string; keys: string[]; /** Signed links of the version's own pictures, by key; added ones get the library's. */ previews: Record<string, string>; onChange: (keys: string[], op: PictureOp) => void; workspaceId: string; brandId: string }) {
   const spec = pictureSpec(channel);
   const [picking, setPicking] = useState(false);
   const [added, setAdded] = useState<Record<string, string>>({});
   if (!spec) return null;
-  const full = keys.length >= spec.max;
+  const full = keys.length >= (most ?? spec.max);
   const url = (k: string) => added[k] ?? previews[k];
   return (
     <section aria-labelledby="ed-media-h" className="flex flex-col gap-2">
@@ -84,6 +85,7 @@ export function MediaManager({ channel, keys, previews, onChange, workspaceId, b
         <p className="text-xs text-destructive">This channel needs at least {spec.min} picture{spec.min === 1 ? "" : "s"} before it can be scheduled.</p>
       )}
       {full && <p className="text-xs text-muted-foreground">Remove a picture to add another: this channel posts {spec.max} at most.</p>}
+      {note}
       {keys.length > 0 && (
         <ol className="flex flex-col gap-2" aria-label="Pictures, in posting order">
           {keys.map((k, n) => {

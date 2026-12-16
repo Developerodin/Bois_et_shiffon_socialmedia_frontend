@@ -127,6 +127,8 @@ export type ContentItem = {
   firstFrameUrl?: string | null;
   /** Made in the reels studio: its plan, video and caption are changed in Reels. */
   studio?: boolean;
+  /** The types a person can change this post to (an Instagram post: carousel, reel); empty, or missing from an older server: none offered. */
+  changeTypes?: string[];
   campaignId?: string | null;
   /** The campaign's name with the post, so an ended or archived one from an older month can still be named; older servers omit it. */
   campaign?: { id: string; name: string } | null;

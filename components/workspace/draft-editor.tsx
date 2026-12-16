@@ -9,7 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { captionMaxFor, CHANNEL_SPEC, hashtagLimitFor, postedLength, postText, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
-import { MadeForKids, PRIVACY_LABEL, tagList } from "@/components/workspace/youtube-post-fields";
+import { SegmentedRadios } from "@/components/ui/segmented-radios";
+import { ClipPreview, ClipUpload, MadeForKids, PRIVACY_LABEL, REEL_UPLOAD_TEXT, tagList } from "@/components/workspace/youtube-post-fields";
+import { FORMAT } from "@/lib/post-card";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import type { Posted } from "@/components/workspace/post-review/draft-section";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
@@ -47,8 +49,8 @@ export function DraftEditor(props: EditorProps) {
   return <TextDraftEditor {...props} />;
 }
 
-/** The editor's draft as typed (keys only, never links), for the Post Preview's Unsaved view; `baseVersion`: the version it edits. */
-export type UnsavedDraft = { baseVersion: number; body: Record<string, unknown> };
+/** The editor's draft as typed (keys only, never links), for the Post Preview's Unsaved view; `baseVersion`: the version it edits; `channel`: its new type, when changed. */
+export type UnsavedDraft = { baseVersion: number; channel?: string; body: Record<string, unknown> };
 
 type EditorProps = {
   url: string;
@@ -85,6 +87,10 @@ export function linkedProducts(item: Pick<ContentItem, "productIds" | "products"
 /** The hashtags as they post: each with one "#", as the counter counts them. */
 const asTags = (tags: string[]) => tags.map((h) => `#${h.replace(/^#*/, "")}`);
 
+/** "The video and the script stay on v3.": what the chosen type doesn't have comes off the new version only. */
+const staysOn = (parts: string[], version: number) =>
+  parts.length ? `The ${parts.join(" and the ")} ${parts.length > 1 || parts[0] === "slides" ? "stay" : "stays"} on v${version}.` : null;
+
 function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, library }: EditorProps) {
   const start = item.latest?.body ?? EMPTY;
   // The version this edit is based on, fixed when the editor opens: the item prop refreshes every few
@@ -101,14 +107,46 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   // The full page's pictures, in posting order (MediaManager); sent only when it shows them.
   const hadKeys = start.photoKeys ?? [];
   const [photoKeys, setPhotoKeys] = useState<string[]>(hadKeys);
-  const editsPictures = !!library && !!pictureSpec(item.channel);
+  // The post's type (Instagram: post, carousel, reel): the form follows the chosen one; sent as `channel` only when it
+  // changed. Fixed when the editor opens, as the version is.
+  const [savedType] = useState(item.channel);
+  const [types] = useState(() => (page && library && item.changeTypes?.length ? Object.keys(FORMAT).filter((c) => c === item.channel || item.changeTypes!.includes(c)) : []));
+  const [ch, setType] = useState(savedType);
+  const typeDirty = ch !== savedType;
+  const [typeNote, setTypeNote] = useState("");
+  // A video chosen while changing the post to a reel (a saved reel's own is changed on the post, not here).
+  const [clip, setClip] = useState<{ key: string; previewUrl: string; title: string } | null>(null);
+  const [uploading, setUploading] = useState(false);
+  // The pictures "Keep only the cover" took off: back again when the type changes back before saving.
+  const [beforeCover, setBeforeCover] = useState<string[] | null>(null);
+  const chooseType = (next: string) => {
+    setTypeNote("");
+    setType(next);
+    if (beforeCover && next !== "INSTAGRAM_POST") {
+      setPhotoKeys(beforeCover);
+      setBeforeCover(null);
+    }
+  };
+  const growsToCarousel = ch === "INSTAGRAM_POST" && types.includes("INSTAGRAM_CAROUSEL");
+  const spec = pictureSpec(ch);
+  const editsPictures = !!library && !!spec;
   // The full page's linked products (ProductPicker on the brand's catalogue), sent as productIds only when changed.
   const hadProducts = linkedProducts(item);
   const [products, setProducts] = useState<PickedProduct[]>(hadProducts);
   const productsDirty = !!library && (products.length !== hadProducts.length || products.some((p) => !hadProducts.some((h) => h.id === p.id)));
   const changePictures = (keys: string[], op: PictureOp) => {
     setPhotoKeys(keys);
-    if (item.channel !== "INSTAGRAM_CAROUSEL" || op.kind === "add") return;
+    if (beforeCover) {
+      // The pictures were cut to the cover and are changed again: the others' notes go with them.
+      setBeforeCover(null);
+      setSlides((s) => s.split("\n")[0]!);
+    }
+    if (op.kind === "add" && growsToCarousel && keys.length > 1) {
+      setType("INSTAGRAM_CAROUSEL");
+      setTypeNote(`Now a carousel: an Instagram post with ${CHANNEL_SPEC.INSTAGRAM_CAROUSEL.media.min} to ${CHANNEL_SPEC.INSTAGRAM_CAROUSEL.media.max} pictures.`);
+    }
+    // Also for a saved carousel shown as another type: its notes must still match if the type changes back.
+    if (![ch, savedType].includes("INSTAGRAM_CAROUSEL") || op.kind === "add") return;
     // A carousel's slide notes pair with their pictures by position, so every removal and move is applied to the notes
     // here and the slides sent always line up with the photoKeys sent. (Leaving a removal to the server's drop broke
     // once a move followed: the server drops only when the slides come back unchanged, so the stale notes were moved.)
@@ -125,7 +163,6 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const [discarding, setDiscarding] = useState(false);
   const captionRef = useRef<HTMLTextAreaElement>(null);
 
-  const ch = item.channel;
   // The channel's hashtag limit (CHANNEL_SPEC): Instagram refuses past it, elsewhere the counter only turns red.
   const tagLimit = hashtagLimitFor(ch);
   // Limits shared with server/content/rules.ts, New post and the publish check (Pinterest's is checked in rules only).
@@ -134,8 +171,9 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
     hook,
     caption,
     hashtags: hashtags.split(/[\s,]+/).filter(Boolean),
-    slides: slideLines(slides, ch),
-    script: lines(script),
+    // Changed to a type without them, the slides and the script come off the new version (the old one keeps them).
+    slides: typeDirty && ch !== "INSTAGRAM_CAROUSEL" ? [] : slideLines(slides, ch),
+    script: typeDirty && ch !== "INSTAGRAM_REEL" ? [] : lines(script),
     pinTitle,
     altText,
     // Only a pin has one; "" tells the server to take it off.
@@ -152,7 +190,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
     hook: start.hook ?? "",
     caption: start.caption ?? "",
     hashtags: (start.hashtags ?? []).join(" ").split(/[\s,]+/).filter(Boolean),
-    slides: slideLines((start.slides ?? []).join("\n"), ch),
+    slides: slideLines((start.slides ?? []).join("\n"), savedType),
     script: lines((start.script ?? []).join("\n")),
     pinTitle: start.pinTitle ?? "",
     altText: start.altText ?? "",
@@ -160,8 +198,21 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   };
   // Saved: no longer unsaved while the full page moves on (the drawer's editor unmounts instead).
   const [saved, setSaved] = useState(false);
-  const picturesDirty = editsPictures && JSON.stringify(photoKeys) !== JSON.stringify(hadKeys);
-  const dirty = !saved && (ytDirty || picturesDirty || productsDirty || JSON.stringify(body) !== JSON.stringify(startBody));
+  const picturesDirty = !!library && JSON.stringify(photoKeys) !== JSON.stringify(hadKeys);
+  const savedVideo = (start as { videoKey?: unknown }).videoKey;
+  const videoKey = typeDirty ? (ch === "INSTAGRAM_REEL" ? clip?.key : undefined) : typeof savedVideo === "string" ? savedVideo : undefined;
+  const tooMany = typeDirty && spec && photoKeys.length > spec.max ? (spec.max === 1 ? "An Instagram post takes 1 picture." : `An Instagram carousel takes ${spec.max} pictures at most.`) : null;
+  // What the chosen type doesn't have: what is saved stays on the old version; what was only typed here goes.
+  const slidesTyped = slides.trim() !== (start.slides ?? []).join("\n").trim();
+  const scriptTyped = script.trim() !== (start.script ?? []).join("\n").trim();
+  const leaves = {
+    video: typeDirty && savedType === "INSTAGRAM_REEL" && !!savedVideo,
+    script: typeDirty && ch !== "INSTAGRAM_REEL" && savedType === "INSTAGRAM_REEL" && !!start.script?.length,
+    slides: typeDirty && ch !== "INSTAGRAM_CAROUSEL" && savedType === "INSTAGRAM_CAROUSEL" && !!start.slides?.some((s) => s.trim()),
+  };
+  const lost = [...(typeDirty && ch !== "INSTAGRAM_REEL" && scriptTyped && script.trim() ? ["script"] : []), ...(typeDirty && ch !== "INSTAGRAM_CAROUSEL" && slidesTyped && slides.trim() ? ["slides"] : []), ...(ch !== "INSTAGRAM_REEL" && clip ? ["video"] : [])];
+  const leavesText = [staysOn((["video", "script", "slides"] as const).filter((k) => leaves[k]), baseVersion), lost.length ? `The ${lost.join(" and the ")} you added here won’t be saved with this type.` : null].filter(Boolean).join(" ");
+  const dirty = !saved && (typeDirty || ytDirty || picturesDirty || productsDirty || JSON.stringify(body) !== JSON.stringify(startBody));
 
   // Leaving the page with unsaved text asks first; the unsaved-changes bar can save it or close the editor.
   useUnsavedGuard(dirty, { label: "this draft", save: submit, discard: onCancel });
@@ -187,7 +238,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       setError(`Instagram allows ${tagLimit.max} hashtags at most.`);
       return false;
     }
-    const pictureProblem = editsPictures ? picturesProblem(ch, photoKeys, hadKeys) : null;
+    const pictureProblem = tooMany ?? (editsPictures ? picturesProblem(ch, photoKeys, hadKeys) : null);
     if (pictureProblem) {
       setError(pictureProblem);
       return false;
@@ -197,8 +248,9 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
     try {
       // A draft that names no pictures yet (the first one written here, or an older one) names none from now on: only
       // the approved version's pictures can be published, and pictures are added to it as a new draft.
-      const pictures = editsPictures ? { photoKeys } : item.latest?.body.photoKeys === undefined ? { photoKeys: [] } : {};
-      await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, body: { ...body, ...pictures, ...(productsDirty ? { productIds: products.map((p) => p.id) } : {}), ...(youtube ? { youtube } : {}) } }) });
+      // Pictures changed just before the type became a reel are sent too: the first is its calendar cover.
+      const pictures = editsPictures || picturesDirty ? { photoKeys } : item.latest?.body.photoKeys === undefined ? { photoKeys: [] } : {};
+      await request(url, { method: "POST", body: JSON.stringify({ action: "edit", version: baseVersion, ...(typeDirty ? { channel: ch } : {}), body: { ...body, ...pictures, ...(typeDirty && videoKey ? { videoKey } : {}), ...(productsDirty ? { productIds: products.map((p) => p.id) } : {}), ...(youtube ? { youtube } : {}) } }) });
       setSaved(true);
       onSaved();
       return true;
@@ -229,8 +281,46 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
           Saving makes v{baseVersion + 1}, which needs a fresh approval.
         </p>
       )}
+      {types.length > 0 && (
+        <section aria-labelledby="ed-type-h" className="flex flex-col gap-2">
+          <h2 id="ed-type-h" className="text-sm font-medium">Type</h2>
+          <SegmentedRadios label="Type" name="ed-type" value={ch} onChange={chooseType} options={types.map((value) => ({ value, label: FORMAT[value]! }))} disabled={uploading || pending} />
+          <p role="status" className="text-xs text-muted-foreground empty:hidden">{typeNote}</p>
+          {leavesText && <p className="text-xs text-muted-foreground">{leavesText}</p>}
+        </section>
+      )}
+      {typeDirty && ch === "INSTAGRAM_REEL" && (
+        <section aria-labelledby="ed-video-h" className="flex flex-col gap-2 text-sm">
+          <h2 id="ed-video-h" className="font-medium">Video</h2>
+          {clip ? (
+            <ClipPreview url={clip.previewUrl} title={clip.title} onChange={() => setClip(null)} />
+          ) : (
+            <>
+              <p className="text-xs text-muted-foreground">You can save the reel and add its video later. It can&rsquo;t be approved without one.</p>
+              <ClipUpload base={brandBase(library!.workspaceId, library!.brandId)} kind="reel" help={`${REEL_UPLOAD_TEXT}.`} onClip={(c) => setClip({ key: c.key!, previewUrl: c.previewUrl, title: c.title })} onBusy={setUploading} />
+            </>
+          )}
+          {photoKeys.length > 0 && <p className="text-xs text-muted-foreground">Your pictures aren&rsquo;t posted with a reel. The first one is its cover in the calendar.</p>}
+        </section>
+      )}
       {editsPictures && library && (
-        <MediaManager channel={ch} keys={photoKeys} previews={Object.fromEntries(hadKeys.map((k, n) => [k, item.latest?.photoUrls?.[n] ?? ""]).filter(([, u]) => u))} onChange={changePictures} workspaceId={library.workspaceId} brandId={library.brandId} />
+        <MediaManager
+          most={growsToCarousel ? CHANNEL_SPEC.INSTAGRAM_CAROUSEL.media.max : undefined}
+          note={
+            tooMany ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs text-destructive">{tooMany}</p>
+                {ch === "INSTAGRAM_POST" && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setBeforeCover(photoKeys); setPhotoKeys(photoKeys.slice(0, 1)); }}>Keep only the cover</Button>
+                )}
+              </div>
+            ) : ch === "INSTAGRAM_CAROUSEL" && photoKeys.length === 1 && types.includes("INSTAGRAM_POST") ? (
+              <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => chooseType("INSTAGRAM_POST")}>Make it a post</Button>
+            ) : growsToCarousel && photoKeys.length === 1 ? (
+              <p className="text-xs text-muted-foreground">Add another picture to make it a carousel.</p>
+            ) : null
+          }
+          channel={ch} keys={photoKeys} previews={Object.fromEntries(hadKeys.map((k, n) => [k, item.latest?.photoUrls?.[n] ?? ""]).filter(([, u]) => u))} onChange={changePictures} workspaceId={library.workspaceId} brandId={library.brandId} />
       )}
       {library && (
         <section aria-labelledby="ed-products-h" className="flex flex-col gap-2">
@@ -305,7 +395,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
         </div>
       )}
       </div>
-      {preview && <div className={cn("min-w-0 lg:sticky lg:top-4", page && "rounded-card border border-card-line bg-surface-canvas p-3 sm:p-4")}>{preview(posted, { baseVersion, body: { ...body, hashtags: asTags(body.hashtags), photoKeys, ...(typeof (start as { videoKey?: unknown }).videoKey === "string" ? { videoKey: (start as { videoKey?: unknown }).videoKey } : {}), ...(youtube ? { youtube } : {}) } })}</div>}
+      {preview && <div className={cn("min-w-0 lg:sticky lg:top-4", page && "rounded-card border border-card-line bg-surface-canvas p-3 sm:p-4")}>{preview(posted, { baseVersion, ...(typeDirty ? { channel: ch } : {}), body: { ...body, hashtags: asTags(body.hashtags), photoKeys, ...(videoKey ? { videoKey } : {}), ...(youtube ? { youtube } : {}) } })}</div>}
       </div>
       {error && (
         <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
@@ -314,7 +404,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
         </p>
       )}
       <div className={cn("flex flex-wrap items-center gap-2", page && "sticky bottom-0 z-10 -mx-4 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6", page && "pr-[max(1rem,var(--assistant-fab-w,0px))] sm:pr-[max(1.5rem,var(--assistant-fab-w,0px))]")}>
-        <Button type="submit" className={cn(page && "min-h-11")} disabled={pending || !dirty}>{pending ? "Saving…" : `Save as v${baseVersion + 1}`}</Button>
+        <Button type="submit" className={cn(page && "min-h-11")} disabled={pending || uploading || !dirty}>{pending ? "Saving…" : `Save as v${baseVersion + 1}`}</Button>
         <Button
           type="button"
           variant="ghost"

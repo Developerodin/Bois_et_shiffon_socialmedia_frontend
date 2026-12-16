@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
  * Segments for 2–4 choices (Product | Fashion, a filter), or up to 6 with `scrollable`: native radios in labels, so arrow
  * keys move and the group is one tab stop.
  */
-export function SegmentedRadios<T extends string>({ label, name, value, onChange, options, size = "default", variant = "accent", scrollable = false }: {
+export function SegmentedRadios<T extends string>({ label, name, value, onChange, options, size = "default", variant = "accent", scrollable = false, disabled }: {
   /** The group's name for screen readers (the pills say the rest). */
   label: string;
   name: string;
@@ -21,6 +21,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
   variant?: "accent" | "solid";
   /** Too many pills for a narrow row: the group scrolls sideways instead of overflowing (pills keep their size). */
   scrollable?: boolean;
+  disabled?: boolean;
 }) {
   const row = useRef<HTMLFieldSetElement>(null);
   // A chosen pill outside a scrolled row (a link that sets the filter) is brought to its middle. The row's own scrollLeft,
@@ -36,6 +37,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
   return (
     <fieldset
       ref={row}
+      disabled={disabled}
       className={cn(
         "flex gap-1 self-start rounded-control bg-background p-1",
         // relative: the sr-only radios (absolutely placed) stay inside the scroller instead of widening the page.
