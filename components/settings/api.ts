@@ -316,8 +316,6 @@ export const settingsApi = {
   setCurrencyRate: (body: SetCurrencyRateBody) => request<AdminCurrencyRates>("/api/v1/admin/rates", json("POST", body)),
   personAction: (userId: string, action: AdminPersonAction) => request<AdminPersonActionResult>(`/api/v1/admin/people/${encodeURIComponent(userId)}/${action}`, { method: "POST" }),
   reportProblem: (body: SupportRequestBody) => request<{ ok: true }>("/api/v1/support-requests", json("POST", body)),
-  /** A suspended person's: the browser adds the proof sign-in gave it. */
-  reportSuspension: (message: string) => request<{ ok: true }>("/api/v1/auth/suspended-report", json("POST", { message })),
   resolveRequest: (id: string) => request<{ ok: true }>(`/api/v1/admin/requests/${encodeURIComponent(id)}/resolve`, { method: "POST" }),
   setWorkspacePlan: (workspaceId: string, planId: string | null) => request<AdminPlanResult>(`/api/v1/admin/workspaces/${encodeURIComponent(workspaceId)}/plan`, json("POST", { planId } satisfies AdminPlanRequest)),
   aiModels: () => request<AiModelSettings>("/api/v1/ai-models"),

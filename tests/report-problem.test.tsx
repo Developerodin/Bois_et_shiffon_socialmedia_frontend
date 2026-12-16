@@ -55,6 +55,7 @@ describe("the dialog", () => {
     send();
     const button = screen.getByRole("button", { name: "Sending…" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
+    expect(box().readOnly).toBe(true); // words added now would go with the rest, unsent
     fireEvent.submit(box().form!);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0]![0]).toBe("/api/v1/support-requests");
@@ -65,7 +66,7 @@ describe("the dialog", () => {
     done(answer(200, { ok: true }));
     await waitFor(() => expect(dialog.textContent).toContain("Your message was sent.Our team will read it. We don’t answer by e-mail."));
     const close = within(dialog).getAllByRole("button", { name: "Close" })[0]!;
-    expect(document.activeElement).toBe(close);
+    await waitFor(() => expect(document.activeElement).toBe(close));
     fireEvent.click(close);
     // The next one starts empty.
     fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
@@ -209,6 +210,16 @@ describe("a suspended person on the sign-in page", () => {
     stub(() => answer(401));
     form();
     await signInAs("ana@example.com");
+    write("my words");
+    send();
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in again" }));
+    await signInAs("ben@example.com");
+    expect(box().value).toBe("");
+  });
+
+  it("doesn't hand the text of the one Google sent back to the next who signs in with a password", async () => {
+    stub(() => answer(401));
+    form("disabled");
     write("my words");
     send();
     fireEvent.click(await screen.findByRole("button", { name: "Sign in again" }));

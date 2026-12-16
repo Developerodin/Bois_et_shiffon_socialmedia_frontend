@@ -61,7 +61,7 @@ export default async function AdminRequestsPage({ searchParams }: { searchParams
                 {/* Their text as it is: no HTML, no Markdown, no links. */}
                 <p dir="auto" className="max-w-prose text-sm whitespace-pre-wrap break-words">{r.message}</p>
                 {open ? (
-                  <RequestActions request={r} />
+                  <RequestActions request={{ id: r.id, person: r.person, canReactivate: r.canReactivate }} />
                 ) : (
                   <p className="text-xs text-muted-foreground">Resolved <Ago at={r.resolvedAt} />{r.resolvedBy ? ` by ${r.resolvedBy}` : null}</p>
                 )}

@@ -64,7 +64,7 @@ export function ReportForm({ report, label, hint, wide = false, instead }: { rep
     >
       <Field label={label} hint={hint} error={report.problem ? <span role="alert">{report.problem.message}</span> : undefined}>
         {({ id, describedBy, invalid }) => (
-          <Textarea ref={box} id={id} name="message" dir="auto" rows={5} required value={report.text} onChange={(e) => report.setText(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined} />
+          <Textarea ref={box} id={id} name="message" dir="auto" rows={5} required readOnly={report.sending} value={report.text} onChange={(e) => report.setText(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined} />
         )}
       </Field>
       {instead ?? (

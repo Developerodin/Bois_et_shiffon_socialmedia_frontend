@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getProviders, getSession, signIn } from "next-auth/react";
 import { Loader2 } from "lucide-react";
-import { settingsApi } from "@/components/settings/api";
+import { request } from "@/components/settings/api";
 import { useReport } from "@/components/support/report-form";
 import { SuspendedReport } from "@/components/support/suspended-report";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,10 @@ const ERRORS: Record<string, string> = {
   // because this browser is still signed in as someone else.
   Configuration: "Google sign-in couldn't finish. If this browser is signed in to another account, sign out of it first, then try again. If it keeps happening, ask an admin.",
 };
+
+/** A suspended person's message: the browser adds the proof sign-in gave it. Not in settingsApi, which would bring every settings call to the sign-in page. */
+const reportSuspension = (message: string) =>
+  request<{ ok: true }>("/api/v1/auth/suspended-report", { method: "POST", body: JSON.stringify({ message }) });
 
 /** The code for a suspended account, after the right password or Google: the report form takes the fields' place, not a message. */
 const SUSPENDED = "disabled";
@@ -78,9 +82,9 @@ export function LoginForm({ next, error, expired, notice }: { next: string; erro
   const [suspended, setSuspended] = useState(error === SUSPENDED);
   // Where the focus goes when the fields come back after the report form.
   const [focusOn, setFocusOn] = useState<"email" | "password" | null>(null);
-  const report = useReport(settingsApi.reportSuspension, "For your safety this form closes after 30 minutes. Sign in again to send your message. With Google, copy it first: going there leaves this page.");
-  // Whose message it is, as far as a password told us: it must not go out under the next person's name.
-  const writer = useRef("");
+  const report = useReport(reportSuspension, "For your safety this form closes after 30 minutes. Sign in again to send your message. With Google, copy it first: going there leaves this page.");
+  // Whose message it is: it must not go out under the next person's name. Google doesn't tell this page who came back.
+  const writer = useRef(error === SUSPENDED ? "google" : "");
 
   useEffect(() => {
     let live = true;

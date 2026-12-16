@@ -80,15 +80,17 @@ export function useRailTip(enabled: boolean) {
     window.clearTimeout(timer.current);
     setTip(null);
   };
+  /** React also hands the wrapper the events of a dialog opened from inside it, which sits elsewhere on the page. */
+  const within = (e: { currentTarget: HTMLElement; target: EventTarget }) => e.currentTarget.contains(e.target as Node);
   /** Spread on the element around the link or button. */
   const tipFor = (label: string) =>
     enabled
       ? {
-          onPointerEnter: (e: PointerEvent<HTMLElement>) => e.pointerType !== "touch" && show(label, e.currentTarget),
+          onPointerEnter: (e: PointerEvent<HTMLElement>) => e.pointerType !== "touch" && within(e) && show(label, e.currentTarget),
           onPointerLeave: later,
           // A click opens a menu or a page: the name has done its job, and must not sit over the menu.
           onPointerDown: hide,
-          onFocus: (e: FocusEvent<HTMLElement>) => e.target.matches(":focus-visible") && show(label, e.currentTarget),
+          onFocus: (e: FocusEvent<HTMLElement>) => within(e) && e.target.matches(":focus-visible") && show(label, e.currentTarget),
           onBlur: hide,
         }
       : {};

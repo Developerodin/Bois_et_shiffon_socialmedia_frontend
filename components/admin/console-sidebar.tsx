@@ -6,7 +6,7 @@ import { Activity, Building2, ChartColumn, Coins, Cpu, CreditCard, Inbox, Layout
 import { ConsoleAccountMenu } from "@/components/admin/console-account-menu";
 import { usePendingHref } from "@/components/nav/nav-progress";
 import type { AccountPerson } from "@/components/shell/account-trigger";
-import { badgeLabel } from "@/components/shell/notification-bell";
+import { badgeLabel } from "@/lib/badge-label";
 import { navRow, navRowOff, navRowOn, SHELL_STROKE } from "@/components/shell/icon";
 import { NavSheet, RailCollapseButton, RailFrame, RailLogo, useRailTip, useSidebarCollapsed } from "@/components/shell/rail";
 import { CONSOLE_NAV, consoleNavFor } from "@/lib/console-nav";

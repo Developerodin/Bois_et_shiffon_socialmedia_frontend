@@ -17,18 +17,11 @@ import { JOB_INTERVALS } from "@/components/workspace/use-job";
 import { useMediaQuery } from "@/lib/media-query";
 import { UntilHydrated } from "@/components/shell/until-hydrated";
 import { brandBase, listsCare, notificationsApi, onTasksChanged } from "@/lib/tasks-api";
+import { badgeLabel } from "@/lib/badge-label";
 import { cn } from "@/lib/utils";
 import { navigate, samePage, taskHref } from "@/lib/workspace-view";
 
-/** The server counts unread up to 100; past 99 the badge says so instead of a number it doesn't know. */
-const CAP = 100;
 const POLL_MS = JOB_INTERVALS.tasks[0][1];
-
-/** The badge's text: null (no badge) at 0, "99+" at the server's cap. */
-export function badgeLabel(count: number): string | null {
-  if (count <= 0) return null;
-  return count >= CAP ? "99+" : String(count);
-}
 
 /** How many notices a bell row counts for: its group's count, except a workflow's row, which is one line of news. */
 export const noticesIn = (n: Pick<NotificationDto, "kind" | "count">) => (n.kind === "WORKFLOW" ? 1 : n.count);
@@ -335,7 +328,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
               Notifications
               {headerCount > 0 ? (
                 <span className="rounded-full bg-primary px-2 text-xs font-semibold leading-5 text-primary-foreground">
-                  {headerCount >= CAP ? "99+" : headerCount}
+                  {badgeLabel(headerCount)}
                   <span className="sr-only"> unread</span>
                 </span>
               ) : null}

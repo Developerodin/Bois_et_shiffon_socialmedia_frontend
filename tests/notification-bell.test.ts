@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BellBadge, badgeLabel, noticesIn, notificationTarget } from "@/components/shell/notification-bell";
+import { BellBadge, noticesIn, notificationTarget } from "@/components/shell/notification-bell";
+import { badgeLabel } from "@/lib/badge-label";
 import { notificationText, workflowNoticeText } from "@/components/shell/notification-item";
 import { notificationMeta, type NotificationDto } from "@/shared";
 
