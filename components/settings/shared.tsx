@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiError, errorMessage } from "@/components/settings/api";
+import { rememberFocus } from "@/components/settings/return-focus";
 import { liveCause } from "@/lib/known-problem";
 import { bothTimes, type Zones } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
@@ -85,6 +86,7 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   onConfirm,
   onCloseAutoFocus,
+  returnFocus,
   confirmVariant = "destructive",
   confirmDisabled = false,
   children,
@@ -100,6 +102,12 @@ export function ConfirmDialog({
   onConfirm: () => Promise<void>;
   /** Where focus goes when it closes; preventDefault() to place it yourself (a dialog opened from code has no trigger to return to). */
   onCloseAutoFocus?: (event: Event) => void;
+  /**
+   * For a confirm opened from code (no trigger for Radix to return to): when it closes, focus goes back to the control
+   * that opened it, or to `fallbackId` if that one is gone. `removed`: confirming takes the opener's row away, so focus
+   * goes to the next row instead, else to this heading (rememberFocus). Not with onCloseAutoFocus.
+   */
+  returnFocus?: { fallbackId: string; removed?: string };
   /** The confirm button's look: red for a loss of access or data (the default), ink for a step that loses nothing. */
   confirmVariant?: "destructive" | "default";
   /** Nothing to confirm yet (a choice still to make in `children`). */
@@ -109,12 +117,18 @@ export function ConfirmDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
 
   async function run() {
     setBusy(true);
     setError(null);
     try {
       await onConfirm();
+      if (returnFocus?.removed) {
+        // Now, while the row is still there; nothing more on close.
+        restoreFocus.current?.({ removed: returnFocus.removed });
+        restoreFocus.current = null;
+      }
       onOpenChange(false);
     } catch (err) {
       setError(errorMessage(err));
@@ -131,7 +145,11 @@ export function ConfirmDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent
+        // Radix calls this before it moves the focus in, so the opener still has it.
+        onOpenAutoFocus={returnFocus && (() => void (restoreFocus.current = rememberFocus(returnFocus.fallbackId)))}
+        onCloseAutoFocus={returnFocus ? () => void restoreFocus.current?.() : onCloseAutoFocus}
+      >
         {/* A long e-mail or name breaks instead of widening the dialog. */}
         <DialogHeader className="[overflow-wrap:anywhere]">
           <DialogTitle>{title}</DialogTitle>
@@ -386,11 +404,9 @@ export function SaveRow({ label, onSave, saving, canSave, showWhy, why, whyId, n
           {why}
         </p>
       )}
-      {note ? (
-        <p role={note.ok ? "status" : "alert"} className={note.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>
-          {note.text}
-        </p>
-      ) : null}
+      {/* Always mounted, so the first "Saved." is read out too; out of the row's layout while empty. */}
+      <p role="status" className={note?.ok ? "text-sm text-muted-foreground" : "sr-only"}>{note?.ok ? note.text : ""}</p>
+      {note && !note.ok ? <p role="alert" className="text-sm text-destructive">{note.text}</p> : null}
     </div>
   );
 }

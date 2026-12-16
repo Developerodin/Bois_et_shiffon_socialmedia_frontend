@@ -26,7 +26,8 @@ type Props = {
   /** members.read or roles.manage: may list who is affected. */
   canSeeHolders: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  /** `text`: what happened, for the tab to read out. */
+  onSaved: (text: string) => void;
 };
 
 type Draft = { name: string; description: string; selected: Set<string> };
@@ -106,7 +107,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
       } else {
         await settingsApi.createRole(workspaceId, { name: draft.name.trim(), description: draft.description.trim() || undefined, scope, permissions });
       }
-      onSaved();
+      onSaved(base ? `The role ${builtIn ? base.name : draft.name.trim()} was saved.` : `The role ${draft.name.trim()} was created.`);
       onClose();
     } catch (err) {
       setBusy(false);
@@ -116,7 +117,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
       }
       if (err instanceof ApiError && err.status === 404 && base) {
         toast({ title: "This role was deleted.", tone: "warning" });
-        onSaved();
+        onSaved("");
         onClose();
         return;
       }
@@ -140,6 +141,8 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
             <SheetDescription>Choose what people with this role may do.</SheetDescription>
           </SheetHeader>
           <form
+            id={`${id}-form`}
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col"
             // Enter in the permission search filters; it never saves.
             onKeyDown={(e) => {
@@ -222,6 +225,8 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
                         role="checkbox"
                         aria-checked={state}
                         disabled={givable.length === 0}
+                        // Off because every key under it is: the first one's line says why.
+                        aria-describedby={givable.length === 0 ? `${id}-${perms[0]!.key}-note` : undefined}
                         onClick={() => setSelected((s) => givable.forEach((p) => (state === "true" ? s.delete(p.key) : s.add(p.key))))}
                         className="mb-3 inline-flex items-center gap-2.5 text-sm font-medium disabled:opacity-60 pointer-coarse:min-h-11"
                       >
@@ -273,7 +278,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
               ) : null}
             </div>
             <div className="flex flex-col gap-2 border-t border-border px-6 py-4">
-              <p aria-live="polite" className="text-sm text-destructive empty:hidden">{error}</p>
+              <p role="alert" className="text-sm text-destructive empty:hidden">{error}</p>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>Cancel</Button>
                 <Button type="submit" disabled={busy || catalog.kind !== "ready" || !!theirs}>
@@ -287,6 +292,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
       <ConfirmDialog
         open={askDiscard}
         onOpenChange={setAskDiscard}
+        returnFocus={{ fallbackId: `${id}-form` }}
         title="Discard your changes to this role?"
         description="What you changed here won't be saved."
         confirmLabel="Discard"

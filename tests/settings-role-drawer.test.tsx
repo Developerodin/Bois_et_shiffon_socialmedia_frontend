@@ -63,6 +63,17 @@ describe("RoleDrawer", () => {
     expect((screen.getByLabelText(/Create tasks and edit your own/) as HTMLInputElement).disabled).toBe(true);
   });
 
+  it("Escape with unsaved changes asks; Keep editing puts the focus back in the field", async () => {
+    const { onClose } = open(role());
+    const name = await screen.findByLabelText("Name");
+    name.focus();
+    fireEvent.change(name, { target: { value: "Lead 2" } });
+    fireEvent.keyDown(name, { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("an editor who doesn't manage the workspace can't untick workspace.manage, nor clear it with the module checkbox", async () => {
     const manage: Permission = { key: "workspace.manage", category: "workspace", description: "Manage the workspace", scope: "WORKSPACE" };
     open(role({ scope: "WORKSPACE", permissions: ["workspace.manage"] }), ["roles.manage"], [...CATALOG, manage]);

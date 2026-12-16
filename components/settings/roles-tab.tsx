@@ -43,6 +43,8 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
     if (!v) restoreFocus.current?.();
   }
   const [deleting, setDeleting] = useState<Role | null>(null);
+  /** What just happened, for screen readers: the card itself shows it. */
+  const [said, setSaid] = useState("");
   const { state, reload } = roles;
 
   const seeHolders = can.has("members.read") || manage;
@@ -90,6 +92,7 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
 
   return (
     <SettingsTab>
+      <span role="status" className="sr-only">{said}</span>
       <LoadedSection
         id="roles"
         title="Roles"
@@ -123,7 +126,10 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
           onRetryCatalog={catalog.reload}
           canSeeHolders={seeHolders}
           onClose={() => setEditing(null)}
-          onSaved={reload}
+          onSaved={(text) => {
+            setSaid(text);
+            reload();
+          }}
         />
       ) : null}
       <ConfirmDialog
@@ -131,6 +137,7 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
         onOpenChange={(open) => {
           if (!open) setDeleting(null);
         }}
+        returnFocus={{ fallbackId: "settings-panel-roles", removed: "roles-h" }}
         title={deleting ? `Delete the role ${deleting.name}?` : "Delete role?"}
         description={
           deleting
@@ -143,6 +150,7 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
         onConfirm={async () => {
           if (!deleting) return;
           await settingsApi.deleteRole(workspaceId, deleting.id);
+          setSaid(`The role ${deleting.name} was deleted.`);
           reload();
         }}
       />

@@ -188,9 +188,8 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   const [busy, setBusy] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Connection | null>(null);
-  // The disconnect confirm opens from code (no trigger), so Radix can't put focus back on close: remember the opener.
-  const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
-  const changeFocus = useRef<ReturnType<typeof rememberFocus> | null>(null); // the same for a Change button
+  // Dialogs opened from code have no trigger for Radix to give the focus back to: remember the opener, for a Change button
+  const changeFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   const shopifyFocus = useRef<ReturnType<typeof rememberFocus> | null>(null); // and for the Shopify dialog
   const [shopifyOpen, setShopifyOpen] = useState(false);
   const [systemOpen, setSystemOpen] = useState(false);
@@ -442,12 +441,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                         {busy === c.provider ? "Opening…" : "Reconnect"}
                       </Button>
                     )}
-                    <Button size="sm" variant="ghost" aria-label={`Disconnect ${accountName(c)}`} onClick={() => {
-                      // On /connections there is no Settings panel to fall back to; after Cancel the opener is still there,
-                      // and after a disconnect focus goes to a neighbour row or the first group's heading (both pages have them).
-                      restoreFocus.current = rememberFocus("settings-panel-connections");
-                      setRemoving(c);
-                    }}>
+                    <Button size="sm" variant="ghost" aria-label={`Disconnect ${accountName(c)}`} onClick={() => setRemoving(c)}>
                       Disconnect
                     </Button>
                   </div>
@@ -480,20 +474,25 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     );
   };
 
+  const result = (b: NonNullable<typeof banner>) => (
+    <Notice
+      tone={b.kind}
+      announce={b.kind === "error"}
+      onDismiss={() => {
+        setShown(null);
+        setError(null);
+      }}
+    >
+      {b.text}
+      {b.kind === "ok" && shown?.names && " Agents can now use this account for this brand."}
+    </Notice>
+  );
+
   return (
     <SettingsTab>
-      {banner && (
-        <Notice
-          tone={banner.kind === "ok" ? "ok" : "error"}
-          onDismiss={() => {
-            setShown(null);
-            setError(null);
-          }}
-        >
-          {banner.text}
-          {banner.kind === "ok" && shown?.names && " Agents can now use this account for this brand."}
-        </Notice>
-      )}
+      {/* The status region is mounted before the result comes, so it is read out; out of the layout while there is none. */}
+      <div role="status" className={banner?.kind === "ok" ? undefined : "sr-only"}>{banner?.kind === "ok" ? result(banner) : null}</div>
+      {banner?.kind === "error" ? result(banner) : null}
       {/* From Analytics' link, before anything is connected. */}
       {!banner && picking && canManage && picks(picking) && state.kind === "ready" && !logins.length ? (
         <Notice onDismiss={() => setPicking(null)}>
@@ -519,11 +518,9 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
       </LoadedSection>
       <ConfirmDialog
         open={removing !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          setRemoving(null);
-          restoreFocus.current?.();
-        }}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        // Both pages that show this list have the first group's heading (/connections has no Settings panel).
+        returnFocus={{ fallbackId: FIRST_GROUP, removed: FIRST_GROUP }}
         title={`Disconnect ${removing ? accountName(removing) : ""}?`}
         description={
           removing?.provider === "SHOPIFY"
@@ -534,9 +531,6 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
         onConfirm={async () => {
           const c = removing!;
           const { cancelled } = await settingsApi.disconnect(workspaceId, brandId, c.id);
-          // The row goes away: focus its neighbour (or the heading) now, not the opener; nothing more on close.
-          restoreFocus.current?.({ removed: FIRST_GROUP });
-          restoreFocus.current = null;
           setGone((g) => new Set(g).add(c.id));
           setError(null);
           setShown({

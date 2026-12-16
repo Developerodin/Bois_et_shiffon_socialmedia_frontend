@@ -77,6 +77,8 @@ export function InvitationsTab({ workspaceId, can, roles }: Props) {
   const [resending, setResending] = useState<Invitation | null>(null);
   // The new link lives only here, for the dialog that shows it.
   const [sent, setSent] = useState<{ email: string; url: string; delivery: EmailDelivery } | null>(null);
+  /** What just happened, for screen readers: the row itself shows it. */
+  const [said, setSaid] = useState("");
   const date = (iso: string) => formatDate(iso, zones);
 
   // A page past the end (rows went away meanwhile): back to the last page.
@@ -152,14 +154,14 @@ export function InvitationsTab({ workspaceId, can, roles }: Props) {
                 {inv.invitedBy ? <p className="text-xs text-muted-foreground">by {inv.invitedBy}</p> : null}
               </div>,
               <span key="ends" className="text-foreground">{invitationEnds(inv, date)}</span>,
-              <div key="actions" className="flex justify-end gap-2">
+              <div key="actions" className="flex flex-wrap justify-end gap-2">
                 {inv.status === "PENDING" || inv.status === "EXPIRED" ? (
                   <Button variant="outline" size="sm" aria-label={`Resend the invitation to ${inv.email}`} onClick={() => openDialog(() => setResending(inv))}>
                     Resend
                   </Button>
                 ) : null}
                 {inv.status === "PENDING" ? (
-                  <Button variant="outline" size="sm" aria-label={`Revoke the invitation to ${inv.email}`} onClick={() => openDialog(() => setRevoking(inv))}>
+                  <Button variant="outline" size="sm" aria-label={`Revoke the invitation to ${inv.email}`} onClick={() => setRevoking(inv)}>
                     Revoke
                   </Button>
                 ) : null}
@@ -182,6 +184,7 @@ export function InvitationsTab({ workspaceId, can, roles }: Props) {
 
   return (
     <SettingsTab>
+      <span role="status" className="sr-only">{said}</span>
       <LoadedSection
         id="invitations"
         title="Invitations"
@@ -271,17 +274,16 @@ export function InvitationsTab({ workspaceId, can, roles }: Props) {
       />
       <ConfirmDialog
         open={revoking !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          setRevoking(null);
-          restoreFocus.current?.();
-        }}
+        onOpenChange={(open) => !open && setRevoking(null)}
+        // The row stays, or leaves a filtered list, but its Revoke button goes either way.
+        returnFocus={{ fallbackId: "settings-panel-invitations", removed: "invitations-h" }}
         title={revoking ? `Revoke the invitation to ${revoking.email}?` : ""}
         description={revoking ? `The link sent to ${revoking.email} will stop working.` : ""}
         confirmLabel="Revoke"
         onConfirm={async () => {
           if (!revoking) return;
           await settingsApi.revokeInvitation(workspaceId, revoking.id);
+          setSaid(`The invitation to ${revoking.email} was revoked.`);
           reload();
         }}
       />
