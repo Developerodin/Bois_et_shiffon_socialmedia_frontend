@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const list = vi.hoisted(() => ({ items: [] as unknown[], release: null as unknown }));
@@ -41,6 +41,21 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe("ContentView: the step line", () => {
+  it("says the steps and the one the post is at", () => {
+    open({ status: "AWAITING_APPROVAL", brief: null, opportunity: { title: "Oak care" }, latest: draft() });
+    const steps = within(screen.getByRole("list", { name: "Where this post is" })).getAllByRole("listitem");
+    expect(steps.map((s) => s.textContent)).toEqual(["Idea, done", "Planned, done", "Brief, done", "Draft, done", "Check, done", "Approval, now"]);
+    expect(steps.filter((s) => s.getAttribute("aria-current") === "step")).toEqual([steps[5]]);
+    expect(screen.getByText("Waiting for approval")).toBeTruthy();
+  });
+  it("adds what the post waits for, as Track does", () => {
+    open({ status: "PLANNED", brief: null });
+    expect(screen.getByText("Waiting for a brief")).toBeTruthy();
+    expect(screen.queryByText("Idea, done")).toBeNull();
+  });
 });
 
 describe("ContentView: a reel planned by hand", () => {

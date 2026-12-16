@@ -1,4 +1,5 @@
-import { channelsOf, isHandReel as isHandBrief, paidStoryUnwritten, postStage, POST_STAGES, toWriteByHand, type IdeaFacets, type PostStage, type PostStep, type StagedPost } from "@/shared";
+import type { Tone } from "@/lib/status";
+import { channelsOf, isHandReel as isHandBrief, paidStoryUnwritten, POST_PATH, postPlace, postStage, POST_STAGES, postStep, toWriteByHand, type IdeaFacets, type PostStage, type PostStep, type StagedPost } from "@/shared";
 
 /**
  * The body of a plain Run from the web (the agent drawer, the Overview, the agents board, the chat's Start): that agent
@@ -228,6 +229,26 @@ export const POST_STEP_LABEL: Record<PostStep, string> = {
   attention: "Needs fixes",
   rejected: "Rejected",
 };
+export const STEP_TONE: Record<PostStep, Tone> = { planned: "muted", brief: "muted", writing: "info", check: "info", awaiting: "info", approved: "good", scheduled: "info", published: "good", attention: "bad", rejected: "bad" };
+
+const LINE = { idea: "Idea", planned: "Planned", brief: "Brief", draft: "Draft", check: "Check", approval: "Approval" } as const;
+type LineKey = keyof typeof LINE;
+/** Where on the line each of Track's stages is; the ones after approval are past its end. */
+const LINE_AT: Partial<Record<PostStage, LineKey>> = { planned: "planned", brief: "brief", check: "check", awaiting: "approval" };
+/**
+ * An opened post's step line, read from Track's own rule (postStep, postPlace) and said in its words, so the two agree.
+ * No Idea step without an idea. Approved or later: every step is done and the words say the rest. Rejected or with a
+ * problem: at the step where it stopped. Cancelled: no steps, since nothing records how far it got.
+ * `writing`: a Creator run has the post now (the posts list says so; an older server doesn't: it reads as before its draft).
+ */
+export function postStepLine(p: StagedPost & { opportunity?: object | null; writing?: boolean }): { steps: { key: LineKey; label: string; state: "done" | "now" | "next" }[]; step: PostStep | null; words: string } {
+  if (p.status === "CANCELLED") return { steps: [], step: null, words: "Cancelled" };
+  const step = postStep(p, p.writing);
+  const keys = (Object.keys(LINE) as LineKey[]).filter((k) => k !== "idea" || p.opportunity);
+  const now = step === "writing" ? "draft" : LINE_AT[POST_PATH[postPlace(p.status)]!];
+  const at = now ? keys.indexOf(now) : keys.length;
+  return { steps: keys.map((key, i) => ({ key, label: LINE[key], state: i < at ? "done" : i === at ? "now" : "next" })), step, words: POST_STEP_LABEL[step] };
+}
 
 /**
  * The agent a post waits for, in words, for its card: only while an agent is next (the status badge says the rest:

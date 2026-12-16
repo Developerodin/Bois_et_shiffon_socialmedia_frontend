@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentDoing, agentsAtWork, nextAction, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, preselectedChannels, singleRunBody, stageFlag, stageHint, stageQueue, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
+import { agentDoing, agentsAtWork, nextAction, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, postStepLine, preselectedChannels, singleRunBody, stageFlag, stageHint, stageQueue, stageState, workflowCounts, type WorkflowCounts } from "@/lib/agent-workflow";
 
 const totals = (review: number, shortlisted: number, shortlistedFree: number) => ({ tabs: { review }, shortlisted, shortlistedFree });
 
@@ -183,5 +183,33 @@ describe("postStage (the calendar's agent stage)", () => {
     const now = Date.parse("2026-12-15T12:00:00Z");
     const run = (key: string, status: string, startedAt: string | null) => ({ key, lastRun: { status, startedAt } });
     expect(agentsAtWork([run("brief", "QUEUED", null), run("creator", "RUNNING", "2026-12-15T11:55:00Z"), run("quality", "RUNNING", "2026-12-15T11:00:00Z"), run("planner", "SUCCEEDED", null), { key: "scout", lastRun: null }], now)).toEqual(["brief", "creator"]);
+  });
+});
+
+describe("the opened post's step line", () => {
+  const line = (status: string, over: object = {}) => {
+    const l = postStepLine({ status, opportunity: { title: "Oak care" }, ...over });
+    return [l.steps.map((s) => (s.state === "done" ? `${s.label}+` : s.state === "now" ? `[${s.label}]` : s.label)).join(" "), l.words];
+  };
+  it("marks the step the post is at, in Track's words", () => {
+    expect(line("PLANNED")).toEqual(["Idea+ [Planned] Brief Draft Check Approval", "Planned"]);
+    expect(line("BRIEF_READY")).toEqual(["Idea+ Planned+ [Brief] Draft Check Approval", "Brief ready"]);
+    expect(line("BRIEF_READY", { writing: true })).toEqual(["Idea+ Planned+ Brief+ [Draft] Check Approval", "Creator is writing"]);
+    expect(line("DRAFT_REVIEW", { writing: true })[0]).toBe("Idea+ Planned+ Brief+ [Draft] Check Approval");
+    expect(line("DRAFT_REVIEW")).toEqual(["Idea+ Planned+ Brief+ Draft+ [Check] Approval", "Quality"]);
+    expect(line("AWAITING_APPROVAL")).toEqual(["Idea+ Planned+ Brief+ Draft+ Check+ [Approval]", "Waiting for approval"]);
+  });
+  it("has no Idea step for a post made by hand", () => {
+    expect(line("PLANNED", { opportunity: null })[0]).toBe("[Planned] Brief Draft Check Approval");
+  });
+  it("is past the last step once approved, and says what came after", () => {
+    const all = "Idea+ Planned+ Brief+ Draft+ Check+ Approval+";
+    expect([line("APPROVED"), line("SCHEDULED"), line("PUBLISHED"), line("REVIEWED")]).toEqual([[all, "Approved"], [all, "Scheduled"], [all, "Posted"], [all, "Posted"]]);
+    expect(line("APPROVED", { publishIssue: "FAILED" })).toEqual([all, "Needs fixes"]);
+  });
+  it("shows where a stopped post stopped, and no steps for a cancelled one", () => {
+    expect(line("DRAFT_REVIEW", { latest: { check: { overall: "BLOCKER" } } })).toEqual(["Idea+ Planned+ Brief+ Draft+ [Check] Approval", "Needs fixes"]);
+    expect(line("REJECTED")).toEqual(["Idea+ Planned+ Brief+ Draft+ Check+ [Approval]", "Rejected"]);
+    expect(line("CANCELLED")).toEqual(["", "Cancelled"]);
   });
 });
