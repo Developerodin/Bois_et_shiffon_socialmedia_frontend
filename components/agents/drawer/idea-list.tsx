@@ -647,7 +647,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
               Select visible
             </button>
           )}
-          {canDecide && tab !== "planned" && shownCount > 0 && <IdeasFilterBulk base={base} filter={filter} total={shownTotal} zone={zones.brand} onDone={filterDone} />}
+          {canDecide && tab !== "planned" && shownCount > 0 && <IdeasFilterBulk base={base} filter={filter} product={products.find((p) => p.id === filter.product)?.title} total={shownTotal} zone={zones.brand} onDone={filterDone} />}
           {filtered && (
             <button type="button" className="underline underline-offset-2 hover:text-foreground pointer-coarse:min-h-11" onClick={clearFilters}>
               Clear filters

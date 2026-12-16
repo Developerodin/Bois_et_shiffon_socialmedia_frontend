@@ -430,12 +430,15 @@ export const TAB_LABEL: Record<IdeaTab, string> = { review: "To review", shortli
 export const FRESH_LABEL: Record<IdeaFreshness, string> = { new: "Found this week", recent: "8 to 30 days old", stale: "Older than 30 days" };
 const word = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
 
-/** The group "All n matching" acts on, in words: the tab, then each filter set ("History · Window passed"). */
-export function filterGroupText(f: IdeasFilter): string {
+/**
+ * The group "All n matching" acts on, in words: the tab, then each filter set ("History · Window passed"). `product`:
+ * the product filter's title; without it (a filter kept from before, its ideas not loaded yet) "One product".
+ */
+export function filterGroupText(f: IdeasFilter, product?: string): string {
   const parts = [TAB_LABEL[f.status as IdeaTab] ?? word(f.status)];
   if (f.q) parts.push(`“${f.q}”`);
   if (f.platforms.length) parts.push(f.platforms.map(platformLabel).join(", "));
-  if (f.product) parts.push("One product");
+  if (f.product) parts.push(product ?? "One product");
   if (f.format?.length) parts.push(f.format.map(word).join(", "));
   if (f.fresh) parts.push(FRESH_LABEL[f.fresh]);
   if (f.timing === "evergreen") parts.push("Evergreen");
