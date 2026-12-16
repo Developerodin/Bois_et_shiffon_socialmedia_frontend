@@ -34,7 +34,7 @@ describe("isOverdue", () => {
 describe("isBlocked", () => {
   it("is BLOCKED, a blocker check or a publish issue", () => {
     expect(isBlocked(item({ status: "BLOCKED" }))).toBe(true);
-    expect(isBlocked(item({ latest: { check: { overall: "BLOCKER" } } }))).toBe(true);
+    expect(isBlocked(item({ status: "DRAFT_REVIEW", latest: { check: { overall: "BLOCKER" } } }))).toBe(true);
     expect(isBlocked(item({ publishIssue: "FAILED" }))).toBe(true);
     expect(isBlocked(item({ latest: { check: { overall: "WARN" } } }))).toBe(false);
     expect(isBlocked(item())).toBe(false);
