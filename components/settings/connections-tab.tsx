@@ -10,7 +10,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import {
-  ApiError,
   errorMessage,
   settingsApi,
   type Connection,
@@ -37,7 +36,6 @@ import { pollDelay } from "@/lib/sync-poll";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { formatter } from "@/lib/zoned-time";
-import { isConnectFailure, problemText, SYNC_PROVIDER } from "@/shared";
 
 const PURPOSE: Record<Provider, string> = {
   META: "Publish to your Facebook Pages and read Page insights.",
@@ -135,12 +133,6 @@ const FIRST_GROUP = "connections-group-0";
 /** An account as its buttons and the disconnect question name it. */
 const accountName = (c: Connection) => `${c.displayName}${c.accountId ? ` (${c.accountId})` : ""}`;
 
-/** Why connecting was refused: the known cause's sentence when the answer names one (`connectProblem`), else the server's message. */
-function connectErrorText(err: unknown, provider = "The platform", fallback?: string) {
-  const id = err instanceof ApiError ? (err.data as { connectProblem?: unknown } | null | undefined)?.connectProblem : undefined;
-  return (isConnectFailure(id) && problemText(id, provider)) || errorMessage(err, fallback);
-}
-
 /** Ad providers: listed only with the `ads` flag; Google Ads also only while the server has it switched on. */
 const shownProvider = (p: ProviderInfo, showAds: boolean) =>
   p.provider === "GOOGLE_ADS" ? showAds && p.configured : showAds || p.provider !== "META_ADS";
@@ -199,6 +191,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   // The disconnect confirm opens from code (no trigger), so Radix can't put focus back on close: remember the opener.
   const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   const changeFocus = useRef<ReturnType<typeof rememberFocus> | null>(null); // the same for a Change button
+  const shopifyFocus = useRef<ReturnType<typeof rememberFocus> | null>(null); // and for the Shopify dialog
   const [shopifyOpen, setShopifyOpen] = useState(false);
   const [systemOpen, setSystemOpen] = useState(false);
   // A login whose accounts are still to be chosen, and its provider. It stays in the URL until the list is closed, so a
@@ -296,7 +289,10 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   }
 
   async function connect({ provider, kind }: Pick<ProviderInfo, "provider" | "kind">) {
-    if (kind === "token") return setShopifyOpen(true);
+    if (kind === "token") {
+      shopifyFocus.current = rememberFocus(FIRST_GROUP);
+      return setShopifyOpen(true);
+    }
     setBusy(provider);
     setError(null);
     try {
@@ -308,7 +304,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
       const { url } = await settingsApi.startConnect(workspaceId, brandId, provider);
       window.location.assign(url); // full-page redirect to the provider's consent screen
     } catch (err) {
-      setError(connectErrorText(err));
+      setError(errorMessage(err));
       setBusy(null);
     }
   }
@@ -589,9 +585,13 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           brandId={brandId}
           askCart={state.kind === "ready" ? (state.data.providers.find((p) => p.provider === "SHOPIFY")?.askCart ?? null) : null}
           mcp={state.kind === "ready" ? (state.data.providers.find((p) => p.provider === "SHOPIFY")?.mcp ?? false) : false}
-          onClose={() => setShopifyOpen(false)}
+          onClose={() => {
+            setShopifyOpen(false);
+            shopifyFocus.current?.();
+          }}
           onConnected={(name, warning) => {
             setShopifyOpen(false);
+            shopifyFocus.current?.();
             setError(null);
             setShown({ kind: "ok", text: `Connected ${name}. Its products sync in a minute.${warning ? ` ${warning}` : ""}`, names: [name] });
             reload();
@@ -621,7 +621,7 @@ function SystemTokenDialog({ workspaceId, brandId, onClose, onConnected }: { wor
       setToken("");
       onConnected(connections.map((c) => c.displayName));
     } catch (err) {
-      setError(connectErrorText(err, SYNC_PROVIDER.META_ADS, "Couldn't use this token. Try again."));
+      setError(errorMessage(err, "Couldn't use this token. Try again."));
       setBusy(false);
     }
   }
@@ -693,7 +693,7 @@ function ShopifyDialog({
     try {
       await work();
     } catch (err) {
-      setError(connectErrorText(err, SYNC_PROVIDER.SHOPIFY_ORDERS, fallback));
+      setError(errorMessage(err, fallback));
       setBusy(false);
     }
   }

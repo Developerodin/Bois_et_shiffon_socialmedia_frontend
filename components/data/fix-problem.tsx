@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import type { PickProvider } from "@/components/settings/pick-source-dialog";
@@ -17,15 +17,17 @@ import { PROBLEM_LINKS, problemText, type AccountProblemId, type ProblemButton }
  * knownProblem knows; the caller shows the server's own words otherwise.
  * `provider` and `date`: the name and the day in the sentence. `asOf`: when the last sync ended, as text. `account`: which of several.
  * `pick`: the choice Connections opens for "choose". `onSync`, `onReconnect`: left out where the page can't do it
- * (Sync now isn't offered; Reconnect links to Connections). `children`: more words after the sentence.
+ * (Sync now isn't offered; Reconnect links to Connections). `adAccount`: finds the Meta ad account's id ("act_123") when
+ * the window opens, so Open Ads Manager opens that account. `children`: more words after the sentence.
  */
-export function FixProblem({ cause, provider, canManage, date, asOf, account, pick, syncing = false, onSync, onReconnect, className, children }: {
+export function FixProblem({ cause, provider, canManage, date, asOf, account, adAccount, pick, syncing = false, onSync, onReconnect, className, children }: {
   cause: AccountProblemId;
   provider: string;
   canManage: boolean;
   date?: string;
   asOf?: string;
   account?: string | null;
+  adAccount?: () => Promise<string | undefined>;
   pick?: PickProvider;
   syncing?: boolean;
   onSync?: () => void;
@@ -34,11 +36,26 @@ export function FixProblem({ cause, provider, canManage, date, asOf, account, pi
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [adsManager, setAdsManager] = useState<string>(PROBLEM_LINKS.adsManager.url);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const next = useRef<(() => void) | null>(null);
   const { steps, buttons } = knownProblem(cause) ?? { steps: [], buttons: [] };
   const text = problemText(cause, provider, date);
+  /** Done once the window has closed and the focus is back on its button: a dialog the action opens returns it there. */
   const closeThen = (action: () => void) => () => {
+    next.current = action;
     setOpen(false);
-    action();
+  };
+  const change = (to: boolean) => {
+    setOpen(to);
+    if (!to || !adAccount || !buttons.includes("adsManager")) return;
+    adAccount().then(
+      (id) => {
+        const digits = /^(?:act_)?(\d+)$/.exec(id ?? "")?.[1];
+        setAdsManager(digits ? `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${digits}` : PROBLEM_LINKS.adsManager.url);
+      },
+      () => setAdsManager(PROBLEM_LINKS.adsManager.url),
+    );
   };
 
   const shown = buttons.filter((b) => b !== "sync" || onSync);
@@ -49,7 +66,7 @@ export function FixProblem({ cause, provider, canManage, date, asOf, account, pi
     if (b === "reconnect" || b === "connections")
       return onReconnect ? <Button key={b} variant={variant} onClick={closeThen(onReconnect)}>Reconnect</Button> : <Link key={b} href="/connections" className={buttonVariants({ variant })}>Open Connections</Link>;
     return (
-      <a key={b} href={PROBLEM_LINKS[b].url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant })}>
+      <a key={b} href={b === "adsManager" ? adsManager : PROBLEM_LINKS[b].url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant })}>
         {PROBLEM_LINKS[b].label} <ExternalLink aria-hidden="true" />
         <span className="sr-only">(opens in a new tab)</span>
       </a>
@@ -57,7 +74,7 @@ export function FixProblem({ cause, provider, canManage, date, asOf, account, pi
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={change}>
       <p className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", className)}>
         <span>
           {text}
@@ -66,13 +83,20 @@ export function FixProblem({ cause, provider, canManage, date, asOf, account, pi
         </span>
         {steps.length && canManage ? (
           <DialogTrigger asChild>
-            <Button size="sm" variant="outline" className="text-foreground print:hidden">
+            <Button ref={trigger} size="sm" variant="outline" className="text-foreground print:hidden">
               How to fix it{account ? <span className="sr-only">: {account}</span> : null}
             </Button>
           </DialogTrigger>
         ) : null}
       </p>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          trigger.current?.focus();
+          next.current?.();
+          next.current = null;
+        }}
+      >
         <DialogHeader>
           <DialogTitle>How to fix it</DialogTitle>
           <DialogDescription className="font-medium text-foreground">{text}</DialogDescription>

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Clock, LoaderCircle, RefreshCw } from "lucide-react";
 import { FixProblem } from "@/components/data/fix-problem";
-import { ApiError, errorMessage, request } from "@/components/settings/api";
+import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import type { PickProvider } from "@/components/settings/pick-source-dialog";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,17 @@ function runSpan(startedAt: string | null | undefined, at: string, zones: Zones,
 
 /** The choice in Connections a kind's account or website is made in. */
 const PICK: Partial<Record<DataSourceKind, PickProvider>> = { SEARCH_CONSOLE: "GOOGLE", META_ADS: "META_ADS", GOOGLE_ADS: "GOOGLE_ADS" };
+
+/**
+ * The ad account a Meta Ads source reads, as its connection has it ("act_123"). The source's label is its connection's
+ * name: several of that name, or several and none of it, and nothing is guessed.
+ */
+async function adAccountOf(base: string, label: string | null | undefined): Promise<string | undefined> {
+  const { connections } = await request<{ connections: Connection[] }>(`${base}/connections`);
+  const meta = connections.filter((c) => c.provider === "META_ADS" && c.status !== "REVOKED");
+  const named = meta.filter((c) => c.displayName === label);
+  return (named.length === 1 ? named[0] : meta.length === 1 ? meta[0] : undefined)?.accountId;
+}
 
 /** A queued run due within this long reads "starts in a moment" rather than a time. */
 const SOON_MS = 30_000;
@@ -175,6 +186,7 @@ export function SyncedAt({ base, source, syncUrl, name, canManage, onChanged, ne
           canManage={canManage}
           asOf={clockIn(last!.at, zones, Date.now())}
           account={source.label}
+          adAccount={() => adAccountOf(base, source.label)}
           pick={PICK[source.kind]}
           syncing={busy || !!run}
           onSync={() => void sync()}

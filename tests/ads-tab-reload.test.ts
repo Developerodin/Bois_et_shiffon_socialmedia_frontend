@@ -66,7 +66,30 @@ it("a refused sync's window shows the stored cause without asking Meta, and Sync
   fireEvent.click(dialog.getByRole("button", { name: "Sync now" }));
   const asked = () => vi.mocked(fetch).mock.calls.map(([u, init]) => `${init?.method ?? "GET"} ${u}`);
   await waitFor(() => expect(asked().some((u) => u.startsWith("POST") && u.endsWith("/data-sources/meta-ads/sync"))).toBe(true));
-  expect(asked().some((u) => /meta-ads\/accounts|\/connections/.test(u))).toBe(false);
+  expect(asked().some((u) => /meta-ads\/accounts/.test(u))).toBe(false);
+});
+
+it.each([
+  ["its account", [{ displayName: "Shop", accountId: "act_12" }, { displayName: "Other", accountId: "act_34" }], "https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=12"],
+  ["an id that isn't a number", [{ displayName: "Shop", accountId: "act_12&x=1" }], "https://adsmanager.facebook.com/"],
+  ["two accounts of that name", [{ displayName: "Shop", accountId: "act_12" }, { displayName: "Shop", accountId: "act_34" }], "https://adsmanager.facebook.com/"],
+])("Open Ads Manager opens the account when it is known: %s", async (_, accounts, href) => {
+  answer(false);
+  const inner = fetch;
+  const asked = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (!url.endsWith("/connections")) return inner(url, init);
+    asked();
+    return new Response(JSON.stringify({ providers: [], connections: accounts.map((a, i) => ({ id: `c${i}`, provider: "META_ADS", status: "ACTIVE", ...a })) }), { status: 200, headers: { "content-type": "application/json" } });
+  }));
+  render(fixTab(true, refused("meta-payment-due")));
+  const open = await screen.findByRole("button", { name: /How to fix it/ });
+  expect(asked).not.toHaveBeenCalled(); // only when it opens
+  fireEvent.click(open);
+  const dialog = within(await screen.findByRole("dialog"));
+  await waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+  await act(() => new Promise((r) => setTimeout(r, 20)));
+  expect(dialog.getByRole("link", { name: /Open Ads Manager/ }).getAttribute("href")).toBe(href);
 });
 
 it("keeps saying why while the failed sync waits to be tried again", async () => {
