@@ -33,7 +33,7 @@ describe("IdeaCard", () => {
       createElement(IdeaCard, { o, canSelect: true, selected: false, onToggle: noop, canDecide: true, canRead: false, busy: null, onAction: noop, translating: false, onTranslate: noop, onShowOriginal: noop, onOpenPost: noop }),
     );
     expect(html).toContain("Strong product fit");
-    expect(html).toContain("Evergreen");
+    expect(html.match(/Evergreen/g)).toHaveLength(1); // the signal; the same word as its timing isn't said again
     expect(html).not.toContain("Needs verification"); // two chips collapsed; the rest in Details
     expect(html).toContain("Oak bed");
     expect(html).toContain("SKU OB-160");
