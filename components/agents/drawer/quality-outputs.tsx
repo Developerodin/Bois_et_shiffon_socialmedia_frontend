@@ -8,14 +8,17 @@ import { errorMessage, request } from "@/components/settings/api";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
+import { FilterSelect } from "@/components/ui/filter-select";
 import { CHANNEL_LABEL, LoadGate, useBrandData, type ContentItem } from "@/components/workspace/content-panels";
 import { FromIdea } from "@/components/workspace/from-idea";
+import { DatePassed } from "@/components/workspace/date-passed";
 import { ChangeDateButton } from "@/components/workspace/post-date-field";
 import { QualityCheck } from "@/components/workspace/quality-check";
 import { RunWatch } from "@/components/agents/drawer/scout-outputs";
-import { qualityCounts, qualityGroups } from "@/components/agents/drawer/drawer-lists";
+import { nearestFirst, qualityCounts, qualityGroups } from "@/components/agents/drawer/drawer-lists";
 import { isHandReel, STAGE_LABEL, stageState } from "@/lib/agent-workflow";
 import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
+import { channelIcon } from "@/lib/post-labels";
 import { cn } from "@/lib/utils";
 
 export type DrawerOutputsProps = { base: string; workspaceId: string; brandId: string; perms: string[]; agent: AgentSummary | null; onOpenPost: (id: string) => void; onRan: () => void };
@@ -98,6 +101,7 @@ function PostRow({ base, perms, item, open, onToggle, onOpenPost, fmt, children,
         <FromIdea item={item} />
         <p className="text-xs text-muted-foreground">
           {CHANNEL_LABEL[item.channel] ?? item.channel} · <ChangeDateButton base={base} item={item} perms={perms} text={item.scheduledFor ? fmt(item.scheduledFor) : "No date"} />
+          <DatePassed post={item} />
           {item.latest ? ` · v${item.latest.version}` : ""}
           {names.length ? ` · ${names.join(", ")}` : ""}
         </p>
@@ -156,12 +160,22 @@ function Section({ id, title, count, note, children }: { id: string; title: stri
 /**
  * Quality's Outputs: the drafts waiting for the check (what its card counts), then review: A blocked drafts (each blocking check with its note, Fix with the Creator for this
  * post), B posts that passed and await approval, C those that passed with notes. Groups come from the same queue the
- * workflow strip counts. Blocked drafts are never offered for approval here.
+ * workflow strip counts, the nearest dates first, narrowed to one channel by the filter. Blocked drafts are never offered for approval here.
  */
 export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: DrawerOutputsProps) {
   const { data, failed, reload } = useBrandData(base, "content", pickPosts as (d: never) => ContentItem[]);
   const { fmt } = useBrandTimes(base);
-  const groups = useMemo(() => (data ? qualityGroups(data) : null), [data]);
+  const [channel, setChannel] = useState("");
+  const all = useMemo(() => (data ? qualityGroups(nearestFirst(data, Date.now())) : null), [data]);
+  // The channels with a post here, in the app's order; the chosen one stays when its last post has moved on.
+  const channels = useMemo(() => {
+    const here = new Set(all ? Object.values(all).flat().map((p) => p.channel) : []);
+    return Object.keys(CHANNEL_LABEL).filter((c) => here.has(c) || c === channel);
+  }, [all, channel]);
+  const groups = useMemo(() => {
+    const on = (posts: ContentItem[]) => (channel ? posts.filter((p) => p.channel === channel) : posts);
+    return all && { toCheck: on(all.toCheck), blocked: on(all.blocked), passed: on(all.passed), warnings: on(all.warnings) };
+  }, [all, channel]);
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [allToCheck, setAllToCheck] = useState(false);
@@ -210,7 +224,12 @@ export function QualityOutputs({ base, workspaceId, perms, onOpenPost, onRan }: 
       <p className="px-4 pt-4 text-xs text-muted-foreground">{SCOPE}</p>
       {error && <p role="alert" className="px-4 pt-2 text-sm text-destructive">{error}</p>}
       <LoadGate ready={!!groups} failed={failed} what="posts" onRetry={() => void reload()} rows={3} className="px-4 pt-3">
-        {empty && <p className="px-4 py-6 text-sm text-muted-foreground">No drafts are waiting for the check, blocked or awaiting approval right now.</p>}
+        {channels.length > 1 || channel ? (
+          <div className="px-4 pt-3">
+            <FilterSelect label="Channel" value={channel} onChange={setChannel} options={[{ value: "", label: "All channels" }, ...channels.map((c) => ({ value: c, label: CHANNEL_LABEL[c]!, icon: channelIcon(c) }))]} />
+          </div>
+        ) : null}
+        {empty && <p className="px-4 py-6 text-sm text-muted-foreground">{channel ? "No posts on this channel right now." : "No drafts are waiting for the check, blocked or awaiting approval right now."}</p>}
         {groups && groups.toCheck.length > 0 && (
           <Section id="q-check-h" title="Waiting for the check" count={groups.toCheck.length}>
             {toCheck.map((p) => (
