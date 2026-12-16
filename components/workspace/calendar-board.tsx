@@ -6,7 +6,7 @@ import { UnsavedGuardOff } from "@/components/context/unsaved";
 import { reelHref } from "@/components/reels/href";
 import { useChannelConnections } from "@/components/social/channel-connection";
 import { Card } from "@/components/ui/card";
-import { ContentPanel, ContentView } from "@/components/workspace/content-panels";
+import { ContentPanel, ContentView, type ContentItem } from "@/components/workspace/content-panels";
 import { cachedPost, knownName } from "@/components/workspace/known-name";
 import { offersFullEditor, postEditorHref } from "@/components/workspace/post-editor/editor-access";
 import { Peek } from "@/components/workspace/peek";
@@ -67,8 +67,10 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, ed
   // (yet), from the post the drawer read (B1).
   const [studioId, setStudioId] = useState<string | null>(null);
   const studio = !!shownId && (post?.studio || studioId === shownId);
+  // Edit post likewise: a post opened by link may not be in the list, so the one the drawer read counts (as on the Overview).
+  const [readPost, setReadPost] = useState<Pick<ContentItem, "id" | "channel" | "status" | "studio"> | null>(null);
   const item: PeekItem | null = view
-    ? { view, title: peekTitle(view, knownName(view, { docs: null, agents: null, base })), crumb: peekCrumb(view), fullPageHref: studio && reelsOn ? reelHref(shownId!, brandId) : offersFullEditor(post, perms, editorOn) ? postEditorHref(shownId!) : undefined }
+    ? { view, title: peekTitle(view, knownName(view, { docs: null, agents: null, base })), crumb: peekCrumb(view), fullPageHref: studio && reelsOn ? reelHref(shownId!, brandId) : offersFullEditor(post ?? (readPost?.id === shownId ? readPost : undefined), perms, editorOn) ? postEditorHref(shownId!) : undefined }
     : params.has("post")
       ? null
       : wf.item;
@@ -112,7 +114,7 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, ed
             // While it slides out, the closed post's editors no longer count as unsaved: the person already agreed.
             <UnsavedGuardOff value={!peek.live}>
               {/* Keyed by post: a replaced post remounts fresh, never carrying one post's edits into another. */}
-              <ContentView key={peekKey(peekPost)} base={base} perms={perms} id={peekPost.id} reelsOn={reelsOn} brandId={brandId} previewOn={editorOn} onLoaded={(p) => { recordLoaded(peekPost.id); if (p.studio) setStudioId(p.id); }} />
+              <ContentView key={peekKey(peekPost)} base={base} perms={perms} id={peekPost.id} reelsOn={reelsOn} brandId={brandId} previewOn={editorOn} onLoaded={(p) => { recordLoaded(peekPost.id); if (p.studio) setStudioId(p.id); setReadPost((r) => (r && r.id === p.id && r.channel === p.channel && r.status === p.status && r.studio === p.studio ? r : { id: p.id, channel: p.channel, status: p.status, studio: p.studio })); }} />
             </UnsavedGuardOff>
           ) : (
             peekWf && (

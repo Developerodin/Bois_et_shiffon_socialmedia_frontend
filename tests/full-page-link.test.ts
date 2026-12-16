@@ -20,6 +20,7 @@ describe("Open full page for a studio reel opened by link", () => {
       const s = src(f);
       expect(s).toMatch(/post\?\.studio \|\| studioId === /);
       expect(s).toContain("if (p.studio) setStudioId(p.id);");
+      expect(s).toMatch(/offersFullEditor\(post \?\? \(readPost\?\.id === (view\.id|shownId) \? readPost : undefined\)/);
     });
   }
 });
