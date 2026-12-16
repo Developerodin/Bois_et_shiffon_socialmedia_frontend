@@ -51,7 +51,7 @@ const sent = () => calls.filter((c) => c.url.endsWith("/content")).map((c) => c.
 describe("New post: Instagram Reel", () => {
   it.each([true, false])("shows the form (Reels on: %s), with the link to Reels only when it is on", (reelsOn) => {
     open("INSTAGRAM_REEL", reelsOn);
-    expect(screen.getByText("Choose your video and write its caption. It goes to approval.")).toBeTruthy();
+    expect(screen.getByText("Choose your video and write its caption. It goes straight to approval; the quality check is optional.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Choose a video" })).toBeTruthy();
     expect(screen.getByText(/up to 300 MB, 3 seconds to 15 minutes/)).toBeTruthy();
     expect(caption()).toBeTruthy();
