@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterIdeas, ideaCounts, ideaNoun, planLabel, qualityCounts, qualityGroups } from "@/components/agents/drawer/drawer-lists";
+import { filterIdeas, ideaCounts, ideaNoun, nearestFirst, planLabel, qualityCounts, qualityGroups } from "@/components/agents/drawer/drawer-lists";
 import { plannableNow } from "@/components/agents/drawer/idea-actions";
 
 const selectable = (o: Parameters<typeof plannableNow>[0]) => plannableNow(o, Date.now());
@@ -54,6 +54,13 @@ const posts = [
 ];
 
 describe("Quality drawer lists", () => {
+  it("puts the nearest date first, then the passed ones from the latest, then those without a date", () => {
+    const at = (id: string, scheduledFor: string | null) => ({ id, scheduledFor });
+    const list = [at("none", null), at("long ago", "2026-11-01T09:00:00Z"), at("yesterday", "2026-12-15T09:00:00Z"), at("bad", "garbage"), at("next week", "2026-12-23T09:00:00Z"), at("tomorrow", "2026-12-17T09:00:00Z")];
+    expect(nearestFirst(list, Date.parse("2026-12-16T09:00:00Z")).map((p) => p.id)).toEqual(["tomorrow", "next week", "yesterday", "long ago", "none", "bad"]);
+    expect(list[0]!.id).toBe("none");
+  });
+
   it("groups unchecked, blocked, passed and passed-with-notes without overlap", () => {
     const g = qualityGroups(posts);
     expect(g.toCheck.map((p) => p.id)).toEqual(["unchecked"]);

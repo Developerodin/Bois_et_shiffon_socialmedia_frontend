@@ -7,6 +7,7 @@ import { SEARCH_MAX as MAX, SEARCH_MIN as MIN, type SearchResultDto, type Search
 import { guardedNavigate } from "@/components/context/unsaved";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
+import { SearchHit } from "@/components/shell/search-hit";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { searchBrand } from "@/lib/tasks-api";
@@ -166,8 +167,8 @@ export function SearchBox({ base }: { base: string }) {
                   <ul>
                     {g.items.map((r) => (
                       <li key={`${r.kind}:${r.id}`}>
-                        <button type="button" onClick={() => go(r)} className="w-full truncate rounded-lg px-2 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                          {r.title}
+                        <button type="button" onClick={() => go(r)} className="w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          <SearchHit hit={r} />
                         </button>
                       </li>
                     ))}

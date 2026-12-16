@@ -25,6 +25,7 @@ import { CHANNEL_PROVIDER, PROVIDER_NAME, channelCounts } from "@/lib/social-cha
 import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
 import { AddDateButton, ChangeDateButton, deletable, DeletePostButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { FromIdea } from "@/components/workspace/from-idea";
+import { PostStepLine } from "@/components/workspace/post-step-line";
 import { TrackIdeaLink } from "@/components/calendar/track-idea-link";
 import { withTrack } from "@/lib/idea-track";
 import { navigate } from "@/lib/workspace-view";
@@ -119,6 +120,8 @@ export type ContentItem = {
   /** The last publish went wrong: FAILED = not posted (reason in publishError), CHECK = may have posted. */
   publishIssue: "FAILED" | "CHECK" | null;
   publishError: string | null;
+  /** A Creator run is writing it now (told to people who read the agents); older servers omit it. */
+  writing?: boolean;
   /** Stories: planned to be posted by hand at `scheduledFor`, and the first rendered frame (signed link). */
   byHand?: boolean;
   firstFrameUrl?: string | null;
@@ -196,7 +199,9 @@ export function LoadGate({
 }
 
 export { CHANNEL_LABEL, STATUS_LABEL };
-export const PUBLISH_ISSUE = { FAILED: "Not posted", CHECK: "Check needed" };
+const PUBLISH_ISSUE = { FAILED: "Not posted", CHECK: "Check needed" };
+/** Beside a post's step (Track, the opened post): what went wrong with its last publish, else what it waits for. */
+export const stepNote = (p: Parameters<typeof stageHint>[0], writing = false): string | null => (p.publishIssue ? PUBLISH_ISSUE[p.publishIssue] : writing ? null : stageHint(p));
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommend", HOLD: "Hold", REJECT: "Reject" };
 
 /* ───────────── Ideas panel ───────────── */
@@ -1774,6 +1779,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
               </div>
             }
           />
+          <PostStepLine post={item} note={stepNote(item, item.writing)} />
           <PostDateRow base={base} id={item.id} status={item.status} scheduledFor={item.scheduledFor} perms={perms} onChanged={reload} />
           <div>
             {item.opportunity && <p className="text-sm text-muted-foreground">From the idea: {item.opportunity.title}{item.opportunityId && <TrackIdeaLink id={item.opportunityId} title={item.opportunity.title} className="ml-2" />}</p>}
