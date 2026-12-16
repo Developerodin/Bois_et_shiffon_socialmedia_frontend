@@ -97,7 +97,7 @@ function SortHead({ label, k, sort, onSort, className }: { label: string; k: Day
  * (ratios from the sums, never a sum of ratios), sticky at the bottom. A partial row carries a "Partial" tag and a short
  * reason ("not all synced", a cut week's "3 days"; the full sentence in its title and the chart's readout, N3).
  * Numbers right-aligned and tabular. Its own scroll past ~12 rows with the header row sticky; sideways with the day
- * column pinned, a fade on the right edge while there is more, and a shadow on the pinned column once scrolled.
+ * column pinned, a fade on the right edge while there is more, and a line on the pinned column's edge once scrolled.
  */
 export function DaysTable({ c, surface = "card", funnel = false }: {
   c: AdsDaysCurrency; /** What the table sits on: the pinned and sticky cells must match it. */ surface?: "card" | "background";
@@ -120,7 +120,8 @@ export function DaysTable({ c, surface = "card", funnel = false }: {
       </p>
       <ScrollTable label={weekly ? "Weeks table, scrolls" : "Days table, scrolls"} surface={surface} className="max-h-[28rem] overscroll-x-contain">
         {(scrolled) => {
-          const pin = `sticky left-0 ${bg} ${scrolled ? "shadow-[1px_0_0_var(--border),4px_0_6px_-4px_rgb(0_0_0/0.12)]" : "shadow-[1px_0_0_var(--border)]"}`;
+          // The line is drawn inside the cell, as the campaign table's: a collapsed-border table paints no cell shadow.
+          const pin = `sticky left-0 ${bg} ${scrolled ? "after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-border" : ""}`;
           return (
             <table className={`w-full ${funnel ? "min-w-[64rem]" : "min-w-[56rem]"} text-left text-sm`}>
               <caption className="sr-only">{weekly ? "Weeks" : "Days"}, {said}</caption>

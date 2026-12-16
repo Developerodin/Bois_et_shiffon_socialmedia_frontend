@@ -36,6 +36,16 @@ describe("the Days table: order, sort and Grand total (R1)", () => {
     expect(heads(container)).toEqual(["Day", "Orders", "Cost", "Impressions", "Order value", "Average CPC", "Clicks", "ROAS", "CTR", "CPM", "Cost per order"]);
   });
 
+  it("draws the pinned column's edge inside the cell, once something is under it (a cell's shadow isn't painted here)", () => {
+    const { container } = render(h(DaysTable, { c }));
+    const pinned = () => container.querySelector("tbody th")!.className;
+    expect(pinned()).not.toMatch(/shadow|after:bg-border/);
+    const box = container.querySelector("table")!.closest<HTMLElement>("[tabindex]")!;
+    box.scrollLeft = 40;
+    fireEvent.scroll(box);
+    expect(pinned()).toContain("after:bg-border");
+  });
+
   it("sorts by day newest first by default; a number column highest first, then reversed; dashes last both ways", () => {
     const { container, getByRole } = render(h(DaysTable, { c }));
     expect(rowDays(container)).toEqual(["3 Nov", "2 Nov", "1 Nov"]);
