@@ -92,3 +92,25 @@ describe("an agent's draft that failed its quality check", () => {
     expect(screen.queryByText("no longer valid")).toBeNull();
   });
 });
+
+describe("what the product checks add to a person's draft", () => {
+  const person = { approvalBlockers: null, checkOptional: true };
+  const draft = (issue: object) => {
+    job.data = release({ ...person, productIssues: [issue] });
+    return render(<ReleasePanel base="/b" id="p1" status="AWAITING_APPROVAL" version={3} packageHash="h3" qualityBlocked={false} perms={FULL} onChanged={() => {}} />);
+  };
+  it("a price nothing matches only informs: approved with no note", async () => {
+    draft({ productId: "x", kind: "price", message: "The price 40 € matches no product", refuses: false, overridable: false });
+    expect(screen.getByRole("list", { name: "Issues" }).textContent).toBe("The price 40 € matches no product");
+    expect(screen.getByText("Needed to request changes or reject.")).toBeTruthy();
+    fireEvent.click(button("Approve v3")!);
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).not.toHaveProperty("override");
+  });
+  it("a discount with no offer behind it stops approval, with no way past it, and starts the note", () => {
+    draft({ kind: "offer", message: "The text says -20 % but no offer gives it", refuses: true, overridable: false });
+    expect((button("Approve v3") as HTMLButtonElement).disabled).toBe(true);
+    expect(button("Approve anyway")).toBeNull();
+    expect((screen.getByLabelText("Note") as HTMLTextAreaElement).value).toContain("no offer gives it");
+  });
+});

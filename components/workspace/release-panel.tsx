@@ -517,7 +517,7 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
         <label htmlFor="approval-note" className="text-sm font-medium">
           Note
         </label>
-        <p id="approval-note-help" className="text-xs text-muted-foreground">{issues.length || overrideShown ? "Needed to approve anyway, ask for changes or reject." : "Needed to request changes or reject."}</p>
+        <p id="approval-note-help" className="text-xs text-muted-foreground">{overrideShown ? "Needed to approve anyway, ask for changes or reject." : "Needed to request changes or reject."}</p>
         <Textarea id="approval-note" ref={noteRef} value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={overrideShown ? 500 : 2000} aria-invalid={Boolean(error)} aria-describedby={error ? "approval-note-help approval-error" : "approval-note-help"} />
         {error && <p id="approval-error" role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
