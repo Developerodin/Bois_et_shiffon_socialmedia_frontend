@@ -22,9 +22,9 @@ const MEMBERS = [member("Prime", "owner", true), member("Olive", "owner"), membe
 beforeEach(() => vi.restoreAllMocks());
 afterEach(cleanup);
 
-async function members(me: string, can: string[]) {
+async function members(me: string, can: string[], roles = ROLES) {
   vi.spyOn(settingsApi, "members").mockResolvedValue({ members: MEMBERS, me, lastActiveSince: null } as never);
-  render(<MembersTab workspaceId="w" can={new Set(can)} roles={ROLES} onRolesChanged={() => {}} />);
+  render(<MembersTab workspaceId="w" can={new Set(can)} roles={roles} onRolesChanged={() => {}} />);
   // The table and the cards both render; the table's is enough.
   return within(await screen.findByRole("table"));
 }
@@ -41,6 +41,12 @@ describe("Members, what is offered matches the server", () => {
     const mel = t.getByRole("combobox", { name: "Role for Mel" });
     expect((mel as HTMLSelectElement).disabled).toBe(false);
     expect(options(mel)).toEqual(["admin", "member"]);
+    expect(t.getByRole("button", { name: "Remove Mel" })).toBeTruthy();
+  });
+
+  it("without the role list, an Owner is still out of reach", async () => {
+    const t = await members("Ada", ADMIN.filter((k) => k !== "roles.read"), []);
+    expect(t.queryByRole("button", { name: "Remove Olive" })).toBeNull();
     expect(t.getByRole("button", { name: "Remove Mel" })).toBeTruthy();
   });
 
@@ -62,6 +68,16 @@ describe("Invitations, the role choice", () => {
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
     return options(await screen.findByLabelText("Role"));
   }
+  it("says so when there is no role the inviter can give", async () => {
+    vi.spyOn(settingsApi, "invitations").mockResolvedValue({ invitations: [], page: 1, pageSize: 50, total: 0, counts: { ALL: 0, PENDING: 0, ACCEPTED: 0, EXPIRED: 0, REVOKED: 0, REPLACED: 0 } });
+    render(<InvitationsTab workspaceId="w" can={new Set(["invitations.manage"])} roles={[role("admin", ADMIN)]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+    const why = await screen.findByText("There's no role you can give. Ask someone who manages members to invite them.");
+    const send = screen.getByRole("button", { name: "Send invitation" }) as HTMLButtonElement;
+    expect([send.disabled, send.getAttribute("aria-describedby")]).toEqual([true, why.id]);
+    expect(screen.queryByLabelText("Role")).toBeNull();
+  });
+
   it("offers only the roles the inviter can give", async () => {
     expect(await choices(ADMIN)).toEqual(["admin", "member"]);
     cleanup();

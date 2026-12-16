@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { InviteLink } from "@/components/settings/invite-link";
 import { givableRoles, invitationEnds } from "@/components/settings/people";
 import { rememberFocus } from "@/components/settings/return-focus";
@@ -302,6 +302,7 @@ function InviteDialog({
   onClose: () => void;
   onInvited: () => void;
 }) {
+  const noRoleId = useId();
   const [email, setEmail] = useState("");
   const [roleId, setRoleId] = useState(
     () => (roles.find((r) => r.slug === "member") ?? roles[0])?.id ?? "",
@@ -361,23 +362,22 @@ function InviteDialog({
                 placeholder="teammate@example.com"
               />
             </label>
-            <label className="flex flex-col gap-1.5 text-sm">
-              <span className="text-muted-foreground">Role</span>
-              <select
-                required
-                value={roleId}
-                onChange={(e) => setRoleId(e.target.value)}
-                className={selectClass}
-                disabled={roles.length === 0}
-              >
-                {roles.length === 0 ? <option value="">No roles available</option> : null}
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {roles.length === 0 ? (
+              <p id={noRoleId} className="text-sm text-muted-foreground">
+                There&apos;s no role you can give. Ask someone who manages members to invite them.
+              </p>
+            ) : (
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="text-muted-foreground">Role</span>
+                <select required value={roleId} onChange={(e) => setRoleId(e.target.value)} className={selectClass}>
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <p aria-live="polite" className="text-sm text-destructive empty:hidden">
               {error}
             </p>
@@ -385,7 +385,7 @@ function InviteDialog({
               <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy || !roleId}>
+              <Button type="submit" disabled={busy || !roleId} aria-describedby={roles.length === 0 ? noRoleId : undefined}>
                 {busy ? "Sending…" : "Send invitation"}
               </Button>
             </DialogFooter>

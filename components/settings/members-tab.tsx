@@ -88,8 +88,11 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   const iAmPrimary = !!data?.members.some((m) => m.isPrimaryOwner && m.userId === me);
   const manage = can.has("members.manage") && roles.length > 0;
   const givable = givableRoles(roles, can);
-  /** They hold workspace.manage and the viewer doesn't: the server refuses a change or a removal. */
-  const outOfReach = (m: Member) => !can.has("workspace.manage") && !!roles.find((r) => r.id === m.role.id)?.permissions.includes("workspace.manage");
+  /**
+   * They hold workspace.manage and the viewer doesn't: the server refuses a change or a removal. The built-in Owner
+   * also by its slug: without roles.read the role list is empty. A custom role then isn't known; the server says no.
+   */
+  const outOfReach = (m: Member) => !can.has("workspace.manage") && (m.role.slug === "owner" || !!roles.find((r) => r.id === m.role.id)?.permissions.includes("workspace.manage"));
 
   // Undo re-sends the old role (last write wins): if someone else changed it meanwhile, Undo overwrites that too.
   // The toast outlives this tab for up to 10 s; the call is then harmless (it only writes that role again).
@@ -105,7 +108,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
       else reload();
       const role = roles.find((r) => r.id === roleId);
       const who = nameOf(member);
-      // An Owner stepping down can't undo it: only an owner can give ownership back (the server would say 409).
+      // An Owner stepping down can't undo it: only someone who manages the workspace can give it back (the server would say 409).
       const leftOwnSeat = member.userId === me && ownRoleChange(member.role.slug, role?.slug) === "stepDown";
       setStatus({ ok: true, text: leftOwnSeat ? `You're now ${role?.name ?? "updated"}. Only an owner can make you Owner again.` : `${who} is now ${role?.name ?? "updated"}.` });
       if (offerUndo && !leftOwnSeat)
