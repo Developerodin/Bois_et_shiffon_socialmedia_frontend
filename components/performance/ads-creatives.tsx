@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { money } from "@/components/data/shared";
-import { campaignQuery, type CampaignRef } from "@/components/performance/ads-days";
+import { campaignFix, campaignQuery, type CampaignRef } from "@/components/performance/ads-days";
 import { CampaignSection } from "@/components/performance/campaign-section";
 import { ListSkeleton } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
@@ -15,13 +15,14 @@ const FEW = 4;
 const FORMAT: Record<NonNullable<AdCreative["format"]>, string> = { image: "Picture", video: "Video", carousel: "Carousel", catalogue: "Catalogue", flexible: "Several versions" };
 
 /** A Meta campaign's ads, what people see and what each one did, read live when the panel opens and on a new range. */
-export function CampaignCreatives({ base, campaign, range }: { base: string; campaign: CampaignRef; range: DateRange }) {
+export function CampaignCreatives({ base, campaign, range, canManage }: { base: string; campaign: CampaignRef; range: DateRange; canManage: boolean }) {
   return (
     <CampaignSection<AdsCreativesDto>
       id="campaign-creatives"
       title="Ads"
       url={`${base}/ads/creatives?${rangeQuery(range.from, range.to)}&${campaignQuery(campaign)}`}
       notFound={NONE}
+      fix={campaignFix(campaign, canManage)}
       skeleton={<ListSkeleton label="Loading the campaign's ads" rows={2} rowClass="h-48" />}
       reason={(d) => (!d.creatives ? "This campaign's ads can't be read for these dates." : d.creatives.ads.length ? null : "Meta lists no ads for these dates. Ads deleted there can be missing.")}
     >

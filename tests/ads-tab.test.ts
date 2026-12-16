@@ -8,7 +8,7 @@ import type { Connection } from "@/components/settings/api";
 import type { AdsCampaignDto, AdsTotals } from "@/shared";
 
 const login = { id: "c1", provider: "GOOGLE_ADS", displayName: "ads@shop.test", status: "ACTIVE" } as Connection;
-const picker = (logins: Connection[]) => renderToStaticMarkup(createElement(GoogleAdsPicker, { workspaceId: "w", brandId: "b", logins, onSaved: () => {} }));
+const picker = (logins: Connection[]) => renderToStaticMarkup(createElement(GoogleAdsPicker, { workspaceId: "w", brandId: "b", logins, onSaved: () => {}, onReconnect: () => {} }));
 
 describe("Google Ads picker", () => {
   it("with logins: the login choice only; the account list, Save and Refresh list wait for a login", () => {

@@ -10,7 +10,7 @@ import { PageSection } from "@/components/ui/page-section";
 import { cn } from "@/lib/utils";
 import { headlineMoney } from "@/components/data/shared";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
-import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
+import { shownCause, SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { AdBudgets } from "@/components/performance/ad-budgets";
 import { campaignDays, firstSyncRunning, notSyncedFor, pct, syncLines, whole } from "@/components/performance/ads-days";
 import { AdsCampaignTable } from "@/components/performance/ads-campaign-table";
@@ -197,7 +197,7 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
     <>
       {body}
       {/* Beside the body, so the tab's loading and error states never unmount an open panel. */}
-      <CampaignPeek base={base} range={days} campaigns={state.kind === "ready" ? state.data.campaigns : null} open={campaignParam.open} onClose={campaignParam.close} />
+      <CampaignPeek base={base} range={days} campaigns={state.kind === "ready" ? state.data.campaigns : null} open={campaignParam.open} onClose={campaignParam.close} canManage={canManage} />
     </>
   );
 }
@@ -266,7 +266,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         </>
       )}
       {/* key: another account, or the same one reconnected, asks again instead of keeping the last one's answer or error. */}
-      {platform === "META" ? <AdsBreakdownSections key={sources.map((s) => `${s.id}${s.disconnected ? "-" : ""}`).join()} base={base} range={days} /> : null}
+      {platform === "META" ? <AdsBreakdownSections key={sources.map((s) => `${s.id}${s.disconnected ? "-" : ""}`).join()} base={base} range={days} canManage={canManage} said={sources.map(shownCause).find(Boolean)} /> : null}
       {budgets}
     </div>
   );

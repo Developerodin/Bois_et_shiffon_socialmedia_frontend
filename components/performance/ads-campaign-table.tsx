@@ -11,10 +11,11 @@ import { ExportCsvButton } from "@/components/ui/export-csv-button";
 import { PageSection } from "@/components/ui/page-section";
 import { ScrollTable } from "@/components/ui/scroll-table";
 import { rangeQuery, type DateRange } from "@/lib/data-api";
+import { knownProblem, liveCause } from "@/lib/known-problem";
 import { roas } from "@/lib/performance-summary";
 import { cn } from "@/lib/utils";
 import {
-  AD_PLATFORMS, AD_WORDS, REPORT_CURRENCY, adAccountShown, type AdBudgetPlatform, type AdCampaignFilter, type AdCampaignState, type AdsCampaignDto, type AdsReach, type AdsReachDto,
+  AD_PLATFORMS, AD_WORDS, REPORT_CURRENCY, adAccountShown, problemText, type AccountProblemId, type AdBudgetPlatform, type AdCampaignFilter, type AdCampaignState, type AdsCampaignDto, type AdsReach, type AdsReachDto,
   type GoogleDeliveryStatus,
 } from "@/shared";
 
@@ -55,6 +56,10 @@ export const REACH_ERROR = "Reach and frequency couldn't be read from Meta just 
 /** The same when Meta's login has to be connected again (a 409 from ads/reach): a retry won't help. */
 export const REACH_RECONNECT = "Reach and frequency need Meta Ads to be reconnected, so they show —. Reconnect it in Connections.";
 
+/** What a 409 says: to reconnect, or why when the cause has no use for that (an unpaid account, a fault of ours). */
+const reconnectLine = (cause: AccountProblemId | undefined) =>
+  cause && !knownProblem(cause)!.buttons.some((b) => b === "reconnect" || b === "connections") ? `Reach and frequency couldn't be read, so they show —. ${problemText(cause, "Meta")}` : REACH_RECONNECT;
+
 /** The figures a row of the table shows, campaign, ad set or Grand total alike. */
 type RowFigures = Pick<AdsCampaignDto, "currency" | "spend" | "purchases" | "purchaseValue" | "roas" | "costPerPurchase" | "impressions" | "clicks" | "ctr" | "cpc">;
 
@@ -90,15 +95,15 @@ export function shownTotals(rows: AdsCampaignDto[]): RowFigures[] {
  * never inside the tab's own requests; asked again when the Meta account's synced day moves (the held days may have
  * grown). `show` false: Google, or no permission (403 hides the columns). `cells` gives "…" while loading (or while
  * the answer is for another range), "—" on an error or where Meta sent no number. `problem`: the fixed line to show
- * (409 asks to reconnect). `held`: the days the numbers cover when they stop before the range asked, else null.
+ * (409 asks to reconnect, or says the cause when reconnecting wouldn't help). `held`: the days the numbers cover when they stop before the range asked, else null.
  */
 function useReach(base: string, platform: AdBudgetPlatform, range: DateRange, syncedThrough: string | null) {
   const { from, to } = range;
   const fetcher = useCallback(
     () => request<AdsReachDto>(`${base}/ads/reach?${rangeQuery(from, to)}`).then(
-      (dto) => ({ from, to, dto, reconnect: false }),
+      (dto) => ({ from, to, dto, reconnect: null }),
       // A login to reconnect is its own answer, with its own words: trying again won't help.
-      (e: unknown) => { if (e instanceof ApiError && e.status === 409) return { from, to, dto: { reach: null } as AdsReachDto, reconnect: true }; throw e; },
+      (e: unknown) => { if (e instanceof ApiError && e.status === 409) return { from, to, dto: { reach: null } as AdsReachDto, reconnect: reconnectLine(liveCause(e.data)) }; throw e; },
     ),
     // syncedThrough: not in the URL, but a newer synced day can widen the held days.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -107,7 +112,7 @@ function useReach(base: string, platform: AdBudgetPlatform, range: DateRange, sy
   const { state } = useLoad(platform === "META" ? fetcher : null);
   const show = platform === "META" && state.kind !== "forbidden";
   const current = state.kind === "ready" && state.data.from === from && state.data.to === to ? state.data : null;
-  const reconnect = !!current?.reconnect;
+  const reconnect = current?.reconnect;
   const ready = current && !reconnect ? current.dto.reach : undefined;
   const failed = state.kind === "error" || reconnect;
   const r = ready?.range;
@@ -118,7 +123,7 @@ function useReach(base: string, platform: AdBudgetPlatform, range: DateRange, sy
     : [r?.reach == null ? "—" : r.reach.toLocaleString(), r?.frequency == null ? "—" : r.frequency.toFixed(1)];
   return {
     show, failed, cells, held,
-    problem: reconnect ? REACH_RECONNECT : failed ? REACH_ERROR : null,
+    problem: reconnect ? reconnect : failed ? REACH_ERROR : null,
     campaign: (id: string) => cells(ready?.campaigns[id]),
     adSet: (id: string) => cells(ready?.adSets[id]),
     account: () => cells(ready?.account),

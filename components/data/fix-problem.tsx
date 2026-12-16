@@ -16,12 +16,13 @@ import { PROBLEM_LINKS, problemText, type AccountProblemId, type ProblemButton }
  * again. A cause with no steps has no window; someone who can't manage connections is told who to ask. For a cause
  * knownProblem knows; the caller shows the server's own words otherwise.
  * `provider` and `date`: the name and the day in the sentence. `asOf`: when the last sync ended, as text. `account`: which of several.
- * `pick`: the choice Connections opens for "choose". `onSync`, `onReconnect`: left out where the page can't do it
+ * `pick`: the choice Connections opens for "choose"; null: this is that choice, so no button to it. `onSync`, `onReconnect`: left out where the page can't do it
  * (Sync now isn't offered; Reconnect links to Connections). `adAccount`: finds the Meta ad account's id ("act_123") when
  * the window opens, so Open Ads Manager opens that account. `connecting`: another connect is under way. `onGone`: the
  * problem went away while its window was open, and its button with it: the page puts the focus somewhere near. `children`: more words after the sentence.
+ * `live`: the cause comes from a read made just now, not from a sync: `onSync` reads again and is called Try again.
  */
-export function FixProblem({ cause, provider, canManage, date, asOf, account, adAccount, pick, syncing = false, onSync, connecting = false, onReconnect, onGone, className, children }: {
+export function FixProblem({ cause, provider, canManage, date, asOf, account, adAccount, pick, syncing = false, onSync, connecting = false, onReconnect, onGone, live = false, className, children }: {
   cause: AccountProblemId;
   provider: string;
   canManage: boolean;
@@ -29,12 +30,13 @@ export function FixProblem({ cause, provider, canManage, date, asOf, account, ad
   asOf?: string;
   account?: string | null;
   adAccount?: () => Promise<string | undefined>;
-  pick?: PickProvider;
+  pick?: PickProvider | null;
   syncing?: boolean;
   onSync?: () => void;
   connecting?: boolean;
   onReconnect?: () => void;
   onGone: () => void;
+  live?: boolean;
   className?: string;
   children?: ReactNode;
 }) {
@@ -44,7 +46,7 @@ export function FixProblem({ cause, provider, canManage, date, asOf, account, ad
   const next = useRef<(() => void) | null>(null);
   const { steps: all, buttons } = knownProblem(cause) ?? { steps: [], buttons: [] };
   // No step for a button this person doesn't have.
-  const steps = onSync ? all : all.filter((s) => !/press sync now/i.test(s));
+  const steps = (onSync ? all : all.filter((s) => !/press sync now/i.test(s))).map((s) => (live ? s.replace("Sync now", "Try again") : s));
   const text = problemText(cause, provider, date);
   /** Done once the window has closed and the focus is back on its button: a dialog the action opens returns it there. */
   const closeThen = (action: () => void) => () => {
@@ -63,10 +65,10 @@ export function FixProblem({ cause, provider, canManage, date, asOf, account, ad
     );
   };
 
-  const shown = buttons.filter((b) => b !== "sync" || onSync);
+  const shown = buttons.filter((b) => (b === "sync" ? onSync : b !== "choose" || pick !== null));
   const button = (b: ProblemButton, i: number) => {
     const variant = i === shown.length - 1 ? "default" : "outline";
-    if (b === "sync") return <Button key={b} variant={variant} disabled={syncing} onClick={closeThen(onSync!)}>{syncing ? "Syncing…" : "Sync now"}</Button>;
+    if (b === "sync") return <Button key={b} variant={variant} disabled={syncing} onClick={closeThen(onSync!)}>{live ? "Try again" : syncing ? "Syncing…" : "Sync now"}</Button>;
     if (b === "choose") return <Link key={b} href={pick ? `/connections?pick=${pick}` : "/connections"} className={buttonVariants({ variant })}>Choose in Connections</Link>;
     if (b === "reconnect" || b === "connections")
       return onReconnect ? <Button key={b} variant={variant} disabled={connecting} onClick={closeThen(onReconnect)}>Reconnect</Button> : <Link key={b} href="/connections" className={buttonVariants({ variant })}>Reconnect in Connections</Link>;

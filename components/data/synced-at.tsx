@@ -44,6 +44,9 @@ async function adAccountOf(base: string, label: string | null | undefined): Prom
   return (named.length === 1 ? named[0] : meta.length === 1 ? meta[0] : undefined)?.accountId;
 }
 
+/** The cause SyncedAt says for a source, with how to fix it; undefined: none, or not one this version knows. */
+export const shownCause = ({ lastResult, disconnected }: DataSourceDto) => (lastResult?.reason && !disconnected && knownProblem(lastResult.cause) ? lastResult.cause : undefined);
+
 /** A queued run due within this long reads "starts in a moment" rather than a time. */
 const SOON_MS = 30_000;
 
@@ -119,7 +122,7 @@ export function SyncedAt({ base, source, syncUrl, name, canManage, onChanged, ne
   const last = source.lastResult;
   const reason = last?.reason ?? null;
   const run = source.sync ?? null;
-  const cause = reason && !source.disconnected && knownProblem(last?.cause) ? last?.cause : undefined;
+  const cause = shownCause(source);
 
   // Meta's "permission" without a cause may be an unpaid bill, so it doesn't say to reconnect.
   const why = !reason ? null

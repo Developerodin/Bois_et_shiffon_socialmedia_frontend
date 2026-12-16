@@ -27,14 +27,14 @@ export function SearchSources({ workspaceId, brandId, range, canManage, seesSale
   if (state.kind !== "ready" || !state.data.hasSite) {
     return (
       <PageSection id="website-search" title="Google Search" description="Branded searches, and clicks from images, Lens, video and news, from Search Console.">
-        {state.kind === "loading" ? <ListSkeleton label="Loading Search Console clicks" rows={2} /> : state.kind === "error" ? <LoadError message={state.message} onRetry={reload} /> : <ChooseInConnections pick="GOOGLE" canManage={canManage}>No Search Console site chosen yet.</ChooseInConnections>}
+        {state.kind === "loading" ? <ListSkeleton label="Loading Search Console clicks" rows={2} /> : state.kind === "error" ? <LoadError message={state.message} onRetry={reload} problem={{ cause: state.cause, canManage, pick: "GOOGLE" }} /> : <ChooseInConnections pick="GOOGLE" canManage={canManage}>No Search Console site chosen yet.</ChooseInConnections>}
       </PageSection>
     );
   }
   const stale = state.data.asked !== asked;
   return (
     <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50")}>
-      <SearchSourceCards d={state.data} from={stale ? null : from} revenue={seesSales && state.data.branded ? <BrandedRevenue base={base} range={range} /> : null} />
+      <SearchSourceCards d={state.data} from={stale ? null : from} revenue={seesSales && state.data.branded ? <BrandedRevenue base={base} range={range} canManage={canManage} /> : null} />
     </div>
   );
 }
@@ -73,7 +73,7 @@ const WHY: Record<"not-set-up" | "no-split" | "different-sites", string> = {
 };
 
 /** What the visits earned, by who finds the page they landed on: read on its own, so the clicks above don't wait for it. */
-function BrandedRevenue({ base, range }: { base: string; range: DateRange }) {
+function BrandedRevenue({ base, range, canManage }: { base: string; range: DateRange; canManage: boolean }) {
   const { from, to } = range;
   const asked = `${from}:${to}`;
   const fetcher = useCallback(() => request<BrandedRevenueDto>(`${base}/search/branded-revenue?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked })), [base, from, to, asked]);
@@ -81,7 +81,7 @@ function BrandedRevenue({ base, range }: { base: string; range: DateRange }) {
   if (state.kind === "forbidden") return null;
   return (
     <div className={cn("mt-5 transition-opacity", state.kind === "ready" && state.data.asked !== asked && "opacity-50")}>
-      {state.kind === "loading" ? <ListSkeleton label="Loading revenue" rows={1} /> : state.kind === "error" ? <LoadError message={state.message} onRetry={reload} /> : <BrandedRevenueTable d={state.data} />}
+      {state.kind === "loading" ? <ListSkeleton label="Loading revenue" rows={1} /> : state.kind === "error" ? <LoadError message={state.message} onRetry={reload} problem={{ cause: state.cause, canManage, pick: "GOOGLE" }} /> : <BrandedRevenueTable d={state.data} />}
     </div>
   );
 }

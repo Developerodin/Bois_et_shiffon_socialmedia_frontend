@@ -558,6 +558,10 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           provider={picking}
           logins={logins}
           onClose={closePicker}
+          onReconnect={() => {
+            closePicker();
+            void connect({ provider: picking, kind: "oauth" });
+          }}
           onSaved={(text) => {
             closePicker();
             setError(null);

@@ -45,9 +45,9 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales =
   if (state.kind === "error") {
     return (
       <PageSection id="website" title="Website" className="flex flex-col gap-4">
-        <LoadError message={state.message} onRetry={reload} />
-        {/* Also the way on when the login was disconnected or lost the website. */}
-        {canManage ? <p className="text-sm text-muted-foreground">The website is chosen in <Link href="/connections?pick=GOOGLE" className="font-medium text-foreground underline underline-offset-2">Connections</Link>.</p> : null}
+        <LoadError message={state.message} onRetry={reload} problem={{ cause: state.cause, canManage, pick: "GOOGLE" }} />
+        {/* Also the way on when the login was disconnected or lost the website; a known cause has its own window. */}
+        {canManage && !state.cause ? <p className="text-sm text-muted-foreground">The website is chosen in <Link href="/connections?pick=GOOGLE" className="font-medium text-foreground underline underline-offset-2">Connections</Link>.</p> : null}
       </PageSection>
     );
   }

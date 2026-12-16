@@ -40,5 +40,6 @@ describe("settleLoad", () => {
   it("a failure that isn't quiet shows the error", () => {
     expect(settleLoad(ready, { ok: false, error: new ApiError(500, "Server down") }, false)).toEqual({ kind: "error", message: "Server down" });
     expect(settleLoad({ kind: "loading" }, { ok: false, error: new ApiError(500, "Server down") }, true)).toEqual({ kind: "error", message: "Server down" });
+    expect(settleLoad({ kind: "loading" }, { ok: false, error: new ApiError(409, "No", undefined, { cause: "meta-payment-due" }) }, false)).toEqual({ kind: "error", message: "No", cause: "meta-payment-due" });
   });
 });

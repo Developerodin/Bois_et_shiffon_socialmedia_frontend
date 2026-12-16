@@ -20,7 +20,7 @@ const answer = (status: number, body: unknown) => {
 };
 const META = { platform: "META" as const, accountId: "act_1", campaignId: "c1" };
 const GOOGLE = { platform: "GOOGLE" as const, accountId: "1234567890", campaignId: "111" };
-const el = (campaign: typeof META | typeof GOOGLE) => createElement(CampaignTargeting, { base: "/api/v1/workspaces/w/brands/b", campaign: { ...campaign } });
+const el = (campaign: typeof META | typeof GOOGLE) => createElement(CampaignTargeting, { base: "/api/v1/workspaces/w/brands/b", campaign: { ...campaign }, canManage: true });
 const ready: AdsTargetingDto = {
   targeting: {
     readAt: "2026-12-14T09:42:00.000Z", more: 0, setByGoogle: false,
@@ -80,7 +80,7 @@ describe("CampaignPeek", () => {
       const body = String(url).includes("/ads/days") ? { currencies: [], synced: {} } : ready;
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     }));
-    const peek = (from: string) => createElement(CampaignPeek, { base: "/b", range: { from, to: "2026-12-10" }, campaigns: null, open: { ...META }, onClose: () => {} });
+    const peek = (from: string) => createElement(CampaignPeek, { base: "/b", range: { from, to: "2026-12-10" }, campaigns: null, open: { ...META }, onClose: () => {}, canManage: true });
     const view = render(peek("2026-12-01"));
     await waitFor(() => expect(asked.filter((u) => u.includes("/ads/days"))).toHaveLength(1));
     view.rerender(peek("2026-12-04"));

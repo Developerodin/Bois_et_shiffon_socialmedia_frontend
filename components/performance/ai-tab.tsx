@@ -50,7 +50,7 @@ export function AiTab({ workspaceId, brandId, range, canManage }: { workspaceId:
   if (state.kind === "error" || !state.data.hasSite) {
     return (
       <PageSection id="ai" title="Generative AI in Google" description={ABOUT}>
-        {state.kind === "error" ? <LoadError message={state.message} onRetry={reload} /> : <ChooseInConnections pick="GOOGLE" canManage={canManage}>No Search Console site chosen yet.</ChooseInConnections>}
+        {state.kind === "error" ? <LoadError message={state.message} onRetry={reload} problem={{ cause: state.cause, canManage, pick: "GOOGLE" }} /> : <ChooseInConnections pick="GOOGLE" canManage={canManage}>No Search Console site chosen yet.</ChooseInConnections>}
       </PageSection>
     );
   }

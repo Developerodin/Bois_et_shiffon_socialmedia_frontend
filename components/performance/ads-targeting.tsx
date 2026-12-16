@@ -1,6 +1,6 @@
 "use client";
 
-import { campaignQuery, type CampaignRef } from "@/components/performance/ads-days";
+import { campaignFix, campaignQuery, type CampaignRef } from "@/components/performance/ads-days";
 import { targetingLines, type TargetingView } from "@/components/performance/ads-targeting-lines";
 import { CampaignSection } from "@/components/performance/campaign-section";
 import { ListSkeleton } from "@/components/settings/shared";
@@ -19,13 +19,14 @@ const NOT_READ: TargetingView = { targeting: null, reason: "not_read" };
  * campaign; a 404 is "not available yet"; a 403 hides the section). The skeleton keeps three lines' height, so the
  * chart below doesn't jump on a phone when the lines arrive.
  */
-export function CampaignTargeting({ base, campaign }: { base: string; campaign: CampaignRef }) {
+export function CampaignTargeting({ base, campaign, canManage }: { base: string; campaign: CampaignRef; canManage: boolean }) {
   return (
     <CampaignSection<TargetingView>
       id="campaign-targeting"
       title="Targeting"
       url={`${base}/ads/targeting?${campaignQuery(campaign)}`}
       notFound={NOT_READ}
+      fix={campaignFix(campaign, canManage)}
       skeleton={<ListSkeleton label="Loading who the campaign is shown to" rows={3} rowClass="h-4" />}
       reason={(d) => (d.targeting ? null : REASONS[d.reason ?? "not_read"](campaign.platform))}
     >

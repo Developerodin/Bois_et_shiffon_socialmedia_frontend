@@ -12,7 +12,7 @@ import { countryName } from "@/lib/country-name";
 import { rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { roas } from "@/lib/performance-summary";
 import { cn } from "@/lib/utils";
-import type { AdsBreakdown, AdsBreakdownDto, AdsSlice, AdsStep } from "@/shared";
+import type { AccountProblemId, AdsBreakdown, AdsBreakdownDto, AdsSlice, AdsStep } from "@/shared";
 import { AD_WORDS } from "@/shared";
 
 /** Under this many purchases a row's cost per purchase and ROAS swing on one sale, so they aren't shown. */
@@ -38,9 +38,9 @@ function cells(s: AdsSlice, currency: string): string[] {
 /**
  * Why the Meta ads did what they did: steps to a purchase, placement, age and gender, country. Read live from Meta
  * (GET ads/breakdown, kept 15 minutes on the server) apart from the stored daily figures above, so a Meta outage or an
- * expired login only empties these sections.
+ * expired login only empties these sections. `said`: the cause the account's sync line above says.
  */
-export function AdsBreakdownSections({ base, range }: { base: string; range: DateRange }) {
+export function AdsBreakdownSections({ base, range, canManage, said }: { base: string; range: DateRange; canManage: boolean; said?: AccountProblemId }) {
   const { from, to } = range;
   const fetcher = useCallback(() => request<AdsBreakdownDto>(`${base}/ads/breakdown?${rangeQuery(from, to)}`), [base, from, to]);
   const { state, reload } = useLoad(fetcher);
@@ -49,7 +49,7 @@ export function AdsBreakdownSections({ base, range }: { base: string; range: Dat
   if (state.kind === "loading" || state.kind === "error") {
     return (
       <PageSection id="ads-why" title="Where the results came from">
-        {state.kind === "loading" ? <ListSkeleton label="Asking Meta where the results came from" /> : <LoadError message={state.message} onRetry={reload} />}
+        {state.kind === "loading" ? <ListSkeleton label="Asking Meta where the results came from" /> : <LoadError message={state.message} onRetry={reload} problem={{ cause: state.cause, said, canManage, pick: "META_ADS" }} />}
       </PageSection>
     );
   }

@@ -303,7 +303,7 @@ function CampaignChart({ c, dataFrom }: { c: AdsDaysCurrency; dataFrom: string |
  * so the tab's loading, 403 or error states never unmount it. The title is the campaign's cleaned name from the loaded
  * list (else "Campaign"), never the URL's text.
  */
-export function CampaignPeek({ base, range, campaigns, open, onClose }: { base: string; range: DateRange; campaigns: AdsCampaignDto[] | null; open: CampaignRef | null; onClose: () => void }) {
+export function CampaignPeek({ base, range, campaigns, open, onClose, canManage }: { base: string; range: DateRange; campaigns: AdsCampaignDto[] | null; open: CampaignRef | null; onClose: () => void; canManage: boolean }) {
   const row = open ? campaigns?.find((c) => c.platform === open.platform && c.accountId === open.accountId && c.campaignId === open.campaignId) : undefined;
   const item: CampaignItem | null = open ? { ref: open, title: row?.campaignName ?? "Campaign", crumb: "Ads › Campaign" } : null;
   const peek = usePeek(item, (i) => campaignParam(i.ref));
@@ -315,8 +315,8 @@ export function CampaignPeek({ base, range, campaigns, open, onClose }: { base: 
         <p className="text-xs text-muted-foreground">{AD_PLATFORMS[ref.platform].label}</p>
       </PeekSlot>
       <div className="@container flex flex-col gap-6 px-5 py-4 max-sm:px-3">
-        <CampaignTargeting key={`targeting:${campaignParam(ref)}`} base={base} campaign={ref} />
-        {ref.platform === "META" ? <CampaignCreatives key={`creatives:${campaignParam(ref)}`} base={base} campaign={ref} range={range} /> : null}
+        <CampaignTargeting key={`targeting:${campaignParam(ref)}`} base={base} campaign={ref} canManage={canManage} />
+        {ref.platform === "META" ? <CampaignCreatives key={`creatives:${campaignParam(ref)}`} base={base} campaign={ref} range={range} canManage={canManage} /> : null}
         {ref.platform === "GOOGLE" ? <CampaignProducts key={`products:${campaignParam(ref)}`} base={base} campaign={ref} /> : null}
         <CampaignDays key={campaignParam(ref)} base={base} campaign={ref} range={range} listed={!!row && row.campaignId === ref.campaignId} />
       </div>

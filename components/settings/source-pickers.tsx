@@ -1,35 +1,51 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { errorMessage, request, type Connection } from "@/components/settings/api";
+import { FixProblem } from "@/components/data/fix-problem";
+import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import { ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { brandApi } from "@/lib/data-api";
+import { liveCause } from "@/lib/known-problem";
 import { cn } from "@/lib/utils";
 import {
-  AD_PLATFORMS, adAccountShown, DATA_SOURCE_SLUGS, type ChooseGoogleAdAccountBody, type ChooseMetaAdAccountBody, type ChooseSearchSiteBody, type ChooseSitePropertyBody,
+  AD_PLATFORMS, adAccountShown, type AccountProblemId, DATA_SOURCE_SLUGS, type ChooseGoogleAdAccountBody, type ChooseMetaAdAccountBody, type ChooseSearchSiteBody, type ChooseSitePropertyBody,
   type DataSourceDto, type GoogleAdAccountsDto, type MetaAdAccountsDto, type SearchSitesDto, type SitePropertiesDto,
 } from "@/shared";
 
 /** What Analytics reads from a connected login, chosen in Connections (pick-source-dialog.tsx): the only place it is chosen. */
+
+/** Why a picker's read or save failed, and the same again. */
+type Failed = { text: string; cause?: AccountProblemId; again: () => void };
+const failed = (e: unknown, fallback: string, again: () => void): Failed => ({ text: errorMessage(e, fallback), cause: e instanceof ApiError ? liveCause(e.data) : undefined, again });
+
+/** The cause with how to fix it, else the server's words. Only people who manage connections choose. */
+function PickerError({ error, adAccount, onReconnect }: { error: Failed | null; adAccount?: string; onReconnect: () => void }) {
+  if (!error?.cause) return error ? <p role="alert" className="text-xs text-destructive">{error.text}</p> : null;
+  return (
+    <div role="alert">
+      <FixProblem live cause={error.cause} provider="The platform" canManage pick={null} adAccount={async () => adAccount} onSync={error.again} onReconnect={onReconnect} onGone={() => {}} className="text-sm text-destructive" />
+    </div>
+  );
+}
 
 /**
  * Owners choose which connected Meta ad account (one connection per account) Analytics shows; opens on the one it shows now. GET meta-ads/accounts
  * reads Meta's live list so the choice shows its currency and zone, or that it is no longer readable; PUT data-sources/meta-ads checks it
  * again. The account shown now can be saved again: it picks up a currency or time zone changed at Meta. 409 (reconnect, not readable) and 429 (too many tries) show the server's message.
  */
-export function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved }: { workspaceId: string; brandId: string; accounts: Connection[]; onSaved: () => void }) {
+export function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved, onReconnect }: { workspaceId: string; brandId: string; accounts: Connection[]; onSaved: () => void; onReconnect: () => void }) {
   const base = brandApi(workspaceId, brandId);
   const [picked, setPicked] = useState(accounts.find((c) => c.inAnalytics)?.id ?? "");
   const [live, setLive] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Failed | null>(null);
 
   const pick = async (id: string) => {
     setPicked(id);
     setLive(null);
-    setError("");
+    setError(null);
     if (!id) return;
     try {
       // The login can read several accounts; the connection is one of them (`connectionAccountId`).
@@ -37,17 +53,17 @@ export function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved }:
       const a = d.accounts.find((x) => x.id === d.connectionAccountId);
       setLive({ id, text: a ? `Reports in ${a.currency}, ${a.timeZone} days.` : "Meta doesn't list this account as active any more." });
     } catch (e) {
-      setError(errorMessage(e, "Couldn't read the ad accounts. Try again."));
+      setError(failed(e, "Couldn't read the ad accounts. Try again.", () => void pick(id)));
     }
   };
   const save = async () => {
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await request<{ source: DataSourceDto }>(`${base}/data-sources/${AD_PLATFORMS.META.slug}`, { method: "PUT", body: JSON.stringify({ connectionId: picked } satisfies ChooseMetaAdAccountBody) });
       onSaved();
     } catch (e) {
-      setError(errorMessage(e, "Couldn't choose the ad account. Try again."));
+      setError(failed(e, "Couldn't choose the ad account. Try again.", () => void save()));
     } finally {
       setBusy(false);
     }
@@ -65,7 +81,7 @@ export function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved }:
       </div>
       {live?.id === picked ? <p className="text-xs text-muted-foreground">{live.text}</p> : null}
       <p className="text-xs text-muted-foreground">The first sync reads the last 180 days.</p>
-      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+      <PickerError error={error} adAccount={accounts.find((c) => c.id === picked)?.accountId ?? undefined} onReconnect={onReconnect} />
     </div>
   );
 }
@@ -77,21 +93,21 @@ export function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved }:
  * earlier is dropped when a later pick's lands first. The server's own messages (not set up yet, too many accounts,
  * reconnect, too many tries) are shown as given.
  */
-export function GoogleAdsPicker({ workspaceId, brandId, logins, onSaved }: { workspaceId: string; brandId: string; logins: Connection[]; onSaved: () => void }) {
+export function GoogleAdsPicker({ workspaceId, brandId, logins, onSaved, onReconnect }: { workspaceId: string; brandId: string; logins: Connection[]; onSaved: () => void; onReconnect: () => void }) {
   const base = brandApi(workspaceId, brandId);
   const [login, setLogin] = useState("");
   const [list, setList] = useState<GoogleAdAccountsDto["accounts"] | null>(null);
   const [account, setAccount] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Failed | null>(null);
   const asked = useRef(0);
 
   const read = async (id: string, refresh = false) => {
     const mine = ++asked.current;
     setLogin(id);
     setAccount("");
-    setError("");
+    setError(null);
     if (!refresh) setList(null);
     if (!id) return;
     setLoading(true);
@@ -99,14 +115,14 @@ export function GoogleAdsPicker({ workspaceId, brandId, logins, onSaved }: { wor
       const d = await request<GoogleAdAccountsDto>(`${base}/google-ads/accounts?connectionId=${encodeURIComponent(id)}${refresh ? "&refresh=1" : ""}`);
       if (mine === asked.current) setList(d.accounts);
     } catch (e) {
-      if (mine === asked.current) setError(errorMessage(e, "Couldn't read the Google Ads accounts. Try again."));
+      if (mine === asked.current) setError(failed(e, "Couldn't read the Google Ads accounts. Try again.", () => void read(id, refresh)));
     } finally {
       if (mine === asked.current) setLoading(false);
     }
   };
   const save = async () => {
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await request<{ source: DataSourceDto }>(`${base}/data-sources/${AD_PLATFORMS.GOOGLE.slug}`, {
         method: "PUT",
@@ -114,7 +130,7 @@ export function GoogleAdsPicker({ workspaceId, brandId, logins, onSaved }: { wor
       });
       onSaved();
     } catch (e) {
-      setError(errorMessage(e, "Couldn't choose the Google Ads account. Try again."));
+      setError(failed(e, "Couldn't choose the Google Ads account. Try again.", () => void save()));
     } finally {
       setBusy(false);
     }
@@ -154,7 +170,7 @@ export function GoogleAdsPicker({ workspaceId, brandId, logins, onSaved }: { wor
         </Button>
       ) : null}
       <p className="text-xs text-muted-foreground">The first sync reads the last 180 days.</p>
-      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+      <PickerError error={error} onReconnect={onReconnect} />
     </div>
   );
 }
@@ -176,6 +192,7 @@ export const savedSitesText = (saved: SavedSites) => PARTS.filter((k) => saved[k
 type SitesProps = {
   /** Saved since the dialog opened, also through another login. */
   saved: SavedSites;
+  onReconnect: () => void;
   /** What this press saved; `done`: nothing failed. */
   onSaved: (saved: SavedSites, done: boolean) => void;
   busy: boolean;
@@ -209,7 +226,7 @@ export function GoogleSourcesPicker({ workspaceId, brandId, logins, ...sites }: 
  * other usable. Either may stay empty. Nothing is suggested: only what is chosen already shows as picked, because a login
  * often sees other companies' sites. After a half-failed Save the saved one counts as chosen, so Save sends only the other.
  */
-function LoginSources({ base, connectionId, saved, onSaved, busy, onBusy, onCancel }: SitesProps & { base: string; connectionId: string }) {
+function LoginSources({ base, connectionId, saved, onSaved, busy, onBusy, onCancel, onReconnect }: SitesProps & { base: string; connectionId: string }) {
   const id = encodeURIComponent(connectionId);
   const properties = useLoad(useCallback(() => request<SitePropertiesDto>(`${base}/google/analytics/properties?connectionId=${id}`), [base, id]));
   const sites = useLoad(useCallback(() => request<SearchSitesDto>(`${base}/google/sites?connectionId=${id}`), [base, id]));
@@ -247,7 +264,7 @@ function LoginSources({ base, connectionId, saved, onSaved, busy, onBusy, onCanc
       <div className="flex flex-col gap-2">
         <label htmlFor="google-website" className="text-sm font-medium">Website (Google Analytics)</label>
         {properties.state.kind === "loading" ? <ListSkeleton label="Loading your websites" rows={1} />
-          : properties.state.kind === "error" ? <LoadError message={properties.state.message} onRetry={properties.reload} />
+          : properties.state.kind === "error" ? <LoadError message={properties.state.message} onRetry={properties.reload} problem={{ cause: properties.state.cause, canManage: true, pick: null, onReconnect }} />
           : properties.state.kind === "forbidden" ? <p className="text-sm text-muted-foreground">You can&apos;t choose the website.</p>
           : !properties.state.data.properties.length && !now.website ? <p className="text-sm text-muted-foreground">This login has no website in Google Analytics.</p>
           : (

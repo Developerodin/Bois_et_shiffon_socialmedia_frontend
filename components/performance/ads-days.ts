@@ -1,5 +1,6 @@
 import { headlineMoney } from "@/components/data/shared";
 import { averageMoney, COUNT, moneyFormat, percentFormat, PURCHASES, TIMES, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
+import type { LiveFix } from "@/components/settings/shared";
 import { AD_WORDS } from "@/shared";
 import { roas } from "@/lib/performance-summary";
 import { AD_BUDGET_PLATFORMS, AD_ID, AD_PLATFORMS, purchasesShown, type AdBudgetPlatform, type AdsDaysCurrency, type AdsDaysDto, type AdsFigures, type AdsGridDay, type DataSourceDto, type DateRange } from "@/shared";
@@ -21,6 +22,9 @@ export function parseCampaignParam(raw: string | null): CampaignRef | null {
   return { platform: platform as AdBudgetPlatform, accountId, campaignId };
 }
 export const campaignParam = (c: CampaignRef) => `${c.platform}.${c.accountId}.${c.campaignId}`;
+/** How a campaign's live reads offer to fix its account (LoadError's `problem`); Ads Manager opens on that account. */
+export const campaignFix = (c: CampaignRef, canManage: boolean): LiveFix =>
+  c.platform === "META" ? { canManage, pick: "META_ADS", adAccount: async () => c.accountId } : { canManage, pick: "GOOGLE_ADS" };
 export const campaignQuery = (c: CampaignRef) =>
   `platform=${c.platform}&accountId=${encodeURIComponent(c.accountId)}&campaignId=${encodeURIComponent(c.campaignId)}`;
 

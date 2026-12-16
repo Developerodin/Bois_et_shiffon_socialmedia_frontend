@@ -20,7 +20,7 @@ export const changeLabel = (p: PickProvider) => WORDS[p].change;
  * What Analytics reads from a connected login, asked after the login while nothing is chosen, and again from the
  * provider's "Change" button. The login is connected already: closing this only leaves the choice as it was.
  */
-export function PickSourceDialog({ workspaceId, brandId, provider, logins, onClose, onSaved }: {
+export function PickSourceDialog({ workspaceId, brandId, provider, logins, onClose, onSaved, onReconnect }: {
   workspaceId: string;
   brandId: string;
   provider: PickProvider;
@@ -29,6 +29,8 @@ export function PickSourceDialog({ workspaceId, brandId, provider, logins, onClo
   onClose: () => void;
   /** What was chosen, in words. */
   onSaved: (text: string) => void;
+  /** Connect the provider again, when its login can't be read. */
+  onReconnect: () => void;
 }) {
   // Google: what is saved already when the other one failed (said when the dialog closes), and a save still running.
   const [saved, setSaved] = useState<SavedSites>({});
@@ -39,7 +41,7 @@ export function PickSourceDialog({ workspaceId, brandId, provider, logins, onClo
     if (text) onSaved(text);
     else onClose();
   };
-  const props = { workspaceId, brandId };
+  const props = { workspaceId, brandId, onReconnect };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
       <DialogContent>

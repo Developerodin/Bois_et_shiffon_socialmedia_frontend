@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { FixProblem } from "@/components/data/fix-problem";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
 import {
@@ -12,8 +13,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiError, errorMessage } from "@/components/settings/api";
+import { liveCause } from "@/lib/known-problem";
 import { bothTimes, type Zones } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
+import type { AccountProblemId } from "@/shared";
 
 export const selectClass =
   "h-9 w-full rounded-control border border-control bg-card px-3 text-sm pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
@@ -36,13 +39,26 @@ export function ListSkeleton({ label, rows = 3, rowClass = "h-16", inset = false
   );
 }
 
-export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+/** For a load that reads an account live, how its window is offered (FixProblem's props). */
+export type LiveFix = Pick<Parameters<typeof FixProblem>[0], "canManage" | "pick" | "adAccount" | "onReconnect">;
+
+/**
+ * `problem`: for a load that reads an account live, the `cause` in its error (useLoad) is said instead of `message`,
+ * with how to fix it. `said`: the cause the page's sync line says already, so it isn't explained twice.
+ */
+export function LoadError({ message, onRetry, problem }: { message: string; onRetry: () => void; problem?: LiveFix & { cause?: AccountProblemId; said?: AccountProblemId } }) {
+  const { cause, said, ...fix } = problem ?? { canManage: false };
   return (
     <div
       role="alert"
       className="flex flex-wrap items-center justify-between gap-4 rounded-inset border border-destructive/40 bg-destructive/5 px-6 py-5"
     >
-      <p className="text-sm text-foreground">{message}</p>
+      {!cause || cause === said ? (
+        <p className="text-sm text-foreground">{cause ? "This can't be read either, for the same reason as the last sync (at the top of this page)." : message}</p>
+      ) : (
+        // No `provider`: the causes whose sentence names one never get here (liveCause).
+        <FixProblem {...fix} live cause={cause} provider="The platform" onSync={onRetry} onGone={() => document.getElementById("content")?.focus()} className="text-sm text-foreground" />
+      )}
       <Button variant="outline" size="sm" onClick={onRetry}>
         Try again
       </Button>
@@ -138,7 +154,8 @@ export type Load<T> =
   | { kind: "loading" }
   | { kind: "ready"; data: T }
   | { kind: "forbidden" }
-  | { kind: "error"; message: string };
+  /** `cause`: why an account couldn't be read, for LoadError's `problem`. */
+  | { kind: "error"; message: string; cause?: AccountProblemId };
 
 /**
  * What a finished fetch leaves on screen. `quiet` (a poll, or the refresh after a cache hit): a failure keeps the ready
@@ -147,7 +164,7 @@ export type Load<T> =
 export function settleLoad<T>(prev: Load<T>, outcome: { ok: true; data: T } | { ok: false; error: unknown }, quiet: boolean): Load<T> {
   if (outcome.ok) return { kind: "ready", data: outcome.data };
   if (outcome.error instanceof ApiError && outcome.error.status === 403) return { kind: "forbidden" };
-  return quiet && prev.kind === "ready" ? prev : { kind: "error", message: errorMessage(outcome.error, "Couldn't load this. Try again.") };
+  return quiet && prev.kind === "ready" ? prev : { kind: "error", message: errorMessage(outcome.error, "Couldn't load this. Try again."), cause: outcome.error instanceof ApiError ? liveCause(outcome.error.data) : undefined };
 }
 
 /**

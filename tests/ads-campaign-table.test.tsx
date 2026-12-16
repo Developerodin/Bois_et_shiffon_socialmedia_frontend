@@ -160,6 +160,19 @@ describe("reach and frequency: their own read, merged by id", () => {
     expect(cells(row("TOF | Catalogue | Sale")).slice(-2)).toEqual(["—", "—"]);
   });
 
+  it("409 for an unpaid or disabled account, or a fault of ours, says that instead of reconnecting", async () => {
+    for (const [cause, text] of [["meta-payment-due", /Payment is due on this ad account/], ["ours", /on our side/]] as const) {
+      answer({ status: 409, body: { detail: "x", cause } });
+      render(table());
+      expect(await screen.findByText(text)).toBeTruthy();
+      expect(screen.queryByText(REACH_RECONNECT)).toBeNull();
+      cleanup();
+    }
+    answer({ status: 409, body: { detail: "x", cause: "meta-password-changed" } });
+    render(table());
+    expect(await screen.findByText(REACH_RECONNECT)).toBeTruthy();
+  });
+
   it("a newer synced day asks again (the held days may have grown); nothing else does", async () => {
     const reach = answer({ status: 200, body: REACH });
     const view = render(table());

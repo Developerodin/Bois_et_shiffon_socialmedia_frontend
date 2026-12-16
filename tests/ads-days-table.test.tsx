@@ -96,7 +96,7 @@ describe("the campaign panel (smoke)", () => {
     const { CampaignPeek } = await import("@/components/performance/ads-days-view");
     const dto: AdsDaysDto = { currencies: [c], synced: { META: { from: "2026-06-01", through: "2026-11-30" } } };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes("/ads/days") ? dto : { targeting: null }), { status: 200, headers: { "content-type": "application/json" } })));
-    const view = render(h(CampaignPeek, { base: "/b", range: { from: "2026-11-01", to: "2026-11-04" }, campaigns: null, open: { platform: "META", accountId: "act_1", campaignId: "9" }, onClose: () => {} }));
+    const view = render(h(CampaignPeek, { base: "/b", range: { from: "2026-11-01", to: "2026-11-04" }, campaigns: null, open: { platform: "META", accountId: "act_1", campaignId: "9" }, onClose: () => {}, canManage: true }));
     await waitFor(() => expect(view.container.ownerDocument.body.textContent).toContain("Grand total"));
     const body = view.container.ownerDocument.body;
     expect(body.querySelector('[role="group"][aria-label^="Cost and ROAS per day"]')).toBeTruthy();
