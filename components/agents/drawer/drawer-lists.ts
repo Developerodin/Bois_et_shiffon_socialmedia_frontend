@@ -66,6 +66,18 @@ export function qualityGroups<P extends Post>(posts: readonly P[]) {
 }
 
 /**
+ * Quality's order: the next date first, then the dates already passed, the latest first (so old posts never push the
+ * coming ones out of a shortened list), then the posts without a date.
+ */
+export function nearestFirst<P extends { scheduledFor: string | null }>(posts: readonly P[], now: number): P[] {
+  const rows = posts.map((p) => {
+    const at = Date.parse(p.scheduledFor ?? "");
+    return { p, rank: Number.isNaN(at) ? 2 : at < now ? 1 : 0, key: Number.isNaN(at) ? 0 : Math.abs(at - now) };
+  });
+  return rows.sort((a, b) => a.rank - b.rank || a.key - b.key).map((r) => r.p);
+}
+
+/**
  * Quality's counts across the posts list now (the calendar's open posts plus 30 days). `checked`: posts whose latest
  * version has a check (approved and published ones too); `passed`: of those, PASS or WARN; `warnings`: WARN.
  */

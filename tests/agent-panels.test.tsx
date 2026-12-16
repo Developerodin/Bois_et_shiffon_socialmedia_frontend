@@ -53,6 +53,38 @@ describe("the agents' lists", () => {
     expect(screen.getByRole("heading", { name: /Waiting for the check · 1/ })).toBeTruthy();
     expect(screen.getByText(/From idea:/)).toBeTruthy();
   });
+  const quality = (posts: unknown[]) => {
+    m.posts = posts;
+    return on(<QualityOutputs base="/b" workspaceId="w" brandId="b" perms={[]} agent={null} onOpenPost={() => {}} onRan={() => {}} />);
+  };
+  const pick = (label: string) => {
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Channel: / }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitemradio", { name: label }));
+  };
+  it("filters Quality's list by channel, and keeps the choice when its last post has moved on", () => {
+    const pin = post("pin", "AWAITING_APPROVAL", { channel: "PINTEREST_PIN" });
+    const fb = post("fb", "AWAITING_APPROVAL");
+    const { rerender } = quality([fb, pin]);
+    pick("Pinterest");
+    expect(screen.getByRole("heading", { name: "Passed, awaiting approval · 1" })).toBeTruthy();
+    expect(screen.queryByText("Post fb")).toBeNull();
+    m.posts = [fb];
+    rerender(<FeaturesProvider features={["scout-ideas"]}><QualityOutputs base="/b2" workspaceId="w" brandId="b" perms={[]} agent={null} onOpenPost={() => {}} onRan={() => {}} /></FeaturesProvider>);
+    expect(screen.getByText("No posts on this channel right now.")).toBeTruthy();
+    pick("All channels");
+    expect(screen.getByText("Post fb")).toBeTruthy();
+  });
+  it("offers no channel filter when there is one channel only", () => {
+    quality([post("fb", "AWAITING_APPROVAL")]);
+    expect(screen.queryByRole("button", { name: /^Channel: / })).toBeNull();
+  });
+  it("orders Quality's list by date and labels the posts whose date has passed", () => {
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+    quality([post("none", "AWAITING_APPROVAL", { scheduledFor: null }), post("past", "AWAITING_APPROVAL", { scheduledFor: day(-2) }), post("soon", "AWAITING_APPROVAL", { scheduledFor: day(2) })]);
+    expect(screen.getAllByText(/^Post /).map((e) => e.textContent)).toEqual(["Post soon", "Post past", "Post none"]);
+    expect(screen.getAllByText(/Date passed/)).toHaveLength(1);
+    expect(screen.getByText("Post past").parentElement!.textContent).toContain("Date passed");
+  });
 });
 
 describe("Scout's page from its card", () => {
