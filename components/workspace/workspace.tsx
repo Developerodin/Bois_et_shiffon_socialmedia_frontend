@@ -1696,12 +1696,11 @@ function AgentsFeed({
       setBusy(null);
     }
   }
-  const shown = built.length + planned.length;
   return (
     <div className="@container p-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pb-1 pt-2">
         <p className="min-w-40 flex-1 text-meta text-muted-foreground">Review before anything is sent, published or assigned.</p>
-        {built.length > 0 && <span className="shrink-0 rounded-badge bg-muted px-2 py-0.5 text-meta font-medium">{shown} {shown === 1 ? "agent" : "agents"}</span>}
+        {built.length > 0 && <span className="shrink-0 rounded-badge bg-muted px-2 py-0.5 text-meta font-medium">{built.length} {built.length === 1 ? "agent" : "agents"}</span>}
       </div>
       {error && <p role="alert" className="px-3 py-2 text-sm text-destructive">{error}</p>}
       {(!agents || agentsFailed) && (
