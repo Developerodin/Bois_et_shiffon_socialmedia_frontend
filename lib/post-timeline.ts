@@ -1,9 +1,15 @@
+import { FORMAT } from "@/lib/post-card";
 import { STAGE_NAME } from "@/lib/workflow-progress";
 
 /** One time a person made an older version the main one again (newest first in the server's lists). */
 export type MainVersion = { by: string; version: number; from: number; replaced: number; at: string; approvalKept: boolean };
 /** "Asha made v1 the main version (as v4)", as the history and the timeline say it. */
 export const mainVersionText = (m: MainVersion) => `${m.by} made v${m.from} the main version (as v${m.version})`;
+
+/** One time a person changed a post's type (Instagram: post, carousel, reel), saved as `version` (newest first). */
+export type TypeChange = { by: string; version: number; from: string; to: string; at: string };
+/** "Asha changed it from a post to a carousel (v4)", as the history and the timeline say it. */
+export const typeChangeText = (t: TypeChange) => `${t.by} changed it from a ${(FORMAT[t.from] ?? t.from).toLowerCase()} to a ${(FORMAT[t.to] ?? t.to).toLowerCase()} (v${t.version})`;
 
 /** A post's timeline as the server sends it (GET .../content/[id]/timeline, server/content/timeline.ts). */
 export type PostTimeline = {
@@ -15,6 +21,8 @@ export type PostTimeline = {
   agents: { runId: string; agentKey: string; status: string; firstAt: string; lastAt: string; level: string; message: string }[] | null;
   /** The older versions made the main one again, newest first; older servers omit it. */
   mainVersions?: MainVersion[];
+  /** The post's type changes, newest first; older servers omit it. */
+  typeChanges?: TypeChange[];
 };
 
 export const TIMELINE_STEP_LABEL: Record<string, string> = {

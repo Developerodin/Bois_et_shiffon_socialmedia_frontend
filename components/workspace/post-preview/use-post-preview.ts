@@ -54,7 +54,7 @@ export function usePostPreview({ base, postId, version = null, unsaved, followAt
       if (unsaved) {
         const draft = unsaved();
         if (!draft) return { state: "draftGone" };
-        return { state: "ok", data: await request<PreviewResponse>(url, { method: "POST", body: JSON.stringify({ body: draft.body }) }) };
+        return { state: "ok", data: await request<PreviewResponse>(url, { method: "POST", body: JSON.stringify({ channel: draft.channel, body: draft.body }) }) };
       }
       const data = await read(version);
       const carried = followAttempt && !version ? attemptVersion(data) : null;

@@ -1,0 +1,54 @@
+"use client";
+
+import type { Dispatch, SetStateAction } from "react";
+import Link from "next/link";
+import { Textarea } from "@/components/ui/textarea";
+import { ClipPreview, ClipUpload, REEL_UPLOAD_TEXT } from "@/components/workspace/youtube-post-fields";
+import { cn } from "@/lib/utils";
+import { captionMaxFor, hashtagCount, hashtagLimitFor, REEL_POST_CHANNEL, reelPostProblem } from "@/shared";
+
+/** A reel as New post holds it: the uploaded, checked video (`key` names it to the server) and its caption. */
+export type ReelDraft = { video: { key: string; previewUrl: string; title: string } | null; caption: string };
+export const emptyReelDraft = (): ReelDraft => ({ video: null, caption: "" });
+
+/** What still stops the reel (the server's own check, shared/content-limits.ts), or null. */
+export const reelDraftProblem = (d: ReelDraft) => reelPostProblem({ text: d.caption, hasVideo: !!d.video });
+
+/** The request body for POST content (the server's ReelPostInput). */
+export const reelBody = (d: ReelDraft) => ({ channel: REEL_POST_CHANNEL, text: d.caption.trim(), videoKey: d.video!.key });
+
+/** New post's Instagram Reel fields: a video the person uploads and its caption. With Reels on, a link to make one there instead. */
+export function ReelPostFields({ base, value, onChange, reelsOn, onBusy, onLeave }: { base: string; value: ReelDraft; onChange: Dispatch<SetStateAction<ReelDraft>>; reelsOn: boolean; onBusy: (busy: boolean) => void; /** The Reels link was followed: close the dialog. */ onLeave: () => void }) {
+  const set = (patch: Partial<ReelDraft>) => onChange((d) => ({ ...d, ...patch }));
+  const length = value.caption.trim().length;
+  const max = captionMaxFor(REEL_POST_CHANNEL);
+  const tags = hashtagCount(value.caption);
+  const tagsMax = hashtagLimitFor(REEL_POST_CHANNEL).max;
+  return (
+    <>
+      {reelsOn && (
+        <p className="text-sm text-muted-foreground">
+          Or make one in <Link href="/reels" onClick={onLeave} className="font-medium text-foreground underline underline-offset-4">Reels</Link>.
+        </p>
+      )}
+      <fieldset className="flex flex-col gap-2 text-sm">
+        <legend className="mb-1.5 font-medium">Video</legend>
+        {value.video ? (
+          <ClipPreview url={value.video.previewUrl} title={value.video.title} onChange={() => set({ video: null })} />
+        ) : (
+          <ClipUpload base={base} kind="reel" help={`${REEL_UPLOAD_TEXT}.`} onClip={(c) => set({ video: { key: c.key!, previewUrl: c.previewUrl, title: c.title } })} onBusy={onBusy} />
+        )}
+      </fieldset>
+      <div className="flex flex-col gap-1.5 text-sm font-medium">
+        <span className="flex justify-between gap-2">
+          <label htmlFor="new-reel-caption">Caption</label>
+          <span id="new-reel-caption-count" className="flex gap-3 text-xs font-normal tabular-nums text-muted-foreground">
+            {tags > 0 && <span className={cn(tags > tagsMax && "text-destructive")}>{`${tags}/${tagsMax} hashtags`}</span>}
+            <span className={cn(length > max && "text-destructive")}>{`${length}/${max}`}</span>
+          </span>
+        </span>
+        <Textarea id="new-reel-caption" value={value.caption} onChange={(e) => set({ caption: e.target.value })} rows={6} aria-describedby="new-reel-caption-count" />
+      </div>
+    </>
+  );
+}

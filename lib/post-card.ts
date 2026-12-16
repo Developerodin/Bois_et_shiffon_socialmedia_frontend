@@ -27,7 +27,7 @@ export function facebookPage(p: Pick<CardPost, "channel" | "publishConnectionId"
 }
 
 /** Instagram's formats in a word, for a card that already shows Instagram's mark; other channels have one format. */
-const FORMAT: Record<string, string> = { INSTAGRAM_POST: "Post", INSTAGRAM_CAROUSEL: "Carousel", INSTAGRAM_REEL: "Reel", INSTAGRAM_STORY: "Story" };
+export const FORMAT: Record<string, string> = { INSTAGRAM_POST: "Post", INSTAGRAM_CAROUSEL: "Carousel", INSTAGRAM_REEL: "Reel", INSTAGRAM_STORY: "Story" };
 
 /**
  * What a post's card can say beyond its channel, time and status, all from the post record (GET content): its

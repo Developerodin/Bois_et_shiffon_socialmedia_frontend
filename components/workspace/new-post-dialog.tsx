@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { LoaderCircle, Plus } from "lucide-react";
 import { LibraryPicker } from "@/components/library/library-picker";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
@@ -11,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { composeChoices, isWrittenChannel, postedByHand } from "@/lib/new-post";
+import { emptyReelDraft, ReelPostFields, reelBody, reelDraftProblem, type ReelDraft } from "@/components/workspace/reel-post-fields";
 import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem, type YouTubeDraft } from "@/components/workspace/youtube-post-fields";
 import { workspaceIdOf } from "@/lib/plan-credits";
 import { instantOf, wallIn } from "@/lib/zoned-time";
@@ -31,13 +31,14 @@ const rezone = (wall: string, from: string, to: string) => {
  * "New post" for people who can create content. Instagram posts and carousels: a product photo, a goal and a note,
  * then the Creator drafts it. Facebook, Pinterest, Threads, LinkedIn and X: the person writes it (within the channel's
  * limits, shared with the server) and it goes to the check. YouTube: the person picks a video (a Studio reel or an uploaded
- * clip) and writes its title and description; it goes to the check too. A Reel or a story points to where those are made.
+ * clip) and writes its title and description; it goes to the check too. An Instagram Reel: a video they upload and its
+ * caption, straight to approval. A story points to where those are made.
  * With `open`/`onOpenChange` (the top bar's quick create) the caller opens it and no "New post" button shows.
  * The optional date and time field always shows, in the brand's zone (UTC when the brand has none), with the viewer's
  * own time under it when different, as the post panel's Date and time row: `at` (a datetime-local
  * value; the calendar's empty day) fills it; empty, the post is made undated (No date).
  * `filter`: the calendar's channel filter (a channel or a group); the dialog offers that channel's choices and starts on
- * the first. Without it, every channel. `reelsOn`: the Reels pages are on, so a Reel links to them.
+ * the first. Without it, every channel. `reelsOn`: the Reels pages are on, so a Reel links to them too.
  */
 export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, atZone, filter, reelsOn = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; /** The zone `at` is a wall time in (the calendar's); the brand's when not given. */ atZone?: string; filter?: string; reelsOn?: boolean }) {
   const workspaceId = workspaceIdOf(base);
@@ -54,6 +55,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const [pinTitle, setPinTitle] = useState("");
   const [pinLink, setPinLink] = useState("");
   const [youtube, setYouTube] = useState<YouTubeDraft>(emptyYouTubeDraft);
+  const [reel, setReel] = useState<ReelDraft>(emptyReelDraft);
   const [uploading, setUploading] = useState(false);
   const [when, setWhen] = useState("");
   const [busy, setBusy] = useState(false);
@@ -77,6 +79,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setPinTitle("");
     setPinLink("");
     setYouTube(emptyYouTubeDraft());
+    setReel(emptyReelDraft());
     setWhen(at ? rezone(at, atZone ?? zone, zone) : "");
     setError("");
     setRequestId(crypto.randomUUID());
@@ -95,11 +98,12 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const textMax = captionMaxFor(choice.channel);
   // The server's own check (shared/content-limits.ts): what still stops the post, said under the form.
   const yt = choice.kind === "youtube";
+  const isReel = choice.kind === "reel";
   // A new post's date is from now on (the server refuses a past one); empty is fine (No date).
   const whenAt = when ? instantOf(when, zone) : null;
   const dateProblem = !when ? null : !zoneReady ? (bz.failed ? "Couldn't read the business's time zone. Close and try again, or leave the date empty." : "Reading the business's time zone…") : wallProblem(when, zone) ?? (whenAt && whenAt.getTime() > Date.now() ? null : "Pick a date and time from now on, or leave it empty.");
-  const problem = (yt ? (uploading ? "Uploading the clip…" : youtubeDraftProblem(youtube)) : written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: photo ? 1 : 0 }) : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
-  const creates = choice.kind === "ai" || choice.kind === "written" || yt;
+  const problem = (uploading ? "Uploading the clip…" : yt ? youtubeDraftProblem(youtube) : isReel ? reelDraftProblem(reel) : written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: photo ? 1 : 0 }) : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
+  const creates = choice.kind === "ai" || choice.kind === "written" || yt || isReel;
 
   function change(next: boolean) {
     if (next) reset();
@@ -114,6 +118,8 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     const scheduledFor = whenAt ? { scheduledFor: whenAt.toISOString() } : {};
     const body = yt
       ? { ...youtubeBody(youtube), ...scheduledFor, requestId }
+      : isReel
+      ? { ...reelBody(reel), ...scheduledFor, requestId }
       : written
       ? { channel: written, text: text.trim(), ...(pin ? { pinTitle: pinTitle.trim(), ...(pinLink.trim() ? { pinLink: pinLink.trim() } : {}) } : {}), photoKeys: photo ? [photo.key] : [], ...scheduledFor, requestId }
       : { channel: choice.channel, goal, product: { title: photo!.title.trim() || "Product", photoKey: photo!.key }, ...(direction.trim() ? { direction: direction.trim() } : {}), ...scheduledFor, requestId };
@@ -171,7 +177,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 ? "Pick a photo and what the post is for. We’ll draft it, then you review it."
                 : choice.kind === "written" || yt
                   ? yt ? "Pick the video and write its title and description. It goes straight to approval; the quality check is optional." : "Write it here. It goes straight to approval; the quality check is optional."
-                  : "This one is made in its own place."}
+                  : isReel ? "Choose your video and write its caption. It goes straight to approval; the quality check is optional." : "This one is made in its own place."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4">
@@ -180,6 +186,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 Channel
                 <select
                   value={choice.channel}
+                  disabled={uploading}
                   onChange={(e) => {
                     setChannel(e.target.value);
                     // New post's request ids are shared across channels: a new channel is a new request, never a retry.
@@ -192,17 +199,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 </select>
               </label>
             )}
-            {choice.kind === "reel" &&
-              (reelsOn ? (
-                <div className="flex flex-col items-start gap-2 text-sm">
-                  <p>Reels are planned, voiced and rendered in Reels.</p>
-                  <Button size="sm" variant="secondary" asChild>
-                    <Link href="/reels" onClick={() => change(false)}>Open Reels</Link>
-                  </Button>
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">Reels are made in Reels, which isn&rsquo;t turned on for this workspace.</p>
-              ))}
+            {isReel && <ReelPostFields base={base} value={reel} onChange={setReel} reelsOn={reelsOn && !uploading /* the link would close the dialog and lose the upload */} onBusy={setUploading} onLeave={() => change(false)} />}
             {choice.kind === "story" && <p className="text-sm text-muted-foreground">Stories are made in the mobile app; they show on this calendar once made.</p>}
             {choice.kind === "ai" && (
               <>

@@ -25,7 +25,7 @@ import { goToSection } from "@/components/workspace/post-review/checks-section";
 import { approvalMark, type Readiness } from "@/components/workspace/post-review/review-state";
 import type { ProductCardData } from "@/components/workspace/post-review/product-cards";
 import { downloadFile } from "@/lib/download";
-import { mainVersionText, type MainVersion } from "@/lib/post-timeline";
+import { mainVersionText, typeChangeText, type MainVersion, type TypeChange } from "@/lib/post-timeline";
 import { instantOf, usableZone, wallIn } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/settings/shared";
@@ -80,6 +80,8 @@ export type Release = {
   canMakeMain?: boolean;
   /** The older versions made the main one again, newest first; older servers omit it. */
   mainVersions?: MainVersion[];
+  /** The post's type changes (post, carousel, reel), newest first; older servers omit it. */
+  typeChanges?: TypeChange[];
   /** `studio`: a reel made in the app; it posts its own video, so no link is asked. An older server sends none. */
   requirements: { provider: string | null; needsImage: boolean; minImages: number; maxImages: number; needsVideo: boolean; needsBoard: boolean; frames?: [number, number]; studio?: boolean };
   /** A story marked to be posted by hand, and when it is due. */
@@ -1299,6 +1301,7 @@ function History({ url, fmt, data, removals, canPublish, onSettle, onAct, onMake
     ...data.attempts.map((a) => ({ at: a.publishedAt ?? a.runAt, key: a.id, d: null as Decision | null, a })),
     ...removals.map((r) => ({ at: r.at, key: `removed:${r.at}`, d: null as Decision | null, a: null as Attempt | null, r })),
     ...mains.map((m) => ({ at: m.at, key: `main:${m.version}`, d: null as Decision | null, a: null as Attempt | null, m })),
+    ...(data.typeChanges ?? []).map((t) => ({ at: t.at, key: `type:${t.version}`, d: null as Decision | null, a: null as Attempt | null, t })),
   ].sort((x, y) => +new Date(y.at) - +new Date(x.at));
   // An older server has no main versions: nothing to list or choose then.
   const listable = latest !== null && latest > 1 && !!data.mainVersions;
@@ -1387,6 +1390,14 @@ function History({ url, fmt, data, removals, canPublish, onSettle, onAct, onMake
               <li key={key} className="py-2.5 text-sm">
                 {removalText(r)}
                 <span className="text-muted-foreground"> · {fmt(r.at)}</span>
+              </li>
+            );
+          }
+          if ("t" in row) {
+            return (
+              <li key={key} className="py-2.5 text-sm">
+                {typeChangeText(row.t)}
+                <span className="text-muted-foreground"> · {fmt(row.t.at)}</span>
               </li>
             );
           }

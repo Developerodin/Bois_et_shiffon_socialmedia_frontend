@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Film, LoaderCircle, Upload } from "lucide-react";
+import { useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { selectClass } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,7 @@ const KIND = {
  * One clip on the video upload path (server/youtube/uploads.ts): a slot, the browser's PUT straight to storage, then
  * the server's check (`kind`: YouTube's limits, or Instagram's for a reel). Refused files throw with the server's
  * reason. `key`: where the checked clip is kept (a reel's draft names it). New post's YouTube video and a reel's video
- * both upload this way.
+ * both upload this way. The server gives 10 slots an hour per brand, YouTube and reels together, refused files included.
  */
 export async function uploadClip(base: string, file: File, rightsConfirmed: boolean, onStep: (step: string) => void, kind: keyof typeof KIND = "youtube") {
   if (!CLIP_TYPES.includes(file.type)) throw new ApiError(400, "Choose an MP4 or MOV video.");
@@ -72,21 +73,87 @@ export async function uploadClip(base: string, file: File, rightsConfirmed: bool
   return { uploadId: slot.uploadId, key: checked.key, previewUrl: checked.previewUrl, short: checked.short };
 }
 
+export type UploadedClip = { uploadId: string; key?: string; previewUrl: string; short: boolean; title: string };
+
+/**
+ * Choosing a clip to upload, in New post's YouTube and reel forms: the rights tick first, then the file, the step while
+ * it uploads and is checked, and why it was refused. It only reports the clip (`onClip`): the form merges it, so what
+ * was typed meanwhile stays. Leaving the page during an upload asks first. A lost answer means uploading again.
+ */
+export function ClipUpload({ base, kind, help, onClip, onBusy }: { base: string; kind: keyof typeof KIND; /** Said under the button: what the video must be. */ help: string; onClip: (clip: UploadedClip) => void; onBusy: (busy: boolean) => void }) {
+  const [rights, setRights] = useState(false);
+  const [step, setStep] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  useUnsavedGuard(step !== null, { label: "the video upload", bar: false });
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    setError("");
+    setStep("Uploading…");
+    onBusy(true);
+    try {
+      const up = await uploadClip(base, file, rights, setStep, kind);
+      // A reel's draft names its video by this key; a YouTube post by the upload.
+      if (kind === "reel" && !up.key) throw new ApiError(0, "The server didn't name the checked video. Reload and try again.");
+      onClip({ ...up, title: file.name });
+    } catch (e) {
+      setError(errorMessage(e, UPLOAD_FAILED));
+    } finally {
+      setStep(null);
+      onBusy(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <label className="flex min-h-11 items-start gap-2">
+        <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} disabled={step !== null} className="mt-0.5 size-4 accent-primary" />
+        <span>I have the rights to post this video, its music and anyone in it.</span>
+      </label>
+      <input ref={fileInput} type="file" accept="video/mp4,video/quicktime" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void upload(e.target.files?.[0])} disabled={!rights || step !== null} />
+      <Button type="button" size="sm" variant="secondary" disabled={!rights || step !== null} onClick={() => fileInput.current?.click()}>
+        {step ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Upload aria-hidden="true" />}
+        {step ?? "Choose a video"}
+      </Button>
+      <p role="status" className="sr-only">{step ?? ""}</p>
+      <p className="text-xs text-muted-foreground">{help} Keep this window open while it uploads.</p>
+      {error && <p role="alert" className="text-destructive">{error}</p>}
+    </div>
+  );
+}
+
+/** The chosen clip, small, with its name, a note and "Change video". Codecs aren't checked, so a browser may not play one that posts fine. */
+export function ClipPreview({ url, title, note, onChange }: { /** null: it couldn't be signed. */ url: string | null; title: string; note?: ReactNode; onChange: () => void }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="flex items-center gap-3">
+      {failed || !url ? (
+        <p className="w-32 shrink-0 text-xs text-muted-foreground">Can&rsquo;t preview this video here.</p>
+      ) : (
+        <video src={url} className="h-24 w-auto max-w-32 rounded-md border border-border bg-black" muted playsInline controls preload="metadata" aria-label={`Preview of ${title}`} onError={() => setFailed(true)} />
+      )}
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        <span className="max-w-full truncate font-medium">{title}</span>
+        {note && <span className="text-xs text-muted-foreground">{note}</span>}
+        <Button type="button" size="sm" variant="ghost" onClick={onChange}>Change video</Button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * New post's YouTube fields: the video (a Studio reel when Reels is on, or a video uploaded on YouTube's own path: MP4
  * or MOV, up to 2 GB and 60 minutes, sent straight to storage and measured there), then title, description, who can watch it, the
  * made-for-kids answer YouTube requires, and tags. Whether it is a Short follows from the video (vertical or square,
  * 3 minutes at most), so it is shown, not asked.
  */
-export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { base: string; value: YouTubeDraft; onChange: (d: YouTubeDraft) => void; reelsOn: boolean; onBusy: (busy: boolean) => void }) {
-  const set = (patch: Partial<YouTubeDraft>) => onChange({ ...value, ...patch });
+export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { base: string; value: YouTubeDraft; onChange: Dispatch<SetStateAction<YouTubeDraft>>; reelsOn: boolean; onBusy: (busy: boolean) => void }) {
+  const set = (patch: Partial<YouTubeDraft>) => onChange((d) => ({ ...d, ...patch }));
   const [tab, setTab] = useState<"reel" | "upload">(reelsOn ? "reel" : "upload");
   const [reels, setReels] = useState<ReelSummary[] | null | "failed">(null);
   const [uploading, setUploading] = useState(false);
-  const [rights, setRights] = useState(false);
-  const [uploadError, setUploadError] = useState("");
-  const [progress, setProgress] = useState("");
-  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!reelsOn || tab !== "reel" || reels !== null) return;
@@ -100,24 +167,6 @@ export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { 
     };
   }, [base, reelsOn, tab, reels]);
 
-  async function upload(file: File | undefined) {
-    if (!file) return;
-    setUploadError("");
-    setUploading(true);
-    onBusy(true);
-    try {
-      const up = await uploadClip(base, file, rights, setProgress);
-      set({ video: { kind: "upload", id: up.uploadId, title: file.name, previewUrl: up.previewUrl, short: up.short } });
-    } catch (e) {
-      setUploadError(errorMessage(e, UPLOAD_FAILED));
-    } finally {
-      setUploading(false);
-      setProgress("");
-      onBusy(false);
-      if (fileInput.current) fileInput.current.value = "";
-    }
-  }
-
   const count = (n: number, max: number, id: string) => (
     <span id={id} className={cn("text-xs font-normal tabular-nums", n > max ? "text-destructive" : "text-muted-foreground")}>
       {n}/{max}
@@ -130,20 +179,13 @@ export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { 
       <fieldset className="flex flex-col gap-2 text-sm">
         <legend className="mb-1.5 font-medium">Video</legend>
         {v ? (
-          <div className="flex items-center gap-3">
-            <video src={v.previewUrl} className="h-24 w-auto max-w-32 rounded-md border border-border bg-black" muted playsInline controls preload="metadata" aria-label={`Preview of ${v.title}`} />
-            <div className="flex min-w-0 flex-col items-start gap-1">
-              <span className="truncate font-medium">{v.title}</span>
-              <span className="text-xs text-muted-foreground">{v.short ? "Goes out as a Short (vertical, 3 minutes or less)." : "Goes out as a normal video."}</span>
-              <Button type="button" size="sm" variant="ghost" onClick={() => set({ video: null })}>Change video</Button>
-            </div>
-          </div>
+          <ClipPreview url={v.previewUrl} title={v.title} note={v.short ? "Goes out as a Short (vertical, 3 minutes or less)." : "Goes out as a normal video."} onChange={() => set({ video: null })} />
         ) : (
           <>
             {reelsOn && (
               <div role="radiogroup" aria-label="Where the video comes from" className="flex gap-2">
                 {(["reel", "upload"] as const).map((t) => (
-                  <Button key={t} type="button" size="sm" variant={tab === t ? "secondary" : "ghost"} role="radio" aria-checked={tab === t} onClick={() => setTab(t)}>
+                  <Button key={t} type="button" size="sm" variant={tab === t ? "secondary" : "ghost"} role="radio" aria-checked={tab === t} disabled={uploading} onClick={() => setTab(t)}>
                     {t === "reel" ? <Film aria-hidden="true" /> : <Upload aria-hidden="true" />}
                     {t === "reel" ? "Studio reel" : "Upload a video"}
                   </Button>
@@ -176,19 +218,16 @@ export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { 
                 </ul>
               )
             ) : (
-              <div className="flex flex-col items-start gap-2">
-                <label className="flex min-h-11 items-start gap-2">
-                  <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
-                  <span>I have the rights to post this video, its music and anyone in it.</span>
-                </label>
-                <input ref={fileInput} type="file" accept="video/mp4,video/quicktime" className="sr-only" id="yt-clip" onChange={(e) => void upload(e.target.files?.[0])} disabled={!rights || uploading} />
-                <Button type="button" size="sm" variant="secondary" disabled={!rights || uploading} onClick={() => fileInput.current?.click()}>
-                  {uploading ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Upload aria-hidden="true" />}
-                  {uploading ? progress || "Uploading…" : "Choose a video"}
-                </Button>
-                <p className="text-xs text-muted-foreground">{UPLOAD_LIMITS_TEXT}. A vertical or square video of 3 minutes or less goes out as a Short; anything else as a normal video. Keep this window open while it uploads.</p>
-                {uploadError && <p role="alert" className="text-destructive">{uploadError}</p>}
-              </div>
+              <ClipUpload
+                base={base}
+                kind="youtube"
+                help={`${UPLOAD_LIMITS_TEXT}. A vertical or square video of 3 minutes or less goes out as a Short; anything else as a normal video.`}
+                onClip={(c) => set({ video: { kind: "upload", id: c.uploadId, title: c.title, previewUrl: c.previewUrl, short: c.short } })}
+                onBusy={(b) => {
+                  setUploading(b);
+                  onBusy(b);
+                }}
+              />
             )}
           </>
         )}

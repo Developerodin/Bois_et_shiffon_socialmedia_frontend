@@ -92,8 +92,8 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
           preview={(posted, draft) => (
             <div className="flex flex-col gap-3">
               {/* The post on its own white surface, on the canvas. */}
-              <div className="rounded-lg bg-card shadow-sm"><ChannelPostPreview channel={item.channel} posted={posted} /></div>
-              <OpenUnsavedPreview workspaceId={workspaceId} brandId={brandId} postId={item.id} channel={item.channel} draft={draft} />
+              <div className="rounded-lg bg-card shadow-sm"><ChannelPostPreview channel={draft.channel ?? item.channel} posted={posted} /></div>
+              <OpenUnsavedPreview workspaceId={workspaceId} brandId={brandId} postId={item.id} channel={draft.channel ?? item.channel} draft={draft} />
             </div>
           )}
         />

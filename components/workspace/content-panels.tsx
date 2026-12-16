@@ -127,6 +127,8 @@ export type ContentItem = {
   firstFrameUrl?: string | null;
   /** Made in the reels studio: its plan, video and caption are changed in Reels. */
   studio?: boolean;
+  /** The types a person can change this post to (an Instagram post: carousel, reel); empty, or missing from an older server: none offered. */
+  changeTypes?: string[];
   campaignId?: string | null;
   /** The campaign's name with the post, so an ended or archived one from an older month can still be named; older servers omit it. */
   campaign?: { id: string; name: string } | null;
@@ -1740,7 +1742,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
         { id: "brief-h", label: "Brief" },
         ...(item.latest?.check || item.latest?.checkOptional || release ? [{ id: "checks-h", label: "Checks" }] : []),
         { id: "release-h", label: "Publish" },
-        ...(release && (release.decisions.length || (release.mainVersions && (release.latestVersion ?? 0) > 1) || release.attempts.length || release.photoRemovals?.length) ? [{ id: "history-h", label: "History" }] : []),
+        ...(release && (release.decisions.length || (release.mainVersions && (release.latestVersion ?? 0) > 1) || release.attempts.length || release.photoRemovals?.length || release.typeChanges?.length) ? [{ id: "history-h", label: "History" }] : []),
         ...(timelineShown ? [{ id: "timeline-h", label: "Timeline" }] : []),
       ]
     : [];

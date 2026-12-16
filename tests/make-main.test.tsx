@@ -129,6 +129,12 @@ describe("Make this the main version", () => {
     expect(buttons().map((b) => b.textContent)).toEqual(["Make v3 the main version"]);
   });
 
+  it("a type change has its own line", () => {
+    job.data = release({ decisions: [], typeChanges: [{ by: "Ravi", version: 3, from: "INSTAGRAM_POST", to: "INSTAGRAM_CAROUSEL", at: "2026-12-16T15:00:00Z" }] });
+    render(panel());
+    expect(screen.getByText(/Ravi changed it from a post to a carousel \(v3\)/)).toBeTruthy();
+  });
+
   it("says what comes next", () => {
     const made = { version: 4, from: 1, approvalKept: false };
     expect(madeMainDetail({ ...made, status: "AWAITING_APPROVAL" })).toBe("Saved as v4. It waits for approval.");

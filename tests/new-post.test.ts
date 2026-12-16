@@ -21,11 +21,11 @@ describe("composeChoices: what New post offers on a channel's calendar", () => {
     expect(channels("NOPE")).toEqual(channels());
     expect(channels()[0]).toBe("INSTAGRAM_POST");
   });
-  it("Reels and stories hand off; nothing else is offered that the server can't make", () => {
+  it("a story hands off; nothing else is offered that the server can't make", () => {
     expect(kind("INSTAGRAM_REEL")).toBe("reel");
     expect(kind("INSTAGRAM_STORY")).toBe("story");
     expect(kind("YOUTUBE_VIDEO")).toBe("youtube");
-    const makes = COMPOSE_CHOICES.filter((c) => c.kind === "ai" || c.kind === "written" || c.kind === "youtube").map((c) => c.channel);
+    const makes = COMPOSE_CHOICES.filter((c) => c.kind === "ai" || c.kind === "written" || c.kind === "youtube" || c.kind === "reel").map((c) => c.channel);
     expect(makes.sort()).toEqual([...NEW_POST_CHANNELS].sort());
     expect(COMPOSE_CHOICES.filter((c) => c.kind === "written").every((c) => isWrittenChannel(c.channel))).toBe(true);
   });
