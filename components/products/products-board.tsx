@@ -187,7 +187,9 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
   };
 
   const data = state.kind === "ready" ? state.data : null;
-  const lastSync = live ?? data?.catalogSync ?? null;
+  // The later of the two: a sync that just ended shows before the full list has been read again.
+  const listed = data?.catalogSync ?? null;
+  const lastSync = live && (!listed || live.at >= listed.at) ? live : listed;
   // The site reader's chain is reading pages: the banner says how far; the button doesn't claim a sync.
   const readingPages = lastSync?.source === "SITE" && lastSync.reason === "reading";
 
@@ -214,7 +216,6 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
       if (status?.catalogSync) setLive(status.catalogSync);
       if (status && !status.running) {
         setSyncing(false);
-        setLive(null);
         reloadAll();
         return;
       }
@@ -224,11 +225,13 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
     return () => clearTimeout(timer);
   }, [syncing, workspaceId, brandId, reloadAll]);
   const banner = syncBanner(lastSync);
+  // Not announced: the minutes passing would have a screen reader read the whole box again.
+  const when = lastSync ? <span aria-live="off" className="text-muted-foreground">({timeAgo(lastSync.at)})</span> : null;
+  const board = useRef<HTMLDivElement>(null);
   // A failure whose cause is known stays on the page while the sync waits to be tried again (up to about 7 minutes).
   const cause = lastSync?.error && knownProblem(lastSync.cause) ? lastSync.cause : undefined;
   const refresh = () => {
     setStale(false);
-    setLive(null);
     reloadAll();
     setSyncing(true);
   };
@@ -362,7 +365,7 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
   }
 
   return (
-    <div className="flex w-full flex-col gap-5">
+    <div ref={board} tabIndex={-1} className="flex w-full flex-col gap-5 focus:outline-none">
       <PageHeader
         title="Products"
         actions={
@@ -407,11 +410,12 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
               asOf={fmt(lastSync.at, "clock")}
               syncing={syncing}
               onSync={canEdit && data?.source ? () => void syncNow() : undefined}
+              onGone={() => board.current?.focus()}
             >
-              {" "}<span className="text-muted-foreground">({timeAgo(lastSync.at)})</span>
+              {" "}{when}
             </FixProblem>
           ) : (
-            <>{banner.text} <span className="text-muted-foreground">({timeAgo(lastSync.at)})</span></>
+            <>{banner.text} {when}</>
           )}
         </div>
       ) : null}

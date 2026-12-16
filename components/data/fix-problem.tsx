@@ -18,9 +18,10 @@ import { PROBLEM_LINKS, problemText, type AccountProblemId, type ProblemButton }
  * `provider` and `date`: the name and the day in the sentence. `asOf`: when the last sync ended, as text. `account`: which of several.
  * `pick`: the choice Connections opens for "choose". `onSync`, `onReconnect`: left out where the page can't do it
  * (Sync now isn't offered; Reconnect links to Connections). `adAccount`: finds the Meta ad account's id ("act_123") when
- * the window opens, so Open Ads Manager opens that account. `children`: more words after the sentence.
+ * the window opens, so Open Ads Manager opens that account. `connecting`: another connect is under way. `onGone`: the
+ * problem went away while its window was open, and its button with it: the page puts the focus somewhere near. `children`: more words after the sentence.
  */
-export function FixProblem({ cause, provider, canManage, date, asOf, account, adAccount, pick, syncing = false, onSync, onReconnect, className, children }: {
+export function FixProblem({ cause, provider, canManage, date, asOf, account, adAccount, pick, syncing = false, onSync, connecting = false, onReconnect, onGone, className, children }: {
   cause: AccountProblemId;
   provider: string;
   canManage: boolean;
@@ -31,7 +32,9 @@ export function FixProblem({ cause, provider, canManage, date, asOf, account, ad
   pick?: PickProvider;
   syncing?: boolean;
   onSync?: () => void;
+  connecting?: boolean;
   onReconnect?: () => void;
+  onGone: () => void;
   className?: string;
   children?: ReactNode;
 }) {
@@ -39,7 +42,9 @@ export function FixProblem({ cause, provider, canManage, date, asOf, account, ad
   const [adsManager, setAdsManager] = useState<string>(PROBLEM_LINKS.adsManager.url);
   const trigger = useRef<HTMLButtonElement>(null);
   const next = useRef<(() => void) | null>(null);
-  const { steps, buttons } = knownProblem(cause) ?? { steps: [], buttons: [] };
+  const { steps: all, buttons } = knownProblem(cause) ?? { steps: [], buttons: [] };
+  // No step for a button this person doesn't have.
+  const steps = onSync ? all : all.filter((s) => !/press sync now/i.test(s));
   const text = problemText(cause, provider, date);
   /** Done once the window has closed and the focus is back on its button: a dialog the action opens returns it there. */
   const closeThen = (action: () => void) => () => {
@@ -64,7 +69,7 @@ export function FixProblem({ cause, provider, canManage, date, asOf, account, ad
     if (b === "sync") return <Button key={b} variant={variant} disabled={syncing} onClick={closeThen(onSync!)}>{syncing ? "Syncing…" : "Sync now"}</Button>;
     if (b === "choose") return <Link key={b} href={pick ? `/connections?pick=${pick}` : "/connections"} className={buttonVariants({ variant })}>Choose in Connections</Link>;
     if (b === "reconnect" || b === "connections")
-      return onReconnect ? <Button key={b} variant={variant} onClick={closeThen(onReconnect)}>Reconnect</Button> : <Link key={b} href="/connections" className={buttonVariants({ variant })}>Open Connections</Link>;
+      return onReconnect ? <Button key={b} variant={variant} disabled={connecting} onClick={closeThen(onReconnect)}>Reconnect</Button> : <Link key={b} href="/connections" className={buttonVariants({ variant })}>Reconnect in Connections</Link>;
     return (
       <a key={b} href={b === "adsManager" ? adsManager : PROBLEM_LINKS[b].url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant })}>
         {PROBLEM_LINKS[b].label} <ExternalLink aria-hidden="true" />
@@ -92,7 +97,8 @@ export function FixProblem({ cause, provider, canManage, date, asOf, account, ad
       <DialogContent
         onCloseAutoFocus={(e) => {
           e.preventDefault();
-          trigger.current?.focus();
+          if (trigger.current) trigger.current.focus();
+          else onGone();
           next.current?.();
           next.current = null;
         }}

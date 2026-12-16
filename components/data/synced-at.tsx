@@ -8,7 +8,7 @@ import { ApiError, errorMessage, request, type Connection } from "@/components/s
 import type { PickProvider } from "@/components/settings/pick-source-dialog";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
-import { SYNC_PROVIDER, type DataSourceDto, type DataSourceKind, type DataSyncResult, type DataSyncRun } from "@/shared";
+import { DATA_SYNC_ERRORS, SYNC_PROVIDER, type DataSourceDto, type DataSourceKind, type DataSyncResult, type DataSyncRun } from "@/shared";
 import { knownProblem } from "@/lib/known-problem";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -107,7 +107,8 @@ export function useReloadWhenSynced(sources: (DataSourceDto | undefined)[], relo
  * `name` tells several sources of one kind apart (two ad accounts). The reason's text is the server's fixed one
  * (`lastResult.error`, shared DATA_SYNC_ERRORS); `reason` only picks the tone and the Connections link. A known cause
  * (`lastResult.cause`) is said by FixProblem instead, with how to fix it, also while the failed sync waits to be tried
- * again; not for an account that was disconnected, which has nothing to fix or sync. `base`: the brand's API path, for
+ * again; not for an account that was disconnected, which has nothing to fix or sync: that one gets the reason's own
+ * sentence, never its old cause's (which `error` holds). `base`: the brand's API path, for
  * its time zone. `canManage`: integrations.manage.
  */
 /** `neverSynced`: what an idle source that has never synced says instead of "Not synced yet" (the Ads tab's first sync). */
@@ -119,6 +120,13 @@ export function SyncedAt({ base, source, syncUrl, name, canManage, onChanged, ne
   const reason = last?.reason ?? null;
   const run = source.sync ?? null;
   const cause = reason && !source.disconnected && knownProblem(last?.cause) ? last?.cause : undefined;
+
+  // Meta's "permission" without a cause may be an unpaid bill, so it doesn't say to reconnect.
+  const why = !reason ? null
+    : source.disconnected ? DATA_SYNC_ERRORS[reason]
+    : source.kind === "META_ADS" && reason === "permission" && !last?.cause ? "Meta refused the last sync, so newer days are missing. Check the ad account in Meta and its connection here."
+    : last?.error;
+  const line = useRef<HTMLDivElement>(null);
 
   // A run seen going and now gone: say it finished (the numbers reload through useReloadWhenSynced).
   const wasRunning = useRef(!!run);
@@ -169,7 +177,7 @@ export function SyncedAt({ base, source, syncUrl, name, canManage, onChanged, ne
     );
 
   return (
-    <div className="flex flex-col gap-1 text-sm">
+    <div ref={line} tabIndex={-1} className="flex flex-col gap-1 text-sm focus:outline-none">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {/* One live region for the state, so a screen reader hears "Syncing…" and the finish without polling noise. */}
         <span role="status" aria-live="polite">{status}</span>
@@ -190,11 +198,12 @@ export function SyncedAt({ base, source, syncUrl, name, canManage, onChanged, ne
           pick={PICK[source.kind]}
           syncing={busy || !!run}
           onSync={() => void sync()}
+          onGone={() => line.current?.focus()}
           className={tone}
         />
-      ) : reason && last?.error && !run ? (
+      ) : why && !run ? (
         <p className={tone}>
-          {last.error}{" "}
+          {why}{" "}
           {reason === "reconnect" || reason === "permission" ? (
             <Link href="/connections" className="font-medium underline underline-offset-2 print:hidden">
               Open Connections

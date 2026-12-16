@@ -36,14 +36,34 @@ it("keeps saying why while the failed sync waits to be tried again", async () =>
   expect(screen.getByText(/^This Shopify store is frozen/)).toBeTruthy();
 });
 
-it("without a known cause, the server's sentence, and nothing while it syncs, as before", async () => {
-  board({ ...failed, cause: undefined });
-  expect(await screen.findByText(/^Shopify refused the sync\./)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "How to fix it" })).toBeNull();
-  cleanup();
-  board({ ...failed, cause: undefined }, { running: true });
-  expect(await screen.findByRole("button", { name: "Syncing…" })).toBeTruthy();
-  expect(screen.queryByText(/^Shopify refused the sync\./)).toBeNull();
+it("a good sync takes the failure away at once, before the whole list is read again", async () => {
+  const good: CatalogSync = { at: new Date().toISOString(), source: "SHOPIFY", count: 3, reason: null, error: null };
+  let lists = 0;
+  board(failed, { running: true });
+  const first = fetch;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("?status=1")) return new Response(JSON.stringify({ source: "SHOPIFY", catalogSync: good, running: false }), { status: 200, headers: { "content-type": "application/json" } });
+    if (url.endsWith("/products")) { lists++; return new Promise<Response>(() => {}); } // the list, still on its way
+    return first(url, init);
+  }));
+  fireEvent.click(await screen.findByRole("button", { name: "How to fix it" }));
+  await waitFor(() => expect(lists).toBe(1), { timeout: 8000 });
+  expect(screen.queryByText(/^This Shopify store is frozen/)).toBeNull();
+  expect(screen.getByText("Synced just now")).toBeTruthy();
+  // The window went with it: the focus stays on the page.
+  await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+}, 10_000);
+
+it("the minutes passing aren't read out: only the sentence is", async () => {
+  board(failed);
+  expect((await screen.findByText("(2 h ago)")).getAttribute("aria-live")).toBe("off");
+});
+
+it("no step for a Sync now the person doesn't have", async () => {
+  board(failed, { canEdit: false });
+  fireEvent.click(await screen.findByRole("button", { name: "How to fix it" }));
+  const w = within(await screen.findByRole("dialog"));
+  expect(w.getAllByRole("listitem").map((l) => l.textContent)).toEqual(["The store owner pays the bill in Shopify."]);
 });
 
 it("someone who can't manage connections is told who to ask", async () => {

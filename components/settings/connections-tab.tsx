@@ -404,7 +404,9 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                     date={c.problem.until && formatter(undefined, { timeZone: zones.brand, day: "numeric", month: "long" }).format(new Date(c.problem.until))}
                     canManage={canManage}
                     account={accountName(c)}
+                    connecting={busy !== null}
                     onReconnect={() => void connect(p)}
+                    onGone={focusHeading}
                     className="basis-full text-xs text-muted-foreground"
                   >
                     {c.status !== "ACTIVE" && (groupOf(c.provider) === "Social" || c.provider === "GOOGLE_BUSINESS") ? " Posts to it fail until it's reconnected." : null}

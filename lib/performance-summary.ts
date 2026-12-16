@@ -1,7 +1,7 @@
 import { rangeQuery } from "@/lib/data-api";
 import { knownProblem } from "@/lib/known-problem";
 import { timeAgo } from "@/lib/time";
-import { AD_SOURCE_KINDS, type AdsSummaryDto, type DataSourceDto, type DataSyncReason, type DataSyncResult, type SalesCurrency, type SalesSummaryDto } from "@/shared";
+import { AD_SOURCE_KINDS, type AdsSummaryDto, type DataSourceDto, type DataSyncReason, type SalesCurrency, type SalesSummaryDto } from "@/shared";
 
 /**
  * The Overview's performance figures, decided without rendering. Each source is in one of four states, and only the
@@ -55,11 +55,12 @@ const REASON: Record<DataSyncReason, string> = {
 
 /**
  * A run's problem in a few words; null when it had none. A known cause can say more than the reason: a "permission" stop
- * may be an unpaid bill, which reconnecting doesn't mend, or our own fault.
+ * may be an unpaid bill, which reconnecting doesn't mend, or our own fault. A disconnected account's old one says nothing.
  */
-function problemWords({ reason, cause }: DataSyncResult): string | null {
+function problemWords({ lastResult, disconnected }: DataSourceDto): string | null {
+  const reason = lastResult?.reason;
   if (!reason) return null;
-  const known = knownProblem(cause);
+  const known = disconnected ? undefined : knownProblem(lastResult.cause);
   if (known?.steps.length) return known.buttons.some((b) => b === "reconnect" || b === "connections") ? "Needs reconnecting" : "Needs attention";
   return known && (reason === "reconnect" || reason === "permission") ? REASON.failed : REASON[reason];
 }
@@ -80,7 +81,7 @@ function waitingText(sources: DataSourceDto[]): string {
 function statusLine(synced: DataSourceDto[], notSynced: number, now: number): string {
   const oldest = synced.map((s) => s.lastResult!.okAt!).sort()[0];
   const parts = [`Updated ${timeAgo(oldest, now)}`];
-  const problems = synced.map((s) => problemWords(s.lastResult!));
+  const problems = synced.map(problemWords);
   const worst = ["Needs reconnecting", "Needs attention", REASON.failed, REASON.partial].find((w) => problems.includes(w));
   if (worst) parts.push(worst);
   if (notSynced) parts.push(`${notSynced} ${notSynced === 1 ? "account" : "accounts"} not synced yet`);

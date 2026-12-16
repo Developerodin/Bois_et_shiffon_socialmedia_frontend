@@ -92,6 +92,11 @@ it.each([
   expect(adsView([failed], ads([]), now)).toEqual({ kind: "empty", status: `Updated ${timeAgo(hoursAgo(5), now)} · ${words}` });
 });
 
+it("a disconnected account's old cause doesn't count", () => {
+  const gone = source({ disconnected: true, lastResult: { at: hoursAgo(1), okAt: hoursAgo(5), reason: "permission", cause: "meta-payment-due", count: 0, error: "x" } });
+  expect(adsView([gone], ads([]), now)).toMatchObject({ status: `Updated ${timeAgo(hoursAgo(5), now)} · Needs reconnecting` });
+});
+
 describe("salesView", () => {
   const shop = source({ kind: "SHOPIFY_ORDERS" });
 

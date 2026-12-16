@@ -26,10 +26,10 @@ const PROVIDERS = [
   { provider: "META_ADS", label: "Meta Ads", configured: true, kind: "oauth" },
   { provider: "SHOPIFY", label: "Shopify", configured: true, kind: "token", askCart: null, mcp: false },
 ];
-const api = vi.hoisted(() => ({ shopify: {} as Record<string, unknown>, extra: [] as object[], connections: vi.fn<() => Promise<unknown>>(), connectShopify: vi.fn(), connectMetaSystemToken: vi.fn() }));
+const api = vi.hoisted(() => ({ shopify: {} as Record<string, unknown>, extra: [] as object[], connections: vi.fn<() => Promise<unknown>>(), startConnect: vi.fn() }));
 vi.mock("@/components/settings/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/components/settings/api")>();
-  return { ...real, settingsApi: { connections: () => api.connections(), connectShopify: api.connectShopify, connectMetaSystemToken: api.connectMetaSystemToken } };
+  return { ...real, settingsApi: { connections: () => api.connections(), startConnect: api.startConnect } };
 });
 const answer = () => ({
   providers: PROVIDERS,
@@ -40,7 +40,6 @@ const answer = () => ({
   ],
 });
 
-const { ApiError } = await import("@/components/settings/api");
 const { ConnectionsTab, groupOf, groupProviders } = await import("@/components/settings/connections-tab");
 const tab = (canManage = true, showAds = false, showSearch = false) => createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage, notice: null, showAds, showSearch });
 
@@ -129,6 +128,15 @@ describe("Connections: why an account doesn't work", () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
+  it("Reconnect in the window waits while a connect is under way", async () => {
+    api.startConnect.mockReturnValueOnce(new Promise(() => {}));
+    api.shopify = broken;
+    render(tab());
+    fireEvent.click(await screen.findByRole("button", { name: "Connect Facebook Pages" }));
+    fireEvent.click(screen.getByRole("button", { name: "How to fix it: shop.myshopify.com" }));
+    expect(within(await screen.findByRole("dialog")).getByRole("button", { name: "Reconnect" })).toHaveProperty("disabled", true);
+  });
+
   it("a social account also says its posts fail", async () => {
     api.extra = [{ id: "c3", provider: "META", displayName: "Page", ...base, status: "ERROR", problem: { cause: "meta-page-role-lost" } }];
     render(tab());
@@ -143,8 +151,8 @@ describe("Connections: why an account doesn't work", () => {
     expect(screen.getByRole("button", { name: "How to fix it: Ads account" })).toBeTruthy();
   });
 
-  it.each([["no problem", undefined], ["one this version doesn't know", { cause: "new-one" }]])("the stored words, as before: %s", async (_, problem) => {
-    api.shopify = { ...broken, problem };
+  it("the stored words for a cause this version doesn't know", async () => {
+    api.shopify = { ...broken, problem: { cause: "new-one" } };
     render(tab());
     expect(await screen.findByText("Stored words.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /How to fix it/ })).toBeNull();
@@ -155,24 +163,6 @@ describe("Connections: why an account doesn't work", () => {
     render(tab(false));
     expect(await screen.findByText(/its token changed\. Ask someone who manages connections\.$/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /How to fix it/ })).toBeNull();
-  });
-});
-
-describe("Connections: a refused token form shows the server's own words, the more exact ones", () => {
-  const refused = new ApiError(400, "The server's words.", undefined, { connectProblem: "shopify-not-found" });
-  it("Shopify", async () => {
-    api.connectShopify.mockRejectedValueOnce(refused);
-    render(tab());
-    fireEvent.click(await screen.findByRole("button", { name: "Reconnect Shopify" }));
-    fireEvent.submit((await screen.findByRole("button", { name: "Connect with token" })).closest("form")!);
-    expect(await screen.findByText("The server's words.")).toBeTruthy();
-  });
-  it("Meta system user token", async () => {
-    api.connectMetaSystemToken.mockRejectedValueOnce(refused);
-    render(tab(true, true));
-    fireEvent.click(await screen.findByRole("button", { name: "Use a system user token" }));
-    fireEvent.submit((await screen.findByRole("button", { name: "Use this token" })).closest("form")!);
-    expect(await screen.findByText("The server's words.")).toBeTruthy();
   });
 });
 

@@ -6,7 +6,7 @@ import { knownProblem } from "@/lib/known-problem";
 import { ACCOUNT_PROBLEMS, PROBLEM_LINKS, type AccountProblemId } from "@/shared";
 
 afterEach(cleanup);
-const base = { provider: "Meta", canManage: true, asOf: "12:04" };
+const base = { provider: "Meta", canManage: true, asOf: "12:04", onGone: () => {} };
 const openWindow = async () => {
   fireEvent.click(screen.getByRole("button", { name: /How to fix it/ }));
   return within(await screen.findByRole("dialog"));
@@ -51,7 +51,7 @@ it("reconnects on the spot where the page can, else links to Connections", async
   await waitFor(() => expect(onReconnect).toHaveBeenCalledTimes(1));
   cleanup();
   render(<FixProblem {...base} cause="google-scope-missing" provider="Google" />);
-  expect((await openWindow()).getByRole("link", { name: "Open Connections" }).getAttribute("href")).toBe("/connections");
+  expect((await openWindow()).getByRole("link", { name: "Reconnect in Connections" }).getAttribute("href")).toBe("/connections");
 });
 
 it("choosing another account opens the choice for that platform", async () => {

@@ -19,6 +19,8 @@ export function connectReturnPath(stored: string | null): "/connections" | null 
  */
 export function connectNotice(q: Record<string, string | undefined>): { kind: "ok" | "error"; text: string; names?: string[] } | null {
   if (q.connected) return { kind: "ok", text: `Connected ${q.connected}.`, names: q.connected.split(", ") };
-  const text = (isConnectFailure(q.connectProblem) && problemText(q.connectProblem, "The platform")) || q.connectError;
+  const text = (isConnectFailure(q.connectProblem) && problemText(q.connectProblem, "The platform")) || q.connectError
+    // A reason this version doesn't know, with no words beside it.
+    || (q.connectProblem ? "Nothing was connected. Press Connect to try again." : null);
   return text ? { kind: "error", text } : null;
 }

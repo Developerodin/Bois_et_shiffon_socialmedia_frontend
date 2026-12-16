@@ -100,16 +100,39 @@ it("keeps saying why while the failed sync waits to be tried again", async () =>
   expect(within(await screen.findByRole("dialog")).getByRole("button", { name: "Syncing…" })).toHaveProperty("disabled", true);
 });
 
-it.each([
-  ["no cause", undefined, {}],
-  ["a cause this version doesn't know", "new-one" as AccountProblemId, {}],
-  ["its account was disconnected", "meta-payment-due" as AccountProblemId, { disconnected: true as const }],
-])("the server's sentence and the link to Connections, as before: %s", async (_, cause, over) => {
+it("a cause this version doesn't know: the server's sentence and the link to Connections", async () => {
   answer(false);
-  render(fixTab(true, refused(cause, over)));
+  render(fixTab(true, refused("new-one" as AccountProblemId)));
   expect(await screen.findByText(/didn't grant access to these numbers/)).toBeTruthy();
   expect(screen.getByRole("link", { name: "Open Connections" })).toBeTruthy();
+});
+
+it("Meta refused without a cause: reconnecting isn't given as the answer", async () => {
+  answer(false);
+  render(fixTab(true, refused()));
+  expect(await screen.findByText(/^Meta refused the last sync/)).toBeTruthy();
+  expect(screen.queryByText(/Reconnect it/)).toBeNull();
+  expect(screen.getByRole("link", { name: "Open Connections" })).toBeTruthy();
+});
+
+it("a disconnected account doesn't show what was wrong before", async () => {
+  answer(false);
+  const s = refused("meta-payment-due", { disconnected: true });
+  render(fixTab(true, { ...s, lastResult: { ...s.lastResult!, error: "Payment is due on this ad account, so Meta refuses its numbers." } }));
+  expect(await screen.findByText(/Reconnect it and allow access/)).toBeTruthy();
+  expect(screen.queryByText(/Payment is due/)).toBeNull();
   expect(screen.queryByRole("button", { name: /How to fix it/ })).toBeNull();
+});
+
+it("keeps the focus on the line when a retry succeeds while the window is open", async () => {
+  answer(false);
+  const view = render(fixTab(true, refused("meta-payment-due")));
+  fireEvent.click(await screen.findByRole("button", { name: /How to fix it/ }));
+  await screen.findByRole("dialog");
+  view.rerender(fixTab(true, refused(undefined, { lastResult: { at: "2026-12-11T09:00:00Z", okAt: "2026-12-11T09:00:00Z", reason: null, count: 1, error: null } })));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  expect(document.activeElement?.textContent).toMatch(/Sync now/);
 });
 
 it("someone who can't manage connections is told who to ask", async () => {
