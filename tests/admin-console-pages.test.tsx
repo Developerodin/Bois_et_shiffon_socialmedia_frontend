@@ -136,6 +136,12 @@ describe("a person's account actions", () => {
     expect(words(await page(person({ status: "INVITED" }, [])))).toContain("hasn’t accepted the invitation yet");
     expect(words(await page(person({}, [])))).toContain("This account can’t be changed.");
   });
+
+  it("says while the e-mail after reactivating hasn't gone", async () => {
+    const line = "The e-mail saying their account works again hasn’t been sent.";
+    expect(words(await page({ ...person({}, ["suspend"]), reactivationEmailUnsent: true }))).toContain(line);
+    expect(words(await page({ ...person({}, ["suspend"]), reactivationEmailUnsent: false }))).not.toContain(line);
+  });
 });
 
 describe("a server older than these pages", () => {

@@ -62,6 +62,20 @@ it("sends one request however fast the button is pressed, then closes, says so a
   expect(router.refresh).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  ["queued", "success", "Ana can sign in again", "We’re e-mailing ana@example.com to say so."],
+  ["not_configured", "warning", "Ana can sign in again, but the e-mail to ana@example.com couldn’t be sent.", "Tell them another way."],
+  ["failed", "warning", "Ana can sign in again, but the e-mail to ana@example.com couldn’t be sent.", "Tell them another way."],
+  [undefined, "success", "Ana can sign in again", "They sign in the way they did before."], // an older server
+])("says what became of the e-mail after reactivating: %s", async (email, tone, title, detail) => {
+  stub(() => answer(200, { ok: true, email }));
+  render(<PersonActions person={person} actions={["reactivate"]} soleOwnerOf={0} />);
+  const dialog = open("Reactivate");
+  expect(dialog.textContent).toContain("We e-mail them to say so.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Reactivate" }));
+  await waitFor(() => expect(currentToasts()).toMatchObject([{ title, detail, tone }]));
+});
+
 it("keeps the dialog open with the server's reason, ready for another try", async () => {
   const fetch = stub(() => answer(409, { detail: "Mail is not configured, so no link was sent.", code: "email.notConfigured" }));
   render(<PersonActions person={person} actions={["password-reset"]} soleOwnerOf={0} />);

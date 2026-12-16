@@ -46,7 +46,9 @@ export default async function AdminPerson({ params }: { params: Promise<{ userId
         title="Account"
         description={!actions.length ? noActions(p.user) : p.user.status === "DISABLED" ? "Suspended: they can’t sign in. Reactivate it before sending a password link." : "They can sign in. Anything you do here is recorded in the platform log, not in their workspaces’ logs."}
         actions={actions.length ? <PersonActions person={p.user} actions={actions} soleOwnerOf={p.soleOwnerOf} /> : undefined}
-      />
+      >
+        {p.reactivationEmailUnsent ? <p className="text-body text-warning-ink">The e-mail saying their account works again hasn’t been sent.</p> : null}
+      </PageSection>
 
       <Section id="workspaces" title="Workspaces and what they can do" description="Their role in each workspace and project, and every permission it gives them there, with the role that grants it.">
         {p.workspaces.length ? (
