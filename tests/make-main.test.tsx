@@ -72,6 +72,39 @@ describe("Make this the main version", () => {
     expect(screen.queryByText(/arrived while you were reviewing/)).toBeNull();
   });
 
+  it("sends the version the dialog opened on, not one a colleague saved meanwhile", async () => {
+    job.data = release();
+    const { rerender } = render(panel());
+    fireEvent.click(buttons()[0]!);
+    job.data = release({ latestVersion: 4 });
+    rerender(panel({ version: 4 }));
+    expect(screen.getByRole("alertdialog").textContent).toContain("v3 stays in the history");
+    fireEvent.click(screen.getByRole("button", { name: "Make v1 the main version" }));
+    await waitFor(() => expect(posts()).toEqual([{ action: "makeMain", version: 3, from: 1 }]));
+  });
+
+  it("lists every version on request, also one nobody decided on and without any other history", async () => {
+    job.data = release({ decisions: [] });
+    send.mockImplementation(async () => ({ versions: [{ version: 3, state: "none" }, { version: 2, state: "none" }, { version: 1, state: "approvedEarlier" }] }));
+    render(panel());
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Show all versions" }));
+    await waitFor(() => expect(buttons().map((b) => b.textContent)).toEqual(["Make this the main version (v2)", "Make this the main version (v1)"]));
+    expect(send.mock.calls.map((c) => c[0])).toEqual(["/b/content/p1/preview"]);
+    expect(screen.getByText("On hold: v3 is newer")).toBeTruthy();
+    fireEvent.click(buttons()[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Make v2 the main version" }));
+    await waitFor(() => expect(posts()).toEqual([{ action: "makeMain", version: 3, from: 2 }]));
+  });
+
+  it("says when the versions can't be read, and tries again", async () => {
+    job.data = release();
+    send.mockImplementation(async () => { throw new ApiError(500, "x"); });
+    render(panel());
+    fireEvent.click(screen.getByRole("button", { name: "Show all versions" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Try again|Retry/ })).toBeTruthy());
+  });
+
   it("keeps the dialog open with the server's reason when it is refused", async () => {
     job.data = release();
     send.mockImplementation(async () => { throw new ApiError(409, "Someone saved a newer draft meanwhile. Reload the post and choose again.", "draft.changed"); });

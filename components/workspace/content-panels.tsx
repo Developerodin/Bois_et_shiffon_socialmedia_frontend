@@ -38,9 +38,9 @@ import { ChecksSection, goToSection } from "@/components/workspace/post-review/c
 import { BriefSection, type Brief } from "@/components/workspace/post-review/brief-section";
 import { DraftSection } from "@/components/workspace/post-review/draft-section";
 import type { ReviewSection } from "@/components/workspace/post-review/section-strip";
-import { pictureState, readinessPill } from "@/components/workspace/post-review/review-state";
+import { decisionWaits, pictureState, readinessPill } from "@/components/workspace/post-review/review-state";
 import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
-import { blockingFindings, NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
+import { blockingFindings, decideText, GoToApproval, NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
@@ -1334,7 +1334,7 @@ function agentStep(i: ContentItem): Step | null {
   return null;
 }
 
-function NextStep({ base, item, noVideo, perms, onEdit, editPaused = false }: { base: string; item: ContentItem; /** The post view says the draft has no video. */ noVideo: boolean; perms: string[]; onEdit: () => void; /** Another editor (the draft editor or the alt text) is open: no Edit until it closes. */ editPaused?: boolean }) {
+export function NextStep({ base, item, noVideo, perms, onEdit, editPaused = false, decides = false }: { /** A decision on this blocked draft waits for this person in the approval section. */ decides?: boolean; base: string; item: ContentItem; /** The post view says the draft has no video. */ noVideo: boolean; perms: string[]; onEdit: () => void; /** Another editor (the draft editor or the alt text) is open: no Edit until it closes. */ editPaused?: boolean }) {
   const step = nextStep(item, noVideo);
   // The agent we started, until the post moves on (status, version or check changes).
   const at = `${item.status}:${item.latest?.version ?? 0}:${item.latest?.check ? 1 : 0}`;
@@ -1367,6 +1367,9 @@ function NextStep({ base, item, noVideo, perms, onEdit, editPaused = false }: { 
   const canRun = perms.includes("agents.run");
   const story = item.channel === "INSTAGRAM_STORY";
   const canEdit = perms.includes("content.create") && !story;
+  const cant = !(step.agent && canRun) && !((step.edit || step.video) && canEdit) && !(story && step.edit);
+  // An approver who can't fix the draft: what they can do is decide on it.
+  const decide = cant && decides && !working;
 
   async function run(key: string) {
     setPending(true);
@@ -1386,7 +1389,7 @@ function NextStep({ base, item, noVideo, perms, onEdit, editPaused = false }: { 
 
   return (
     <section aria-label="Next step" className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4">
-      <p className="text-sm">{step.text}</p>
+      <p className="text-sm">{decide ? `The quality check found problems (listed below). ${decideText(perms.includes("rules.approve"))}` : step.text}</p>
       {working ? (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
@@ -1411,7 +1414,8 @@ function NextStep({ base, item, noVideo, perms, onEdit, editPaused = false }: { 
             </Button>
           )}
           {story && step.edit && <p className="text-sm text-muted-foreground">Edit it on the phone.</p>}
-          {!(step.agent && canRun) && !((step.edit || step.video) && canEdit) && !(story && step.edit) && (
+          {decide && <GoToApproval />}
+          {cant && !decide && (
             <p className="text-sm text-muted-foreground">Your role can&rsquo;t do this step. Someone who runs agents or edits content will pick it up.</p>
           )}
         </div>
@@ -1727,6 +1731,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
   const brief = (item?.brief ?? {}) as Brief;
   // The post view the release panel polls (it stays the one poller, mounted while editing too): the header reads it.
   const { data: release } = useJob(`${base}/content/${encodeURIComponent(id)}`, { pick: asRelease, intervals: JOB_INTERVALS.publishing, off: true });
+  const decides = item?.status === "DRAFT_REVIEW" && decisionWaits(item.status, release ?? undefined, perms.includes("content.approve"));
   const readyPill = item ? readinessPill(item.status, release?.readiness) : null;
   const sections: ReviewSection[] = item
     ? [
@@ -1735,7 +1740,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
         { id: "brief-h", label: "Brief" },
         ...(item.latest?.check || item.latest?.checkOptional || release ? [{ id: "checks-h", label: "Checks" }] : []),
         { id: "release-h", label: "Publish" },
-        ...(release && (release.decisions.length || release.attempts.length || release.photoRemovals?.length) ? [{ id: "history-h", label: "History" }] : []),
+        ...(release && (release.decisions.length || (release.mainVersions && (release.latestVersion ?? 0) > 1) || release.attempts.length || release.photoRemovals?.length) ? [{ id: "history-h", label: "History" }] : []),
         ...(timelineShown ? [{ id: "timeline-h", label: "Timeline" }] : []),
       ]
     : [];
@@ -1836,11 +1841,12 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
               canRewrite={perms.includes("content.create")}
               canEdit={perms.includes("content.create") && item.channel !== "INSTAGRAM_STORY"}
               editPaused={editPaused}
+              decide={decides ? decideText(perms.includes("rules.approve")) : null}
               onEdit={() => setEditing(true)}
               onChanged={reload}
             />
           ) : (
-            <NextStep base={base} item={item} noVideo={release?.hasVideo === false} perms={perms} onEdit={() => setEditing(true)} editPaused={editPaused} />
+            <NextStep base={base} item={item} noVideo={release?.hasVideo === false} perms={perms} onEdit={() => setEditing(true)} editPaused={editPaused} decides={decides} />
           )}
 
           {/* The review in order: what goes out (preview, then its text), the brief, the checks, then approval and publishing. */}
@@ -1872,7 +1878,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
           <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canApprove={perms.includes("content.approve") && !editPaused} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} onChanged={reload} />
 
 
-          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER" && !item.latest.checkOptional} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
+          <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} channel={item.channel} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER" && !item.latest.checkOptional} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
 
           {/* Last, after the approvals and posting tries: the post's steps from idea to published and the agents' runs. */}
           <PostTimeline base={base} itemId={item.id} refreshKey={`${item.status}:${item.latest?.version ?? 0}:${item.latest?.check?.overall ?? ""}`} onShown={setTimelineShown} needsPerson={item.status === "BLOCKED" || (item.status === "DRAFT_REVIEW" && !!item.needsAttention)} />
