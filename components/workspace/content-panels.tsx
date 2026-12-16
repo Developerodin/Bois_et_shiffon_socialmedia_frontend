@@ -199,7 +199,7 @@ export function LoadGate({
 }
 
 export { CHANNEL_LABEL, STATUS_LABEL };
-export const PUBLISH_ISSUE = { FAILED: "Not posted", CHECK: "Check needed" };
+const PUBLISH_ISSUE = { FAILED: "Not posted", CHECK: "Check needed" };
 /** Beside a post's step (Track, the opened post): what went wrong with its last publish, else what it waits for. */
 export const stepNote = (p: Parameters<typeof stageHint>[0], writing = false): string | null => (p.publishIssue ? PUBLISH_ISSUE[p.publishIssue] : writing ? null : stageHint(p));
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommend", HOLD: "Hold", REJECT: "Reject" };
