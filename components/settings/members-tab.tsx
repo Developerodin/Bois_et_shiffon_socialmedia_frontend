@@ -17,9 +17,8 @@ import {
   type MemberStatus,
   type Role,
 } from "@/components/settings/api";
-import { lastActiveLabel, ownRoleChange } from "@/components/settings/people";
+import { givableRoles, lastActiveLabel, ownRoleChange } from "@/components/settings/people";
 import { undoRoleChange } from "@/components/settings/role-undo";
-import { rememberFocus } from "@/components/settings/return-focus";
 import { toast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -40,6 +39,7 @@ const STATUS: Record<MemberStatus, { label: string }> = {
 };
 
 const SELF_ROLE = "You can't change your own role.";
+const MANAGES_WORKSPACE = "Only someone who manages the workspace can change this.";
 
 type Props = {
   workspaceId: string;
@@ -78,12 +78,6 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const query = useDeferredValue(q.toLowerCase());
-  // The confirm dialogs open from code (no trigger), so Radix can't put focus back on close: remember the opener.
-  const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
-  const openDialog = (open: () => void) => {
-    restoreFocus.current = rememberFocus("settings-panel-members");
-    open();
-  };
   const data = state.kind === "ready" ? state.data : null;
   // The list as it is now, for a role change that resolves after another one (or an Undo): never the list of the
   // render the click came from.
@@ -93,6 +87,12 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   const me = data?.me ?? null;
   const iAmPrimary = !!data?.members.some((m) => m.isPrimaryOwner && m.userId === me);
   const manage = can.has("members.manage") && roles.length > 0;
+  const givable = givableRoles(roles, can);
+  /**
+   * They hold workspace.manage and the viewer doesn't: the server refuses a change or a removal. The built-in Owner
+   * also by its slug: without roles.read the role list is empty. A custom role then isn't known; the server says no.
+   */
+  const outOfReach = (m: Member) => !can.has("workspace.manage") && (m.role.slug === "owner" || !!roles.find((r) => r.id === m.role.id)?.permissions.includes("workspace.manage"));
 
   // Undo re-sends the old role (last write wins): if someone else changed it meanwhile, Undo overwrites that too.
   // The toast outlives this tab for up to 10 s; the call is then harmless (it only writes that role again).
@@ -108,9 +108,9 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
       else reload();
       const role = roles.find((r) => r.id === roleId);
       const who = nameOf(member);
-      // An Owner stepping down can't undo it: only an owner can give ownership back (the server would say 409).
+      // An Owner stepping down can't undo it: only someone who manages the workspace can give it back (the server would say 409).
       const leftOwnSeat = member.userId === me && ownRoleChange(member.role.slug, role?.slug) === "stepDown";
-      setStatus({ ok: true, text: leftOwnSeat ? `You're now ${role?.name ?? "updated"}. Only an owner can make you Owner again.` : `${who} is now ${role?.name ?? "updated"}.` });
+      setStatus({ ok: true, text: leftOwnSeat ? `You're now ${role?.name ?? "updated"}. Only someone who manages the workspace can make you Owner again.` : `${who} is now ${role?.name ?? "updated"}.` });
       if (offerUndo && !leftOwnSeat)
         toast({
           title: "Role changed",
@@ -145,32 +145,33 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
     if (!manage) return <span className="text-sm text-foreground">{m.role.name}</span>;
     // Your own row: only an Owner may change it, and only to step down (the server refuses anything else).
     const own = m.userId === me;
-    const locked = own && ownRoleChange(m.role.slug, undefined) === "refused";
+    const why = own ? (ownRoleChange(m.role.slug, undefined) === "refused" ? SELF_ROLE : null) : outOfReach(m) ? MANAGES_WORKSPACE : null;
     return (
       <div className="flex flex-col gap-1">
         {/* The reason is in the name, not linked by id: a cell renders twice (table and card), and an id can't. */}
         <select
-          aria-label={locked ? `Your role: ${m.role.name}. ${SELF_ROLE}` : own ? `Your role: ${m.role.name}` : `Role for ${nameOf(m)}`}
+          aria-label={`${own ? `Your role: ${m.role.name}` : `Role for ${nameOf(m)}${why ? `: ${m.role.name}` : ""}`}${why ? `. ${why}` : ""}`}
           value={m.role.id}
-          disabled={locked || pending === m.id}
+          disabled={!!why || pending === m.id}
           onChange={(e) => {
             const roleId = e.target.value;
             const target = roles.find((r) => r.id === roleId);
             // The select is controlled: it shows the current role until the step-down is confirmed; Cancel leaves it.
-            if (own && ownRoleChange(m.role.slug, target?.slug) === "stepDown") openDialog(() => setSteppingDown({ member: m, roleId }));
+            if (own && ownRoleChange(m.role.slug, target?.slug) === "stepDown") setSteppingDown({ member: m, roleId });
             else void changeRole(m, roleId);
           }}
           className={selectClass}
         >
-          {roles.map((r) => (
+          {/* The role they have always shows, also one the viewer couldn't give. */}
+          {roles.filter((r) => r.id === m.role.id || givable.includes(r)).map((r) => (
             <option key={r.id} value={r.id}>
               {r.name}
             </option>
           ))}
         </select>
-        {locked ? (
+        {why ? (
           <p aria-hidden className="text-xs text-muted-foreground">
-            {SELF_ROLE}
+            {why}
           </p>
         ) : null}
       </div>
@@ -179,12 +180,12 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
 
   function actions(m: Member) {
     const handOver = iAmPrimary && !m.isPrimaryOwner && m.status === "ACTIVE" ? (
-      <Button variant="ghost" size="icon" aria-label={`Make ${nameOf(m)} the primary owner`} title="Make primary owner" onClick={() => openDialog(() => setHandingOver(m))} className="text-muted-foreground hover:text-foreground">
+      <Button variant="ghost" size="icon" aria-label={`Make ${nameOf(m)} the primary owner`} title="Make primary owner" onClick={() => setHandingOver(m)} className="text-muted-foreground hover:text-foreground">
         <Crown />
       </Button>
     ) : null;
-    const remove = can.has("members.manage") && !m.isPrimaryOwner ? (
-      <Button variant="ghost" size="icon" aria-label={`Remove ${nameOf(m)}`} onClick={() => openDialog(() => setRemoving(m))} className="text-muted-foreground hover:text-destructive">
+    const remove = can.has("members.manage") && !m.isPrimaryOwner && !outOfReach(m) ? (
+      <Button variant="ghost" size="icon" aria-label={`Remove ${nameOf(m)}`} onClick={() => setRemoving(m)} className="text-muted-foreground hover:text-destructive">
         <Trash2 />
       </Button>
     ) : null;
@@ -210,7 +211,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
     const withActions = can.has("members.manage") || iAmPrimary;
     return (
       <div className="flex flex-col gap-4">
-        {!can.has("members.manage") ? <p className="text-sm text-muted-foreground">Ask an owner or admin to change roles.</p> : null}
+        {!can.has("members.manage") ? <p className="text-sm text-muted-foreground">Ask someone who manages members to change roles.</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           <SearchField value={q} onChange={setQ} debounceMs={0} label="Search members by name or email" placeholder="Search members" className="flex-1 basis-56" />
           <FilterSelect
@@ -286,17 +287,14 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
         rowClass="h-40 @3xl/settings:h-[69px]"
         inset
         empty={<EmptyState icon={Users} title="No members yet" description="Invite someone from the Invitations tab." />}
-        forbidden={<EmptyState icon={Users} title="You can't view members" description="Your role can't see the member list." />}
+        forbidden={<EmptyState icon={Users} title="You can't view members" description="Ask someone who manages members to give you a role that can see members." />}
       >
         {body}
       </LoadedSection>
       <ConfirmDialog
         open={handingOver !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          setHandingOver(null);
-          restoreFocus.current?.();
-        }}
+        onOpenChange={(open) => !open && setHandingOver(null)}
+        returnFocus={{ fallbackId: "settings-panel-members" }}
         title={handingOver ? `Make ${nameOf(handingOver)} the primary owner?` : ""}
         description={
           handingOver
@@ -316,13 +314,10 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
       />
       <ConfirmDialog
         open={steppingDown !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          setSteppingDown(null);
-          restoreFocus.current?.();
-        }}
+        onOpenChange={(open) => !open && setSteppingDown(null)}
+        returnFocus={{ fallbackId: "settings-panel-members" }}
         title={steppingDown ? `Step down to ${roles.find((r) => r.id === steppingDown.roleId)?.name ?? "this role"}?` : ""}
-        description="Only an owner can make you Owner again."
+        description="Only someone who manages the workspace can make you Owner again."
         confirmLabel="Step down"
         onConfirm={async () => {
           if (!steppingDown) return;
@@ -331,20 +326,14 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
       />
       <ConfirmDialog
         open={removing !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          setRemoving(null);
-          restoreFocus.current?.();
-        }}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        returnFocus={{ fallbackId: "settings-panel-members", removed: "members-h" }}
         title={removing ? `Remove ${nameOf(removing)} from this workspace?` : ""}
         description={removing ? `${nameOf(removing)} will lose access to this workspace immediately.` : ""}
         confirmLabel="Remove"
         onConfirm={async () => {
           if (!removing) return;
           await settingsApi.removeMember(workspaceId, removing.id);
-          // The row goes away: focus its neighbour (or the heading) now, not the opener; nothing more on close.
-          restoreFocus.current?.({ removed: "members-h" });
-          restoreFocus.current = null;
           setStatus({ ok: true, text: `${nameOf(removing)} was removed.` });
           reload();
           onRolesChanged();

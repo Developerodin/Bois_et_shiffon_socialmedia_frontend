@@ -64,7 +64,7 @@ export function LanguagesTab({ workspaceId, brandId, canEdit }: { workspaceId: s
           <EmptyState
             icon={LanguagesIcon}
             title="You can't see this business's languages"
-            description="Ask an owner or admin for access."
+            description="Ask someone who manages this project's people for access."
           />
         }
       >
@@ -100,7 +100,7 @@ export function LanguagesTab({ workspaceId, brandId, canEdit }: { workspaceId: s
             </div>
           ) : (
             <div className="flex flex-col gap-1.5 text-sm">
-              <p>Team language: {languageName(shown.work)}</p>
+              <p>Team working language: {languageName(shown.work)}</p>
               <p>Post language: {languageName(shown.post)}</p>
               <p className="mt-2.5 text-muted-foreground">{ASK}</p>
             </div>

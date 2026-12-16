@@ -40,7 +40,7 @@ describe("cantGiveReason", () => {
   });
   it("others can't give ownership powers or keys they don't hold", () => {
     const mine = new Set(["roles.manage", "content.create"]);
-    expect(cantGiveReason("workspace.manage", mine)).toBe("Only owners can give ownership powers");
+    expect(cantGiveReason("workspace.manage", mine)).toBe("Only someone who manages the workspace can give or take this away");
     expect(cantGiveReason("content.approve", mine)).toBe("You don't have this permission yourself");
     expect(cantGiveReason("content.create", mine)).toBeNull();
   });

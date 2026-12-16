@@ -5,12 +5,12 @@ export const MODULE_LABELS: Record<string, string> = {
   workspace: "Workspace",
   members: "Members",
   roles: "Roles",
-  audit: "Audit log",
+  audit: "Audit",
   brands: "Projects",
   voices: "Voices",
   project: "Project",
   agents: "Agents",
-  context: "Brand strategy",
+  context: "Strategy",
   content: "Content",
   publishing: "Publishing",
   customers: "Customers",
@@ -91,7 +91,7 @@ const DESCRIPTION = new Map<string, string>(PERMISSIONS.map(([key, , description
  */
 export function cantGiveReason(key: string, mine: ReadonlySet<string>) {
   if (mine.has("workspace.manage") || key === CLIENT_KEY) return null;
-  if (key === "workspace.manage") return "Only owners can give ownership powers";
+  if (key === "workspace.manage") return "Only someone who manages the workspace can give or take this away";
   if (!mine.has(key)) return "You don't have this permission yourself";
   return null;
 }

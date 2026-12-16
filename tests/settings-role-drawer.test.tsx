@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, settingsApi, type Permission, type Role } from "@/components/settings/api";
 import { RoleDrawer } from "@/components/settings/role-drawer";
+import { RolesTab } from "@/components/settings/roles-tab";
 
 const CATALOG: Permission[] = [
   { key: "content.create", category: "content", description: "Create and edit briefs and drafts", scope: "PROJECT" },
@@ -61,6 +62,63 @@ describe("RoleDrawer", () => {
     expect(approve.disabled).toBe(false);
     // A key the role doesn't hold stays out of reach.
     expect((screen.getByLabelText(/Create tasks and edit your own/) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("a key the server has switched off is greyed out with its reason, but a role that holds it can still drop it", async () => {
+    const off = [...CATALOG, { ...CLIENT, off: "Client roles can't be set up yet." }];
+    open(role(), undefined, off);
+    const key = (await screen.findByLabelText(/Approves as the client/)) as HTMLInputElement;
+    await waitFor(() => expect(key.disabled).toBe(true));
+    expect(document.getElementById(key.getAttribute("aria-describedby")!)!.textContent).toContain("Client roles can't be set up yet.");
+    cleanup();
+    open(role({ permissions: ["content.create", CLIENT.key] }), undefined, off);
+    expect(((await screen.findByLabelText(/Approves as the client/)) as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it("the module checkbox says when it ticks only some of the module, and why it is off", async () => {
+    open(role(), ["roles.manage", "content.create"]);
+    const content = await screen.findByRole("checkbox", { name: "Content, the permissions you can give" });
+    expect(content.getAttribute("aria-checked")).toBe("true");
+    const tasks = screen.getByRole("checkbox", { name: "Tasks" }) as HTMLButtonElement;
+    expect(tasks.disabled).toBe(true);
+    expect(document.getElementById(tasks.getAttribute("aria-describedby")!)!.textContent).toBe("You don't have this permission yourself");
+  });
+
+  it("Escape with unsaved changes asks; Keep editing puts the focus back in the field", async () => {
+    const { onClose } = open(role());
+    const name = await screen.findByLabelText("Name");
+    name.focus();
+    fireEvent.change(name, { target: { value: "Lead 2" } });
+    fireEvent.keyDown(name, { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("Discard closes both, and the focus goes back to the role's Edit button", async () => {
+    vi.spyOn(settingsApi, "permissions").mockResolvedValue({ permissions: CATALOG });
+    vi.spyOn(settingsApi, "myPermissions").mockResolvedValue({ permissions: ["workspace.manage", "roles.manage"] });
+    vi.spyOn(settingsApi, "roleHolders").mockResolvedValue({ total: 0 });
+    render(<RolesTab workspaceId="w" can={new Set(["roles.read", "roles.manage", "workspace.manage"])} roles={{ state: { kind: "ready", data: [role()] }, reload: () => {} }} />);
+    const edit = await screen.findByRole("button", { name: "Edit Lead" });
+    edit.focus();
+    fireEvent.click(edit);
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Lead 2" } });
+    fireEvent.keyDown(screen.getByLabelText("Name"), { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: /^Discard/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(edit));
+  });
+
+  it("an editor who doesn't manage the workspace can't untick workspace.manage, nor clear it with the module checkbox", async () => {
+    const manage: Permission = { key: "workspace.manage", category: "workspace", description: "Manage the workspace", scope: "WORKSPACE" };
+    open(role({ scope: "WORKSPACE", permissions: ["workspace.manage"] }), ["roles.manage"], [...CATALOG, manage]);
+    const key = (await screen.findByLabelText("Manage the workspace")) as HTMLInputElement;
+    expect([key.checked, key.disabled]).toEqual([true, true]);
+    expect((screen.getByRole("checkbox", { name: "Workspace" }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    open(role({ scope: "WORKSPACE", permissions: ["workspace.manage"] }), ["roles.manage", "workspace.manage"], [...CATALOG, manage]);
+    expect(((await screen.findByLabelText("Manage the workspace")) as HTMLInputElement).disabled).toBe(false);
   });
 
   it("the module checkbox never ticks or unticks the client key, and leaves it out of all / some / none", async () => {
@@ -128,7 +186,7 @@ describe("RoleDrawer", () => {
 
   it("the module checkbox counts only keys the editor can give, so it toggles both ways", async () => {
     open(role({ permissions: [] }), ["roles.manage", "content.create"]);
-    const content = await screen.findByRole("checkbox", { name: "Content" });
+    const content = await screen.findByRole("checkbox", { name: "Content, the permissions you can give" });
     fireEvent.click(content);
     expect(content.getAttribute("aria-checked")).toBe("true");
     expect((screen.getByLabelText(/Approve content/) as HTMLInputElement).checked).toBe(false);

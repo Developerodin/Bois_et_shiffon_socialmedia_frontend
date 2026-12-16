@@ -153,6 +153,7 @@ function ScheduleEditor({ value, onChange, zone, zoneSet, zoneUsable, hint, disa
 }) {
   const timeId = useId();
   const errorId = useId();
+  const defaultsId = useId();
   const toggle = (d: number) => onChange({ ...value, days: value.days.includes(d) ? value.days.filter((x) => x !== d) : [...value.days, d].sort((a, b) => a - b) });
   const time = typedTime(value.time);
   const noDays = value.days.length === 0;
@@ -181,7 +182,7 @@ function ScheduleEditor({ value, onChange, zone, zoneSet, zoneUsable, hint, disa
             value={noDays ? DEFAULT_POSTING_TIME : value.time}
             disabled={disabled || noDays}
             aria-invalid={!noDays && !time}
-            aria-describedby={!noDays && !time ? errorId : undefined}
+            aria-describedby={noDays ? defaultsId : !time ? errorId : undefined}
             onChange={(e) => onChange({ ...value, time: e.target.value })}
             onBlur={() => time && time !== value.time && onChange({ ...value, time })}
           />
@@ -197,7 +198,7 @@ function ScheduleEditor({ value, onChange, zone, zoneSet, zoneUsable, hint, disa
             Enter the time as HH:mm, 24-hour (18:30).
           </p>
         )}
-        {noDays && <p className="text-xs text-muted-foreground">Channel defaults post at {DEFAULT_POSTING_TIME}.</p>}
+        {noDays && <p id={defaultsId} className="text-xs text-muted-foreground">Channel defaults post at {DEFAULT_POSTING_TIME}.</p>}
       </div>
     </fieldset>
   );

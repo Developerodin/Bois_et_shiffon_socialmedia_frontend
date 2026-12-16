@@ -43,6 +43,8 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
     if (!v) restoreFocus.current?.();
   }
   const [deleting, setDeleting] = useState<Role | null>(null);
+  /** What just happened, for screen readers: the card itself shows it. */
+  const [said, setSaid] = useState("");
   const { state, reload } = roles;
 
   const seeHolders = can.has("members.read") || manage;
@@ -90,13 +92,14 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
 
   return (
     <SettingsTab>
+      <span role="status" className="sr-only">{said}</span>
       <LoadedSection
         id="roles"
         title="Roles"
         description={
           manage
-            ? "Owners can change what any built-in role may do (except Owner and Admin). Custom roles let you build your own."
-            : "Ask an owner or admin to change roles."
+            ? "People who manage the workspace can change any built-in role except Owner and Admin. Custom roles let you build your own."
+            : "Ask someone who manages roles to change these."
         }
         actions={
           manage ? (
@@ -111,7 +114,7 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
         // Role cards (Phase 3): an estimate until the Phase 3 browser check measures them.
         rowClass="h-40"
         empty={<EmptyState icon={ShieldCheck} title="No roles yet" description="Create a role to group permissions." />}
-        forbidden={<EmptyState icon={ShieldCheck} title="You can't view roles" description="Your role doesn't include roles.read." />}
+        forbidden={<EmptyState icon={ShieldCheck} title="You can't view roles" description="Ask someone who manages members to give you a role that can see roles." />}
       >
         {list}
       </LoadedSection>
@@ -123,7 +126,10 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
           onRetryCatalog={catalog.reload}
           canSeeHolders={seeHolders}
           onClose={() => setEditing(null)}
-          onSaved={reload}
+          onSaved={(text) => {
+            setSaid(text);
+            reload();
+          }}
         />
       ) : null}
       <ConfirmDialog
@@ -131,6 +137,7 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
         onOpenChange={(open) => {
           if (!open) setDeleting(null);
         }}
+        returnFocus={{ fallbackId: "settings-panel-roles", removed: "roles-h" }}
         title={deleting ? `Delete the role ${deleting.name}?` : "Delete role?"}
         description={
           deleting
@@ -143,6 +150,7 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
         onConfirm={async () => {
           if (!deleting) return;
           await settingsApi.deleteRole(workspaceId, deleting.id);
+          setSaid(`The role ${deleting.name} was deleted.`);
           reload();
         }}
       />

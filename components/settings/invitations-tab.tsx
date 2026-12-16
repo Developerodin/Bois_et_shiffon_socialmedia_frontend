@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { InviteLink } from "@/components/settings/invite-link";
-import { invitationEnds } from "@/components/settings/people";
+import { givableRoles, invitationEnds } from "@/components/settings/people";
 import { rememberFocus } from "@/components/settings/return-focus";
 import { Mail, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -55,10 +55,10 @@ const DELIVERY: Record<EmailDelivery, string> = {
   not_configured: "Email not configured — share this link.",
 };
 
-type Props = { workspaceId: string; roles: Role[] };
+type Props = { workspaceId: string; can: ReadonlySet<string>; roles: Role[] };
 type StatusChoice = "" | InvitationStatus;
 
-export function InvitationsTab({ workspaceId, roles }: Props) {
+export function InvitationsTab({ workspaceId, can, roles }: Props) {
   // Workspace invitations, not a brand's: the viewer's days.
   const { zones } = useBrandTimes(null);
   const [page, setPage] = useState(1);
@@ -77,6 +77,8 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
   const [resending, setResending] = useState<Invitation | null>(null);
   // The new link lives only here, for the dialog that shows it.
   const [sent, setSent] = useState<{ email: string; url: string; delivery: EmailDelivery } | null>(null);
+  /** What just happened, for screen readers: the row itself shows it. */
+  const [said, setSaid] = useState("");
   const date = (iso: string) => formatDate(iso, zones);
 
   // A page past the end (rows went away meanwhile): back to the last page.
@@ -152,14 +154,14 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
                 {inv.invitedBy ? <p className="text-xs text-muted-foreground">by {inv.invitedBy}</p> : null}
               </div>,
               <span key="ends" className="text-foreground">{invitationEnds(inv, date)}</span>,
-              <div key="actions" className="flex justify-end gap-2">
+              <div key="actions" className="flex flex-wrap justify-end gap-2">
                 {inv.status === "PENDING" || inv.status === "EXPIRED" ? (
                   <Button variant="outline" size="sm" aria-label={`Resend the invitation to ${inv.email}`} onClick={() => openDialog(() => setResending(inv))}>
                     Resend
                   </Button>
                 ) : null}
                 {inv.status === "PENDING" ? (
-                  <Button variant="outline" size="sm" aria-label={`Revoke the invitation to ${inv.email}`} onClick={() => openDialog(() => setRevoking(inv))}>
+                  <Button variant="outline" size="sm" aria-label={`Revoke the invitation to ${inv.email}`} onClick={() => setRevoking(inv)}>
                     Revoke
                   </Button>
                 ) : null}
@@ -182,6 +184,7 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
 
   return (
     <SettingsTab>
+      <span role="status" className="sr-only">{said}</span>
       <LoadedSection
         id="invitations"
         title="Invitations"
@@ -203,7 +206,7 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
           <EmptyState
             icon={Mail}
             title="You can't manage invitations"
-            description="Your role doesn't include invitations.manage."
+            description="Ask someone who manages members to give you a role that can invite people."
           />
         }
       >
@@ -212,7 +215,7 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
       {inviting ? (
         <InviteDialog
           workspaceId={workspaceId}
-          roles={roles}
+          roles={givableRoles(roles, can)}
           onClose={() => {
             setInviting(false);
             restoreFocus.current?.();
@@ -271,17 +274,16 @@ export function InvitationsTab({ workspaceId, roles }: Props) {
       />
       <ConfirmDialog
         open={revoking !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          setRevoking(null);
-          restoreFocus.current?.();
-        }}
+        onOpenChange={(open) => !open && setRevoking(null)}
+        // The row stays, or leaves a filtered list, but its Revoke button goes either way.
+        returnFocus={{ fallbackId: "settings-panel-invitations", removed: "invitations-h" }}
         title={revoking ? `Revoke the invitation to ${revoking.email}?` : ""}
         description={revoking ? `The link sent to ${revoking.email} will stop working.` : ""}
         confirmLabel="Revoke"
         onConfirm={async () => {
           if (!revoking) return;
           await settingsApi.revokeInvitation(workspaceId, revoking.id);
+          setSaid(`The invitation to ${revoking.email} was revoked.`);
           reload();
         }}
       />
@@ -300,6 +302,7 @@ function InviteDialog({
   onClose: () => void;
   onInvited: () => void;
 }) {
+  const noRoleId = useId();
   const [email, setEmail] = useState("");
   const [roleId, setRoleId] = useState(
     () => (roles.find((r) => r.slug === "member") ?? roles[0])?.id ?? "",
@@ -359,23 +362,22 @@ function InviteDialog({
                 placeholder="teammate@example.com"
               />
             </label>
-            <label className="flex flex-col gap-1.5 text-sm">
-              <span className="text-muted-foreground">Role</span>
-              <select
-                required
-                value={roleId}
-                onChange={(e) => setRoleId(e.target.value)}
-                className={selectClass}
-                disabled={roles.length === 0}
-              >
-                {roles.length === 0 ? <option value="">No roles available</option> : null}
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {roles.length === 0 ? (
+              <p id={noRoleId} className="text-sm text-muted-foreground">
+                There&apos;s no role you can give. Ask someone who manages members to invite them.
+              </p>
+            ) : (
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="text-muted-foreground">Role</span>
+                <select required value={roleId} onChange={(e) => setRoleId(e.target.value)} className={selectClass}>
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <p aria-live="polite" className="text-sm text-destructive empty:hidden">
               {error}
             </p>
@@ -383,7 +385,7 @@ function InviteDialog({
               <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy || !roleId}>
+              <Button type="submit" disabled={busy || !roleId} aria-describedby={roles.length === 0 ? noRoleId : undefined}>
                 {busy ? "Sending…" : "Send invitation"}
               </Button>
             </DialogFooter>

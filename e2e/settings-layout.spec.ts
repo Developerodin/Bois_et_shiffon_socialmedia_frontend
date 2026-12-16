@@ -3,7 +3,7 @@ import { authFile } from "./global-setup";
 import { requireThrowawayPort, throwawayPort } from "./support/port-guard";
 
 /**
- * Settings on the shared frame (settings redesign, Phases 1a and 1b): every tab at the six sizes (and the 838×900 probe
+ * Settings on the shared frame (settings redesign, Phases 1a, 1b and 6): every tab at seven sizes (and the 838×900 probe
  * for the Members table), the shared pill strip on Settings, Performance and CRM, the read-only user, the unsaved guard on a tab
  * switch, and the tab cache. It only reads: nothing is saved (a picked time zone or language is left unsaved).
  * Run against the throwaway apps on 3900/3901 (fresh database, migrated, seeded, then the server repo's
@@ -15,9 +15,10 @@ test.setTimeout(180_000);
 const expect = baseExpect.configure({ timeout: 30_000 });
 requireThrowawayPort(throwawayPort());
 
-const SIZES: [number, number][] = [[1722, 900], [1440, 900], [1280, 800], [1024, 768], [768, 1024], [390, 844]];
+/** 640×400 stands in for 1280×800 at 200% zoom: Playwright can't press the browser's zoom, and the page lays out the same. */
+const SIZES: [number, number][] = [[1722, 900], [1440, 900], [1280, 800], [1024, 768], [768, 1024], [390, 844], [640, 400]];
 const TABS = ["roles", "invitations", "languages", "timezone"] as const;
-/** Phase 1b's tabs, at the six sizes plus a 790 px tab (838×900: no docked assistant, board = viewport − 48). */
+/** Phase 1b's tabs, at the same sizes plus a 790 px tab (838×900: no docked assistant, board = viewport − 48). */
 const TABS_1B = ["members", "project", "connections"] as const;
 const SIZES_1B: [number, number][] = [...SIZES, [838, 900]];
 /** Members is a table where the tab is ≥ 768 px (@3xl/settings), cards below: 1280 (680 px tab), 768 and 390. */
@@ -119,6 +120,24 @@ async function expectFramed(page: Page, tab: string) {
   return m;
 }
 
+/** Every control shown in `root` whole: inside it, inside its own table cell or card value, and its words not cut. */
+async function expectNoClippedControl(page: Page, root: string, what: string) {
+  const bad = await page.evaluate((root) => {
+    const host = document.querySelector(root)!;
+    const edge = host.getBoundingClientRect();
+    return [...host.querySelectorAll<HTMLElement>("button, select, textarea, a[href], input:not([type=radio])")].flatMap((el) => {
+      const b = el.getBoundingClientRect();
+      // Not shown (the table's twin of a card), for screen readers only, or in a strip that scrolls sideways by design.
+      if (!el.checkVisibility() || b.width <= 1 || el.closest("fieldset.overflow-x-auto, [role=tablist]")) return [];
+      const cell = el.closest("td, dd")?.getBoundingClientRect() ?? edge;
+      const out = b.left < Math.max(edge.left, cell.left) - 1 || b.right > Math.min(edge.right, cell.right) + 1;
+      const cut = el.tagName === "BUTTON" && el.scrollWidth > el.clientWidth + 1;
+      return out || cut ? [`${el.getAttribute("aria-label") ?? el.textContent} (${Math.round(b.left)}–${Math.round(b.right)} in ${Math.round(cell.left)}–${Math.round(cell.right)})`] : [];
+    });
+  }, root);
+  expect(bad, `${what}: clipped controls`).toEqual([]);
+}
+
 test.describe("owner", () => {
   test.use({ storageState: authFile("owner"), timezoneId: "Europe/Paris", locale: "en-GB" });
 
@@ -128,6 +147,7 @@ test.describe("owner", () => {
       for (const tab of TABS) {
         await openTab(page, tab);
         const m = await expectFramed(page, tab);
+        await expectNoClippedControl(page, `#settings-panel-${tab}`, tab);
         await expectChosenTabInView(page);
         if (tab === "invitations") {
           await expect(page.locator("#invitations-h")).toBeVisible();
@@ -159,6 +179,7 @@ test.describe("owner", () => {
       for (const tab of TABS_1B) {
         await openTab(page, tab);
         await expectFramed(page, tab);
+        await expectNoClippedControl(page, `#settings-panel-${tab}`, tab);
         await expectChosenTabInView(page);
         await expect(page.locator(`#${tab}-h`)).toBeVisible();
       }
@@ -213,6 +234,8 @@ test.describe("owner", () => {
       ["members", "Make Claire Dupont the primary owner", "Escape"],
       ["project", "Remove Marc Leroy from this project", "Cancel"],
       ["connections", `Disconnect ${CONNECTED}`, "Escape"],
+      ["invitations", "Revoke the invitation to lea.moreau@example.com", "Cancel"],
+      ["roles", "Delete Content lead", "Escape"],
     ];
     for (const [tab, name, how] of cases) {
       await openTab(page, tab);
@@ -228,8 +251,39 @@ test.describe("owner", () => {
     }
   });
 
+  for (const [w, h] of [[1440, 900], [390, 844], [640, 400]] as const) {
+    test(`the role drawer at ${w}×${h}: whole on screen, Tab stays in it, Escape closes it and focus returns`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await openTab(page, "roles");
+      const opener = page.getByRole("button", { name: "Edit Content lead" });
+      await opener.focus();
+      await page.keyboard.press("Enter");
+      const drawer = page.getByRole("dialog", { name: "Edit Content lead" });
+      await expect(drawer.getByRole("checkbox").first()).toBeVisible();
+      await expectNoClippedControl(page, '[role="dialog"]', "role drawer");
+      const box = (await drawer.getByRole("button", { name: "Save changes" }).boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(h);
+      expect(await drawer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      // Backwards past the first control lands on the last one, then forwards again: never on the page behind.
+      for (const key of ["Shift+Tab", "Shift+Tab", "Tab", "Tab", "Tab"]) {
+        await page.keyboard.press(key);
+        expect(await drawer.evaluate((el) => el.contains(document.activeElement)), `${key} stays in the drawer`).toBe(true);
+      }
+      // Unsaved: Escape asks first, and Keep editing goes back to where the focus was.
+      const name = drawer.getByLabel("Name", { exact: true });
+      await name.fill("Content lead 2");
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog", { name: "Discard your changes to this role?" }).getByRole("button", { name: "Keep editing" }).click();
+      await expect(name).toBeFocused();
+      await name.fill("Content lead");
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      await expect(opener).toBeFocused();
+    });
+  }
+
   for (const [w, h] of [[390, 844], [1440, 900]] as const) {
-    for (const page_ of ["/performance", "/crm"]) {
+    for (const page_ of ["/performance?tab=website", "/crm"]) {
       test(`${page_} strip at ${w}×${h}`, async ({ page }) => {
         await page.setViewportSize({ width: w, height: h });
         await page.goto(page_);
@@ -365,11 +419,11 @@ test.describe("read-only user", () => {
       await expect(enabled, `${tab}: enabled edit controls`).toHaveCount(0);
     }
     await openTab(page, "roles");
-    await expect(page.getByText("Ask an owner or admin to change roles.")).toBeVisible();
+    await expect(page.getByText("Ask someone who manages roles to change these.")).toBeVisible();
     // Languages and Time & scheduling show their values as text: no control left, not even a disabled one.
     const controls = (tab: string) => page.locator(`#settings-panel-${tab}`).locator("button, select, input, textarea, fieldset");
     await openTab(page, "languages");
-    await expect(page.getByText("Team language: ")).toBeVisible();
+    await expect(page.getByText("Team working language: ")).toBeVisible();
     await expect(page.getByText("Ask someone who edits the business context to change these.")).toBeVisible();
     await expect(controls("languages")).toHaveCount(0);
     await openTab(page, "timezone");

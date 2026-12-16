@@ -101,7 +101,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
     <EmptyState
       icon={ShieldOff}
       title="You don't have access to workspace settings"
-      description="Ask a workspace owner or admin to grant you a role with member, role or invitation permissions."
+      description="Ask someone who manages members to give you a role that can see settings."
     />
   );
 
@@ -139,7 +139,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
             ) : current.key === "roles" ? (
               <RolesTab workspaceId={workspaceId} can={can!} roles={roles} />
             ) : current.key === "invitations" ? (
-              <InvitationsTab workspaceId={workspaceId} roles={roleList} />
+              <InvitationsTab workspaceId={workspaceId} can={can!} roles={roleList} />
             ) : current.key === "languages" ? (
               <LanguagesTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit")} />
             ) : current.key === "timezone" ? (

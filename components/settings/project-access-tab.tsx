@@ -63,15 +63,8 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
   const [q, setQ] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const query = useDeferredValue(q.toLowerCase());
-  // The confirm dialogs open from code (no trigger), so Radix can't put focus back on close: remember the opener.
+  // For the resend: its result dialog opens over the confirm, and the focus goes back to the row when that one closes.
   const restoreFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
-  const remember = () => {
-    restoreFocus.current = rememberFocus("settings-panel-project");
-  };
-  const askRemove = (next: Removing) => {
-    remember();
-    setRemoving(next);
-  };
 
   const roles = state.kind === "ready" ? state.data.roles : [];
   const pickedRole = roleId || roles.find((r) => r.name === "Creator")?.id || roles[0]?.id || "";
@@ -130,7 +123,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
           <li>Workspace membership alone shows no project: a Member sees only the projects they are added to.</li>
           <li>Workspace owners and admins reach every project through their workspace role.</li>
         </ul>
-        {!canManage ? <p className="text-sm text-muted-foreground">Ask a project admin to change who has access.</p> : null}
+        {!canManage ? <p className="text-sm text-muted-foreground">Ask someone who manages this project&apos;s people to change who has access.</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           <SearchField value={q} onChange={setQ} debounceMs={0} label="Search people by name or email" placeholder="Search people" className="max-w-md flex-1 basis-56" />
           <FilterSelect label="Project role" value={roleFilter} onChange={setRoleFilter} options={[{ value: "", label: "Any role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} />
@@ -184,8 +177,8 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
                               size="icon"
                               // Leaving the project yourself stays possible; someone at your level or above can't be removed.
                               disabled={!!why && !self}
-                              aria-label={self ? "Leave this project" : `Remove ${who} from this project`}
-                              onClick={() => askRemove({ id: p.id, label: self ? "yourself" : who, invite: false })}
+                              aria-label={self ? "Leave this project" : `Remove ${who} from this project${why ? `. ${why}` : ""}`}
+                              onClick={() => setRemoving({ id: p.id, label: self ? "yourself" : who, invite: false })}
                               className="text-muted-foreground hover:text-destructive"
                             >
                               <Trash2 />
@@ -209,8 +202,8 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
                     <Person name={null} email={i.email} note={`Invited as ${i.role.name} · expires ${formatDate(i.expiresAt, zones)}`} />
                     {canManage ? (
                       <div className="flex gap-2">
-                        <Button variant="outline" size="sm" aria-label={`Resend the invitation to ${i.email}`} onClick={() => { remember(); setResending({ id: i.id, email: i.email }); }}>Resend</Button>
-                        <Button variant="outline" size="sm" aria-label={`Revoke the invitation to ${i.email}`} onClick={() => askRemove({ id: i.id, label: i.email, invite: true })}>Revoke</Button>
+                        <Button variant="outline" size="sm" aria-label={`Resend the invitation to ${i.email}`} onClick={() => { restoreFocus.current = rememberFocus("settings-panel-project"); setResending({ id: i.id, email: i.email }); }}>Resend</Button>
+                        <Button variant="outline" size="sm" aria-label={`Revoke the invitation to ${i.email}`} onClick={() => setRemoving({ id: i.id, label: i.email, invite: true })}>Revoke</Button>
                       </div>
                     ) : null}
                   </li>
@@ -249,7 +242,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
         // The real rows (measured 2026-12-08): 73 px side by side, 105–121 px stacked.
         rowClass="h-28 @2xl/settings:h-[73px]"
         inset
-        forbidden={<EmptyState icon={FolderLock} title="You can't see this project's people" description="Ask a project admin for access." />}
+        forbidden={<EmptyState icon={FolderLock} title="You can't see this project's people" description="Ask someone who manages this project's people for access." />}
       >
         {(data) => (
           <>
@@ -326,11 +319,8 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
       />
       <ConfirmDialog
         open={removing !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          setRemoving(null);
-          restoreFocus.current?.();
-        }}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        returnFocus={{ fallbackId: "settings-panel-project", removed: "project-h" }}
         title={removing ? (removing.invite ? `Revoke the invitation to ${removing.label}?` : removing.label === "yourself" ? "Leave this project?" : `Remove ${removing.label} from this project?`) : ""}
         description={removing ? (removing.invite ? `The link sent to ${removing.label} will stop working.` : removing.label === "yourself" ? "You'll lose access to this project immediately." : `${removing.label} will lose access to this project immediately.`) : ""}
         confirmLabel={removing?.invite ? "Revoke" : removing?.label === "yourself" ? "Leave" : "Remove"}
@@ -338,9 +328,6 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
           if (!removing) return;
           if (removing.invite) await settingsApi.revokeProjectInvitation(workspaceId, brandId, removing.id);
           else await settingsApi.removeFromProject(workspaceId, brandId, removing.id);
-          // The row goes away: focus its neighbour (or the heading) now, not the opener; nothing more on close.
-          restoreFocus.current?.({ removed: "project-h" });
-          restoreFocus.current = null;
           reload();
         }}
       />
