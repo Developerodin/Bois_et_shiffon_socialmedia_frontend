@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
+import { DatePassed } from "@/components/workspace/date-passed";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
 import { READ_ONCE, STOP_GONE, useBrandZone } from "@/components/shell/brand-zone";
 import { TIME_INPUT_PROPS, typedTime } from "@/lib/time-input";
@@ -123,7 +124,7 @@ export function rowDateProblem(wall: string, zone: string, mode: "free" | "move"
 }
 
 type DateState = { mode: "free" | "move" | "final"; refusal: string | null; timeZone: string | null; history: PostDateChange[] };
-type ReleaseDate = { scheduledFor?: string | null; date?: DateState };
+type ReleaseDate = { scheduledFor?: string | null; byHand?: boolean; date?: DateState };
 const pickDate = (d: ReleaseDate) => d;
 // Read once when no panel has yet (READ_ONCE; the release panel polls the same URL): the row needs the brand's zone
 // before it edits. A post that is gone or hidden stops (STOP_GONE).
@@ -251,7 +252,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
         <p className="flex min-w-0 items-center gap-2 text-sm">
           <CalendarClock aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span className="font-medium">Date and time</span>
-          <span data-testid="post-date-value" className={unreadable ? "text-destructive" : current ? "text-foreground" : "text-muted-foreground"}>{dateText(current, zone, bz.viewer)}</span>
+          <span data-testid="post-date-value" className={unreadable ? "text-destructive" : current ? "text-foreground" : "text-muted-foreground"}>{dateText(current, zone, bz.viewer)}<DatePassed post={{ status, scheduledFor: current, byHand: data?.byHand }} /></span>
         </p>
         {!editing && mode !== "final" && (
           <div className="flex gap-1.5">

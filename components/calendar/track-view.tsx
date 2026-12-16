@@ -13,18 +13,19 @@ import { Input } from "@/components/ui/input";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchField } from "@/components/ui/search-field";
-import { PUBLISH_ISSUE } from "@/components/workspace/content-panels";
+import { stepNote } from "@/components/workspace/content-panels";
+import { DatePassed } from "@/components/workspace/date-passed";
 import { dateText } from "@/components/workspace/post-date-field";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { POST_STEP_LABEL, stageHint } from "@/lib/agent-workflow";
+import { POST_STEP_LABEL, STEP_TONE } from "@/lib/agent-workflow";
 import { stepsText, trackFromSearch, trackNarrowed, trackUrl, withDay, withTrack, type TrackFilter } from "@/lib/idea-track";
 import { postedByHand } from "@/lib/new-post";
 import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
-import { TONE_DOT, type Tone } from "@/lib/status";
+import { TONE_DOT } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { navigate } from "@/lib/workspace-view";
 import type { Zones } from "@/lib/zoned-time";
-import { isOverdue, POST_PATH, POST_STEPS, postPlace, TRACK_PAGE_SIZE, TRACK_REST, TRACK_REST_MAX, type PostStep, type TrackGroup, type TrackIdea, type TrackPage, type TrackPost } from "@/shared";
+import { POST_PATH, POST_STEPS, postPlace, TRACK_PAGE_SIZE, TRACK_REST, TRACK_REST_MAX, type PostStep, type TrackGroup, type TrackIdea, type TrackPage, type TrackPost } from "@/shared";
 
 const pickPage = (d: TrackPage) => d;
 const HEADING = "track-h";
@@ -32,7 +33,6 @@ const HEADING = "track-h";
 const IDEA_STATE: Record<IdeaView["kind"], string> = {
   review: "To decide", refresh: "To decide", shortlisted: "Shortlisted", held: "Waiting in a workflow", planned: "Planned", snoozed: "Snoozed", dismissed: "Dismissed", archived: "Archived", expired: "Window passed",
 };
-const STEP_TONE: Record<PostStep, Tone> = { planned: "muted", brief: "muted", writing: "info", check: "info", awaiting: "info", approved: "good", scheduled: "info", published: "good", attention: "bad", rejected: "bad" };
 const postsText = (n: number) => `${n} ${n === 1 ? "post" : "posts"}`;
 const ideasText = (n: number) => `${n} ${n === 1 ? "idea" : "ideas"}`;
 /** One set of columns for the ideas and their posts, so dates and steps line up; a post's title takes the State and Posts columns. */
@@ -313,14 +313,13 @@ function GroupLine({ id, open, onToggle, title, state, g, zones, action }: { id:
 }
 
 function PostRows({ posts, label, zones, selectedId, onOpen }: { posts: readonly TrackPost[]; label: string; zones: Zones; selectedId: string | null; onOpen: (id: string) => void }) {
-  const now = new Date();
   return (
     <ul aria-label={label} className="divide-y divide-border">
       {posts.map((p) => {
         const Mark = channelIcon(p.channel);
         // LinkedIn and X have no account to publish with, and a story planned by hand needs none.
         const account = p.byHand || postedByHand(p.channel) ? "Posted by hand" : (p.account ?? (p.account === null && p.step !== "published" ? "No account yet" : null));
-        const note = p.publishIssue ? PUBLISH_ISSUE[p.publishIssue] : p.step === "writing" ? null : stageHint(p);
+        const note = stepNote(p, p.step === "writing");
         const selected = selectedId === p.id;
         return (
           <li key={p.id}>
@@ -335,7 +334,7 @@ function PostRows({ posts, label, zones, selectedId, onOpen }: { posts: readonly
               <span className="min-w-0 break-words text-sm @min-[900px]/cal:col-span-2">{p.title}</span>
               <span className={cn("tabular-nums", !p.scheduledFor && "text-muted-foreground")}>
                 {dateText(p.scheduledFor, zones.brand, zones.viewer)}
-                {isOverdue(p, now) && <span className="font-medium text-warning-ink"> &middot; Date passed</span>}
+                <DatePassed post={p} />
               </span>
               <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                 <StageTrack p={p} />
