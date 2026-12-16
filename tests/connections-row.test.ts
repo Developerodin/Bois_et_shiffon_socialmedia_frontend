@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,10 +26,10 @@ const PROVIDERS = [
   { provider: "META_ADS", label: "Meta Ads", configured: true, kind: "oauth" },
   { provider: "SHOPIFY", label: "Shopify", configured: true, kind: "token", askCart: null, mcp: false },
 ];
-const api = vi.hoisted(() => ({ shopify: {} as Record<string, unknown>, extra: [] as object[], connections: vi.fn<() => Promise<unknown>>() }));
+const api = vi.hoisted(() => ({ shopify: {} as Record<string, unknown>, extra: [] as object[], connections: vi.fn<() => Promise<unknown>>(), startConnect: vi.fn(), connectShopify: vi.fn(), connectMetaSystemToken: vi.fn() }));
 vi.mock("@/components/settings/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/components/settings/api")>();
-  return { ...real, settingsApi: { connections: () => api.connections() } };
+  return { ...real, settingsApi: { connections: () => api.connections(), startConnect: api.startConnect, connectShopify: api.connectShopify, connectMetaSystemToken: api.connectMetaSystemToken } };
 });
 const answer = () => ({
   providers: PROVIDERS,
@@ -40,6 +40,7 @@ const answer = () => ({
   ],
 });
 
+const { ApiError } = await import("@/components/settings/api");
 const { ConnectionsTab, groupOf, groupProviders } = await import("@/components/settings/connections-tab");
 const tab = (canManage = true, showAds = false, showSearch = false) => createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage, notice: null, showAds, showSearch });
 
@@ -101,6 +102,86 @@ describe("Connections account row", () => {
     render(tab());
     await screen.findAllByText(/^Last updated /);
     expect(screen.queryByText(/Ask someone who manages connections/)).toBeNull();
+  });
+});
+
+describe("Connections: why an account doesn't work", () => {
+  const broken = { status: "ERROR", lastError: "Stored words.", problem: { cause: "shopify-token-refused" } };
+
+  it("says the cause, with the steps and Reconnect in the window", async () => {
+    api.shopify = broken;
+    render(tab());
+    expect((await screen.findByText(/^Shopify no longer accepts this access token/)).textContent).not.toContain("Posts to it");
+    expect(screen.queryByText(/Stored words/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "How to fix it: shop.myshopify.com" }));
+    const w = within(await screen.findByRole("dialog", { name: "How to fix it" }));
+    expect(w.getByText("shop.myshopify.com")).toBeTruthy();
+    expect(w.getByRole("link", { name: /Open Shopify admin/ })).toBeTruthy();
+    fireEvent.click(w.getByRole("button", { name: "Reconnect" }));
+    // One dialog takes over from the other: the focus stays in it, and the page works again once it closes.
+    const shopify = await screen.findByRole("dialog", { name: "Connect Shopify" });
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(shopify.contains(document.activeElement)).toBe(true);
+    fireEvent.click(within(shopify).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.body.style.pointerEvents).toBe("");
+  });
+
+  it("a social account also says its posts fail", async () => {
+    api.extra = [{ id: "c3", provider: "META", displayName: "Page", ...base, status: "ERROR", problem: { cause: "meta-page-role-lost" } }];
+    render(tab());
+    expect(await screen.findByText(/no longer has a role on it\. Posts to it fail until it.s reconnected\.$/)).toBeTruthy();
+  });
+
+  it("a working account whose access ends soon says when, in the brand's time", async () => {
+    api.extra = [{ id: "c3", provider: "META_ADS", displayName: "Ads account", ...base, problem: { cause: "meta-access-ending", until: "2026-12-20T09:00:00Z" } }];
+    render(tab(true, true));
+    const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date("2026-12-20T09:00:00Z"));
+    expect(await screen.findByText(`Meta's access to this ad account ends on ${day}.`)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "How to fix it: Ads account" })).toBeTruthy();
+  });
+
+  it.each([["no problem", undefined], ["one this version doesn't know", { cause: "new-one" }]])("the stored words, as before: %s", async (_, problem) => {
+    api.shopify = { ...broken, problem };
+    render(tab());
+    expect(await screen.findByText("Stored words.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /How to fix it/ })).toBeNull();
+  });
+
+  it("someone who can't manage connections: the sentence and who to ask", async () => {
+    api.shopify = broken;
+    render(tab(false));
+    expect(await screen.findByText(/its token changed\. Ask someone who manages connections\.$/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /How to fix it/ })).toBeNull();
+  });
+});
+
+describe("Connections: a refused token form says the cause when the answer has one", () => {
+  const refused = (connectProblem?: string) => new ApiError(400, "The server's words.", undefined, { connectProblem });
+  it.each([
+    ["shopify-not-found", /^Shopify can't find this store/],
+    ["provider-busy", /^Your store asked us to slow down/],
+    ["constructor", /^The server's words\.$/],
+    [undefined, /^The server's words\.$/],
+  ])("Shopify: %s", async (problem, words) => {
+    api.connectShopify.mockRejectedValueOnce(refused(problem));
+    render(tab());
+    fireEvent.click(await screen.findByRole("button", { name: "Reconnect Shopify" }));
+    fireEvent.submit((await screen.findByRole("button", { name: "Connect with token" })).closest("form")!);
+    expect(await screen.findByText(words)).toBeTruthy();
+  });
+  it("Meta system user token", async () => {
+    api.connectMetaSystemToken.mockRejectedValueOnce(refused("connect-no-account"));
+    render(tab(true, true));
+    fireEvent.click(await screen.findByRole("button", { name: "Use a system user token" }));
+    fireEvent.submit((await screen.findByRole("button", { name: "Use this token" })).closest("form")!);
+    expect(await screen.findByText(/^This login has no account we can use here/)).toBeTruthy();
+  });
+  it("Connect itself", async () => {
+    api.startConnect.mockRejectedValueOnce(refused("connect-daily-limit"));
+    render(tab());
+    fireEvent.click(await screen.findByRole("button", { name: "Connect Facebook Pages" }));
+    expect(await screen.findByText(/too many times today/)).toBeTruthy();
   });
 });
 

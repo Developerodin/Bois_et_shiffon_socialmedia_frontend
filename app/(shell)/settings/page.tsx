@@ -1,6 +1,7 @@
 import { Settings } from "lucide-react";
 import { SettingsBoard } from "@/components/settings/settings-board";
 import { EmptyState } from "@/components/ui/empty-state";
+import { connectNotice } from "@/lib/connect-return";
 import { featureOn } from "@/lib/features";
 import { getShell } from "@/lib/server-fetch";
 import { navFor } from "@/lib/nav";
@@ -28,13 +29,9 @@ export default async function SettingsPage({
     );
   }
 
-  // OAuth callback lands here with ?tab=connections&connected=…|connectError=…
+  // OAuth callback lands here with ?tab=connections&connected=…|connectProblem=…&connectError=…
   const q = await searchParams;
-  const notice = q.connected
-    ? { kind: "ok" as const, text: `Connected ${q.connected}.`, names: q.connected.split(", ") }
-    : q.connectError
-      ? { kind: "error" as const, text: q.connectError }
-      : null;
+  const notice = connectNotice(q);
 
   return (
     <SettingsBoard

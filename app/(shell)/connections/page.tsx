@@ -1,6 +1,7 @@
 import { Lock, Plug } from "lucide-react";
 import { ConnectionsTab } from "@/components/settings/connections-tab";
 import { EmptyState } from "@/components/ui/empty-state";
+import { connectNotice } from "@/lib/connect-return";
 import { featureOn } from "@/lib/features";
 import { getShell } from "@/lib/server-fetch";
 import { PageHeader } from "@/components/ui/page-header";
@@ -52,11 +53,7 @@ export default async function ConnectionsPage({
   }
 
   const q = await searchParams;
-  const notice = q.connected
-    ? { kind: "ok" as const, text: `Connected ${q.connected}.`, names: q.connected.split(", ") }
-    : q.connectError
-      ? { kind: "error" as const, text: q.connectError }
-      : null;
+  const notice = connectNotice(q);
 
   return (
     <div className="flex flex-col gap-6">

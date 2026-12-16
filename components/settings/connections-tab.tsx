@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Link2, Plug } from "lucide-react";
+import { FixProblem, knownProblem } from "@/components/data/fix-problem";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import {
+  ApiError,
   errorMessage,
   settingsApi,
   type Connection,
@@ -33,6 +35,8 @@ import { brandBase } from "@/lib/tasks-api";
 import { pollDelay } from "@/lib/sync-poll";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { formatter } from "@/lib/zoned-time";
+import { isConnectFailure, problemText, SYNC_PROVIDER } from "@/shared";
 
 const PURPOSE: Record<Provider, string> = {
   META: "Publish to your Facebook Pages and read Page insights.",
@@ -129,6 +133,12 @@ const SYNC_LINE: Record<NonNullable<Connection["lastSyncState"]>, string> = {
 const FIRST_GROUP = "connections-group-0";
 /** An account as its buttons and the disconnect question name it. */
 const accountName = (c: Connection) => `${c.displayName}${c.accountId ? ` (${c.accountId})` : ""}`;
+
+/** Why connecting was refused: the known cause's sentence when the answer names one (`connectProblem`), else the server's message. */
+function connectErrorText(err: unknown, provider = "The platform", fallback?: string) {
+  const id = err instanceof ApiError ? (err.data as { connectProblem?: unknown } | null | undefined)?.connectProblem : undefined;
+  return (isConnectFailure(id) && problemText(id, provider)) || errorMessage(err, fallback);
+}
 
 /** Ad providers: listed only with the `ads` flag; Google Ads also only while the server has it switched on. */
 const shownProvider = (p: ProviderInfo, showAds: boolean) =>
@@ -250,6 +260,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
     url.searchParams.delete("pick");
     url.searchParams.delete("connected");
     url.searchParams.delete("connectError");
+    url.searchParams.delete("connectProblem");
     window.history.replaceState(null, "", url); // null: Next then keeps its own copy of the URL in step
   }, [notice, login, query, router]);
 
@@ -296,7 +307,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
       const { url } = await settingsApi.startConnect(workspaceId, brandId, provider);
       window.location.assign(url); // full-page redirect to the provider's consent screen
     } catch (err) {
-      setError(errorMessage(err));
+      setError(connectErrorText(err));
       setBusy(null);
     }
   }
@@ -388,7 +399,20 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                     </span>
                   ) : null}
                 </div>
-                {c.status !== "ACTIVE" && (
+                {/* Also on a working account, when its access ends soon. */}
+                {c.problem && p.configured && knownProblem(c.problem.cause) ? (
+                  <FixProblem
+                    cause={c.problem.cause}
+                    provider={p.label}
+                    date={c.problem.until && formatter(undefined, { timeZone: zones.brand, day: "numeric", month: "long" }).format(new Date(c.problem.until))}
+                    canManage={canManage}
+                    account={accountName(c)}
+                    onReconnect={() => void connect(p)}
+                    className="basis-full text-xs text-muted-foreground"
+                  >
+                    {c.status !== "ACTIVE" && (groupOf(c.provider) === "Social" || c.provider === "GOOGLE_BUSINESS") ? " Posts to it fail until it's reconnected." : null}
+                  </FixProblem>
+                ) : c.status !== "ACTIVE" && (
                   <p className="basis-full text-xs text-muted-foreground">
                     {c.lastError ?? "This account's access stopped working."}
                     {c.provider === "SHOPIFY" || c.provider === "META_ADS" || c.provider === "GOOGLE_ADS" ? "" : " Posts to it fail until you press Reconnect."}
@@ -596,7 +620,7 @@ function SystemTokenDialog({ workspaceId, brandId, onClose, onConnected }: { wor
       setToken("");
       onConnected(connections.map((c) => c.displayName));
     } catch (err) {
-      setError(errorMessage(err, "Couldn't use this token. Try again."));
+      setError(connectErrorText(err, SYNC_PROVIDER.META_ADS, "Couldn't use this token. Try again."));
       setBusy(false);
     }
   }
@@ -668,7 +692,7 @@ function ShopifyDialog({
     try {
       await work();
     } catch (err) {
-      setError(errorMessage(err, fallback));
+      setError(connectErrorText(err, SYNC_PROVIDER.SHOPIFY_ORDERS, fallback));
       setBusy(false);
     }
   }

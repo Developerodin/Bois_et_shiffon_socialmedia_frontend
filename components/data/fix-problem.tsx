@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import type { PickProvider } from "@/components/settings/pick-source-dialog";
@@ -18,14 +18,15 @@ export const knownProblem = (cause: AccountProblemId | undefined): { steps: read
  * buttons (shared ACCOUNT_PROBLEMS). Nothing is asked of the provider: the sync stored the cause, and Sync now checks
  * again. A cause with no steps has no window; someone who can't manage connections is told who to ask. For a cause
  * knownProblem knows; the caller shows the server's own words otherwise.
- * `provider`: the name in the sentence. `asOf`: when the last sync ended, as text. `account`: which of several.
+ * `provider` and `date`: the name and the day in the sentence. `asOf`: when the last sync ended, as text. `account`: which of several.
  * `pick`: the choice Connections opens for "choose". `onSync`, `onReconnect`: left out where the page can't do it
  * (Sync now isn't offered; Reconnect links to Connections). `children`: more words after the sentence.
  */
-export function FixProblem({ cause, provider, canManage, asOf, account, pick, syncing = false, onSync, onReconnect, className, children }: {
+export function FixProblem({ cause, provider, canManage, date, asOf, account, pick, syncing = false, onSync, onReconnect, className, children }: {
   cause: AccountProblemId;
   provider: string;
   canManage: boolean;
+  date?: string;
   asOf?: string;
   account?: string | null;
   pick?: PickProvider;
@@ -36,13 +37,11 @@ export function FixProblem({ cause, provider, canManage, asOf, account, pick, sy
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  // Done once the window has closed, so a dialog it opens (Shopify's) gives the focus back to the button here.
-  const next = useRef<(() => void) | undefined>(undefined);
   const { steps, buttons } = knownProblem(cause) ?? { steps: [], buttons: [] };
-  const text = problemText(cause, provider);
+  const text = problemText(cause, provider, date);
   const closeThen = (action: () => void) => () => {
-    next.current = action;
     setOpen(false);
+    action();
   };
 
   const shown = buttons.filter((b) => b !== "sync" || onSync);
@@ -76,16 +75,13 @@ export function FixProblem({ cause, provider, canManage, asOf, account, pick, sy
           </DialogTrigger>
         ) : null}
       </p>
-      <DialogContent
-        onCloseAutoFocus={() => {
-          next.current?.();
-          next.current = undefined;
-        }}
-      >
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>How to fix it</DialogTitle>
           <DialogDescription className="font-medium text-foreground">{text}</DialogDescription>
-          {asOf ? <p className="text-sm text-muted-foreground">{account ? `${account}, as` : "As"} of the last sync, {asOf}. What we read before is kept.</p> : null}
+          {asOf || account ? (
+            <p className="text-sm text-muted-foreground">{asOf ? `${account ? `${account}, as` : "As"} of the last sync, ${asOf}. What we read before is kept.` : account}</p>
+          ) : null}
         </DialogHeader>
         <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm marker:text-muted-foreground">
           {steps.map((s) => <li key={s} className="pl-1">{s}</li>)}

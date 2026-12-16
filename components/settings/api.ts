@@ -3,7 +3,7 @@
 import { NetworkError, send, SLOW_MS, type SendInit } from "@/lib/net";
 import { openPaywall, refusalOf } from "@/lib/paywall";
 import { clearAllRecent } from "@/lib/recent";
-import type { AdminCurrencyRates, AdminPersonAction, AdminPersonActionResult, AdminPlanRequest, AdminPlanResult, SetCurrencyRateBody, SupportRequestBody } from "@/shared";
+import type { AdminCurrencyRates, AdminPersonAction, AdminPersonActionResult, AdminPlanRequest, AdminPlanResult, ConnectionProblem, SetCurrencyRateBody, SupportRequestBody } from "@/shared";
 
 export class ApiError extends Error {
   constructor(
@@ -386,6 +386,8 @@ export type Connection = {
   displayName: string;
   status: "ACTIVE" | "ERROR" | "REVOKED";
   lastError: string | null;
+  /** Why it doesn't work, or that its access ends soon (then with status ACTIVE). Absent: only `lastError` is known. */
+  problem?: ConnectionProblem;
   tokenExpiresAt: string | null;
   connectedAt: string;
   /** Moves on status changes and token refreshes too: the last time anything changed on this connection. */
