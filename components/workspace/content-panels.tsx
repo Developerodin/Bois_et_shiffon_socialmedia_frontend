@@ -687,7 +687,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // The same dialog, opened from an empty day in Month, set to that day (newPostTime; a day that is over starts undated).
   const [dayNewPost, setDayNewPost] = useState<{ at: string | null } | null>(null);
   // A zone that can't be read isn't guessed: the calendar's days depend on it.
-  const monthFill = useLockedHeight(view === "month");
+  const monthFill = useHeightWithCardClosed(month);
   if (brand.failed) return <LoadFailed what="the business's time zone" onRetry={brand.retry} className="p-4" />;
   if (view === "track" && brandZone !== undefined) {
     return <TrackView base={base} perms={perms} zones={brand.zones} selectedId={selectedId ?? null} onOpen={onOpen} onOpenIdeas={onOpenIdeas} viewSwitch={viewSwitch} actions={<>{planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}{newPost}</>} notice={zoneNotice} strip={strip} />;
@@ -873,8 +873,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
       // A column that fills the card, so the month grid can take the height that is left.
       <div className="flex flex-1 flex-col @container/cal">
         {/* Owner 2026-12-14: opening the workflow card below must not squeeze the grid, so the grid's column keeps the
-            height it had on first layout (useLockedHeight) and the card opens below it, the page scrolling instead. */}
-        <div ref={monthFill.ref} style={monthFill.style} className="flex flex-1 flex-col">
+            height it has with the card closed (useHeightWithCardClosed) and the card opens below it, the page scrolling instead. */}
+        <div ref={monthFill} className="flex flex-1 flex-col">
         {filters}
         {zoneNotice}
         {channelPills}
@@ -895,7 +895,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
           onAgents={perms.includes("agents.run") ? setDayAgents : undefined}
         />
         </div>
-        {strip}
+        <div>{strip}</div>
         <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => !o && setDayAgents(null)} />
         <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => !o && setDayNewPost(null)} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} />
       </div>
@@ -1881,30 +1881,46 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
 }
 
 /**
- * Keeps an element at least as tall as it was laid out, so a sibling that grows later (the Month view's workflow card)
- * pushes the page down instead of squeezing it. Measured again, unlocked first, when the window is resized.
- * Ceiling: a card already open on first load is measured with it open (the grid starts shorter); good enough for a
- * card that starts collapsed in Month.
+ * Keeps an element as tall as the page leaves it with the workflow card after it (its next sibling) closed, so opening
+ * that card pushes the page down instead of squeezing the month. Measured in one go (card body hidden, height read, both
+ * put back, nothing painted in between) when the month changes, the window is resized, or the card's header comes in or
+ * changes height (its "Next" line arrives with the counts), and not while the card opens or closes.
+ * Ceiling: a page that gets shorter another way (the unsaved bar) is measured again only on the next of those.
  */
-function useLockedHeight(active: boolean) {
+function useHeightWithCardClosed({ y, m }: { y: number; m: number }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const [h, setH] = useState<number | null>(null);
   useEffect(() => {
-    if (!active || !el) return;
-    let frame = 0;
+    const card = el?.nextElementSibling;
+    if (!el || !card) return;
+    const main = el.closest("main");
+    const header = () => card.querySelector<HTMLElement>("button[aria-expanded]");
+    let seen = header()?.offsetHeight ?? 0;
     const measure = () => {
-      setH(null);
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setH(el.offsetHeight));
+      const body = header()?.nextElementSibling as HTMLElement | null | undefined;
+      const scrolled = main?.scrollTop ?? 0;
+      el.style.minHeight = "";
+      if (body) body.style.display = "none";
+      const h = el.offsetHeight;
+      if (body) body.style.display = "";
+      el.style.minHeight = `${h}px`;
+      if (main) main.scrollTop = scrolled;
     };
     measure();
+    const ro = new ResizeObserver(() => {
+      const h = header()?.offsetHeight ?? 0;
+      if (h === seen) return;
+      seen = h;
+      measure();
+    });
+    ro.observe(card);
     window.addEventListener("resize", measure);
     return () => {
-      cancelAnimationFrame(frame);
+      ro.disconnect();
       window.removeEventListener("resize", measure);
+      el.style.minHeight = "";
     };
-  }, [active, el]);
-  return { ref: setEl, style: active && h ? { minHeight: h } : undefined };
+  }, [el, y, m]);
+  return setEl;
 }
 
 /**

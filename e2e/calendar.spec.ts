@@ -276,8 +276,8 @@ test.describe("owner", () => {
               if (narrowest !== null) expect(narrowest, "a card title's share of its cell's width").toBeGreaterThanOrEqual(0.6);
             }
           }
-          // A desktop window the month fits in doesn't scroll at all.
-          if (size.width >= DOCKED_FROM) expect(l.overflow, "main area scroll").toBeLessThanOrEqual(0);
+          // A desktop window the month fits in doesn't scroll at all. With the days at their floor it doesn't fit (six weeks at 1280 x 720).
+          if (size.width >= DOCKED_FROM && l.cellHeight > CELL_FLOOR) expect(l.overflow, "main area scroll").toBeLessThanOrEqual(0);
           // The docked assistant sits beside the calendar, both inside the window.
           if (size.width >= DOCKED_FROM) {
             expect(l.assistant, "docked assistant").not.toBeNull();
