@@ -197,6 +197,7 @@ describe("the opened post's step line", () => {
     expect(line("BRIEF_READY", { writing: true })).toEqual(["Idea+ Planned+ Brief+ [Draft] Check Approval", "Creator is writing"]);
     expect(line("DRAFT_REVIEW", { writing: true })[0]).toBe("Idea+ Planned+ Brief+ [Draft] Check Approval");
     expect(line("DRAFT_REVIEW")).toEqual(["Idea+ Planned+ Brief+ Draft+ [Check] Approval", "Quality"]);
+    expect(line("BLOCKED")).toEqual(["Idea+ Planned+ [Brief] Draft Check Approval", "Needs fixes"]); // a story whose writing never started
     expect(line("AWAITING_APPROVAL")).toEqual(["Idea+ Planned+ Brief+ Draft+ Check+ [Approval]", "Waiting for approval"]);
   });
   it("has no Idea step for a post made by hand", () => {
