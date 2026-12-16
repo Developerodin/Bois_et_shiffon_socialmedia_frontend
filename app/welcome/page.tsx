@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { SignOutButton } from "@/components/workspace/sign-out-item";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { PaywallDialog } from "@/components/shell/paywall-dialog";
+import { ReportProblemButton } from "@/components/support/report-problem";
 import { OpenWorkspaceButton } from "@/components/welcome/open-workspace-button";
 import { WelcomeFlow } from "@/components/welcome/welcome-flow";
 import { getShell } from "@/lib/server-fetch";
@@ -49,6 +50,7 @@ export default async function WelcomePage({
               .map((w) => (
                 <OpenWorkspaceButton key={w.id} workspaceId={w.id} name={w.name} />
               ))}
+            <ReportProblemButton workspaceId={workspaceId} className="py-2 hover:text-foreground" />
             <SignOutButton className="py-2 hover:text-foreground" />
           </nav>
         </div>

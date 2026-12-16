@@ -1,5 +1,6 @@
 "use client";
 
+import type { Ref } from "react";
 import { ChevronUp } from "lucide-react";
 import { SHELL_STROKE } from "@/components/shell/icon";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -14,11 +15,12 @@ export type AccountPerson = {
 };
 
 /** The sidebar's account row: the button that opens the account menu, inside a DropdownMenu; `plain`: only its looks, before hydration (UntilHydrated). */
-export function AccountTrigger({ name, email, image, roleLabel, plain = false }: AccountPerson & { plain?: boolean }) {
+export function AccountTrigger({ name, email, image, roleLabel, plain = false, ref }: AccountPerson & { plain?: boolean; ref?: Ref<HTMLButtonElement> }) {
   const Button = plain ? "button" : DropdownMenuTrigger;
   const initial = (name ?? email ?? "?").trim().charAt(0).toUpperCase();
   return (
     <Button
+      ref={ref}
       type="button"
       aria-haspopup="menu"
       className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-2xl py-2 text-left hover:bg-muted active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring collapsed:justify-center"

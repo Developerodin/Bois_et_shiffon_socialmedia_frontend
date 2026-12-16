@@ -21,6 +21,7 @@ vi.mock("@/components/ui/dropdown-menu", () => {
 
 import { ConsoleAccountMenu } from "@/components/admin/console-account-menu";
 import { ConsoleSidebar } from "@/components/admin/console-sidebar";
+import { AccountMenu } from "@/components/workspace/account-menu";
 import { finishNavigation, startNavigation } from "@/components/nav/nav-progress";
 import { CONSOLE_NAV, consoleNavFor } from "@/lib/console-nav";
 
@@ -104,6 +105,13 @@ describe("the console sidebar", () => {
     expect(link("People")).not.toContain("aria-current");
     expect(link("Overview")).toContain('aria-current="page"');
     expect(link("Overview")).not.toContain("ring-card-line");
+  });
+});
+
+describe("the workspace account menu", () => {
+  it("offers Report a problem right above Sign out", () => {
+    const html = renderToStaticMarkup(createElement(AccountMenu, user));
+    expect([...html.matchAll(/role="menuitem">(.*?)<\/div>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim()).slice(-2)).toEqual(["Report a problem", "Sign out"]);
   });
 });
 

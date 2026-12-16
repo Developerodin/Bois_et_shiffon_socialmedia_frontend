@@ -3,7 +3,7 @@
 import { NetworkError, send, SLOW_MS, type SendInit } from "@/lib/net";
 import { openPaywall, refusalOf } from "@/lib/paywall";
 import { clearAllRecent } from "@/lib/recent";
-import type { AdminCurrencyRates, AdminPersonAction, AdminPersonActionResult, AdminPlanRequest, AdminPlanResult, SetCurrencyRateBody } from "@/shared";
+import type { AdminCurrencyRates, AdminPersonAction, AdminPersonActionResult, AdminPlanRequest, AdminPlanResult, SetCurrencyRateBody, SupportRequestBody } from "@/shared";
 
 export class ApiError extends Error {
   constructor(
@@ -202,10 +202,20 @@ export async function request<T>(url: string, init: RequestOptions = {}): Promis
 
 const PUBLIC_PAGES = ["/login", "/invite/", "/forgot-password", "/reset-password"];
 let redirecting = false;
+let held = 0;
+
+/**
+ * While a report is being written: the bell and the agents poll all the time, and a 401 to any of them would take the
+ * page, and the text, away. Returns the release; the next 401 after it goes to sign-in as usual.
+ */
+export function holdPage() {
+  held++;
+  return () => void held--;
+}
 
 /** Session expired: go sign in, then come back here. Once per page; never from the public account pages. */
 export function redirectToLogin() {
-  if (typeof window === "undefined" || redirecting) return;
+  if (typeof window === "undefined" || redirecting || held) return;
   const { pathname, search } = window.location;
   if (PUBLIC_PAGES.some((p) => pathname.startsWith(p))) return;
   redirecting = true;
@@ -305,6 +315,9 @@ export const settingsApi = {
   currencyRates: () => request<AdminCurrencyRates>("/api/v1/admin/rates"),
   setCurrencyRate: (body: SetCurrencyRateBody) => request<AdminCurrencyRates>("/api/v1/admin/rates", json("POST", body)),
   personAction: (userId: string, action: AdminPersonAction) => request<AdminPersonActionResult>(`/api/v1/admin/people/${encodeURIComponent(userId)}/${action}`, { method: "POST" }),
+  reportProblem: (body: SupportRequestBody) => request<{ ok: true }>("/api/v1/support-requests", json("POST", body)),
+  /** A suspended person's: the browser adds the proof sign-in gave it. */
+  reportSuspension: (message: string) => request<{ ok: true }>("/api/v1/auth/suspended-report", json("POST", { message })),
   resolveRequest: (id: string) => request<{ ok: true }>(`/api/v1/admin/requests/${encodeURIComponent(id)}/resolve`, { method: "POST" }),
   setWorkspacePlan: (workspaceId: string, planId: string | null) => request<AdminPlanResult>(`/api/v1/admin/workspaces/${encodeURIComponent(workspaceId)}/plan`, json("POST", { planId } satisfies AdminPlanRequest)),
   aiModels: () => request<AiModelSettings>("/api/v1/ai-models"),
