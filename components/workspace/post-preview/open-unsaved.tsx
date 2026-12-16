@@ -13,15 +13,20 @@ import { DRAFT_KEY, type StoredDraft } from "@/components/workspace/post-preview
  * Only keys and text are stored, never links: the server signs this brand's own keys itself.
  */
 export function OpenUnsavedPreview({ workspaceId, brandId, postId, channel, draft }: { workspaceId: string; brandId: string; postId: string; channel: string; draft: UnsavedDraft }) {
-  const [blocked, setBlocked] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   function open() {
     const id = crypto.randomUUID();
     const stored: StoredDraft = { workspaceId, brandId, postId, baseVersion: draft.baseVersion, channel, body: draft.body, savedAt: new Date().toISOString() };
-    sessionStorage.setItem(DRAFT_KEY(id), JSON.stringify(stored));
+    try {
+      sessionStorage.setItem(DRAFT_KEY(id), JSON.stringify(stored));
+    } catch {
+      // Storage blocked or full: the new tab would have no draft to show.
+      return setProblem("The browser couldn't hand the draft to a new tab. Allow this site to store data, or save the draft and preview that.");
+    }
     const w = window.open(`/calendar/${encodeURIComponent(postId)}/preview?draft=${id}`, "_blank");
     if (w) w.opener = null;
     sessionStorage.removeItem(DRAFT_KEY(id));
-    setBlocked(!w);
+    setProblem(w ? null : "The browser blocked the new tab. Allow pop-ups for this site, then press Preview again.");
   }
   return (
     <div className="flex flex-col gap-1">
@@ -29,7 +34,7 @@ export function OpenUnsavedPreview({ workspaceId, brandId, postId, channel, draf
       <Button type="button" variant="outline" size="sm" onClick={open} className="min-h-10 w-fit hover:bg-accent">
         <Eye aria-hidden /> Preview as it will look <ExternalLink aria-hidden className="text-muted-foreground" />
       </Button>
-      {blocked && <p role="alert" className="text-xs text-destructive">The browser blocked the new tab. Allow pop-ups for this site, then press Preview again.</p>}
+      {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
     </div>
   );
 }
