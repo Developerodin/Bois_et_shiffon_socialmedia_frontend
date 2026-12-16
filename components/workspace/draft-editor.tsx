@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { captionMaxFor, CHANNEL_SPEC, hashtagLimitFor, postText, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
+import { captionMaxFor, CHANNEL_SPEC, hashtagLimitFor, postedLength, postText, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
 import { MadeForKids, PRIVACY_LABEL, tagList } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import type { Posted } from "@/components/workspace/post-review/draft-section";
@@ -144,7 +144,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const youtube = ch === "YOUTUBE_VIDEO" ? { title: ytTitle, privacy: ytPrivacy, ...(ytKids === null ? {} : { madeForKids: ytKids }), tags: tagList(ytTags) } : null;
   // Hashtags are added under the caption when it posts (server/services/publishing.ts postText), so they count too.
   const tagText = body.hashtags.map((h) => `#${h.replace(/^#*/, "")}`).join(" ");
-  const postLength = caption.trim().length + (tagText ? tagText.length + 2 : 0);
+  const postLength = postedLength(ch, tagText ? `${caption.trim()}\n\n${tagText}` : caption.trim());
   const ytDirty = !!youtube && JSON.stringify(youtube) !== JSON.stringify({ title: yt?.title ?? "", privacy: yt?.privacy ?? "public", ...(yt?.madeForKids === undefined ? {} : { madeForKids: yt.madeForKids }), tags: yt?.tags ?? [] });
   // Only the fields this form edits, read back the way the form reads them: the saved draft also holds pictures,
   // products and claims to confirm, which this form doesn't edit and which must not make an untouched draft "unsaved".

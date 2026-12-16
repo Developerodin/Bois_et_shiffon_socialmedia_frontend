@@ -3,7 +3,7 @@
 import { BarChart2, Bookmark, Heart, MessageCircle, MoreHorizontal, Repeat2, Share } from "lucide-react";
 import { Avatar, Expandable, Linked, PLATFORM_FONT, SinglePicture } from "@/components/workspace/post-preview/platform-bits";
 import type { MockProps } from "@/components/workspace/post-preview/types";
-import { CHANNEL_SPEC } from "@/shared";
+import { CHANNEL_SPEC, postedLength } from "@/shared";
 import { cn } from "@/lib/utils";
 
 /** Where X folds a post: past its 280-character limit, behind "Show more" (CHANNEL_SPEC X_POST). */
@@ -31,7 +31,7 @@ export function XPost({ view, name, device, failed, onFailed, nonce }: MockProps
           </div>
           {text ? (
             <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">
-              <Expandable text={text} limit={X_FOLD} more="Show more" spaced moreClass="text-sky-600" render={(t) => <Linked text={t} linkClass="text-sky-600" />} />
+              <Expandable text={text} limit={postedLength("X_POST", text) <= X_FOLD ? text.length : X_FOLD} more="Show more" spaced moreClass="text-sky-600" render={(t) => <Linked text={t} linkClass="text-sky-600" />} />
             </p>
           ) : (
             <p className="text-sm text-neutral-500">No text.</p>

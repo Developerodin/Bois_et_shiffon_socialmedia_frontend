@@ -17,7 +17,7 @@ import { instantOf, wallIn } from "@/lib/zoned-time";
 import { useBrandZone } from "@/components/shell/brand-zone";
 import { DateTimeField, wallProblem } from "@/components/workspace/post-date-field";
 import { cn } from "@/lib/utils";
-import { CAPTION_LIMITS, CONTENT_GOALS, CONTENT_GOAL_LABELS, captionMaxFor, writtenPostProblem, type ContentGoal, type LibraryPhoto } from "@/shared";
+import { CAPTION_LIMITS, CONTENT_GOALS, CONTENT_GOAL_LABELS, captionMaxFor, postedLength, writtenPostProblem, type ContentGoal, type LibraryPhoto } from "@/shared";
 
 const DIRECTION_MAX = 500;
 
@@ -242,7 +242,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 <div className="flex flex-col gap-1.5 text-sm font-medium">
                   <span className="flex justify-between">
                     <label htmlFor="new-post-text">{pin ? "Description" : "Text"}</label>
-                    {count(text.trim().length, textMax, "text-count")}
+                    {count(postedLength(choice.channel, text.trim()), textMax, "text-count")}
                   </span>
                   <Textarea id="new-post-text" value={text} onChange={(e) => setText(e.target.value)} rows={6} aria-describedby="text-count" />
                 </div>

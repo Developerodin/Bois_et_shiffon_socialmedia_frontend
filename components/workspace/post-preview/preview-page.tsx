@@ -24,7 +24,7 @@ import { QualityCheck } from "@/components/workspace/quality-check";
 import { CHANNEL_LABEL, channelIcon, STATUS_LABEL } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
-import { CHANNEL_SPEC, type SpecChannel } from "@/shared";
+import { CHANNEL_SPEC, postedLength, type SpecChannel } from "@/shared";
 
 const DEVICES: { id: Device; label: string }[] = [{ id: "mobile", label: "Mobile" }, { id: "desktop", label: "Desktop" }, { id: "expanded", label: "Expanded" }];
 const deviceOf = (raw: string | null): Device => DEVICES.find((d) => d.id === raw)?.id ?? "mobile";
@@ -259,7 +259,8 @@ const COUNTED: readonly string[] = ["X_POST"];
 export function textCount(channel: string, text: string): { n: number; max: number; over: boolean } | null {
   const max = CHANNEL_SPEC[channel as SpecChannel]?.text.max;
   if (!max || !COUNTED.includes(channel)) return null;
-  return { n: text.length, max, over: text.length > max };
+  const n = postedLength(channel, text);
+  return { n, max, over: n > max };
 }
 
 type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
