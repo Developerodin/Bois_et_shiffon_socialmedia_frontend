@@ -188,8 +188,8 @@ describe("PostDateRow", () => {
   });
   it("says the date has passed only for a post that hasn't gone out", () => {
     const past = "2025-12-09T09:00:00Z";
-    for (const status of ["PLANNED", "DRAFT_REVIEW", "AWAITING_APPROVAL", "APPROVED", "SCHEDULED", "BLOCKED"]) expect(row(status, []), status).toContain("Date passed");
-    for (const status of ["PUBLISHED", "REVIEWED", "REJECTED", "CANCELLED"]) expect(row(status, []), status).not.toContain("Date passed");
+    for (const status of ["PLANNED", "DRAFT_REVIEW", "AWAITING_APPROVAL", "APPROVED", "SCHEDULED", "BLOCKED"]) expect(row(status, [], past), status).toContain("Date passed");
+    for (const status of ["PUBLISHED", "REVIEWED", "REJECTED", "CANCELLED"]) expect(row(status, [], past), status).not.toContain("Date passed");
     expect(row("DRAFT_REVIEW", [], "2099-12-09T09:00:00Z")).not.toContain("Date passed");
     expect(row("DRAFT_REVIEW", [], null)).not.toContain("Date passed");
   });
