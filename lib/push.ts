@@ -36,6 +36,14 @@ function forgetOwner() {
 }
 
 const remember = (userId: string, { endpoint }: PushSubscription) => localStorage.setItem(OWNER, JSON.stringify({ userId, endpoint, at: Date.now() }));
+/**
+ * The sign-in page was shown, so the last session ended: the next load registers this browser again. Without this, a
+ * password reset (which ends what the server knew) would leave it quiet for up to a day.
+ */
+export function askAgainAfterSignIn() {
+  const was = owner();
+  if (was?.at) localStorage.setItem(OWNER, JSON.stringify({ ...was, at: undefined }));
+}
 const tellServer = (subscription: PushSubscription) =>
   request(API, { method: "POST", body: JSON.stringify({ endpoint: subscription.endpoint, ...subscription.toJSON().keys }) });
 

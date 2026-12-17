@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { SignOutButton } from "@/components/workspace/sign-out-item";
+import { askAgainAfterSignIn } from "@/lib/push";
 import { clearAllRecent } from "@/lib/recent";
 
 const ERRORS: Record<string, string> = {
@@ -70,6 +71,7 @@ export function loginMessage(result: { error?: string | null; code?: string | nu
 
 export function LoginForm({ next, error, expired, notice }: { next: string; error?: string; expired: boolean; notice: string | null }) {
   const router = useRouter();
+  useEffect(askAgainAfterSignIn, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { forgetPushOnSignOut, keepPush, readPush, turnOffPush, turnOnPush } from "@/lib/push";
+import { askAgainAfterSignIn, forgetPushOnSignOut, keepPush, readPush, turnOffPush, turnOnPush } from "@/lib/push";
 import { noPushBrowser, pushBrowser } from "./push-fake";
 
 afterEach(() => {
@@ -77,6 +77,18 @@ describe("on every load (PushKeeper)", () => {
       expect(owner()).toBeNull();
       expect(b.sent).toEqual([]);
     }
+  });
+
+  it("registers again at once after the sign-in page was shown (a password reset ends what the server knew)", async () => {
+    const b = pushBrowser({ permission: "granted", subscribed: "https://push/b" });
+    askAgainAfterSignIn();
+    expect(owner()).toBeNull(); // nothing turned on here: nothing is written
+    owned("https://push/b");
+    askAgainAfterSignIn();
+    await keepPush("u1");
+    expect(b.sent).toHaveLength(1);
+    await keepPush("u1");
+    expect(b.sent).toHaveLength(1);
   });
 
   it("does nothing for the person's own, and registers one the browser replaced, again next time if that fails", async () => {
