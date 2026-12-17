@@ -9,11 +9,13 @@ import type { Connection, Provider } from "@/components/settings/api";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { useChannelConnections, type Conns } from "@/components/social/channel-connection";
 import { Button } from "@/components/ui/button";
+import { useReveal } from "@/components/ui/skeleton";
 import { CHANNELS, channelById, fmt, panelState, previousPeriod, RANGES, seriesOf, type Channel, type ConnState, type PanelState, type Range, type ReadChannel } from "@/lib/analytics-channels";
 import { cn } from "@/lib/utils";
 import type { ChannelAnalyticsDto } from "@/shared";
 import { AnalyticsChartCard } from "./analytics-chart-card";
-import { AnalyticsMetricCard, AnalyticsMetricGrid, AnalyticsMetricGridSkeleton } from "./analytics-metric-card";
+import { AnalyticsMetricCard, AnalyticsMetricGrid } from "./analytics-metric-card";
+import { BY_HAND, ChannelSkeleton } from "./analytics-skeletons";
 import { AnalyticsDataNotice, AnalyticsEmptyState, PlatformConnectionState, StateList } from "./analytics-states";
 import { AudienceInsights } from "./audience-insights";
 import { ChannelAnalyticsHeader, type HeaderStatus } from "./channel-analytics-header";
@@ -36,7 +38,7 @@ export function connected(conns: Conns, provider: Provider | null): { name: stri
 
 /** The header's status pill: manual publishing, or the connection as the read (else Connections) says it is. */
 function headerStatus(channel: Channel, conn: ConnState, s: PanelState): HeaderStatus | null {
-  if (channel.kind === "manual") return { label: "Manual publishing", tone: "muted" };
+  if (channel.kind === "manual") return BY_HAND.status;
   if (s.kind === "reconnect") return { label: "Needs reconnect", tone: "warn" };
   if (s.kind === "disconnected") return { label: "Not connected", tone: "muted" };
   if (conn === "on" || "data" in s) return { label: "Connected", tone: "good" };
@@ -105,7 +107,7 @@ export function ChannelReport({ base, conns, id, days, onDays, onUnread }: { bas
       <ChannelAnalyticsHeader
         icon={Icon}
         label={channel.label}
-        identity={channel.kind === "manual" ? "Published by hand" : data?.account?.name ?? conn.name ?? " "}
+        identity={channel.kind === "manual" ? BY_HAND.identity : data?.account?.name ?? conn.name ?? " "}
         status={headerStatus(channel, conn.state, state)}
         freshness={data && channel.kind === "read" ? `Updated ${times.fmt(data.readAt, "clock")} from ${channel.source}` : null}
         controls={readable && onDays ? <DateRangeSelector value={days} onChange={onDays} /> : null}
@@ -130,6 +132,7 @@ export function ChannelReport({ base, conns, id, days, onDays, onUnread }: { bas
 /** One read channel's panel for its state (exported for tests: it is pure given the state). */
 export function ReadPanel({ channel, state, wide, days, retry }: { channel: ReadChannel; state: PanelState; wide: ChannelAnalyticsDto | null; days: number; retry: () => void }) {
   const Icon = CHANNEL_ICON[channel.id];
+  const reveal = useReveal(state.kind === "loading");
   const again = (
     <Button size="sm" variant="outline" onClick={retry}>
       <RefreshCw aria-hidden />
@@ -143,7 +146,7 @@ export function ReadPanel({ channel, state, wide, days, retry }: { channel: Read
     case "reconnect":
       return <PlatformConnectionState channel={channel} icon={Icon} broken={state.kind === "reconnect"} />;
     case "loading":
-      return <PanelSkeleton count={channel.tiles.length + 1} />;
+      return <ChannelSkeleton channel={channel} />;
     case "error":
       return (
         <AnalyticsEmptyState icon={CloudOff} title={`Couldn't read ${channel.label}'s numbers`} primary={again}>
@@ -175,7 +178,7 @@ export function ReadPanel({ channel, state, wide, days, retry }: { channel: Read
     case "pending":
       return <Pending channel={channel} data={state.data} again={again} />;
     case "ok":
-      return <Numbers channel={channel} a={state.data} wide={wide} days={days} pendingDays={state.pendingDays} />;
+      return <Numbers channel={channel} a={state.data} wide={wide} days={days} pendingDays={state.pendingDays} reveal={reveal} />;
   }
 }
 
@@ -205,7 +208,7 @@ function Pending({ channel, data, again }: { channel: ReadChannel; data: Channel
 }
 
 /** A channel's numbers: the figures (with the previous period where it can be said), the breakdown, notices, chart, insights. */
-function Numbers({ channel, a, wide, days, pendingDays }: { channel: ReadChannel; a: ChannelAnalyticsDto; wide: ChannelAnalyticsDto | null; days: number; pendingDays: number }) {
+function Numbers({ channel, a, wide, days, pendingDays, reveal }: { channel: ReadChannel; a: ChannelAnalyticsDto; wide: ChannelAnalyticsDto | null; days: number; pendingDays: number; reveal?: string }) {
   const t = a.totals;
   const account = a.account!;
   const tiles = channel.tiles.filter((m) => m.key in t);
@@ -219,7 +222,7 @@ function Numbers({ channel, a, wide, days, pendingDays }: { channel: ReadChannel
   const followersHint = account.posts != null ? `${account.posts.toLocaleString()} ${channel.posts?.plural === "Pins" ? "Pins" : "posts"} on the account` : "People following the account";
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={cn("flex flex-col gap-4", reveal)}>
       <AnalyticsMetricGrid count={tiles.length + 1} label={`${channel.label} figures`}>
         <AnalyticsMetricCard label="Followers" value={account.followers} hint={followersHint} />
         {tiles.map((m) => (
@@ -267,25 +270,6 @@ function Numbers({ channel, a, wide, days, pendingDays }: { channel: ReadChannel
           {posts && channel.posts && <TopPerformingPosts posts={posts} spec={channel.posts} />}
         </div>
       )}
-    </div>
-  );
-}
-
-/** About how tall the small line above each report tab's figures is, by the width it has, so they hardly move when it comes. */
-const LINE = {
-  website: "h-8 @min-[30rem]:h-4",
-  search: "h-21 @min-[30rem]:h-13 @min-[52rem]:h-8",
-  ads: "h-36 @min-[30rem]:h-13 @min-[70rem]:h-8",
-  sales: "h-29 @min-[30rem]:h-17 @min-[56rem]:h-13",
-};
-
-/** A report's loading look: the figures and the chart to come; `line`: the report tab whose small line comes above them. */
-export function PanelSkeleton({ count, label = "Loading numbers", line }: { count: number; label?: string; line?: keyof typeof LINE }) {
-  return (
-    <div aria-busy="true" aria-label={label} role="status" className="@container flex flex-col gap-4">
-      {line ? <div className={LINE[line]}><div className="h-4 w-full max-w-md animate-pulse rounded-full bg-muted" /></div> : null}
-      <AnalyticsMetricGridSkeleton count={count} />
-      <div className="h-72 animate-pulse rounded-2xl bg-muted" />
     </div>
   );
 }

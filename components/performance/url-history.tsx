@@ -7,9 +7,12 @@ import { Entrance } from "@/components/data/entrance";
 import { DateRangeFilter } from "@/components/data/date-range";
 import { Stat } from "@/components/data/shared";
 import { request } from "@/components/settings/api";
-import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { LoadError, useLoad } from "@/components/settings/shared";
+import { searchHead, URL_SECTIONS, UrlActionBars, UrlHistorySkeleton } from "@/components/performance/performance-skeletons";
 import { PageSection } from "@/components/ui/page-section";
+import { useReveal } from "@/components/ui/skeleton";
 import { brandApi, change, rangeQuery, type DateRange } from "@/lib/data-api";
+import { cn } from "@/lib/utils";
 import type { SearchMetrics, UrlHistoryDto } from "@/shared";
 
 const num = (n: number) => n.toLocaleString();
@@ -34,9 +37,10 @@ export function UrlHistory({ workspaceId, brandId, url, canOpenTasks }: { worksp
     return d;
   }, [base, url, range]);
   const { state, reload } = useLoad(url ? fetcher : null);
+  const reveal = useReveal(state.kind === "loading");
 
   if (!url) return <Shell><p className="text-sm text-muted-foreground">No page given. Open one from the Search tab or a finding.</p></Shell>;
-  if (state.kind === "loading") return <Shell><ListSkeleton label="Loading the page's history" /></Shell>;
+  if (state.kind === "loading") return <Shell actions={<UrlActionBars />}><UrlHistorySkeleton /></Shell>;
   if (state.kind === "forbidden") return <Shell><p className="text-sm text-muted-foreground">You can&apos;t see search numbers.</p></Shell>;
   if (state.kind === "error") return <Shell><LoadError message={state.message} onRetry={reload} /></Shell>;
   const d = state.data;
@@ -51,10 +55,11 @@ export function UrlHistory({ workspaceId, brandId, url, canOpenTasks }: { worksp
         </div>
       }
     >
-      <PageSection id="url-search" title="Search" description="Google's days (Pacific time), all spellings of this address together.">
+      <div className={cn("flex flex-col gap-6", reveal)}>
+      <PageSection {...URL_SECTIONS.search}>
         {d.search ? <Search search={d.search} /> : <p className="text-sm text-muted-foreground">Search Console isn&apos;t connected.</p>}
       </PageSection>
-      <PageSection id="url-alerts" title="Search traffic alerts" description="Times this page lost clicks or position in Google in the last year.">
+      <PageSection {...URL_SECTIONS.alerts}>
         {/* A server from before alerts sends none: a missing list reads as empty. */}
         {d.alerts?.length ? (
           <ul className="flex flex-col divide-y divide-border text-sm">
@@ -71,7 +76,7 @@ export function UrlHistory({ workspaceId, brandId, url, canOpenTasks }: { worksp
           <p className="text-sm text-muted-foreground">No drop in search traffic found for this page.</p>
         )}
       </PageSection>
-      <PageSection id="url-findings" title="Findings" description="Audit findings that listed this page in the last year.">
+      <PageSection {...URL_SECTIONS.findings}>
         {d.findings.length ? (
           <ul className="flex flex-col divide-y divide-border text-sm">
             {d.findings.map((f) => (
@@ -130,6 +135,7 @@ export function UrlHistory({ workspaceId, brandId, url, canOpenTasks }: { worksp
           <p className="text-sm text-muted-foreground">No article is linked to this page.</p>
         )}
       </PageSection>
+      </div>
     </Shell>
   );
 }
@@ -177,7 +183,7 @@ export function Search({ search }: { search: NonNullable<UrlHistoryDto["search"]
         <h3 className="text-sm font-medium">Top queries for this page</h3>
         <p className="text-xs text-muted-foreground">From the top 500 query–page pairs a day; Google also hides rare searches for privacy.</p>
         <Table
-          head={["Query", "Clicks", "Impressions", "CTR", "Position"]}
+          head={searchHead("queries")}
           numeric={[1, 2, 3, 4]}
           wide
           empty="No queries for this page in this range."

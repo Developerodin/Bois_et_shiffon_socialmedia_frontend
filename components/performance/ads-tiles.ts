@@ -16,6 +16,8 @@ export const TILE_ORDER: Record<AdBudgetPlatform, TileKey[]> = {
   GOOGLE: ["spend", "purchases", "purchaseValue", "roas", "costPerPurchase", "clicks", "impressions", "ctr", "cpc", "campaigns", "active"],
   META: ["campaigns", "active", "addsToCart", "purchases", "purchaseValue", "spend", "roas", "clicks", "impressions", "ctr", "cpc", "costPerPurchase"],
 };
+/** Owner Q3: the true averages (total ÷ total), not Looker's sums of daily averages. */
+export const ADS_AVERAGES_NOTE = "Averages are worked out from the totals, so they can differ from reports that add up daily averages.";
 export const COUNT_WORDS = { campaigns: "#Campaigns", active: "#Active" } as const;
 
 /**

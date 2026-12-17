@@ -6,6 +6,7 @@ import { CalendarPlus } from "lucide-react";
 import { request } from "@/components/settings/api";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
+import { Bar, LoadingArea, Reveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import type { ManualChannel } from "@/lib/analytics-channels";
@@ -46,8 +47,14 @@ export function ManualPublishingState({ base, channel, icon, status }: { base: s
   }, [base]);
   const planned = Array.isArray(items) ? plannedPosts(items, channel.postChannel, new Date()) : null;
 
+  return <ManualCard channel={channel} icon={icon} status={status} aside={items === "failed" ? undefined : <Planned channel={channel} posts={planned} fmt={fmt} />} />;
+}
+
+/** The card itself: all of it known but `aside`'s posts. */
+export function ManualCard({ channel, icon, status, aside }: { channel: ManualChannel; icon: Icon; status?: ReactNode; aside?: ReactNode }) {
   return (
     <AnalyticsEmptyState
+      still
       icon={icon}
       status={status}
       title={`${channel.label} is published by hand`}
@@ -64,14 +71,14 @@ export function ManualPublishingState({ base, channel, icon, status }: { base: s
           <Link href={calendarHref({ channel: channel.postChannel, status: "published" })}>See published posts</Link>
         </Button>
       }
-      aside={items === "failed" ? undefined : <Planned channel={channel} posts={planned} fmt={fmt} />}
+      aside={aside}
     >
       {channel.workflow} Because the posts don&apos;t go out through a connection, {channel.label} sends no numbers here: reach, likes and the rest are in {channel.label}&apos;s own analytics.
     </AnalyticsEmptyState>
   );
 }
 
-function Planned({ channel, posts, fmt }: { channel: ManualChannel; posts: ContentItem[] | null; fmt: (iso: string) => string }) {
+export function Planned({ channel, posts, fmt }: { channel: ManualChannel; posts: ContentItem[] | null; fmt: (iso: string) => string }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -80,12 +87,16 @@ function Planned({ channel, posts, fmt }: { channel: ManualChannel; posts: Conte
           Open in calendar
         </Link>
       </div>
+      <Reveal loading={posts === null}>
       {posts === null ? (
-        <div aria-busy="true" aria-label="Loading planned posts" className="flex flex-col gap-2">
+        <LoadingArea label="Loading planned posts" className="flex flex-col">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-9 animate-pulse rounded-lg bg-muted" />
+            <div key={i} className="flex h-11 items-center justify-between gap-3">
+              <Bar className="w-48 shrink" />
+              <Bar className="w-20" />
+            </div>
           ))}
-        </div>
+        </LoadingArea>
       ) : posts.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing planned for {channel.label} yet.</p>
       ) : (
@@ -103,6 +114,7 @@ function Planned({ channel, posts, fmt }: { channel: ManualChannel; posts: Conte
           ))}
         </ul>
       )}
+      </Reveal>
     </div>
   );
 }

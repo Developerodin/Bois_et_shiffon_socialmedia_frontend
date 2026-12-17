@@ -12,7 +12,9 @@ import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/langu
 import { errorMessage, request } from "@/components/settings/api";
 import { StripBars } from "@/components/calendar/calendar-skeletons";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
+import { STRIP_COLLAPSED_KEY } from "@/components/agents/workflow-strip-skeleton";
 import { Button } from "@/components/ui/button";
+import { useReveal } from "@/components/ui/skeleton";
 import { startWorkflow, useCurrentWorkflowId, useWorkflow, useWorkflowList } from "@/components/workflow/api";
 import { PastWorkflowsDialog } from "@/components/workflow/past-workflows";
 import { WorkflowDialog } from "@/components/workflow/workflow-panel";
@@ -29,9 +31,8 @@ import { linkedWorkflow, withoutLinkedWorkflow } from "@/lib/workflow-progress";
 import { navigate } from "@/lib/workspace-view";
 import { MAX_WORKFLOW_POSTS, type IdeaFacets } from "@/shared";
 
-const COLLAPSED_KEY = "agent-strip.collapsed.v1";
 /** Where a placement remembers open/closed: a default-collapsed one (Month) keeps its own choice. */
-const collapsedKeyOf = (defaultCollapsed: boolean) => (defaultCollapsed ? `${COLLAPSED_KEY}.compact` : COLLAPSED_KEY);
+const collapsedKeyOf = (defaultCollapsed: boolean) => (defaultCollapsed ? `${STRIP_COLLAPSED_KEY}.compact` : STRIP_COLLAPSED_KEY);
 // Module-level: useJob restarts its polling when these change.
 const pickAgents = (d: { agents: AgentSummary[] }) => d.agents;
 const pickFacets = (d: { facets?: IdeaFacets }) => d.facets ?? null;
@@ -145,14 +146,17 @@ function Dot({ state, flag }: { state: StageState; flag?: StageFlag }) {
  * waits for a person. A workflow waiting for its ideas, plan or briefs to be approved takes the banner first: its posts
  * aren't counted in the stages' queues (they wait for that approval, not for a plain run of the chain).
  */
-export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOpenAgent, onOpenIdeas, defaultCollapsed = false }: {
+export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOpenAgent, onOpenIdeas, defaultCollapsed = false, loading }: {
   base: string; perms: string[]; className?: string; filter?: string; conns?: Conns; onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void;
   /** Start collapsed (the calendar's Month view, so the grid fills the page); the choice made there is remembered apart. */
   defaultCollapsed?: boolean;
+  /** What holds the card's place until the agents are read; nothing without it. */
+  loading?: (collapsed: boolean) => ReactNode;
 }) {
   const canRead = perms.includes("agents.read");
   const canRun = perms.includes("agents.run");
   const { data: agents, failed: agentsFailed } = useJob(`${base}/agents`, { pick: pickAgents as (d: never) => AgentSummary[], done: idle, intervals: JOB_INTERVALS.agents, off: !canRead });
+  const reveal = useReveal(!!loading && !agents);
   const running = agents ? busy(agents) : false;
   // Ideas and posts move with the runs: read again while one goes, once otherwise.
   // The ideas' totals from the paged list (the plain list stops at the best 100).
@@ -238,8 +242,11 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
       setStarting(null);
     }
   }
-  // Under Month its place is held while it loads, or the weeks above would shrink when it comes.
-  if (canRead && !agents && !agentsFailed && defaultCollapsed) return <StripBars className={className} />;
+  if (canRead && !agents && !agentsFailed) {
+    if (loading) return loading(collapsed);
+    // Under Month its place is held while it loads, or the weeks above would shrink when it comes.
+    if (defaultCollapsed) return <StripBars className={className} />;
+  }
   if (!canRead || !agents) return null;
   const runOf = (key: string) => agents.find((a) => a.key === key)?.lastRun;
   const counts = workflowCounts(ideas, posts);
@@ -290,7 +297,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   );
 
   return (
-    <section aria-label="Content workflow" className={cn("@container/wf min-w-0 rounded-card border border-card-line bg-card", className)}>
+    <section aria-label="Content workflow" className={cn("@container/wf min-w-0 rounded-card border border-card-line bg-card", className, reveal)}>
       {/* The whole header toggles. The next step shows here in both states (the open body's banner says it too). Its focus
           ring is the design system's ring, inset so it stays inside the card's border. */}
       <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className={cn("flex min-h-11 w-full min-w-0 items-center gap-3 rounded-card px-3 py-2 text-left hover:bg-muted/50 focus-visible:ring-inset", focusRing)}>

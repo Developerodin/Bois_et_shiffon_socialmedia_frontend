@@ -11,7 +11,7 @@ import { fetchAgents } from "@/components/agents/api";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { ListSkeleton, LoadError, formatDate, useLoad } from "@/components/settings/shared";
+import { LoadError, formatDate, useLoad } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { cn } from "@/lib/utils";
 import { zoneDay, type Zones } from "@/lib/zoned-time";
@@ -19,7 +19,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { navFor } from "@/lib/nav";
 import { urlHistoryHref } from "@/lib/seo-links";
 import { WriteBrief } from "@/components/performance/seo-brief";
+import { REPORTS, ReportSkeleton } from "@/components/performance/performance-skeletons";
 import { PageSection } from "@/components/ui/page-section";
+import { useReveal } from "@/components/ui/skeleton";
 
 type Severity = "critical" | "high" | "medium" | "low";
 type Finding = { id: string; category: string; severity: Severity; title: string; detail: string; fix: string; why?: string; urls?: string[] };
@@ -298,8 +300,9 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
     };
   }, [workspaceId, brandId, reload, canReadAgents]);
 
+  const reveal = useReveal(state.kind === "loading");
   let body: React.ReactNode;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading reports" />;
+  if (state.kind === "loading") body = <ReportSkeleton view="reports" />;
   else if (state.kind === "forbidden") body = <EmptyState icon={Gauge} title="You can't see performance" description="Ask a workspace owner for access." />;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
   else {
@@ -308,8 +311,8 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
     const questions = (geo?.metrics.questions ?? []) as Question[];
     const competitors = (geo?.metrics.competitors ?? []) as { name: string; mentions: number }[];
     body = (
-      <div className="grid items-start gap-4 xl:grid-cols-2">
-        <Panel id="seo" title="SEO health" report={seo} agent="SEO" exportUrl={`${reportsUrl}/export?kind=SEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} brief={brief} history={canSeeHistory} zones={zones} onStale={reload}>
+      <div className={cn("grid items-start gap-4 xl:grid-cols-2", reveal)}>
+        <Panel {...REPORTS.seo} report={seo} agent="SEO" exportUrl={`${reportsUrl}/export?kind=SEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} brief={brief} history={canSeeHistory} zones={zones} onStale={reload}>
           {ps && (
             <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl bg-muted/40 px-4 py-3 sm:grid-cols-4">
               <Score label="Performance (mobile)" value={ps.performance} />
@@ -319,7 +322,7 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
             </div>
           )}
         </Panel>
-        <Panel id="geo" title="AI visibility (GEO)" report={geo} agent="GEO" exportUrl={`${reportsUrl}/export?kind=GEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} history={canSeeHistory} zones={zones} onStale={reload}>
+        <Panel {...REPORTS.geo} report={geo} agent="GEO" exportUrl={`${reportsUrl}/export?kind=GEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} history={canSeeHistory} zones={zones} onStale={reload}>
           {geo && (
             <div className="flex flex-col gap-3 rounded-xl bg-muted/40 px-4 py-3">
               <div className="grid grid-cols-3 gap-x-6 gap-y-3">

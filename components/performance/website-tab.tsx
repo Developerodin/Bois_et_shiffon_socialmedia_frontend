@@ -12,10 +12,11 @@ import { ChartCard, TrendPanel, type Trend } from "@/components/data/trend-panel
 import { request } from "@/components/settings/api";
 import { LoadError, useLoad } from "@/components/settings/shared";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
+import { ReportSkeleton, SITE_CHANNELS, SITE_SALES, SITE_WORDS } from "@/components/performance/performance-skeletons";
 import { SearchSources } from "@/components/performance/search-sources";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
-import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { PageSection } from "@/components/ui/page-section";
+import { useReveal } from "@/components/ui/skeleton";
 import { brandApi, change, rangeQuery, useReloadOnFocus, zoneToday, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
 import type { SiteAnalytics, SiteAnalyticsDto, SiteRow, SiteStep } from "@/shared";
@@ -39,8 +40,9 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales =
   const fetcher = useCallback(() => request<SiteAnalyticsDto>(`${base}/google/analytics?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked })), [base, from, to, asked]);
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
+  const reveal = useReveal(state.kind === "loading");
 
-  if (state.kind === "loading") return <PanelSkeleton count={seesSales ? 6 : 4} line="website" label="Loading website numbers" />;
+  if (state.kind === "loading") return <ReportSkeleton view="website" sales={seesSales} />;
   if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t see website numbers.</p>;
   if (state.kind === "error") {
     return (
@@ -62,7 +64,7 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales =
   // A new range keeps the last figures, dimmed, until its own arrive (as the ads tabs).
   const stale = state.data.asked !== asked;
   return (
-    <div aria-busy={stale || undefined} className={cn("@container/site flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
+    <div aria-busy={stale || undefined} className={cn("@container/site flex flex-col gap-4 transition-opacity", stale && "opacity-50", reveal)}>
       <WebsiteReport name={property.name} r={report} search={<SearchSources workspaceId={workspaceId} brandId={brandId} range={range} canManage={canManage} seesSales={seesSales} />} />
     </div>
   );
@@ -135,14 +137,14 @@ export function WebsiteReport({ name, r, search }: { /** Only for people who man
       />
 
       <AnalyticsMetricGrid count={sales ? 6 : 4} label="Website figures">
-        <AnalyticsMetricCard fit label="Visits" value={t.sessions} before={p ? num(p.sessions) : undefined} delta={change(t.sessions, p?.sessions)} />
-        <AnalyticsMetricCard fit label="Visitors" value={t.users} before={p ? num(p.users) : undefined} delta={change(t.users, p?.users)} />
-        <AnalyticsMetricCard fit label="New visitors" value={t.newUsers} before={p ? num(p.newUsers) : undefined} delta={change(t.newUsers, p?.newUsers)} />
-        <AnalyticsMetricCard fit label="Engaged visits" value={t.engagementRate} format={pct} missing="No visits" before={p ? pct(p.engagementRate) : undefined} />
+        <AnalyticsMetricCard fit label={SITE_WORDS.sessions} value={t.sessions} before={p ? num(p.sessions) : undefined} delta={change(t.sessions, p?.sessions)} />
+        <AnalyticsMetricCard fit label={SITE_WORDS.users} value={t.users} before={p ? num(p.users) : undefined} delta={change(t.users, p?.users)} />
+        <AnalyticsMetricCard fit label={SITE_WORDS.newUsers} value={t.newUsers} before={p ? num(p.newUsers) : undefined} delta={change(t.newUsers, p?.newUsers)} />
+        <AnalyticsMetricCard fit label={SITE_WORDS.engagementRate} value={t.engagementRate} format={pct} missing="No visits" before={p ? pct(p.engagementRate) : undefined} />
         {sales ? (
           <>
-            <AnalyticsMetricCard fit label="Purchases" value={t.purchases} before={p ? num(p.purchases) : undefined} delta={change(t.purchases, p?.purchases)} />
-            <AnalyticsMetricCard fit label="Revenue" value={t.revenue} format={euros} before={p ? headlineMoney(p.revenue, currency) : undefined} delta={change(t.revenue, p?.revenue)} />
+            <AnalyticsMetricCard fit label={SITE_SALES.purchases} value={t.purchases} before={p ? num(p.purchases) : undefined} delta={change(t.purchases, p?.purchases)} />
+            <AnalyticsMetricCard fit label={SITE_SALES.revenue} value={t.revenue} format={euros} before={p ? headlineMoney(p.revenue, currency) : undefined} delta={change(t.revenue, p?.revenue)} />
           </>
         ) : null}
       </AnalyticsMetricGrid>
@@ -155,7 +157,7 @@ export function WebsiteReport({ name, r, search }: { /** Only for people who man
         </p>
       </ChartCard>
 
-      <PageSection id="website-channels" title="Where visits came from" className="flex flex-col gap-4">
+      <PageSection {...SITE_CHANNELS} className="flex flex-col gap-4">
         <Shares title="Channels" nameHead="Channel" columns={columns} rows={rows(r.channels)} total={t.sessions} />
         {share >= 0.2 ? (
           <p className="text-sm">

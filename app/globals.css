@@ -268,6 +268,10 @@
 .slide-indicator {
   transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1), width var(--slide-width, 0ms) cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms;
 }
+/* Forced colours drop fills and rings, which are all that show the choice. */
+@media (forced-colors: active) {
+  .slide-indicator { outline: 1px solid; outline-offset: -1px; }
+}
 /* Data arriving: chart columns grow from the baseline, share bars from the left (both scale, no layout change). */
 @keyframes grow-y { from { transform: scaleY(0); } to { transform: none; } }
 @keyframes grow-x { from { transform: scaleX(0); } to { transform: none; } }
@@ -289,6 +293,8 @@
   --rise: 20px;
   animation: rise-in 700ms cubic-bezier(0.25, 0.6, 0.3, 1) var(--enter-delay, 0ms) backwards;
 }
+/* Where a skeleton held its place, a card fades in there instead: no rise, no stagger. Its chart still draws. */
+.skeleton-reveal [data-card][data-enter="in"] { animation: review-fade 240ms ease-out backwards; }
 [data-draw][data-enter="in"] [data-mark] { animation: grow-x 1100ms cubic-bezier(0.35, 0, 0.2, 1) calc(var(--enter-delay, 0ms) + 150ms) backwards; }
 [data-mark="x"] { transform-origin: left; }
 [data-mark="y"] { transform-box: fill-box; transform-origin: bottom; }

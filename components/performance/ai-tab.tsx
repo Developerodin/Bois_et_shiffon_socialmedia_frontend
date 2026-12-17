@@ -4,13 +4,14 @@ import { useCallback, useState } from "react";
 import { SplitTable, type SplitRow } from "@/components/data/split-table";
 import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
+import { AI, AI_COLUMNS, AI_PAGES, AI_WORDS, ReportSkeleton } from "@/components/performance/performance-skeletons";
 import { searchTrend, unreported } from "@/components/performance/search-tab";
 import { request } from "@/components/settings/api";
 import { LoadError, useLoad } from "@/components/settings/shared";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
-import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
+import { useReveal } from "@/components/ui/skeleton";
 import { countryName } from "@/lib/country-name";
 import { addDays, brandApi, change, rangeQuery, useReloadOnFocus, zoneToday, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
@@ -24,7 +25,6 @@ const DEVICE: Record<string, string> = { MOBILE: "Phone", DESKTOP: "Computer", T
 const PLACE: Record<string, string> = { web: "Google Search (AI Overviews, AI Mode)", webMultimodal: "Multimodal (Lens, Circle to Search)", discover: "Discover" };
 /** Countries shown before "Show all". */
 const FEW = 6;
-const ABOUT = "How the site does in Google's AI Overviews and AI Mode, from Search Console. ChatGPT and the Gemini app aren't in these numbers.";
 
 /** A page as its path; with its host when the list holds several (a domain property covers them all). */
 export function pageNames(urls: readonly string[]): (url: string) => string {
@@ -44,19 +44,20 @@ export function AiTab({ workspaceId, brandId, range, canManage }: { workspaceId:
   const fetcher = useCallback(() => request<SearchAiDto>(`${base}/search/ai?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked })), [base, from, to, asked]);
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
+  const reveal = useReveal(state.kind === "loading");
 
-  if (state.kind === "loading") return <PanelSkeleton count={4} line="search" label="Loading AI results" />;
+  if (state.kind === "loading") return <ReportSkeleton view="ai" />;
   if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t see search numbers.</p>;
   if (state.kind === "error" || !state.data.hasSite) {
     return (
-      <PageSection id="ai" title="Generative AI in Google" description={ABOUT}>
+      <PageSection {...AI}>
         {state.kind === "error" ? <LoadError message={state.message} onRetry={reload} problem={{ cause: state.cause, canManage, pick: "GOOGLE" }} /> : <ChooseInConnections pick="GOOGLE" canManage={canManage}>No Search Console site chosen yet.</ChooseInConnections>}
       </PageSection>
     );
   }
   const stale = state.data.asked !== asked;
   return (
-    <div aria-busy={stale || undefined} className={cn("@container/site flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
+    <div aria-busy={stale || undefined} className={cn("@container/site flex flex-col gap-4 transition-opacity", stale && "opacity-50", reveal)}>
       <AiReport r={state.data.report} />
     </div>
   );
@@ -68,7 +69,7 @@ export function AiReport({ r }: { r: SearchAiDto["report"] }) {
   const shown = !!r && (r.totals.impressions > 0 || r.places.length > 0);
   if (!r || !shown) {
     return (
-      <PageSection id="ai" title="Generative AI in Google" description={ABOUT}>
+      <PageSection {...AI}>
         <p className="text-sm text-muted-foreground">
           {r ? "Google has no AI results for this site in these days. It leaves them out while a site is rarely shown in them." : `Google counts AI results from ${dayText(SEARCH_AI_SINCE)}. Pick later days.`}
         </p>
@@ -88,17 +89,17 @@ export function AiReport({ r }: { r: SearchAiDto["report"] }) {
   const trend = trendOf();
   const rows = (list: SearchAiRow[], name: (n: string) => string): SplitRow[] =>
     list.map((x) => ({ key: x.name, name: name(x.name), value: x.impressions, cells: [num(x.impressions), num(x.clicks), pct(x.ctr)] }));
-  const columns = ["Impressions", "Clicks", "CTR"];
+  const columns = AI_COLUMNS;
   const starts = r.from === SEARCH_AI_SINCE ? `Counted from ${dayText(r.from)}, Google's first day of AI numbers. ` : "";
 
   return (
     <>
-      <PageSection quiet id="ai" title="Generative AI in Google" description={ABOUT} />
+      <PageSection quiet {...AI} />
       <AnalyticsMetricGrid count={4} label="AI result figures">
-        <AnalyticsMetricCard fit label="Clicks from AI results" value={t.clicks} before={p ? num(p.clicks) : undefined} delta={p ? change(t.clicks, p.clicks) : undefined} />
-        <AnalyticsMetricCard fit label="Times shown in AI results" value={t.impressions} before={p ? num(p.impressions) : undefined} delta={p ? change(t.impressions, p.impressions) : undefined} />
-        <AnalyticsMetricCard fit label="Click-through rate" value={t.ctr} format={pct} missing="Not shown" before={p ? pct(p.ctr) : undefined} />
-        <AnalyticsMetricCard fit label="Share of all Google Search clicks" value={r.allClicks ? t.clicks / r.allClicks : null} format={pct} missing="No search clicks" hint={`${num(r.allClicks)} search clicks in all`} />
+        <AnalyticsMetricCard fit label={AI_WORDS.clicks} value={t.clicks} before={p ? num(p.clicks) : undefined} delta={p ? change(t.clicks, p.clicks) : undefined} />
+        <AnalyticsMetricCard fit label={AI_WORDS.impressions} value={t.impressions} before={p ? num(p.impressions) : undefined} delta={p ? change(t.impressions, p.impressions) : undefined} />
+        <AnalyticsMetricCard fit label={AI_WORDS.ctr} value={t.ctr} format={pct} missing="Not shown" before={p ? pct(p.ctr) : undefined} />
+        <AnalyticsMetricCard fit label={AI_WORDS.share} value={r.allClicks ? t.clicks / r.allClicks : null} format={pct} missing="No search clicks" hint={`${num(r.allClicks)} search clicks in all`} />
       </AnalyticsMetricGrid>
 
       <ChartCard label={`AI results per ${trend.weekly ? "week" : "day"}`}>
@@ -109,8 +110,8 @@ export function AiReport({ r }: { r: SearchAiDto["report"] }) {
         />
       </ChartCard>
 
-      <PageSection id="ai-pages" title="Pages shown in AI results" description="Most shown first, up to 25. Google doesn't say which searches led to them.">
-        <SplitTable hideTitle title="Pages shown in AI results" nameHead="Page" columns={columns} rows={rows(r.pages, pageNames(r.pages.map((x) => x.name)))} />
+      <PageSection {...AI_PAGES}>
+        <SplitTable hideTitle title={AI_PAGES.title} nameHead="Page" columns={columns} rows={rows(r.pages, pageNames(r.pages.map((x) => x.name)))} />
       </PageSection>
 
       {/* Short, Countries ends level with the two cards beside it; opened, it takes the row and they go under it side by side, so no corner stays empty. */}

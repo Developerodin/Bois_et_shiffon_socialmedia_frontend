@@ -8,6 +8,7 @@ import { request } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { PageSection } from "@/components/ui/page-section";
+import { useReveal } from "@/components/ui/skeleton";
 import { countryName } from "@/lib/country-name";
 import { rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { roas } from "@/lib/performance-summary";
@@ -45,6 +46,7 @@ export function AdsBreakdownSections({ base, range, canManage, said }: { base: s
   const fetcher = useCallback(() => request<AdsBreakdownDto>(`${base}/ads/breakdown?${rangeQuery(from, to)}`), [base, from, to]);
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
+  const reveal = useReveal(state.kind === "loading");
   if (state.kind === "forbidden") return null;
   if (state.kind === "loading" || state.kind === "error") {
     return (
@@ -57,7 +59,7 @@ export function AdsBreakdownSections({ base, range, canManage, said }: { base: s
   if (!b?.currency) return null; // no account, or no ads in these dates: the section above says so
   const stale = b.range.from !== from || b.range.to !== to;
   return (
-    <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
+    <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50", reveal)}>
       <AdsBreakdownReport b={b} currency={b.currency} />
     </div>
   );

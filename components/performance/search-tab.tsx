@@ -3,18 +3,20 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Table } from "@/components/ui/responsive-table";
+import { ListBars } from "@/components/data/report-bars";
 import { RowBar } from "@/components/data/split-table";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { COUNT, percentFormat, POSITION } from "@/components/data/trend-chart";
 import { trendPoints } from "@/components/data/trend-days";
 import { ChartCard, TrendPanel, type Trend } from "@/components/data/trend-panel";
 import { errorMessage, request } from "@/components/settings/api";
-import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { LoadError, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
+import { SEARCH_LISTS, SEARCH_WORDS, searchHead, SearchSkeleton } from "@/components/performance/performance-skeletons";
 import { PageSection } from "@/components/ui/page-section";
+import { LoadingArea, Reveal, useReveal } from "@/components/ui/skeleton";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
-import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { cn } from "@/lib/utils";
 import { addDays, brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { urlHistoryHref } from "@/lib/seo-links";
@@ -75,7 +77,7 @@ function Declines({ base, source, canMakeTasks, canWriteArticles }: { base: stri
   useReloadWhenSynced([source], reload);
 
   let body: React.ReactNode;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading pages losing traffic" rows={2} />;
+  if (state.kind === "loading") body = <LoadingArea label="Loading pages losing traffic"><ListBars rows={2} /></LoadingArea>;
   else if (state.kind === "forbidden") return null;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
   else if (!state.data.alerts.length) body = <p className="text-sm text-muted-foreground">No page is losing search traffic right now.</p>;
@@ -116,7 +118,7 @@ function Declines({ base, source, canMakeTasks, canWriteArticles }: { base: stri
   }
   return (
     <PageSection id="search-declines" title="Pages losing search traffic" description="Clicks down 40% or more, or 3 places lower in Google, over 28 days against the 28 before.">
-      {body}
+      <Reveal loading={state.kind === "loading"}>{body}</Reveal>
     </PageSection>
   );
 }
@@ -175,6 +177,8 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
   useReloadOnFocus(reload, state);
   useReloadWhenSynced([source], reload);
 
+  const reveal = useReveal(state.kind === "loading");
+
   const header = (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       <SyncedAt base={base} source={source} syncUrl={`${base}/data-sources/${DATA_SOURCE_SLUGS.SEARCH_CONSOLE}/sync`} canManage={canManage} onChanged={onSourceChanged} />
@@ -188,7 +192,7 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
 
   let body: React.ReactNode = null;
   let report: React.ReactNode = null;
-  if (state.kind === "loading") report = <PanelSkeleton count={4} label="Loading search numbers" />;
+  if (state.kind === "loading") report = <SearchSkeleton />;
   else if (state.kind === "forbidden") body = <p className="text-sm text-muted-foreground">You can&apos;t see search numbers.</p>;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
   else {
@@ -204,7 +208,7 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
     const late = unreported(summary.days, source.syncedThrough);
     const trend = none ? null : searchTrend(summary, read, source.syncedThrough);
     report = none ? null : (
-      <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
+      <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50", reveal)}>
         <Totals now={summary.totals} before={summary.previousCovered ? summary.previous : undefined} />
         <ChartCard label={`Search numbers per ${trend!.weekly ? "week" : "day"}`}>
           <TrendPanel
@@ -268,10 +272,10 @@ export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range:
     weekly,
     days,
     figures: [
-      { key: "clicks", label: "Clicks", values: of((d) => d.clicks), total: `${num(s.totals.clicks)} in all`, ...COUNT },
-      { key: "impressions", label: "Impressions", values: of((d) => d.impressions), total: `${num(s.totals.impressions)} in all`, ...COUNT },
-      { key: "ctr", label: "Click-through rate", values: of((d) => d.ctr), total: `${pct(s.totals.ctr)} overall`, ...percentFormat() },
-      { key: "position", label: "Average position", values: of((d) => d.position), total: `${pos(s.totals.position)} overall, 1 is best`, ...POSITION },
+      { key: "clicks", label: SEARCH_WORDS.clicks, values: of((d) => d.clicks), total: `${num(s.totals.clicks)} in all`, ...COUNT },
+      { key: "impressions", label: SEARCH_WORDS.impressions, values: of((d) => d.impressions), total: `${num(s.totals.impressions)} in all`, ...COUNT },
+      { key: "ctr", label: SEARCH_WORDS.ctr, values: of((d) => d.ctr), total: `${pct(s.totals.ctr)} overall`, ...percentFormat() },
+      { key: "position", label: SEARCH_WORDS.position, values: of((d) => d.position), total: `${pos(s.totals.position)} overall, 1 is best`, ...POSITION },
     ],
   };
 }
@@ -280,10 +284,10 @@ export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range:
 export function Totals({ now, before }: { now: SearchMetrics; before: SearchMetrics | undefined }) {
   return (
     <AnalyticsMetricGrid count={4} label="Search figures">
-      <AnalyticsMetricCard fit label="Clicks" value={now.clicks} before={before && num(before.clicks)} delta={before && change(now.clicks, before.clicks)} />
-      <AnalyticsMetricCard fit label="Impressions" value={now.impressions} before={before && num(before.impressions)} delta={before && change(now.impressions, before.impressions)} />
-      <AnalyticsMetricCard fit label="Click-through rate" value={now.ctr} format={pct} missing="No impressions" before={before && pct(before.ctr)} />
-      <AnalyticsMetricCard fit label="Average position" value={now.position} format={pos} missing="No impressions" hint="Lower is better" before={before && pos(before.position)} />
+      <AnalyticsMetricCard fit label={SEARCH_WORDS.clicks} value={now.clicks} before={before && num(before.clicks)} delta={before && change(now.clicks, before.clicks)} />
+      <AnalyticsMetricCard fit label={SEARCH_WORDS.impressions} value={now.impressions} before={before && num(before.impressions)} delta={before && change(now.impressions, before.impressions)} />
+      <AnalyticsMetricCard fit label={SEARCH_WORDS.ctr} value={now.ctr} format={pct} missing="No impressions" before={before && pct(before.ctr)} />
+      <AnalyticsMetricCard fit label={SEARCH_WORDS.position} value={now.position} format={pos} missing="No impressions" hint="Lower is better" before={before && pos(before.position)} />
     </AnalyticsMetricGrid>
   );
 }
@@ -297,7 +301,7 @@ function TopPages({ base, range, first }: { base: string; range: DateRange; firs
       list="pages"
       first={{ rows: first.pages, next: first.nextCursor }}
       rowsOf={(d) => (d as SearchPagesDto).pages}
-      title="Top pages"
+      title={SEARCH_LISTS.pages.title}
       note="Google reports the top pages each day, so these add up to less than the site total."
       empty="No pages in this range."
       label={(p) => <Link key="p" href={urlHistoryHref(p.page)} className="break-all underline-offset-2 hover:underline">{p.page}</Link>}
@@ -323,7 +327,7 @@ function TopQueries({ base, range, first }: { base: string; range: DateRange; fi
       list="queries"
       first={{ rows: first.queries, next: first.nextCursor }}
       rowsOf={(d) => (d as SearchQueriesDto).queries}
-      title="Top queries"
+      title={SEARCH_LISTS.queries.title}
       note={note}
       empty="No queries in this range."
       label={(q) => <span key="q" className="break-words">{q.query}</span>}
@@ -371,7 +375,7 @@ function MoreRows<R extends SearchMetrics>({ base, range, list, first, rowsOf, t
     <PageSection id={`search-${list}`} title={title} description={note} className="flex flex-col gap-3">
       <div data-draw>
         <Table
-          head={[list === "pages" ? "Page" : "Query", "Clicks", "Impressions", "CTR", "Position"]}
+          head={searchHead(list)}
           numeric={[1, 2, 3, 4]}
           empty={empty}
           // The name's column takes what room is left, so the bars (clicks) share one scale.

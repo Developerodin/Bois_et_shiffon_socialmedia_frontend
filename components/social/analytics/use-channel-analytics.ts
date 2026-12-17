@@ -6,17 +6,18 @@ import { comparable, type Load } from "@/lib/analytics-channels";
 import type { ChannelAnalyticsDto } from "@/shared";
 
 // One read per account and range for the page's life: going back is instant (the server caches 15 minutes too).
-const cache = new Map<string, Promise<ChannelAnalyticsDto>>();
+// `data`: once it is in, so a kept range shows without a frame of skeleton.
+type Kept = { read: Promise<ChannelAnalyticsDto>; data?: ChannelAnalyticsDto };
+const cache = new Map<string, Kept>();
 function load(base: string, id: string, days: number) {
   const key = `${base}|${id}|${days}`;
-  let p = cache.get(key);
-  if (!p) {
-    p = request<ChannelAnalyticsDto>(`${base}/insights/channel?channel=${id}&days=${days}`);
-    // A failure isn't kept: the next look asks again.
-    p.catch(() => cache.get(key) === p && cache.delete(key));
-    cache.set(key, p);
-  }
-  return p;
+  const held = cache.get(key);
+  if (held) return held.read;
+  const entry: Kept = { read: request<ChannelAnalyticsDto>(`${base}/insights/channel?channel=${id}&days=${days}`) };
+  // A failure isn't kept: the next look asks again.
+  entry.read.then((data) => (entry.data = data), () => cache.get(key) === entry && cache.delete(key));
+  cache.set(key, entry);
+  return entry.read;
 }
 
 /**
@@ -46,6 +47,8 @@ export function useChannelAnalytics(base: string, id: string, days: number, on: 
     setState({ account, key, load: { kind: "loading" } });
     setNonce((x) => x + 1);
   }, [base, id, days, account, key]);
+  const kept = cache.get(key)?.data;
+  if (kept && (state.key !== key || state.load.kind === "loading")) return { load: { kind: "ready", data: kept }, retry, stale: false };
   const stale = state.key !== key && state.account === account && state.load.kind === "ready";
   return { load: state.key === key || stale ? state.load : { kind: "loading" }, retry, stale };
 }

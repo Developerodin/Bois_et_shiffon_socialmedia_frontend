@@ -3,15 +3,17 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronRight, Newspaper } from "lucide-react";
-import { ListSkeleton } from "@/components/settings/shared";
+import { ChevronRight } from "lucide-react";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { AccountNumbers } from "@/components/social/channel-analytics";
 import { ChannelConnection, useChannelConnections, type Conns } from "@/components/social/channel-connection";
+import { AccountCards, BLOG_ROW, CHANNEL_LIST, CHANNELS_SECTION, ChannelsSkeleton, FIGURE_CARD, FIGURE_GRID, FigureBar, FIGURES, FiguresSkeleton, MetaNote, ROW, RowName } from "@/components/social/social-skeletons";
+import { WorkflowStripSkeleton } from "@/components/agents/workflow-strip-skeleton";
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { PageSection } from "@/components/ui/page-section";
+import { Bar, Reveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Peek } from "@/components/workspace/peek";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
@@ -19,8 +21,7 @@ import { usePeek } from "@/components/workspace/use-peek";
 import { useWorkflowPeek, WorkflowPeekBody } from "@/components/workspace/workflow-peek";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { calendarHref } from "@/lib/calendar-filter";
-import { analyticsHref } from "@/lib/channel-analytics";
-import { channelIcon, channelLabel, STATUS_LABEL, type ChannelIcon } from "@/lib/post-labels";
+import { channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
 import { attentionPosts, connectionState, landingCounts, providersOf, rowDisconnected, rowSummary, SOCIAL_ROWS, type ChannelSummary, type SocialRow } from "@/lib/social-channels";
 import { agentsPlan } from "@/lib/workflow";
 import { namesItem, navigate, peekKey, viewToSearch, type View, type WorkflowPeekView } from "@/lib/workspace-view";
@@ -57,10 +58,11 @@ export function SocialLanding({ workspaceId, brandId, canSeeConnections, canMana
     <>
       {/* One row: the figures fill the width, the page's buttons at its right end; under each other on a narrow page. */}
       <div className="flex flex-wrap items-center gap-3">
-        {/* While the summary loads, a placeholder the figures' height (4.5rem: a label and a number in a card), so the
-            workflow card below doesn't jump 72 px when they arrive (R11). A failed load says so in Your channels. */}
+        {/* A failed load says so in Your channels. */}
         <div className="min-w-[min(100%,30rem)] flex-1">
-          {data ? <Figures summary={data} items={posts.data} conns={conns} /> : !failed && <ListSkeleton label="Loading the figures" rows={1} rowClass="h-[4.5rem]" />}
+          <Reveal loading={!data}>
+            {data ? <Figures summary={data} items={posts.data} itemsFailed={posts.failed} conns={conns} /> : !failed && <FiguresSkeleton accounts={conns !== "hidden"} />}
+          </Reveal>
         </div>
         <div className="flex max-w-full flex-wrap gap-2">
           <PlanWithAgents base={base} perms={perms} conns={conns} label="Create with agents" variant="outline" />
@@ -68,26 +70,25 @@ export function SocialLanding({ workspaceId, brandId, canSeeConnections, canMana
         </div>
       </div>
       <WorkflowPeek workspaceId={workspaceId} brandId={brandId} perms={perms} conns={conns} />
-      <PageSection id="channels" title="Your channels" description="Open a channel to plan it on its own calendar." className="pt-1">
+      <PageSection {...CHANNELS_SECTION}>
+        <Reveal loading={!data}>
         {!data ? (
-          failed ? <LoadFailed what="the channels" onRetry={reload} /> : <ListSkeleton label="Loading channels" rows={4} />
+          failed ? <LoadFailed what="the channels" onRetry={reload} /> : <ChannelsSkeleton accounts={conns !== "hidden"} blog={blogOn} />
         ) : (
           <>
-            <ul className="-mx-2 flex flex-col divide-y divide-border @container/social">
+            <ul className={CHANNEL_LIST}>
               {SOCIAL_ROWS.map((row) => (
                 <ChannelRow key={row.key} row={row} summary={data} conns={conns} times={times} canManage={canManageConnections} onCreate={canRun && agentsPlan(row.filter) ? () => { setRowFilter(row.filter); setRowWizard(true); } : undefined} />
               ))}
               {blogOn && <BlogRow />}
             </ul>
-            {/* Facebook Pages and Instagram are two logins on Connections (the server's META and INSTAGRAM providers). */}
-            {conns !== "hidden" && <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
-              Meta is Facebook Pages and Instagram, which connect separately: it reads Partially connected while only one is. The Instagram row is that same Instagram connection.
-            </p>}
+            {conns !== "hidden" && <MetaNote />}
           </>
         )}
+        </Reveal>
       </PageSection>
       <PlanWithAgents base={base} perms={perms} conns={conns} filter={rowFilter} open={rowWizard} onOpenChange={setRowWizard} />
-      {canSeeAnalytics && <Analytics base={base} />}
+      {canSeeAnalytics && <AccountCards numbers={(c) => <AccountNumbers base={base} channel={c} titled={false} compact />} />}
       {posts.data && <Attention items={posts.data} times={times} />}
     </>
   );
@@ -116,7 +117,7 @@ function WorkflowPeek({ workspaceId, brandId, perms, conns }: { workspaceId: str
   const shown = peek.shown ? (peek.shown.view as WorkflowPeekView) : null;
   return (
     <>
-      <AgentWorkflowStrip base={wf.base} perms={perms} conns={conns} onOpenAgent={(key) => show({ kind: "agent", key })} onOpenIdeas={() => show({ kind: "panel", id: "ideas" })} />
+      <AgentWorkflowStrip base={wf.base} perms={perms} conns={conns} onOpenAgent={(key) => show({ kind: "agent", key })} onOpenIdeas={() => show({ kind: "panel", id: "ideas" })} loading={(collapsed) => <WorkflowStripSkeleton collapsed={collapsed} />} />
       {peek.shown && shown && (
         <Peek placement="page" open={peek.live} title={peek.shown.title} crumb={peek.shown.crumb} onClose={() => show({ kind: "home" })} onExited={peek.onExited} asideRef={peek.ref}>
           {/* Keyed by item: another agent remounts fresh. */}
@@ -129,14 +130,19 @@ function WorkflowPeek({ workspaceId, brandId, perms, conns }: { workspaceId: str
   );
 }
 
-/** Connected accounts, scheduled posts and posts awaiting approval, each linking to where it is counted. */
-function Figures({ summary, items, conns }: { summary: ChannelSummary[]; items: ContentItem[] | null; conns: Conns }) {
+/** Connected accounts, scheduled posts and posts awaiting approval, each linking to where it is counted. A figure whose own read is still going is a bar. */
+function Figures({ summary, items, itemsFailed, conns }: { summary: ChannelSummary[]; items: ContentItem[] | null; itemsFailed: boolean; conns: Conns }) {
   const n = landingCounts(summary, items ?? [], conns && typeof conns === "object" ? conns.list : null);
-  const figure = (label: string, value: number | null, href: string) => (
-    <div key={label} className="min-w-0 rounded-card border border-card-line bg-card px-3 py-3 sm:px-4">
+  const figure = (label: string, value: number | null | undefined, href: string) => (
+    <div key={label} className={FIGURE_CARD}>
       <dt className="truncate text-xs text-muted-foreground">{label}</dt>
       <dd>
-        {value === null ? (
+        {value === undefined ? (
+          <>
+            <FigureBar />
+            <span className="sr-only">Loading</span>
+          </>
+        ) : value === null ? (
           <span className="text-2xl leading-tight text-muted-foreground" aria-label="Not loaded">
             —
           </span>
@@ -149,20 +155,15 @@ function Figures({ summary, items, conns }: { summary: ChannelSummary[]; items: 
     </div>
   );
   return (
-    <dl aria-label="Channels at a glance" className="grid grid-cols-3 gap-2 sm:gap-3">
+    <dl aria-label="Channels at a glance" className={FIGURE_GRID}>
       {/* Accounts connected for publishing; LinkedIn and X are published by hand and never count here. */}
-      {conns !== "hidden" && figure("Connected accounts", n.accounts, CONNECTIONS)}
-      {figure("Scheduled", items ? n.scheduled : null, calendarHref({ status: "scheduled" }))}
-      {figure("Awaiting approval", n.awaiting, calendarHref({ status: "awaiting" }))}
+      {conns !== "hidden" && figure(FIGURES.accounts, conns === null ? undefined : n.accounts, CONNECTIONS)}
+      {figure(FIGURES.scheduled, items ? n.scheduled : itemsFailed ? null : undefined, calendarHref({ status: "scheduled" }))}
+      {figure(FIGURES.awaiting, n.awaiting, calendarHref({ status: "awaiting" }))}
     </dl>
   );
 }
 
-// Identity, connection, next post, its date, approvals, the arrow: one template for every row (the blog's too) once the
-// list is 54rem wide (a container query: the sidebar and the docked assistant narrow the page, not the window), so the
-// columns line up whatever a row holds; a stacked card under that. The minimums add up to ~51.5rem with the gaps.
-const ROW =
-  "grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-2 py-3 @min-[54rem]/social:gap-x-5 @min-[54rem]/social:min-h-[5.25rem] @min-[54rem]/social:grid-cols-[minmax(9.5rem,1.05fr)_minmax(8.75rem,0.9fr)_minmax(10rem,2fr)_minmax(7.5rem,0.95fr)_minmax(8.25rem,0.8fr)_1.25rem] @min-[54rem]/social:items-center";
 const ACTION = "relative z-10 inline-flex h-6 items-center rounded-control border border-control bg-card px-2.5 text-xs pointer-coarse:h-11 font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 // Manage is secondary: a quiet text action beside the badge, shown on the row's hover or its own focus where a pointer
 // can hover; on touch screens (no hover) it always shows.
@@ -170,23 +171,6 @@ const GHOST = "relative z-10 rounded px-1 text-xs text-muted-foreground underlin
 const ROW_LINK = "relative z-10 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const ROW_SHELL = "group/row relative rounded-lg transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring hover:bg-muted/60";
 const ARROW = "size-4 shrink-0 self-center text-muted-foreground transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-foreground @min-[54rem]/social:order-last";
-
-function RowName({ icon: Icon, label, blurb, href }: { icon: ChannelIcon; label: string; blurb: string; href: string }) {
-  return (
-    <div className="flex min-w-0 items-center gap-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent">
-        <Icon aria-hidden className="size-4" />
-      </span>
-      <div className="min-w-0">
-        {/* The name is the row's link; its ::after covers the row, so the whole row opens the calendar. */}
-        <Link href={href} className="font-medium after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none">
-          {label}
-        </Link>
-        <p className="line-clamp-2 text-xs text-muted-foreground">{blurb}</p>
-      </div>
-    </div>
-  );
-}
 
 /** `onCreate`: Create posts with AI on this row's channel (agents.run, and only rows the agents plan). */
 function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: SocialRow; summary: ChannelSummary[]; conns: Conns; times: BrandTimes; canManage: boolean; onCreate?: () => void }) {
@@ -201,17 +185,24 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
       <RowName icon={channelIcon(row.filter)} label={row.label} blurb={row.blurb} href={calendarHref({ channel: row.filter })} />
       <ChevronRight aria-hidden className={ARROW} />
       <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @min-[54rem]/social:col-span-1 @min-[54rem]/social:flex-col @min-[54rem]/social:flex-nowrap @min-[54rem]/social:items-start">
-        <ChannelConnection
-          filter={row.filter}
-          conns={conns}
-          action={
-            action === "Manage" && (
-              <Link href={CONNECTIONS} aria-label={`Manage ${row.label}`} className={GHOST}>
-                Manage
-              </Link>
-            )
-          }
-        />
+        {conns === null && providers.length ? (
+          <>
+            <Bar className="h-[22px] w-28" />
+            <span className="sr-only">Checking connection…</span>
+          </>
+        ) : (
+          <ChannelConnection
+            filter={row.filter}
+            conns={conns}
+            action={
+              action === "Manage" && (
+                <Link href={CONNECTIONS} aria-label={`Manage ${row.label}`} className={GHOST}>
+                  Manage
+                </Link>
+              )
+            }
+          />
+        )}
         {action && action !== "Manage" && (
           <Link href={CONNECTIONS} aria-label={`${action} ${row.label}`} className={ACTION}>
             {action}
@@ -263,7 +254,7 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
 function BlogRow() {
   return (
     <li className={`${ROW_SHELL} ${ROW}`}>
-      <RowName icon={Newspaper} label="Blog" blurb="Articles for the store's blog" href="/blog" />
+      <RowName {...BLOG_ROW} href="/blog" />
       <ChevronRight aria-hidden className={ARROW} />
       <div className="hidden @min-[54rem]/social:block" />
       <div className="col-span-2 text-sm text-muted-foreground @min-[54rem]/social:col-span-1">Articles live on the Blog page</div>
@@ -273,52 +264,6 @@ function BlogRow() {
         <span className="sr-only">Approvals not counted</span>
       </div>
     </li>
-  );
-}
-
-/**
- * The Facebook Page and Instagram account over the last 28 days (GET insights/channel, live from Meta, cached 15 min on
- * the server): figures and the daily chart, side by side when there's room. The Analytics page (/social/analytics) has
- * the rest (engagement breakdown, countries, best posts).
- */
-function Analytics({ base }: { base: string }) {
-  const accounts = [
-    { channel: "facebook", label: "Facebook Page", href: analyticsHref("facebook") },
-    { channel: "instagram", label: "Instagram", href: analyticsHref("instagram") },
-  ] as const;
-  return (
-    <PageSection
-      id="analytics"
-      title="Analytics"
-      description="Last 28 days, read from Meta."
-      actions={
-        <Link href={analyticsHref()} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-          Open analytics
-        </Link>
-      }
-    >
-      <div className="@container/analytics">
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 @min-[56rem]/analytics:grid-cols-2">
-          {accounts.map((a) => {
-            const Icon = channelIcon(a.channel === "facebook" ? "FACEBOOK_POST" : "instagram");
-            return (
-              <div key={a.channel} className="flex min-w-0 flex-col gap-3 rounded-xl border border-border p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-2 font-medium">
-                    <Icon aria-hidden className="size-4" />
-                    {a.label}
-                  </span>
-                  <Link href={a.href} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-                    Full analytics
-                  </Link>
-                </div>
-                <AccountNumbers base={base} channel={a.channel} titled={false} compact />
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </PageSection>
   );
 }
 
