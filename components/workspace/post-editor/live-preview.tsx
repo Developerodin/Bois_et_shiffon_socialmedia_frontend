@@ -6,7 +6,7 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import type { UnsavedDraft } from "@/components/workspace/draft-editor";
-import { PostCanvas, previewAccount } from "@/components/workspace/post-preview/post-canvas";
+import { PostCanvas } from "@/components/workspace/post-preview/post-canvas";
 import { isVertical, PREVIEWS } from "@/components/workspace/post-preview/registry";
 import type { Device, PreviewResponse, StoredDraft } from "@/components/workspace/post-preview/types";
 import { usePostPreview } from "@/components/workspace/post-preview/use-post-preview";
@@ -55,6 +55,8 @@ export function LivePreview({ workspaceId, brandId, item, draft, posted, latest 
 
   const [device, setDevice] = useState<Device>("mobile");
   const view = good?.unsaved ?? null;
+  // Its own account, or the only one: with several and none chosen, naming the first would be a guess.
+  const account = good && (good.accounts.find((a) => a.id === good.item.connectionId) ?? (good.accounts.length === 1 ? good.accounts[0] : null));
   const vertical = !!good && isVertical(PREVIEWS[good.item.channel as SpecChannel], view);
   const channel = draft.channel ?? item.channel;
   return (
@@ -69,7 +71,7 @@ export function LivePreview({ workspaceId, brandId, item, draft, posted, latest 
       </div>
       {problem && <LoadFailed what="the preview" message={`The preview couldn't update${good ? ", so it shows an earlier edit" : ""}. ${problem}`} onRetry={retry} />}
       {good ? (
-        <PostCanvas phone={device === "mobile" || vertical} className="border-0 bg-accent sm:px-4 sm:py-4" data={good} view={view} name={previewAccount(good)?.displayName ?? good.brandName} device={device} failed={failed} onFailed={onFailed} nonce={nonce} />
+        <PostCanvas phone={device === "mobile" || vertical} className="border-0 bg-accent sm:px-4 sm:py-4" data={good} view={view} name={account?.displayName ?? good.brandName} device={device} failed={failed} onFailed={onFailed} nonce={nonce} />
       ) : (
         !problem && <PhoneLoading />
       )}
