@@ -15,7 +15,7 @@ import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PRE
 import { LoadFailed } from "@/components/ui/load-failed";
 import type { PreviewResponse } from "@/components/workspace/post-preview/types";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
-import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
@@ -111,6 +111,8 @@ export type Release = {
   date?: { timeZone: string | null };
   /** Where an approval sends it: the channel and the account auto-publish would use; older servers omit it. */
   goesOut?: { channel: string; account: string | null };
+  /** Only for a copy of a workflow with several accounts on this network. */
+  copyFor?: CopyFor;
   /** Whether it could go out now, and every reason it can't (the server's words); older servers omit it. */
   readiness?: Readiness;
   /** Pictures people took off the draft (who, which, from which version to which), newest first; older servers omit it. */
@@ -719,7 +721,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   const arrived = approving ? arrivedSince(pin, { version, packageHash }) : null;
   const sent = approving ? pin : { version, packageHash };
   const { requirements: req, accounts } = data;
-  const [accountId, setAccountId] = useState(() => defaultAccount(accounts, data.plannedConnectionId));
+  const [accountId, setAccountId] = useState(() => defaultAccount(accounts, data.plannedConnectionId, data.copyFor));
   // Boards made here, per account, merged into every reload so a poll that predates them doesn't drop them.
   const [made, setMade] = useState<Record<string, { id: string; name: string }[]>>({});
   const served = data.boards?.[accountId];
@@ -795,9 +797,11 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   // stays usable (nothing here learns when that changes); it says why first.
   const trial = req.provider === "PINTEREST" && data.attempts[0]?.code === PINTEREST_TRIAL ? data.attempts[0].error : null;
 
+  const held = copyNote(data.copyFor);
   // A PNG on Instagram first (it comes off as a new draft), then the zone and a typed time that isn't one (or one
   // already past): publishBlocker would only say "Pick a date and time."
   const missing = (pngs > 0 ? `Instagram only takes JPEG: ${pngs === 1 ? "a picture on this draft is a PNG" : `${pngs} pictures on this draft are PNGs`}. Remove ${pngs === 1 ? "it" : "them"}${previewOwnsMedia ? " in Preview" : " by editing the post"}: that makes a new draft to approve.` : null)
+    ?? (held && !accountId ? "Choose the account to post from." : null)
     ?? (later && !zoneReady ? (times.failed ? "Couldn't read the business's time zone. Reload to schedule, or publish now." : "Reading the business's time zone…") : later && runAt ? rowDateProblem(runAt, zone, "move") : null) ?? publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
     allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt: runAtAt ? runAtAt.toISOString() : "", now: new Date(), photosAdded, shortBy: short,
@@ -827,7 +831,8 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
     <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void go(); }} onChange={() => setConfirming(false)}>
       {approving && <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => { setPin({ version, packageHash }); setError(null); showDraft(); }} />}
       {arrived === null && <p className="text-sm text-muted-foreground">{approving ? `Publishing approves draft v${pin.version} first.` : `Draft v${version} is approved. Choose where and when it goes out.`}</p>}
-      {accounts.length > 1 ? (
+      {held && <p className="text-sm text-muted-foreground">{held} Other accounts may have their own copy of it: check before you post it on one of them.</p>}
+      {accounts.length > 1 || held ? (
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{name} account</legend>
           {accounts.map((a) => (
@@ -841,7 +846,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
         <p className="text-sm">Posting as <span className="font-medium">{accounts[0].displayName}</span> on {name}</p>
       )}
 
-      {req.needsBoard && (
+      {req.needsBoard && (!held || accountId) && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor="pub-board" className="text-sm font-medium">Board</label>
           {boards === undefined ? (

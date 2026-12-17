@@ -141,6 +141,8 @@ export type ContentItem = {
   owner?: { id: string; name: string | null } | null;
   /** The account its scheduled or published attempt uses; older servers omit it. */
   publishConnectionId?: string | null;
+  /** The account a workflow planned it for; older servers omit it. */
+  connectionId?: string | null;
   /** A Pinterest Pin's planned board (id and the name kept with it); older servers omit them. */
   plannedBoardId?: string | null;
   plannedBoardName?: string | null;
@@ -588,6 +590,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const { value: storedView, set: setView, pick: pickView, loaded: viewLoaded } = useStoredChoice<CalendarView>(VIEW_KEY, parseCalendarView, "list");
   // `view=track` in the address (a "Track this idea" link, a shared filter) opens Track whatever this browser keeps.
   const trackOn = useFeatureOn("scout-ideas");
+  const several = useFeatureOn("multi-account");
   const params = useSearchParams();
   const trackLink = params.get("view") === "track" && trackOn;
   // `day` (and `show`) in the address: Preview on that day and post, whatever this browser keeps. Preview names there
@@ -999,7 +1002,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
                 // The brand's time beside the channel; the viewer's own under them (the 9rem column has no room beside).
                 const time = i.scheduledFor ? shortTime(i.scheduledFor, zone) : null;
                 const yours = i.scheduledFor && time ? yourTime(i.scheduledFor, brand.zones) : null;
-                const d = postCardDetails(i, accounts);
+                const d = postCardDetails(i, accounts, several);
                 return (
                   <li key={i.id}>
                     <button type="button" onClick={() => onOpen(i.id)} className="flex min-h-11 w-full items-center gap-3 px-4 py-1.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
@@ -1123,7 +1126,7 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
   const channel = CHANNEL_LABEL[item.channel] ?? item.channel;
   const Icon = channelIcon(item.channel);
   const status = statusText(item); // once per card: the tooltip and the accessible name both use it
-  const d = postCardDetails(item, accounts);
+  const d = postCardDetails(item, accounts, useFeatureOn("multi-account"));
   // The channel's label already names an Instagram format; the line adds a carousel's pictures, a pin's board and where it leads, or a Facebook Post's Page.
   const extra = postCardLine({ ...d, format: null });
   // The stage on a stacked card's top line (owner's call: the stage shows, the product goes in the tooltip); the product
@@ -1155,6 +1158,7 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
           )}
           {time && <span className="shrink-0 tabular-nums">{stage && <>&middot; </>}{time}</span>}
           {d.format && <span className="shrink-0">&middot; {d.format}</span>}
+          {d.account && <span className="max-w-full shrink-0 truncate">&middot; {d.account}</span>}
         </span>
       }
       // The stage's tiny form (the owner's call): on a "line" card in its own small row above the title (CalendarCard),
@@ -1184,12 +1188,13 @@ function PostStatus({ item }: { item: ContentItem }) {
 
 /** A day's posts, each a row (time and channel, status, title) that opens the post: the day popover's list and the narrow month's agenda. */
 function DayPosts({ posts, accounts, onPick, zones, previewOn = false }: { posts: ContentItem[]; accounts: readonly Connection[] | null; onPick: (id: string) => void; zones: Zones; /** A Preview link beside each post with a draft (the Post Preview page). */ previewOn?: boolean }) {
+  const several = useFeatureOn("multi-account");
   if (!posts.length) return null;
   return (
     <ul className="flex flex-col">
       {posts.map((i) => {
         const time = cellTime(i.scheduledFor, zones);
-        const details = postCardDetails(i, accounts);
+        const details = postCardDetails(i, accounts, several);
         return (
           <DayRow
             key={i.id}

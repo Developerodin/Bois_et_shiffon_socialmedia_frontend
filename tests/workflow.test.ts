@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
 import { SOCIAL_ROWS } from "@/lib/social-channels";
-import { agentsPlan, brandDayFromNow, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, agentsOfferedOn, pastWorkflowRow, retryTarget, scopeLine, targetsFor, toggleDestination, upperBound, workflowStatusLabel } from "@/lib/workflow";
+import { agentsPlan, brandDayFromNow, defaultKept, destinationsFor, plannableIdeas, productsChanged, postLimit, preselectDestinations, presetStartDay, agentsOfferedOn, pastWorkflowRow, retryTarget, scopeLine, separateCopies, targetsFor, toggleDestination, upperBound, workflowStatusLabel } from "@/lib/workflow";
 import type { WorkflowStageView, WorkflowView } from "@/shared";
 // Apart from the list above, so branches adding to that list merge cleanly.
 import { presetIdeaIds } from "@/lib/workflow";
@@ -334,5 +334,52 @@ describe("campaignChoices", () => {
     expect(campaignChoices(list, { id: "gone", name: "Black Friday" }, now).map((c) => c.id)).toEqual(["gone", "std", "live"]);
     expect(campaignChoices(null, { id: "x", name: "X" }, now)).toEqual([{ id: "x", name: "X" }]);
     expect(campaignChoices(list, { id: "live", name: "Winter sale" }, now).map((c) => c.id)).toEqual(["std", "live"]);
+  });
+});
+
+describe("several accounts of one network", () => {
+  const conns = [conn("p1", "META", "ACTIVE", "Oak Page"), conn("p2", "META", "ACTIVE", "Oak Outlet"), conn("p3", "META", "ERROR", "Old"), conn("p4", "META", "ERROR", "Older"), ...Array.from({ length: 8 }, (_, i) => conn(`ig${i}`, "INSTAGRAM"))];
+  const rows = destinationsFor(conns, false);
+  const row = (k: string) => rows.find((d) => d.key === k)!;
+  const tick = (keys: string[]) => keys.reduce<string[]>((p, k) => toggleDestination(p, row(k), rows, true), []);
+
+  it("keeps every ticked account, with one draft-only row beside them", () => {
+    expect(tick(["facebook:p1", "facebook:p2", "facebook:p3"])).toEqual(["facebook:p1", "facebook:p2", "facebook:p3"]);
+    expect(targetsFor(tick(["facebook:p1", "facebook:p2", "facebook:p3"]), rows)).toEqual([
+      { channel: "FACEBOOK_POST", connectionId: "p1" }, { channel: "FACEBOOK_POST", connectionId: "p2" }, { channel: "FACEBOOK_POST", connectionId: null, draftOnly: true },
+    ]);
+    // Two broken Pages are one draft-only target: the second replaces the first.
+    expect(tick(["facebook:p1", "facebook:p3", "facebook:p4"])).toEqual(["facebook:p1", "facebook:p4"]);
+    expect(toggleDestination(tick(["facebook:p1", "facebook:p2"]), row("facebook:p1"), rows, true)).toEqual(["facebook:p2"]);
+  });
+
+  it("stops at 9 accounts and networks, whatever their formats; unticking still works", () => {
+    const nine = tick(["facebook:p1", ...Array.from({ length: 8 }, (_, i) => `instagram:ig${i}`)]);
+    expect(nine).toHaveLength(9);
+    expect(toggleDestination(nine, row("facebook:p2"), rows, true)).toBe(nine);
+    expect(toggleDestination(nine, row("facebook:p1"), rows, true)).toHaveLength(8);
+  });
+
+  it("says when posts are copied per account", () => {
+    expect(separateCopies([row("facebook:p1"), row("instagram:ig1")])).toBe(false);
+    expect(separateCopies([row("facebook:p1"), row("facebook:p3")])).toBe(true);
+  });
+
+  it("counts the post limit per account, draft only as one", () => {
+    expect(postLimit({ targets: targetsFor(tick(["facebook:p1", "facebook:p2", "facebook:p3", "instagram:ig1"]), rows), schedule: { from: "2026-12-20", postsPerDestination: 2 } })).toEqual({ perDestination: 2, destinations: 4, total: 8 });
+  });
+
+  it("at the plan's review a post moves only to the workflow's accounts", () => {
+    const two = [{ channel: "FACEBOOK_POST", connectionId: "p1" }, { channel: "FACEBOOK_POST", connectionId: null, draftOnly: true }];
+    expect(accountChoices(conns, "FACEBOOK_POST", "p1", two)!.map((c) => c.id)).toEqual(["p1"]);
+    const one = [{ channel: "FACEBOOK_POST", connectionId: "p1" }];
+    expect(accountChoices(conns, "FACEBOOK_POST", "p1", one)!.map((c) => c.id)).toEqual(["p1", "p2"]);
+    expect(accountChoices(conns, "FACEBOOK_POST", "p1", one, true)!.map((c) => c.id)).toEqual(["p1"]);
+  });
+
+  it("a post with no account beside others is never said to go out on the first one", () => {
+    const none = { channel: "FACEBOOK_POST", connectionId: null, draftOnly: false };
+    expect(firstAccountPost({ targets: [none] }, "FACEBOOK_POST")).toBe(true);
+    expect(firstAccountPost({ targets: [none, { channel: "FACEBOOK_POST", connectionId: "p1" }] }, "FACEBOOK_POST")).toBe(false);
   });
 });

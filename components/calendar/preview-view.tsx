@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, Copy, Eye, ListChecks, PanelRightOpen, TriangleAlert } from "lucide-react";
 import { PhoneLoading, previewGrid, PreviewLoading } from "@/components/calendar/calendar-skeletons";
+import { useFeatureOn } from "@/components/shell/features";
 import { Button } from "@/components/ui/button";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
@@ -79,6 +80,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
   const days = useMemo(() => monthDays({ y: month.y, m: month.m }), [month.y, month.m]);
   const { data, byDay: dated, failed, reload } = useMonthPosts({ base, filter, me, month, zone, onItems });
   const byDay = new Map(dated).set(NO_DATE, undated);
+  const several = useFeatureOn("multi-account");
   const linked: PreviewSelection = { ...EMPTY_SELECTION, day: link.day, id: link.show };
   const [chosen, setChosen] = useState<PreviewSelection>(linked);
   const [seenLink, setSeenLink] = useState(link);
@@ -319,7 +321,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
                 <LoadFailed what="the preview" message={preview.load.message} onRetry={preview.retry} />
               ) : item && shown ? (
                 <div className={cn("flex min-w-0 flex-col gap-3", revealPost)}>
-                  <PostCanvas key={item.id} phone device="mobile" className="sm:py-6" data={shown} view={shown.version ?? null} name={accountOf(shown)?.displayName ?? shown.brandName} failed={preview.failed} onFailed={preview.onFailed} nonce={preview.nonce} />
+                  <PostCanvas key={item.id} phone device="mobile" className="sm:py-6" data={shown} view={shown.version ?? null} name={accountOf(shown, item, several)?.displayName ?? shown.brandName} failed={preview.failed} onFailed={preview.onFailed} nonce={preview.nonce} />
                   <PostNotes data={shown} />
                 </div>
               ) : (
@@ -452,8 +454,16 @@ const CARRIED: Record<string, string> = { SCHEDULED: "the version that is schedu
 
 const blockersOf = (data: PreviewResponse | null) => (data ? publishBlockers(data.item.status, data.version) : []);
 
-/** The account the post goes out from; null with several and none chosen yet, when naming one would be a guess. */
-const accountOf = (data: PreviewResponse | null) => (data && (data.item.connectionId || data.accounts.length === 1) ? previewAccount(data) : null);
+/**
+ * The account the post goes out from; null with several and none chosen yet, when naming one would be a guess. `several`
+ * (flag `multi-account`): null too when its own account isn't listed, or its workflow gave it none, since another
+ * account may have its own copy.
+ */
+const accountOf = (data: PreviewResponse | null, item: ContentItem, several: boolean) => {
+  const own = data?.item.connectionId;
+  if (!data || (several && (own ? !data.accounts.some((a) => a.id === own) : item.workflowId))) return null;
+  return own || data.accounts.length === 1 ? previewAccount(data) : null;
+};
 
 /** Under the post: which version it is when that isn't the latest, and whether publishing is blocked (the reasons are in the details). */
 function PostNotes({ data }: { data: PreviewResponse }) {
@@ -487,7 +497,7 @@ function PostDetails({ item, data, zones, actions, also, onJump }: { item: Conte
   const [copied, setCopied] = useState<string | null>(null);
   const view = data?.version ?? null;
   const entry = PREVIEWS[item.channel as SpecChannel];
-  const account = accountOf(data);
+  const account = accountOf(data, item, useFeatureOn("multi-account"));
   const blockers = blockersOf(data);
   async function copy(text: string) {
     try {

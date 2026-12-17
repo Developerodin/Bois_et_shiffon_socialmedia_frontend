@@ -22,7 +22,7 @@ import { SectionStrip, type ReviewSection } from "@/components/workspace/post-re
  * pills, and the lines sit closer.
  */
 export function ReviewHeader({ item, when, statusLabel, dateAction, release, sections = [], extra }: { item: ContentItem; when: string | null; statusLabel: string; dateAction: ReactNode; release?: ReleaseSummary; sections?: readonly ReviewSection[]; extra?: ReactNode }) {
-  const account = goesOutAccount(release);
+  const account = goesOutAccount(release, item.status);
   const approval = approvalPill(item.status, release);
   const status = <StatusBadge status={item.publishIssue ?? item.status} className="px-2">{statusLabel}</StatusBadge>;
   return (

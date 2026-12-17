@@ -141,6 +141,14 @@ describe("mergeFeedLines: polls with an after cursor", () => {
   });
 });
 
+describe("the post limit", () => {
+  const limit = "The workflow's 30-post limit is reached: the posts left were not planned";
+  it("is told when it falls between one post's accounts, and stays out of the feed otherwise", () => {
+    expect(friendlyLine(`${limit}. "Oak week" is planned for 2 of its 3 destinations`)).toBe("Post limit reached: \u201cOak week\u201d is planned for 2 of its 3 accounts, and the posts after it aren't planned");
+    expect(friendlyLine(limit)).toBeNull();
+  });
+});
+
 describe("runningStage", () => {
   const view = (stages: WorkflowView["stages"]) => ({ stages }) as WorkflowView;
   it("is the first running stage with a run", () => {

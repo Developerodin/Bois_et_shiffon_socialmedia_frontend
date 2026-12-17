@@ -2,7 +2,7 @@ import type { Connection } from "@/components/settings/api";
 import { PLAN_CHANNELS, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
 import { addDays, zoneDay } from "@/lib/zoned-time";
-import { MAX_WORKFLOW_START_DAYS, STAGE_WAITING_STATUSES, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStageView, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
+import { MAX_WORKFLOW_START_DAYS, MAX_WORKFLOW_TARGETS, STAGE_WAITING_STATUSES, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStageView, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
  * "Create with agents" (content workflows, server/content/workflow.ts): the pure parts of the wizard and of the
@@ -68,14 +68,23 @@ export function destinationsFor(conns: readonly Connection[] | null, hand: boole
 export const selectable = (d: Destination) => d.state !== "off";
 
 /**
- * Ticks or unticks a destination. One per network for now (the server takes one account per channel): ticking a
- * second Facebook Page replaces the first.
+ * Ticks or unticks a destination. One per network: ticking a second Facebook Page replaces the first. With `several`
+ * (flag `multi-account`) every account stays, up to MAX_WORKFLOW_TARGETS destinations: past it nothing changes and
+ * `picked` itself comes back. Rows with no account still replace each other: two broken Pages are one draft-only
+ * target to the server, which refuses the same one twice.
  */
-export function toggleDestination(picked: readonly string[], d: Destination, all: readonly Destination[]): string[] {
+export function toggleDestination(picked: string[], d: Destination, all: readonly Destination[], several = false): string[] {
   if (picked.includes(d.key)) return picked.filter((k) => k !== d.key);
-  const sameGroup = new Set(all.filter((x) => x.group === d.group).map((x) => x.key));
-  return [...picked.filter((k) => !sameGroup.has(k)), d.key];
+  const replaced = new Set(all.filter((x) => x.group === d.group && (!several || (!x.connectionId && !d.connectionId))).map((x) => x.key));
+  const next = [...picked.filter((k) => !replaced.has(k)), d.key];
+  return several && next.length > MAX_WORKFLOW_TARGETS ? picked : next;
 }
+
+/** Whether some network has several of its accounts ticked (draft only counts as one): each then gets its own copy of a post. */
+export const separateCopies = (chosen: readonly Destination[]) => new Set(chosen.map((d) => d.group)).size < chosen.length;
+
+/** Whether a workflow posts to several accounts of one channel, as the server tells (workflow-context severalAccounts). */
+const severalAccounts = (targets: readonly WorkflowTarget[]) => new Set(targets.map((t) => t.channel)).size < targets.length;
 
 /**
  * What to tick when the wizard opens: the networks the calendar's channel filter names (none: every network the
@@ -295,11 +304,14 @@ export function productsChanged(original: readonly string[], now: readonly strin
  * The accounts a planned post can be moved to at the plan's review (server: editPlannedPost): the brand's ACTIVE
  * accounts of the post's network, plus its current account when that one is broken or gone (named, not offered).
  * null: the channel is posted by hand (no account to choose), or the role can't read connections (`conns` null).
+ * `targets` (the workflow's), with several accounts on (`several`) or used by this workflow: only the accounts it was
+ * started with, as the server then takes no other.
  */
-export function accountChoices(conns: readonly Connection[] | null, channel: string, current: string | null): { id: string; label: string; usable: boolean }[] | null {
+export function accountChoices(conns: readonly Connection[] | null, channel: string, current: string | null, targets: readonly WorkflowTarget[] = [], several = false): { id: string; label: string; usable: boolean }[] | null {
   const provider = CHANNEL_PROVIDER[channel];
   if (!provider || !conns) return null;
-  const out = conns.filter((c) => c.provider === provider && c.status === "ACTIVE").map((c) => ({ id: c.id, label: c.displayName, usable: true }));
+  const only = several || severalAccounts(targets) ? new Set(targets.map((t) => t.connectionId)) : null;
+  const out = conns.filter((c) => c.provider === provider && c.status === "ACTIVE" && (!only || only.has(c.id))).map((c) => ({ id: c.id, label: c.displayName, usable: true }));
   if (current && !out.some((c) => c.id === current)) {
     const c = conns.find((x) => x.id === current);
     out.unshift({ id: current, label: c ? `${c.displayName} (needs reconnecting)` : "An account no longer connected", usable: false });
@@ -320,8 +332,12 @@ export function planPostChange(post: { productIds: readonly string[]; connection
  * its channel's target was bound to no account (draftOnly false: the wizard couldn't read the connections), which
  * auto-publish reads that way (server: automations.autoPublish). ponytail: draft only is decided per target, not per
  * post, so on such a channel a single post can't be made draft only; that needs a per-post flag on the server.
+ * Never on a channel with several targets: auto-publish books no post without an account there.
  */
-export const firstAccountPost = (input: Pick<WorkflowView["input"], "targets">, channel: string) => input.targets.find((t) => t.channel === channel)?.draftOnly === false;
+export const firstAccountPost = (input: Pick<WorkflowView["input"], "targets">, channel: string) => {
+  const on = input.targets.filter((t) => t.channel === channel);
+  return on.length === 1 && on[0]!.draftOnly === false;
+};
 /** The account line of a post with none (see firstAccountPost). */
 export const FIRST_ACCOUNT = "The brand's first active account";
 

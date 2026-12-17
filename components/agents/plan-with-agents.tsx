@@ -7,6 +7,7 @@ import type { Campaign, Product } from "@/components/products/api";
 import { errorMessage, request, type Connection } from "@/components/settings/api";
 import { useLoad } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
+import { useFeatureOn } from "@/components/shell/features";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import type { Conns } from "@/components/social/channel-connection";
 import { Button } from "@/components/ui/button";
@@ -20,8 +21,8 @@ import type { Opportunity } from "@/components/workspace/content-panels";
 import { useBrandData } from "@/components/workspace/use-job";
 import { creditsText, loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { PLAN_IDEAS_PATHS, planIdeas } from "@/lib/ideas-filter";
-import { campaignChoices, destinationsFor, LARGE_BATCH, newRequestId, plannableIdeas, preselectDestinations, presetIdeaIds, brandDayFromNow, presetStartDay, selectable, targetsFor, toggleDestination, upperBound, type Destination } from "@/lib/workflow";
-import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, type StartWorkflowRequest } from "@/shared";
+import { campaignChoices, destinationsFor, LARGE_BATCH, newRequestId, plannableIdeas, preselectDestinations, presetIdeaIds, brandDayFromNow, presetStartDay, selectable, separateCopies, targetsFor, toggleDestination, upperBound, type Destination } from "@/lib/workflow";
+import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, MAX_WORKFLOW_PRODUCTS, MAX_WORKFLOW_START_DAYS, MAX_WORKFLOW_TARGETS, type StartWorkflowRequest } from "@/shared";
 import { cn } from "@/lib/utils";
 
 // Module-level: useBrandData restarts its polling when `pick` changes.
@@ -44,6 +45,7 @@ const STATE_BADGE: Record<Destination["state"], { label: string; tone: "good" | 
   off: { label: "Not planned by the agents yet", tone: "muted" },
   unknown: { label: "Connection not shown to you", tone: "muted" },
 };
+const COPIES_NOTE = "Each account gets its own copy of every post. Each copy is written, checked and approved separately.";
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function Radio({ name, checked, onChange, disabled, title, note }: { name: string; checked: boolean; onChange: () => void; disabled?: boolean; title: string; note: ReactNode }) {
@@ -60,7 +62,8 @@ function Radio({ name, checked, onChange, disabled, title, note }: { name: strin
 
 /**
  * "Create with agents": a content workflow in five steps, then its progress and reviews in the same dialog.
- * 1. Where to post: each connected account, or a network that isn't connected (draft only, ticked on purpose).
+ * 1. Where to post: each connected account, or a network that isn't connected (draft only, ticked on purpose). One
+ *    account per network, or several with the flag `multi-account`.
  * 2. Products: brand posts (none), chosen products (locked: the agents use only these) or Scout's recommendations.
  * 3. Ideas: Scout finds fresh ones (you keep some before anything is planned), or your shortlisted and new ones; and
  *    optionally a campaign to plan for (every post is then for it).
@@ -148,6 +151,10 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const per = Math.min(perDestination, most);
   const bound = upperBound(chosen.length, per);
   const draftOnly = chosen.filter((d) => d.draftOnly);
+  const several = useFeatureOn("multi-account");
+  const copies = separateCopies(chosen);
+  // The same list back: the limit is reached, so this one can't be ticked.
+  const toggled = (d: Destination) => toggleDestination(chosenKeys, d, destinations ?? [], several);
 
   // A fresh wizard each time it opens: a new request id, the filter's networks and the presets, nothing else carried over.
   const reset = useCallback(() => {
@@ -231,10 +238,10 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
       <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />Checking your connections…</p>
     ) : (
       <fieldset className="flex min-w-0 flex-col gap-1">
-        <legend className="mb-1 text-sm">Where should the posts go? One account per network.</legend>
+        <legend className="mb-1 text-sm">Where should the posts go? {several ? `Up to ${MAX_WORKFLOW_TARGETS} accounts and networks.` : "One account per network."}</legend>
         {destinations.map((d) => (
           <label key={d.key} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1 text-sm hover:bg-muted has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
-            <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={chosenKeys.includes(d.key)} disabled={!selectable(d)} onChange={() => setPicked(toggleDestination(chosenKeys, d, destinations))} />
+            <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={chosenKeys.includes(d.key)} disabled={!selectable(d) || toggled(d) === chosenKeys} onChange={() => setPicked(toggled(d))} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span>{d.label}</span>
               {d.account && <span className="truncate text-xs text-muted-foreground">{d.account}</span>}
@@ -242,9 +249,13 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
             <StatusBadge quiet tone={STATE_BADGE[d.state].tone}>{STATE_BADGE[d.state].label}</StatusBadge>
           </label>
         ))}
+        {several && chosen.length >= MAX_WORKFLOW_TARGETS && (
+          <p role="status" className="mt-1 text-xs text-muted-foreground">That is the most one workflow posts to: {MAX_WORKFLOW_TARGETS} accounts and networks. Untick one to choose another.</p>
+        )}
+        {copies && <p role="status" className="mt-1 text-xs text-muted-foreground">{COPIES_NOTE}</p>}
         {draftOnly.length > 0 && (
           <p role="status" className="mt-1 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
-            {draftOnly.map((d) => d.label).join(", ")}: the posts are written and approved as usual, but nothing publishes them until the account is connected.
+            {draftOnly.map((d) => (copies && d.account ? `${d.label} (${d.account})` : d.label)).join(", ")}: the posts are written and approved as usual, but nothing publishes them until the account is connected.
           </p>
         )}
       </fieldset>
@@ -341,6 +352,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
           </dd>
         </dl>
         <p className="text-xs text-muted-foreground">The agents stop after each step for your approval of the whole batch: {source === "scout" ? "the ideas, " : ""}the plan, then the briefs. Each post then waits for your approval as usual. Nothing is published by itself.</p>
+        {copies && <p className="text-xs text-muted-foreground">{COPIES_NOTE}</p>}
         {bound > LARGE_BATCH && (
           <label className="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
             <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={bigOk} onChange={(e) => setBigOk(e.target.checked)} />

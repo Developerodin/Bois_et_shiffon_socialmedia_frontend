@@ -5,6 +5,7 @@ import { LoaderCircle } from "lucide-react";
 import { isRunCancelled } from "@/components/languages/languages";
 import { errorMessage, type Connection } from "@/components/settings/api";
 import { ConfirmDialog } from "@/components/settings/shared";
+import { useFeatureOn } from "@/components/shell/features";
 import { Button } from "@/components/ui/button";
 import { editPlannedPost } from "@/components/workflow/api";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
@@ -109,7 +110,7 @@ function PlanPostEditor({ post, edit, busy, onSave, onClose }: {
 }) {
   const mode = edit.w.input.productMode;
   const [picked, setPicked] = useState<PickedProduct[]>(() => post.productIds.flatMap((id) => { const p = edit.products.get(id); return p ? [asPicked(p)] : []; }));
-  const choices = accountChoices(edit.conns ?? null, post.channel, post.connectionId);
+  const choices = accountChoices(edit.conns ?? null, post.channel, post.connectionId, edit.w.input.targets, useFeatureOn("multi-account"));
   const [account, setAccount] = useState<string>(post.connectionId ?? "");
   // The account goes only when it could be chosen here (the role reads connections and the channel has accounts).
   const change = planPostChange(post, picked.map((p) => p.id), choices ? account || null : undefined);

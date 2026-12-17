@@ -122,6 +122,12 @@ describe("the approver's line", () => {
     expect(approvalSummary(3, { scheduledFor: "2026-12-09T09:00:00Z" }, undefined, false)).toBe("You're approving v3.");
     expect(approvalSummary(1, { scheduledFor: null, date: { timeZone: "Europe/Paris" }, goesOut: { channel: "Facebook", account: null } })).toBe("You're approving v1 with no date yet on Facebook.");
   });
+  it("a copy nothing publishes on its own says so, and promises no date or account", () => {
+    const d = { scheduledFor: "2026-12-09T09:00:00Z", goesOut: { channel: "Facebook", account: null } };
+    expect(approvalSummary(1, { ...d, copyFor: { account: null, draftOnly: true, ready: false } })).toBe("You're approving v1. This post is draft only: nothing publishes it on its own.");
+    expect(approvalSummary(1, { ...d, copyFor: { account: "Page B", draftOnly: false, ready: false } })).toBe("You're approving v1. This post is for Page B, which needs reconnecting: it won't go out on its own.");
+    expect(approvalSummary(1, { goesOut: { channel: "Facebook", account: "Page A" }, copyFor: { account: "Page A", draftOnly: false, ready: true } })).toBe("You're approving v1 with no date yet on Facebook Page A.");
+  });
   it("reads No date for an undated post", () => {
     expect(dateText(null, "Europe/Paris")).toBe("No date");
   });

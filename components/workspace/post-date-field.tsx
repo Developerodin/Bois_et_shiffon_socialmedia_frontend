@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { DatePassed } from "@/components/workspace/date-passed";
+import { copyNote, type CopyFor } from "@/components/workspace/release";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
 import { READ_ONCE, STOP_GONE, useBrandZone } from "@/components/shell/brand-zone";
 import { TIME_INPUT_PROPS, typedTime } from "@/lib/time-input";
@@ -325,9 +326,12 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
 /**
  * The approver's line: "You're approving v2 to go out Tue 9 Dec, 10:00 (Paris time) on Instagram @account" (with the
  * viewer's own time when `viewer` is given and differs), or "with no date yet" when undated. Older servers send no channel: the line then names the date only.
+ * A copy nothing publishes on its own (copyNote) says so instead of a date and place.
  * `booked` false: an approval that books nothing (a blocked draft approved anyway), so no date is promised.
  */
-export function approvalSummary(version: number, d: { scheduledFor?: string | null; date?: { timeZone?: string | null }; goesOut?: { channel: string; account: string | null } }, viewer?: string, booked = true): string {
+export function approvalSummary(version: number, d: { scheduledFor?: string | null; date?: { timeZone?: string | null }; goesOut?: { channel: string; account: string | null }; copyFor?: CopyFor }, viewer?: string, booked = true): string {
+  const held = copyNote(d.copyFor);
+  if (held) return `You're approving v${version}. ${held}`;
   // UTC when the brand has none, as the server judges it (or when this browser can't format its zone).
   const zone = (d.date?.timeZone && usableZone(d.date.timeZone)) || "UTC";
   const when = d.scheduledFor ? `to go out ${dateText(d.scheduledFor, zone, viewer)}` : "with no date yet";

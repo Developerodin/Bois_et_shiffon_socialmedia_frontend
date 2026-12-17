@@ -1,5 +1,5 @@
 import type { Tone } from "@/lib/status";
-import { draftPictureCount } from "@/components/workspace/release";
+import { draftPictureCount, type CopyFor } from "@/components/workspace/release";
 import { CHANNEL_IMAGES } from "@/shared";
 
 /** What the drawer's header reads from the post view (GET content/{id}, the release read). */
@@ -10,6 +10,7 @@ export type ReleaseSummary = {
   /** An agent's draft that failed its check waits for a decision (null: no such decision). Older servers omit it. */
   approvalBlockers?: readonly unknown[] | null;
   goesOut?: { channel: string; account: string | null };
+  copyFor?: CopyFor;
   /** Older servers omit it. */
   readiness?: Readiness;
 };
@@ -57,8 +58,15 @@ export function approvalMark(d: Approvals["decisions"][number], r: Approvals): s
 export const decisionWaits = (status: string, r: ReleaseSummary | undefined, canApprove: boolean): boolean =>
   canApprove && (status === "AWAITING_APPROVAL" || (status === "DRAFT_REVIEW" && !!r?.approvalBlockers));
 
-/** The header's "where": the account approval sends it to, when this person may see it (null otherwise: not shown). */
-export const goesOutAccount = (r: ReleaseSummary | undefined) => r?.goesOut?.account ?? null;
+/**
+ * The header's "where": the account approval sends it to, when this person may see it (null otherwise: not shown). One
+ * of several accounts' copies that nothing publishes on its own says which it is, until someone schedules it anyway.
+ */
+export const goesOutAccount = (r: ReleaseSummary | undefined, status = ""): string | null => {
+  const copy = r?.copyFor;
+  if (r?.goesOut?.account || !copy || ["SCHEDULED", "PUBLISHING", "PUBLISHED"].includes(status)) return r?.goesOut?.account ?? null;
+  return copy.draftOnly ? "Draft only" : copy.account && `${copy.account} (needs reconnecting)`;
+};
 
 /** The server's publishing readiness (releaseState): every reason it can't go out now, as scheduling words them. */
 export type ReadinessAction = "addPicture" | "removePicture" | "connect" | "chooseVideo" | "shorten" | "approve" | null;

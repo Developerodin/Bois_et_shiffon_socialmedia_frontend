@@ -26,10 +26,21 @@ export function boardChoice(boards: readonly { id: string }[], current: string, 
 }
 
 /**
- * The account the schedule step starts on: the one a workflow planned the post for while it is listed (active), else
- * the first, as before. The server checks whichever is chosen.
+ * Of a workflow with several accounts on the post's network: the account this copy is for (null: draft only, or not
+ * shown to this person) and whether it works now. Absent for any other post.
  */
-export function defaultAccount(accounts: readonly { id: string }[], planned: string | null | undefined): string {
+export type CopyFor = { account: string | null; draftOnly: boolean; ready: boolean };
+/** Why nothing publishes this copy on its own, for the approver and whoever schedules it; null when its account works. */
+export const copyNote = (c: CopyFor | undefined): string | null =>
+  !c || c.ready ? null : c.draftOnly ? "This post is draft only: nothing publishes it on its own." : `This post is for ${c.account ?? "an account"}, which needs reconnecting: it won't go out on its own.`;
+
+/**
+ * The account the schedule step starts on: the one a workflow planned the post for while it is listed (active), else
+ * the first, as before. None for a copy whose own account can't take it while other accounts have their own copies
+ * (CopyFor): starting on one of theirs would post it there twice. The server checks whichever is chosen.
+ */
+export function defaultAccount(accounts: readonly { id: string }[], planned: string | null | undefined, copyFor?: CopyFor): string {
+  if (copyFor && !copyFor.ready) return "";
   return accounts.find((a) => a.id === planned)?.id ?? accounts[0]?.id ?? "";
 }
 

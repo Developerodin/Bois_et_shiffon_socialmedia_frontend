@@ -84,6 +84,11 @@ describe("defaultAccount", () => {
     expect(defaultAccount(accounts, "gone")).toBe("a1");
     expect(defaultAccount([], "a2")).toBe("");
   });
+  it("none for one of several accounts' copies whose own account can't take it: the others have theirs", () => {
+    expect(defaultAccount(accounts, "gone", { account: "Page C", draftOnly: false, ready: false })).toBe("");
+    expect(defaultAccount(accounts, null, { account: null, draftOnly: true, ready: false })).toBe("");
+    expect(defaultAccount(accounts, "a2", { account: "Page B", draftOnly: false, ready: true })).toBe("a2");
+  });
 });
 
 describe("adding pictures a fixed draft lacks", () => {

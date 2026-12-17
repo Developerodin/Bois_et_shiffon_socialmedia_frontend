@@ -98,3 +98,23 @@ describe("productLabel", () => {
     expect(productLabel([{ id: "a", name: "Oak chair" }, { id: "b", name: "Lamp" }, { id: "c", name: "Vase" }])).toBe("Oak chair +2");
   });
 });
+
+describe("the account a copy is for", () => {
+  const conn = (id: string, status: Connection["status"] = "ACTIVE"): Connection => ({ id, provider: "META", displayName: `Page ${id}`, status, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" });
+  const two = [conn("A"), conn("B", "ERROR")];
+  const fb = (over: Partial<CardPost> = {}): CardPost => ({ channel: "FACEBOOK_POST", latest: null, workflowId: "wf", ...over });
+  const line = (p: CardPost, conns: Connection[], several = true) => postCardLine(postCardDetails(p, conns, several));
+  it("names the planned account, a broken one too, and the attempt's over it", () => {
+    expect(line(fb({ connectionId: "A" }), two)).toBe("Account: Page A");
+    expect(line(fb({ connectionId: "B" }), two)).toBe("Account: Page B");
+    expect(line(fb({ connectionId: "B", publishConnectionId: "A" }), two)).toBe("Account: Page A");
+  });
+  it("never guesses the working account for a workflow's post with none", () => {
+    expect(line(fb(), two)).toBe("Account: No account chosen");
+    expect(line(fb({ workflowId: null }), two)).toBe("Page: Page A");
+  });
+  it("adds nothing with one account, or while several accounts are off", () => {
+    expect(line(fb({ connectionId: "A" }), [conn("A"), conn("old", "REVOKED")])).toBe("Page: Page A");
+    expect(line(fb({ connectionId: "B" }), two, false)).toBe("Page: Page A");
+  });
+});
