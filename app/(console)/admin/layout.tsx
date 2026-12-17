@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { ConsoleSidebar } from "@/components/admin/console-sidebar";
 import { ConsoleTopBar } from "@/components/admin/console-top-bar";
+import { PushKeeper } from "@/components/shell/push-keeper";
 import { Toaster } from "@/components/ui/toast";
 import { MainArea } from "@/components/workspace/main-area";
 import { getShell } from "@/lib/server-fetch";
@@ -27,6 +28,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         </MainArea>
       </div>
       <Toaster />
+      <PushKeeper userId={shell.user.id} />
     </div>
   );
 }

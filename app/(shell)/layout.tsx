@@ -7,6 +7,7 @@ import { AssistantFab, AssistantPanel } from "@/components/shell/assistant-panel
 import { AssistantProvider } from "@/components/shell/assistant-state";
 import { LanguageDialog } from "@/components/languages/languages";
 import { PaywallDialog } from "@/components/shell/paywall-dialog";
+import { PushKeeper } from "@/components/shell/push-keeper";
 import { MobileNav, Sidebar } from "@/components/shell/sidebar";
 import { TopBar } from "@/components/shell/top-bar";
 import { Toaster } from "@/components/ui/toast";
@@ -96,6 +97,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
         <AgentWatcher key={shell.activeBrandId} workspaceId={workspaceId} brandId={shell.activeBrandId} />
       ) : null}
       <Toaster />
+      <PushKeeper userId={shell.user.id} />
       <UnsavedHost />
       <PageViewTracker workspaceId={workspaceId} brandId={shell.activeBrandId} />
       <PaywallDialog workspaceId={workspaceId} />

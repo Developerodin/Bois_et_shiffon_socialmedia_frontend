@@ -190,7 +190,7 @@ export function destinationChips(targets: readonly WorkflowTarget[], accounts: R
 }
 
 /** A workflow id as the server makes them (cuid): letters, digits, _ and -. */
-const WORKFLOW_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const WORKFLOW_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
  * The workflow a page link opens in its dialog (?workflow=<id>, the notifications' deep link on /calendar and /social),

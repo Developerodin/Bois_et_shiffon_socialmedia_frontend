@@ -22,6 +22,7 @@ export function contentSecurityPolicy(nonce: string, storageOrigin?: string): st
     `connect-src 'self'${storage}`,
     "font-src 'self'",
     "object-src 'none'",
+    "worker-src 'self'",
     "base-uri 'self'",
     "form-action 'self'",
   ].join("; ");
@@ -73,6 +74,7 @@ export default function middleware(request: NextRequest) {
 
 export const config = {
   // Left out: the Server's /api, the load balancer's /healthz, and public files (the sign-in pages show the logo in
-  // public/brand and the tab icon before anyone signs in).
-  matcher: ["/((?!api/|healthz$|_next/static|_next/image|favicon.ico|icon.png|brand/).*)"],
+  // public/brand and the tab icon before anyone signs in; a browser refuses an update of its service worker, sw.js, that
+  // comes with a redirect).
+  matcher: ["/((?!api/|healthz$|_next/static|_next/image|favicon.ico|icon.png|sw.js$|brand/).*)"],
 };

@@ -147,7 +147,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
             ) : current.key === "timezone" ? (
               <TimeZoneTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit") || can!.has("commercial.manage")} />
             ) : current.key === "account" ? (
-              <AccountTab workspaceId={workspaceId} digest={showDigest} problemNotices={can!.has("integrations.manage")} />
+              <AccountTab workspaceId={workspaceId} digest={showDigest} problemNotices={can!.has("integrations.manage")} push={can!.has("agents.read")} />
             ) : (
               <ConnectionsTab
                 key={brandId}

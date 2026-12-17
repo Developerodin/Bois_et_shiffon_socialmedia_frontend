@@ -24,6 +24,11 @@ describe("middleware", () => {
     expect(res.headers.get("location")).toBe("http://localhost:3100/login?next=%2Fagents%3Fx%3D1");
   });
 
+  it("keeps a notification's whole link through sign-in", () => {
+    const res = middleware(req("/open?workspace=w1&brand=b1&workflow=wf1"));
+    expect(new URL(res.headers.get("location")!).searchParams.get("next")).toBe("/open?workspace=w1&brand=b1&workflow=wf1");
+  });
+
   it("lets the sign-in pages through without a cookie", () => {
     for (const path of ["/login", "/invite/abc", "/forgot-password", "/reset-password?token=t"]) {
       expect(middleware(req(path)).headers.get("location"), path).toBeNull();
@@ -121,9 +126,11 @@ describe("STORAGE_ORIGIN hygiene", () => {
 
 describe("matcher", () => {
   const runs = (path: string) => unstable_doesMiddlewareMatch({ config, url: path });
-  it("skips the Server's /api and the health check, and only that exact path", () => {
+  it("skips the Server's /api, the health check and the service worker, and only those exact paths", () => {
     expect(runs("/api/v1/me")).toBe(false);
     expect(runs("/healthz")).toBe(false);
+    expect(runs("/sw.js")).toBe(false);
+    expect(runs("/sw.json")).toBe(true);
     expect(runs("/healthzz")).toBe(true);
     expect(runs("/healthz/x")).toBe(true);
     expect(runs("/agents")).toBe(true);
