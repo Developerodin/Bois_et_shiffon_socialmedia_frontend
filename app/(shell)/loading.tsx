@@ -2,11 +2,15 @@
 
 import { usePathname } from "next/navigation";
 import { ReportLoading, UrlHistoryLoading } from "@/components/performance/performance-skeletons";
+import { BlogLoading } from "@/components/blog/blog-skeletons";
 import { CalendarLoading } from "@/components/calendar/calendar-skeletons";
+import { CrmLoading } from "@/components/crm/crm-skeletons";
+import { ProductsLoading } from "@/components/products/products-skeletons";
 import { SettingsLoading } from "@/components/settings/settings-skeletons";
 import { AnalyticsLoading } from "@/components/social/analytics/analytics-skeletons";
 import { SocialLoading } from "@/components/social/social-skeletons";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { CompetitorsLoading } from "@/components/workspace/competitors-skeletons";
 import { OverviewSkeleton } from "@/components/workspace/overview-skeletons";
 
 /**
@@ -24,6 +28,10 @@ export default function Loading() {
   if (pathname === "/ads") return <ReportLoading page="ads" />;
   if (pathname === "/social") return <SocialLoading />;
   if (pathname === "/social/analytics") return <AnalyticsLoading />;
+  if (pathname === "/crm" || pathname.startsWith("/crm/")) return <CrmLoading />;
+  if (pathname === "/products") return <ProductsLoading />;
+  if (pathname === "/competitors") return <CompetitorsLoading />;
+  if (pathname === "/blog") return <BlogLoading />;
   if (pathname === "/calendar" || pathname.startsWith("/calendar/")) return <CalendarLoading />;
   return (
     <div className="mx-auto max-w-5xl">

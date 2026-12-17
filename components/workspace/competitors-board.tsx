@@ -4,10 +4,10 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { fetchAgents } from "@/components/agents/api";
 import { useAgentsPoll } from "@/components/agents/use-agents-poll";
-import { ListSkeleton } from "@/components/settings/shared";
 import { Card } from "@/components/ui/card";
 import { CompetitorsPanel, CompetitorView } from "@/components/workspace/competitors-panel";
 import { knownName } from "@/components/workspace/known-name";
+import { PeekLoading } from "@/components/workspace/overview-skeletons";
 import { Peek } from "@/components/workspace/peek";
 import { fetchShared } from "@/components/workspace/use-job";
 import { usePeek, type PeekItem } from "@/components/workspace/use-peek";
@@ -86,9 +86,7 @@ export function CompetitorsBoard({ workspaceId, brandId, perms, userId }: { work
     ) : v.kind !== "agent" ? null : !canAgents ? (
       <NotForRole what="the agents" />
     ) : !agents?.some((a) => a.key === v.key) ? (
-      <div className="px-6 py-6">
-        <ListSkeleton label="Loading" rows={3} />
-      </div>
+      <PeekLoading />
     ) : (
       // Never auto-run from here: Find only opens the agent. Its links to other places lead to the Overview.
       <AgentView

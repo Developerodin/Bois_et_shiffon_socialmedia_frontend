@@ -123,7 +123,7 @@ describe("the same skeleton from the click to the tab's own load", () => {
   });
 
   it("other pages keep the general skeleton", () => {
-    at.path = "/products";
+    at.path = "/a-page-without-its-own";
     render(<ShellLoading />);
     expect(areas()).toEqual([]);
     expect(screen.getByRole("status").textContent).toBe("Loading…");

@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 
 /** The tabs of /crm (crm-tabs.tsx); kept here so a tab's body can link to another without importing the shell. */
 export type CrmTab = "follow-ups" | "customers" | "pipeline" | "quotes";
+/** In page order. */
+export const CRM_TAB_LABEL: Record<CrmTab, string> = { "follow-ups": "Follow-ups", customers: "Customers", pipeline: "Pipeline", quotes: "Quotes" };
 
 /**
  * What the viewer may do on /crm (Decision 17; the server checks every route again):

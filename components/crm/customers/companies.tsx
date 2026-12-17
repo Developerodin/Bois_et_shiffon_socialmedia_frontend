@@ -1,20 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { Building2 } from "lucide-react";
 import { CRM_LIMITS, type CompanyDto, type CustomerRow } from "@/shared";
 import { crmApi } from "@/components/crm/api";
+import { BoxRows, COMPANIES, DETAIL, DetailLoading } from "@/components/crm/crm-skeletons";
 import { ERASE_COMPANY } from "@/components/crm/customers/customer-admin";
 import { OwnerSelect } from "@/components/crm/customers/owner-select";
 import { ownerName, type Owner } from "@/components/crm/customers/people";
 import { ApiError, errorMessage } from "@/components/settings/api";
-import { ConfirmDialog, ListSkeleton } from "@/components/settings/shared";
+import { ConfirmDialog } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { ListCard, ListDetail, ListRow, useListSelection } from "@/components/ui/list-detail";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { focusSectionHeading, PageSection } from "@/components/ui/page-section";
+import { LoadingArea, useReveal } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 /** A company's editable fields as typed (empty means none). */
 export type CompanyDraft = { name: string; website: string; ownerId: string };
@@ -67,8 +70,9 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin,
   const { selected, open, closed, ids } = useListSelection({ item: "company", list: "companies-list", emptyHeadingId: "companies-empty-h" });
   const current = companies?.find((c) => c.id === selected) ?? null;
 
-  // A link from elsewhere (?company=<id>), after the list is in; an unknown id leaves the list.
-  useEffect(() => {
+  // A link from elsewhere (?company=<id>), after the list is in; an unknown id leaves the list. A layout effect: no
+  // frame with the empty pane between the two skeletons.
+  useLayoutEffect(() => {
     if (!linked || !companies) return;
     const id = linkedCompany(companies, linked);
     if (id) open(id, "always");
@@ -76,8 +80,7 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin,
   }, [linked, companies, open, onLinked]);
 
   if (failed) return <LoadFailed what="the companies" onRetry={onRetry} />;
-  if (!companies) return <ListSkeleton label="Loading companies" rows={3} />;
-  if (!companies.length && !creating)
+  if (companies && !companies.length && !creating)
     return (
       <EmptyState
         icon={Building2}
@@ -89,8 +92,8 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin,
   return (
     <ListDetail
       list={
-        <ListCard id={ids.list} title="All companies" description="By name">
-          {companies.map((c) => (
+        <ListCard {...COMPANIES.list} id={ids.list} loading={companies ? undefined : COMPANIES.list.loading}>
+          {companies?.map((c) => (
             <ListRow key={c.id} selected={!creating && c.id === selected} onSelect={() => (onCancelCreate(), open(c.id))} className="flex-col gap-1">
               <span className="w-full truncate font-medium">{c.name}</span>
               <span className="w-full truncate text-xs text-muted-foreground">{[customersLabel(c.customers), ownerName(owners, c.ownerId)].filter(Boolean).join(" · ")}</span>
@@ -99,7 +102,9 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin,
         </ListCard>
       }
       detail={
-        creating ? (
+        !companies ? (
+          linked ? <DetailLoading kind="company" /> : null
+        ) : creating ? (
           <NewCompany w={w} b={b} owners={owners} onCancel={onCancelCreate} onCreated={(c) => (onCreated(c), open(c.id, "always"))} />
         ) : selected ? (
           <CompanyPage
@@ -120,7 +125,7 @@ export function CompaniesView({ w, b, companies, failed, onRetry, owners, admin,
           />
         ) : null
       }
-      placeholder={<EmptyState variant="card" icon={Building2} title="No company open" description="Pick a company to change its name, website or owner and see its customers." />}
+      placeholder={<EmptyState variant="card" {...COMPANIES.placeholder} />}
     />
   );
 }
@@ -250,6 +255,7 @@ function CompanyPage({ sectionId, w, b, id, name, owners, admin, onSaved, onEras
   }, [w, b, id]);
   useEffect(load, [load]);
 
+  const reveal = useReveal(!company);
   const problem = websiteProblem(draft.website);
   const save = async () => {
     setBusy(true);
@@ -268,10 +274,10 @@ function CompanyPage({ sectionId, w, b, id, name, owners, admin, onSaved, onEras
 
   let body: React.ReactNode;
   if (failed) body = <LoadFailed what="this company" message={failed} onRetry={load} />;
-  else if (!company) body = <ListSkeleton label="Loading the company" rows={2} />;
+  else if (!company) body = <LoadingArea label={DETAIL.company.label}>{DETAIL.company.bars}</LoadingArea>;
   else
     body = (
-      <div className="@container flex min-w-0 flex-col gap-5">
+      <div className={cn("@container flex min-w-0 flex-col gap-5", reveal)}>
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -300,7 +306,7 @@ function CompanyPage({ sectionId, w, b, id, name, owners, admin, onSaved, onEras
     );
 
   return (
-    <PageSection id={sectionId} title={company?.name ?? name ?? "Company"} description={company ? customersLabel(company.customers) : undefined}>
+    <PageSection id={sectionId} title={company?.name ?? name ?? "Company"} description={company ? customersLabel(company.customers) : failed ? undefined : DETAIL.company.description}>
       {body}
     </PageSection>
   );
@@ -364,14 +370,15 @@ function CompanyCustomers({ w, b, companyId, onOpen }: { w: string; b: string; c
     }
   };
 
+  const reveal = useReveal(!rows);
   let body: React.ReactNode;
   if (failed) body = <LoadFailed what="the company's customers" onRetry={load} />;
-  else if (!rows) body = <ListSkeleton label="Loading the company's customers" rows={2} />;
+  else if (!rows) body = <LoadingArea label="Loading the company's customers"><BoxRows rows={3} plain /></LoadingArea>;
   else if (!rows.length) body = <p className="text-sm text-muted-foreground">No customers yet. Pick this company in a customer&rsquo;s Company field.</p>;
   else
     body = (
       <>
-        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border text-sm">
+        <ul className={cn("flex flex-col divide-y divide-border rounded-xl border border-border text-sm", reveal)}>
           {rows.map((c) => (
             <li key={c.id}>
               <button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted pointer-coarse:py-3" onClick={() => onOpen(c.id)}>

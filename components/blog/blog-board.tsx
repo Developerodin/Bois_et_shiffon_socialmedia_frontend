@@ -5,9 +5,10 @@ import { Newspaper, Plus } from "lucide-react";
 import { spansToText, textToSpans, type ArticleBlock, type ArticleShopifyAction, type BlogArticleDto, type BlogArticleStatus } from "@/shared";
 import { ArticleBody } from "@/components/blog/article-body";
 import { blogApi } from "@/components/blog/api";
+import { ArticlePlaceholder, articlesCard } from "@/components/blog/blog-skeletons";
 import { ACTION_LABEL, ShopifyDialog } from "@/components/blog/shopify-dialog";
 import { errorMessage } from "@/components/settings/api";
-import { ListSkeleton, selectClass } from "@/components/settings/shared";
+import { selectClass } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -97,9 +98,8 @@ export function BlogBoard({ w, b, perms, taskId }: { w: string; b: string; perms
   };
 
   if (failed) return <LoadFailed what="the articles" onRetry={load} />;
-  if (!articles) return <ListSkeleton label="Loading articles" rows={3} />;
-  const current = articles.find((a) => a.id === selected) ?? null;
-  const fromTask = taskId && !articles.some((a) => a.taskId === taskId) ? taskId : null;
+  const current = articles?.find((a) => a.id === selected) ?? null;
+  const fromTask = taskId && !articles?.some((a) => a.taskId === taskId) ? taskId : null;
   const starters = canCreate ? (
     <div className="flex w-full flex-col gap-3">
       {fromTask ? (
@@ -115,7 +115,7 @@ export function BlogBoard({ w, b, perms, taskId }: { w: string; b: string; perms
     </div>
   ) : null;
 
-  if (!articles.length)
+  if (articles && !articles.length)
     return (
       <EmptyState
         icon={Newspaper}
@@ -129,11 +129,12 @@ export function BlogBoard({ w, b, perms, taskId }: { w: string; b: string; perms
         action={starters}
       />
     );
+  const card = articlesCard(canCreate, !!taskId);
   return (
     <ListDetail
       list={
-        <ListCard id={ids.list} title="Articles" description={`${articles.length} ${articles.length === 1 ? "article" : "articles"}`} top={starters}>
-          {articles.map((a) => (
+        <ListCard id={ids.list} title={card.title} description={articles ? `${articles.length} ${articles.length === 1 ? "article" : "articles"}` : card.description} top={articles ? starters : card.top} loading={articles ? undefined : card.loading}>
+          {articles?.map((a) => (
             <ListRow key={a.id} selected={a.id === selected} onSelect={() => open(a.id)} className="items-start justify-between">
               <span className="min-w-0 break-words font-medium">{a.title}</span>
               <StatusBadge status={a.status}>{STATUS_LABEL[a.status]}</StatusBadge>
@@ -146,7 +147,7 @@ export function BlogBoard({ w, b, perms, taskId }: { w: string; b: string; perms
           <ArticleEditor key={current.id} sectionId={ids.item} w={w} b={b} article={current} perms={perms} onChange={put} onRemoved={() => (setArticles((l) => (l ?? []).filter((x) => x.id !== current.id)), closed())} />
         ) : null
       }
-      placeholder={<EmptyState variant="card" icon={Newspaper} title="No article open" description={`Pick an article to read and edit it${canCreate ? ", or add one" : ""}.`} />}
+      placeholder={<ArticlePlaceholder canCreate={canCreate} />}
     />
   );
 }

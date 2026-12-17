@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FileText, Plus, Printer, Search } from "lucide-react";
 import { QUOTE_LIMITS, type QuoteDto, type QuoteLineInput, type QuoteShopifyAction, type QuoteStatus } from "@/shared";
 import { quotesApi, type QuoteBody } from "@/components/crm/api";
+import { DetailLoading, QUOTES, QUOTES_INTRO } from "@/components/crm/crm-skeletons";
 import { QuoteCustomer } from "@/components/crm/customers/quote-customer";
 import { QuoteDeal } from "@/components/crm/pipeline/quote-deal";
 import { QuoteSheet } from "@/components/crm/quotes/quote-sheet";
@@ -13,7 +14,7 @@ import { QuoteVersions } from "@/components/crm/quotes/quote-versions";
 import { QUOTE_ACTION_LABEL, QuoteShopifyDialog } from "@/components/crm/quotes/shopify-dialog";
 import { productsApi, type Product } from "@/components/products/api";
 import { ApiError, errorMessage } from "@/components/settings/api";
-import { ListSkeleton, selectClass } from "@/components/settings/shared";
+import { selectClass } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -94,7 +95,8 @@ export function QuotesBoard({ w, b }: { w: string; b: string }) {
   // A link from another tab (?quote=<id>): open it once per link, then the list's own clicks decide.
   const urlQuote = useSearchParams().get("quote");
   const handled = useRef<string | null>(null);
-  useEffect(() => {
+  // A layout effect: no frame with the empty pane between the quote's skeleton and the quote.
+  useLayoutEffect(() => {
     if (!urlQuote || !quotes || handled.current === urlQuote || !quotes.some((q) => q.id === urlQuote)) return;
     handled.current = urlQuote;
     open(urlQuote, "always");
@@ -136,8 +138,7 @@ export function QuotesBoard({ w, b }: { w: string; b: string }) {
         <LoadFailed what="the quotes" onRetry={load} />
       </div>
     );
-  else if (!quotes) body = <ListSkeleton label="Loading quotes" rows={3} />;
-  else if (!quotes.length)
+  else if (quotes && !quotes.length)
     body = (
       <EmptyState
         icon={FileText}
@@ -150,8 +151,8 @@ export function QuotesBoard({ w, b }: { w: string; b: string }) {
     body = (
       <ListDetail
         list={
-          <ListCard id={ids.list} title="All quotes" description={`${quotes.length} ${quotes.length === 1 ? "quote" : "quotes"}, newest change first`}>
-            {quotes.map((q) => (
+          <ListCard id={ids.list} title={QUOTES.list.title} description={quotes ? `${quotes.length} ${quotes.length === 1 ? "quote" : "quotes"}, newest change first` : QUOTES.list.description} loading={quotes ? undefined : QUOTES.list.loading}>
+            {quotes?.map((q) => (
               <ListRow key={q.id} selected={q.id === selected} onSelect={() => open(q.id)} className="flex-col gap-1">
                 <span className="flex w-full items-center justify-between gap-2">
                   <span className="min-w-0 truncate">
@@ -170,8 +171,8 @@ export function QuotesBoard({ w, b }: { w: string; b: string }) {
             ))}
           </ListCard>
         }
-        detail={current ? <QuoteEditor key={current.id} sectionId={ids.item} w={w} b={b} quote={current} onChange={put} onCancelled={(q) => (put(q), open(q.id, "always"))} onRemoved={() => (setQuotes((l) => (l ?? []).filter((x) => x.id !== current.id)), closed())} /> : null}
-        placeholder={<EmptyState variant="card" icon={FileText} title="No quote open" description="Pick a quote to see and edit it, or start a new one." />}
+        detail={current ? <QuoteEditor key={current.id} sectionId={ids.item} w={w} b={b} quote={current} onChange={put} onCancelled={(q) => (put(q), open(q.id, "always"))} onRemoved={() => (setQuotes((l) => (l ?? []).filter((x) => x.id !== current.id)), closed())} /> : urlQuote && !quotes ? <DetailLoading kind="quote" /> : null}
+        placeholder={<EmptyState variant="card" {...QUOTES.placeholder} />}
       />
     );
 
@@ -181,7 +182,7 @@ export function QuotesBoard({ w, b }: { w: string; b: string }) {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-prose text-sm text-muted-foreground">
-          Quotes become Shopify draft orders when you say so. The customer gets Shopify&rsquo;s invoice email only when you send it.
+          {QUOTES_INTRO}
         </p>
         {newQuote}
       </div>

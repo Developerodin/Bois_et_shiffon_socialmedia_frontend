@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CRM_LIMITS, DEAL_STAGE_LABEL, type CompanyDto, type ConversationRow, type CustomerDto, type QuoteStatus } from "@/shared";
+import { CRM_LIMITS, DEAL_STAGE_LABEL, type CompanyDto, type ConversationRow, type CustomerDto, type CustomerRow, type QuoteStatus } from "@/shared";
 import { crmApi, type CustomerFields } from "@/components/crm/api";
 import type { CrmAccess } from "@/components/crm/crm-link";
+import { DETAIL } from "@/components/crm/crm-skeletons";
 import { CompanyField } from "@/components/crm/customers/company-fields";
 import { CustomerData, MergeDialog } from "@/components/crm/customers/customer-admin";
 import { LogConversation } from "@/components/crm/follow-ups/log-conversation";
@@ -15,14 +16,15 @@ import type { Owner } from "@/components/crm/customers/people";
 import { CrmLink, crmHref } from "@/components/crm/crm-link";
 import { QUOTE_STATUS_LABEL } from "@/components/crm/quotes/quotes-board";
 import { ApiError, errorMessage } from "@/components/settings/api";
-import { ListSkeleton } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { PageSection } from "@/components/ui/page-section";
+import { LoadingArea, useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { brandBase } from "@/lib/tasks-api";
+import { cn } from "@/lib/utils";
 import { bothTimes, type Zones } from "@/lib/zoned-time";
 
 /** The customer's editable fields as typed (every one a string; empty means none). */
@@ -194,13 +196,15 @@ export function CustomerQuotes({ quotes }: { quotes: CustomerDto["quotes"] }) {
  * One customer (read by id: a linked customer may be past the list's loaded pages). Field edits save on the
  * `updatedAt` read (409 `crm.changed` offers a reload); contact details, notes, quotes and conversations below.
  */
-export function CustomerPage({ sectionId, w, b, id, name, access, companies, onCompany, owners, onSaved, onOpen, onMerged, onErased, onCompanyErased }: {
+export function CustomerPage({ sectionId, w, b, id, name, about, access, companies, onCompany, owners, onSaved, onOpen, onMerged, onErased, onCompanyErased }: {
   sectionId: string;
   w: string;
   b: string;
   id: string;
   /** The list row's name, for the heading while the customer loads. */
   name: string | null;
+  /** The list row, for the line under the heading until then. */
+  about: Pick<CustomerRow, "role" | "company"> | null;
   companies: CompanyDto[] | null;
   onCompany(c: CompanyDto): void;
   owners: readonly Owner[];
@@ -270,12 +274,13 @@ export function CustomerPage({ sectionId, w, b, id, name, access, companies, onC
     }
   };
 
+  const reveal = useReveal(!customer);
   let body: React.ReactNode;
   if (failed) body = <LoadFailed what="this customer" message={failed} onRetry={() => load(true)} />;
-  else if (!customer) body = <ListSkeleton label="Loading the customer" rows={2} />;
+  else if (!customer) body = <LoadingArea label={DETAIL.customer.label}>{DETAIL.customer.bars}</LoadingArea>;
   else
     body = (
-      <div className="@container flex min-w-0 flex-col gap-5">
+      <div className={cn("@container flex min-w-0 flex-col gap-5", reveal)}>
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -334,7 +339,8 @@ export function CustomerPage({ sectionId, w, b, id, name, access, companies, onC
       </div>
     );
 
-  const meta = customer ? [customer.role, customer.company?.name].filter(Boolean).join(" · ") : null;
+  const known = customer ?? about;
+  const meta = known ? [known.role, known.company?.name].filter(Boolean).join(" · ") : null;
   return (
     <PageSection
       id={sectionId}
@@ -345,7 +351,7 @@ export function CustomerPage({ sectionId, w, b, id, name, access, companies, onC
           <Button size="sm" variant="outline" onClick={() => setMerging(true)}>
             Merge a duplicate
           </Button>
-        ) : undefined
+        ) : failed ? undefined : DETAIL.customer.actions
       }
     >
       {body}

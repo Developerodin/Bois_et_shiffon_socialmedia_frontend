@@ -6,13 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PageSection } from "@/components/ui/page-section";
+import { useReveal } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { CAMPAIGNS, CampaignsSkeleton } from "@/components/products/products-skeletons";
 import { campaignsApi, thumbUrl, type Campaign, type CampaignBody, type CampaignKind, type Product } from "@/components/products/api";
 import { errorMessage } from "@/components/settings/api";
-import { ConfirmDialog, ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
+import { ConfirmDialog, LoadError, selectClass, useLoad } from "@/components/settings/shared";
 import { saveBrandZone } from "@/components/shell/brand-zone";
 import { ZoneSelect } from "@/components/shell/zone-picker";
 import { TIME_INPUT_PROPS, TIME_PATTERN } from "@/lib/time-input";
+import { cn } from "@/lib/utils";
 import { brandZoneOf, browserZone, canonicalZone } from "@/lib/zoned-time";
 import { zoneName as zoneLabel } from "@/lib/zone-options";
 import { byExternalId, groupKey, offerPercents, productName, REMOVED_PRODUCT_NAME } from "@/shared";
@@ -45,7 +48,8 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
   const held = (c: Campaign, verb: string) =>
     setNotice(c.affectedPosts.length ? `${c.name} ${verb}. ${plural(c.affectedPosts.length, "post")} use it; if their offer changed, they're held until rewritten.` : `${c.name} ${verb}.`);
 
-  if (state.kind === "loading") return <ListSkeleton label="Loading campaigns" />;
+  const reveal = useReveal(state.kind === "loading");
+  if (state.kind === "loading") return <CampaignsSkeleton canManage={canManage} />;
   if (state.kind === "forbidden") return null;
   if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
   // null until the brand sets a zone (the first save asks for it); the server reads unset as UTC (brandZoneOf).
@@ -65,9 +69,7 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
   return (
     <>
     <PageSection
-      id="campaigns"
-      title="Campaigns and offers"
-      className="flex flex-col gap-3"
+      {...CAMPAIGNS}
       description={
         <>
           <span aria-live="polite" className="block text-foreground empty:hidden">{notice}</span>
@@ -81,7 +83,7 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
       actions={canManage ? <Button variant="outline" onClick={() => setEditing("new")}>New campaign</Button> : null}
     >
       {list.length ? (
-        <ul className="-mx-5 divide-y divide-border">
+        <ul className={cn("-mx-5 divide-y divide-border", reveal)}>
           {list.map((c) => (
             <li key={c.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3 text-sm">
               <div className="min-w-0">

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CRM_LIMITS, type ConversationDto } from "@/shared";
 import { crmApi, type ConversationPatch } from "@/components/crm/api";
+import { DETAIL } from "@/components/crm/crm-skeletons";
 import { CrmLink, crmHref } from "@/components/crm/crm-link";
 import { CustomerPicker } from "@/components/crm/customers/customer-picker";
 import { OwnerSelect } from "@/components/crm/customers/owner-select";
@@ -11,12 +12,12 @@ import { ConversationAi } from "@/components/crm/follow-ups/conversation-ai";
 import { CHANNEL_LABEL, FOLLOW_UP_STATE_LABEL, MEDIUM_LABEL, stateTone } from "@/components/crm/follow-ups/labels";
 import { messageBody, MessageFields, useMessageDraft } from "@/components/crm/follow-ups/log-message";
 import { ApiError, errorMessage } from "@/components/settings/api";
-import { ListSkeleton } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { PageSection } from "@/components/ui/page-section";
+import { LoadingArea, useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
@@ -98,13 +99,14 @@ export function ConversationView({ sectionId, w, b, id, name, owners, canManage,
   /** One change on the conversation as last read; Save sends the form's `base` instead. */
   const patch = (what: string, body: Omit<ConversationPatch, "updatedAt">, at = c?.updatedAt) => at && run(what, () => crmApi.updateConversation(w, b, id, { ...body, updatedAt: at }));
 
+  const reveal = useReveal(!c);
   let body: React.ReactNode;
   if (failed) body = <LoadFailed what="this conversation" message={failed} onRetry={load} />;
-  else if (!c) body = <ListSkeleton label="Loading the conversation" rows={2} />;
+  else if (!c) body = <LoadingArea label={DETAIL.conversation.label}>{DETAIL.conversation.bars}</LoadingArea>;
   else {
     const message = messageBody(draft, times.zone);
     body = (
-      <div className="@container flex min-w-0 flex-col gap-5">
+      <div className={cn("@container flex min-w-0 flex-col gap-5", reveal)}>
         <div className="flex flex-wrap gap-2">
           {c.state !== "CLOSED" ? (
             <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void patch("waiting", { waiting: c.state !== "WAITING" })}>
@@ -241,7 +243,7 @@ export function ConversationView({ sectionId, w, b, id, name, owners, canManage,
               )
             ) : null}
           </span>
-        ) : undefined
+        ) : failed ? undefined : DETAIL.conversation.description
       }
     >
       {body}
