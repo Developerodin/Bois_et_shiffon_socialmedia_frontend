@@ -43,7 +43,7 @@ describe("New post: several pictures on Facebook", () => {
     open("FACEBOOK_POST");
     write();
     add(); add(); add();
-    fireEvent.click(screen.getByRole("button", { name: "Move picture 3 up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move picture 3 earlier" }));
     expect(await create()).toMatchObject({ channel: "FACEBOOK_POST", photoKeys: ["w/b/1.jpg", "w/b/3.jpg", "w/b/2.jpg"] });
   });
 

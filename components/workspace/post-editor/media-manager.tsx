@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, ImagePlus, Trash2 } from "lucide-react";
 import { LibraryPicker } from "@/components/library/library-picker";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -60,14 +60,28 @@ export function notesAfter(notes: string, pictures: number, op: PictureOp): stri
 }
 
 /**
- * The draft's pictures on the full-page editor: add from the brand's library, remove, and reorder with up and down
- * buttons (the first is the cover). Changes stay in the form until Save, which sends the ordered photoKeys with the
+ * The draft's pictures on the full-page editor, as thumbnails in posting order (the first is the cover): add from the
+ * brand's library, remove, and reorder by dragging or, for keyboard and touch, with buttons (browsers start no drag by touch). Changes stay in the form until Save, which sends the ordered photoKeys with the
  * text as one new version (Quality and a fresh approval again). `most`: how many can be added when the post can grow past
  * its channel's own most (an Instagram post becoming a carousel). `note`: what the editor says about them.
  */
 export function MediaManager({ channel, keys, previews, onChange, workspaceId, brandId, most, note, describedBy }: { most?: number; /** The line in `note` that says what is wrong with them. */ describedBy?: string; note?: ReactNode; channel: string; keys: string[]; /** Signed links by key: the version's own pictures, and those added here (PictureOp's url). */ previews: Record<string, string>; onChange: (keys: string[], op: PictureOp) => void; workspaceId: string; brandId: string }) {
   const spec = pictureSpec(channel);
   const [picking, setPicking] = useState(false);
+  const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
+  const [said, setSaid] = useState("");
+  const list = useRef<HTMLOListElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  // The button pressed moves or goes with its picture: focus follows it once the new order is drawn.
+  const goTo = useRef<{ key?: string; act: string } | null>(null);
+  useEffect(() => {
+    const to = goTo.current;
+    if (!to) return;
+    goTo.current = null;
+    const card = [...(list.current?.children ?? [])].find((li) => (li as HTMLElement).dataset.key === to.key);
+    const button = card?.querySelector<HTMLElement>(`[data-act="${to.act}"]:not(:disabled)`) ?? card?.querySelector<HTMLElement>("button:not(:disabled)");
+    (button ?? addButton.current)?.focus();
+  }, [keys]);
   if (!spec) return null;
   const room = (most ?? spec.max) - keys.length;
   const full = room <= 0;
@@ -76,6 +90,17 @@ export function MediaManager({ channel, keys, previews, onChange, workspaceId, b
     const added = photos.filter((p) => !keys.includes(p.key));
     if (added.length) onChange([...keys, ...added.map((p) => p.key)], { kind: "add", photos: added });
   };
+  const move = (from: number, to: number, act?: "earlier" | "later") => {
+    if (from === to) return;
+    if (act) goTo.current = { key: keys[from], act };
+    setSaid(`Picture ${from + 1} is now ${to === 0 ? "the cover" : `picture ${to + 1}`}.`);
+    onChange(moveItem(keys, from, to), { kind: "move", from, to });
+  };
+  const remove = (at: number) => {
+    goTo.current = { key: keys[at + 1] ?? keys[at - 1], act: "remove" };
+    setSaid(`Picture ${at + 1} removed.`);
+    onChange(keys.filter((_, i) => i !== at), { kind: "remove", at });
+  };
   const url = (k: string) => previews[k];
   return (
     <section aria-labelledby="ed-media-h" className="flex flex-col gap-2">
@@ -83,7 +108,7 @@ export function MediaManager({ channel, keys, previews, onChange, workspaceId, b
         <h3 id="ed-media-h" tabIndex={-1} aria-describedby={describedBy} className="rounded-sm text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           Pictures <span className="font-normal text-muted-foreground">({keys.length} of {spec.max}{spec.min > 1 ? `, at least ${spec.min}` : ""})</span>
         </h3>
-        <Button type="button" variant="outline" className="min-h-11" disabled={full} onClick={() => setPicking(true)}>
+        <Button ref={addButton} type="button" variant="outline" className="min-h-11" disabled={full} onClick={() => setPicking(true)}>
           <ImagePlus aria-hidden /> Add from library
         </Button>
       </div>
@@ -92,32 +117,54 @@ export function MediaManager({ channel, keys, previews, onChange, workspaceId, b
       )}
       {full && <p className="text-xs text-muted-foreground">Remove a picture to add another: this channel posts {spec.max} at most.</p>}
       {note}
+      <span aria-live="polite" className="sr-only">{said}</span>
       {keys.length > 0 && (
-        <ol className="flex flex-col gap-2" aria-label="Pictures, in posting order">
+        <ol ref={list} className="grid grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] gap-2" aria-label="Pictures, in posting order">
           {keys.map((k, n) => {
             const name = `picture ${n + 1}`;
             return (
-              <li key={k} className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-background p-2 transition-colors hover:border-control focus-within:border-control">
-                {url(k) ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- a signed storage link
-                  <img src={url(k)} alt={`Picture ${n + 1}`} className="size-14 shrink-0 rounded-md object-cover ring-1 ring-border" />
-                ) : (
-                  <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-md bg-muted text-xs text-muted-foreground ring-1 ring-border">{n + 1}</span>
-                )}
-                <span className="min-w-0 flex-1 truncate text-sm">
-                  <span className={cn(n === 0 && "font-medium")}>{n === 0 ? "Cover" : `Picture ${n + 1}`}</span>
-                  {!spec.types.includes("png") && !isJpeg(k) && <span className="block text-xs text-destructive">Not a JPEG: this channel can&rsquo;t post it.</span>}
+              <li
+                key={k}
+                data-key={k}
+                draggable={keys.length > 1}
+                onDragStart={(e) => {
+                  // A type of its own, so a picture dropped on a text field types nothing there.
+                  e.dataTransfer.setData("application/x-draft-picture", k);
+                  e.dataTransfer.effectAllowed = "move";
+                  setDrag({ from: n, over: n });
+                }}
+                onDragOver={(e) => {
+                  if (!drag) return;
+                  e.preventDefault();
+                  if (drag.over !== n) setDrag({ ...drag, over: n });
+                }}
+                onDrop={(e) => {
+                  if (!drag) return;
+                  e.preventDefault();
+                  setDrag(null);
+                  move(drag.from, n);
+                }}
+                onDragEnd={() => setDrag(null)}
+                className={cn("flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-background transition-colors hover:border-control focus-within:border-control", keys.length > 1 && "cursor-grab", drag?.from === n && "opacity-50", drag && drag.over === n && drag.from !== n && "ring-2 ring-ring")}
+              >
+                <span className="relative block aspect-square w-full bg-muted">
+                  {url(k) && (
+                    // eslint-disable-next-line @next/next/no-img-element -- a signed storage link
+                    <img src={url(k)} alt={`Picture ${n + 1}`} draggable={false} className="size-full object-cover" />
+                  )}
+                  <span className="absolute left-1.5 top-1.5 rounded-badge bg-card px-1.5 py-0.5 text-xs font-medium tabular-nums ring-1 ring-border">{n === 0 ? "Cover" : n + 1}</span>
                 </span>
-                <span className="flex shrink-0 items-center gap-0.5 border-l border-border pl-1.5">
-                <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" disabled={n === 0} aria-label={`Move ${name} up`} onClick={() => onChange(moveItem(keys, n, n - 1), { kind: "move", from: n, to: n - 1 })}>
-                  <ArrowUp aria-hidden />
-                </Button>
-                <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" disabled={n === keys.length - 1} aria-label={`Move ${name} down`} onClick={() => onChange(moveItem(keys, n, n + 1), { kind: "move", from: n, to: n + 1 })}>
-                  <ArrowDown aria-hidden />
-                </Button>
-                <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" aria-label={`Remove ${name}`} onClick={() => onChange(keys.filter((_, i) => i !== n), { kind: "remove", at: n })}>
-                  <Trash2 aria-hidden />
-                </Button>
+                {!spec.types.includes("png") && !isJpeg(k) && <span className="px-2 pt-1 text-xs text-destructive">Not a JPEG: this channel can&rsquo;t post it.</span>}
+                <span className="mt-auto flex justify-between">
+                  <Button type="button" variant="ghost" size="icon" data-act="earlier" className="shrink-0 pointer-coarse:size-11" disabled={n === 0} aria-label={`Move ${name} earlier`} onClick={() => move(n, n - 1, "earlier")}>
+                    <ArrowLeft aria-hidden />
+                  </Button>
+                  <Button type="button" variant="ghost" size="icon" data-act="later" className="shrink-0 pointer-coarse:size-11" disabled={n === keys.length - 1} aria-label={`Move ${name} later`} onClick={() => move(n, n + 1, "later")}>
+                    <ArrowRight aria-hidden />
+                  </Button>
+                  <Button type="button" variant="ghost" size="icon" data-act="remove" className="shrink-0 pointer-coarse:size-11" aria-label={`Remove ${name}`} onClick={() => remove(n)}>
+                    <Trash2 aria-hidden />
+                  </Button>
                 </span>
               </li>
             );

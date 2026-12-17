@@ -223,7 +223,7 @@ describe("changing the type", () => {
 
   it("to a reel: asks for a video, says what becomes of the pictures, sends the video and pictures changed just before", async () => {
     edit(item("INSTAGRAM_CAROUSEL", { photoKeys: keys(2) }));
-    fireEvent.click(screen.getByRole("button", { name: "Move picture 2 up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move picture 2 earlier" }));
     choose("Reel");
     expect(screen.getByLabelText(/^Script/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add from library" })).toBeNull();

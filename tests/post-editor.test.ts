@@ -88,14 +88,14 @@ describe("who and what the full page edits", () => {
 
 describe("the full page's pictures (MediaManager)", () => {
   const withPics = (channel: string, photoKeys: string[]) => page(post(channel, { photoKeys, slides: ["Note A", "Note B", "Note C"] }));
-  it("lists the pictures in posting order, the first as the cover, with up, down and remove for each", () => {
+  it("lists the pictures in posting order, the first as the cover, with earlier, later and remove for each", () => {
     const html = withPics("INSTAGRAM_CAROUSEL", ["a.jpg", "b.jpg", "c.jpg"]);
     expect(html).toContain("Pictures <span");
     expect(html).toContain("(3 of 10, at least 2)");
     expect(html).toContain(">Cover<");
-    expect(html).toContain('aria-label="Move picture 2 up"');
+    expect(html).toContain('aria-label="Move picture 2 earlier"');
     expect(html).toContain('aria-label="Remove picture 3"');
-    expect(html).toMatch(/disabled=""[^>]*aria-label="Move picture 1 up"/);
+    expect(html).toMatch(/disabled=""[^>]*aria-label="Move picture 1 earlier"/);
     expect(html).toContain("Add from library");
   });
   it("a full one-picture channel says to remove before adding; a short carousel says it needs more", () => {
