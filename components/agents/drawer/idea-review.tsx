@@ -9,6 +9,7 @@ import {
 } from "@/components/agents/drawer/idea-actions";
 import type { TranslatedIdea } from "@/components/languages/languages";
 import { request } from "@/components/settings/api";
+import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { Opportunity } from "@/components/workspace/content-panels";
@@ -263,7 +264,7 @@ export function IdeaReview({ base, filter, tab, start, rowsNow, totalNow, act, u
     <div ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown} aria-label="Review ideas" role="region" className="flex min-h-full flex-col gap-3 outline-none">
       <div className="sticky top-0 z-10 flex flex-col gap-1.5 bg-card pb-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={leave}><ArrowLeft aria-hidden /> Back to the list</Button>
+          <BackButton onClick={leave} label="Back to the list" />
           <span className="ml-auto flex items-center gap-1">
             <Button size="sm" variant="ghost" onClick={() => void undoLast()} disabled={!last || busy}><Undo2 aria-hidden /> Undo</Button>
             {!ended && (

@@ -9,6 +9,7 @@ import { ListSkeleton } from "@/components/settings/shared";
 import { useFeatureOn } from "@/components/shell/features";
 import { AnalyticsMetricGridSkeleton } from "@/components/social/analytics/analytics-metric-card";
 import { ChannelLoading } from "@/components/social/analytics/analytics-skeletons";
+import { BackButton } from "@/components/ui/back-button";
 import { PageSection } from "@/components/ui/page-section";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
 import { channelById } from "@/lib/analytics-channels";
@@ -212,7 +213,7 @@ export function UrlHistoryLoading() {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <p className="text-xs text-muted-foreground">← Search</p>
+        <BackButton href="/performance?tab=search" label="Back to search" />
         <h1 className="font-display text-xl font-medium">Page history</h1>
         <UrlActionBars />
       </div>

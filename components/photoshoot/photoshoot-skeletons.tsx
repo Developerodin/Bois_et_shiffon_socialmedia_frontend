@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { Strip } from "@/components/data/report-bars";
 import { PHOTO_GRID } from "@/components/library/library-skeleton";
 import { Badge, Control, Line } from "@/components/settings/settings-skeletons";
+import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
@@ -29,18 +28,6 @@ export const THIS_SHOOT_EMPTY = "Your photos appear here after you generate.";
 export const CARD = "rounded-card border border-card-line bg-card px-5 py-4";
 export const DETAIL_COLUMNS = "grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
 export const VARIATION_NOTE = "Runs the same setup again and is charged again.";
-
-export function BackLink() {
-  return (
-    <Link
-      href="/photoshoot"
-      className="inline-flex items-center gap-1 self-start rounded-full text-sm text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      Back to photoshoots
-    </Link>
-  );
-}
 
 export const PastShootsLoading = () => (
   <PageSection id="past" title="Past photoshoots" actions={<Strip words={["All", "Product", "Fashion"]} />}>
@@ -128,7 +115,7 @@ export function PhotoshootLoading({ one }: { one: boolean }) {
   if (!one) return <StudioLoading />;
   return (
     <div className="flex flex-col gap-5">
-      <BackLink />
+      <BackButton href="/photoshoot" label="Back to photoshoots" />
       <PageHeader title="Photoshoot" />
       <ShootSkeleton />
     </div>

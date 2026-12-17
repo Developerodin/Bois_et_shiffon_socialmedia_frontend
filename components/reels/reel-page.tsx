@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import type { CaptionCue, ReelDetail } from "@/shared";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { PreviewFrame } from "@/components/ui/preview-frame";
@@ -19,7 +20,7 @@ import { PresenterStep } from "./presenter-step";
 import { ScriptStep } from "./script-step";
 import { useReelSave } from "./use-reel-save";
 import { BUILT_STEPS, reelHref, renderNews, rendering, stepFrom, stepState, toWebVtt, type ReelStep } from "./reel";
-import { BackLink, PREVIEW_PLACE, REEL_COLUMNS, ReelSkeleton } from "./reels-skeletons";
+import { PREVIEW_PLACE, REEL_COLUMNS, ReelSkeleton } from "./reels-skeletons";
 import { ReviewStep } from "./review-step";
 import { StoryboardStep } from "./storyboard-step";
 import { VideoStep } from "./video-step";
@@ -46,7 +47,7 @@ function useCaptionsUrl(cues: CaptionCue[] | null | undefined): string | undefin
 export function ReelNotFound() {
   return (
     <div className="flex flex-col gap-5">
-      <BackLink />
+      <BackButton href="/reels" label="Back to reels" />
       <PageHeader title="Couldn't load this reel">It may have been made for another business.</PageHeader>
     </div>
   );
@@ -116,7 +117,7 @@ export function ReelPage({ workspaceId, brandId, reelId, step: stepParam, perms 
   if (!detail) {
     return (
       <div className="flex flex-col gap-5">
-        <BackLink />
+        <BackButton href="/reels" label="Back to reels" />
         <PageHeader title="Reel" />
         {failed ? <LoadError message="Couldn't load this reel." onRetry={() => void reload()} /> : <ReelSkeleton step={stepParam} />}
       </div>
@@ -137,7 +138,7 @@ export function ReelPage({ workspaceId, brandId, reelId, step: stepParam, perms 
       >
         Skip to preview
       </a>
-      <BackLink />
+      <BackButton href="/reels" label="Back to reels" />
       <PageHeader title={detail.item.title} />
       {/* Always in the page (sr-only while empty, so it takes no room), so the line is announced when it fills in. On the
           Video step it is only announced: the step shows the same news itself and moves focus to Review your reel. */}

@@ -1,8 +1,8 @@
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
+import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { AgentMark } from "@/components/agents/agent-mark";
-import { BackLink } from "@/components/shell/coming-soon";
 import type { AgentKey } from "@/lib/nav";
 
 /**
@@ -12,7 +12,7 @@ import type { AgentKey } from "@/lib/nav";
 export function AgentComingSoon({ agent, name, role, blurb }: { agent: AgentKey; name: string; role?: string; blurb?: string }) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <BackLink href="/" label="Back to Overview" />
+      <BackButton href="/" label="Back to Overview" />
       <div className="flex items-center gap-4">
         <AgentMark agent={agent} size="lg" />
         <PageHeader show title={name}>{role}</PageHeader>

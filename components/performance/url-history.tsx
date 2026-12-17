@@ -9,6 +9,7 @@ import { Stat } from "@/components/data/shared";
 import { request } from "@/components/settings/api";
 import { LoadError, useLoad } from "@/components/settings/shared";
 import { searchHead, URL_SECTIONS, UrlActionBars, UrlHistorySkeleton } from "@/components/performance/performance-skeletons";
+import { BackButton } from "@/components/ui/back-button";
 import { PageSection } from "@/components/ui/page-section";
 import { useReveal } from "@/components/ui/skeleton";
 import { brandApi, change, rangeQuery, type DateRange } from "@/lib/data-api";
@@ -144,7 +145,7 @@ function Shell({ title, actions, children }: { title?: ReactNode; actions?: Reac
   return (
     <Entrance className="mx-auto flex max-w-5xl flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <Link href="/performance?tab=search" className="text-xs text-muted-foreground underline-offset-2 hover:underline">← Search</Link>
+        <BackButton href="/performance?tab=search" label="Back to search" />
         <h1 className="font-display text-xl font-medium">{title ?? "Page history"}</h1>
         {actions}
       </div>
