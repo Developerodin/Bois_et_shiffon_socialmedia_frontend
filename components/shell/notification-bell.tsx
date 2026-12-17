@@ -11,7 +11,8 @@ import { errorMessage } from "@/components/settings/api";
 import { Line } from "@/components/settings/settings-skeletons";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
-import { NotificationItem, filterNotifications, groupByDay, type NotificationFilter } from "@/components/shell/notification-item";
+import { NotificationPile, filterNotifications, groupByDay, pileOf, type NotificationFilter } from "@/components/shell/notification-item";
+import { groupByDay as byKey } from "@/lib/calendar-month";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { Bar, LoadingArea, Reveal } from "@/components/ui/skeleton";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
@@ -72,9 +73,12 @@ export function popoverPlacement(bell: { bottom: number; right: number }, viewpo
   return { position: "fixed", top, right, width, maxHeight: Math.max(200, Math.min(MAX_HEIGHT, viewport.height - top - GAP)) };
 }
 
+/** Not in a closed pile. */
+const reachable = (el: HTMLElement) => !el.closest("[inert]");
+
 /** Arrow keys, Home and End move between the list's items (Tab still works too). */
 function moveFocus(e: KeyboardEvent<HTMLElement>) {
-  const items = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-notification-item]")];
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-notification-item]")].filter(reachable);
   if (!items.length) return;
   const at = items.indexOf(document.activeElement as HTMLElement);
   const next =
@@ -91,8 +95,8 @@ function moveFocus(e: KeyboardEvent<HTMLElement>) {
 /**
  * The top bar's bell (flag `tasks`): unread count polled every minute while the tab is visible, again when it is shown
  * and after any task change here. Opening it shows a panel (a popover under the bell; a full-screen sheet below 640 px):
- * the unread count and "Mark all as read", All / Unread, the notices by day (Today, Yesterday, Earlier) with older ones
- * a page at a time. Opening one marks it read and goes to its action, switching business first (asking about unsaved
+ * the unread count and "Mark all as read", All / Unread, the notices by day (Today, Yesterday, Earlier), each day's
+ * piled by what they are about (owner, 2026-12-17), with older ones a page at a time. Opening one marks it read and goes to its action, switching business first (asking about unsaved
  * work) when it belongs to another one.
  * ponytail: a page is 20 read notices plus the unread groups; "Show older" pages on, nothing stays past a close.
  */
@@ -275,7 +279,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   // first goes back to the bell, so focus never drops onto the page behind. The sheet (modal) traps focus already.
   const keepTab = (e: KeyboardEvent<HTMLElement>) => {
     if (narrow || e.key !== "Tab" || !panelRef.current) return;
-    const all = [...panelRef.current.querySelectorAll<HTMLElement>("button:not([disabled]), input:checked, a[href], [tabindex]:not([tabindex='-1'])")];
+    const all = [...panelRef.current.querySelectorAll<HTMLElement>("button:not([disabled]), input:checked, a[href], [tabindex]:not([tabindex='-1'])")].filter(reachable);
     if (!all.length) return;
     if (e.shiftKey && document.activeElement === all[0]) {
       e.preventDefault();
@@ -411,9 +415,17 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
                     <section key={g.day} aria-label={g.day} className="pt-1">
                       <h3 className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{g.day}</h3>
                       <ul className="flex flex-col gap-1">
-                        {g.items.map((n) => (
-                          <li key={n.id}>
-                            <NotificationItem n={n} now={now} zones={zones} action={n.kind === "SEO_ALERT" && !dataOn ? null : actionOf(n)} onOpen={(x) => void openOne(x)} />
+                        {[...byKey(g.items, pileOf)].map(([name, items]) => (
+                          <li key={name}>
+                            <NotificationPile
+                              name={name}
+                              items={items}
+                              unread={items.reduce((sum, n) => sum + (n.readAt ? 0 : noticesIn(n)), 0)}
+                              now={now}
+                              zones={zones}
+                              actionFor={(n) => (n.kind === "SEO_ALERT" && !dataOn ? null : actionOf(n))}
+                              onOpen={(x) => void openOne(x)}
+                            />
                           </li>
                         ))}
                       </ul>

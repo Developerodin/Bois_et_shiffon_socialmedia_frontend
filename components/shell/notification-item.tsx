@@ -1,10 +1,12 @@
 "use client";
 
+import { useId, useRef, useState } from "react";
 import { Activity, CircleCheck, Info, ListTodo, TriangleAlert, type LucideIcon } from "lucide-react";
 import { notificationMeta, problemText, zoneCity, type AccountProblemId, type NotificationCategory, type NotificationDto } from "@/shared";
 import { groupByDay as byKey } from "@/lib/calendar-month";
 import { bothTimes, canonicalZone, dayStart, usableZone, yourTime, zonedDayTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { PROVIDER_NAME } from "@/lib/social-channels";
+import { badgeLabel } from "@/lib/badge-label";
 import { scopeLine } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 
@@ -206,27 +208,34 @@ export function relativeTime(iso: string, now: Date, zone?: string): string {
   return new Date(iso).toLocaleDateString(undefined, { timeZone: zone, day: "numeric", month: "short" });
 }
 
+type NotificationItemProps = { n: NotificationDto; now: Date; zones: Zones; action: NotificationDto["action"]; onOpen: (n: NotificationDto) => void };
+
 /**
  * One notice in the bell: the category icon, the title (stronger when unread, with "Unread" for screen readers and an
  * ink dot), the description clamped to two lines, the context line, when it happened, and its one action. The whole
  * row is one button: opening it marks it read and goes to the action's place. `zones`: the active brand's and the
- * viewer's; the full time is the tooltip, the brand's first.
+ * viewer's; the full time is the tooltip, the brand's first. `pile`: it is the front card of a closed pile, so the
+ * button opens that instead and says what is behind it.
  */
-export function NotificationItem({ n, now, zones, action, onOpen }: { n: NotificationDto; now: Date; zones: Zones; action: NotificationDto["action"]; onOpen: (n: NotificationDto) => void }) {
+export function NotificationItem({ n, now, zones, action, onOpen, pile }: NotificationItemProps & { pile?: { behind: number; unread: number; open: () => void; controls: string } }) {
   const cat = CATEGORY[n.category ?? notificationMeta(n).category] ?? CATEGORY.activity;
   const Icon = cat.icon;
-  const unread = !n.readAt;
+  const unread = pile ? pile.unread > 0 : !n.readAt;
   const text = itemText(n, zones.viewer, zones.brand);
   return (
     <button
       type="button"
       data-notification-item=""
       data-unread={unread ? "" : undefined}
-      onClick={() => onOpen(n)}
+      aria-expanded={pile ? false : undefined}
+      aria-controls={pile?.controls}
+      // The second click of a double one would open the notice the pile has just shown.
+      onClick={(e) => (pile ? pile.open() : e.detail < 2 && onOpen(n))}
       className={cn(
         "group flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors motion-reduce:transition-none",
         "hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-popover",
-        unread ? "bg-muted" : "bg-transparent",
+        unread ? "bg-muted" : pile ? "bg-popover" : "bg-transparent",
+        pile && "ring-1 ring-border",
       )}
     >
       <span aria-hidden="true" className={cn("mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full", cat.tint)}>
@@ -235,11 +244,15 @@ export function NotificationItem({ n, now, zones, action, onOpen }: { n: Notific
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-start gap-2">
           <span className={cn("line-clamp-3 min-w-0 flex-1 break-words text-sm leading-5", unread ? "font-semibold text-foreground" : "font-medium text-foreground/90")}>
-            {unread ? <span className="sr-only">Unread. </span> : null}
+            {unread ? <span className="sr-only">{pile ? `${pile.unread} unread. ` : "Unread. "}</span> : null}
             <span className="sr-only">{cat.label}: </span>
             {text.title}
           </span>
-          {unread ? <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" /> : null}
+          {!unread ? null : pile ? (
+            <span aria-hidden="true" className="min-w-5 shrink-0 rounded-full bg-primary px-1.5 text-center text-xs font-semibold leading-5 text-primary-foreground">{badgeLabel(pile.unread)}</span>
+          ) : (
+            <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" />
+          )}
         </span>
         {text.description ? <span className="line-clamp-2 break-words text-sm text-muted-foreground">{text.description}</span> : null}
         {text.context ? <span className="truncate text-xs text-muted-foreground">{text.context}</span> : null}
@@ -247,15 +260,92 @@ export function NotificationItem({ n, now, zones, action, onOpen }: { n: Notific
           <time dateTime={n.createdAt} title={bothTimes(n.createdAt, zones, "dayTime")} className="text-muted-foreground">
             {relativeTime(n.createdAt, now, zones.brand)}
           </time>
-          {action ? (
+          {pile || action ? (
             <>
               <span aria-hidden="true" className="text-muted-foreground">·</span>
-              <span className="font-medium text-foreground underline-offset-2 group-hover:underline">{action.label}</span>
+              <span className="font-medium text-foreground underline-offset-2 group-hover:underline">{pile ? `Show ${pile.behind} more` : action?.label}</span>
             </>
           ) : null}
         </span>
       </span>
     </button>
+  );
+}
+
+/** What a notice is about: one pile each within a day. */
+const PILE: Readonly<Record<string, string>> = {
+  AD_ALERT: "Ads alerts", SEO_ALERT: "Search traffic alerts", WORKFLOW: "Workflows", POST_DATE: "Posts", PUBLISH_PROBLEM: "Posts", CHANNEL_DISCONNECTED: "Channels", ACCOUNT_PROBLEM: "Connections",
+};
+export const pileOf = (n: Pick<NotificationDto, "kind">) => PILE[n.kind] ?? "Tasks";
+
+/**
+ * A day's notices about one thing, piled like toasts: the newest in front, the edges of up to two more behind it.
+ * Pressing it fans them out under its name, with Show less; the front one then opens its own notice. One notice is
+ * just itself. `unread`: how many unread notices the pile holds. It stays open until Show less or the panel closes.
+ */
+export function NotificationPile({ name, items, unread, actionFor, ...rest }: Omit<NotificationItemProps, "n" | "action"> & { name: string; items: NotificationDto[]; unread: number; actionFor: (n: NotificationDto) => NotificationDto["action"] }) {
+  const [opened, setOpened] = useState(false);
+  const id = useId();
+  const front = useRef<HTMLLIElement>(null);
+  const [first, ...others] = items;
+  if (!first) return null;
+  const many = others.length > 0;
+  const open = opened && many;
+  // Height as grid rows 0fr to 1fr, as the workflow card folds; what is closed is inert, so nothing in it takes focus.
+  const fold = (shown: boolean) =>
+    cn("grid transition-[grid-template-rows,opacity,translate] motion-reduce:transition-none", shown ? "grid-rows-[1fr] opacity-100 duration-[240ms] ease-out" : "grid-rows-[0fr] opacity-0 duration-200 ease-in");
+  return (
+    <div role={many ? "group" : undefined} aria-label={many ? name : undefined}>
+      {many ? (
+        <div className={fold(open)} inert={!open}>
+          <div className="min-h-0 overflow-clip [overflow-clip-margin:4px]">
+            <div className="flex items-center justify-between gap-2 px-3 py-1">
+              <span className="text-xs font-medium">{name}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpened(false);
+                  front.current?.querySelector("button")?.focus();
+                }}
+                className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Show less
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <div className={cn("relative transition-[padding] duration-200 motion-reduce:transition-none", many && !open && (others.length > 1 ? "pb-3" : "pb-1.5"))}>
+        {many
+          ? others.slice(0, 2).map((n, i) => (
+              <span
+                key={n.id}
+                aria-hidden="true"
+                className={cn(
+                  "absolute h-6 rounded-b-xl border border-border bg-popover transition-opacity duration-200 motion-reduce:transition-none",
+                  i === 0 ? "inset-x-2 z-[1]" : "inset-x-4",
+                  i === 0 && others.length > 1 ? "bottom-1.5" : "bottom-0",
+                  open && "opacity-0",
+                )}
+              />
+            ))
+          : null}
+        <ul id={id} className="relative z-[2]">
+          <li ref={front}>
+            <NotificationItem n={first} action={actionFor(first)} pile={many && !open ? { behind: others.length, unread, open: () => setOpened(true), controls: id } : undefined} {...rest} />
+          </li>
+          {others.map((n) => (
+            <li key={n.id} inert={!open} className={cn(fold(open), !open && "-translate-y-3 motion-reduce:translate-y-0")}>
+              <div className="min-h-0 overflow-clip [overflow-clip-margin:4px]">
+                <div className="pt-1">
+                  <NotificationItem n={n} action={actionFor(n)} {...rest} />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }
 
