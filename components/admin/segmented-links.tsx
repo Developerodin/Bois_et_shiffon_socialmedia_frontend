@@ -1,6 +1,6 @@
 "use client";
 
-import { useIndicator } from "@/components/admin/use-indicator";
+import { useIndicator } from "@/components/ui/use-indicator";
 import { cn } from "@/lib/utils";
 
 /** The browser half of Segmented (components/admin/ui.tsx): the links, and the pill that slides to the current one. */

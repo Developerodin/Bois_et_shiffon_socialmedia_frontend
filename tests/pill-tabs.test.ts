@@ -34,7 +34,7 @@ describe("PillTabs", () => {
 
   it("has a hidden sentinel at each end for the edge fade, and no fade before it has measured", () => {
     const html = render("members");
-    expect(html).toMatch(/^<div[^>]*><span aria-hidden="true" data-edge="start"[^>]*><\/span><button/);
+    expect(html).toMatch(/^<div[^>]*><span aria-hidden="true" class="slide-indicator [^>]*><\/span><span aria-hidden="true" data-edge="start"[^>]*><\/span><button/);
     expect(html).toMatch(/<\/button><span aria-hidden="true" data-edge="end"[^>]*><\/span><\/div>$/);
     expect(html).not.toContain("mask-image");
   });

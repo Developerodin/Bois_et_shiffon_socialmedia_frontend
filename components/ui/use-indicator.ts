@@ -3,10 +3,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 /**
- * A highlight that slides to the current item (`[aria-current]` inside the container) instead of jumping: the tab
- * underline, the sidebar pill, the filter pill. Placed without animation the first time, then it moves with the
+ * A highlight that slides to the current item (`[aria-current]` or the selected tab inside the container) instead of
+ * jumping: the tab underline, the filter pill, the pill tabs (PillTabs). Placed without animation the first time, then it moves with the
  * .slide-indicator transition (globals.css; off under prefers-reduced-motion). Re-measured when the shown item
- * changes and when the container resizes (items move when a row wraps).
+ * changes and when the container or an item resizes (items move when a row wraps or the font arrives).
  * `shape`: "underline" = a 2 px bar under the item; "box" = the item's whole box.
  *
  * The next page can take a second to arrive, and until then a click looked like it did nothing. `pick(key)` is the
@@ -29,7 +29,7 @@ export function useIndicator<T extends HTMLElement>(current: string, shape: "und
     const box = ref.current;
     if (!box) return;
     const place = () => {
-      const on = box.querySelector<HTMLElement>("[aria-current]");
+      const on = box.querySelector<HTMLElement>('[aria-current], [aria-selected="true"]');
       if (!on) return setStyle({ opacity: 0 });
       const y = shape === "underline" ? on.offsetTop + on.offsetHeight - 2 : on.offsetTop;
       setStyle({
@@ -42,8 +42,10 @@ export function useIndicator<T extends HTMLElement>(current: string, shape: "und
       placed.current = true;
     };
     place();
+    if (typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(place);
     watch.observe(box);
+    box.querySelectorAll("a, button").forEach((item) => watch.observe(item));
     return () => watch.disconnect();
   }, [shown, shape]);
 

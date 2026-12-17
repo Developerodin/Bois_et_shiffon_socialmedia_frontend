@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useIndicator } from "@/components/admin/use-indicator";
+import { useIndicator } from "@/components/ui/use-indicator";
 import { cn } from "@/lib/utils";
 
 /**
