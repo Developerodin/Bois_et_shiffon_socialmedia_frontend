@@ -24,7 +24,7 @@ export default async function DigestPage() {
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-5">
       <PageHeader title="Weekly digest">
-        Every Monday, last week for each business you work on. {email ? "It is also emailed to you." : "Turn on the email from your account menu."}
+        Every Monday, last week for each business you work on. {email ? "It is also emailed to you." : "Turn on the email in Settings, under My account."}
       </PageHeader>
       <DigestView digests={digests} />
     </div>

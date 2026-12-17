@@ -109,9 +109,9 @@ describe("the console sidebar", () => {
 });
 
 describe("the workspace account menu", () => {
-  it("offers Report a problem right above Sign out", () => {
+  it("lists only the pages and Sign out: the rest is in Settings, My account (owner, 2026-12-17)", () => {
     const html = renderToStaticMarkup(createElement(AccountMenu, user));
-    expect([...html.matchAll(/role="menuitem">(.*?)<\/div>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim()).slice(-2)).toEqual(["Report a problem", "Sign out"]);
+    expect([...html.matchAll(/role="menuitem">(.*?)<\/div>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim())).toEqual(["Agent log", "Settings", "Sign out"]);
   });
 });
 

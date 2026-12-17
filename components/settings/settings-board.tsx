@@ -7,6 +7,7 @@ import { okToDiscard } from "@/components/context/unsaved";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { PillTabs } from "@/components/ui/pill-tabs";
+import { AccountTab } from "@/components/settings/account-tab";
 import { settingsApi } from "@/components/settings/api";
 import { ConnectionsTab } from "@/components/settings/connections-tab";
 import { InvitationsTab } from "@/components/settings/invitations-tab";
@@ -18,10 +19,10 @@ import { TimeZoneTab } from "@/components/settings/time-zone-tab";
 import { ListSkeleton, LoadCacheContext, LoadError, useLoad } from "@/components/settings/shared";
 import { CONNECTIONS_READ } from "@/shared";
 
-type TabKey = "project" | "members" | "roles" | "invitations" | "connections" | "languages" | "timezone";
+type TabKey = "project" | "members" | "roles" | "invitations" | "connections" | "languages" | "timezone" | "account";
 
-/** `needs`: one key, or any one of several. */
-const TABS: { key: TabKey; label: string; needs: string | readonly string[] }[] = [
+/** `needs`: one key, or any one of several; none: everyone has it (last, so the others open first). */
+const TABS: { key: TabKey; label: string; needs?: string | readonly string[] }[] = [
   { key: "project", label: "Project access", needs: "brand.read" },
   { key: "members", label: "Members", needs: "members.read" },
   { key: "roles", label: "Roles", needs: "roles.read" },
@@ -29,6 +30,7 @@ const TABS: { key: TabKey; label: string; needs: string | readonly string[] }[] 
   { key: "connections", label: "Connections", needs: CONNECTIONS_READ },
   { key: "languages", label: "Languages", needs: "brand.read" },
   { key: "timezone", label: "Time & scheduling", needs: "brand.read" },
+  { key: "account", label: "My account" },
 ];
 
 type Props = {
@@ -39,9 +41,11 @@ type Props = {
   showAds?: boolean;
   /** The `data` flag: the website and search site are chosen here (after a Google login, or from Change website). */
   showSearch?: boolean;
+  /** The `digest` flag: My account offers the weekly e-mail. */
+  showDigest?: boolean;
 };
 
-export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, showSearch = false }: Props) {
+export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, showSearch = false, showDigest = false }: Props) {
   const permsFetcher = useCallback(
     // With a project open: workspace role plus that project's role.
     () => settingsApi.myPermissions(workspaceId, brandId).then((d) => new Set(d.permissions ?? [])),
@@ -61,7 +65,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
 
   // Project access, Connections, Languages and Time zone are per brand, so they only show with a brand selected.
   const visible = can
-    ? TABS.filter((t) => (typeof t.needs === "string" ? can.has(t.needs) : t.needs.some((k) => can.has(k))) && (!["connections", "project", "languages", "timezone"].includes(t.key) || brandId))
+    ? TABS.filter((t) => (!t.needs || (typeof t.needs === "string" ? can.has(t.needs) : t.needs.some((k) => can.has(k)))) && (!["connections", "project", "languages", "timezone"].includes(t.key) || brandId))
     : [];
   // The tab lives in the URL (replace, not push) so a reload or a shared link lands on the same one, and a link to
   // another ?tab= (the sidebar's agents) switches it on this page too. Next syncs useSearchParams from native history.
@@ -144,6 +148,8 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
               <LanguagesTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit")} />
             ) : current.key === "timezone" ? (
               <TimeZoneTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit") || can!.has("commercial.manage")} />
+            ) : current.key === "account" ? (
+              <AccountTab workspaceId={workspaceId} digest={showDigest} problemNotices={can!.has("integrations.manage")} />
             ) : (
               <ConnectionsTab
                 key={brandId}
@@ -164,7 +170,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Settings">
-        Who works on this project and the workspace, what each role can do, who is waiting to join, which accounts this project has connected, which languages its agents write in, and its time zone and posting schedule.
+        Who works on this project and the workspace, what each role can do, who is waiting to join, which accounts this project has connected, which languages its agents write in, its time zone and posting schedule, and your own notifications.
       </PageHeader>
       {body}
     </div>

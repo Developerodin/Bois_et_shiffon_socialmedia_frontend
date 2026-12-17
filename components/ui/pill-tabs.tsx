@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useIndicator } from "@/components/ui/use-indicator";
 import { cn } from "@/lib/utils";
 
 /** How far in from a strip's edge the chosen tab is brought, and how wide the edge fade is. */
@@ -16,7 +17,8 @@ export type PillTab<K extends string> = { key: K; label: ReactNode };
  * chosen tab is brought into view by setting the strip's own `scrollLeft` (never `scrollIntoView`, which also scrolls
  * the page), and an edge fades only on a side that has more tabs past it (two 1 px sentinels, one IntersectionObserver). No
  * scrollbar: Windows draws a full bar under the pill even for a sub-pixel overflow; touch, trackpad, wheel and the
- * Arrow keys still scroll it, and the fade shows when tabs are past an edge.
+ * Arrow keys still scroll it, and the fade shows when tabs are past an edge. The white pill glides to the chosen tab (useIndicator);
+ * until it is placed (the server's HTML) the chosen tab draws it itself.
  */
 export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, label, size = "default" }: {
   tabs: readonly PillTab<K>[];
@@ -29,7 +31,8 @@ export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, la
   /** "sm": for a narrow panel's own tabs. */
   size?: "default" | "sm";
 }) {
-  const stripRef = useRef<HTMLDivElement>(null);
+  const { ref: stripRef, style: pill } = useIndicator<HTMLDivElement>(current, "box");
+  const pillPlaced = pill.opacity === 1;
   const startRef = useRef<HTMLSpanElement>(null);
   const endRef = useRef<HTMLSpanElement>(null);
   const tabRefs = useRef<Partial<Record<K, HTMLButtonElement | null>>>({});
@@ -104,6 +107,7 @@ export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, la
       style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
       className="relative flex max-w-full gap-1 self-start overflow-x-auto rounded-control bg-background p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
+      <span aria-hidden="true" className="slide-indicator pointer-events-none absolute left-0 top-0 rounded-inset bg-card ring-1 ring-inset ring-border [--slide-width:250ms]" style={pill} />
       {/* Sentinels: 1 px wide, their negative margin cancels the 4 px gap, so the tabs sit exactly as without them. */}
       <span ref={startRef} aria-hidden="true" data-edge="start" className="-mr-[5px] w-px shrink-0" />
       {tabs.map((t, i) => {
@@ -123,9 +127,10 @@ export function PillTabs<K extends string>({ tabs, current, onPick, idPrefix, la
             onClick={() => onPick(t.key)}
             onKeyDown={(e) => onKey(e, i)}
             className={cn(
-              "shrink-0 rounded-inset font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:min-h-11",
+              "relative shrink-0 rounded-inset font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:min-h-11",
               size === "sm" ? "px-2 py-1.5 text-xs" : "px-4 py-1.5 text-sm",
-              selected ? "bg-card ring-1 ring-inset ring-border text-foreground" : "text-muted-foreground hover:text-foreground",
+              selected ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+              selected && !pillPlaced && "bg-card ring-1 ring-inset ring-border",
             )}
           >
             {t.label}

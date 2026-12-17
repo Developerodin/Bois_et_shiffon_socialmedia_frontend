@@ -216,8 +216,6 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
           roleLabel={user.roleLabel}
           workspaces={workspaces}
           activeWorkspaceId={activeWorkspaceId}
-          digest={features.includes("digest")}
-          problemNotices={perms.includes("integrations.manage")}
         />
         </span>
       </div>
