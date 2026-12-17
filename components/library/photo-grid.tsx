@@ -4,6 +4,7 @@ import { memo } from "react";
 import { Check, Images, Loader2, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
+import { cn } from "@/lib/utils";
 import type { LibraryPhoto } from "@/shared";
 
 export type Source = "website" | "uploads";
@@ -29,38 +30,72 @@ const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4";
 type Props = { photos: LibraryPhoto[]; label: string; empty: { title: string; body: string } } & (
   | { mode: "browse"; onRemove?: (p: LibraryPhoto) => void; busyKey?: string | null }
   | { mode: "pick"; name: string; selected: string | null; onSelect: (key: string) => void }
+  | {
+      mode: "pickMany";
+      name: string;
+      /** The ticked keys, in the order they were ticked. */
+      ticked: readonly string[];
+      onToggle: (key: string) => void;
+      /** Keys already in the post. */
+      taken: readonly string[];
+      /** No more can be ticked; ticked ones can still be unticked. */
+      full: boolean;
+      /** Why this photo can't be used, or null. */
+      refuse?: (key: string) => string | null;
+    }
 );
 
-/** The library's photos as 4:5 tiles: to look at (and remove uploads), or to choose one with radios. Memoized so a confirm dialog opening above it doesn't re-render every tile. */
+/** The library's photos as 4:5 tiles: to look at (and remove uploads), or to choose one with radios or several with checkboxes. Memoized so a confirm dialog opening above it doesn't re-render every tile. */
 export const PhotoGrid = memo(function PhotoGrid(props: Props) {
   const { photos, label, empty } = props;
   if (photos.length === 0) return <EmptyState icon={Images} title={empty.title} description={empty.body} variant="bare" className="py-6" />;
 
-  if (props.mode === "pick") {
-    const { name, selected, onSelect } = props;
+  if (props.mode !== "browse") {
+    const { name } = props;
+    const many = props.mode === "pickMany" ? props : null;
+    const tile = (key: string) => {
+      if (props.mode === "pick") return { order: 0, checked: props.selected === key, why: null, off: false };
+      const order = props.ticked.indexOf(key) + 1;
+      const why = props.taken.includes(key) ? "In this post" : (props.refuse?.(key) ?? null);
+      return { order, checked: order > 0, why, off: why !== null || (props.full && order === 0) };
+    };
     return (
       <fieldset>
         <legend className="sr-only">{label}</legend>
         <div className={GRID}>
-          {photos.map((p) => (
-            // Chosen: the border and the check; the ring is for keyboard focus only (primary and ring are one colour).
-            <label
-              key={p.key}
-              className="cursor-pointer rounded-xl border-2 border-transparent ring-offset-2 ring-offset-background has-[:checked]:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
-            >
-              <input type="radio" name={name} value={p.key} checked={selected === p.key} onChange={() => onSelect(p.key)} className="peer sr-only" />
-              <span className="relative block aspect-[4/5]">
-                {/* eslint-disable-next-line @next/next/no-img-element -- signed storage links; next/image needs each host allowed */}
-                <img src={p.url} alt="" loading="lazy" className="size-full rounded-xl bg-muted object-cover" />
-                {selected === p.key ? (
-                  <span className="absolute right-2 top-2 inline-flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">
-                    <Check className="size-4" />
-                  </span>
-                ) : null}
-              </span>
-              <span title={p.title} className="block truncate px-1 py-2 text-center text-xs">{p.title}</span>
-            </label>
-          ))}
+          {photos.map((p) => {
+            const { order, checked, why, off } = tile(p.key);
+            return (
+              // Chosen: the border and the check; the ring is for keyboard focus only (primary and ring are one colour).
+              <label
+                key={p.key}
+                className={cn("cursor-pointer rounded-xl border-2 border-transparent ring-offset-2 ring-offset-background has-[:checked]:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring", off && "cursor-not-allowed")}
+              >
+                <input
+                  type={many ? "checkbox" : "radio"}
+                  name={name}
+                  value={p.key}
+                  checked={checked}
+                  disabled={off}
+                  onChange={() => (props.mode === "pick" ? props.onSelect(p.key) : props.onToggle(p.key))}
+                  className="peer sr-only"
+                />
+                <span className="relative block aspect-[4/5]">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- signed storage links; next/image needs each host allowed */}
+                  <img src={p.url} alt="" loading="lazy" className={cn("size-full rounded-xl bg-muted object-cover", off && "opacity-50")} />
+                  {checked ? (
+                    <span className={cn("absolute right-2 top-2 inline-flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground", many && "w-auto gap-0.5 px-1.5 text-xs font-medium tabular-nums")} aria-hidden="true">
+                      <Check className={many ? "size-3.5" : "size-4"} />
+                      {many ? order : null}
+                    </span>
+                  ) : null}
+                  {why ? <span className="absolute inset-x-2 bottom-2 rounded-badge bg-foreground/80 px-2 py-0.5 text-center text-xs text-background">{why}</span> : null}
+                </span>
+                <span title={p.title} className="block truncate px-1 py-2 text-center text-xs">{p.title}</span>
+                {many && checked ? <span className="sr-only">Number {order} to add</span> : null}
+              </label>
+            );
+          })}
         </div>
       </fieldset>
     );

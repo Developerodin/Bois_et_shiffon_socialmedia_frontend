@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { ArrowRight, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage } from "@/components/settings/api";
 import { ListSkeleton, LoadError } from "@/components/settings/shared";
+import { cn } from "@/lib/utils";
 import { libraryPhotos, siteLabel, type LibraryPhoto } from "@/shared";
-import { initialSource, libraryApi, pickUploads, withFallback } from "./api";
+import { initialSource, libraryApi, pickUploads, pictureCount, withFallback } from "./api";
 import { PhotoGrid, SourceSwitch, type Source } from "./photo-grid";
 import { PhotoFileInput, StatusLines } from "./upload-parts";
 import { useBrandLook } from "./use-brand-look";
@@ -27,15 +28,29 @@ type Props = {
   title?: string;
   /** Called with the chosen photo; the dialog closes after. */
   onUse: (photo: LibraryPhoto) => void;
+  /** Tick several instead, for a post with room for more than one; onUse isn't called then. */
+  several?: Several;
   children?: ReactNode;
 };
 
-/** Pick one photo from the brand's library (website photos or uploads), or upload a new one in place. */
+type Several = {
+  /** Keys already in the post. */
+  taken: readonly string[];
+  /** How many more fit. */
+  room: number;
+  /** Why the channel can't post this photo, or null. Keep it stable: the grid is memoized. */
+  refuse?: (key: string) => string | null;
+  /** Called once with every ticked photo, in the order ticked; the dialog closes after. */
+  onUse: (photos: LibraryPhoto[]) => void;
+};
+
+/** Pick one photo (or `several`) from the brand's library (website photos or uploads), or upload new ones in place. */
 export function LibraryPicker({ open, onOpenChange, children, ...rest }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* The body mounts with the dialog, so every opening starts from the passed selection. */}
-      <DialogContent className="max-w-3xl">
+      {/* A flex column for several: a grid row would keep the footer from sticking. */}
+      <DialogContent className={cn("max-w-3xl", rest.several && "flex flex-col")}>
         <PickerBody onOpenChange={onOpenChange} {...rest}>
           {children}
         </PickerBody>
@@ -44,26 +59,31 @@ export function LibraryPicker({ open, onOpenChange, children, ...rest }: Props) 
   );
 }
 
-function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, canUpload, title = "Choose a photo", onUse, children }: Omit<Props, "open">) {
+function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, canUpload, title = "Choose a photo", onUse, several, children }: Omit<Props, "open">) {
   const { view, failed, reload } = useBrandLook(workspaceId, brandId);
   const lib = useMemo(() => libraryPhotos(view), [view]);
   // Null until the owner picks a tab or uploads: until then it follows the selection and what the library holds.
   const [picked, setPicked] = useState<Source | null>(null);
   const [selected, setSelected] = useState<string | null>(selectedKey);
+  const [ticked, setTicked] = useState<string[]>([]);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
-  // The upload's own answer, so the photo can be used even if the library can't be read back (it won't refetch for 50 min).
-  const [uploaded, setUploaded] = useState<LibraryPhoto | null>(null);
+  // The uploads' own answers, so the photos can be used even if the library can't be read back (it won't refetch for 50 min).
+  const [uploaded, setUploaded] = useState<LibraryPhoto[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const source = picked ?? initialSource(lib, selectedKey ?? undefined);
-  const uploads = withFallback(lib.uploads, uploaded);
-  const chosen = [...lib.website, ...uploads].find((p) => p.key === selected);
+  const uploads = useMemo(() => uploaded.reduce<LibraryPhoto[]>(withFallback, lib.uploads), [lib, uploaded]);
+  const all = [...lib.website, ...uploads];
+  const chosen = all.find((p) => p.key === selected);
+  const chosenMany = ticked.flatMap((key) => all.find((p) => p.key === key) ?? []);
+  const left = several ? several.room - ticked.length : 1;
+  const toggle = useCallback((key: string) => setTicked((keys) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key])), []);
 
-  async function addFile(e: ChangeEvent<HTMLInputElement>) {
+  async function addFiles(e: ChangeEvent<HTMLInputElement>) {
     const input = e.currentTarget;
-    const { files, errors } = pickUploads(Array.from(input.files ?? []).slice(0, 1));
+    const { files, errors } = several ? pickUploads(Array.from(input.files ?? []), left) : pickUploads(Array.from(input.files ?? []).slice(0, 1));
     setStatus("");
     setError(errors.join(" "));
     if (files.length === 0) {
@@ -71,21 +91,34 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
       return;
     }
     setUploading(true);
-    setStatus("Uploading…");
+    let added = 0;
+    const refused: string[] = [];
+    let reason: string | null = null;
     try {
-      const { key, previewUrl } = await libraryApi.upload(workspaceId, brandId, files[0]);
-      setUploaded({ key, url: previewUrl, title: "Photo", kind: null });
-      setPicked("uploads");
-      setSelected(key);
-      await reload();
-      setStatus("Added 1 photo.");
+      // One by one, as the library page does.
+      for (const [i, file] of files.entries()) {
+        setStatus(several ? `Uploading ${i + 1} of ${files.length}…` : "Uploading…");
+        const { key, previewUrl } = await libraryApi.upload(workspaceId, brandId, file);
+        added += 1;
+        setUploaded((list) => [...list, { key, url: previewUrl, title: "Photo", kind: null }]);
+        setPicked("uploads");
+        const why = several?.refuse?.(key) ?? null;
+        if (why) {
+          reason = why;
+          refused.push(file.name);
+        } else if (several) toggle(key);
+        else setSelected(key);
+      }
     } catch (err) {
-      setStatus("");
-      setError(errorMessage(err));
-    } finally {
-      input.value = "";
-      setUploading(false);
+      // The first refusal stops the rest: they would be refused the same way.
+      errors.push(several ? `Not uploaded: ${files.slice(added).map((f) => f.name).join(", ")}. ${errorMessage(err)}` : errorMessage(err));
     }
+    if (reason) errors.push(`${reason}: ${refused.join(", ")} ${refused.length === 1 ? "is" : "are"} in your uploads but not selected.`);
+    setError(errors.join(" "));
+    if (added > 0) await reload();
+    setStatus(added === 0 ? "" : several ? `Uploaded ${pictureCount(added)}.` : "Added 1 photo.");
+    input.value = "";
+    setUploading(false);
   }
 
   return (
@@ -98,14 +131,15 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
           </div>
           {canUpload ? (
             <>
-              <PhotoFileInput ref={fileRef} onChange={addFile} />
-              <Button variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
+              <PhotoFileInput ref={fileRef} multiple={!!several} onChange={addFiles} />
+              <Button variant="outline" disabled={uploading || left <= 0} onClick={() => fileRef.current?.click()}>
                 <Upload aria-hidden="true" />
                 Upload new
               </Button>
             </>
           ) : null}
         </div>
+        {several ? <p className="text-sm font-medium">{several.taken.length} in this post · {several.room} more fit</p> : null}
         <StatusLines status={status} error={error} />
       </DialogHeader>
 
@@ -120,38 +154,75 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
               <span className="rounded-badge bg-muted px-2 py-0.5 text-xs text-muted-foreground">{siteLabel(view.website)}</span>
             </p>
           ) : null}
-          <div className="max-h-[60vh] overflow-y-auto p-2">
-            <PhotoGrid
-              mode="pick"
-              name="picker-photo"
-              label="Photos"
-              photos={source === "uploads" ? uploads : lib.website}
-              empty={EMPTY[source]}
-              selected={selected}
-              onSelect={setSelected}
-            />
+          {/* Several: on a phone the dialog scrolls alone; `relative` keeps the hidden checkboxes from stretching it. */}
+          <div className={cn("max-h-[60vh] overflow-y-auto p-2", several && "relative max-sm:max-h-none max-sm:overflow-visible")}>
+            {several ? (
+              <PhotoGrid
+                mode="pickMany"
+                name="picker-photo"
+                label="Photos"
+                photos={source === "uploads" ? uploads : lib.website}
+                empty={EMPTY[source]}
+                ticked={ticked}
+                onToggle={toggle}
+                taken={several.taken}
+                // Nothing new is ticked while files upload: their places are kept for them.
+                full={uploading || left <= 0}
+                refuse={several.refuse}
+              />
+            ) : (
+              <PhotoGrid
+                mode="pick"
+                name="picker-photo"
+                label="Photos"
+                photos={source === "uploads" ? uploads : lib.website}
+                empty={EMPTY[source]}
+                selected={selected}
+                onSelect={setSelected}
+              />
+            )}
           </div>
           {children}
         </div>
       )}
 
-      <DialogFooter className="items-center sm:justify-between">
-        <div className="min-w-0 text-sm">
-          <p className="truncate font-medium">{chosen ? chosen.title : "No photo selected"}</p>
-          <p className="text-muted-foreground">{selected ? "1 photo selected" : "Select a photo"}</p>
-        </div>
-        <Button
-          disabled={!chosen || uploading}
-          onClick={() => {
-            if (!chosen) return;
-            onUse(chosen);
-            onOpenChange(false);
-          }}
-        >
-          Use photo
-          <ArrowRight aria-hidden="true" />
-        </Button>
-      </DialogFooter>
+      {several ? (
+        <DialogFooter className="sticky bottom-0 z-10 -mx-6 -mb-6 flex-row items-center justify-between border-t border-border bg-card px-6 py-4 sm:-mx-8 sm:-mb-8 sm:justify-between sm:px-8">
+          <div aria-live="polite" className="min-w-0 text-sm">
+            <p className="font-medium">{chosenMany.length} of {several.room} selected</p>
+            {left <= 0 ? <p className="text-muted-foreground">No more fit. Untick one to choose another.</p> : null}
+          </div>
+          <Button
+            className="shrink-0"
+            disabled={chosenMany.length === 0 || uploading}
+            onClick={() => {
+              several.onUse(chosenMany);
+              onOpenChange(false);
+            }}
+          >
+            {chosenMany.length > 1 ? `Add ${pictureCount(chosenMany.length)}` : "Add picture"}
+            <ArrowRight aria-hidden="true" />
+          </Button>
+        </DialogFooter>
+      ) : (
+        <DialogFooter className="items-center sm:justify-between">
+          <div className="min-w-0 text-sm">
+            <p className="truncate font-medium">{chosen ? chosen.title : "No photo selected"}</p>
+            <p className="text-muted-foreground">{selected ? "1 photo selected" : "Select a photo"}</p>
+          </div>
+          <Button
+            disabled={!chosen || uploading}
+            onClick={() => {
+              if (!chosen) return;
+              onUse(chosen);
+              onOpenChange(false);
+            }}
+          >
+            Use photo
+            <ArrowRight aria-hidden="true" />
+          </Button>
+        </DialogFooter>
+      )}
     </>
   );
 }

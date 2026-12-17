@@ -5,10 +5,10 @@ import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from "lucide-react";
 import { LibraryPicker } from "@/components/library/library-picker";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { CHANNEL_SPEC, type SpecChannel } from "@/shared";
+import { CHANNEL_SPEC, type LibraryPhoto, type SpecChannel } from "@/shared";
 
 /** A change to the pictures, so the editor can move a carousel's slide notes with their pictures (they pair by position). */
-export type PictureOp = { kind: "move"; from: number; to: number } | { kind: "remove"; at: number } | { kind: "add"; /** The picture's signed link, for as long as the editor is open. */ url?: string; /** Its name in the library. */ title?: string };
+export type PictureOp = { kind: "move"; from: number; to: number } | { kind: "remove"; at: number } | { kind: "add"; /** The pictures added, with their signed links for as long as the editor is open. */ photos?: LibraryPhoto[] };
 
 /** The channel's pictures as CHANNEL_SPEC says it posts them, or null when it posts none (reels, stories, YouTube). */
 export function pictureSpec(channel: string) {
@@ -17,6 +17,7 @@ export function pictureSpec(channel: string) {
 }
 
 const isJpeg = (key: string) => /\.jpe?g$/i.test(key);
+const needsJpeg = (key: string) => (isJpeg(key) ? null : "Instagram needs a JPG");
 
 /**
  * Why these pictures can't be saved, checked before sending as the server checks them (saveDraft): no more than the
@@ -68,7 +69,13 @@ export function MediaManager({ channel, keys, previews, onChange, workspaceId, b
   const spec = pictureSpec(channel);
   const [picking, setPicking] = useState(false);
   if (!spec) return null;
-  const full = keys.length >= (most ?? spec.max);
+  const room = (most ?? spec.max) - keys.length;
+  const full = room <= 0;
+  // One change for all of them: onChange builds on `keys`, so a call per picture would keep only the last.
+  const add = (photos: LibraryPhoto[]) => {
+    const added = photos.filter((p) => !keys.includes(p.key));
+    if (added.length) onChange([...keys, ...added.map((p) => p.key)], { kind: "add", photos: added });
+  };
   const url = (k: string) => previews[k];
   return (
     <section aria-labelledby="ed-media-h" className="flex flex-col gap-2">
@@ -123,11 +130,9 @@ export function MediaManager({ channel, keys, previews, onChange, workspaceId, b
         open={picking}
         onOpenChange={setPicking}
         canUpload
-        title="Add a picture"
-        onUse={(photo) => {
-          if (keys.includes(photo.key)) return;
-          onChange([...keys, photo.key], { kind: "add", url: photo.url, title: photo.title });
-        }}
+        title={room > 1 ? "Add pictures" : "Add a picture"}
+        onUse={(photo) => add([photo])}
+        several={room > 1 ? { taken: keys, room, refuse: spec.types.includes("png") ? undefined : needsJpeg, onUse: add } : undefined}
       />
     </section>
   );
