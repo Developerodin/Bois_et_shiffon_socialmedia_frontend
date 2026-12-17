@@ -186,7 +186,8 @@ export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; a
                 <span key={message.title} className={cn("block", head.prev !== null && "wf-pipe-fade")}>{message.title}</span>
               </p>
             </div>
-            {message.detail && <p className="text-sm text-muted-foreground text-pretty">{message.detail}</p>}
+            {/* Announced too: from one review to the next the headline can stay the same, and no toast says the step ended. */}
+            {message.detail && <p role="status" className="text-sm text-muted-foreground text-pretty">{message.detail}</p>}
           </div>
         </div>
         {/* activity feed */}

@@ -59,6 +59,7 @@ export function AgentWatcher({ workspaceId, brandId }: { workspaceId: string; br
         // has since left the Overview gets those too; harmless there (the Overview ignores what it doesn't know).
         href: window.location.pathname === "/" ? `/${viewToSearch({ kind: "agent", key: r.key, runId: r.runId }, window.location.search, "/")}` : `/?agent=${encodeURIComponent(r.key)}&runId=${encodeURIComponent(r.runId)}`,
         tone: r.status === "done" ? "success" : "warning",
+        workflowId: r.workflowId,
       });
     }
     try {

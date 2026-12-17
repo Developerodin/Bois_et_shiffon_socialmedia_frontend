@@ -17,6 +17,8 @@ export type AgentSummary = {
     error?: string | null;
     /** A FAILED run that had nothing to do (a chained round with no posts left); older servers omit it. */
     nothingToDo?: boolean;
+    /** The content workflow it is a stage of; absent for a plain run, and from older servers. */
+    workflowId?: string;
   } | null;
 };
 

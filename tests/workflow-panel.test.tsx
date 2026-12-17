@@ -10,6 +10,7 @@ vi.mock("@/components/workspace/use-job", async (orig) => ({ ...(await orig<obje
 vi.mock("@/components/shell/use-plan-credits", () => ({ useRunPrice: () => null }));
 vi.mock("@/components/shell/brand-zone", async (orig) => ({ ...(await orig<object>()), useBrandTimes: () => ({ fmt: (d: string) => d }) }));
 
+import { clearToasts, currentToasts, toast } from "@/components/ui/toast";
 import { WorkflowDialog } from "@/components/workflow/workflow-panel";
 
 const plan = (over: Partial<WorkflowView> = {}): WorkflowView => ({
@@ -34,4 +35,21 @@ it("the plan's review says the post limit cut it, only when the server says so",
     expect(document.body.textContent).not.toContain("stopped at 30");
     cleanup();
   }
+});
+
+it("shows no toast of a workflow while its window is open; other toasts stay, and its own show again once closed", () => {
+  const done = (title: string, workflowId?: string) => toast({ title, tone: "success", workflowId });
+  const titles = () => currentToasts().map((t) => t.title);
+  clearToasts();
+  done("already up", "w1");
+  done("another workflow", "w2");
+  show(plan());
+  expect(titles()).toEqual(["another workflow"]);
+  done("during", "w1");
+  done("a plain run");
+  expect(titles()).toEqual(["another workflow", "a plain run"]);
+  cleanup();
+  done("after", "w1");
+  expect(titles()).toEqual(["another workflow", "a plain run", "after"]);
+  clearToasts();
 });

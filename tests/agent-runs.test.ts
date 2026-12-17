@@ -43,6 +43,11 @@ describe("finishedRuns", () => {
     ]);
   });
 
+  it("says which content workflow a run is a stage of", () => {
+    const next = agent("a", "1", "SUCCEEDED", T2);
+    expect(finishedRuns([agent("a", "1", "RUNNING")], [{ ...next, lastRun: { ...next.lastRun!, workflowId: "w1" } }], T1)[0]!.workflowId).toBe("w1");
+  });
+
   it("does not repeat a run that was already finished", () => {
     const done = [agent("a", "1", "SUCCEEDED", T2)];
     expect(finishedRuns(done, done, T1)).toEqual([]);

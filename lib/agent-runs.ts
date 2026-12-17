@@ -3,7 +3,7 @@ import type { AgentSummary } from "@/components/agents/api";
 /** A run that failed only because there was nothing to work on ("No ideas…", "Nothing to…"): not a problem. */
 export const nothingToDo = (a: AgentSummary | undefined) => a?.lastRun?.status === "FAILED" && /^(No |Nothing )/.test(a.lastRun.error ?? "");
 
-export type FinishedRun = { key: string; name: string; runId: string; status: "done" | "failed" | "idle"; error?: string };
+export type FinishedRun = { key: string; name: string; runId: string; status: "done" | "failed" | "idle"; error?: string; workflowId?: string };
 
 /** The newest finishedAt/startedAt among the runs: server time, so the browser's clock never decides what is new. */
 export function baselineOf(agents: readonly AgentSummary[]): string | null {
@@ -39,7 +39,7 @@ export function finishedRuns(prev: readonly AgentSummary[] | null, next: readonl
       if (!going(before.status)) continue;
     } else if (!(run.finishedAt && (baseline === null || run.finishedAt > baseline))) continue;
     const status = run.status === "SUCCEEDED" ? "done" : nothingToDo(a) ? "idle" : "failed";
-    out.push({ key: a.key, name: a.name, runId: run.id, status, ...(status === "failed" && run.error ? { error: run.error } : {}) });
+    out.push({ key: a.key, name: a.name, runId: run.id, status, ...(status === "failed" && run.error ? { error: run.error } : {}), ...(run.workflowId ? { workflowId: run.workflowId } : {}) });
   }
   return out;
 }

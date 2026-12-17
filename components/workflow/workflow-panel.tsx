@@ -12,6 +12,7 @@ import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { hushWorkflow } from "@/components/ui/toast";
 import { approveGate, approveIdeas, cancelWorkflow, retryWorkflow, useWorkflow, workflowUrl } from "@/components/workflow/api";
 import { PlanPostControls, type PlanEdit } from "@/components/workflow/plan-post-edit";
 import { WorkflowActivityFeed } from "@/components/workflow/workflow-activity-feed";
@@ -220,6 +221,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
   const cancelButton = useRef<HTMLButtonElement>(null);
   const confirming = useRef(false);
   const review = w?.review;
+  useEffect(() => hushWorkflow(workflowId), [workflowId]);
   // The ideas Scout recommends, ticked once when the review first arrives.
   useEffect(() => {
     if (review?.gate === "ideas" && kept === null) setKept(defaultKept(review.ideas, MAX_WORKFLOW_IDEAS));

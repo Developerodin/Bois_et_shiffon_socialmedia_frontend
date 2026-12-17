@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 export type ToastTone = "success" | "warning";
 type ToastAction = { label: string; onAction(): void };
-export type ToastInput = { title: string; detail?: string; /** An in-app path ("/..."); anything else is ignored. */ href?: string; tone: ToastTone; /** A button on the toast: pressing it runs the callback and dismisses the toast. */ action?: ToastAction; /** A second button, under the first (Undo under "Open Planner"); only with `action`. */ also?: ToastAction; /** How long it stays, in ms (default 10 s). */ ms?: number };
+export type ToastInput = { title: string; detail?: string; /** An in-app path ("/..."); anything else is ignored. */ href?: string; tone: ToastTone; /** A button on the toast: pressing it runs the callback and dismisses the toast. */ action?: ToastAction; /** A second button, under the first (Undo under "Open Planner"); only with `action`. */ also?: ToastAction; /** How long it stays, in ms (default 10 s). */ ms?: number; /** The content workflow it is about: not shown while that workflow's window is open. */ workflowId?: string };
 type Toast = ToastInput & { id: number };
 
 const MAX = 3;
@@ -16,11 +16,14 @@ const DISMISS_MS = 10_000;
 let toasts: readonly Toast[] = [];
 let nextId = 1;
 const listeners = new Set<() => void>();
+/** The workflow whose window is open (hushWorkflow). */
+let openWorkflow: string | null = null;
 const emit = () => listeners.forEach((l) => l());
 
 /** Show a toast (the newest three stay). Title, detail are plain text. */
 export function toast(t: ToastInput) {
   const id = nextId++;
+  if (t.workflowId && t.workflowId === openWorkflow) return id;
   toasts = [...toasts, { ...t, id }].slice(-MAX);
   emit();
   return id;
@@ -30,6 +33,20 @@ export const dismissToast = (id: number) => {
   toasts = toasts.filter((t) => t.id !== id);
   emit();
 };
+/**
+ * A workflow's window opened: its toasts go and no new ones show over it (the window says each step itself). Returns
+ * what its closing calls.
+ */
+export function hushWorkflow(workflowId: string) {
+  openWorkflow = workflowId;
+  if (toasts.some((t) => t.workflowId === workflowId)) {
+    toasts = toasts.filter((t) => t.workflowId !== workflowId);
+    emit();
+  }
+  return () => {
+    if (openWorkflow === workflowId) openWorkflow = null;
+  };
+}
 /** Remove every toast (the watcher does this when it goes: its toasts belong to the brand it watched). */
 export function clearToasts() {
   if (toasts.length === 0) return;
