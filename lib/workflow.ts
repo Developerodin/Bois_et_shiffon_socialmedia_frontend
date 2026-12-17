@@ -204,8 +204,10 @@ const WAITING_FOR: Partial<Record<WorkflowStage, readonly string[]>> = STAGE_WAI
  * charged again (server: retryIsPaid): Scout and the Planner always, and a carried-on ("brief" start) workflow's Brief
  * writer. ponytail: the server's Brief writer retry is free once one of its runs succeeded, which the view can't tell (it shows the
  * latest run only), so a price may show that isn't charged; never the other way round.
+ * Quality, free, when drafts wait for their check (w.unchecked) and the failed step, if any, has nothing left to write;
+ * never when it has none to check (the drafts left were blocked: a person's to fix).
  */
-export function retryTarget(w: Pick<WorkflowView, "status" | "stages" | "input"> & { posts?: WorkflowView["posts"] }): { stage: WorkflowStage; paid: boolean } | null {
+export function retryTarget(w: Pick<WorkflowView, "status" | "stages" | "input" | "unchecked"> & { posts?: WorkflowView["posts"] }): { stage: WorkflowStage; paid: boolean } | null {
   if (w.status !== "FAILED" && w.status !== "NEEDS_ATTENTION") return null;
   // A failed step is stale once a later step has run since (the stages are in order): one that didn't fail, or one
   // that failed with posts waiting for it while none wait for this one (the view shows latest runs only, no times).
@@ -215,7 +217,8 @@ export function retryTarget(w: Pick<WorkflowView, "status" | "stages" | "input">
   const stale = (s: WorkflowStageView, later: WorkflowStageView) =>
     later.state !== "idle" && (later.state !== "failed" || s.stage === "scout" || (waiting(s.stage) === false && waiting(later.stage) === true));
   const failed = runs.find((s, i) => s.state === "failed" && !runs.slice(i + 1).some((later) => stale(s, later)));
-  if (!failed) return null;
+  if (w.unchecked && (!failed || (failed.stage === "creator" && !w.posts?.BRIEF_READY))) return { stage: "quality", paid: false };
+  if (!failed || (failed.stage === "quality" && w.unchecked === 0)) return null;
   const paid = failed.stage === "scout" || failed.stage === "planner" || (failed.stage === "brief" && w.input.start === "brief");
   return { stage: failed.stage, paid };
 }

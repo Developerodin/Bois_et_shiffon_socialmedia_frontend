@@ -226,6 +226,27 @@ describe("a failed workflow's Try again", () => {
     expect(retryTarget({ ...wf("NEEDS_ATTENTION", stages({ planner: "completed", brief: "completed", creator: "failed", quality: "failed" })), posts: { DRAFT_REVIEW: 1 } })).toEqual({ stage: "creator", paid: false });
   });
 
+  it("offers Quality when drafts wait for their check and the failed step has nothing left to write", () => {
+    const failed = stages({ planner: "completed", brief: "completed", creator: "failed" });
+    const quality = { stage: "quality", paid: false };
+    expect(retryTarget({ ...wf("NEEDS_ATTENTION", failed), posts: { DRAFT_REVIEW: 2 }, unchecked: 2 })).toEqual(quality);
+    // The Creator was retried and had nothing to write; or no step failed (Quality's round ended before all were checked).
+    for (const creator of ["nothing-to-do", "completed"] as const) {
+      expect(retryTarget({ ...wf("NEEDS_ATTENTION", stages({ planner: "completed", brief: "completed", creator })), posts: { DRAFT_REVIEW: 2 }, unchecked: 2 })).toEqual(quality);
+    }
+    // Free on a carried-on workflow too, whose Brief writer is paid.
+    expect(retryTarget({ ...wf("NEEDS_ATTENTION", stages({ brief: "completed", creator: "failed" }), "brief"), posts: { DRAFT_REVIEW: 1 }, unchecked: 1 })).toEqual(quality);
+    // Briefs still wait: the Creator, and Quality follows it.
+    expect(retryTarget({ ...wf("NEEDS_ATTENTION", failed), posts: { BRIEF_READY: 1, DRAFT_REVIEW: 2 }, unchecked: 2 })).toEqual({ stage: "creator", paid: false });
+  });
+
+  it("never offers Quality with nothing to check: the drafts left were blocked", () => {
+    const done = { planner: "completed", brief: "completed", creator: "completed" } as const;
+    for (const quality of ["completed", "failed"] as const) {
+      expect(retryTarget({ ...wf("NEEDS_ATTENTION", stages({ ...done, quality })), posts: { DRAFT_REVIEW: 2 }, unchecked: 0 })).toBeNull();
+    }
+  });
+
   it("ignores stages this workflow doesn't run", () => {
     // A stale Scout run on a Planner start, a Planner on a carried-on workflow: never retried (the server refuses them).
     expect(retryTarget(wf("FAILED", stages({ scout: "failed" })))).toBeNull();

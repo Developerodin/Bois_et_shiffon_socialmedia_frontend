@@ -52,7 +52,7 @@ const END_NOTE: Partial<Record<WorkflowView["status"], string>> = {
   CANCELLED: "This workflow was cancelled. Drafts already written stay; posts not yet written were cancelled.",
 };
 
-/** Under a stopped workflow's failed step (retryTarget): what Try again does. A paid run's credits came back on failure
+/** Under a stopped workflow's failed or unfinished step (retryTarget): what Try again does. A paid run's credits came back on failure
  * (the stage's refunded: a free run, or one that delivered work, has none to give back). */
 const RETRY_NOTE = "Try again restarts that step; the steps after it follow. Or cancel the workflow.";
 const PAID_FAILED = "Its credits were given back.";
@@ -207,6 +207,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
   const workspaceId = workspaceIdOf(base);
   const planPrice = useRunPrice(canRun ? workspaceId : null, "planner");
   const retry = w ? retryTarget(w) : null;
+  const retryStage = retry && w?.stages.find((s) => s.stage === retry.stage);
   const retryPrice = useRunPrice(canRun && retry?.paid ? workspaceId : null, retry?.stage ?? "planner");
   const [busy, setBusy] = useState<"approve" | "cancel" | "retry" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -327,7 +328,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
 
         {retry ? (
           <div className="flex flex-col gap-1 text-sm">
-            <p className="font-medium">Failed step: {STAGE_NAME[retry.stage]}.{w.stages.find((s) => s.stage === retry.stage)?.refunded ? ` ${PAID_FAILED}` : ""}</p>
+            <p className="font-medium">{retryStage?.state === "failed" ? "Failed" : "Unfinished"} step: {STAGE_NAME[retry.stage]}.{retryStage?.refunded ? ` ${PAID_FAILED}` : ""}</p>
             {canRun && <p className="text-muted-foreground">{RETRY_NOTE}</p>}
             {holdsIdeas && <p className="text-muted-foreground">{HELD_IDEAS}</p>}
           </div>

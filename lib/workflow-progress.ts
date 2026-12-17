@@ -34,7 +34,8 @@ const waitsFor = (w: Pick<WorkflowView, "posts">, s: WorkflowStage) => (UNFINISH
  * Each of the five stages, in order, as the timeline shows it. Skipped: the workflow doesn't run it (runsStage). At a
  * gate the stages before it are done and the next one waits for you. A stage that runs in rounds (Brief writer,
  * Creator) with posts still waiting for it stays running while the workflow works, so the bar never fills and falls
- * back. Failed: the step Try again restarts (retryTarget); a failed run that a later step has since moved past is done.
+ * back. Failed: the step Try again restarts (retryTarget); a failed run that a later step has since moved past is done,
+ * as is one with no work left (Try again goes to Quality instead, or Quality has no draft left to check).
  * Needs attention without a failed step: the step the server stopped at (posts left waiting for it, else the last
  * step that ran: Scout found nothing, the Planner had nothing to plan).
  */
@@ -57,7 +58,7 @@ export function stageTimeline(w: WorkflowView): { stage: WorkflowStage; display:
     if (state === "running" || state === "queued") return "running";
     if (state === "failed") {
       if (retry?.stage === stage) return "failed";
-      return later(i).some((s) => stateOf(s) !== "idle") ? "done" : "failed";
+      return later(i).some((s) => stateOf(s) !== "idle" || s === retry?.stage) || (stage === "quality" && w.unchecked === 0) ? "done" : "failed";
     }
     if (state === "completed" || state === "nothing-to-do") return working && waitsFor(w, stage) ? "running" : "done";
     return "pending";

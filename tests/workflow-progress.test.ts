@@ -71,6 +71,13 @@ describe("the workflow's stage timeline", () => {
     expect(states(w)).toEqual(["done", "done", "done", "attention", "done"]);
   });
 
+  it("drafts left for Quality after a failed Creator: the Creator is done, Quality needs attention", () => {
+    const w = wf("NEEDS_ATTENTION", ["completed", "completed", "completed", "failed"], { posts: { DRAFT_REVIEW: 2 }, unchecked: 2 });
+    expect(states(w)).toEqual(["done", "done", "done", "done", "attention"]);
+    // Quality failed, and nothing is left for it to check: not a failure Try again can fix.
+    expect(states(wf("NEEDS_ATTENTION", ["completed", "completed", "completed", "completed", "failed"], { posts: { DRAFT_REVIEW: 1 }, unchecked: 0 }))[4]).toBe("attention");
+  });
+
   it("a cancelled workflow keeps what ran; the rest is not started", () => {
     expect(states(wf("CANCELLED", ["completed", "completed"]))).toEqual(["done", "done", "pending", "pending", "pending"]);
   });
