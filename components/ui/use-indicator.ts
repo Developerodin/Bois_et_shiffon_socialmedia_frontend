@@ -39,7 +39,7 @@ export function useIndicator<T extends HTMLElement>(current: string, shape: "und
     const box = ref.current;
     if (!box) return;
     const place = () => {
-      const hit = box.querySelector<HTMLElement>('[aria-current], [aria-selected="true"], [aria-checked="true"], input:checked');
+      const hit = box.querySelector<HTMLElement>('[aria-current], [aria-selected="true"], [aria-checked="true"], [aria-pressed="true"], input:checked');
       const on = hit instanceof HTMLInputElement ? hit.closest("label") : hit;
       if (!on?.offsetWidth) {
         placed.current = false;

@@ -8,6 +8,7 @@ import { DAY_YEAR } from "@/components/data/day-axis";
 import { ApiError, request } from "@/components/settings/api";
 import { useLoad } from "@/components/settings/shared";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
+import { useIndicator } from "@/components/ui/use-indicator";
 import { PageSection } from "@/components/ui/page-section";
 import { ScrollTable } from "@/components/ui/scroll-table";
 import { rangeQuery, type DateRange } from "@/lib/data-api";
@@ -166,6 +167,7 @@ export function AdsCampaignTable({ base, platform, range, syncedThrough = null, 
   const campaignPurchases = purchasesFormat(campaigns.map((c) => c.purchases));
   const reach = useReach(base, platform, range, syncedThrough);
   const uid = useId();
+  const { ref: filterRef, style: pill } = useIndicator<HTMLDivElement>(filter, "box");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const keyOf = (c: AdsCampaignDto) => `${c.platform}:${c.accountId}:${c.campaignId}:${c.currency}`;
   const setsOf = (c: AdsCampaignDto) => (platform === "META" ? c.adSets ?? [] : []);
@@ -182,7 +184,8 @@ export function AdsCampaignTable({ base, platform, range, syncedThrough = null, 
       className="pt-2"
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Which campaigns" className="inline-flex rounded-md border border-border p-0.5 text-xs">
+          <div ref={filterRef} role="group" aria-label="Which campaigns" className="relative inline-flex rounded-md border border-border p-0.5 text-xs">
+            <span aria-hidden="true" className="slide-indicator pointer-events-none absolute left-0 top-0 rounded-sm bg-muted [--slide-width:250ms]" style={pill} />
             {FILTERS.map((f) => (
               <button
                 key={f.value}
@@ -190,8 +193,9 @@ export function AdsCampaignTable({ base, platform, range, syncedThrough = null, 
                 aria-pressed={filter === f.value}
                 onClick={() => onFilter(f.value)}
                 className={cn(
-                  "rounded-sm px-2.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  filter === f.value ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                  "relative rounded-sm px-2.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  filter === f.value ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                  filter === f.value && pill.opacity !== 1 && "bg-muted",
                 )}
               >
                 {f.label}
