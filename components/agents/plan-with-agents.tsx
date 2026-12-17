@@ -63,7 +63,7 @@ function Radio({ name, checked, onChange, disabled, title, note }: { name: strin
  * 1. Where to post: each connected account, or a network that isn't connected (draft only, ticked on purpose).
  * 2. Products: brand posts (none), chosen products (locked: the agents use only these) or Scout's recommendations.
  * 3. Ideas: Scout finds fresh ones (you keep some before anything is planned), or your shortlisted and new ones; and
- *    optionally a campaign to plan for (the Planner plans its posts alongside the ideas).
+ *    optionally a campaign to plan for (every post is then for it).
  * 4. Schedule: the first day and how many posts each destination gets at most.
  * 5. Start: the summary and the price (Scout now and the Planner after you keep the ideas, or the Planner now).
  * The workflow then stops after each agent for one approval of its whole batch (ideas, plan, briefs); each post
@@ -292,7 +292,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
               <option value="">No campaign</option>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            <span className="text-xs text-muted-foreground">The Planner plans the campaign&rsquo;s posts alongside the ideas, within its dates.</span>
+            <span className="text-xs text-muted-foreground">Every post is for this campaign, the ideas&rsquo; posts too, and dated within its dates.</span>
           </label>
         )}
       </fieldset>
