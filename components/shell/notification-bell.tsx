@@ -8,10 +8,12 @@ import { notificationMeta, type NotificationDto } from "@/shared";
 import { setActiveContext } from "@/components/context/api";
 import { guardedNavigate, withdrawAgreement } from "@/components/context/unsaved";
 import { errorMessage } from "@/components/settings/api";
+import { Line } from "@/components/settings/settings-skeletons";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { NotificationItem, filterNotifications, groupByDay, type NotificationFilter } from "@/components/shell/notification-item";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { Bar, LoadingArea, Reveal } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { JOB_INTERVALS } from "@/components/workspace/use-job";
 import { useMediaQuery } from "@/lib/media-query";
@@ -375,29 +377,34 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2" onKeyDown={moveFocus}>
             {listError ? (
               <LoadFailed what="your notifications" message={listError} onRetry={() => load()} className="px-2 py-4" />
-            ) : list === null ? (
-              <NotificationSkeleton />
-            ) : shown.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-                <span aria-hidden="true" className="inline-flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                  <Bell className="size-5" strokeWidth={SHELL_STROKE} />
-                </span>
-                <p className="text-sm font-medium">{filter === "unread" && list.length ? "No unread notifications" : "You're all caught up."}</p>
-                <p className="text-sm text-muted-foreground">{filter === "unread" && list.length ? "Everything here has been read." : "Task updates, workflow news and alerts show here."}</p>
-              </div>
             ) : (
-              groupByDay(shown, now, zones.brand).map((g) => (
-                <section key={g.day} aria-label={g.day} className="pt-1">
-                  <h3 className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{g.day}</h3>
-                  <ul className="flex flex-col gap-1">
-                    {g.items.map((n) => (
-                      <li key={n.id}>
-                        <NotificationItem n={n} now={now} zones={zones} action={n.kind === "SEO_ALERT" && !dataOn ? null : actionOf(n)} onOpen={(x) => void openOne(x)} />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))
+              // In the panel, not the bell: each opening reads the list again, so each one fades in.
+              <Reveal loading={list === null}>
+                {list === null ? (
+                  <NotificationSkeleton />
+                ) : shown.length === 0 ? (
+                  <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+                    <span aria-hidden="true" className="inline-flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                      <Bell className="size-5" strokeWidth={SHELL_STROKE} />
+                    </span>
+                    <p className="text-sm font-medium">{filter === "unread" && list.length ? "No unread notifications" : "You're all caught up."}</p>
+                    <p className="text-sm text-muted-foreground">{filter === "unread" && list.length ? "Everything here has been read." : "Task updates, workflow news and alerts show here."}</p>
+                  </div>
+                ) : (
+                  groupByDay(shown, now, zones.brand).map((g) => (
+                    <section key={g.day} aria-label={g.day} className="pt-1">
+                      <h3 className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{g.day}</h3>
+                      <ul className="flex flex-col gap-1">
+                        {g.items.map((n) => (
+                          <li key={n.id}>
+                            <NotificationItem n={n} now={now} zones={zones} action={n.kind === "SEO_ALERT" && !dataOn ? null : actionOf(n)} onOpen={(x) => void openOne(x)} />
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))
+                )}
+              </Reveal>
             )}
             {list && cursor && filter === "all" ? (
               <div className="px-2 pt-2">
@@ -419,19 +426,19 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   );
 }
 
-/** Three grey rows while the list loads. */
-function NotificationSkeleton() {
-  return (
-    <div role="status" aria-label="Loading notifications" className="flex flex-col gap-1 pt-2">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="flex items-start gap-3 px-3 py-2.5">
-          <span className="size-9 shrink-0 rounded-full bg-muted motion-safe:animate-pulse" />
-          <span className="flex flex-1 flex-col gap-2 pt-1">
-            <span className="h-3.5 w-3/4 rounded bg-muted motion-safe:animate-pulse" />
-            <span className="h-3 w-1/2 rounded bg-muted motion-safe:animate-pulse" />
-          </span>
+/** Three rows under a day while the list loads, as NotificationItem draws them. */
+const NotificationSkeleton = () => (
+  <LoadingArea label="Loading notifications" className="flex flex-col gap-1 pt-1">
+    <div className="px-2 pt-2"><Line w="w-12" h="h-4" /></div>
+    {[0, 1, 2].map((i) => (
+      <div key={i} className="flex items-start gap-3 px-3 py-2.5">
+        <Bar className="mt-0.5 size-9 rounded-full" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <Line w="w-3/4" />
+          <Line w="w-full" />
+          <div className="mt-0.5"><Line w="w-20" h="h-4" /></div>
         </div>
-      ))}
-    </div>
-  );
-}
+      </div>
+    ))}
+  </LoadingArea>
+);

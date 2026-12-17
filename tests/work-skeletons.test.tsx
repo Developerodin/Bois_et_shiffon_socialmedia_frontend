@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 
@@ -26,6 +26,7 @@ import { ConnectionsTab } from "@/components/settings/connections-tab";
 import { FeaturesProvider } from "@/components/shell/features";
 import { ProjectsPage } from "@/components/tasks/project-list";
 import { ProjectView } from "@/components/tasks/project-view";
+import { NotificationBell } from "@/components/shell/notification-bell";
 import { TaskView } from "@/components/tasks/task-view";
 import { TasksPage } from "@/components/tasks/tasks-page";
 import ShellLoading from "@/app/(shell)/loading";
@@ -268,5 +269,19 @@ describe("the admin console", () => {
       at.path = path;
       expect(body(page(part))).toBe(body(page(<AdminRouteLoading />)));
     }
+  });
+});
+
+describe("the notifications panel", () => {
+  it("says once that it loads, then reveals the list", async () => {
+    let send: (page: unknown) => void = () => {};
+    m.request.mockImplementation((url: string) => (url.includes("/notifications") && !url.includes("count") ? new Promise((r) => (send = r)) : pending()));
+    render(on(<NotificationBell workspaceId="w" brandId={b} />));
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+    expect(said()).toEqual(["Loading notifications"]);
+    send({ notifications: [], nextCursor: null, unread: 0 });
+    await settle();
+    expect(screen.getByText("You're all caught up.").closest(".skeleton-reveal")).toBeTruthy();
   });
 });

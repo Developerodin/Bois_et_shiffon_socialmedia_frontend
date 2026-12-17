@@ -6,9 +6,10 @@ const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8")
 
 describe("agents, photoshoot and studio pages", () => {
   it("agent loading placeholders are grey, not card-coloured", () => {
-    const line = read("components/agents/agents-board.tsx").split("\n").find((l) => l.includes("animate-pulse")) ?? "";
-    expect(line).toContain("bg-border");
-    expect(line).not.toContain("bg-card");
+    // Drawn with the app's one grey Bar, never a pulse of their own.
+    expect(read("components/agents/agents-board.tsx")).toContain("<AgentTilesLoading />");
+    expect(read("components/agents/agents-skeleton.tsx")).toContain("<Bar ");
+    expect(read("components/agents/agents-board.tsx")).not.toContain("animate-pulse");
   });
   it("the shoot summary is headed plainly", () => {
     const s = read("components/photoshoot/shoot-detail.tsx");
