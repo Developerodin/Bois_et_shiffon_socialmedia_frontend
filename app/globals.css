@@ -410,6 +410,17 @@
   .menu-motion[data-state="closed"] { animation-duration: 80ms; }
 }
 
+/* The same on a native popover (the credits box), which has no data-state. Where a browser can't hold it on screen while
+   it fades (allow-discrete), the whole transition is dropped and it closes at once. */
+.popover-motion { opacity: 0; transform: scale(var(--menu-to, 0.98)); transition: opacity 100ms ease-out, transform 100ms ease-out, display 100ms allow-discrete, overlay 100ms allow-discrete; }
+.popover-motion:popover-open { opacity: 1; transform: none; animation: menu-in 150ms cubic-bezier(0.22, 1, 0.36, 1); }
+.popover-motion:not(:popover-open) { pointer-events: none; }
+.popover-motion[data-instant] { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .popover-motion { --menu-from: 1; --menu-to: 1; transition-duration: 80ms; }
+  .popover-motion:popover-open { animation-duration: 100ms; }
+}
+
 /* The top bar's search (components/shell/search-box.tsx): the panel is laid out at full size over its button, and a mask
    opens from the button's outline (--search-from) to 40 px past the panel, so its shadow is never cut. data-keys: Ctrl K,
    used often, so quicker. data-fade: no button to unfold from, a result was picked, or the dim layer behind. */

@@ -159,7 +159,7 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
             }
           }}
           className={cn("border-t border-border bg-background", logsOpen ? "block" : "hidden")}>
-          <div className="max-h-[38vh] overflow-hidden px-4 py-2 sm:px-6">{logsOpen && <AgentLog key={brandId} workspaceId={workspaceId} brandId={brandId} compact />}</div>
+          <div className="review-fade-in max-h-[38vh] overflow-hidden px-4 py-2 sm:px-6">{logsOpen && <AgentLog key={brandId} workspaceId={workspaceId} brandId={brandId} compact />}</div>
         </div>
       )}
     </div>

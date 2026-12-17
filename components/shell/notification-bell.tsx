@@ -20,6 +20,7 @@ import { useMediaQuery } from "@/lib/media-query";
 import { UntilHydrated } from "@/components/shell/until-hydrated";
 import { brandBase, listsCare, notificationsApi, onTasksChanged } from "@/lib/tasks-api";
 import { badgeLabel } from "@/lib/badge-label";
+import { focusTaken } from "@/lib/menu-motion";
 import { cn } from "@/lib/utils";
 import { navigate, samePage, taskHref } from "@/lib/workspace-view";
 
@@ -62,9 +63,9 @@ const GAP = 8; // between the bell and the panel, and the panel and the viewport
 const WIDTH = 380;
 const MAX_HEIGHT = 560;
 
-/** Where the popover sits: right-aligned to the bell, inside the viewport, at most 560 px tall. */
-export function popoverPlacement(bell: { bottom: number; right: number }, viewport: { width: number; height: number }): CSSProperties {
-  const width = Math.min(WIDTH, viewport.width - 2 * GAP);
+/** Where the popover sits: right-aligned to the bell, inside the viewport, at most 560 px tall. The credits box uses it too (`wide`). */
+export function popoverPlacement(bell: { bottom: number; right: number }, viewport: { width: number; height: number }, wide = WIDTH): CSSProperties {
+  const width = Math.min(wide, viewport.width - 2 * GAP);
   const right = Math.min(Math.max(GAP, viewport.width - bell.right), viewport.width - width - GAP);
   const top = bell.bottom + GAP;
   return { position: "fixed", top, right, width, maxHeight: Math.max(200, Math.min(MAX_HEIGHT, viewport.height - top - GAP)) };
@@ -101,6 +102,8 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   const bellRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const pointerOutside = useRef(false);
+  // A notice was opened: its peek may open while the panel still fades, and gives focus back to what has it then.
+  const leaving = useRef(false);
   const [count, setCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<NotificationDto[] | null>(null);
@@ -139,6 +142,12 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
       off();
     };
   }, [refresh]);
+
+  useEffect(() => {
+    if (open || !leaving.current) return;
+    leaving.current = false;
+    bellRef.current?.focus();
+  }, [open]);
 
   // Kept under the bell while open: a resize or a page scroll moves the bell (the panel's own scroll doesn't).
   useLayoutEffect(() => {
@@ -253,6 +262,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
     const href = group || !n.taskId ? target : taskHref(pathname, window.location.search, n.taskId);
     // Leaving this page for /tasks: ask about unsaved work here (a page with a peek asks itself when its URL changes).
     const go = () => {
+      leaving.current = true;
       setOpen(false);
       navigate(router, href, pathname);
     };
@@ -299,6 +309,9 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
       onOpenChange={(o) => {
         setOpen(o);
         if (o) {
+          // Opened again while it still fades: Radix moves focus in only when the panel is new.
+          pointerOutside.current = false;
+          panelRef.current?.focus();
           setFilter("all");
           load();
         }
@@ -313,16 +326,17 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
           style={narrow ? undefined : place}
           onKeyDown={keepTab}
           // Radix skips returning focus once focus has visited the bell (Shift+Tab), so do it here: back to the bell,
-          // unless the panel closed because someone clicked elsewhere on the page.
-          onPointerDownOutside={() => (pointerOutside.current = true)}
+          // unless the panel closed because someone clicked elsewhere on the page, or something else took focus meanwhile.
+          onPointerDownOutside={(e) => (pointerOutside.current = !bellRef.current?.contains(e.target as Node))}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
-            if (!pointerOutside.current) bellRef.current?.focus();
+            if (!pointerOutside.current && !focusTaken()) bellRef.current?.focus();
             pointerOutside.current = false;
           }}
           className={cn(
-            "z-50 flex flex-col overflow-hidden bg-popover text-popover-foreground outline-none",
-            narrow ? "fixed inset-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "rounded-2xl border border-border shadow-lg",
+            "menu-motion z-50 flex origin-top-right flex-col overflow-hidden bg-popover text-popover-foreground outline-none",
+            // Full screen: a fade only.
+            narrow ? "fixed inset-0 [--menu-from:1] [--menu-to:1] pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "rounded-2xl border border-border shadow-lg",
           )}
         >
           <div className="flex items-center gap-2 border-b border-border px-4 pb-2 pt-3">
