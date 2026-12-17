@@ -54,6 +54,7 @@ export function ManualPublishingState({ base, channel, icon, status }: { base: s
 export function ManualCard({ channel, icon, status, aside }: { channel: ManualChannel; icon: Icon; status?: ReactNode; aside?: ReactNode }) {
   return (
     <AnalyticsEmptyState
+      still
       icon={icon}
       status={status}
       title={`${channel.label} is published by hand`}
