@@ -30,7 +30,7 @@ export function DateRangeBars({ className }: { className?: string }) {
   return (
     <div className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1.5", className)}>
       <Strip words={CHOICES.map((c) => c.label)} />
-      <span className="text-sm"><Bar>3 – 30 Nov 2026</Bar></span>
+      <span className="text-sm"><Bar>30 Nov – 27 Dec 2026</Bar></span>
     </div>
   );
 }

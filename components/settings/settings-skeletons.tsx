@@ -93,7 +93,7 @@ export const Control = ({ className, w = "w-12" }: { className?: string; w?: str
     <Bar className={cn("h-2.5 shrink", w)} />
   </div>
 );
-const Field = ({ className, w = "w-24" }: { className?: string; w?: string }) => <Control className={cn("justify-start", className)} w={w} />;
+export const Field = ({ className, w = "w-24" }: { className?: string; w?: string }) => <Control className={cn("justify-start", className)} w={w} />;
 
 export const Badge = ({ w = "w-16" }: { w?: string }) => <Bar className={cn("h-[22px]", w)} />;
 
@@ -106,7 +106,7 @@ export const Two = ({ a = "w-40", b = "w-28" }: { a?: string; b?: string }) => (
 );
 
 /** A label (and its hint) over a field. */
-const Labelled = ({ w, hint, className, children }: { w: string; hint?: boolean; className?: string; children: ReactNode }) => (
+export const Labelled = ({ w, hint, className, children }: { w: string; hint?: boolean; className?: string; children: ReactNode }) => (
   <div className={cn("flex flex-col gap-1.5", className)}>
     <Line w={w} />
     {hint ? <Line w="w-72" h="h-4" /> : null}

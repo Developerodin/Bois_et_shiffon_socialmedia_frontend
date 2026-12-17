@@ -2,6 +2,8 @@
 
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { focusSectionHeading, PageSection } from "@/components/ui/page-section";
+import { LoadingArea, useReveal } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 export { ListRow } from "@/components/ui/list-row";
 
@@ -22,12 +24,25 @@ export function ListDetail({ list, detail, placeholder }: { list: ReactNode; det
   );
 }
 
-/** The list pane: a PageSection whose rows run edge to edge, with an optional block (a small form) above them. */
-export function ListCard({ id, title, description, top, children }: { id: string; title: string; description?: ReactNode; top?: ReactNode; children: ReactNode }) {
+/** What a ListCard shows until its rows are in: the status it says, and one row in grey bars (three are drawn). */
+export type ListLoading = { label: string; row: ReactNode };
+
+/**
+ * The list pane: a PageSection whose rows run edge to edge, with an optional block (a small form) above them. Keep it
+ * mounted from `loading` to its rows: the card stays and only the rows fade in where the bars were.
+ */
+export function ListCard({ id, title, description, top, loading, children }: { id: string; title: string; description?: ReactNode; top?: ReactNode; loading?: ListLoading; children?: ReactNode }) {
+  const reveal = useReveal(!!loading);
   return (
     <PageSection id={id} title={title} description={description} className="px-0 py-2">
       {top ? <div className="px-5 pb-3 pt-1">{top}</div> : null}
-      <ul className="flex flex-col">{children}</ul>
+      {loading ? (
+        <LoadingArea label={loading.label}>
+          {[0, 1, 2].map((r) => <div key={r} className="flex flex-col gap-1 px-5 py-3 pointer-coarse:py-3.5">{loading.row}</div>)}
+        </LoadingArea>
+      ) : (
+        <ul className={cn("flex flex-col", reveal)}>{children}</ul>
+      )}
     </PageSection>
   );
 }

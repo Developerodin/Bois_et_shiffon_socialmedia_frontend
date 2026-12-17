@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { crmAccess, type CrmAccess, type CrmTab } from "@/components/crm/crm-link";
+import { CRM_TAB_LABEL, crmAccess, type CrmAccess, type CrmTab } from "@/components/crm/crm-link";
 import { CustomersTab } from "@/components/crm/customers/customers-tab";
 import { FollowUpsTab } from "@/components/crm/follow-ups/follow-ups-tab";
 import { PipelineTab } from "@/components/crm/pipeline/pipeline-tab";
@@ -11,7 +11,6 @@ import { PillTabs } from "@/components/ui/pill-tabs";
 import { navFor } from "@/lib/nav";
 
 export type { CrmTab };
-export const CRM_TAB_LABEL: Record<CrmTab, string> = { "follow-ups": "Follow-ups", customers: "Customers", pipeline: "Pipeline", quotes: "Quotes" };
 
 /** The tabs a role sees on /crm, in page order (Decision 17): Follow-ups needs inbox.read, the others crm.manage. */
 export function crmTabs(access: Pick<CrmAccess, "manage" | "inbox">): CrmTab[] {

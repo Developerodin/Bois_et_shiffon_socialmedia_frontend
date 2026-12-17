@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Plus, Users } from "lucide-react";
 import { CRM_LIMITS, type CompanyDto, type CustomerDto, type CustomerRow } from "@/shared";
 import { crmApi, identityConflict, type ManualIdentity } from "@/components/crm/api";
 import type { CrmAccess } from "@/components/crm/crm-link";
+import { CUSTOMERS, CUSTOMERS_INTRO, DetailLoading } from "@/components/crm/crm-skeletons";
 import { CompaniesView } from "@/components/crm/customers/companies";
 import { CustomerFieldInputs, CustomerPage, draftOf, fieldsBody, type FieldsDraft } from "@/components/crm/customers/customer-page";
 import { ClashNotice, type Clash } from "@/components/crm/customers/identities";
@@ -13,7 +14,7 @@ import { useOwners, type Owner } from "@/components/crm/customers/people";
 import { searchResults, useCustomerSearch } from "@/components/crm/customers/search";
 import { errorMessage } from "@/components/settings/api";
 import { useBrandTimes } from "@/components/shell/brand-zone";
-import { ListSkeleton, useLoad } from "@/components/settings/shared";
+import { useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -49,7 +50,11 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
   const [typed, setTyped] = useState("");
   const search = useCustomerSearch(w, b, typed);
   const [creating, setCreating] = useState(false);
-  const [view, setView] = useState<"customers" | "companies">("customers");
+  const params = useSearchParams();
+  const urlCustomer = params.get("customer");
+  const urlCompany = params.get("company");
+  // A ?company= link opens on that view from the first frame, so it has one skeleton.
+  const [view, setView] = useState<"customers" | "companies">(urlCompany && !urlCustomer ? "companies" : "customers");
   const [creatingCompany, setCreatingCompany] = useState(false);
   const { selected, open, closed, ids } = useListSelection({ item: "customer", list: "customers-list", emptyHeadingId: "customers-empty-h" });
 
@@ -97,13 +102,11 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
   const show = (id: string) => (setCreating(false), setView("customers"), open(id, "always"));
 
   // A link from another tab (?customer=<id>): open it once per link, then the list's own clicks decide.
-  const params = useSearchParams();
-  const urlCustomer = params.get("customer");
-  const urlCompany = params.get("company");
   const handled = useRef<string | null>(null);
   // After the list is in: the customer's heading has to be on the page to take focus.
   const listed = rows !== null || failed;
-  useEffect(() => {
+  // A layout effect: no frame with the empty pane between the customer's skeleton here and its own.
+  useLayoutEffect(() => {
     if (!urlCustomer || !listed || handled.current === urlCustomer) return;
     handled.current = urlCustomer;
     setCreating(false);
@@ -114,7 +117,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
   // `pendingCompany` clears, so switching to Customers and back doesn't open it again. With ?customer= too, the
   // customer wins (the more specific link) and ?company= is ignored.
   const handledCompany = useRef<string | null>(null);
-  const [pendingCompany, setPendingCompany] = useState<string | null>(null);
+  const [pendingCompany, setPendingCompany] = useState(view === "companies" ? urlCompany : null);
   const clearPendingCompany = useCallback(() => setPendingCompany(null), []);
   useEffect(() => {
     if (!urlCompany || urlCustomer || handledCompany.current === urlCompany) return;
@@ -212,8 +215,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
     );
   else if (failed)
     body = <LoadFailed what="the customers" onRetry={load} />;
-  else if (!rows) body = <ListSkeleton label="Loading customers" rows={3} />;
-  else if (!rows.length && !creating)
+  else if (rows && !rows.length && !creating)
     body = (
       <EmptyState
         icon={Users}
@@ -226,7 +228,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
     body = (
       <ListDetail
         list={
-          <ListCard id={ids.list} title={searching ? "Search results" : "All customers"} description={searching ? undefined : "Latest activity first"} top={searchBox}>
+          <ListCard id={ids.list} title={searching ? "Search results" : CUSTOMERS.list.title} description={searching ? undefined : CUSTOMERS.list.description} top={rows ? searchBox : CUSTOMERS.list.top} loading={rows ? undefined : CUSTOMERS.list.loading}>
             {(shown ?? []).map((c) => (
               <ListRow key={c.id} selected={!creating && c.id === selected} onSelect={() => (setCreating(false), open(c.id))} className="flex-col gap-1">
                 <span className="w-full truncate font-medium">{c.displayName}</span>
@@ -258,7 +260,9 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
           </ListCard>
         }
         detail={
-          creating ? (
+          !rows ? (
+            urlCustomer ? <DetailLoading kind="customer" /> : null
+          ) : creating ? (
             <NewCustomer
               w={w}
               b={b}
@@ -277,6 +281,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
               b={b}
               id={selected}
               name={current?.displayName ?? null}
+              about={current}
               companies={companies}
               onCompany={(c) => setAdded((l) => [c, ...l])}
               owners={owners}
@@ -292,14 +297,14 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
             />
           ) : null
         }
-        placeholder={<EmptyState variant="card" icon={Users} title="No customer open" description="Pick a customer to see their details, notes and quotes, or add a new one." />}
+        placeholder={<EmptyState variant="card" {...CUSTOMERS.placeholder} />}
       />
     );
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-prose text-sm text-muted-foreground">The people the business sells to: contact details, the team&rsquo;s notes, and their quotes.</p>
+        <p className="max-w-prose text-sm text-muted-foreground">{CUSTOMERS_INTRO}</p>
         {view === "customers" ? newCustomer : newCompany}
       </div>
       {viewSwitch}

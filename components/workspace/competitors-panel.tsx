@@ -7,7 +7,9 @@ import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useReveal } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { AuditSkeleton, COMPETITOR_ROW, CompetitorHead, CompetitorsSkeleton, SCORE_CELLS, SCORES } from "@/components/workspace/competitors-skeletons";
 import { LoadFailed } from "@/components/workspace/content-panels";
 import { ScoreRing, scoreTone } from "@/components/workspace/score-ring";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
@@ -119,19 +121,6 @@ function FreshAudit({ base, c, credits, onDone, compact }: { base: string; c: Co
     </span>
   );
 }
-
-const SCORES = [
-  ["performance", "Perf.", "Performance"],
-  ["accessibility", "A11y", "Accessibility"],
-  ["bestPractices", "Best pr.", "Best practices"],
-  ["seo", "SEO", "SEO"],
-] as const;
-
-/**
- * The row's columns from 48rem of panel width (a container query, since the assistant panel and the peek change the
- * room): competitor | AI mentions | four scores | checked | actions. Narrower, a row is a two-line card.
- */
-const COLS = "@3xl:grid-cols-[minmax(0,1fr)_3.5rem_repeat(4,4.25rem)_7.5rem_6rem]";
 
 /** One score as a chip: a dot in the score's colour plus the number; the label shows on the phone card, else in the header. */
 function ScoreChip({ value, short, long }: { value: number | null; short: string; long: string }) {
@@ -263,6 +252,7 @@ export function CompetitorsPanel({ base, canRun, onOpen, onFind }: { base: strin
   const [site, setSite] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState<{ id: string; message: string } | null>(null);
+  const reveal = useReveal(!data);
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -291,7 +281,7 @@ export function CompetitorsPanel({ base, canRun, onOpen, onFind }: { base: strin
     }
   }
 
-  if (!data) return failed ? <LoadFailed what="competitors" onRetry={() => void reload()} className="p-4" /> : <p className="p-4 text-sm text-muted-foreground">Loading competitors…</p>;
+  if (!data) return failed ? <LoadFailed what="competitors" onRetry={() => void reload()} className="p-4" /> : <CompetitorsSkeleton canRun={canRun} />;
   const few = data.competitors.length > 0 && data.competitors.length < FEW;
   // Sent only to someone who may run audits (agents.run); everything that spends credits needs it too.
   const credits = canRun ? data.credits : undefined;
@@ -359,21 +349,12 @@ export function CompetitorsPanel({ base, canRun, onOpen, onFind }: { base: strin
         </div>
       ) : (
         <>
-          {/* Column labels for sighted readers; each chip and cell names itself for screen readers. Sticks as the page scrolls. */}
-          <div aria-hidden="true" className={cn("sticky top-0 z-10 hidden gap-x-3 border-b border-border bg-card px-4 py-2 text-xs font-medium text-muted-foreground @3xl:grid", COLS)}>
-            <span>Competitor</span>
-            <span>AI</span>
-            {SCORES.map(([key, short]) => (
-              <span key={key}>{short}</span>
-            ))}
-            <span>Checked</span>
-            <span />
-          </div>
-          <ul className="divide-y divide-border">
+          <CompetitorHead />
+          <ul className={cn("divide-y divide-border", reveal)}>
             {data.competitors.map((c) => {
               const status = rowStatus(c, times.zones);
               return (
-                <li key={c.id} className={cn("relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 hover:bg-muted/50", COLS)}>
+                <li key={c.id} className={cn(COMPETITOR_ROW, "hover:bg-muted/50")}>
                   {/* The name's button covers the row (after:inset-0), so the whole row opens the peek; the actions sit above it. */}
                   <button
                     type="button"
@@ -393,7 +374,7 @@ export function CompetitorsPanel({ base, canRun, onOpen, onFind }: { base: strin
                         <span className="sr-only">Named by AI in {c.aiMentions} of your questions</span>
                       </span>
                     )}
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 @3xl:col-span-4 @3xl:col-start-3 @3xl:row-start-1 @3xl:grid @3xl:grid-cols-subgrid">
+                    <div className={SCORE_CELLS}>
                       {status.kind === "scores" ? (
                         <>
                           {SCORES.map(([key, short, long]) => (
@@ -464,10 +445,11 @@ export function CompetitorsPanel({ base, canRun, onOpen, onFind }: { base: strin
 
 /**
  * The audit shown for a competitor, in full (the list sends only its scores). Read once per audit: again only when the
- * list shows another audit for it (its id changes), never on the list's poll. `retry` reads again after a failure.
+ * list shows another audit for it (its id changes), never on the list's poll; the one on screen stays until the new one
+ * is in. `retry` reads again after a failure.
  */
 function useFullAudit(base: string, competitorId: string, auditId: string | null) {
-  const [got, setGot] = useState<{ id: string; audit: CompetitorAudit | null } | null>(null);
+  const [got, setGot] = useState<CompetitorAudit | null>(null);
   const [failedId, setFailedId] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -476,7 +458,7 @@ function useFullAudit(base: string, competitorId: string, auditId: string | null
     request<{ audit: CompetitorAudit | null }>(`${base}/competitors/${encodeURIComponent(competitorId)}/audit`).then(
       (r) => {
         if (!alive) return;
-        setGot({ id: auditId, audit: r.audit });
+        setGot(r.audit);
         setFailedId(null);
       },
       () => alive && setFailedId(auditId),
@@ -486,7 +468,7 @@ function useFullAudit(base: string, competitorId: string, auditId: string | null
     };
   }, [base, competitorId, auditId, attempt]);
   return {
-    full: got && got.id === auditId ? got.audit : null,
+    full: auditId && failedId !== auditId ? got : null,
     failed: !!auditId && failedId === auditId,
     retry: useCallback(() => setAttempt((n) => n + 1), []),
   };
@@ -505,10 +487,11 @@ export function CompetitorView({ base, canRun, id, onLoaded }: { base: string; c
   const detail = useFullAudit(base, id, summary?.id ?? null);
   const a = detail.full;
   const approach = readApproach(a?.approach);
+  const reveal = useReveal(!a);
   return (
     <div>
       {!data ? (
-        failed ? <LoadFailed what="competitors" onRetry={() => void reload()} className="p-6" /> : <p className="p-6 text-sm text-muted-foreground">Loading…</p>
+        failed ? <LoadFailed what="competitors" onRetry={() => void reload()} className="p-6" /> : <AuditSkeleton canRun={canRun} />
       ) : !c ? (
         <p className="p-6 text-sm text-muted-foreground">This competitor isn&rsquo;t tracked any more.</p>
       ) : !summary ? (
@@ -518,9 +501,9 @@ export function CompetitorView({ base, canRun, id, onLoaded }: { base: string; c
           {credits && <FreshAudit base={base} c={c} credits={credits} onDone={reload} />}
         </div>
       ) : !a ? (
-        detail.failed ? <LoadFailed what="the audit" onRetry={detail.retry} className="p-6" /> : <p className="p-6 text-sm text-muted-foreground">Loading…</p>
+        detail.failed ? <LoadFailed what="the audit" onRetry={detail.retry} className="p-6" /> : <AuditSkeleton canRun={canRun} />
       ) : (
-        <div className="flex flex-col gap-6 px-6 py-6">
+        <div className={cn("flex flex-col gap-6 px-6 py-6", reveal)}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="font-display text-2xl font-medium tracking-tight">{c.name}</h1>

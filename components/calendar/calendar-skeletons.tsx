@@ -27,9 +27,9 @@ export const parseCalendarView = (raw: string | null): CalendarView => (raw === 
 /** The view to show: Preview only where the post preview is offered (flag `posteditor`), else Month, which reads the same posts; Track with the ideas it follows (flag `scout-ideas`), else List. */
 export const offeredView = (stored: CalendarView, previewOn: boolean, trackOn = false): CalendarView => (stored === "preview" && !previewOn ? "month" : stored === "track" && !trackOn ? "list" : stored);
 export const viewsOffered = (previewOn: boolean, trackOn: boolean): CalendarView[] => ["list", "month", ...(previewOn ? (["preview"] as const) : []), ...(trackOn ? (["track"] as const) : [])];
-export const VIEW_SWITCH = "flex h-8 items-center gap-1 rounded-control bg-muted p-1 text-xs pointer-coarse:h-auto";
-/** `roomy`: only List and Month are offered. */
-export const viewTab = (on: boolean, roomy: boolean) => cn("h-6 rounded-inset font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted pointer-coarse:min-h-11", roomy ? "px-3" : "px-2.5", on ? "bg-card text-foreground ring-1 ring-inset ring-control" : "text-muted-foreground hover:text-foreground");
+export const VIEW_SWITCH = "relative flex h-8 items-center gap-1 rounded-control bg-muted p-1 text-xs pointer-coarse:h-auto";
+/** `roomy`: only List and Month are offered. `pillPlaced`: the gliding pill is under the chosen view, which else draws its own. */
+export const viewTab = (on: boolean, roomy: boolean, pillPlaced = false) => cn("relative h-6 rounded-inset font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted pointer-coarse:min-h-11", roomy ? "px-3" : "px-2.5", on ? "text-foreground ring-inset" : "text-muted-foreground hover:text-foreground", on && !pillPlaced && "bg-card ring-1 ring-control");
 
 /** A column that fills the height it is given, its loading area too, so the month's weeks share it as they do once loaded. */
 const FILL = "flex flex-1 flex-col [&>[role=status]]:flex [&>[role=status]]:flex-1 [&>[role=status]]:flex-col";

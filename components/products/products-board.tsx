@@ -13,12 +13,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { PAGE_SIZES, productsApi, stockLabel, thumbUrl, type CatalogSync, type FullProduct, type PageQuery, type Product, type ProductPage } from "@/components/products/api";
 import { FixProblem } from "@/components/data/fix-problem";
 import { CampaignsSection } from "@/components/products/campaigns";
+import { CampaignsSkeleton, CATALOGUE, CatalogueHead, CatalogueRows, CatalogueSkeleton, SyncBars } from "@/components/products/products-skeletons";
 import { ImportDialog } from "@/components/products/import-dialog";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage } from "@/components/settings/api";
-import { ConfirmDialog, ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
+import { ConfirmDialog, LoadError, selectClass, useLoad } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Pagination } from "@/components/ui/pagination";
+import { LoadingArea, useReveal } from "@/components/ui/skeleton";
 import { brandApi } from "@/lib/data-api";
 import { knownProblem } from "@/lib/known-problem";
 import { pollDelay } from "@/lib/sync-poll";
@@ -255,8 +257,11 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
 
   // Empty and error states are boxes of their own, so only the skeleton and the table go in the card.
   const inCard = state.kind === "loading" || (state.kind === "ready" && state.data.products.length > 0);
+  // The list and the table's page are two reads: each shows in its own place as it comes.
+  const revealTools = useReveal(!data);
+  const revealRows = useReveal(!table);
   let body: React.ReactNode;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading products" />;
+  if (state.kind === "loading") body = <CatalogueSkeleton canEdit={canEdit} />;
   else if (state.kind === "forbidden")
     body = <EmptyState icon={Package} title="You can't see this business's products" description="Your role doesn't include access to this business." />;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
@@ -277,7 +282,7 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
     const paging = rows?.pagination ?? null;
     body = (
       <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className={cn("flex flex-wrap items-center justify-between gap-3", revealTools)}>
         <Input
           type="search"
           aria-label="Search products"
@@ -303,7 +308,7 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
       {failed ? (
         <LoadError message={failed} onRetry={() => setTableNonce((n) => n + 1)} />
       ) : !rows ? (
-        <ListSkeleton label="Loading products" />
+        <LoadingArea label="Loading products"><CatalogueRows canEdit={canEdit} /></LoadingArea>
       ) : rows.products.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-10 text-center">
           <p className="text-sm text-muted-foreground">No products match this search and filter.</p>
@@ -315,23 +320,9 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
       /* The page scrolls, not this box (a second scrollbar otherwise): from lg up the column heads stick to the top
           edge of <main>, the negative top cancelling its padding. Below lg the table can be wider than its box (636 px at its narrowest), so
           it scrolls sideways there; overflow-x auto makes this box the heads' scroller, so they don't stick below lg. */
-      <div aria-busy={!shown} className="-mx-5 overflow-x-auto lg:overflow-x-clip">
+      <div aria-busy={!shown} className={cn("-mx-5 overflow-x-auto lg:overflow-x-clip", revealRows)}>
         <table className="w-full text-left text-sm">
-          <thead className="sticky -top-4 z-10 border-b border-border bg-card text-xs text-muted-foreground sm:-top-6">
-            <tr>
-              <th scope="col" className="px-3 py-3 sm:px-5 font-medium">Product</th>
-              <th scope="col" className="hidden px-3 py-3 sm:px-5 font-medium md:table-cell">SKU</th>
-              <th scope="col" className="px-3 py-3 sm:px-5 text-right font-medium">Price</th>
-              <th scope="col" className="px-3 py-3 sm:px-5 font-medium">Stock</th>
-              {canEdit ? <th scope="col" className="px-3 py-3 sm:px-5"><span className="sr-only">Actions</span></th> : null}
-            </tr>
-            {/* A bar under the heads pulses while a page loads; it sticks with them, so it shows wherever the reader is. */}
-            <tr aria-hidden="true">
-              <td colSpan={canEdit ? 5 : 4} className="p-0">
-                <div className={cn("h-0.5", !shown && "animate-pulse bg-primary motion-reduce:animate-none")} />
-              </td>
-            </tr>
-          </thead>
+          <CatalogueHead canEdit={canEdit} busy={!shown} />
           {/* The old rows fade and stop taking clicks until the new page lands (an Edit there would open a stale row). */}
           <tbody
             className={cn(
@@ -370,6 +361,7 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
         title="Products"
         actions={
           <>
+            {state.kind === "loading" ? <SyncBars canEdit={canEdit} /> : null}
             {data?.source && lastSync && !lastSync.error && !syncing ? (
               <span className="self-center text-sm text-muted-foreground">Synced {timeAgo(lastSync.at)}</span>
             ) : null}
@@ -430,9 +422,9 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
       ) : null}
       <p aria-live="polite" className="text-sm text-destructive empty:hidden">{error}</p>
       {/* Campaigns pick products, so they wait until there are some. */}
-      {data?.products.length ? <CampaignsSection workspaceId={workspaceId} brandId={brandId} products={data.products} canManage={canManageCommercial} /> : null}
+      {data?.products.length ? <CampaignsSection workspaceId={workspaceId} brandId={brandId} products={data.products} canManage={canManageCommercial} /> : state.kind === "loading" ? <CampaignsSkeleton canManage={canManageCommercial} /> : null}
       {inCard ? (
-        <PageSection id="catalogue" title="Catalogue">
+        <PageSection {...CATALOGUE}>
           {body}
         </PageSection>
       ) : (

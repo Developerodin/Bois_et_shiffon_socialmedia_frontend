@@ -5,15 +5,17 @@ import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { CRM_LIMITS, DEAL_CLOSE_REASON_LABEL, DEAL_STAGE_LABEL, DEAL_STAGES, type DealDto, type DealStage, type PipelineDto } from "@/shared";
 import { crmApi } from "@/components/crm/api";
+import { PIPELINE_INTRO, PipelineBoard, PipelineSkeleton, StageColumn } from "@/components/crm/crm-skeletons";
 import { money } from "@/components/data/shared";
 import { ownerName, useOwners } from "@/components/crm/customers/people";
 import { DealDialog, DealExtras } from "@/components/crm/pipeline/deal-dialog";
 import { closesDeal, HAND_CLOSE_REASONS, totalsLine } from "@/components/crm/pipeline/labels";
 import { ApiError, errorMessage } from "@/components/settings/api";
-import { ListSkeleton, selectClass, useLoad } from "@/components/settings/shared";
+import { selectClass, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { useReveal } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -89,79 +91,65 @@ export function PipelineTab({ w, b, canInbox }: { w: string; b: string; canInbox
     }
   };
 
+  const reveal = useReveal(!board);
   let body: React.ReactNode;
   if (failed) body = <LoadFailed what="the pipeline" onRetry={load} />;
-  else if (!board) body = <ListSkeleton label="Loading the pipeline" rows={3} />;
+  else if (!board) body = <PipelineSkeleton />;
   else
     body = (
-      // Six columns side by side scroll sideways inside their own strip, never the page.
-      <div className="-mx-1 overflow-x-auto px-1 pb-2">
-        <div className="grid auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3">
-          {orderedColumns(board).map((col) => {
-            const total = totalsLine(col.totals);
-            const closed = closesDeal(col.stage);
-            return (
-              <section key={col.stage} aria-labelledby={`stage-${col.stage}-h`} className="flex min-w-0 flex-col gap-2 rounded-card border border-card-line bg-card p-3">
-                <header className="flex flex-col gap-0.5 px-1">
-                  <h2 id={`stage-${col.stage}-h`} className="flex items-baseline justify-between gap-2 font-display text-base font-medium">
-                    {DEAL_STAGE_LABEL[col.stage]}
-                    <span className="text-xs font-normal tabular-nums text-muted-foreground">{col.deals.length}{col.more ? "+" : ""}</span>
-                  </h2>
-                  <p className="text-xs text-muted-foreground tabular-nums">{total ?? "No value yet"}</p>
-                  {closed ? <p className="text-xs text-muted-foreground">Last 90 days</p> : null}
-                </header>
-                <ul className="flex flex-col gap-2">
-                  {col.deals.map((d) => (
-                    <li key={d.id} className="flex flex-col gap-1.5 rounded-xl border border-border bg-background p-3 text-sm">
-                      <button type="button" className="text-left font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setEditing(d)}>
-                        {d.title}
-                      </button>
-                      <span className="text-xs text-muted-foreground">
-                        {[d.customer?.displayName, d.company?.name, d.value ? (d.currency ? money(d.value, d.currency) : d.value) : null, ownerName(owners, d.ownerId)].filter(Boolean).join(" · ") || "No customer yet"}
-                      </span>
-                      {d.nextAction ? (
-                        <span className="text-xs">
-                          Next: {d.nextAction}
-                          {d.nextActionDue ? <span className="text-muted-foreground"> · due {d.nextActionDue}</span> : null}
-                        </span>
-                      ) : null}
-                      {d.closedReason ? <span className="text-xs text-muted-foreground">{DEAL_CLOSE_REASON_LABEL[d.closedReason]}{d.closedNote ? `: ${d.closedNote}` : ""}</span> : null}
-                      <DealExtras deal={d} />
-                      <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                        Stage
-                        <select
-                          className={cn(selectClass, "h-8 w-auto text-xs pointer-coarse:h-11")}
-                          value={d.stage}
-                          disabled={moving === d.id}
-                          aria-label={`Move ${d.title}`}
-                          onChange={(e) => {
-                            const stage = e.target.value as DealStage;
-                            if (closesDeal(stage)) setClosing({ deal: d, stage });
-                            else void move(d, stage);
-                          }}
-                        >
-                          {DEAL_STAGES.map((s) => (
-                            <option key={s} value={s}>
-                              {DEAL_STAGE_LABEL[s]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-                {col.more ? <p className="px-1 text-xs text-muted-foreground">More deals than shown here.</p> : null}
-              </section>
-            );
-          })}
-        </div>
-      </div>
+      <PipelineBoard>
+        {orderedColumns(board).map((col) => (
+          <StageColumn key={col.stage} stage={col.stage} reveal={reveal} count={`${col.deals.length}${col.more ? "+" : ""}`} total={totalsLine(col.totals) ?? "No value yet"}>
+            <ul className={cn("flex flex-col gap-2", reveal)}>
+              {col.deals.map((d) => (
+                <li key={d.id} className="flex flex-col gap-1.5 rounded-xl border border-border bg-background p-3 text-sm">
+                  <button type="button" className="text-left font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setEditing(d)}>
+                    {d.title}
+                  </button>
+                  <span className="text-xs text-muted-foreground">
+                    {[d.customer?.displayName, d.company?.name, d.value ? (d.currency ? money(d.value, d.currency) : d.value) : null, ownerName(owners, d.ownerId)].filter(Boolean).join(" · ") || "No customer yet"}
+                  </span>
+                  {d.nextAction ? (
+                    <span className="text-xs">
+                      Next: {d.nextAction}
+                      {d.nextActionDue ? <span className="text-muted-foreground"> · due {d.nextActionDue}</span> : null}
+                    </span>
+                  ) : null}
+                  {d.closedReason ? <span className="text-xs text-muted-foreground">{DEAL_CLOSE_REASON_LABEL[d.closedReason]}{d.closedNote ? `: ${d.closedNote}` : ""}</span> : null}
+                  <DealExtras deal={d} />
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    Stage
+                    <select
+                      className={cn(selectClass, "h-8 w-auto text-xs pointer-coarse:h-11")}
+                      value={d.stage}
+                      disabled={moving === d.id}
+                      aria-label={`Move ${d.title}`}
+                      onChange={(e) => {
+                        const stage = e.target.value as DealStage;
+                        if (closesDeal(stage)) setClosing({ deal: d, stage });
+                        else void move(d, stage);
+                      }}
+                    >
+                      {DEAL_STAGES.map((s) => (
+                        <option key={s} value={s}>
+                          {DEAL_STAGE_LABEL[s]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            {col.more ? <p className="px-1 text-xs text-muted-foreground">More deals than shown here.</p> : null}
+          </StageColumn>
+        ))}
+      </PipelineBoard>
     );
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-prose text-sm text-muted-foreground">Enquiries and sales opportunities by stage. A sent or accepted quote moves its deal forward; nothing moves back by itself.</p>
+        <p className="max-w-prose text-sm text-muted-foreground">{PIPELINE_INTRO}</p>
         <Button disabled={!board} onClick={() => setEditing("new")}>
           <Plus aria-hidden="true" />
           New deal

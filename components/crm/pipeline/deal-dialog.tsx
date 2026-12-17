@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { CRM_LIMITS, DEAL_STAGE_LABEL, OPEN_DEAL_STAGES, type CompanyDto, type ConversationRow, type DealDto, type DealStage, type QuoteStatus } from "@/shared";
 import { crmApi, type DealFields } from "@/components/crm/api";
+import { BoxRows } from "@/components/crm/crm-skeletons";
 import { CrmLink, crmHref } from "@/components/crm/crm-link";
 import { CustomerPicker } from "@/components/crm/customers/customer-picker";
 import { OwnerSelect } from "@/components/crm/customers/owner-select";
@@ -11,12 +12,13 @@ import { CHANNEL_LABEL, FOLLOW_UP_STATE_LABEL, stateTone } from "@/components/cr
 import { QUOTE_STATUS_LABEL } from "@/components/crm/quotes/quotes-board";
 import { conversationLink, DEAL_TITLE_HINT, dealHints, dealValueProblem } from "@/components/crm/pipeline/labels";
 import { ApiError, errorMessage } from "@/components/settings/api";
-import { ListSkeleton, selectClass, useLoad } from "@/components/settings/shared";
+import { selectClass, useLoad } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { LoadingArea, useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
@@ -239,11 +241,12 @@ function ConversationChoices({ w, b, customerId, current, onPick }: { w: string;
   const fetcher = useCallback(() => crmApi.conversations(w, b, { customerId }).then((r) => r.conversations), [w, b, customerId]);
   const { state, reload } = useLoad(fetcher);
   const { fmt } = useBrandTimes(brandBase(w, b));
-  if (state.kind === "loading") return <ListSkeleton label="Loading the customer's conversations" rows={1} />;
+  const reveal = useReveal(state.kind === "loading");
+  if (state.kind === "loading") return <LoadingArea label="Loading the customer's conversations"><BoxRows /></LoadingArea>;
   if (state.kind !== "ready") return <LoadFailed what="the customer's conversations" message={state.kind === "error" ? state.message : undefined} onRetry={reload} />;
   if (!state.data.length) return <p className="text-xs text-muted-foreground">This customer has no conversations yet. Log one from their page on the Customers tab.</p>;
   return (
-    <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
+    <ul className={cn("flex flex-col divide-y divide-border rounded-xl border border-border", reveal)}>
       {state.data.map((c) => (
         <li key={c.id}>
           <button

@@ -13,6 +13,7 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { PillTabs } from "@/components/ui/pill-tabs";
 import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useIndicator } from "@/components/ui/use-indicator";
 import { PostTimeline } from "@/components/workflow/post-timeline";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { editorRefusal, postDrawerHref, postEditorHref } from "@/components/workspace/post-editor/editor-access";
@@ -203,8 +204,10 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
 }
 
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void }) {
+  const { ref, style: pill } = useIndicator<HTMLDivElement>(value, "box");
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-xl border border-border bg-card p-0.5">
+    <div ref={ref} role="radiogroup" aria-label={label} className="relative inline-flex rounded-xl border border-border bg-card p-0.5">
+      <span aria-hidden="true" className="slide-indicator pointer-events-none absolute left-0 top-0 rounded-lg bg-accent ring-1 ring-control [--slide-width:250ms]" style={pill} />
       {options.map((o) => (
         <button
           key={o.id}
@@ -213,7 +216,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
           aria-checked={o.id === value}
           disabled={o.disabled}
           onClick={() => onChange(o.id)}
-          className={cn("min-h-8 rounded-lg px-3 text-sm pointer-coarse:min-h-11 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", o.id === value ? "bg-accent font-medium text-accent-foreground ring-1 ring-control" : "text-muted-foreground hover:text-foreground")}
+          className={cn("relative min-h-8 rounded-lg px-3 text-sm pointer-coarse:min-h-11 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", o.id === value ? "font-medium text-accent-foreground" : "text-muted-foreground hover:text-foreground", o.id === value && pill.opacity !== 1 && "bg-accent ring-1 ring-control")}
         >
           {o.label}
         </button>

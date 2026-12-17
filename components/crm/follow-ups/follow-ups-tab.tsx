@@ -1,14 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { MessagesSquare } from "lucide-react";
 import type { ConversationDto, ConversationRow, FollowUpCounts, FollowUpFilter } from "@/shared";
 import { crmApi } from "@/components/crm/api";
+import { ChipCount, DetailLoading, FOLLOW_UPS, FOLLOW_UPS_INTRO } from "@/components/crm/crm-skeletons";
 import { ownerName, useOwners } from "@/components/crm/customers/people";
 import { ConversationView, conversationTitle } from "@/components/crm/follow-ups/conversation-view";
 import { FOLLOW_UP_STATE_LABEL, followUpChips, stateTone } from "@/components/crm/follow-ups/labels";
-import { ListSkeleton } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -32,7 +31,7 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
   const [next, setNext] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [more, setMore] = useState<"idle" | "busy" | "failed">("idle");
-  const [counts, setCounts] = useState<FollowUpCounts | null>(null);
+  const [counts, setCounts] = useState<FollowUpCounts | null | undefined>(); // undefined: still read
   const owners = useOwners(w, b);
   const { selected, open, ids } = useListSelection({ item: "conversation", list: "follow-ups-list", emptyHeadingId: "follow-ups-empty-h" });
 
@@ -85,7 +84,8 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
   const urlId = useSearchParams().get("c");
   const handled = useRef<string | null>(null);
   const listed = rows !== null || failed;
-  useEffect(() => {
+  // A layout effect: no frame with the empty pane between the conversation's skeleton here and its own.
+  useLayoutEffect(() => {
     if (!urlId || !listed || handled.current === urlId) return;
     handled.current = urlId;
     open(urlId, "always");
@@ -93,7 +93,7 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
 
   const chips = (
     <div role="group" aria-label="Show follow-ups" className="flex flex-wrap gap-1.5">
-      {followUpChips(counts).map((c) => (
+      {followUpChips(counts ?? null).map((c) => (
         <button
           key={c.filter}
           type="button"
@@ -105,7 +105,7 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
           )}
         >
           {c.label}
-          {c.count !== null ? <span className="ml-1.5 tabular-nums">{c.count.toLocaleString("en")}</span> : null}
+          {c.count !== null ? <span className="ml-1.5 tabular-nums">{c.count.toLocaleString("en")}</span> : counts === undefined ? <ChipCount filter={c.filter} /> : null}
         </button>
       ))}
     </div>
@@ -119,13 +119,7 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
         <LoadFailed what="the follow-ups" onRetry={load} />
       </li>
     );
-  else if (!rows)
-    list = (
-      <li className="px-5 py-3">
-        <ListSkeleton label="Loading follow-ups" rows={3} />
-      </li>
-    );
-  else
+  else if (rows)
     list = (
       <>
         {rows.map((r) => (
@@ -167,10 +161,10 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
 
   return (
     <>
-      <p className="max-w-prose text-sm text-muted-foreground">Conversations waiting on the team or on the customer. Overdue: a reply waiting over a day, the customer silent for a week, or a next action past its day.</p>
+      <p className="max-w-prose text-sm text-muted-foreground">{FOLLOW_UPS_INTRO}</p>
       <ListDetail
         list={
-          <ListCard id={ids.list} title="Follow-ups" top={chips}>
+          <ListCard {...FOLLOW_UPS.list} id={ids.list} top={chips} loading={listed ? undefined : FOLLOW_UPS.list.loading}>
             {list}
           </ListCard>
         }
@@ -188,9 +182,11 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
               canDraft={canDraft}
               onChanged={changed}
             />
+          ) : urlId && !listed ? (
+            <DetailLoading kind="conversation" />
           ) : null
         }
-        placeholder={<EmptyState variant="card" icon={MessagesSquare} title="No conversation open" description="Pick a conversation to see its messages, log a new one, or change who follows it up." />}
+        placeholder={<EmptyState variant="card" {...FOLLOW_UPS.placeholder} />}
       />
     </>
   );
