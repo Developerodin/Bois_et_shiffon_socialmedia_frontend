@@ -16,8 +16,13 @@ export type WorkflowListRow = Pick<WorkflowView, "id" | "status" | "source" | "c
 const listUrl = (base: string) => `${base}/content-workflows`;
 export const workflowUrl = (base: string, id: string) => `${base}/content-workflows/${encodeURIComponent(id)}`;
 
+// The workflow last started in this page, for the one-time notification offer (push-offer.tsx).
+let justStarted: string | null = null;
+export const wasJustStarted = (id: string) => id === justStarted;
+
 export async function startWorkflow(base: string, body: StartWorkflowRequest): Promise<WorkflowView> {
   const { workflow } = await request<{ workflow: WorkflowView }>(listUrl(base), { method: "POST", body: JSON.stringify(body) });
+  justStarted = workflow.id;
   putShared(workflowUrl(base, workflow.id), { workflow });
   void fetchShared(listUrl(base), true).catch(() => undefined);
   return workflow;

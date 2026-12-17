@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { WorkflowView } from "@/shared";
 
 const view = vi.hoisted(() => ({ w: null as unknown }));
-vi.mock("@/components/workflow/api", () => ({ useWorkflow: () => ({ data: view.w, failed: false, reload: vi.fn() }), workflowUrl: () => "/w" }));
+vi.mock("@/components/workflow/api", () => ({ useWorkflow: () => ({ data: view.w, failed: false, reload: vi.fn() }), workflowUrl: () => "/w", wasJustStarted: () => false }));
 vi.mock("@/components/workflow/workflow-activity-feed", () => ({ WorkflowActivityFeed: () => null }));
 vi.mock("@/components/workspace/use-job", async (orig) => ({ ...(await orig<object>()), useBrandData: () => ({ data: [], failed: false }) }));
 vi.mock("@/components/shell/use-plan-credits", () => ({ useRunPrice: () => null }));

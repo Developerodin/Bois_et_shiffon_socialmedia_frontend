@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { hushWorkflow } from "@/components/ui/toast";
 import { approveGate, approveIdeas, cancelWorkflow, retryWorkflow, useWorkflow, workflowUrl } from "@/components/workflow/api";
 import { PlanPostControls, type PlanEdit } from "@/components/workflow/plan-post-edit";
+import { PushOffer } from "@/components/workflow/push-offer";
 import { WorkflowActivityFeed } from "@/components/workflow/workflow-activity-feed";
 import { WorkflowProgressLoading, WorkflowProgressView } from "@/components/workflow/workflow-progress";
 import { ChangeDateButton } from "@/components/workspace/post-date-field";
@@ -362,6 +363,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
           />
         )}
 
+        <PushOffer workflowId={w.id} />
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {/* Stays in view under a long review: it covers the dialog's bottom padding so nothing scrolls under it. */}
         <div className="sticky -bottom-6 -mx-6 -mb-6 flex flex-col gap-2 border-t border-border bg-card px-6 pt-3 pb-6 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-8">
