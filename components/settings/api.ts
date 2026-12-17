@@ -23,8 +23,6 @@ export type Permission = {
   category: string;
   description: string;
   scope: RoleScope;
-  /** Why nobody can add this key to a role on this server now; absent when it can be added. */
-  off?: string;
 };
 
 export type Role = {

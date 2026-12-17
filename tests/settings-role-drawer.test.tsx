@@ -64,17 +64,6 @@ describe("RoleDrawer", () => {
     expect((screen.getByLabelText(/Create tasks and edit your own/) as HTMLInputElement).disabled).toBe(true);
   });
 
-  it("a key the server has switched off is greyed out with its reason, but a role that holds it can still drop it", async () => {
-    const off = [...CATALOG, { ...CLIENT, off: "Client roles can't be set up yet." }];
-    open(role(), undefined, off);
-    const key = (await screen.findByLabelText(/Approves as the client/)) as HTMLInputElement;
-    await waitFor(() => expect(key.disabled).toBe(true));
-    expect(document.getElementById(key.getAttribute("aria-describedby")!)!.textContent).toContain("Client roles can't be set up yet.");
-    cleanup();
-    open(role({ permissions: ["content.create", CLIENT.key] }), undefined, off);
-    expect(((await screen.findByLabelText(/Approves as the client/)) as HTMLInputElement).disabled).toBe(false);
-  });
-
   it("the module checkbox says when it ticks only some of the module, and why it is off", async () => {
     open(role(), ["roles.manage", "content.create"]);
     const content = await screen.findByRole("checkbox", { name: "Content, the permissions you can give" });
