@@ -50,6 +50,8 @@ export function DateTimeField({ id, label, value, onChange, zone, viewer, warnin
   const [pending, setPending] = useState(DEFAULT_TIME);
   // The time as typed while it isn't a whole one yet ("14:" on the way to "14:30"); null shows the field's time.
   const [typed, setTyped] = useState<string | null>(null);
+  // Left as something that isn't a time: only then is it called wrong, not halfway through typing.
+  const [wrong, setWrong] = useState(false);
   const date = value.slice(0, 10);
   const time = value ? value.slice(11) : pending;
   const valid = value ? checkWall(value, zone) : null;
@@ -84,21 +86,23 @@ export function DateTimeField({ id, label, value, onChange, zone, viewer, warnin
             {...TIME_INPUT_PROPS}
             value={typed ?? time}
             disabled={disabled}
-            aria-invalid={typed !== null && !typedTime(typed)}
+            aria-invalid={wrong}
             onChange={(e) => {
               const t = typedTime(e.target.value);
-              setTyped(t && e.target.value.length === 5 ? null : e.target.value);
+              // Whole, with or without its colon: shown as HH:mm at once ("2355" turns into 23:55).
+              setTyped(t && /^(\d{4}|.{5})$/.test(e.target.value) ? null : e.target.value);
+              setWrong(false);
               // Not a time: passed on as typed, so the wall time is invalid and Save/Create stay off (never the last good time).
               if (!t) return value && onChange(`${value.slice(0, 10)}T${e.target.value}`);
               setPending(t);
               onChange(withTime(value, t));
             }}
-            onBlur={() => typed !== null && typedTime(typed) && setTyped(null)}
+            onBlur={() => (typed !== null && typedTime(typed) ? setTyped(null) : setWrong(typed !== null))}
             className="h-11 w-24"
           />
         </div>
       </div>
-      {typed !== null && !typedTime(typed) && <p className="text-xs text-destructive">Enter the time as HH:mm, 24-hour (14:30).</p>}
+      {wrong && <p className="text-xs text-destructive">Enter the time as HH:mm, 24-hour (14:30).</p>}
       <p id={zoneId} className="font-medium">Time zone: {zoneLabel(zone, valid?.ok ? valid.at : new Date())}</p>
       {valid?.ok && (
         <p data-testid="date-confirm" aria-live="polite" className="text-muted-foreground">

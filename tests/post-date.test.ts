@@ -93,6 +93,8 @@ describe("the split date and time", () => {
     expect(typedTime("14:30")).toBe("14:30");
     expect(typedTime("9:05")).toBe("09:05");
     expect(typedTime("0905")).toBe("09:05");
+    expect([typedTime("23"), typedTime("9")]).toEqual(["23:00", "09:00"]);
+    expect(typedTime("24")).toBeNull();
     expect(typedTime("24:00")).toBeNull();
     expect(typedTime("14:6")).toBeNull();
     expect(typedTime("2:30 PM")).toBeNull();

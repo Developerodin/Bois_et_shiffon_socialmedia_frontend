@@ -8,8 +8,8 @@ export const TIME_INPUT_PROPS = { type: "text", inputMode: "numeric", placeholde
 /** The pattern a form checks a 24-hour "HH:mm" against (the campaign dialog's native validation). */
 export const TIME_PATTERN = "([01][0-9]|2[0-3]):[0-5][0-9]";
 
-/** "HH:mm" (24-hour) for a typed time ("9:05" and "0905" too), or null when it isn't one. */
+/** "HH:mm" (24-hour) for a typed time ("9:05" and "0905" too; "23" is 23:00), or null when it isn't one. */
 export function typedTime(text: string): string | null {
-  const m = /^([01]?\d|2[0-3]):?([0-5]\d)$/.exec(text.trim());
-  return m ? `${m[1]!.padStart(2, "0")}:${m[2]}` : null;
+  const m = /^([01]?\d|2[0-3])(?::?([0-5]\d))?$/.exec(text.trim());
+  return m ? `${m[1]!.padStart(2, "0")}:${m[2] ?? "00"}` : null;
 }
