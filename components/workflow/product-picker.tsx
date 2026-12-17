@@ -92,7 +92,7 @@ export function ProductPicker<P extends PickedProduct>({ base, value, onChange, 
         {error ? (
           <div role="alert" className="flex items-center justify-between gap-3 p-3 text-sm">
             <span className="text-destructive">{error}</span>
-            <Button size="sm" variant="outline" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
           </div>
         ) : loading && page === 1 ? (
           <p className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />Loading products…</p>
@@ -116,7 +116,7 @@ export function ProductPicker<P extends PickedProduct>({ base, value, onChange, 
         )}
         {!error && rows.length > 0 && page < pages && (
           <div className="border-t border-border p-2">
-            <Button size="sm" variant="ghost" className="w-full" onClick={() => setView((v) => ({ ...v, page: v.page + 1 }))} disabled={loading}>
+            <Button type="button" size="sm" variant="ghost" className="w-full" onClick={() => setView((v) => ({ ...v, page: v.page + 1 }))} disabled={loading}>
               {loading && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
               Load more
             </Button>

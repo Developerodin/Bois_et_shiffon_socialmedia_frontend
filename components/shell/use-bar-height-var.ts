@@ -16,6 +16,7 @@ export function useBarHeightVar(name: string, bar: RefObject<HTMLElement | null>
     if (!shown || !el) return void root.setProperty(name, "0px");
     const measure = () => root.setProperty(name, `${el.offsetHeight}px`);
     measure();
+    if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => {

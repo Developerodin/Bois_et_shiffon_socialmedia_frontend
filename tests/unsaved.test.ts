@@ -296,6 +296,13 @@ describe("reload keys", () => {
     off();
   });
 
+  it("an editor with a save bar of its own, which the shell's bar doesn't show: asks with the dialog", () => {
+    withHost();
+    setUnsaved(a, true, () => ({ bar: false }));
+    onReloadKey(key({ key: "F5" }));
+    expect(getUnsaved().prompt?.reload).toBe(true);
+  });
+
   it("a good Save after a reload key reloads", async () => {
     withHost();
     setUnsaved(a, true, () => ({ save: async () => true }));

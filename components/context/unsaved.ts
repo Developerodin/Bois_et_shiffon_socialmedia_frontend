@@ -219,7 +219,8 @@ export function onReloadKey(e: KeyboardEvent) {
   if (dirty.size === 0 || hosts === 0 || !isReloadKey(e)) return;
   e.preventDefault();
   // Radix modals make everything outside them inert by turning pointer events off on <body>.
-  if (document.body?.style.pointerEvents === "none") return update({ prompt: { proceed: () => undefined, reload: true, returnFocus: focused() } });
+  // With nothing the bar would show (an editor with a save bar of its own), the dialog asks too.
+  if (document.body?.style.pointerEvents === "none" || live().every((d) => d.entry.noBar)) return update({ prompt: { proceed: () => undefined, reload: true, returnFocus: focused() } });
   update({ reload: true, dismissed: false });
 }
 

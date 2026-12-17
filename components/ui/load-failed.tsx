@@ -6,7 +6,7 @@ export function LoadFailed({ what, onRetry, message, className }: { what: string
   return (
     <div role="alert" className={cn("flex flex-wrap items-center gap-2 text-sm text-muted-foreground", className)}>
       {message ?? <>Couldn&rsquo;t load {what}. Try again.</>}
-      <Button size="sm" variant="outline" onClick={onRetry}>
+      <Button type="button" size="sm" variant="outline" onClick={onRetry}>
         Try again
       </Button>
     </div>
