@@ -85,24 +85,37 @@ const BY_HAND = ["LINKEDIN_POST", "X_POST"];
  */
 export function ChannelPostPreview({ channel, posted }: { channel: string; posted: Posted }) {
   const pin = channel === "PINTEREST_PIN";
-  const limit = pin ? CAPTION_LIMITS.pinDescriptionMax : (CHANNEL_TEXT_MAX as Record<string, number>)[channel];
-  const n = postedLength(channel, posted.text);
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
       <p className="text-xs font-medium text-muted-foreground">As it posts on {CHANNEL_LABEL[channel] ?? channel}</p>
       {pin && posted.title && <p className="font-medium">{posted.title}</p>}
       {/* Shown whole, never cut: scheduling refuses a title over the limit, so the count says so before approval. */}
-      {pin && posted.title && posted.title.length > CAPTION_LIMITS.pinTitleMax && (
-        <p className="text-xs font-medium tabular-nums text-destructive">Title: {posted.title.length} / {CAPTION_LIMITS.pinTitleMax} characters</p>
-      )}
+      {pin && <PinTitleOver title={posted.title} />}
       {posted.text ? <p className="whitespace-pre-wrap">{posted.text}</p> : <p className="text-muted-foreground">No text.</p>}
       {pin && (posted.link ? <p className="break-all text-xs text-muted-foreground">Leads to {posted.link}</p> : <p className="text-xs text-muted-foreground">No destination link.</p>)}
+      <PostedCount channel={channel} text={posted.text} />
+    </div>
+  );
+}
+
+/** A Pin's title past Pinterest's limit. */
+export function PinTitleOver({ title }: { title?: string }) {
+  if (!title || title.length <= CAPTION_LIMITS.pinTitleMax) return null;
+  return <p className="text-xs font-medium tabular-nums text-destructive">Title: {title.length} / {CAPTION_LIMITS.pinTitleMax} characters</p>;
+}
+
+/** How long the posted text is against the channel's limit, and that a format is posted by hand: what the post itself doesn't show. */
+export function PostedCount({ channel, text }: { channel: string; text: string }) {
+  const limit = channel === "PINTEREST_PIN" ? CAPTION_LIMITS.pinDescriptionMax : (CHANNEL_TEXT_MAX as Record<string, number>)[channel];
+  const n = postedLength(channel, text);
+  return (
+    <>
       <p className={cn("text-xs tabular-nums", limit && n > limit ? "font-medium text-destructive" : "text-muted-foreground")}>
         {limit ? `${n} / ${limit} characters` : `${n} characters`}
         {channel === "FACEBOOK_POST" && ` · Facebook gets this message and up to ${CHANNEL_SPEC.FACEBOOK_POST.media.max} pictures`}
       </p>
       {BY_HAND.includes(channel) && <p className="text-xs text-muted-foreground">Posted by hand: copy this text when you post it.</p>}
-    </div>
+    </>
   );
 }
 

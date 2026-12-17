@@ -27,7 +27,9 @@ export function attemptVersion(d: PreviewResponse): number | null {
  * `postId` null: nothing is read. `unsaved` (stable): the draft to preview instead of a saved version; null when it is
  * gone. `followAttempt`: read the version a scheduled or published attempt carries when that isn't the latest (a second
  * read). `revision`: changes when the post did; the preview is read again, the old one staying up meanwhile. `delayMs`:
- * wait this long on the same post before reading, so paging quickly reads only the post one stops at.
+ * wait this long on the same post before reading, so paging quickly reads only the post one stops at. An unsaved draft
+ * is read at once the first time, then `delayMs` after its last change; what couldn't be shown stays a placeholder
+ * through those reads (else each pause in typing would try it again) until `retry`.
  */
 export function usePostPreview({ base, postId, version = null, unsaved, followAttempt = false, revision = "", delayMs = 0 }: {
   base: string;
@@ -45,6 +47,7 @@ export function usePostPreview({ base, postId, version = null, unsaved, followAt
   const [nonce, setNonce] = useState(0);
   // Which read is the current one: an answer to an older one is dropped.
   const run = useRef<object | null>(null);
+  const started = useRef<unknown>(null);
 
   const fetchView = useCallback(async (): Promise<PreviewLoad> => {
     if (!postId) return LOADING;
@@ -71,20 +74,22 @@ export function usePostPreview({ base, postId, version = null, unsaved, followAt
   useEffect(() => {
     const mine = {};
     run.current = mine;
+    const wait = unsaved && started.current !== fetchView ? 0 : delayMs;
+    started.current = fetchView;
     setHeld((h) => (h.of === fetchView && h.load.state === "ok" ? h : { of: fetchView, load: LOADING }));
     const read = () =>
       void fetchView().then((r) => {
         if (run.current !== mine) return;
-        setFailed(new Set());
+        if (!unsaved) setFailed(new Set());
         resigned.current = false;
         setHeld({ of: fetchView, load: r });
       });
-    const timer = delayMs ? setTimeout(read, delayMs) : void read();
+    const timer = wait ? setTimeout(read, wait) : void read();
     return () => {
       run.current = null;
       clearTimeout(timer);
     };
-  }, [fetchView, tries, revision, delayMs]);
+  }, [fetchView, unsaved, tries, revision, delayMs]);
 
   const onFailed = useCallback((key: string) => {
     if (mediaFailure(resigned.current) === "resign") {
@@ -102,6 +107,9 @@ export function usePostPreview({ base, postId, version = null, unsaved, followAt
     setFailed((f) => (f.has(key) ? f : new Set(f).add(key)));
   }, [fetchView]);
 
-  const retry = useCallback(() => setTries((n) => n + 1), []);
+  const retry = useCallback(() => {
+    setFailed(new Set());
+    setTries((n) => n + 1);
+  }, []);
   return { load, failed, onFailed, nonce, retry };
 }

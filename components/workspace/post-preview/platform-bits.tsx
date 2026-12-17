@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { VideoOff } from "lucide-react";
 import { PictureStage } from "@/components/workspace/picture-stage";
+import { useStableSignedUrl } from "@/components/workspace/post-thumb";
 import type { MockProps } from "@/components/workspace/post-preview/types";
 import { cn } from "@/lib/utils";
 
@@ -77,9 +78,10 @@ export const PLATFORM_FONT = { fontFamily: "system-ui, -apple-system, 'Segoe UI'
 
 /**
  * A post's own video (its first frame as the poster, `#t=0.1`), contained in its frame; no video, or one that can't
- * play: a message in its place (a failure is reported once as "video", which re-signs then gives up).
+ * play: a message in its place (a failure is reported once as "video", which re-signs then gives up). `nonce`: as the
+ * pictures' (PictureStage): a fresh link is taken when it changes, else the same video keeps the link it plays from.
  */
-export function PostVideo({ video, failed, onFailed, label }: { video: { url: string | null } | null; failed: ReadonlySet<string>; onFailed: (key: string) => void; label: string }) {
+export function PostVideo({ video, failed, onFailed, label, nonce }: { video: { url: string | null } | null; failed: ReadonlySet<string>; onFailed: (key: string) => void; label: string; nonce: number }) {
   const url = video?.url ?? null;
   if (!url || failed.has("video")) {
     return (
@@ -89,7 +91,13 @@ export function PostVideo({ video, failed, onFailed, label }: { video: { url: st
       </div>
     );
   }
-  return <video key={url} src={`${url}#t=0.1`} controls playsInline preload="metadata" onError={() => onFailed("video")} aria-label={label} className="size-full object-contain" />;
+  return <StableVideo key={nonce} url={url} onError={() => onFailed("video")} label={label} />;
+}
+
+/** Keyed by its object, so reading the preview again (a new link to the same video) doesn't stop it playing. */
+function StableVideo({ url, onError, label }: { url: string; onError: () => void; label: string }) {
+  const src = useStableSignedUrl(url);
+  return <video key={src} src={`${src}#t=0.1`} controls playsInline preload="metadata" onError={onError} aria-label={label} className="size-full object-contain" />;
 }
 
 /**

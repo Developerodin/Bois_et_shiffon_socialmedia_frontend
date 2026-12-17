@@ -21,13 +21,13 @@ const NO_TITLE = "No title yet";
 export function YouTubeVideo(props: MockProps) {
   const f = props.view.fields.platform === "youtube" ? props.view.fields : null;
   if (f?.short) return <YouTubeShort {...props} />;
-  const { view, name, device, failed, onFailed } = props;
+  const { view, name, device, failed, onFailed, nonce } = props;
   const title = f?.title || NO_TITLE;
   // A server older than these fields sends no title, only the posted text: show that as the description.
   const description = f ? f.description : props.view.text;
   const player = (
     <div className="aspect-video w-full overflow-hidden bg-black">
-      <PostVideo video={view.video} failed={failed} onFailed={onFailed} label="The video this post uploads" />
+      <PostVideo video={view.video} failed={failed} onFailed={onFailed} nonce={nonce} label="The video this post uploads" />
     </div>
   );
   if (device === "desktop") {
@@ -81,11 +81,11 @@ export function YouTubeVideo(props: MockProps) {
  * A Short: the video at 9:16, the title over its foot (two lines), the channel and a visual Subscribe, the actions
  * down the right as icons only (no counts). The description isn't shown on a Short as it plays.
  */
-function YouTubeShort({ view, name, failed, onFailed }: MockProps) {
+function YouTubeShort({ view, name, failed, onFailed, nonce }: MockProps) {
   const f = view.fields.platform === "youtube" ? view.fields : null;
   return (
     <article aria-label="YouTube Short preview" style={PLATFORM_FONT} className="relative mx-auto aspect-[9/16] w-full overflow-hidden rounded-lg bg-black text-white">
-      <PostVideo video={view.video} failed={failed} onFailed={onFailed} label="The Short this post uploads" />
+      <PostVideo video={view.video} failed={failed} onFailed={onFailed} nonce={nonce} label="The Short this post uploads" />
       <div aria-hidden className="pointer-events-none absolute bottom-24 right-2 flex flex-col items-center gap-5">
         <ThumbsUp className="size-6" />
         <ThumbsDown className="size-6" />

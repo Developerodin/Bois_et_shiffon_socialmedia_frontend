@@ -110,11 +110,11 @@ function Caption({ name, text }: { name: string; text: string }) {
  * A Reel: the approved video itself at 9:16 (its first frame as the poster, never the Studio cover or the calendar
  * cover picture), the caption over its foot. No video, or one that can't play: a message in its place.
  */
-export function InstagramReel({ view, name, failed, onFailed }: MockProps) {
+export function InstagramReel({ view, name, failed, onFailed, nonce }: MockProps) {
   const f = view.fields.platform === "instagram" ? view.fields : null;
   return (
     <article aria-label="Instagram Reel preview" style={PLATFORM_FONT} className="relative mx-auto aspect-[9/16] w-full overflow-hidden rounded-lg bg-black text-white">
-      <PostVideo video={view.video} failed={failed} onFailed={onFailed} label="The reel's video" />
+      <PostVideo video={view.video} failed={failed} onFailed={onFailed} nonce={nonce} label="The reel's video" />
       <div className="pointer-events-none absolute inset-x-0 bottom-12 bg-gradient-to-t from-black/60 to-transparent px-3 pb-2 pt-10">
         <p className="flex items-center gap-2 text-sm font-semibold">
           <Avatar name={name} className="size-7 text-xs" />
