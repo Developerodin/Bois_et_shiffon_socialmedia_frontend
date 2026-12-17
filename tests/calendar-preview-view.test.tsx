@@ -30,13 +30,13 @@ const monthReads = () => m.request.mock.calls.map((c) => String(c[0])).filter((u
 let base = 0;
 const NO_LINK = { day: null, show: null, own: false };
 const view = (over: object = {}) => (
-  <PreviewView base={`/b${base}`} filter={{}} me={null} month={{ y: 2026, m: 11 }} zones={{ brand: "UTC", viewer: "UTC" }} openId={null} onOpen={() => {}} onItems={() => {}} onClearFilters={() => {}} newPost={null} todayPress={0} link={NO_LINK} onShown={() => {}} {...over} />
+  <PreviewView base={`/b${base}`} filter={{}} me={null} month={{ y: 2026, m: 11 }} zones={{ brand: "UTC", viewer: "UTC" }} openId={null} onOpen={() => {}} onItems={() => {}} onClearFilters={() => {}} undated={[]} newPost={null} todayPress={0} link={NO_LINK} onShown={() => {}} {...over} />
 );
 // More than once: React commits the month's answer as the first ends, only then does the wait before the post's read start, and after it the next post's.
 const settle = async () => {
   for (let n = 0; n < 3; n++) await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
 };
-const queue = () => screen.getByRole("listbox", { name: /^Posts on/ });
+const queue = () => screen.getByRole("listbox", { name: /^Posts/ });
 const selected = () => within(queue()).getByRole("option", { selected: true }).textContent;
 // The arrows show twice in the page (narrow and wide); CSS shows one.
 const next = () => fireEvent.click(screen.getAllByRole("button", { name: "Next post" })[0]);
@@ -185,6 +185,24 @@ describe("the calendar's Preview", () => {
     expect(screen.getByRole("radio", { name: "Threads (1)" })).toHaveProperty("checked", true);
     rerender(view({ onOpen })); // closed: the same post stays
     expect(selected()).toContain("Post d");
+  });
+
+  it("ends the days with the posts without a date, as a queue like a day's", async () => {
+    const undated = [post("v", "X_POST", 8, { scheduledFor: null }), post("u", "FACEBOOK_POST", 8, { scheduledFor: null })];
+    const { rerender } = render(view());
+    await settle();
+    expect(screen.queryByRole("option", { name: /^No date/ })).toBeNull();
+    rerender(view({ undated }));
+    const days = () => within(screen.getByRole("listbox", { name: "Days" }));
+    expect(days().getAllByRole("option").at(-1)!.textContent).toBe("No date · 2");
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Days" }), { key: "End" });
+    expect(selected()).toContain("Post u");
+    next();
+    expect(selected()).toContain("Post v");
+    expect(screen.getByRole("radio", { name: "Facebook (1)" })).toBeTruthy();
+    rerender(view({ undated, month: { y: 2027, m: 0 } })); // paged: out of them
+    await settle();
+    expect(days().getByRole("option", { name: "No date · 2" }).getAttribute("aria-selected")).toBe("false");
   });
 
   it("goes to the same idea's other posts, other days included, and keeps keyboard focus", async () => {

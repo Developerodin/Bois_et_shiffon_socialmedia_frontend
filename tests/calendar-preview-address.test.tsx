@@ -18,7 +18,7 @@ import { ContentPanel } from "@/components/workspace/content-panels";
 import { filterFromSearch } from "@/lib/calendar-filter";
 
 const post = (id: string, scheduledFor: string | null, over: object = {}) => ({ id, title: `Post ${id}`, channel: "X_POST", status: "AWAITING_APPROVAL", scheduledFor, pillar: null, brief: null, opportunity: null, publishIssue: null, publishError: null, latest: null, ...over });
-const POSTS = [post("a", "2026-12-16T08:00:00.000Z"), post("b", "2026-12-16T09:00:00.000Z"), post("c", "2026-12-20T09:00:00.000Z"), post("n", "2026-11-05T09:00:00.000Z"), post("m", "2026-11-05T10:00:00.000Z")];
+const POSTS = [post("a", "2026-12-16T08:00:00.000Z"), post("b", "2026-12-16T09:00:00.000Z"), post("c", "2026-12-20T09:00:00.000Z"), post("n", "2026-11-05T09:00:00.000Z"), post("m", "2026-11-05T10:00:00.000Z"), post("u", null), post("v", null)];
 
 const replaceState = window.history.replaceState.bind(window.history);
 const pushed = vi.fn();
@@ -57,7 +57,7 @@ beforeEach(() => {
   pushed.mockReset();
   m.request.mockImplementation(async (u: string) => {
     const range = /content\?from=([^&]+)&to=([^&]+)/.exec(u)?.slice(1).map(decodeURIComponent);
-    if (range) return { items: POSTS.filter((p) => p.scheduledFor! >= range[0] && p.scheduledFor! < range[1]) };
+    if (range) return { items: POSTS.filter((p) => p.scheduledFor && p.scheduledFor >= range[0] && p.scheduledFor < range[1]) };
     return u.includes("time-zone") ? { timeZone: "UTC", timeZoneSet: true } : { items: POSTS, campaigns: [], agents: [], opportunities: [], workflows: [], connections: [] };
   });
 });
@@ -115,6 +115,16 @@ describe("Preview in the address", () => {
     await settle();
     expect(screen.getByText("Nothing planned this month")).toBeTruthy();
     expect(address()).toBe("?day=2026-10-01");
+  });
+
+  it("names the posts without a date", async () => {
+    await open("?day=none&show=v");
+    expect([view(), selected()]).toEqual(["Preview", expect.stringContaining("Post v")]);
+    expect(screen.getByRole("heading", { name: "December 2026" })).toBeTruthy();
+    expect(address()).toBe("?day=none&show=v");
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    await settle();
+    expect(address()).toBe("?day=2026-11-05&show=n");
   });
 
   it("gives way to the post open in the review panel, and waits while the two disagree", async () => {

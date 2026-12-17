@@ -10,6 +10,9 @@ import { PLATFORM_KEYS, platformOfChannel } from "@/shared";
 /** The parts of a calendar post these rules read; ContentItem satisfies it. */
 type Post = { id: string; title: string; channel: string; scheduledFor: string | null };
 
+/** The day of the posts without a date, in the selection, the address and `byDay`: a queue like any day's, in every month. */
+export const NO_DATE = "none";
+
 /** The month's own days as YYYY-MM-DD, from the 1st. */
 export const monthDays = (month: { y: number; m: number }): string[] => monthGrid(month.y, month.m).filter((d) => d.getMonth() === month.m).map(dayKey);
 
@@ -83,8 +86,8 @@ export function resolvePreview<T extends Post>({ sel, byDay, days, today, openId
   withTabs: boolean;
 }): { day: string | null; tabs: { key: string; count: number }[]; tab: string | null; all: T[]; queue: T[]; id: string | null; elsewhere: boolean } {
   const postsOf = (d: string) => byDay.get(d) ?? [];
-  const openDay = openId === null ? undefined : days.find((d) => postsOf(d).some((p) => p.id === openId));
-  const chosen = sel.day !== null && days.includes(sel.day) ? sel.day : null;
+  const openDay = openId === null ? undefined : [...days, NO_DATE].find((d) => postsOf(d).some((p) => p.id === openId));
+  const chosen = sel.day !== null && (sel.day === NO_DATE || days.includes(sel.day)) ? sel.day : null;
   const day = openDay ?? chosen ?? firstDay(days, (d) => postsOf(d).length > 0, today);
   const all = day ? queueOrder(postsOf(day)) : [];
   const present = withTabs ? dayTabs(all) : [];
@@ -98,8 +101,9 @@ export function resolvePreview<T extends Post>({ sel, byDay, days, today, openId
   return { day, tabs, tab, all, queue, id, elsewhere };
 }
 
-/** A ?day= value: a real YYYY-MM-DD, else null. */
+/** A ?day= value: a real YYYY-MM-DD or NO_DATE, else null. */
 export function parseDay(raw: string | null): string | null {
+  if (raw === NO_DATE) return raw;
   if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
   const at = new Date(`${raw}T00:00:00Z`);
   return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(raw) ? raw : null;
@@ -153,5 +157,5 @@ export function readKept<T>(kept: Kept<T>, key: string, now: number, read: () =>
   return entry.read;
 }
 
-/** The month (m from 0) of a YYYY-MM-DD day. */
-export const monthOfDay = (day: string): { y: number; m: number } => ({ y: Number(day.slice(0, 4)), m: Number(day.slice(5, 7)) - 1 });
+/** The month (m from 0) of a YYYY-MM-DD day; null for NO_DATE, which is in none. */
+export const monthOfDay = (day: string): { y: number; m: number } | null => (day === NO_DATE ? null : { y: Number(day.slice(0, 4)), m: Number(day.slice(5, 7)) - 1 });

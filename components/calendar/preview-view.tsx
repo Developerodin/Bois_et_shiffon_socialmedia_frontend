@@ -20,7 +20,7 @@ import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import type { CalendarFilter } from "@/lib/calendar-filter";
 import { itemCount, shortTime } from "@/lib/calendar-month";
-import { afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOrder, queueOrder, resolvePreview, sameIdea, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOrder, NO_DATE, queueOrder, resolvePreview, sameIdea, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { postCardDetails } from "@/lib/post-card";
 import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
@@ -35,7 +35,7 @@ const READ_AFTER_MS = 150;
 const revisionOf = (i: ContentItem) => [i.latest?.version, i.latest?.packageHash, i.latest?.check?.overall, i.latest?.review?.verdict, i.status, i.scheduledFor, i.publishIssue, i.publishConnectionId, i.plannedBoardId].join("|");
 
 /** A YYYY-MM-DD day in words ("Wed 16 Dec"), whatever the viewer's zone. */
-const dayText = (day: string) => shortDay(`${day}T12:00:00Z`, "UTC");
+const dayText = (day: string) => (day === NO_DATE ? "No date" : shortDay(`${day}T12:00:00Z`, "UTC"));
 const weekday = (day: string) => formatter(undefined, { timeZone: "UTC", weekday: "short" }).format(new Date(`${day}T12:00:00Z`));
 
 /**
@@ -51,12 +51,14 @@ const weekday = (day: string) => formatter(undefined, { timeZone: "UTC", weekday
  * post (what most people see); below that one column, the queue folded behind "Post 2 of 6".
  * Ceiling: the month's read stops at 500 posts (said under the view); the way out is a read per week.
  */
-export function PreviewView({ base, filter, me, month, zones, openId, onOpen, onItems, onClearFilters, newPost, todayPress, link, onShown }: {
+export function PreviewView({ base, filter, me, month, zones, undated, openId, onOpen, onItems, onClearFilters, newPost, todayPress, link, onShown }: {
   base: string;
   filter: CalendarFilter;
   me: string | null;
   month: { y: number; m: number };
   zones: Zones;
+  /** The list's posts without a date, after the filters. */
+  undated: ContentItem[];
   openId: string | null;
   onOpen: (id: string) => void;
   onItems: (items: ContentItem[], from: string) => void;
@@ -73,12 +75,16 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
   const zone = zones.brand;
   const today = zoneDay(new Date(), zone);
   const days = useMemo(() => monthDays({ y: month.y, m: month.m }), [month.y, month.m]);
-  const { data, byDay, failed, reload } = useMonthPosts({ base, filter, me, month, zone, onItems });
+  const { data, byDay: dated, failed, reload } = useMonthPosts({ base, filter, me, month, zone, onItems });
+  const byDay = new Map(dated).set(NO_DATE, undated);
   const linked: PreviewSelection = { ...EMPTY_SELECTION, day: link.day, id: link.show };
   const [chosen, setChosen] = useState<PreviewSelection>(linked);
   const [seenLink, setSeenLink] = useState(link);
   if (seenLink !== link) setSeenLink(link);
-  const current = seenLink !== link && link.day && !link.own ? linked : chosen;
+  // Paging the months leaves the posts without a date, which are in none, for the month's own first day.
+  const [seenDays, setSeenDays] = useState(days);
+  if (seenDays !== days) setSeenDays(days);
+  const current = seenLink !== link && link.day && !link.own ? linked : seenDays !== days && chosen.day === NO_DATE ? EMPTY_SELECTION : chosen;
   // A tab picked while the review panel is open, until the panel has moved to the post it leads to (or never, when the
   // person stays on unsaved edits).
   const [waiting, setWaiting] = useState<{ id: string; tab: string | null } | null>(null);
@@ -125,7 +131,7 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
     if (now.day) go(now.day, afterTab(ids, now.id, to), tab);
   };
 
-  const inMonth = useMemo(() => monthOrder(byDay, days), [byDay, days]);
+  const inMonth = useMemo(() => monthOrder(dated, days), [dated, days]);
   // To a post of any day. What was pressed may go with the selection: keyboard focus then moves to the post, not nowhere.
   const jumped = useRef<string | null>(null);
   const postBox = useRef<HTMLElement>(null);
@@ -176,6 +182,7 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
   const filtered = Object.keys(filter).length > 0;
   // The product filter is the server's: what it hides isn't in the answer, so the month may have posts.
   const monthHas = !!filter.product?.length || !!data && data.items.some((i) => i.scheduledFor && days.includes(zoneDay(new Date(i.scheduledFor), zone)));
+  const hidden = filtered && (monthHas || now.day === NO_DATE);
   const arrows = (
     <span className="flex shrink-0 items-center gap-1">
       <StepButton label="Previous post" to={at <= 0 ? null : step(ids, now.id, -1)} onStep={pickPost} icon={<ChevronLeft aria-hidden className="size-4" />} />
@@ -217,11 +224,12 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
           sideways
           value={now.day}
           onPick={pickDay}
-          options={days.map((d) => ({ id: d, off: !byDay.get(d)?.length }))}
+          options={[...days.map((d) => ({ id: d, off: !byDay.get(d)?.length })), ...(undated.length || now.day === NO_DATE ? [{ id: NO_DATE }] : [])]}
           className="flex gap-1 overflow-x-auto pb-1 @min-[800px]/cal:col-span-full @min-[1160px]/cal:sticky @min-[1160px]/cal:top-0 @min-[1160px]/cal:col-span-1 @min-[1160px]/cal:row-span-2 @min-[1160px]/cal:max-h-[calc(100dvh-7rem)] @min-[1160px]/cal:flex-col @min-[1160px]/cal:overflow-x-hidden @min-[1160px]/cal:overflow-y-auto @min-[1160px]/cal:pb-0"
           optionClassName="flex min-w-13 shrink-0 flex-col items-center px-2 py-1 text-xs @min-[1160px]/cal:min-h-8 @min-[1160px]/cal:flex-row @min-[1160px]/cal:gap-2"
           render={(d) => {
             const n = byDay.get(d)?.length ?? 0;
+            if (d === NO_DATE) return <span className="flex flex-1 items-center whitespace-nowrap tabular-nums pointer-coarse:min-h-11">No date &middot; {n}</span>;
             return (
               <>
                 <span className="sr-only">{`${dayText(d)}${d === today ? ", today" : ""}, ${itemCount(n)}`}</span>
@@ -235,8 +243,8 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
         {!now.day || !now.all.length ? (
           <div className="flex flex-col items-start gap-3 py-2 @min-[800px]/cal:col-span-full @min-[1160px]/cal:col-[2/-1]">
             {now.day && <h3 className="text-sm font-semibold">{dayText(now.day)}</h3>}
-            <p role="status" className="text-sm text-muted-foreground">{filtered && monthHas ? "No posts match these filters" : now.day && monthHas ? "No posts on this day" : "Nothing planned this month"}</p>
-            {filtered && monthHas ? <Button size="sm" variant="secondary" onClick={onClearFilters}>Clear filters</Button> : newPost}
+            <p role="status" className="text-sm text-muted-foreground">{hidden ? "No posts match these filters" : now.day === NO_DATE ? "No posts without a date" : now.day && monthHas ? "No posts on this day" : "Nothing planned this month"}</p>
+            {hidden ? <Button size="sm" variant="secondary" onClick={onClearFilters}>Clear filters</Button> : newPost}
           </div>
         ) : (
           <>
@@ -268,7 +276,7 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
               </div>
               <PickList
                 id={queueId}
-                label={`Posts on ${dayText(now.day)}`}
+                label={now.day === NO_DATE ? "Posts with no date" : `Posts on ${dayText(now.day)}`}
                 value={now.id}
                 onPick={pickPost}
                 options={ids.map((id) => ({ id }))}
@@ -287,7 +295,7 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
                 {actions && <span className="flex flex-wrap gap-2 @min-[1160px]/cal:hidden">{actions}</span>}
               </div>
               {now.elsewhere ? (
-                <p role="status" className="rounded-inset border border-border bg-muted px-4 py-3 text-sm">The post open in the review panel isn&rsquo;t in this list: it may be in another month, have no date, be hidden by a filter, or no longer exist. Pick a post here to see it in both.</p>
+                <p role="status" className="rounded-inset border border-border bg-muted px-4 py-3 text-sm">The post open in the review panel isn&rsquo;t in this list: it may be in another month, be hidden by a filter, or no longer exist. Pick a post here to see it in both.</p>
               ) : item && !item.latest ? (
                 <NoDraft title={item.title} />
               ) : preview.load.state === "loading" ? (
@@ -401,7 +409,7 @@ function QueueRow({ item, n, zones }: { item: ContentItem; n: number; zones: Zon
           <span className="flex items-center gap-1 tabular-nums">
             <Icon aria-hidden className="size-3.5 shrink-0" />
             <span className="sr-only">{CHANNEL_LABEL[item.channel] ?? item.channel}</span>
-            {time ?? "No time"}
+            {time ?? (item.scheduledFor ? "No time" : "No date")}
           </span>
           {yours && <span className="tabular-nums">{yours}</span>}
           <StatusBadge quiet status={item.publishIssue ?? item.status}>{statusText(item)}</StatusBadge>

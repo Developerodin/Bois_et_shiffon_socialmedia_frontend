@@ -675,7 +675,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     setLinkSeen(`${day}/${show}`);
     if (day !== link.day || show !== link.show) {
       setLink({ day, show, own: false });
-      if (day) setMonth(monthOfDay(day));
+      const its = day && monthOfDay(day);
+      if (its) setMonth(its);
     }
   }
   const nameShown = useCallback((to: PreviewLink) => {
@@ -915,6 +916,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
       )}
     </div>
   );
+  const undated = shown.filter((i) => !i.scheduledFor);
   if (view === "month") {
     return (
       // A column that fills the card, so the month grid can take the height that is left.
@@ -933,7 +935,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
           month={month}
           zones={brand.zones}
           headId={monthHeadId}
-          undated={shown.filter((i) => !i.scheduledFor)}
+          undated={undated}
           onOpen={onOpen}
           selectedId={selectedId ?? null}
           accounts={accounts}
@@ -956,7 +958,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
         {filters}
         {zoneNotice}
         {channelPills}
-        <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={newPost} todayPress={todayPress} link={link} onShown={nameShown} />
+        <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} undated={undated} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={newPost} todayPress={todayPress} link={link} onShown={nameShown} />
         </div>
         {strip}
       </div>

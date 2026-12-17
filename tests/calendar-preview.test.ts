@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupByDay } from "@/lib/calendar-month";
-import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, keptValue, monthDays, monthOfDay, monthOrder, parseDay, parseShow, queueOrder, readKept, resolvePreview, sameIdea, step, withPreviewLink, type Kept, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, keptValue, monthDays, monthOfDay, monthOrder, NO_DATE, parseDay, parseShow, queueOrder, readKept, resolvePreview, sameIdea, step, withPreviewLink, type Kept, type PreviewSelection } from "@/lib/calendar-preview";
 
 const post = (id: string, channel = "FACEBOOK_POST", scheduledFor = "2026-12-16T09:00:00Z", title = id) => ({ id, title, channel, scheduledFor });
 const days = monthDays({ y: 2026, m: 11 });
@@ -49,6 +49,22 @@ describe("queue", () => {
     expect(step(["a", "b", "c"], "a", -1)).toBeNull();
     expect(step(["a", "b"], null, 1)).toBe("a");
     expect(step([], null, 1)).toBeNull();
+  });
+});
+
+describe("posts without a date", () => {
+  const undated = (id: string, channel = "X_POST") => ({ ...post(id, channel), scheduledFor: null });
+  const byDay = new Map([["2026-12-16", [post("a")]], [NO_DATE, [undated("z"), undated("y", "FACEBOOK_POST")]]]);
+  const at = (sel: Partial<PreviewSelection>, over = {}) => resolvePreview({ sel: { ...EMPTY_SELECTION, ...sel }, byDay: byDay as never, days, today, openId: null, withTabs: true, ...over });
+  it("are a queue like a day's: by title, with tabs, and never the day a month opens on", () => {
+    const r = at({ day: NO_DATE });
+    expect([r.queue.map((p) => p.id), r.id, r.tabs.length]).toEqual([["y", "z"], "y", 2]);
+    expect(at({ day: NO_DATE, id: "z", tab: "x" })).toMatchObject({ id: "z", tab: "x" });
+    expect(at({}).day).toBe("2026-12-16");
+  });
+  it("hold the post open in the review panel, until it has a date", () => {
+    expect(at({ day: "2026-12-16", id: "a" }, { openId: "z" })).toMatchObject({ day: NO_DATE, id: "z", elsewhere: false });
+    expect(at({ day: NO_DATE, id: "a" }, { openId: "a" })).toMatchObject({ day: "2026-12-16", id: "a" });
   });
 });
 
@@ -157,6 +173,7 @@ describe("the address", () => {
     expect(withPreviewLink("at=2026-12&day=2026-12-01&show=a", { day: "2026-12-16", show: null })).toBe("at=2026-12&day=2026-12-16");
     expect(withPreviewLink("post=p&day=2026-12-01&show=a", null)).toBe("post=p");
     expect(monthOfDay("2026-01-31")).toEqual({ y: 2026, m: 0 });
+    expect([parseDay("none"), monthOfDay("none"), parseDay("None")]).toEqual(["none", null, null]);
   });
   it("names a post its day doesn't hold: the day's first", () => {
     expect(resolve([post("a"), post("b")], { day: "2026-12-16", id: "foreign" })).toMatchObject({ day: "2026-12-16", id: "a" });
