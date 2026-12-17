@@ -11,6 +11,7 @@ import {
   useLoad,
   type Load,
 } from "@/components/settings/shared";
+import { BARS, ROLES_MANAGE, SECTIONS } from "@/components/settings/settings-skeletons";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { RoleDrawer } from "@/components/settings/role-drawer";
 import { RoleCard } from "@/components/settings/role-card";
@@ -94,11 +95,10 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
     <SettingsTab>
       <span role="status" className="sr-only">{said}</span>
       <LoadedSection
-        id="roles"
-        title="Roles"
+        {...SECTIONS.roles}
         description={
           manage
-            ? "People who manage the workspace can change any built-in role except Owner and Admin. Custom roles let you build your own."
+            ? ROLES_MANAGE
             : "Ask someone who manages roles to change these."
         }
         actions={
@@ -110,9 +110,7 @@ export function RolesTab({ workspaceId, can, roles }: Props) {
         }
         state={state}
         onRetry={reload}
-        loadingLabel="Loading roles"
-        // Role cards (Phase 3): an estimate until the Phase 3 browser check measures them.
-        rowClass="h-40"
+        skeleton={<BARS.roles edit={manage} />}
         empty={<EmptyState icon={ShieldCheck} title="No roles yet" description="Create a role to group permissions." />}
         forbidden={<EmptyState icon={ShieldCheck} title="You can't view roles" description="Ask someone who manages members to give you a role that can see roles." />}
       >

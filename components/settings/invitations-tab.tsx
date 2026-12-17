@@ -38,6 +38,7 @@ import {
   selectClass,
   useLoad,
 } from "@/components/settings/shared";
+import { BARS, SECTIONS } from "@/components/settings/settings-skeletons";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 
@@ -186,22 +187,15 @@ export function InvitationsTab({ workspaceId, can, roles }: Props) {
     <SettingsTab>
       <span role="status" className="sr-only">{said}</span>
       <LoadedSection
-        id="invitations"
-        title="Invitations"
-        // In every state, the empty list and a failed load included (owner A5); in the body, so Invite stays on the title line.
-        intro="People you've asked to join the workspace or one of its projects. Pending links can be resent or revoked at any time. To invite someone to one project only, use Project access."
+        {...SECTIONS.invitations}
         actions={
           <Button onClick={() => openDialog(() => setInviting(true))}>
             <UserPlus /> Invite
           </Button>
         }
-        className="pb-0"
         state={state}
         onRetry={reload}
-        loadingLabel="Loading invitations"
-        // The real rows' height (measured 2026-12-07): 75 px side by side, about 128 px stacked.
-        rowClass="h-32 @3xl/settings:h-[75px]"
-        inset
+        skeleton={<BARS.invitations />}
         forbidden={
           <EmptyState
             icon={Mail}

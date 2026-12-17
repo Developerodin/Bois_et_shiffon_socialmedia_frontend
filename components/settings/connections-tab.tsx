@@ -28,6 +28,7 @@ import {
   formatDate,
   useLoad,
 } from "@/components/settings/shared";
+import { BARS, SECTIONS } from "@/components/settings/settings-skeletons";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { brandBase } from "@/lib/tasks-api";
@@ -500,18 +501,12 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
         </Notice>
       ) : null}
       <LoadedSection
-        id="connections"
-        title="Connected accounts"
-        description="This brand's own channel accounts. Tokens are stored encrypted and never shown."
-        quiet
-        className="-mx-1 mt-2"
+        {...SECTIONS.connections}
         // Read-only (A7): rows without actions, and who to ask.
         intro={canManage ? undefined : "Ask someone who manages connections to connect or disconnect accounts."}
         state={state}
         onRetry={reload}
-        loadingLabel="Loading connections"
-        // A card per group: the list's shape in grey.
-        rowClass="h-64 rounded-card"
+        skeleton={<BARS.connections edit={canManage} />}
         forbidden={<EmptyState icon={Plug} title="You can't see this brand's connections" description="Your role doesn't include access to this brand." />}
       >
         {list}

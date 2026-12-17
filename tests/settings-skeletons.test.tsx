@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const at = { path: "/settings", query: "" };
+vi.mock("next/navigation", () => ({
+  usePathname: () => at.path,
+  useSearchParams: () => new URLSearchParams(at.query),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+vi.mock("@/components/shell/brand-zone", () => ({
+  useBrandTimes: () => ({ zones: { brand: "UTC", viewer: "UTC" } }),
+  useBrandZone: () => ({ zone: undefined, failed: false }),
+}));
+
+import { settingsApi } from "@/components/settings/api";
+import { SettingsBoard } from "@/components/settings/settings-board";
+import { SettingsSkeleton, TAB_SKELETONS, type TabKey } from "@/components/settings/settings-skeletons";
+import { ListSkeleton, LoadedSection, type Load } from "@/components/settings/shared";
+import ShellLoading from "@/app/(shell)/loading";
+import SettingsRouteLoading from "@/app/(shell)/settings/loading";
+
+const LABELS: Record<TabKey, string[]> = {
+  project: ["Loading project access"],
+  members: ["Loading members"],
+  roles: ["Loading roles"],
+  invitations: ["Loading invitations"],
+  connections: ["Loading connections"],
+  languages: ["Loading languages"],
+  timezone: ["Loading the time zone", "Loading the posting schedule"],
+  account: ["Loading your settings"],
+};
+const KEYS = Object.keys(LABELS) as TabKey[];
+const EVERYTHING = [
+  "brand.read", "members.read", "members.manage", "roles.read", "roles.manage", "workspace.manage", "invitations.manage",
+  "integrations.manage", "project.members.manage", "context.edit",
+];
+const pending = () => new Promise<never>(() => {});
+const areas = () => [...document.querySelectorAll('[aria-busy="true"]')];
+/** What each loading area tells a screen reader: its text outside aria-hidden parts. */
+const labels = () =>
+  areas().map((el) => {
+    const heard = el.cloneNode(true) as Element;
+    heard.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+    return heard.textContent;
+  });
+
+beforeEach(() => {
+  at.path = "/settings";
+  at.query = "";
+  for (const load of ["members", "invitations", "connections", "projectPeople", "permissions", "roles"] as const) vi.spyOn(settingsApi, load).mockImplementation(pending);
+  vi.stubGlobal("fetch", vi.fn(pending));
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("each tab has its own skeleton", () => {
+  it("covers every tab", () => expect(Object.keys(TAB_SKELETONS).sort()).toEqual([...KEYS].sort()));
+
+  it.each(KEYS)("%s: its loading words once per area, every bar hidden, no tab named", (tab) => {
+    const { container } = render(<SettingsSkeleton tab={tab} />);
+    expect(labels()).toEqual(LABELS[tab]);
+    expect(areas().every((el) => el.getAttribute("role") === "status")).toBe(true);
+    const bars = [...container.querySelectorAll(".animate-pulse")];
+    expect(bars.length).toBeGreaterThan(8);
+    expect(bars.every((b) => b.closest('[aria-hidden="true"]') && b.classList.contains("motion-reduce:animate-none"))).toBe(true);
+    expect(container.firstElementChild!.textContent).toBe("");
+  });
+});
+
+describe("the same skeleton from the click to the tab's own load", () => {
+  it.each(KEYS)("%s: both loading.tsx files and the board draw it", (tab) => {
+    at.query = `tab=${tab}`;
+    const html = [<ShellLoading key="s" />, <SettingsRouteLoading key="r" />].map((el) => {
+      const view = render(el);
+      const markup = view.container.firstElementChild!.innerHTML;
+      view.unmount();
+      return markup;
+    });
+    vi.spyOn(settingsApi, "myPermissions").mockImplementation(pending);
+    const { container } = render(<SettingsBoard workspaceId="w" brandId="b" notice={null} />);
+    expect(html[1]).toBe(html[0]);
+    // The board adds only its page heading, which takes no room.
+    expect(container.firstElementChild!.innerHTML.replace(/^<h1 class="sr-only">Settings<\/h1>/, "")).toBe(html[0]);
+  });
+
+  it.each(KEYS.filter((k) => k !== "account"))("%s: the tab's own load keeps it for someone who can edit", async (tab) => {
+    at.query = `tab=${tab}`;
+    let arrive = (_: { permissions: string[] }) => {};
+    vi.spyOn(settingsApi, "myPermissions").mockImplementation(() => new Promise((r) => (arrive = r as typeof arrive)));
+    render(<SettingsBoard workspaceId="w" brandId="b" notice={null} />);
+    const before = areas().map((el) => el.innerHTML);
+    await act(async () => arrive({ permissions: EVERYTHING }));
+    expect(screen.getByRole("tabpanel").id).toBe(`settings-panel-${tab}`);
+    expect(areas().map((el) => el.innerHTML)).toEqual(before);
+  });
+
+  it("an unknown tab, or none, shows the first", () => {
+    vi.spyOn(settingsApi, "myPermissions").mockImplementation(pending);
+    for (const query of ["", "tab=nope", "tab=constructor"]) {
+      at.query = query;
+      for (const el of [<SettingsRouteLoading key="r" />, <SettingsBoard key="b" workspaceId="w" brandId="b" notice={null} />]) {
+        const view = render(el);
+        expect(labels()).toEqual(LABELS.project);
+        view.unmount();
+      }
+    }
+  });
+
+  it("with no business open, a business's tab falls back to Members", () => {
+    at.query = "tab=languages";
+    vi.spyOn(settingsApi, "myPermissions").mockImplementation(pending);
+    render(<SettingsBoard workspaceId="w" brandId={null} notice={null} />);
+    expect(labels()).toEqual(LABELS.members);
+  });
+
+  it("other pages keep the general skeleton", () => {
+    at.path = "/products";
+    render(<ShellLoading />);
+    expect(areas()).toEqual([]);
+    expect(screen.getByRole("status").textContent).toBe("Loading…");
+  });
+});
+
+describe("the data arriving", () => {
+  const section = (state: Load<string[]>) => (
+    <LoadedSection id="x" title="X" state={state} onRetry={() => {}} loadingLabel="Loading" skeleton={null} forbidden={null}>
+      {(rows) => <p>{rows[0]}</p>}
+    </LoadedSection>
+  );
+  it("fades in after a skeleton, and not when it was there from the start", () => {
+    const { rerender, unmount } = render(section({ kind: "loading" }));
+    expect(document.querySelector(".review-fade-in")).toBeNull();
+    rerender(section({ kind: "ready", data: ["Row"] }));
+    expect(screen.getByText("Row").parentElement!.className).toBe("review-fade-in");
+    unmount();
+    render(section({ kind: "ready", data: ["Row"] }));
+    expect(document.querySelector(".review-fade-in")).toBeNull();
+  });
+});
+
+it("ListSkeleton looks as before everywhere else", () => {
+  const { container } = render(<ListSkeleton label="Loading" rows={1} />);
+  expect(container.innerHTML).toBe(
+    '<div role="status" class="flex flex-col gap-3" aria-busy="true"><div class="h-16 animate-pulse bg-border motion-reduce:animate-none rounded-2xl"></div><span class="sr-only">Loading</span></div>',
+  );
+});

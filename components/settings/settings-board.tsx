@@ -15,11 +15,10 @@ import { LanguagesTab } from "@/components/settings/languages-tab";
 import { MembersTab } from "@/components/settings/members-tab";
 import { ProjectAccessTab } from "@/components/settings/project-access-tab";
 import { RolesTab } from "@/components/settings/roles-tab";
+import { SettingsSkeleton, type TabKey } from "@/components/settings/settings-skeletons";
 import { TimeZoneTab } from "@/components/settings/time-zone-tab";
-import { ListSkeleton, LoadCacheContext, LoadError, useLoad } from "@/components/settings/shared";
+import { LoadCacheContext, LoadError, useLoad } from "@/components/settings/shared";
 import { CONNECTIONS_READ } from "@/shared";
-
-type TabKey = "project" | "members" | "roles" | "invitations" | "connections" | "languages" | "timezone" | "account";
 
 /** `needs`: one key, or any one of several; none: everyone has it (last, so the others open first). */
 const TABS: { key: TabKey; label: string; needs?: string | readonly string[] }[] = [
@@ -64,9 +63,8 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
   const roleList = roles.state.kind === "ready" ? roles.state.data.filter((r) => r.scope === "WORKSPACE") : [];
 
   // Project access, Connections, Languages and Time zone are per brand, so they only show with a brand selected.
-  const visible = can
-    ? TABS.filter((t) => (!t.needs || (typeof t.needs === "string" ? can.has(t.needs) : t.needs.some((k) => can.has(k)))) && (!["connections", "project", "languages", "timezone"].includes(t.key) || brandId))
-    : [];
+  const offered = TABS.filter((t) => !["connections", "project", "languages", "timezone"].includes(t.key) || brandId);
+  const visible = can ? offered.filter((t) => !t.needs || (typeof t.needs === "string" ? can.has(t.needs) : t.needs.some((k) => can.has(k)))) : [];
   // The tab lives in the URL (replace, not push) so a reload or a shared link lands on the same one, and a link to
   // another ?tab= (the sidebar's agents) switches it on this page too. Next syncs useSearchParams from native history.
   const asked = useSearchParams().get("tab");
@@ -110,7 +108,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
   );
 
   let body: React.ReactNode;
-  if (perms.state.kind === "loading") body = <ListSkeleton label="Loading settings" />;
+  if (perms.state.kind === "loading") body = <SettingsSkeleton tab={(offered.find((t) => t.key === shownTab) ?? offered[0]).key} />;
   else if (perms.state.kind === "forbidden") body = forbidden;
   else if (perms.state.kind === "error")
     body = <LoadError message={perms.state.message} onRetry={perms.reload} />;

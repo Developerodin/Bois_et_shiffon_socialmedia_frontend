@@ -29,6 +29,7 @@ import {
   useLoad,
   type Load,
 } from "@/components/settings/shared";
+import { BARS, SECTIONS } from "@/components/settings/settings-skeletons";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 
@@ -276,16 +277,10 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
       {/* The line stays until the next result replaces it or the reader dismisses it. */}
       <LiveNotice note={status} onDismiss={() => setStatus(null)} />
       <LoadedSection
-        id="members"
-        title="Members"
-        description="Everyone in this workspace and their workspace role. The primary owner created the workspace; only they can hand that over."
-        className="pb-0"
+        {...SECTIONS.members}
         state={list}
         onRetry={reload}
-        loadingLabel="Loading members"
-        // The real rows (measured 2026-12-08): 69 px in the table, about 157 px as cards.
-        rowClass="h-40 @3xl/settings:h-[69px]"
-        inset
+        skeleton={<BARS.members edit={can.has("members.manage")} />}
         empty={<EmptyState icon={Users} title="No members yet" description="Invite someone from the Invitations tab." />}
         forbidden={<EmptyState icon={Users} title="You can't view members" description="Ask someone who manages members to give you a role that can see members." />}
       >

@@ -8,7 +8,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { ToggleChip } from "@/components/ui/toggle-chip";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { request } from "@/components/settings/api";
-import { ListSkeleton, LoadError, SaveRow, useLoad, useSingleSave } from "@/components/settings/shared";
+import { SCHEDULE, SCHEDULE_LINE, ScheduleCardSkeleton } from "@/components/settings/settings-skeletons";
+import { LoadError, SaveRow, useLoad, useSingleSave } from "@/components/settings/shared";
 import { dayName, draftValue, nextWeekdayAt, scheduleDirty, scheduleSummary, WEEK_ORDER, type ScheduleDraft } from "@/lib/posting-slots";
 import { TIME_INPUT_PROPS, typedTime } from "@/lib/time-input";
 import { yourTimeHint } from "@/lib/zoned-time";
@@ -73,20 +74,18 @@ export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZo
 
   if (load.state.kind === "error") return <LoadError message="Couldn't read the posting schedule." onRetry={load.reload} />;
   if (load.state.kind === "forbidden") return null;
-  if (!ready) return <ListSkeleton label="Loading the posting schedule" rows={1} />;
+  if (!ready) return <ScheduleCardSkeleton edit={canEdit} />;
 
   const badge = dirty ? { tone: "muted" as const, text: "Unsaved change" } : saved ? { tone: "good" as const, text: "Custom days" } : { tone: "muted" as const, text: "Channel defaults" };
   const summary = scheduleSummary(value === undefined ? saved : value, zone);
   const yours = yourScheduleTime(shown, { zone, zoneUsable, viewer });
   return (
     <PageSection
-      id="posting-schedule"
-      title="Default posting schedule"
+      {...SCHEDULE}
       actions={<StatusBadge quiet tone={badge.tone}>{badge.text}</StatusBadge>}
-      className="pt-1"
     >
       {/* In the body, not the description prop, as in the time zone card: the title and the badge keep one line. */}
-      <p className="mb-3 text-sm text-muted-foreground">When the Planner dates the posts it plans.</p>
+      <p className="mb-3 text-sm text-muted-foreground">{SCHEDULE_LINE}</p>
       {/* Read-only people get the schedule as the sentence below, with their own time under it. */}
       {canEdit && <ScheduleEditor value={shown} onChange={(d) => (setDraft(d), setNote(null))} zone={zone} zoneSet={zoneSet} zoneUsable={zoneUsable} hint={yours} disabled={saving} />}
       {pendingZone && <p className="mt-2 text-sm text-muted-foreground">Uses {zone} until you save the new time zone ({pendingZone}).</p>}

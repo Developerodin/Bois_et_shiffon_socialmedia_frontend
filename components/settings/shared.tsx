@@ -23,21 +23,37 @@ export const selectClass =
   "h-9 w-full rounded-control border border-control bg-card px-3 text-sm pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
 
 /**
- * `rowClass`: each row's height (default h-16), as tall as the rows the list will show. `inset`: placeholders for an
- * edge-to-edge list in a card (`-mx-5`, no gap, square rows split by a line), so nothing moves when the rows arrive.
+ * `rowClass`: each row's height (default h-16), as tall as the rows the list will show. Settings' tabs have their own
+ * (settings-skeletons.tsx).
  */
-export function ListSkeleton({ label, rows = 3, rowClass = "h-16", inset = false }: { label: string; rows?: number; rowClass?: string; inset?: boolean }) {
+export function ListSkeleton({ label, rows = 3, rowClass = "h-16" }: { label: string; rows?: number; rowClass?: string }) {
   return (
-    <div role="status" className={inset ? "-mx-5 flex flex-col divide-y divide-card" : "flex flex-col gap-3"} aria-busy="true">
+    <div role="status" className="flex flex-col gap-3" aria-busy="true">
       {Array.from({ length: rows }, (_, i) => (
         <div
           key={i}
-          className={cn(rowClass, "animate-pulse bg-border motion-reduce:animate-none", !inset && "rounded-2xl")}
+          className={cn(rowClass, "animate-pulse bg-border motion-reduce:animate-none rounded-2xl")}
         />
       ))}
       <span className="sr-only">{label}</span>
     </div>
   );
+}
+
+/** A loading area drawn by its own skeleton (settings-skeletons.tsx): one status that says only the words. */
+export function LoadingArea({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    <div role="status" aria-busy="true">
+      <div aria-hidden="true" className={className}>{children}</div>
+      <span className="sr-only">{label}</span>
+    </div>
+  );
+}
+
+/** Fades data in where its skeleton was (opacity only). Data there from the start (the tab cache) has no wrapper and no fade. */
+function Arrive({ loading, children }: { loading: boolean; children: ReactNode }) {
+  const [waited] = useState(loading);
+  return waited ? <div className={loading ? undefined : "review-fade-in"}>{children}</div> : children;
 }
 
 /** For a load that reads an account live, how its window is offered (FixProblem's props). */
@@ -291,7 +307,7 @@ export function useLoad<T>(fetcher: (() => Promise<T>) | null, options?: { cache
  * applies to both, so the card's padding doesn't jump when the rows arrive. Empty (`empty` given and the data an empty
  * list), forbidden or failed: the card keeps only its header and `intro`, and the empty state or the error sits below it, never a card in a card (DESIGN_SYSTEM §4).
  */
-export function LoadedSection<T>({ id, title, description, actions, className, quiet, state, onRetry, loadingLabel, loadingRows, rowClass, inset, intro, empty, forbidden, children }: {
+export function LoadedSection<T>({ id, title, description, actions, className, quiet, state, onRetry, loadingLabel, skeleton, intro, empty, forbidden, children }: {
   id: string;
   title: string;
   description?: ReactNode;
@@ -302,10 +318,8 @@ export function LoadedSection<T>({ id, title, description, actions, className, q
   state: Load<T>;
   onRetry: () => void;
   loadingLabel: string;
-  loadingRows?: number;
-  rowClass?: string;
-  /** The body is an edge-to-edge list (`-mx-5` rows): the skeleton matches it. */
-  inset?: boolean;
+  /** The body in grey bars (BARS in settings-skeletons.tsx). */
+  skeleton: ReactNode;
   /** Text under the header in every state (the Invitations description: owner A5). */
   intro?: ReactNode;
   /** Shown below the card when the data is an empty array (array data only; other data is never "empty"). */
@@ -320,10 +334,11 @@ export function LoadedSection<T>({ id, title, description, actions, className, q
     : state.kind === "error" ? <LoadError message={state.message} onRetry={onRetry} />
     : isEmpty ? empty
     : null;
-  const body =
-    state.kind === "loading" ? <ListSkeleton label={loadingLabel} rows={loadingRows} rowClass={rowClass} inset={inset} />
+  const content =
+    state.kind === "loading" ? <LoadingArea label={loadingLabel}>{skeleton}</LoadingArea>
     : ready && !isEmpty ? children(state.data)
     : null;
+  const body = content ? <Arrive loading={state.kind === "loading"}>{content}</Arrive> : null;
   const introText = intro ? <p className="-mt-2 max-w-prose text-sm text-muted-foreground text-pretty">{intro}</p> : null;
   return (
     <>

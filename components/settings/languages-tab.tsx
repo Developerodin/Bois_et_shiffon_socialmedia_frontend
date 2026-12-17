@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { brandBase, LanguageSelects, languagesApi, rememberLanguages } from "@/components/languages/languages";
 import { LoadedSection, SaveRow, useLoad, useSingleSave } from "@/components/settings/shared";
+import { BARS, SECTIONS } from "@/components/settings/settings-skeletons";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { languageName, type ContentLanguage } from "@/shared";
 
@@ -53,13 +54,10 @@ export function LanguagesTab({ workspaceId, brandId, canEdit }: { workspaceId: s
   return (
     <SettingsTab>
       <LoadedSection
-        id="languages"
-        title="Languages"
-        description="For this business and everyone on its team. Ideas or documents already written stay as they are; use Translate on them to read them in another language."
+        {...SECTIONS.languages}
         state={state}
         onRetry={reload}
-        loadingLabel="Loading languages"
-        loadingRows={2}
+        skeleton={<BARS.languages edit={canEdit} />}
         forbidden={
           <EmptyState
             icon={LanguagesIcon}

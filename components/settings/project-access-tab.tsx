@@ -20,6 +20,7 @@ import {
   selectClass,
   useLoad,
 } from "@/components/settings/shared";
+import { BARS, ProjectRules, SECTIONS } from "@/components/settings/settings-skeletons";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { brandBase } from "@/lib/tasks-api";
@@ -118,11 +119,7 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
     const heading = "px-5 pb-2 pt-5 text-section text-muted-foreground";
     return (
       <div className="flex flex-col gap-4">
-        <ul className="max-w-prose list-disc pl-5 text-sm text-muted-foreground">
-          <li>Project access: someone added here sees only this project, with the project role you pick.</li>
-          <li>Workspace membership alone shows no project: a Member sees only the projects they are added to.</li>
-          <li>Workspace owners and admins reach every project through their workspace role.</li>
-        </ul>
+        <ProjectRules />
         {!canManage ? <p className="text-sm text-muted-foreground">Ask someone who manages this project&apos;s people to change who has access.</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           <SearchField value={q} onChange={setQ} debounceMs={0} label="Search people by name or email" placeholder="Search people" className="max-w-md flex-1 basis-56" />
@@ -232,16 +229,10 @@ export function ProjectAccessTab({ workspaceId, brandId, canManage, can }: Props
   return (
     <SettingsTab>
       <LoadedSection
-        id="project"
-        title="Project access"
-        description="People working on this project, the invitations waiting, and who reaches it through the workspace."
-        className="pb-0"
+        {...SECTIONS.project}
         state={state}
         onRetry={reload}
-        loadingLabel="Loading project access"
-        // The real rows (measured 2026-12-08): 73 px side by side, 105–121 px stacked.
-        rowClass="h-28 @2xl/settings:h-[73px]"
-        inset
+        skeleton={<BARS.project edit={canManage} />}
         forbidden={<EmptyState icon={FolderLock} title="You can't see this project's people" description="Ask someone who manages this project's people for access." />}
       >
         {(data) => (

@@ -6,8 +6,9 @@ import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { brandBase } from "@/components/languages/languages";
-import { ListSkeleton, LoadError, SaveRow, useSingleSave } from "@/components/settings/shared";
+import { LoadError, SaveRow, useSingleSave } from "@/components/settings/shared";
 import { PostingSlotsSection } from "@/components/settings/posting-slots";
+import { TIME_COLUMNS, TIME_INTRO, TimeSkeleton, ZONE, ZONE_LINE } from "@/components/settings/settings-skeletons";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { ZoneCombobox } from "@/components/settings/zone-combobox";
 import { ZonePreview } from "@/components/settings/zone-preview";
@@ -17,8 +18,6 @@ import { zoneSectionState, type ZoneSectionState } from "@/lib/zone-section";
 import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
-/** The page's line for this tab (owner, 2026-12-07). PageHeader doesn't show its context line, so the tab shows it. */
-const INTRO = "Configure your business time zone and the default posting schedule used by your AI agents.";
 /** Who can change these, for read-only roles. */
 const ASK = "Ask someone who edits the business context or manages campaigns to change these.";
 
@@ -42,21 +41,21 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
   // The zone picked and not saved yet: the schedule section names it ("until you save the new time zone").
   const [draft, setDraft] = useState<string | null>(null);
 
-  // As before the frame: these two states show no intro line.
+  // As before the frame: a failed read shows no intro line.
   if (bz.failed) return <SettingsTab><LoadError message="Couldn't read the business's time zone." onRetry={bz.retry} /></SettingsTab>;
-  if (bz.zone === undefined) return <SettingsTab><ListSkeleton label="Loading the time zone" rows={2} /></SettingsTab>;
+  if (bz.zone === undefined) return <TimeSkeleton edit={canEdit} />;
   const state = zoneSectionState({ known: bz.known, stored: bz.stored, draft });
   // The schedule's time is read in the saved zone (UTC while none), never in a picked one. A saved zone this browser
   // can't use is still named, never shown as UTC.
   const scheduleZone = state.saved ?? "UTC";
   return (
-    <SettingsTab intro={INTRO}>
+    <SettingsTab intro={TIME_INTRO}>
       {/* Its own container (time) under the tab's (settings): two names on one element don't combine. Both are the tab's width. */}
       <div className="@container/time flex flex-col gap-5">
         {/* Two columns only when the tab is at least 896 px wide (@4xl/time) AND the viewport is xl (1280 px), where the
             assistant docks (XL in lib/media-query.ts, used by the shell). Below xl it stacks even when the tab is wide
             (1024×768: owner, 2026-12-07). Only with both cards mounted: "Couldn't read" shows the zone card alone. */}
-        <div className={cn("grid gap-5", bz.known && "xl:@4xl/time:grid-cols-2 xl:@4xl/time:items-start")}>
+        <div className={cn("grid gap-5", bz.known && TIME_COLUMNS)}>
           <TimeZoneSection base={base} bz={bz} state={state} setDraft={setDraft} canEdit={canEdit} />
           {bz.known && (
             <PostingSlotsSection
@@ -117,14 +116,12 @@ function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string;
 
   return (
     <PageSection
-      id="time-zone"
-      title="Business time zone"
+      {...ZONE}
       actions={<StatusBadge quiet tone={badge.tone}>{badge.text}</StatusBadge>}
-      className="pt-1"
     >
       {/* In the body, not the description prop: the header then holds only the title and the badge, which stay on one
           line in a half-width card (PageSection's header wraps the badge under a wide description). */}
-      <p className="mb-3 text-sm text-muted-foreground">Used for the calendar, new posts and agent planning.</p>
+      <p className="mb-3 text-sm text-muted-foreground">{ZONE_LINE}</p>
       <div className="@container">
         <div className="grid items-start gap-4 @3xl:grid-cols-2">
           {editable ? (

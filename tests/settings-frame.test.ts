@@ -15,6 +15,7 @@ const render = (state: Load<string[]>) =>
       state,
       onRetry: () => {},
       loadingLabel: "Loading invitations",
+      skeleton: createElement("i"),
       empty: createElement("p", { "data-empty": "" }, "No invitations yet"),
       forbidden: createElement("p", { "data-forbidden": "" }, "You can't manage invitations"),
       children: (rows: string[]) => createElement("ul", { "data-list": "" }, rows.map((r) => createElement("li", { key: r }, r))),
@@ -73,7 +74,7 @@ describe("LoadedSection", () => {
   it("without an intro, a ready list is the card's body as it is", () => {
     const html = renderToStaticMarkup(
       LoadedSection<string[]>({
-        id: "roles", title: "Roles", state: { kind: "ready", data: ["Owner"] }, onRetry: () => {}, loadingLabel: "Loading roles",
+        id: "roles", title: "Roles", state: { kind: "ready", data: ["Owner"] }, onRetry: () => {}, loadingLabel: "Loading roles", skeleton: null,
         forbidden: null, children: () => createElement("ul", { "data-list": "" }),
       }),
     );

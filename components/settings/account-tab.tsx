@@ -2,7 +2,8 @@
 
 import { useCallback, useState } from "react";
 import { request } from "@/components/settings/api";
-import { LoadError, ListSkeleton, useLoad } from "@/components/settings/shared";
+import { LoadError, LoadingArea, useLoad } from "@/components/settings/shared";
+import { HELP, NOTIFICATIONS, SwitchBars } from "@/components/settings/settings-skeletons";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { ReportProblemButton } from "@/components/support/report-problem";
 import { buttonVariants } from "@/components/ui/button";
@@ -16,15 +17,13 @@ export function AccountTab({ workspaceId, digest, problemNotices }: { workspaceI
   return (
     <SettingsTab>
       {digest || problemNotices ? (
-        <PageSection id="my-notifications" title="Notifications" description="Only for you, in every business you work on." className="flex flex-col gap-3">
+        <PageSection {...NOTIFICATIONS}>
           {problemNotices ? <OwnSetting url="/api/v1/me/problem-notices" field="on" label="Tell me when a connection or sync fails" /> : null}
           {digest ? <OwnSetting url="/api/v1/me/digest-email" field="email" label="Email me the weekly digest" /> : null}
         </PageSection>
       ) : null}
       <PageSection
-        id="help"
-        title="Help"
-        description="Something not working? Send our team a message."
+        {...HELP}
         actions={<ReportProblemButton workspaceId={workspaceId} askPage className={buttonVariants({ variant: "outline" })} />}
       />
     </SettingsTab>
@@ -37,7 +36,7 @@ function OwnSetting<K extends string>({ url, field, label }: { url: string; fiel
   const { state, reload, set } = useLoad(fetcher, { cacheKey: url });
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  if (state.kind === "loading") return <ListSkeleton label="Loading your setting" rows={1} rowClass="h-5" />;
+  if (state.kind === "loading") return <LoadingArea label="Loading your setting"><SwitchBars /></LoadingArea>;
   if (state.kind !== "ready") return <LoadError message={state.kind === "error" ? state.message : "You can't change this setting."} onRetry={reload} />;
   const saved = state.data;
   async function save(on: boolean) {
