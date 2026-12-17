@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, type ComponentType } from "react";
+import { useEffect, type ComponentType } from "react";
+import { useIndicator } from "@/components/ui/use-indicator";
 import { cn } from "@/lib/utils";
 
 /**
  * Segments for 2–4 choices (Product | Fashion, a filter), or up to 6 with `scrollable`: native radios in labels, so arrow
- * keys move and the group is one tab stop.
+ * keys move and the group is one tab stop. The pill glides to the chosen segment (useIndicator); until it is placed (the
+ * server's HTML, a group still hidden) the chosen segment draws it itself.
  */
 export function SegmentedRadios<T extends string>({ label, name, value, onChange, options, size = "default", variant = "accent", scrollable = false, disabled }: {
   /** The group's name for screen readers (the pills say the rest). */
@@ -23,7 +25,8 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
   scrollable?: boolean;
   disabled?: boolean;
 }) {
-  const row = useRef<HTMLFieldSetElement>(null);
+  const { ref: row, style: glide } = useIndicator<HTMLFieldSetElement>(value, "box");
+  const pillPlaced = glide.opacity === 1;
   // A chosen pill outside a scrolled row (a link that sets the filter) is brought to its middle. The row's own scrollLeft,
   // not scrollIntoView, which would move the page too.
   useEffect(() => {
@@ -33,28 +36,37 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
     const r = el.getBoundingClientRect();
     const p = pill.getBoundingClientRect();
     if (p.left < r.left || p.right > r.right) el.scrollLeft += p.left + p.width / 2 - (r.left + r.width / 2);
-  }, [scrollable, value]);
+  }, [row, scrollable, value]);
   return (
     <fieldset
       ref={row}
       disabled={disabled}
       className={cn(
-        "group flex gap-1 self-start rounded-control bg-background p-1 disabled:opacity-50",
-        // relative: the sr-only radios (absolutely placed) stay inside the scroller instead of widening the page.
-        scrollable && "relative min-w-0 max-w-full overflow-x-auto",
+        // relative: the pill is placed in the group, and the sr-only radios (absolutely placed) stay inside the scroller
+        // instead of widening the page.
+        "group relative flex gap-1 self-start rounded-control bg-background p-1 disabled:opacity-50",
+        scrollable && "min-w-0 max-w-full overflow-x-auto",
       )}
     >
       <legend className="sr-only">{label}</legend>
+      <span
+        aria-hidden="true"
+        className={cn("slide-indicator pointer-events-none absolute left-0 top-0 rounded-inset [--slide-width:250ms]", variant === "solid" ? "bg-primary" : "bg-card ring-1 ring-inset ring-border")}
+        style={glide}
+      />
       {options.map((o) => (
         <label
           key={o.value}
           className={cn(
             scrollable && "shrink-0",
-            "cursor-pointer rounded-inset font-medium text-muted-foreground transition-colors hover:text-foreground group-disabled:cursor-not-allowed group-disabled:hover:text-muted-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background",
+            "relative cursor-pointer rounded-inset font-medium text-muted-foreground transition-colors hover:text-foreground group-disabled:cursor-not-allowed group-disabled:hover:text-muted-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background",
             // White on the page grey is only 1.08:1, so the outline and the ink text are what show the choice: never drop them.
             variant === "solid"
-              ? "has-[:checked]:bg-primary has-[:checked]:text-primary-foreground"
-              : "has-[:checked]:bg-card has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-border has-[:checked]:text-foreground",
+              ? "has-[:checked]:text-primary-foreground"
+              : "has-[:checked]:ring-inset has-[:checked]:text-foreground",
+            !pillPlaced && (variant === "solid" ? "has-[:checked]:bg-primary" : "has-[:checked]:bg-card has-[:checked]:ring-1 has-[:checked]:ring-border"),
+            // The text turns while the ink passes under it (it is halfway after about 35 ms), so it never stays light on light.
+            variant === "solid" && pillPlaced && "delay-[20ms] duration-[40ms] motion-reduce:transition-none",
             "pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center",
             // sm: one line, so a toolbar row too narrow for every pill scrolls sideways rather than wrapping "To review (232)".
             size === "sm" ? "whitespace-nowrap px-3 py-1 text-xs" : "px-4 py-1.5 text-sm",

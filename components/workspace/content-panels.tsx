@@ -16,6 +16,7 @@ import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
+import { useIndicator } from "@/components/ui/use-indicator";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { reelHref } from "@/components/reels/href";
@@ -635,11 +636,13 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   };
   // Month and Preview both read a month and page through months; what is the grid's alone asks for "month".
   const byMonth = view === "month" || view === "preview";
+  const { ref: viewsRef, style: viewPill } = useIndicator<HTMLDivElement>(view, "box");
   const viewSwitch = (
     // One height with the toolbar's buttons and selects (32 px); the chosen view carries the --control outline chosen tabs use.
-    <div role="tablist" aria-label="Calendar view" className={VIEW_SWITCH}>
+    <div ref={viewsRef} role="tablist" aria-label="Calendar view" className={VIEW_SWITCH}>
+      <span aria-hidden="true" className="slide-indicator pointer-events-none absolute left-0 top-0 rounded-inset bg-card ring-1 ring-inset ring-control [--slide-width:250ms]" style={viewPill} />
       {viewsOffered(previewOn, trackOn).map((v) => (
-        <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => chooseView(v)} className={viewTab(view === v, !previewOn && !trackOn)}>
+        <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => chooseView(v)} className={viewTab(view === v, !previewOn && !trackOn, viewPill.opacity === 1)}>
           {VIEW_LABEL[v]}
         </button>
       ))}
