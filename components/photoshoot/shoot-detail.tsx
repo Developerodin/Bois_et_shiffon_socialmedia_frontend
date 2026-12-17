@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, ExternalLink, Loader2 } from "lucide-react";
 import type { Shoot } from "@/shared";
+import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { JobProgress } from "@/components/ui/job-progress";
 import { PageHeader } from "@/components/ui/page-header";
@@ -19,7 +20,7 @@ import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { shootUrl } from "./api";
 import { refundLine, shootBadge, shootTitle, stagingSummary, waitLine } from "./labels";
-import { BackLink, CARD, DETAIL_COLUMNS, ShootSkeleton, VARIATION_NOTE } from "./photoshoot-skeletons";
+import { CARD, DETAIL_COLUMNS, ShootSkeleton, VARIATION_NOTE } from "./photoshoot-skeletons";
 import { pressAndShow, pressErrorText } from "./press";
 import { downloadLink, retryRequest, shootSteps, stepsDone } from "./shoot";
 import { useShoot } from "./use-shoots";
@@ -28,7 +29,7 @@ import { useShoot } from "./use-shoots";
 export function ShootNotFound() {
   return (
     <div className="flex flex-col gap-5">
-      <BackLink />
+      <BackButton href="/photoshoot" label="Back to photoshoots" />
       <PageHeader title="Photoshoot not found">It may have been made for another business.</PageHeader>
     </div>
   );
@@ -83,7 +84,7 @@ export function ShootDetail({ workspaceId, brandId, shootId, canCreate }: {
   if (!linksOk) {
     return (
       <div className="flex flex-col gap-5">
-        <BackLink />
+        <BackButton href="/photoshoot" label="Back to photoshoots" />
         <PageHeader title={shoot ? shootTitle(shoot.input) : "Photoshoot"} />
         {failed ? <LoadError message="Couldn't load this photoshoot." onRetry={() => void reload()} /> : <ShootSkeleton create={canCreate} />}
       </div>
@@ -145,7 +146,7 @@ export function ShootDetail({ workspaceId, brandId, shootId, canCreate }: {
 
   return (
     <div className="flex flex-col gap-5">
-      <BackLink />
+      <BackButton href="/photoshoot" label="Back to photoshoots" />
       <PageHeader title={title}>
         <span className="flex flex-wrap items-center gap-2">
           <time dateTime={shoot.createdAt}>{fmt(shoot.createdAt, "date")}</time>

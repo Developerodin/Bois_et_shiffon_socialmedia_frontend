@@ -1,10 +1,9 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { Strip } from "@/components/data/report-bars";
 import { Badge, Control, Line } from "@/components/settings/settings-skeletons";
+import { BackButton } from "@/components/ui/back-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
 import { PreviewFrame } from "@/components/ui/preview-frame";
@@ -24,18 +23,6 @@ export const TEMPLATE_GRID = "grid grid-cols-2 gap-3";
 export const REEL_GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5";
 export const REEL_COLUMNS = "grid items-start gap-6 md:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-[12rem_minmax(0,1fr)_minmax(0,20rem)]";
 export const PREVIEW_PLACE = "min-w-0 focus-visible:outline-none md:col-start-2 lg:col-start-3 lg:row-start-1";
-
-export function BackLink() {
-  return (
-    <Link
-      href="/reels"
-      className="inline-flex items-center gap-1 self-start rounded-full text-sm text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      Back to reels
-    </Link>
-  );
-}
 
 /** `create` (here and below): the viewer may make reels; the routes don't know yet and take it as yes. */
 export const PresentersLoading = ({ create }: { create: boolean }) => (
@@ -156,7 +143,7 @@ export function ReelsLoading({ one }: { one: boolean }) {
   if (!one) return <HomeLoading />;
   return (
     <div className="flex flex-col gap-5">
-      <BackLink />
+      <BackButton href="/reels" label="Back to reels" />
       <PageHeader title="Reel" />
       <ReelSkeleton step={step} />
     </div>

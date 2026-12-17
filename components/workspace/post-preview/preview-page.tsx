@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Ban, CalendarDays, CircleCheck, Copy, Hand, History, Image as ImageIcon, Info, Layers, Link as LinkIcon, MoreHorizontal, Pencil, Send, ShieldCheck, TriangleAlert, Type, UserRoundCheck } from "lucide-react";
+import { Ban, CalendarDays, CircleCheck, Copy, Hand, History, Image as ImageIcon, Info, Layers, Link as LinkIcon, MoreHorizontal, Pencil, Send, ShieldCheck, TriangleAlert, Type, UserRoundCheck } from "lucide-react";
 import { request } from "@/components/settings/api";
-import { FactsBar, PostPreviewLoading, PREVIEW_BACK, PREVIEW_HEAD, PREVIEW_PAGE, PREVIEW_TITLE, PREVIEW_WORDS } from "@/components/calendar/calendar-skeletons";
+import { FactsBar, PostPreviewLoading, PREVIEW_HEAD, PREVIEW_PAGE, PREVIEW_TITLE, PREVIEW_WORDS } from "@/components/calendar/calendar-skeletons";
 import { ListSkeleton } from "@/components/settings/shared";
+import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -104,10 +105,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
     <div className={PREVIEW_PAGE}>
       {/* One compact band over the page's padding (MainArea: 16 px, 24 px from sm), closed by a line: back, title and actions, facts. */}
       <header className={PREVIEW_HEAD}>
-        <Link href={load.state === "missing" ? "/calendar" : back} className={PREVIEW_BACK}>
-          <ArrowLeft aria-hidden className="size-4" />
-          {load.state === "missing" ? "Content calendar" : PREVIEW_WORDS.back}
-        </Link>
+        {load.state === "missing" ? <BackButton href="/calendar" label="Content calendar" /> : <BackButton href={back} label={PREVIEW_WORDS.back} />}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
             <h1 id="pv-title" tabIndex={-1} className={PREVIEW_TITLE}>{item ? `Preview: ${item.title}` : PREVIEW_WORDS.title}</h1>

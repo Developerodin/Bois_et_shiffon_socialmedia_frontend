@@ -1,11 +1,12 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { ArrowLeft, ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Badge, Control, Line, Two } from "@/components/settings/settings-skeletons";
 import { useFeatureOn } from "@/components/shell/features";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
+import { BackButton } from "@/components/ui/back-button";
 import { Card } from "@/components/ui/card";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
 import { PeekSlot } from "@/components/workspace/peek";
@@ -359,8 +360,7 @@ export const EditorLoading = () => (
 );
 
 export const PREVIEW_PAGE = "post-fields mx-auto flex w-full min-w-0 max-w-[90rem] flex-col gap-3 @container/pv";
-export const PREVIEW_HEAD = "-mx-4 -mt-4 flex flex-col gap-0.5 px-4 pb-3 pt-2.5 sm:-mx-6 sm:-mt-6 sm:px-6 border-b border-border";
-export const PREVIEW_BACK = "-ml-1 inline-flex min-h-6 w-fit items-center gap-1 rounded-md px-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11";
+export const PREVIEW_HEAD = "-mx-4 -mt-4 flex flex-col gap-2 px-4 py-3 sm:-mx-6 sm:-mt-6 sm:px-6 border-b border-border";
 export const PREVIEW_TITLE = "text-xl font-semibold leading-7 break-words focus-visible:outline-none";
 export const PREVIEW_WORDS = { back: "Back to post", title: "Post preview" };
 const PANEL = "flex min-w-0 flex-col gap-3 rounded-card border border-card-line bg-card p-4";
@@ -401,7 +401,7 @@ export function CalendarLoading() {
     return (
       <div className={PREVIEW_PAGE}>
         <div aria-hidden className={PREVIEW_HEAD}>
-          <span className={PREVIEW_BACK}><ArrowLeft aria-hidden className="size-4" />{PREVIEW_WORDS.back}</span>
+          <BackButton label={PREVIEW_WORDS.back} />
           <div className="flex flex-col gap-1"><p className={PREVIEW_TITLE}>{PREVIEW_WORDS.title}</p><FactsBar /></div>
         </div>
         <PostPreviewLoading />
