@@ -262,7 +262,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                   <MediaManager
                     channel={choice.channel} keys={photos.map((p) => p.key)} previews={Object.fromEntries(photos.map((p) => [p.key, p.url]))} workspaceId={workspaceId} brandId={brandId}
                     note={photos.length ? null : <p className="text-xs text-muted-foreground">Optional. Pictures are posted in the order shown here.</p>}
-                    onChange={(keys, op) => setPhotos(keys.map((key) => photos.find((p) => p.key === key) ?? { key, url: (op.kind === "add" && op.url) || "", title: (op.kind === "add" && op.title) || "", kind: null }))}
+                    onChange={(keys, op) => setPhotos(keys.map((key) => [...photos, ...((op.kind === "add" && op.photos) || [])].find((p) => p.key === key) ?? { key, url: "", title: "", kind: null }))}
                   />
                 ) : imageField}
               </>

@@ -21,8 +21,8 @@ export const libraryApi = {
 
 export const MAX_PER_PICK = 10;
 
-/** The files worth sending (JPG or PNG, up to the size limit, the first ten) and a message for each one left out. */
-export function pickUploads(files: readonly File[]): { files: File[]; errors: string[] } {
+/** The files worth sending (JPG or PNG, up to the size limit, the first ten or the first `room`) and a message for each one left out. */
+export function pickUploads(files: readonly File[], room = MAX_PER_PICK): { files: File[]; errors: string[] } {
   const errors: string[] = [];
   const good: File[] = [];
   for (const f of files) {
@@ -30,8 +30,9 @@ export function pickUploads(files: readonly File[]): { files: File[]; errors: st
     else if (f.size > MEDIA_MAX_BYTES) errors.push(`${f.name} is over 4 MB. Images can be up to 4 MB.`);
     else good.push(f);
   }
-  if (good.length > MAX_PER_PICK) errors.push(`Up to ${MAX_PER_PICK} photos at a time; the first ${MAX_PER_PICK} are being added.`);
-  return { files: good.slice(0, MAX_PER_PICK), errors };
+  if (room < MAX_PER_PICK && good.length > room) errors.push(room === 1 ? `Only 1 more fits; only the first of your ${good.length} files is being uploaded.` : `Only ${room} more fit; only the first ${room} of your ${good.length} files are being uploaded.`);
+  else if (good.length > MAX_PER_PICK) errors.push(`Up to ${MAX_PER_PICK} photos at a time; the first ${MAX_PER_PICK} are being added.`);
+  return { files: good.slice(0, Math.min(room, MAX_PER_PICK)), errors };
 }
 
 /** Which tab opens first: the uploads when the chosen photo is one, or when the website gave none. */
@@ -59,3 +60,4 @@ export function colorHint(text: string, colors: readonly string[], index: number
 }
 
 export const photoCount = (n: number) => (n === 1 ? "1 photo" : `${n} photos`);
+export const pictureCount = (n: number) => (n === 1 ? "1 picture" : `${n} pictures`);
