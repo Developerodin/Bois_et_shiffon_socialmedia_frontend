@@ -187,7 +187,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
       )}
 
       {several ? (
-        <DialogFooter className="sticky bottom-0 z-10 -mx-6 -mb-6 flex-row items-center justify-between border-t border-border bg-card px-6 py-4 sm:-mx-8 sm:-mb-8 sm:justify-between sm:px-8">
+        <DialogFooter className="sticky -bottom-6 z-10 -mx-6 -mb-6 flex-row items-center justify-between border-t border-border bg-card px-6 py-4 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:justify-between sm:px-8">
           <div aria-live="polite" className="min-w-0 text-sm">
             <p className="font-medium">{chosenMany.length} of {several.room} selected</p>
             {left <= 0 ? <p className="text-muted-foreground">No more fit. Untick one to choose another.</p> : null}
