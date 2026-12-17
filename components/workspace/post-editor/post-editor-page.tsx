@@ -1,20 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
 import { ApiError, request } from "@/components/settings/api";
-import { EDITOR_BACK, EDITOR_PAGE, EDITOR_TITLE, EDITOR_WORDS, EditorLoading, FactsBar } from "@/components/calendar/calendar-skeletons";
+import { EDITOR_PAGE, EDITOR_WORDS, EditorLoading } from "@/components/calendar/calendar-skeletons";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { Reveal } from "@/components/ui/skeleton";
-import { useBrandTimes } from "@/components/shell/brand-zone";
-import { DraftEditor } from "@/components/workspace/draft-editor";
-import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
+import { DraftEditor, type UnsavedDraft } from "@/components/workspace/draft-editor";
 import type { ContentItem } from "@/components/workspace/content-panels";
-import { editorBack, editorHome, editorRefusal, REFUSAL_TEXT } from "@/components/workspace/post-editor/editor-access";
+import { editorBack, editorHome, editorRefusal, ownApprovalText, REFUSAL_TEXT } from "@/components/workspace/post-editor/editor-access";
+import { EditorFacts, EditorHeader } from "@/components/workspace/post-editor/editor-header";
+import { LivePreview } from "@/components/workspace/post-editor/live-preview";
+import { WhyEdit } from "@/components/workspace/post-editor/why-edit";
 import { OpenUnsavedPreview } from "@/components/workspace/post-preview/open-unsaved";
-import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
 
 /**
@@ -26,7 +24,8 @@ import { brandBase } from "@/lib/tasks-api";
 export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { workspaceId: string; brandId: string; postId: string; perms: string[]; from?: unknown }) {
   const base = brandBase(workspaceId, brandId);
   const router = useRouter();
-  const times = useBrandTimes(base);
+  // The draft as typed (LivePreview keeps it), for the header's preview button.
+  const draft = useRef<UnsavedDraft | null>(null);
   const [item, setItem] = useState<ContentItem | null>(null);
   const [state, setState] = useState<"loading" | "found" | "missing" | "failed">("loading");
   const [tries, setTries] = useState(0);
@@ -50,26 +49,18 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
   const back = editorBack(postId, from);
   const refusal = item ? editorRefusal(item, perms) : null;
 
+  const missing = state === "missing";
+  const editing = state === "found" && !!item?.latest && !refusal;
+
   return (
     <div className={EDITOR_PAGE}>
-      <div className="flex flex-col gap-2">
-        <Link href={state === "missing" ? editorHome(from) : back} className={EDITOR_BACK}>
-          <ChevronLeft aria-hidden className="size-4" />
-          {state === "missing" ? (editorHome(from) === "/" ? "Overview" : "Content calendar") : EDITOR_WORDS.back}
-        </Link>
-        <h1 className={EDITOR_TITLE}>{item ? `Edit: ${item.title}` : EDITOR_WORDS.title}</h1>
-        {state === "loading" && <FactsBar />}
-        {item && (
-          <p className="text-sm text-muted-foreground">
-            {CHANNEL_LABEL[item.channel] ?? item.channel}
-            {" · "}
-            {/* The brand's zone first, the viewer's own beside it when it differs. */}
-            {item.scheduledFor ? `Planned for ${times.fmt(item.scheduledFor, "full")}` : "No date yet"}
-            {item.latest && ` · editing v${item.latest.version}`}
-          </p>
-        )}
-      </div>
-
+      <EditorHeader
+        back={missing ? editorHome(from) : back}
+        backLabel={missing ? (editorHome(from) === "/" ? "Overview" : "Content calendar") : EDITOR_WORDS.back}
+        title={item ? `Edit: ${item.title}` : state === "loading" ? null : EDITOR_WORDS.title}
+        facts={item && <EditorFacts base={base} item={item} perms={perms} />}
+        action={editing && <OpenUnsavedPreview workspaceId={workspaceId} brandId={brandId} postId={item.id} channel={item.channel} draft={() => draft.current} />}
+      />
       <Reveal loading={state === "loading"}>
       {state === "loading" ? (
         <EditorLoading />
@@ -92,13 +83,9 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
           item={item}
           onSaved={() => router.push(back)}
           onCancel={() => router.push(back)}
-          preview={(posted, draft) => (
-            <div className="flex flex-col gap-3">
-              {/* The post on its own white surface, on the canvas. */}
-              <div className="rounded-lg bg-card shadow-sm"><ChannelPostPreview channel={draft.channel ?? item.channel} posted={posted} /></div>
-              <OpenUnsavedPreview workspaceId={workspaceId} brandId={brandId} postId={item.id} channel={draft.channel ?? item.channel} draft={draft} />
-            </div>
-          )}
+          approvalNote={ownApprovalText(perms)}
+          above={<WhyEdit latest={item.latest} />}
+          preview={(posted, d) => <LivePreview workspaceId={workspaceId} brandId={brandId} item={item} draft={d} posted={posted} latest={draft} />}
         />
       )}
       </Reveal>

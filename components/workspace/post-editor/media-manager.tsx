@@ -65,7 +65,7 @@ export function notesAfter(notes: string, pictures: number, op: PictureOp): stri
  * text as one new version (Quality and a fresh approval again). `most`: how many can be added when the post can grow past
  * its channel's own most (an Instagram post becoming a carousel). `note`: what the editor says about them.
  */
-export function MediaManager({ channel, keys, previews, onChange, workspaceId, brandId, most, note }: { most?: number; note?: ReactNode; channel: string; keys: string[]; /** Signed links by key: the version's own pictures, and those added here (PictureOp's url). */ previews: Record<string, string>; onChange: (keys: string[], op: PictureOp) => void; workspaceId: string; brandId: string }) {
+export function MediaManager({ channel, keys, previews, onChange, workspaceId, brandId, most, note, describedBy }: { most?: number; /** The line in `note` that says what is wrong with them. */ describedBy?: string; note?: ReactNode; channel: string; keys: string[]; /** Signed links by key: the version's own pictures, and those added here (PictureOp's url). */ previews: Record<string, string>; onChange: (keys: string[], op: PictureOp) => void; workspaceId: string; brandId: string }) {
   const spec = pictureSpec(channel);
   const [picking, setPicking] = useState(false);
   if (!spec) return null;
@@ -80,9 +80,9 @@ export function MediaManager({ channel, keys, previews, onChange, workspaceId, b
   return (
     <section aria-labelledby="ed-media-h" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="ed-media-h" className="text-sm font-medium">
+        <h3 id="ed-media-h" tabIndex={-1} aria-describedby={describedBy} className="rounded-sm text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           Pictures <span className="font-normal text-muted-foreground">({keys.length} of {spec.max}{spec.min > 1 ? `, at least ${spec.min}` : ""})</span>
-        </h2>
+        </h3>
         <Button type="button" variant="outline" className="min-h-11" disabled={full} onClick={() => setPicking(true)}>
           <ImagePlus aria-hidden /> Add from library
         </Button>

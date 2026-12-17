@@ -16,7 +16,7 @@ describe("Preview of an unsaved draft", () => {
       throw new DOMException("full", "QuotaExceededError");
     });
     const open = vi.spyOn(window, "open").mockReturnValue(null);
-    render(<OpenUnsavedPreview workspaceId="w" brandId="b" postId="p" channel="X_POST" draft={{ baseVersion: 1, body: {} } as never} />);
+    render(<OpenUnsavedPreview workspaceId="w" brandId="b" postId="p" channel="X_POST" draft={() => ({ baseVersion: 1, body: {} })} />);
     fireEvent.click(screen.getByRole("button"));
     expect(screen.getByRole("alert").textContent).toMatch(/couldn't hand the draft/);
     expect(open).not.toHaveBeenCalled();

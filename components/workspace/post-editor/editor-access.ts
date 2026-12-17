@@ -46,6 +46,18 @@ export function editorRefusal(item: Pick<ContentItem, "channel" | "status" | "st
 export const offersFullEditor = (item: Pick<ContentItem, "channel" | "status" | "studio"> | undefined, perms: readonly string[], on: boolean) =>
   on && !!item && editorRefusal(item, perms) === null;
 
+/** Whoever holds this runs the project, so they may approve what they wrote (the server's OWN_WORK_KEY, since 2026-12-16). */
+const OWN_WORK_KEY = "project.members.manage";
+
+/**
+ * Who can approve the version this person is about to save, in words. Whether anyone else could approve it is known only
+ * to the server (ownDraftNeedsOther), so someone who approves but doesn't run the project is told the rule itself.
+ */
+export function ownApprovalText(perms: readonly string[]): string {
+  if (!perms.includes("content.approve")) return "Someone with approval rights approves it.";
+  return perms.includes(OWN_WORK_KEY) ? "You can approve it yourself." : "You can approve it yourself only if nobody else can.";
+}
+
 export const REFUSAL_TEXT: Record<Exclude<EditorRefusal, null>, string> = {
   permission: "Your role can't edit posts for this business. Ask a workspace admin for access.",
   story: "Stories are edited on the phone.",

@@ -33,7 +33,7 @@ describe("the full-page editor's form, per channel", () => {
     expect(html).toContain("As it posts on");
     expect(html).toContain("Save as v3");
     expect(html).toContain("Saving makes v3: it needs a fresh approval.");
-    expect(html).toMatch(/class="[^"]*sticky bottom-0/);
+    expect(html).toMatch(/class="[^"]*sticky -bottom-4/);
     // Nothing to approve here.
     expect(html).not.toMatch(/>Approve</);
   });
@@ -49,7 +49,7 @@ describe("the full-page editor's form, per channel", () => {
   it("the drawer's form is unchanged: no preview, no sticky row, no page note", () => {
     const html = renderToStaticMarkup(createElement(DraftEditor, { url: "/b", item: post("INSTAGRAM_POST"), onSaved: () => {}, onCancel: () => {} }));
     expect(html).not.toContain("As it posts on");
-    expect(html).not.toContain("sticky bottom-0");
+    expect(html).not.toContain("sticky");
     expect(html).toContain("Saving makes v3, which needs a fresh approval");
   });
 });

@@ -263,13 +263,13 @@ export function YouTubePostFields({ base, value, onChange, reelsOn, onBusy }: { 
 }
 
 /** YouTube requires the answer (COPPA); no default, so nobody says "no" by not looking. */
-export function MadeForKids({ value, onChange }: { value: boolean | null; onChange: (v: boolean) => void }) {
+export function MadeForKids({ value, onChange, describedBy }: { value: boolean | null; onChange: (v: boolean) => void; /** The line that says it must be answered: the choice is then marked invalid. */ describedBy?: string }) {
   return (
-    <fieldset className="flex flex-col gap-1 text-sm">
+    <fieldset aria-describedby={describedBy} className="flex flex-col gap-1 text-sm">
       <legend className="mb-1 font-medium">Is it made for kids?</legend>
       {([[false, "No, it's not made for kids"], [true, "Yes, it's made for kids"]] as const).map(([v, label]) => (
         <label key={String(v)} className="flex min-h-11 items-center gap-2">
-          <input type="radio" name="yt-kids" checked={value === v} onChange={() => onChange(v)} className="size-4 accent-primary" />
+          <input type="radio" name="yt-kids" checked={value === v} onChange={() => onChange(v)} aria-describedby={describedBy} className="size-4 accent-primary" />
           {label}
         </label>
       ))}

@@ -1,14 +1,16 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { ArrowLeft, ChevronLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Badge, Control, Line, Two } from "@/components/settings/settings-skeletons";
 import { useFeatureOn } from "@/components/shell/features";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
+import { BackButton } from "@/components/ui/back-button";
 import { Card } from "@/components/ui/card";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
 import { PeekSlot } from "@/components/workspace/peek";
+import { editorBack } from "@/components/workspace/post-editor/editor-access";
 import { filterFromSearch, filterToSearch } from "@/lib/calendar-filter";
 import { CELL_FLOOR, monthGrid, zoneMonth } from "@/lib/calendar-month";
 import { TONE_DOT, type Tone } from "@/lib/status";
@@ -334,27 +336,39 @@ export const FramesLoading = () => (
 
 /* ───────────── a post's own pages ───────────── */
 
-export const EDITOR_PAGE = "mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-5";
-export const EDITOR_BACK = "-ml-2 inline-flex min-h-11 w-fit items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-export const EDITOR_TITLE = "text-xl font-semibold break-words";
+export const EDITOR_PAGE = "mx-auto flex w-full min-w-0 max-w-[110rem] flex-col gap-4 @container/ed";
+/** Over the page's padding and at its top while it scrolls: MainArea's padding counts for `top`, so it is taken back there too. */
+export const EDITOR_HEAD = "sticky -top-4 z-20 -mx-4 -mt-4 flex flex-col gap-2 border-b border-border bg-background px-4 py-2 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6";
+/** The title between the way back and the action. The facts are under the title, or on a row of their own where the page is narrow. */
+export const EDITOR_HEAD_ROW = "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @min-[724px]/ed:gap-y-0";
+export const EDITOR_HEAD_FACTS = "col-span-3 flex min-h-6 items-center justify-between gap-x-3 @min-[724px]/ed:col-span-1 @min-[724px]/ed:col-start-2 @min-[724px]/ed:row-start-2";
+export const EDITOR_TITLE = "text-lg font-semibold leading-6";
+/** The arrow alone on a phone; the label stays its name. */
+export const EDITOR_BACK = "@min-[724px]/ed:row-span-2 max-sm:w-11 max-sm:gap-0 max-sm:px-0 max-sm:text-[0px]";
 export const EDITOR_WORDS = { back: "Back to the post", title: "Edit post" };
+/** The fields and the post as it goes out, side by side while the page (not the window: the docked chat takes from it) is 724 px wide: from a 1024 px window, not on an upright tablet. */
+export const EDITOR_GRID = "grid gap-5 @min-[724px]/ed:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[724px]/ed:items-start";
+export const EDITOR_FIELDS = "flex min-w-0 flex-col gap-5 rounded-card border border-card-line bg-card p-4 sm:p-5";
+export const EDITOR_PREVIEW = "min-w-0 rounded-card border border-card-line bg-card p-3 sm:p-4";
+export const EDITOR_SECTION = "flex min-w-0 flex-col gap-4 border-b border-border pb-5 last:border-b-0 last:pb-0";
+/** The save bar, over the page's padding like the header. */
+export const EDITOR_BAR = "sticky -bottom-4 z-10 -mx-4 -mb-4 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6";
 /** The line of facts under either page's title. */
 export const FactsBar = () => <div aria-hidden><Line w="w-64" /></div>;
 
 const FieldBars = ({ w, className }: { w: string; className?: string }) => <div className="flex flex-col gap-1.5"><Line w={w} /><Control className={cn("h-11 justify-start", className)} w="w-1/2" /></div>;
-/** The channel's fields beside the post as it goes out. */
+/** The sections' fields beside the post as it goes out, then the save bar. */
 export const EditorLoading = () => (
   <LoadingArea label="Loading post" className="flex flex-col gap-4">
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
-      <div className="flex min-w-0 flex-col gap-4 rounded-card border border-card-line bg-card p-4 sm:p-5">
-        <div className="flex flex-col gap-2 border-b border-border pb-4"><Line w="w-16" /><div className="flex gap-2">{ROWS.map((r) => <Bar key={r} className="size-20 rounded-lg" />)}</div></div>
-        <FieldBars w="w-40" />
-        <FieldBars w="w-20" className="h-44 items-start py-3" />
-        <FieldBars w="w-32" />
+    <div className={EDITOR_GRID}>
+      <div className={EDITOR_FIELDS}>
+        <div className={EDITOR_SECTION}><Line w="w-28" /><div className="flex gap-2">{ROWS.map((r) => <Bar key={r} className="size-32 rounded-inset" />)}</div></div>
+        <div className={EDITOR_SECTION}><Line w="w-20" /><Control className="w-36" /></div>
+        <div className={EDITOR_SECTION}><Line w="w-20" /><FieldBars w="w-20" className="h-48 items-start py-3" /><FieldBars w="w-32" /></div>
       </div>
-      <div className="rounded-card border border-card-line bg-surface-canvas p-4"><div className="flex flex-col gap-3 rounded-lg bg-card p-4"><Line w="w-32" /><Line w="w-full" /><Line w="w-full" /><Line w="w-2/3" /></div></div>
+      <div className={cn(EDITOR_PREVIEW, "flex flex-col gap-3 @max-[724px]/ed:hidden")}><Line w="w-20" /><PhoneBars /></div>
     </div>
-    <div className="flex gap-2"><Control className="w-32" /><Control className="w-24" /></div>
+    <div className={cn(EDITOR_BAR, "flex gap-2")}><Control className="h-11 w-32" /><Control className="h-11 w-24" /></div>
   </LoadingArea>
 );
 
@@ -368,13 +382,13 @@ const PANEL = "flex min-w-0 flex-col gap-3 rounded-card border border-card-line 
 export const PostPreviewLoading = () => (
   <LoadingArea label="Loading the preview" className="flex flex-col gap-3">
     <div className="flex items-center gap-4"><Control className="w-40" /><Control className="w-56 max-sm:hidden" /></div>
-    <div className="grid items-start gap-4 @min-[700px]/pv:grid-cols-[minmax(0,1fr)_21rem] @min-[700px]/pv:grid-rows-[auto_1fr] @min-[1000px]/pv:grid-cols-[minmax(13rem,0.8fr)_minmax(26rem,1.3fr)_minmax(21rem,1fr)] @min-[1000px]/pv:grid-rows-none">
-      <div className={cn(PANEL, "@min-[700px]/pv:col-start-2 @min-[700px]/pv:row-start-1 @min-[1000px]/pv:col-start-1")}>
+    <div className="grid items-start gap-4 @min-[724px]/pv:grid-cols-[minmax(0,1fr)_21rem] @min-[724px]/pv:grid-rows-[auto_1fr] @min-[1000px]/pv:grid-cols-[minmax(13rem,0.8fr)_minmax(26rem,1.3fr)_minmax(21rem,1fr)] @min-[1000px]/pv:grid-rows-none">
+      <div className={cn(PANEL, "@min-[724px]/pv:col-start-2 @min-[724px]/pv:row-start-1 @min-[1000px]/pv:col-start-1")}>
         <Line w="w-28" />
         {ROWS.map((r) => <Two key={r} a="w-32" b="w-20" />)}
       </div>
-      <div className="min-w-0 @min-[700px]/pv:col-start-1 @min-[700px]/pv:row-span-2 @min-[700px]/pv:row-start-1 @min-[1000px]/pv:col-start-2 @min-[1000px]/pv:row-span-1"><PhoneBars /></div>
-      <div className={cn(PANEL, "@min-[700px]/pv:col-start-2 @min-[700px]/pv:row-start-2 @min-[1000px]/pv:col-start-3 @min-[1000px]/pv:row-start-1")}>
+      <div className="min-w-0 @min-[724px]/pv:col-start-1 @min-[724px]/pv:row-span-2 @min-[724px]/pv:row-start-1 @min-[1000px]/pv:col-start-2 @min-[1000px]/pv:row-span-1"><PhoneBars /></div>
+      <div className={cn(PANEL, "@min-[724px]/pv:col-start-2 @min-[724px]/pv:row-start-2 @min-[1000px]/pv:col-start-3 @min-[1000px]/pv:row-start-1")}>
         <div className="flex gap-2">{ROWS.map((r) => <Badge key={r} />)}</div>
         {[...ROWS, 3, 4].map((r) => <div key={r} className="flex gap-4 border-t border-border/60 py-2.5 first:border-t-0"><Line w="w-20" /><Line w="w-32" /></div>)}
       </div>
@@ -382,20 +396,28 @@ export const PostPreviewLoading = () => (
   </LoadingArea>
 );
 
+/** The editor's page while its code comes: the way back works already. */
+function EditorRouteLoading() {
+  const id = decodeURIComponent(usePathname().split("/")[2] ?? "");
+  return (
+    <div className={EDITOR_PAGE}>
+      <header className={EDITOR_HEAD}>
+        <div className={EDITOR_HEAD_ROW}>
+          <BackButton href={editorBack(id, useSearchParams().get("from"))} label={EDITOR_WORDS.back} className={EDITOR_BACK} />
+          <p aria-hidden className={EDITOR_TITLE}>{EDITOR_WORDS.title}</p>
+          <div className={EDITOR_HEAD_FACTS}><FactsBar /></div>
+        </div>
+      </header>
+      <EditorLoading />
+    </div>
+  );
+}
+
 /** /calendar and a post's pages under it, for the shell's loading.tsx and their own. */
 export function CalendarLoading() {
   const page = usePathname().split("/")[3];
   if (page === "edit") {
-    return (
-      <div className={EDITOR_PAGE}>
-        <div aria-hidden className="flex flex-col gap-2">
-          <span className={EDITOR_BACK}><ChevronLeft aria-hidden className="size-4" />{EDITOR_WORDS.back}</span>
-          <p className={EDITOR_TITLE}>{EDITOR_WORDS.title}</p>
-          <FactsBar />
-        </div>
-        <EditorLoading />
-      </div>
-    );
+    return <EditorRouteLoading />;
   }
   if (page === "preview") {
     return (

@@ -63,8 +63,8 @@ describe("Overview drawer: Open full page leads to the full-page editor", () => 
 });
 
 describe("full-page editor on a phone", () => {
-  it("a focused field scrolls clear of the sticky Save row", () => {
-    expect(src("components/workspace/draft-editor.tsx")).toContain('page && "[&_textarea]:scroll-mb-32 [&_input:not([type=checkbox])]:scroll-mb-32"');
+  it("a focused field scrolls clear of the sticky header and save bar", () => {
+    expect(src("components/workspace/draft-editor.tsx")).toContain("scroll-my-36");
   });
 });
 

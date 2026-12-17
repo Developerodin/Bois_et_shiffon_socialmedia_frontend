@@ -145,7 +145,7 @@ describe("a post's own pages", () => {
     expect(areas()[0].innerHTML).toBe(areas(route)[0].innerHTML);
     expect(container.firstElementChild!.className).toBe(route.firstElementChild!.className);
     // The way back works while it loads.
-    expect(screen.getByRole("link").textContent).toBe(route.querySelector("span")!.textContent);
+    expect(screen.getByRole("link").textContent).toBe(route.querySelector("a, span")!.textContent);
   });
 });
 

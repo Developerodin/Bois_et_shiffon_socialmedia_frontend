@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
+import { EDITOR_BAR, EDITOR_FIELDS, EDITOR_GRID, EDITOR_PREVIEW, EDITOR_SECTION } from "@/components/calendar/calendar-skeletons";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { useUnsavedGuard } from "@/components/context/unsaved";
+import { useBarHeightVar } from "@/components/shell/use-bar-height-var";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { captionMaxFor, CHANNEL_SPEC, countedHashtags, hashtagLimitFor, postedLength, postText, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@/shared";
+import { captionMaxFor, CHANNEL_SPEC, countedHashtags, hashtagLimitFor, pinTitleOf, postedLength, postText, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, type YouTubePrivacy } from "@/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { ClipPreview, ClipUpload, MadeForKids, PRIVACY_LABEL, REEL_UPLOAD_TEXT, tagList } from "@/components/workspace/youtube-post-fields";
 import { FORMAT } from "@/lib/post-card";
@@ -34,7 +36,7 @@ export function slideLines(s: string, channel: string): string[] {
 
 /**
  * Edit the draft by hand. Saving makes a new version that goes to approval (through the Quality check when only an agent's pictures or notes changed);
- * any approval of the old version stops holding, and the editor can't approve their own version.
+ * any approval of the old version stops holding.
  */
 export function DraftEditor(props: EditorProps) {
   // A story's frames are made on the phone; the web shows them read-only.
@@ -58,12 +60,15 @@ type EditorProps = {
   onSaved: () => void;
   onCancel: () => void;
   /**
-   * The full-page editor (/calendar/<post>/edit): the fields beside `preview`, the Save row sticky at the bottom with
-   * what saving means, and a 409 says the text stays. Without it, the drawer's form as before.
+   * The full-page editor (/calendar/<post>/edit): the fields in sections beside `preview`, the save bar sticky at the
+   * bottom with what saving means, and a 409 says the text stays. Without it, the drawer's form as before.
    */
   page?: boolean;
   /** The post as it would go out with the text typed so far (postText, the publisher's own join), shown beside the fields. */
   preview?: (posted: Posted, draft: UnsavedDraft) => ReactNode;
+  /** The full page: who can approve the version this save makes (ownApprovalText), and what stands above the fields. */
+  approvalNote?: string;
+  above?: ReactNode;
   /** The brand, for the full page's pictures (MediaManager's library); with it, the pictures are edited and saved in order. */
   library?: { workspaceId: string; brandId: string };
 };
@@ -87,11 +92,42 @@ export function linkedProducts(item: Pick<ContentItem, "productIds" | "products"
 /** The hashtags as they post: each with one "#", as the counter counts them. */
 const asTags = (tags: string[]) => tags.map((h) => `#${h.replace(/^#*/, "")}`);
 
+type CreativeField = "hook" | "slides" | "script";
+/**
+ * The creative fields the form has for a channel, split by whether the channel posts them (CHANNEL_SPEC notPosted): the
+ * ones it doesn't are notes for the team. A Pin shows no hook: it counts there only as the title of a Pin without one.
+ */
+export function creativeFields(channel: string): { posted: CreativeField[]; notes: CreativeField[] } {
+  const has: Record<CreativeField, boolean> = {
+    hook: !["PINTEREST_PIN", "THREADS_POST", "YOUTUBE_VIDEO"].includes(channel),
+    slides: channel === "INSTAGRAM_CAROUSEL",
+    script: channel === "INSTAGRAM_REEL",
+  };
+  const unposted: readonly string[] = CHANNEL_SPEC[channel as SpecChannel]?.notPosted ?? [];
+  const fields = (Object.keys(has) as CreativeField[]).filter((f) => has[f]);
+  return { posted: fields.filter((f) => !unposted.includes(f)), notes: fields.filter((f) => unposted.includes(f)) };
+}
+
+/** What stops the full page's save, with the field to fix. */
+type Problem = { field: keyof typeof FIELD; text: string };
+/** Where focus goes for each. */
+const FIELD = { caption: "#ed-caption", tags: "#ed-tags", media: "#ed-media-h", ytTitle: "#ed-yt-title", ytKids: '[name="yt-kids"]', ytTags: "#ed-yt-tags" } as const;
+
+/** Why YouTube would refuse this (the server's own check, youtubeProblem), and the field it is about: each is tried with the others in order. */
+function youtubeFieldProblem(y: { title: string; privacy: YouTubePrivacy; madeForKids?: boolean; tags: string[] }, description: string): Problem | null {
+  const fine = { title: "a", description: "a", privacy: "public", madeForKids: false, tags: [] as string[] };
+  const of = (field: Problem["field"], part: Partial<typeof fine> | { madeForKids: undefined }) => {
+    const text = youtubeProblem({ ...fine, ...part });
+    return text ? { field, text } : null;
+  };
+  return of("ytTitle", { title: y.title }) ?? of("caption", { description }) ?? (y.madeForKids === undefined ? of("ytKids", { madeForKids: undefined }) : null) ?? of("ytTags", { tags: y.tags });
+}
+
 /** "The video and the script stay on v3.": what the chosen type doesn't have comes off the new version only. */
 const staysOn = (parts: string[], version: number) =>
   parts.length ? `The ${parts.join(" and the ")} ${parts.length > 1 || parts[0] === "slides" ? "stay" : "stays"} on v${version}.` : null;
 
-function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, library }: EditorProps) {
+function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, library, approvalNote, above }: EditorProps) {
   const start = item.latest?.body ?? EMPTY;
   // The version this edit is based on, fixed when the editor opens: the item prop refreshes every few
   // seconds, and sending the fresh version would silently overwrite someone else's newer save.
@@ -222,6 +258,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const videoKey = newVideo ?? (typeDirty ? undefined : typeof savedVideo === "string" ? savedVideo : undefined);
   // Only for a new type or a picture added: an older draft with too many still saves its text, as the server takes it.
   const tooMany = types.length > 0 && (typeDirty || photoKeys.some((k) => !hadKeys.includes(k))) && spec && photoKeys.length > spec.max ? (spec.max === 1 ? "An Instagram post takes 1 picture." : `An Instagram carousel takes ${spec.max} pictures at most.`) : null;
+  const mediaProblem = tooMany ?? (editsPictures ? picturesProblem(ch, photoKeys, hadKeys) : null);
   // What the chosen type doesn't have: what is saved stays on the old version; what was only typed here goes.
   const slidesTyped = slides.trim() !== (start.slides ?? []).join("\n").trim();
   const scriptTyped = script.trim() !== (start.script ?? []).join("\n").trim();
@@ -234,13 +271,37 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const leavesText = [staysOn((["video", "script", "slides"] as const).filter((k) => leaves[k]), baseVersion), lost.length ? `The ${lost.join(" and the ")} you added here won’t be saved with this type.` : null].filter(Boolean).join(" ");
   const dirty = !saved && (typeDirty || !!newVideo || ytDirty || picturesDirty || productsDirty || JSON.stringify(body) !== JSON.stringify(startBody));
 
-  // Leaving the page with unsaved text asks first; the unsaved-changes bar can save it or close the editor.
-  useUnsavedGuard(dirty, { label: "this draft", save: submit, discard: onCancel });
+  // Leaving the page with unsaved text asks first; the unsaved-changes bar can save it or close the editor. The full page
+  // says so in its own save bar, so the shell's stays away there.
+  useUnsavedGuard(dirty, { label: "this draft", save: submit, discard: onCancel, bar: !page });
   // The publisher's text (shared postText) for the preview, with the hashtags as the counter above counts them.
   const posted: Posted = {
     text: postText({ ...start, caption, hashtags: asTags(body.hashtags) }),
-    ...(ch === "PINTEREST_PIN" ? { title: pinTitle.trim() || start.hook?.trim() || item.title, link: pinLink.trim() || null } : {}),
+    ...(ch === "PINTEREST_PIN" ? { title: pinTitleOf({ pinTitle: pinTitle.trim(), hook: start.hook?.trim() }, item.title), link: pinLink.trim() || null } : {}),
   };
+
+  // The full page: what stops the save, shown beside its field and in the save bar once a save was tried, until it is fixed.
+  const problem: Problem | null = !caption.trim()
+    ? { field: "caption", text: "Write a caption first." }
+    : tagLimit.over === "blocker" && tagCount > tagLimit.max
+      ? { field: "tags", text: `Instagram allows ${tagLimit.max} hashtags at most.` }
+      : mediaProblem
+        ? { field: "media", text: mediaProblem }
+        : youtube && page
+          ? youtubeFieldProblem(youtube, posted.text)
+          : null;
+  const [tried, setTried] = useState(false);
+  const shownProblem = tried ? problem : null;
+  // A new object each time, so pressing Save again goes to the field again.
+  const [aim, setAim] = useState<Problem | null>(null);
+  useEffect(() => {
+    const el = aim && document.querySelector<HTMLElement>(FIELD[aim.field]);
+    el?.focus({ preventScroll: true });
+    // The middle of the page is clear of the header and the save bar, whatever their height.
+    el?.scrollIntoView?.({ block: "center" });
+  }, [aim]);
+  const barRef = useRef<HTMLDivElement>(null);
+  useBarHeightVar("--ed-bar-h", barRef, page);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -249,20 +310,18 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
 
   /** Checks and saves the form; false when it didn't save (the form shows why). The bar's Save calls this too. */
   async function submit(): Promise<boolean> {
-    if (!caption.trim()) {
-      setError("Write a caption first.");
-      captionRef.current?.focus();
+    if (problem) {
+      if (page) {
+        setTried(true);
+        setError(null);
+        setAim({ ...problem });
+      } else {
+        setError(problem.text);
+        if (problem.field === "caption") captionRef.current?.focus();
+      }
       return false;
     }
-    if (tagLimit.over === "blocker" && tagCount > tagLimit.max) {
-      setError(`Instagram allows ${tagLimit.max} hashtags at most.`);
-      return false;
-    }
-    const pictureProblem = tooMany ?? (editsPictures ? picturesProblem(ch, photoKeys, hadKeys) : null);
-    if (pictureProblem) {
-      setError(pictureProblem);
-      return false;
-    }
+    setTried(false);
     setPending(true);
     setError(null);
     try {
@@ -290,165 +349,249 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
     </span>
   );
 
-  return (
-    // On the full page a focused field (the alt text last of all on a phone) scrolls clear of the sticky Save row.
-    <form onSubmit={save} className={cn("post-fields flex flex-col gap-4", !page && "mt-3", page && "[&_textarea]:scroll-mb-32 [&_input:not([type=checkbox])]:scroll-mb-32")} aria-label="Edit draft">
-      <div className={cn(page && "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start")}>
-      <div className={cn("flex min-w-0 flex-col gap-4", page && "rounded-card border border-card-line bg-card p-4 sm:p-5 [&>section]:border-b [&>section]:border-border [&>section]:pb-4")}>
-      {!page && (item.status === "AWAITING_APPROVAL" || item.status === "APPROVED") && (
-        <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
-          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-          Saving makes v{baseVersion + 1}, which needs a fresh approval.
-        </p>
-      )}
-      {types.length > 0 && (
-        <section aria-labelledby="ed-type-h" className="flex flex-col gap-2">
-          <h2 id="ed-type-h" className="text-sm font-medium">Type</h2>
-          <SegmentedRadios label="Type" name="ed-type" value={ch} onChange={chooseType} options={types.map((value) => ({ value, label: FORMAT[value]! }))} disabled={uploading || pending} />
-          {/* Always there, so the first change is read out too. */}
-          <p role="status" className={typeNote ? "text-xs text-muted-foreground" : "sr-only"}>{typeNote}</p>
-          {leavesText && <p className="text-xs text-muted-foreground">{leavesText}</p>}
-        </section>
-      )}
-      {types.length > 0 && ch === "INSTAGRAM_REEL" && (
-        <section aria-labelledby="ed-video-h" className="flex flex-col gap-2 text-sm">
-          <h2 id="ed-video-h" className="font-medium">Video</h2>
-          {clip ? (
-            <ClipPreview url={clip.previewUrl} title={clip.title} onChange={() => setClip(null)} />
-          ) : ownVideo && !replacing ? (
-            ownLink === undefined ? (
-              <p className="text-xs text-muted-foreground">Loading the video…</p>
-            ) : (
-              <ClipPreview url={ownLink} title={`The video on v${baseVersion}`} onChange={() => setReplacing(true)} />
-            )
-          ) : (
-            <>
-              {ownVideo ? (
-                <Button type="button" variant="outline" size="sm" className="self-start" disabled={uploading} onClick={() => setReplacing(false)}>Keep the video on v{baseVersion}</Button>
-              ) : (
-                <p className="text-xs text-muted-foreground">You can save the reel and add its video later. It can&rsquo;t be approved without one.</p>
-              )}
-              <ClipUpload base={brandBase(library!.workspaceId, library!.brandId)} kind="reel" help={`${REEL_UPLOAD_TEXT}.`} onClip={(c) => setClip({ key: c.key!, previewUrl: c.previewUrl, title: c.title })} onBusy={setUploading} />
-            </>
-          )}
-          {photoKeys.length > 0 && <p className="text-xs text-muted-foreground">Your pictures aren&rsquo;t posted with a reel. The first one is its cover in the calendar.</p>}
-        </section>
-      )}
-      {editsPictures && library && (
-        <MediaManager
-          most={growsToCarousel ? CHANNEL_SPEC.INSTAGRAM_CAROUSEL.media.max : undefined}
-          note={
-            tooMany ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs text-destructive">{tooMany}</p>
-                {ch === "INSTAGRAM_POST" && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => { setBeforeCover(photoKeys); setPhotoKeys(photoKeys.slice(0, 1)); focusType(); }}>Keep only the cover</Button>
-                )}
-              </div>
-            ) : ch === "INSTAGRAM_CAROUSEL" && photoKeys.length === 1 && types.includes("INSTAGRAM_POST") ? (
-              <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => { chooseType("INSTAGRAM_POST"); focusType(); }}>Make it a post</Button>
-            ) : growsToCarousel && photoKeys.length === 1 ? (
-              <p className="text-xs text-muted-foreground">Add another picture to make it a carousel.</p>
-            ) : null
-          }
-          channel={ch} keys={photoKeys} previews={{ ...addedLinks, ...Object.fromEntries(hadKeys.map((k, n) => [k, item.latest?.photoUrls?.[n] ?? ""]).filter(([, u]) => u)) }} onChange={changePictures} workspaceId={library.workspaceId} brandId={library.brandId} />
-      )}
-      {library && (
-        <section aria-labelledby="ed-products-h" className="flex flex-col gap-2">
-          <h2 id="ed-products-h" className="text-sm font-medium">Products <span className="font-normal text-muted-foreground">(from your catalogue)</span></h2>
-          <ProductPicker base={brandBase(library.workspaceId, library.brandId)} value={products} onChange={(next) => setProducts(next.map((p) => ({ id: p.id, title: p.title, imageUrl: p.imageUrl, sku: p.sku })))} max={POST_PRODUCTS_MAX} fullNote="the most one post links" />
-        </section>
-      )}
-      {ch === "PINTEREST_PIN" && (
-        <div className={field}>
-          <span className="flex justify-between"><label htmlFor="ed-pin" className={label}>Pin title</label>{count(pinTitle.length, 100)}</span>
-          <Input id="ed-pin" value={pinTitle} onChange={(e) => setPinTitle(e.target.value)} className="h-11" />
-        </div>
-      )}
-      {ch === "PINTEREST_PIN" && (
-        <div className={field}>
-          <label htmlFor="ed-pin-link" className={label}>Link <span className="font-normal text-muted-foreground">(where the pin leads)</span></label>
-          <Input id="ed-pin-link" type="url" inputMode="url" placeholder="https://" value={pinLink} onChange={(e) => setPinLink(e.target.value)} className="h-11" />
-          <p className="text-xs text-muted-foreground">Leave empty to lead to the brand&rsquo;s website.</p>
-        </div>
-      )}
-      {ch === "YOUTUBE_VIDEO" && (
+  // Beside the field on the full page, named by it (aria-describedby) and marked invalid.
+  const errId = (f: Problem["field"]) => `ed-${f}-err`;
+  const invalid = (f: Problem["field"]) => (shownProblem?.field === f ? { "aria-invalid": true, "aria-describedby": errId(f) } : {});
+  const fieldError = (f: Problem["field"]) => shownProblem?.field === f && <p id={errId(f)} className="text-xs text-destructive">{shownProblem.text}</p>;
+  const working = pending || uploading;
+
+  const typeBlock = types.length > 0 && (
+    <section aria-labelledby="ed-type-h" className="flex flex-col gap-2">
+      <h3 id="ed-type-h" className="text-sm font-medium">Type</h3>
+      <SegmentedRadios label="Type" name="ed-type" value={ch} onChange={chooseType} options={types.map((value) => ({ value, label: FORMAT[value]! }))} disabled={working} />
+      {/* Always there, so the first change is read out too. */}
+      <p role="status" className={typeNote ? "text-xs text-muted-foreground" : "sr-only"}>{typeNote}</p>
+      {leavesText && <p className="text-xs text-muted-foreground">{leavesText}</p>}
+    </section>
+  );
+  const videoBlock = types.length > 0 && ch === "INSTAGRAM_REEL" && (
+    <section aria-labelledby="ed-video-h" className="flex flex-col gap-2 text-sm">
+      <h3 id="ed-video-h" className="font-medium">Video</h3>
+      {clip ? (
+        <ClipPreview url={clip.previewUrl} title={clip.title} onChange={() => setClip(null)} />
+      ) : ownVideo && !replacing ? (
+        ownLink === undefined ? (
+          <p className="text-xs text-muted-foreground">Loading the video…</p>
+        ) : (
+          <ClipPreview url={ownLink} title={`The video on v${baseVersion}`} onChange={() => setReplacing(true)} />
+        )
+      ) : (
         <>
-          <div className={field}>
-            <span className="flex justify-between"><label htmlFor="ed-yt-title" className={label}>Video title</label>{count(ytTitle.trim().length, YOUTUBE_LIMITS.titleMax)}</span>
-            <Input id="ed-yt-title" value={ytTitle} onChange={(e) => setYtTitle(e.target.value)} className="h-11" />
-          </div>
-          <label className={cn(field, label)}>
-            Who can watch it
-            <select value={ytPrivacy} onChange={(e) => setYtPrivacy(e.target.value as YouTubePrivacy)} className="h-11 rounded-control border border-control bg-background px-3 text-sm font-normal">
-              {YOUTUBE_PRIVACY.map((p) => <option key={p} value={p}>{PRIVACY_LABEL[p]}</option>)}
-            </select>
-          </label>
-          <MadeForKids value={ytKids} onChange={setYtKids} />
-          <div className={field}>
-            <label htmlFor="ed-yt-tags" className={label}>Tags <span className="font-normal text-muted-foreground">(separated by commas)</span></label>
-            <Input id="ed-yt-tags" value={ytTags} onChange={(e) => setYtTags(e.target.value)} className="h-11" />
-          </div>
-          <p className="text-xs text-muted-foreground">{yt?.short ? "Goes out as a Short." : "Goes out as a normal video."} The video itself can&rsquo;t be changed here: make a new post to use another one.</p>
+          {ownVideo ? (
+            <Button type="button" variant="outline" size="sm" className="self-start" disabled={uploading} onClick={() => setReplacing(false)}>Keep the video on v{baseVersion}</Button>
+          ) : (
+            <p className="text-xs text-muted-foreground">You can save the reel and add its video later. It can&rsquo;t be approved without one.</p>
+          )}
+          <ClipUpload base={brandBase(library!.workspaceId, library!.brandId)} kind="reel" help={`${REEL_UPLOAD_TEXT}.`} onClip={(c) => setClip({ key: c.key!, previewUrl: c.previewUrl, title: c.title })} onBusy={setUploading} />
         </>
       )}
-      {ch !== "PINTEREST_PIN" && ch !== "THREADS_POST" && ch !== "YOUTUBE_VIDEO" && (
-        <div className={field}>
-          <label htmlFor="ed-hook" className={label}>Hook <span className="font-normal text-muted-foreground">(the line that stops the scroll)</span></label>
-          <Input id="ed-hook" value={hook} onChange={(e) => setHook(e.target.value)} className="h-11" />
-        </div>
-      )}
+      {photoKeys.length > 0 && <p className="text-xs text-muted-foreground">Your pictures aren&rsquo;t posted with a reel. The first one is its cover in the calendar.</p>}
+    </section>
+  );
+  const mediaBlock = editsPictures && library && (
+    <MediaManager
+      most={growsToCarousel ? CHANNEL_SPEC.INSTAGRAM_CAROUSEL.media.max : undefined}
+      describedBy={tooMany || shownProblem?.field === "media" ? errId("media") : undefined}
+      note={
+        tooMany ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p id={errId("media")} className="text-xs text-destructive">{tooMany}</p>
+            {ch === "INSTAGRAM_POST" && (
+              <Button type="button" variant="outline" size="sm" onClick={() => { setBeforeCover(photoKeys); setPhotoKeys(photoKeys.slice(0, 1)); focusType(); }}>Keep only the cover</Button>
+            )}
+          </div>
+        ) : shownProblem?.field === "media" ? (
+          fieldError("media")
+        ) : ch === "INSTAGRAM_CAROUSEL" && photoKeys.length === 1 && types.includes("INSTAGRAM_POST") ? (
+          <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => { chooseType("INSTAGRAM_POST"); focusType(); }}>Make it a post</Button>
+        ) : growsToCarousel && photoKeys.length === 1 ? (
+          <p className="text-xs text-muted-foreground">Add another picture to make it a carousel.</p>
+        ) : null
+      }
+      channel={ch} keys={photoKeys} previews={{ ...addedLinks, ...Object.fromEntries(hadKeys.map((k, n) => [k, item.latest?.photoUrls?.[n] ?? ""]).filter(([, u]) => u)) }} onChange={changePictures} workspaceId={library.workspaceId} brandId={library.brandId} />
+  );
+  const pinFields = ch === "PINTEREST_PIN" && (
+    <>
       <div className={field}>
-        <span className="flex justify-between"><label htmlFor="ed-caption" className={label}>{ch === "PINTEREST_PIN" || ch === "YOUTUBE_VIDEO" ? "Description" : "Caption"}</label>{count(postLength, captionMax)}</span>
-        <Textarea id="ed-caption" ref={captionRef} value={caption} onChange={(e) => setCaption(e.target.value)} rows={8} aria-invalid={!caption.trim() && Boolean(error)} />
+        <span className="flex justify-between"><label htmlFor="ed-pin" className={label}>Pin title</label>{count(pinTitle.length, 100)}</span>
+        <Input id="ed-pin" value={pinTitle} onChange={(e) => setPinTitle(e.target.value)} className="h-11" aria-describedby={page && !pinTitle.trim() ? "ed-pin-empty" : undefined} />
+        {page && !pinTitle.trim() && <p id="ed-pin-empty" className="text-xs text-muted-foreground">Without a title, the pin goes out as &ldquo;{posted.title}&rdquo;.</p>}
       </div>
       <div className={field}>
-        <span className="flex justify-between"><label htmlFor="ed-tags" className={label}>Hashtags <span className="font-normal text-muted-foreground">(separate with spaces, {tagLimit.max} at most{tagLimit.over === "blocker" ? ", with the caption’s" : ""})</span></label>{count(tagCount, tagLimit.max)}</span>
-        <Input id="ed-tags" value={hashtags} onChange={(e) => setHashtags(e.target.value)} className="h-11" placeholder="#boismassif #artdevivre" />
+        <label htmlFor="ed-pin-link" className={label}>Link <span className="font-normal text-muted-foreground">(where the pin leads)</span></label>
+        <Input id="ed-pin-link" type="url" inputMode="url" placeholder="https://" value={pinLink} onChange={(e) => setPinLink(e.target.value)} className="h-11" />
+        <p className="text-xs text-muted-foreground">Leave empty to lead to the brand&rsquo;s website.</p>
       </div>
-      {ch === "INSTAGRAM_CAROUSEL" && (
-        <div className={field}>
-          <label htmlFor="ed-slides" className={label}>Slides <span className="font-normal text-muted-foreground">(one per line)</span></label>
-          <Textarea id="ed-slides" value={slides} onChange={(e) => setSlides(e.target.value)} rows={6} />
+    </>
+  );
+  const ytFields = ch === "YOUTUBE_VIDEO" && (
+    <>
+      <div className={field}>
+        <span className="flex justify-between"><label htmlFor="ed-yt-title" className={label}>Video title</label>{count(ytTitle.trim().length, YOUTUBE_LIMITS.titleMax)}</span>
+        <Input id="ed-yt-title" value={ytTitle} onChange={(e) => setYtTitle(e.target.value)} className="h-11" {...invalid("ytTitle")} />
+        {fieldError("ytTitle")}
+      </div>
+      <label className={cn(field, label)}>
+        Who can watch it
+        <select value={ytPrivacy} onChange={(e) => setYtPrivacy(e.target.value as YouTubePrivacy)} className="h-11 rounded-control border border-control bg-background px-3 text-sm font-normal">
+          {YOUTUBE_PRIVACY.map((p) => <option key={p} value={p}>{PRIVACY_LABEL[p]}</option>)}
+        </select>
+      </label>
+      <div className={field}>
+        <MadeForKids value={ytKids} onChange={setYtKids} describedBy={shownProblem?.field === "ytKids" ? errId("ytKids") : undefined} />
+        {fieldError("ytKids")}
+      </div>
+      <div className={field}>
+        <label htmlFor="ed-yt-tags" className={label}>Tags <span className="font-normal text-muted-foreground">(separated by commas)</span></label>
+        <Input id="ed-yt-tags" value={ytTags} onChange={(e) => setYtTags(e.target.value)} className="h-11" {...invalid("ytTags")} />
+        {fieldError("ytTags")}
+      </div>
+    </>
+  );
+  const ytVideo = ch === "YOUTUBE_VIDEO" && (
+    <p className="text-xs text-muted-foreground">{yt?.short ? "Goes out as a Short." : "Goes out as a normal video."} The video itself can&rsquo;t be changed here: make a new post to use another one.</p>
+  );
+  const captionField = (
+    <div className={field}>
+      <span className="flex justify-between"><label htmlFor="ed-caption" className={label}>{ch === "PINTEREST_PIN" || ch === "YOUTUBE_VIDEO" ? "Description" : "Caption"}</label>{count(postLength, captionMax)}</span>
+      <Textarea id="ed-caption" ref={captionRef} value={caption} onChange={(e) => setCaption(e.target.value)} rows={8} {...(page ? invalid("caption") : { "aria-invalid": !caption.trim() && Boolean(error) })} />
+      {fieldError("caption")}
+    </div>
+  );
+  const tagsField = (
+    <div className={field}>
+      <span className="flex justify-between"><label htmlFor="ed-tags" className={label}>Hashtags <span className="font-normal text-muted-foreground">(separate with spaces, {tagLimit.max} at most{tagLimit.over === "blocker" ? ", with the caption’s" : ""})</span></label>{count(tagCount, tagLimit.max)}</span>
+      <Input id="ed-tags" value={hashtags} onChange={(e) => setHashtags(e.target.value)} className="h-11" placeholder="#boismassif #artdevivre" {...invalid("tags")} />
+      {fieldError("tags")}
+    </div>
+  );
+  const creative: Record<CreativeField, ReactNode> = {
+    hook: (
+      <div key="hook" className={field}>
+        <label htmlFor="ed-hook" className={label}>Hook <span className="font-normal text-muted-foreground">(the line that stops the scroll)</span></label>
+        <Input id="ed-hook" value={hook} onChange={(e) => setHook(e.target.value)} className="h-11" />
+      </div>
+    ),
+    slides: (
+      <div key="slides" className={field}>
+        <label htmlFor="ed-slides" className={label}>Slides <span className="font-normal text-muted-foreground">({page ? "one line per picture, in their order" : "one per line"})</span></label>
+        <Textarea id="ed-slides" value={slides} onChange={(e) => setSlides(e.target.value)} rows={6} />
+      </div>
+    ),
+    script: (
+      <div key="script" className={field}>
+        <label htmlFor="ed-script" className={label}>Script <span className="font-normal text-muted-foreground">(one beat per line)</span></label>
+        <Textarea id="ed-script" value={script} onChange={(e) => setScript(e.target.value)} rows={6} />
+      </div>
+    ),
+  };
+  const { posted: postedFields, notes } = creativeFields(ch);
+  // On the full page, only where the channel sends alt text (CHANNEL_SPEC); the drawer's form keeps its own rule.
+  const altField = (editsPictures ? CHANNEL_SPEC[ch as SpecChannel]?.altText !== "none" : ch !== "THREADS_POST" && ch !== "YOUTUBE_VIDEO") && (
+    <div className={field}>
+      <label htmlFor="ed-alt" className={label}>Image description <span className="font-normal text-muted-foreground">(alt text)</span></label>
+      <Textarea id="ed-alt" value={altText} onChange={(e) => setAltText(e.target.value)} rows={2} />
+    </div>
+  );
+  const cancel = () => (dirty && !discarding ? setDiscarding(true) : onCancel());
+
+  if (!page) {
+    const has = (f: CreativeField) => (postedFields.includes(f) || notes.includes(f)) && creative[f];
+    return (
+      <form onSubmit={save} className="post-fields mt-3 flex flex-col gap-4" aria-label="Edit draft">
+        {(item.status === "AWAITING_APPROVAL" || item.status === "APPROVED") && (
+          <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
+            <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+            Saving makes v{baseVersion + 1}, which needs a fresh approval.
+          </p>
+        )}
+        {pinFields}
+        {ytFields}
+        {ytVideo}
+        {has("hook")}
+        {captionField}
+        {tagsField}
+        {has("slides")}
+        {has("script")}
+        {altField}
+        {error && (
+          <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
+            <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" disabled={working || !dirty}>{pending ? "Saving…" : `Save as v${baseVersion + 1}`}</Button>
+          <Button type="button" variant="ghost" disabled={pending} onClick={cancel}>{discarding ? "Discard changes" : "Cancel"}</Button>
+          {discarding && <span className="text-xs text-muted-foreground">Click again to throw away your edits.</span>}
         </div>
-      )}
-      {ch === "INSTAGRAM_REEL" && (
-        <div className={field}>
-          <label htmlFor="ed-script" className={label}>Script <span className="font-normal text-muted-foreground">(one beat per line)</span></label>
-          <Textarea id="ed-script" value={script} onChange={(e) => setScript(e.target.value)} rows={6} />
+        <p className="text-xs text-muted-foreground">Someone else with approval rights signs off your version.</p>
+      </form>
+    );
+  }
+
+  const section = (id: string, title: ReactNode, children: ReactNode) => (
+    <section aria-labelledby={id} className={EDITOR_SECTION}>
+      <h2 id={id} className="text-sm font-semibold text-muted-foreground">{title}</h2>
+      {children}
+    </section>
+  );
+  const said = error ?? shownProblem?.text;
+  return (
+    <form onSubmit={save} className="post-fields flex flex-col gap-4" aria-label="Edit draft">
+      <div className={EDITOR_GRID}>
+        {/* A field or button focused by keyboard scrolls clear of the header and the save bar. */}
+        <div className="flex min-w-0 flex-col gap-4 [&_:is(textarea,select,button,input:not([type=checkbox]))]:scroll-my-36">
+          {above}
+          <div className={EDITOR_FIELDS}>
+            {(typeBlock || videoBlock || mediaBlock || ytVideo) && section("ed-format-h", "Format & media", <>{typeBlock}{videoBlock}{mediaBlock}{ytVideo}</>)}
+            {library && section("ed-products-h", <>Products <span className="font-normal">(from your catalogue)</span></>, (
+              <ProductPicker base={brandBase(library.workspaceId, library.brandId)} value={products} onChange={(next) => setProducts(next.map((p) => ({ id: p.id, title: p.title, imageUrl: p.imageUrl, sku: p.sku })))} max={POST_PRODUCTS_MAX} fullNote="the most one post links" />
+            ))}
+            {section("ed-content-h", "Content", (
+              <>
+                {pinFields}
+                {ytFields}
+                {postedFields.map((f) => creative[f])}
+                {captionField}
+                {tagsField}
+                {notes.length > 0 && (
+                  <div role="group" aria-labelledby="ed-notes-h" className="flex flex-col gap-4 border-t border-border pt-4">
+                    <h3 id="ed-notes-h" className="text-sm font-medium">Notes for the team, not posted</h3>
+                    {notes.map((f) => creative[f])}
+                  </div>
+                )}
+              </>
+            ))}
+            {altField && section("ed-access-h", "Accessibility", altField)}
+          </div>
         </div>
-      )}
-      {/* On the full page, only where the channel sends alt text (CHANNEL_SPEC); the drawer's form keeps its own rule. */}
-      {(editsPictures ? CHANNEL_SPEC[ch as SpecChannel]?.altText !== "none" : ch !== "THREADS_POST" && ch !== "YOUTUBE_VIDEO") && (
-        <div className={field}>
-          <label htmlFor="ed-alt" className={label}>Image description <span className="font-normal text-muted-foreground">(alt text)</span></label>
-          <Textarea id="ed-alt" value={altText} onChange={(e) => setAltText(e.target.value)} rows={2} />
+        {preview && (
+          // Beside the fields it stays in view until they end, and scrolls by itself when it is taller than the room
+          // between the header and the save bar. 6.5rem: the top bar, and 1 rem above and below.
+          <div className={cn(EDITOR_PREVIEW, "@min-[724px]/ed:sticky @min-[724px]/ed:top-[calc(var(--ed-head-h,4.5rem)-0.5rem)] @min-[724px]/ed:max-h-[calc(100dvh-6.5rem-var(--ed-head-h,4.5rem)-var(--ed-bar-h,4.5rem))] @min-[724px]/ed:overflow-y-auto")}>
+            {preview(posted, { baseVersion, ...(typeDirty ? { channel: ch } : {}), body: { ...body, hashtags: asTags(body.hashtags), photoKeys, ...(videoKey ? { videoKey } : {}), ...(youtube ? { youtube } : {}) } })}
+          </div>
+        )}
+      </div>
+      <div ref={barRef} className={cn(EDITOR_BAR, "flex flex-col gap-2 pr-[max(1rem,var(--assistant-fab-w,0px))] sm:pr-[max(1.5rem,var(--assistant-fab-w,0px))]")}>
+        {said && (
+          <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
+            <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+            {said}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex gap-2">
+            <Button type="submit" className="min-h-11" disabled={working || !dirty}>{pending ? "Saving…" : `Save as v${baseVersion + 1}`}</Button>
+            <Button type="button" variant="ghost" className="min-h-11" disabled={pending} onClick={cancel}>{discarding ? "Discard changes" : "Cancel"}</Button>
+          </div>
+          <span aria-live="polite" className="text-xs font-medium empty:hidden">
+            {dirty && <span className="flex items-center gap-2"><span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />Unsaved changes</span>}
+          </span>
+          <span className="text-xs text-muted-foreground">{discarding ? "Click again to throw away your edits." : `Saving makes v${baseVersion + 1}: it needs a fresh approval.${approvalNote ? ` ${approvalNote}` : ""}`}</span>
         </div>
-      )}
       </div>
-      {preview && <div className={cn("min-w-0 lg:sticky lg:top-4", page && "rounded-card border border-card-line bg-surface-canvas p-3 sm:p-4")}>{preview(posted, { baseVersion, ...(typeDirty ? { channel: ch } : {}), body: { ...body, hashtags: asTags(body.hashtags), photoKeys, ...(videoKey ? { videoKey } : {}), ...(youtube ? { youtube } : {}) } })}</div>}
-      </div>
-      {error && (
-        <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
-          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </p>
-      )}
-      <div className={cn("flex flex-wrap items-center gap-2", page && "sticky bottom-0 z-10 -mx-4 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6", page && "pr-[max(1rem,var(--assistant-fab-w,0px))] sm:pr-[max(1.5rem,var(--assistant-fab-w,0px))]")}>
-        <Button type="submit" className={cn(page && "min-h-11")} disabled={pending || uploading || !dirty}>{pending ? "Saving…" : `Save as v${baseVersion + 1}`}</Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className={cn(page && "min-h-11")}
-          disabled={pending}
-          onClick={() => (dirty && !discarding ? setDiscarding(true) : onCancel())}
-        >
-          {discarding ? "Discard changes" : "Cancel"}
-        </Button>
-        {discarding && <span className="text-xs text-muted-foreground">Click again to throw away your edits.</span>}
-        {page && !discarding && <span className="text-xs text-muted-foreground">Saving makes v{baseVersion + 1}: it needs a fresh approval.</span>}
-      </div>
-      <p className="text-xs text-muted-foreground">Someone else with approval rights signs off your version.</p>
     </form>
   );
 }

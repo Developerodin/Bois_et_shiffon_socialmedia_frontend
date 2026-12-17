@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactElement, type ReactNode } from "react";
 import { CalendarClock, CircleAlert, LoaderCircle, Trash2 } from "lucide-react";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
@@ -336,10 +336,14 @@ export function approvalSummary(version: number, d: { scheduledFor?: string | nu
   return `You're approving v${version} ${when}${where}.`;
 }
 
-/** The dialog around the date form, with the button that opens it (and gets focus back); closing it with a typed date asks first. */
-function DateDialog({ open, onOpenChange, trigger, title, description, children }: { open: boolean; onOpenChange: (o: boolean) => void; trigger: ReactNode; title: string; description: ReactNode; children: ReactNode }) {
+/**
+ * The dialog around the date form, with the button that opens it (and gets focus back); closing it with a typed date asks
+ * first. `ask` false: it just closes, where a draft is open behind the dialog (the full-page editor): the question would
+ * name that draft too, as if closing threw it away.
+ */
+function DateDialog({ open, onOpenChange, trigger, title, description, ask = true, children }: { open: boolean; onOpenChange: (o: boolean) => void; trigger: ReactNode; title: string; description: ReactNode; ask?: boolean; children: ReactNode }) {
   return (
-    <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : guardedNavigate(() => onOpenChange(false)))}>
+    <Dialog open={open} onOpenChange={(o) => (o || !ask ? onOpenChange(o) : guardedNavigate(() => onOpenChange(false)))}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
@@ -381,24 +385,27 @@ export function AddDateButton({ base, id, title, status, perms, onChanged, class
  * A post's date on a row in the agents' panels, as a control: the date in words (`text`) and "Change date" ("Set date"
  * without one), which opens the same date form and set-date action as the opened post. Plain text when the post is out,
  * when this person can't change the date, and with the flag `scout-ideas` off.
+ * `inEditor`: on the full-page editor, its own button instead (whatever the flag) and a line in the dialog on what saving
+ * the date does to the draft being written, which the dialog leaves alone.
  */
-export function ChangeDateButton({ base, item, perms, text, onSaved }: { base: string; item: { id: string; title: string; status: string; scheduledFor: string | null }; perms: readonly string[]; text: string; /** After a save, beside the posts list's own read. */ onSaved?: () => void }) {
+export function ChangeDateButton({ base, item, perms, text, onSaved, inEditor }: { inEditor?: { trigger: ReactElement; note: string }; base: string; item: { id: string; title: string; status: string; scheduledFor: string | null }; perms: readonly string[]; text: string; /** After a save, beside the posts list's own read. */ onSaved?: () => void }) {
   const on = useFeatureOn("scout-ideas");
   const [open, setOpen] = useState(false);
-  if (!on || postDateRefusal(item.status, new Set(perms))) return <span>{text}</span>;
+  if ((!on && !inEditor) || postDateRefusal(item.status, new Set(perms))) return <span>{text}</span>;
   const verb = item.scheduledFor ? "Change date" : "Set date";
   return (
     <DateDialog
         open={open}
         onOpenChange={setOpen}
-        trigger={
+        ask={!inEditor}
+        trigger={inEditor?.trigger ?? (
           <button type="button" aria-label={`${text} ${verb}: ${item.title}`} className="inline-flex min-h-6 max-w-full flex-wrap items-center gap-x-1.5 rounded-sm text-left text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
             <span>{text}</span>
             <span className="font-medium text-primary-strong underline-offset-2 hover:underline">{verb}</span>
           </button>
-        }
+        )}
         title={verb === "Set date" ? "Set a date" : "Change the date"}
-        description={<>When &ldquo;{item.title}&rdquo; should go out. It moves to that day on the calendar.</>}
+        description={<>When &ldquo;{item.title}&rdquo; should go out. It moves to that day on the calendar.{inEditor && ` ${inEditor.note}`}</>}
       >
         <PostDateRow
           base={base}
