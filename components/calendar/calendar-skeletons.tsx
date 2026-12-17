@@ -206,6 +206,8 @@ export const previewGrid = (peek: boolean) =>
   cn(
     "flex min-w-0 flex-col gap-3 p-4 @max-[640px]/cal:p-2 @min-[800px]/cal:grid @min-[800px]/cal:grid-cols-[17rem_minmax(0,1fr)] @min-[800px]/cal:items-start @min-[800px]/cal:gap-4",
     peek ? "@min-[1160px]/cal:grid-cols-[9rem_17rem_minmax(0,1fr)]" : "@min-[1160px]/cal:grid-cols-[9rem_17rem_minmax(0,1fr)_17rem]",
+    // The days may be taller than the post: the room left goes under it, not under the day's heading.
+    "@min-[1160px]/cal:grid-rows-[auto_1fr]",
   );
 
 function PreviewBars() {

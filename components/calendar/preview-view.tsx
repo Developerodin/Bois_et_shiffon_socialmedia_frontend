@@ -266,6 +266,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
                 {dayText(now.day)}
                 <span className="ml-2 font-normal text-muted-foreground tabular-nums">{itemCount(now.all.length)} on {channels} {channels === 1 ? "channel" : "channels"}</span>
               </h3>
+              {/* At the left, where the review panel over the calendar leaves it in reach. */}
+              {reviewNext}
               {now.tabs.length > 0 && (
                 <SegmentedRadios
                   label="Channel on this day"
@@ -305,12 +307,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
                   {announced}
                   {arrows}
                 </span>
-                {(actions || reviewNext) && (
-                  <span className="flex flex-wrap gap-2">
-                    {actions && <span className="contents @min-[1160px]/cal:hidden">{actions}</span>}
-                    {reviewNext}
-                  </span>
-                )}
+                {actions && <span className="flex flex-wrap gap-2 @min-[1160px]/cal:hidden">{actions}</span>}
               </div>
               {now.elsewhere ? (
                 <p role="status" className="rounded-inset border border-border bg-muted px-4 py-3 text-sm">The post open in the review panel isn&rsquo;t in this list: it may be in another month, be hidden by a filter, or no longer exist. Pick a post here to see it in both.</p>
