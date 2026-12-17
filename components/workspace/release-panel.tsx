@@ -877,7 +877,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
       {req.maxImages > 0 && (
       <div className="flex flex-col gap-1.5">
         {/* The approved draft's pictures only: no links to paste or other files to upload. */}
-        <p className="text-sm font-medium">{many ? `Images (${req.minImages} to ${req.maxImages})` : "Image"} {!req.needsImage && <span className="font-normal text-muted-foreground">(optional)</span>}</p>
+        <p className="text-sm font-medium">{many ? `Images (${req.minImages ? `${req.minImages} to` : "up to"} ${req.maxImages})` : "Image"} {!req.needsImage && <span className="font-normal text-muted-foreground">(optional)</span>}</p>
         {uploads.length > 0 && (
           <ul className="flex flex-wrap gap-2" aria-label="Images to post">
             {uploads.map((u, i) => (

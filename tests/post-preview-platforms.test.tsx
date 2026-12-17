@@ -91,6 +91,27 @@ describe("the platform mocks show what the publisher sends", () => {
     expect(screen.getAllByRole("img", { name: /^Picture 1 of 1/ })).toHaveLength(1);
   });
 
+  it("Facebook: every picture in order with its count; one picture has no arrows or count", () => {
+    show("FACEBOOK_POST", { caption: "Oak", hashtags: [], photoKeys: ["w/b/1.jpg", "w/b/2.png"] });
+    const post = screen.getByRole("article", { name: "Facebook post preview" });
+    expect(post.textContent).toContain("1/2");
+    fireEvent.click(screen.getByRole("button", { name: "Next picture" }));
+    expect(post.textContent).toContain("2/2");
+    expect(screen.getByRole("img", { name: "Picture 2 of 2" }).getAttribute("src")).toBe("https://s.example/w/b/2.png");
+    cleanup();
+    show("FACEBOOK_POST", { caption: "Oak", hashtags: [], photoKeys: ["w/b/1.jpg"] });
+    expect(screen.getByRole("img", { name: "Picture 1 of 1" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Next picture" })).toBeNull();
+    expect(screen.getByRole("article").textContent).not.toContain("1/1");
+  });
+
+  it("Facebook from an older server, which names only the first picture: shows it", () => {
+    const v = viewOf("FACEBOOK_POST", { caption: "Oak", hashtags: [], photoKeys: ["w/b/1.jpg"] });
+    const Mock = PREVIEWS.FACEBOOK_POST.mock;
+    render(<Mock view={{ ...v, fields: { ...v.fields, pictures: undefined } as never }} item={item("FACEBOOK_POST")} name="Oak & Co" device="mobile" failed={new Set()} onFailed={() => undefined} nonce={0} />);
+    expect(screen.getByRole("img", { name: "Picture 1 of 1" })).toBeTruthy();
+  });
+
   it("X: folds past 280 behind Show more, which opens the rest", () => {
     const text = WORDS(60);
     show("X_POST", { caption: text, hashtags: [], photoKeys: [] });

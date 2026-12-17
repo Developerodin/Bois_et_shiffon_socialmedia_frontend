@@ -37,6 +37,6 @@ describe("the channel preview", () => {
   });
   it("LinkedIn and X say they are posted by hand; Facebook says what it takes", () => {
     expect(renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "LINKEDIN_POST", posted: { text: "hi" } }))).toContain("Posted by hand");
-    expect(renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "FACEBOOK_POST", posted: { text: "hi" } }))).toContain("at most one picture");
+    expect(renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "FACEBOOK_POST", posted: { text: "hi" } }))).toContain("up to 10 pictures");
   });
 });
