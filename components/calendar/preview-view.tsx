@@ -15,12 +15,12 @@ import { postPreviewHref } from "@/components/workspace/post-editor/editor-acces
 import { mediaText, PhoneOutline, PostCanvas, previewAccount } from "@/components/workspace/post-preview/post-canvas";
 import { formatOf, PREVIEWS } from "@/components/workspace/post-preview/registry";
 import { publishBlockers, versionLabel, type PreviewResponse } from "@/components/workspace/post-preview/types";
-import { usePostPreview } from "@/components/workspace/post-preview/use-post-preview";
+import { usePostPreview, type PreviewLoad } from "@/components/workspace/post-preview/use-post-preview";
 import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import type { CalendarFilter } from "@/lib/calendar-filter";
 import { itemCount, shortTime } from "@/lib/calendar-month";
-import { afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { postCardDetails } from "@/lib/post-card";
 import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
@@ -139,7 +139,18 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
   const [queueOpen, setQueueOpen] = useState(false);
   const tabsName = useId();
   const queueId = useId();
-  const preview = usePostPreview({ base, postId: item?.latest ? item.id : null, followAttempt: true, revision: item ? revisionOf(item) : "", delayMs: READ_AFTER_MS });
+  // What was read here, and the next post read in advance: gone with the view.
+  const [kept] = useState<Kept<PreviewLoad>>(() => new Map());
+  const after = item ? now.queue[ids.indexOf(item.id) + 1] : undefined;
+  const preview = usePostPreview({
+    base,
+    postId: item?.latest ? item.id : null,
+    followAttempt: true,
+    revision: item ? revisionOf(item) : "",
+    delayMs: READ_AFTER_MS,
+    kept,
+    next: after?.latest ? { postId: after.id, revision: revisionOf(after) } : null,
+  });
   const shown = preview.load.state === "ok" ? preview.load.data : null;
   const reveal = useReveal(!data);
   const revealPost = useReveal(preview.load.state === "loading");

@@ -24,6 +24,7 @@ const answer = (id: string, over: object = {}) => ({
   ...over,
 });
 const previewReads = () => m.request.mock.calls.map((c) => String(c[0])).filter((u) => u.includes("/preview"));
+const read = () => previewReads().map((u) => u.split("/")[3]);
 const monthReads = () => m.request.mock.calls.map((c) => String(c[0])).filter((u) => u.includes("content?from="));
 
 let base = 0;
@@ -31,9 +32,9 @@ const NO_LINK = { day: null, show: null, own: false };
 const view = (over: object = {}) => (
   <PreviewView base={`/b${base}`} filter={{}} me={null} month={{ y: 2026, m: 11 }} zones={{ brand: "UTC", viewer: "UTC" }} openId={null} onOpen={() => {}} onItems={() => {}} onClearFilters={() => {}} newPost={null} todayPress={0} link={NO_LINK} onShown={() => {}} {...over} />
 );
-// Twice: React commits the month's answer as the first ends, and only then does the wait before the post's read start.
+// More than once: React commits the month's answer as the first ends, only then does the wait before the post's read start, and after it the next post's.
 const settle = async () => {
-  for (let n = 0; n < 2; n++) await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+  for (let n = 0; n < 3; n++) await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
 };
 const queue = () => screen.getByRole("listbox", { name: /^Posts on/ });
 const selected = () => within(queue()).getByRole("option", { selected: true }).textContent;
@@ -52,11 +53,15 @@ afterEach(() => {
 });
 
 describe("the calendar's Preview", () => {
-  it("opens on one month read and one post read", async () => {
+  it("opens on one month read, one post read, then the next one's", async () => {
     render(view());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(150)));
+    expect(previewReads()).toEqual([`/b${base}/content/a/preview`]);
+    await settle();
     await settle();
     expect(monthReads()).toHaveLength(1);
-    expect(previewReads()).toEqual([`/b${base}/content/a/preview`]);
+    expect(previewReads()).toEqual([`/b${base}/content/a/preview`, `/b${base}/content/b/preview`]);
     expect(screen.getAllByText("Text of a").length).toBeGreaterThan(0);
   });
 
@@ -66,13 +71,37 @@ describe("the calendar's Preview", () => {
     next();
     next();
     await settle();
-    expect(previewReads().map((u) => u.split("/")[3])).toEqual(["a", "c"]);
+    expect(read()).toEqual(["a", "b", "c"]);
     next();
     await settle();
     expect(screen.getByText("No draft yet")).toBeTruthy();
-    expect(previewReads()).toHaveLength(2);
+    expect(previewReads()).toHaveLength(3);
     next(); // the end of the day
     expect(selected()).toContain("Post d");
+  });
+
+  it("reads nothing again for a post it has, one changed since, and not a failure", async () => {
+    let posts = POSTS, down = true;
+    m.request.mockImplementation(async (url: string) => {
+      if (!url.includes("/preview")) return { items: posts };
+      if (url.includes("/b/") && down) throw new Error("down");
+      return answer(/content\/(\w+)\/preview/.exec(url)![1]);
+    });
+    render(view());
+    await settle();
+    expect(read()).toEqual(["a", "b"]);
+    down = false;
+    next(); // its advance read failed: read again
+    await settle();
+    expect(read()).toEqual(["a", "b", "b", "c"]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Previous post" })[0]);
+    expect(screen.getAllByText("Text of a").length).toBeGreaterThan(0); // at once
+    await settle();
+    expect(read()).toHaveLength(4);
+    posts = POSTS.map((p) => (p.id === "a" ? { ...p, latest: { ...latest, version: 2 } } : p));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+    await settle();
+    expect(read()).toEqual(["a", "b", "b", "c", "a"]);
   });
 
   it("drops a late answer for a post no longer selected", async () => {
@@ -96,7 +125,7 @@ describe("the calendar's Preview", () => {
     });
     render(view());
     await settle();
-    expect(previewReads()).toHaveLength(2);
+    expect(read().filter((id) => id === "a")).toHaveLength(2);
     expect(screen.getByText(/Showing v1, the version that went out/)).toBeTruthy();
   });
 

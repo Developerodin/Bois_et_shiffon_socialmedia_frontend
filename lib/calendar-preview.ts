@@ -115,5 +115,36 @@ export function withPreviewLink(search: string, link: PreviewLink | null): strin
   return q.toString();
 }
 
+/** Read previews by key, oldest first; `value` null while its read is out. */
+export type Kept<T> = Map<string, { at: number; read: Promise<T>; value: T | null }>;
+const KEEP_MOST = 30;
+/** Well under the hour a picture's signed link lasts. */
+const KEEP_MS = 10 * 60_000;
+
+/** What was read for `key`, while it may still be shown; else null. */
+export function keptValue<T>(kept: Kept<T>, key: string, now: number): T | null {
+  const hit = kept.get(key);
+  return hit && now - hit.at < KEEP_MS ? hit.value : null;
+}
+
+/** Reads `key`, joining a read that is out for it or kept. An answer that isn't `ok` is handed on but not kept. */
+export function readKept<T>(kept: Kept<T>, key: string, now: number, read: () => Promise<T>, ok: (v: T) => boolean): Promise<T> {
+  const hit = kept.get(key);
+  if (hit && now - hit.at < KEEP_MS) return hit.read;
+  kept.delete(key);
+  const entry: { at: number; read: Promise<T>; value: T | null } = {
+    at: now,
+    value: null,
+    read: read().then((v) => {
+      if (ok(v)) entry.value = v;
+      else if (kept.get(key) === entry) kept.delete(key);
+      return v;
+    }),
+  };
+  kept.set(key, entry);
+  if (kept.size > KEEP_MOST) kept.delete(kept.keys().next().value!);
+  return entry.read;
+}
+
 /** The month (m from 0) of a YYYY-MM-DD day. */
 export const monthOfDay = (day: string): { y: number; m: number } => ({ y: Number(day.slice(0, 4)), m: Number(day.slice(5, 7)) - 1 });

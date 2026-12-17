@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupByDay } from "@/lib/calendar-month";
-import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOfDay, parseDay, parseShow, queueOrder, resolvePreview, step, withPreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, keptValue, monthDays, monthOfDay, parseDay, parseShow, queueOrder, readKept, resolvePreview, step, withPreviewLink, type Kept, type PreviewSelection } from "@/lib/calendar-preview";
 
 const post = (id: string, channel = "FACEBOOK_POST", scheduledFor = "2026-12-16T09:00:00Z", title = id) => ({ id, title, channel, scheduledFor });
 const days = monthDays({ y: 2026, m: 11 });
@@ -107,6 +107,30 @@ describe("what is selected", () => {
   });
   it("selects nothing while the review panel shows a post this month's list doesn't hold", () => {
     expect(resolve([a, b], { day: d, id: "a" }, { openId: "undated" })).toMatchObject({ day: d, id: null, elsewhere: true });
+  });
+});
+
+describe("read previews", () => {
+  const ok = (v: string) => v !== "failed";
+  const MIN = 60_000;
+  it("are kept ten minutes, and a read that is out is joined", async () => {
+    const kept: Kept<string> = new Map();
+    let reads = 0;
+    const read = async () => `v${++reads}`;
+    const both = [readKept(kept, "a", 0, read, ok), readKept(kept, "a", 1, read, ok)];
+    expect(keptValue(kept, "a", 1)).toBeNull();
+    expect(await Promise.all(both)).toEqual(["v1", "v1"]);
+    expect(keptValue(kept, "a", 10 * MIN - 1)).toBe("v1");
+    expect(keptValue(kept, "a", 10 * MIN)).toBeNull();
+    expect(await readKept(kept, "a", 10 * MIN, read, ok)).toBe("v2");
+  });
+  it("are thirty at most, the oldest out first, and no failure", async () => {
+    const kept: Kept<string> = new Map();
+    for (let n = 0; n < 31; n++) await readKept(kept, `k${n}`, n, async () => "v", ok);
+    expect(kept.size).toBe(30);
+    expect([keptValue(kept, "k0", 31), keptValue(kept, "k1", 31)]).toEqual([null, "v"]);
+    expect(await readKept(kept, "bad", 31, async () => "failed", ok)).toBe("failed");
+    expect(kept.has("bad")).toBe(false);
   });
 });
 
