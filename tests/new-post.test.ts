@@ -38,12 +38,12 @@ describe("composeChoices: what New post offers on a channel's calendar", () => {
 });
 
 describe("the dialog's checks are the server's (shared/content-limits.ts)", () => {
-  it("X stops at 280; a pin needs its image; Facebook takes 10 images, X one", () => {
+  it("X stops at 280; a pin needs its image; Facebook takes 10 images, X 4", () => {
     expect(writtenPostProblem("X_POST", { text: "a".repeat(281), photos: 0 })).toMatch(/280/);
     expect(writtenPostProblem("PINTEREST_PIN", { text: "d", pinTitle: "t", photos: 0 })).toMatch(/image/);
     expect(CHANNEL_IMAGES.FACEBOOK_POST).toEqual([0, 10]);
     expect(writtenPostProblem("FACEBOOK_POST", { text: "d", photos: 11 })).toMatch(/10 images/);
-    expect(writtenPostProblem("X_POST", { text: "d", photos: 2 })).toMatch(/1 image at most/);
+    expect(writtenPostProblem("X_POST", { text: "d", photos: 5 })).toMatch(/4 images at most/);
   });
 });
 

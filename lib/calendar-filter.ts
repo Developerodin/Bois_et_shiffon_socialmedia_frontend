@@ -70,10 +70,16 @@ export function ownerLabel(owner: CalendarItem["owner"]): string {
   return owner == null ? "Unassigned" : owner.name || "A team member";
 }
 
+/** Whether a post shows under a channel filter: its own channel's, or Facebook's when it is meant for both. */
+export const onChannel = (i: Pick<CalendarItem, "channel" | "brief">, filter: string): boolean => {
+  const channels = channelsOf(filter);
+  return channels.includes(i.channel) || (forFacebookToo(i) && channels.includes("FACEBOOK_POST"));
+};
+
 export function filterItems<T extends CalendarItem>(items: T[], f: CalendarFilter, me: string | null, now: Date, zone?: string): T[] {
   return items.filter(
     (i) =>
-      (!f.channel || channelsOf(f.channel).includes(i.channel) || (forFacebookToo(i) && channelsOf(f.channel).includes("FACEBOOK_POST"))) &&
+      (!f.channel || onChannel(i, f.channel)) &&
       (!f.status || (STATUS_GROUPS[f.status] as readonly string[]).includes(i.status)) &&
       (!f.campaignId || i.campaignId === f.campaignId) &&
       (f.owner !== "me" || !me || i.owner?.id === me) &&

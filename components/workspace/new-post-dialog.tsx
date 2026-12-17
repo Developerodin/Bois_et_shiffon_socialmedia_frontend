@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { channelsFor, composeChoices, INSTAGRAM_AND_FACEBOOK, postedByHand } from "@/lib/new-post";
 import { toast } from "@/components/ui/toast";
-import { MediaManager, pictureSpec } from "@/components/workspace/post-editor/media-manager";
+import { MediaManager, picturesProblem } from "@/components/workspace/post-editor/media-manager";
 import { emptyReelDraft, ReelPostFields, reelBody, reelDraftProblem, type ReelDraft } from "@/components/workspace/reel-post-fields";
 import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem, type YouTubeDraft } from "@/components/workspace/youtube-post-fields";
 import { workspaceIdOf } from "@/lib/plan-credits";
@@ -52,7 +52,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const [picking, setPicking] = useState(false);
   const [channel, setChannel] = useState(startChannel);
   const [goal, setGoal] = useState<ContentGoal>("newArrival");
-  // In posting order. A channel that takes one image uses the first; the others stay for a change back.
+  // In posting order. An AI draft starts from the first; the others stay for a change back.
   const [photos, setPhotos] = useState<LibraryPhoto[]>([]);
   const [direction, setDirection] = useState("");
   const [text, setText] = useState("");
@@ -66,8 +66,6 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const [error, setError] = useState("");
   // One id per opening: a double click or a retry after a dropped answer returns the same post instead of a second one.
   const [requestId, setRequestId] = useState("");
-  // The second post's, when one text makes two.
-  const [secondId, setSecondId] = useState("");
   const controlled = openProp !== undefined;
   const shown = controlled ? openProp : open;
   // The brand's zone (useBrandZone, UTC when unset), as the post panel's Date and time row. Until it is read, a typed
@@ -88,11 +86,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setReel(emptyReelDraft());
     setWhen(at ? rezone(at, atZone ?? zone, zone) : "");
     setError("");
-    newRequest();
-  }
-  function newRequest() {
     setRequestId(crypto.randomUUID());
-    setSecondId(crypto.randomUUID());
   }
   // Opened by the caller: start fresh, as the button does.
   useEffect(() => {
@@ -108,9 +102,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   // Of two, the first is Instagram, the stricter one: the form counts and checks pictures by it.
   const written = targets[0] ?? null;
   const pin = choice.channel === "PINTEREST_PIN";
-  const several = both || (!!written && (pictureSpec(written)?.max ?? 0) > 1);
   const photo = photos[0] ?? null;
-  const sent = several ? photos : photos.slice(0, 1);
   const textMax = captionMaxFor(written ?? choice.channel);
   // The server's own check (shared/content-limits.ts): what still stops the post, said under the form.
   const yt = choice.kind === "youtube";
@@ -118,7 +110,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   // A new post's date is from now on (the server refuses a past one); empty is fine (No date).
   const whenAt = when ? instantOf(when, zone) : null;
   const dateProblem = !when ? null : !zoneReady ? (bz.failed ? "Couldn't read the business's time zone. Close and try again, or leave the date empty." : "Reading the business's time zone…") : wallProblem(when, zone) ?? (whenAt && whenAt.getTime() > Date.now() ? null : "Pick a date and time from now on, or leave it empty.");
-  const problem = (uploading ? "Uploading the clip…" : yt ? youtubeDraftProblem(youtube) : isReel ? reelDraftProblem(reel) : written ? targets.map((c) => writtenPostProblem(c, { text, pinTitle, pinLink, photos: sent.length })).find(Boolean) ?? null : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
+  const problem = (uploading ? "Uploading the clip…" : yt ? youtubeDraftProblem(youtube) : isReel ? reelDraftProblem(reel) : written ? targets.map((c) => writtenPostProblem(c, { text, pinTitle, pinLink, photos: photos.length })).find(Boolean) ?? (both ? picturesProblem(written, photos.map((p) => p.key), []) : null) : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
   const creates = choice.kind === "ai" || choice.kind === "written" || yt || isReel;
 
   function change(next: boolean) {
@@ -137,23 +129,22 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
       : isReel
       ? { ...reelBody(reel), ...scheduledFor, requestId }
       : written
-      ? { channel: written, text: text.trim(), ...(pin ? { pinTitle: pinTitle.trim(), ...(pinLink.trim() ? { pinLink: pinLink.trim() } : {}) } : {}), photoKeys: sent.map((p) => p.key), ...scheduledFor, requestId }
+      ? { channel: written, text: text.trim(), ...(pin ? { pinTitle: pinTitle.trim(), ...(pinLink.trim() ? { pinLink: pinLink.trim() } : {}) } : {}), photoKeys: photos.map((p) => p.key), ...scheduledFor, requestId }
       : { channel: choice.channel, goal, product: { title: photo!.title.trim() || "Product", photoKey: photo!.key }, ...(direction.trim() ? { direction: direction.trim() } : {}), ...scheduledFor, requestId };
-    let saved = false;
     try {
-      const send = (b: object) => request<{ id: string }>(`${base}/content`, { method: "POST", body: JSON.stringify(b) });
-      const { id } = await send(body);
+      const { id } = await request<{ id: string }>(`${base}/content`, { method: "POST", body: JSON.stringify(body) });
       if (both) {
-        // Each is its own request: a retry finds the one already made by its id and makes only the other.
-        saved = true;
-        await send({ ...body, channel: targets[1], requestId: secondId });
-        toast({ title: "Created 2 posts: Instagram and Facebook", detail: "Each has its own approval.", tone: "success" });
+        // The Facebook post comes from the saved one. If that fails the saved one opens: its edit page adds Facebook, so
+        // trying again here can't make a second Instagram post or two different texts.
+        const added = await request(`${base}/content/${id}`, { method: "POST", body: JSON.stringify({ action: "addChannel" }) }).then(() => true, () => false);
+        toast(added
+          ? { title: "Created 2 posts: Instagram and Facebook", detail: "Each has its own approval.", tone: "success" }
+          : { title: "The Instagram post is saved, the Facebook one isn’t", detail: "Open Edit on this post and press Add Facebook.", tone: "warning" });
       }
       change(false);
       onCreated(id);
     } catch (e) {
-      const why = e instanceof ApiError && e.status === 429 ? "You've made 60 posts today. Try again tomorrow." : errorMessage(e, "Couldn't start the post. Try again.");
-      setError(saved ? `The Instagram post is saved, the Facebook one isn't. Press Create posts again to add only that one. ${why}` : why);
+      setError(e instanceof ApiError && e.status === 429 ? "You've made 60 posts today. Try again tomorrow." : errorMessage(e, "Couldn't start the post. Try again."));
     } finally {
       setBusy(false);
     }
@@ -167,20 +158,14 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const imageField = (
     <div className="flex flex-col gap-1.5 text-sm font-medium">
       <span>
-        {choice.kind === "ai" ? "Product photo" : "Image"}
-        {written && !pin && <span className="font-normal text-muted-foreground"> (optional, one)</span>}
+        Product photo
       </span>
       <div className="flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- a signed library preview */}
         {photo && <img src={photo.url} alt={photo.title} className="size-14 rounded-md border border-border object-cover" />}
         <Button type="button" size="sm" variant="secondary" onClick={() => setPicking(true)}>
-          {photo ? "Change" : "Choose"} {choice.kind === "ai" ? "photo" : "image"}
+          {photo ? "Change" : "Choose"} photo
         </Button>
-        {photo && written && !pin && (
-          <Button type="button" size="sm" variant="ghost" onClick={() => setPhotos(photos.slice(1))}>
-            Remove
-          </Button>
-        )}
       </div>
       {photos.length > 1 && <p className="text-xs font-normal text-muted-foreground">Only the first of your {photos.length} pictures is used here.</p>}
     </div>
@@ -216,7 +201,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                   onChange={(e) => {
                     setChannel(e.target.value);
                     // New post's request ids are shared across channels: a new channel is a new request, never a retry.
-                    newRequest();
+                    setRequestId(crypto.randomUUID());
                     setError("");
                   }}
                   className={selectClass}
@@ -278,13 +263,11 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                     <p id="pin-link-help" className="text-xs font-normal text-muted-foreground">Leave empty to lead to the brand&rsquo;s website. The board is planned on the post or chosen when it&rsquo;s scheduled.</p>
                   </div>
                 )}
-                {several ? (
-                  <MediaManager
-                    channel={both ? "INSTAGRAM_POST" : written} most={both ? 10 : undefined} keys={photos.map((p) => p.key)} previews={Object.fromEntries(photos.map((p) => [p.key, p.url]))} workspaceId={workspaceId} brandId={brandId}
-                    note={both ? <p className="text-xs text-muted-foreground">1 to 10 pictures, in the order shown here. With 2 or more, Instagram gets a carousel.</p> : photos.length ? null : <p className="text-xs text-muted-foreground">Optional. Pictures are posted in the order shown here.</p>}
-                    onChange={(keys, op) => setPhotos(keys.map((key) => [...photos, ...((op.kind === "add" && op.photos) || [])].find((p) => p.key === key) ?? { key, url: "", title: "", kind: null }))}
-                  />
-                ) : imageField}
+                <MediaManager
+                  channel={both ? "INSTAGRAM_POST" : written} most={both ? 10 : undefined} quiet keys={photos.map((p) => p.key)} previews={Object.fromEntries(photos.map((p) => [p.key, p.url]))} workspaceId={workspaceId} brandId={brandId}
+                  note={both ? <p className="text-xs text-muted-foreground">1 to 10 pictures, in the order shown here. With 2 or more, Instagram gets a carousel.</p> : photos.length || pin ? null : <p className="text-xs text-muted-foreground">Optional. Pictures are posted in the order shown here.</p>}
+                  onChange={(keys, op) => setPhotos(keys.map((key) => [...photos, ...((op.kind === "add" && op.photos) || [])].find((p) => p.key === key) ?? { key, url: "", title: "", kind: null }))}
+                />
               </>
             )}
             {creates && (
@@ -310,7 +293,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <LibraryPicker workspaceId={workspaceId} brandId={brandId} open={picking} onOpenChange={setPicking} selectedKey={photo?.key ?? null} canUpload title={choice.kind === "ai" ? "Choose the product photo" : "Choose the image"} onUse={(p) => setPhotos([p, ...photos.slice(1).filter((x) => x.key !== p.key)])} />
+      <LibraryPicker workspaceId={workspaceId} brandId={brandId} open={picking} onOpenChange={setPicking} selectedKey={photo?.key ?? null} canUpload title="Choose the product photo" onUse={(p) => setPhotos([p, ...photos.slice(1).filter((x) => x.key !== p.key)])} />
     </>
   );
 }

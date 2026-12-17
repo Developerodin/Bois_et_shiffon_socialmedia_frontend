@@ -276,14 +276,15 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   };
 
   // The popover isn't modal, so it keeps Tab itself: past the last control Tab loops to the first, and Shift+Tab from the
-  // first goes back to the bell, so focus never drops onto the page behind. The sheet (modal) traps focus already.
+  // first goes back to the bell, so focus never drops onto the page behind. The sheet (modal) loops both ways itself, but
+  // its last control may be in a closed pile, which takes no focus, so it is kept here too.
   const keepTab = (e: KeyboardEvent<HTMLElement>) => {
-    if (narrow || e.key !== "Tab" || !panelRef.current) return;
+    if (e.key !== "Tab" || !panelRef.current) return;
     const all = [...panelRef.current.querySelectorAll<HTMLElement>("button:not([disabled]), input:checked, a[href], [tabindex]:not([tabindex='-1'])")].filter(reachable);
     if (!all.length) return;
     if (e.shiftKey && document.activeElement === all[0]) {
       e.preventDefault();
-      bellRef.current?.focus();
+      (narrow ? all.at(-1) : bellRef.current)?.focus();
     } else if (!e.shiftKey && document.activeElement === all.at(-1)) {
       e.preventDefault();
       all[0].focus();

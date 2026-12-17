@@ -56,27 +56,33 @@ describe("New post: several pictures on Facebook", () => {
     expect((await create()).photoKeys).toHaveLength(10);
   });
 
-  it("a change to a one-image channel sends the first only, and says so", async () => {
+  it("X takes 4, LinkedIn and Threads 10, a pin 5", () => {
     open();
     const channel = screen.getByLabelText("Channel");
-    fireEvent.change(channel, { target: { value: "FACEBOOK_POST" } });
-    write();
-    add(); add();
-    fireEvent.change(channel, { target: { value: "THREADS_POST" } });
-    expect(screen.getByText("Only the first of your 2 pictures is used here.")).toBeTruthy();
-    expect((await create()).photoKeys).toEqual(["w/b/1.jpg"]);
+    for (const [c, max] of [["X_POST", 4], ["LINKEDIN_POST", 10], ["THREADS_POST", 10], ["PINTEREST_PIN", 5]] as const) {
+      fireEvent.change(channel, { target: { value: c } });
+      expect(screen.getByText(new RegExp(`0 of ${max}`)), c).toBeTruthy();
+    }
   });
 
-  it("Remove on a one-image channel takes off the picture shown, not the others", async () => {
+  it("too many for the next channel: says so, and nothing is sent", () => {
     open();
     const channel = screen.getByLabelText("Channel");
     fireEvent.change(channel, { target: { value: "FACEBOOK_POST" } });
     write();
-    add(); add(); add();
-    fireEvent.change(channel, { target: { value: "THREADS_POST" } });
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    for (let i = 0; i < 5; i++) add();
+    fireEvent.change(channel, { target: { value: "X_POST" } });
+    expect(screen.getByText("This channel takes 4 images at most.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Create post" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("a product draft starts from the first of them", () => {
+    open();
+    const channel = screen.getByLabelText("Channel");
     fireEvent.change(channel, { target: { value: "FACEBOOK_POST" } });
-    expect((await create()).photoKeys).toEqual(["w/b/2.jpg", "w/b/3.jpg"]);
+    add(); add();
+    fireEvent.change(channel, { target: { value: "INSTAGRAM_POST" } });
+    expect(screen.getByText("Only the first of your 2 pictures is used here.")).toBeTruthy();
   });
 });
 
@@ -95,9 +101,8 @@ describe("New post: Instagram and Facebook together", () => {
     add();
     fireEvent.click(button());
     await waitFor(() => expect(bodies).toHaveLength(2));
-    expect(bodies.map((b) => b.channel)).toEqual(["INSTAGRAM_POST", "FACEBOOK_POST"]);
-    for (const b of bodies) expect(b).toMatchObject({ text: "Oak.", photoKeys: ["w/b/1.jpg"] });
-    expect(bodies[0]!.requestId).not.toBe(bodies[1]!.requestId);
+    expect(bodies[0]).toMatchObject({ channel: "INSTAGRAM_POST", text: "Oak.", photoKeys: ["w/b/1.jpg"] });
+    expect(bodies[1]).toEqual({ action: "addChannel" });
   });
 
   it("two pictures: a carousel on Instagram", async () => {
@@ -105,24 +110,25 @@ describe("New post: Instagram and Facebook together", () => {
     add(); add();
     fireEvent.click(button());
     await waitFor(() => expect(bodies).toHaveLength(2));
-    expect(bodies.map((b) => b.channel)).toEqual(["INSTAGRAM_CAROUSEL", "FACEBOOK_POST"]);
+    expect(bodies[0]!.channel).toBe("INSTAGRAM_CAROUSEL");
   });
 
-  it("the second one fails: it says which is saved, and a retry sends the same ids", async () => {
-    let fail = true;
+  it("the second one fails: the saved Instagram post opens, so a retry can't double it", async () => {
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
       if (body) bodies.push(body);
-      const refuse = fail && body?.channel === "FACEBOOK_POST";
+      const refuse = body?.action === "addChannel";
       return new Response(JSON.stringify(refuse ? { title: "Busy" } : { id: "p" }), { status: refuse ? 500 : 201, headers: { "content-type": "application/json" } });
     }));
-    both();
+    const opened = vi.fn();
+    const closed = vi.fn();
+    render(<NewPostDialog base="/api/v1/workspaces/w/brands/b" canCreate open onOpenChange={closed} onCreated={opened} />);
+    fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "INSTAGRAM_AND_FACEBOOK" } });
+    write();
     add();
     fireEvent.click(button());
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Instagram post is saved, the Facebook one isn't/);
-    fail = false;
-    fireEvent.click(button());
-    await waitFor(() => expect(bodies).toHaveLength(4));
-    expect(bodies.slice(2).map((b) => b.requestId)).toEqual(bodies.slice(0, 2).map((b) => b.requestId));
+    await waitFor(() => expect(opened).toHaveBeenCalledWith("p"));
+    expect(closed).toHaveBeenCalledWith(false);
+    expect(bodies).toHaveLength(2);
   });
 });

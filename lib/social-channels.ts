@@ -1,5 +1,5 @@
 import type { Connection, Provider } from "@/components/settings/api";
-import { channelsOf, type CalendarItem } from "@/lib/calendar-filter";
+import { channelsOf, onChannel, type CalendarItem } from "@/lib/calendar-filter";
 import { channelLabel } from "@/lib/post-labels";
 import { connectionBadge, type Tone } from "@/lib/status";
 import { zoneDay } from "@/lib/zoned-time";
@@ -166,14 +166,13 @@ export function attentionPosts<T extends Listed>(items: readonly T[], now: Date,
  * and published. `month` (the Month view's, in `zone`, the brand's): only posts dated in it; without it, every post given (the
  * List view's open posts and last 30 days of changes).
  */
-export function channelCounts(items: readonly Pick<CalendarItem, "channel" | "status" | "scheduledFor">[], filter: string, month: { y: number; m: number } | undefined, zone: string) {
-  const channels = channelsOf(filter);
+export function channelCounts(items: readonly Pick<CalendarItem, "channel" | "status" | "scheduledFor" | "brief">[], filter: string, month: { y: number; m: number } | undefined, zone: string) {
   const inMonth = (iso: string | null) => {
     if (!month) return true;
     if (!iso) return false;
     return zoneDay(new Date(iso), zone).slice(0, 7) === `${month.y}-${String(month.m + 1).padStart(2, "0")}`;
   };
-  const mine = items.filter((i) => channels.includes(i.channel) && inMonth(i.scheduledFor));
+  const mine = items.filter((i) => onChannel(i, filter) && inMonth(i.scheduledFor));
   const count = (group: readonly string[]) => mine.filter((i) => group.includes(i.status)).length;
   return { scheduled: count(STATUS_GROUPS.scheduled), awaiting: count(STATUS_GROUPS.awaiting), published: count(STATUS_GROUPS.published) };
 }

@@ -38,7 +38,7 @@ export function composeChoices(filter?: string): readonly ComposeChoice[] {
   if (!filter) return [...COMPOSE_CHOICES.slice(0, 2), BOTH, ...COMPOSE_CHOICES.slice(2)];
   const wanted = channelsOf(filter);
   const mine = COMPOSE_CHOICES.filter((c) => wanted.includes(c.channel));
-  return mine.length ? mine : COMPOSE_CHOICES;
+  return mine.length ? mine : composeChoices();
 }
 
 export const isWrittenChannel = (channel: string): channel is (typeof WRITTEN_POST_CHANNELS)[number] => (WRITTEN_POST_CHANNELS as readonly string[]).includes(channel);

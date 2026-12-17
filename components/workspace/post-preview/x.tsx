@@ -1,7 +1,7 @@
 "use client";
 
 import { BarChart2, Bookmark, Heart, MessageCircle, MoreHorizontal, Repeat2, Share } from "lucide-react";
-import { Avatar, Expandable, Linked, PLATFORM_FONT, SinglePicture } from "@/components/workspace/post-preview/platform-bits";
+import { Avatar, Expandable, Linked, PLATFORM_FONT, PostPictures } from "@/components/workspace/post-preview/platform-bits";
 import type { MockProps } from "@/components/workspace/post-preview/types";
 import { CHANNEL_SPEC, postedLength } from "@/shared";
 import { cn } from "@/lib/utils";
@@ -11,14 +11,14 @@ export const X_FOLD = CHANNEL_SPEC.X_POST.text.max!;
 
 /**
  * A post on X: the avatar and name (no handle: an X post is posted by hand and we hold no X account, so none is made
- * up), the text with "Show more" past 280, its one picture at its own shape, and the actions as icons only (no counts).
+ * up), the text with "Show more" past 280, its pictures at the first one's shape, and the actions as icons only (no counts).
  * One post, never a thread. The character count and "posted by hand" stay outside, in the panel.
  */
 export function XPost({ view, name, device, failed, onFailed, nonce }: MockProps) {
   const f = view.fields.platform === "x" ? view.fields : null;
   // A server older than these fields sends only the posted text and pictures: show those rather than "No text."
   const text = f ? f.text : view.text;
-  const pictureKey = f ? f.picture : view.pictures[0]?.key ?? null;
+  const keys = f?.pictures ?? view.pictures.map((p) => p.key);
   return (
     <article aria-label="X post preview" style={PLATFORM_FONT} className={cn("mx-auto w-full overflow-hidden rounded-lg border border-neutral-200 bg-white text-neutral-950 shadow-sm", device === "expanded" && "max-w-[600px]")}>
       <div className="flex gap-3 px-4 py-3">
@@ -36,7 +36,7 @@ export function XPost({ view, name, device, failed, onFailed, nonce }: MockProps
           ) : (
             <p className="text-sm text-neutral-500">No text.</p>
           )}
-          <SinglePicture view={view} pictureKey={pictureKey} label="X picture" min={0.75} max={1.91} frame="w-full overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100" failed={failed} onFailed={onFailed} nonce={nonce} />
+          <PostPictures view={view} keys={keys} label="X picture" min={0.75} max={1.91} frame="w-full overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100" failed={failed} onFailed={onFailed} nonce={nonce} />
           <div aria-hidden className="flex items-center justify-between pt-1 text-neutral-500">
             <MessageCircle className="size-[18px]" />
             <Repeat2 className="size-[18px]" />

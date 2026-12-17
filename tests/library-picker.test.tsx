@@ -146,7 +146,7 @@ describe("several pictures at once", () => {
 
 describe("one picture", () => {
   it("a one-picture channel keeps the radios", async () => {
-    await manager("THREADS_POST", []);
+    await manager("INSTAGRAM_POST", []);
     expect(screen.getByRole("dialog", { name: "Add a picture" })).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "Photo w2.jpg" }));

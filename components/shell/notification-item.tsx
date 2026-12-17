@@ -272,7 +272,7 @@ export function NotificationItem({ n, now, zones, action, onOpen, pile }: Notifi
   );
 }
 
-/** What a notice is about: one pile each within a day. */
+/** What a notice is about: one pile each within a day. A kind not named here goes under Tasks. */
 const PILE: Readonly<Record<string, string>> = {
   AD_ALERT: "Ads alerts", SEO_ALERT: "Search traffic alerts", WORKFLOW: "Workflows", POST_DATE: "Posts", PUBLISH_PROBLEM: "Posts", CHANNEL_DISCONNECTED: "Channels", ACCOUNT_PROBLEM: "Connections",
 };
@@ -303,11 +303,13 @@ export function NotificationPile({ name, items, unread, actionFor, ...rest }: Om
               <span className="text-xs font-medium">{name}</span>
               <button
                 type="button"
+                aria-expanded={open}
+                aria-controls={id}
                 onClick={() => {
                   setOpened(false);
                   front.current?.querySelector("button")?.focus();
                 }}
-                className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="rounded-md px-2 py-1 pointer-coarse:min-h-11 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Show less
               </button>

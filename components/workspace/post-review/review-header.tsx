@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { PeekSlot } from "@/components/workspace/peek";
-import { CHANNEL_LABEL } from "@/lib/post-labels";
+import { channelText } from "@/lib/post-labels";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { approvalPill, goesOutAccount, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
@@ -33,7 +33,7 @@ export function ReviewHeader({ item, when, statusLabel, dateAction, release, sec
       <PeekSlot to="header">
         <div className="flex flex-col items-start gap-1.5 text-xs max-sm:gap-1">
           <p className="text-muted-foreground">
-            {CHANNEL_LABEL[item.channel]}
+            {channelText(item)}
             {account ? ` · ${account}` : ""}
             {when ? ` · ${when}` : ""}
             {item.latest ? ` · draft v${item.latest.version}` : ""}

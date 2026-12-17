@@ -1048,7 +1048,7 @@ export function AddPictures({ base, checkOptional, requirements: req, counted, v
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-      <p className="text-sm">{intro ?? (many ? `This carousel needs at least ${req.minImages} pictures; ${approved ? "the approved draft" : "this draft"} has ${counted.usable} usable.` : `This post needs a picture; ${approved ? "the approved draft" : "this draft"} has none.`)}</p>
+      <p className="text-sm">{intro ?? (req.minImages > 1 ? `This carousel needs at least ${req.minImages} pictures; ${approved ? "the approved draft" : "this draft"} has ${counted.usable} usable.` : `This post needs a picture; ${approved ? "the approved draft" : "this draft"} has none.`)}</p>
       {addPhotos ? (
         <>
           <p className="text-xs text-muted-foreground">Add {req.provider === "INSTAGRAM" ? "JPG" : "JPG or PNG"} pictures (up to 4 MB each). Saving them makes draft v{version + 1}: {afterSave(checkOptional)} before it can publish.{counted.all > counted.usable ? " The draft's pictures this channel can't post come off it." : ""}</p>

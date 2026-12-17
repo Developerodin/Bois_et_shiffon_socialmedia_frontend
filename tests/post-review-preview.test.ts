@@ -105,7 +105,7 @@ describe("the preview's pictures", () => {
     expect(full).not.toContain('aria-label="Add pictures"');
     expect(full).not.toContain('id="add-pictures"');
     // A one-picture channel at one picture: full.
-    expect(preview(item([key(1)], ["https://s/1"], { channel: "THREADS_POST" }))).not.toContain('id="add-pictures"');
+    expect(preview(item([key(1)], ["https://s/1"], { channel: "INSTAGRAM_POST" }))).not.toContain('id="add-pictures"');
     // Facebook with none: room for ten, though not short.
     expect(preview(item([], [], { channel: "FACEBOOK_POST" }))).toContain("Add more pictures: this draft has 0 of the 10 this channel posts.");
   });

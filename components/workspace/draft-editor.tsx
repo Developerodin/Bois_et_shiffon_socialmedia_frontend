@@ -18,6 +18,7 @@ import type { ContentItem } from "@/components/workspace/content-panels";
 import type { Posted } from "@/components/workspace/post-review/draft-section";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { brandBase } from "@/lib/tasks-api";
+import { AlsoOnChannel } from "@/components/workspace/post-editor/also-on-channel";
 import { MediaManager, picturesProblem, pictureSpec, notesAfter, type PictureOp } from "@/components/workspace/post-editor/media-manager";
 
 type Body = NonNullable<ContentItem["latest"]>["body"];
@@ -382,6 +383,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       {leavesText && <p className="text-xs text-muted-foreground">{leavesText}</p>}
     </section>
   );
+  const channelBlock = page && library && <AlsoOnChannel url={url} item={item} waits={dirty || working} />;
   const videoBlock = types.length > 0 && ch === "INSTAGRAM_REEL" && (
     <section aria-labelledby="ed-video-h" className="flex flex-col gap-2 text-sm">
       <h3 id="ed-video-h" className="font-medium">Video</h3>
@@ -562,7 +564,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
         <div className={cn("flex min-w-0 flex-col gap-4 [&_:is(textarea,select,button,input:not([type=checkbox]))]:scroll-my-36", view === "preview" && "@max-[724px]/ed:hidden")}>
           {above}
           <div className={EDITOR_FIELDS}>
-            {(typeBlock || videoBlock || mediaBlock || ytVideo) && section("ed-format-h", "Format & media", <>{typeBlock}{videoBlock}{mediaBlock}{ytVideo}</>)}
+            {(typeBlock || videoBlock || mediaBlock || ytVideo) && section("ed-format-h", "Format & media", <>{typeBlock}{channelBlock}{videoBlock}{mediaBlock}{ytVideo}</>)}
             {library && section("ed-products-h", <>Products <span className="font-normal">(from your catalogue)</span></>, (
               <ProductPicker base={brandBase(library.workspaceId, library.brandId)} value={products} onChange={(next) => setProducts(next.map((p) => ({ id: p.id, title: p.title, imageUrl: p.imageUrl, sku: p.sku })))} max={POST_PRODUCTS_MAX} fullNote="the most one post links" collapsible />
             ))}

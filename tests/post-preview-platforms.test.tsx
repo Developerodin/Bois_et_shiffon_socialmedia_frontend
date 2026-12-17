@@ -84,9 +84,16 @@ describe("the registry", () => {
 });
 
 describe("the platform mocks show what the publisher sends", () => {
+  it.each(["THREADS_POST", "LINKEDIN_POST", "X_POST", "PINTEREST_PIN"] as const)("%s: several pictures, one at a time in order", (channel) => {
+    show(channel, { caption: "Oak", hashtags: [], pinTitle: "Oak", photoKeys: ["w/b/1.jpg", "w/b/2.jpg"] });
+    expect(screen.getByRole("article").textContent).toContain("1/2");
+    fireEvent.click(screen.getByRole("button", { name: "Next picture" }));
+    expect(screen.getByRole("article").textContent).toContain("2/2");
+  });
+
   it("Threads: the whole text, its one picture", () => {
     const text = WORDS(80);
-    show("THREADS_POST", { caption: text, hashtags: ["#oak"], photoKeys: ["w/b/1.jpg", "w/b/2.jpg"] });
+    show("THREADS_POST", { caption: text, hashtags: ["#oak"], photoKeys: ["w/b/1.jpg"] });
     expect(screen.getByRole("article", { name: "Threads post preview" }).textContent).toContain(`${text}`);
     expect(screen.getAllByRole("img", { name: /^Picture 1 of 1/ })).toHaveLength(1);
   });

@@ -17,15 +17,19 @@ import { cn } from "@/lib/utils";
 export function PinterestPin({ view, item, name, device, failed, onFailed, nonce }: MockProps) {
   const f = view.fields.platform === "pinterest" ? view.fields : null;
   const [ratio, setRatio] = useState(2 / 3);
-  const picture = f?.picture ? view.pictures.find((p) => p.key === f.picture) ?? { key: f.picture, url: null } : null;
+  const pictures = (f?.pictures ?? (f?.picture ? [f.picture] : [])).map((key) => view.pictures.find((p) => p.key === key) ?? { key, url: null });
+  const [at, setAt] = useState(0);
+  const index = Math.min(at, Math.max(0, pictures.length - 1));
+  const count = pictures.length > 1 && <span className="absolute left-3 top-3 rounded-full bg-neutral-900/70 px-2 py-0.5 text-xs font-medium tabular-nums text-white">{index + 1}/{pictures.length}</span>;
+  const shape = (key: string, w: number, h: number) => key === pictures[0]?.key && w && h && setRatio(Math.max(0.5, Math.min(1.91, w / h)));
   const wide = device === "expanded";
   const domain = f?.link ? domainOf(f.link) : null;
   if (device === "desktop") {
     // Desktop: the Pin as a tile in the home feed grid (about 250 px wide): the picture, its title, the account.
     return (
       <article aria-label="Pinterest Pin preview" style={PLATFORM_FONT} className="mx-auto flex w-[252px] max-w-full flex-col gap-2 text-[#111]">
-        {picture ? (
-          <PictureStage nonce={nonce} pictures={[picture]} at={0} onAt={() => undefined} failed={failed} onFailed={onFailed} frame="w-full rounded-2xl bg-neutral-100" frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label="Pin picture" onLoad={(_k, w, h) => w && h && setRatio(Math.max(0.5, Math.min(1.91, w / h)))} overlay={<span aria-hidden className="absolute right-2 top-2 rounded-full bg-[#e60023] px-3 py-2 text-sm font-semibold text-white">Save</span>} />
+        {pictures.length ? (
+          <PictureStage nonce={nonce} pictures={pictures} at={index} onAt={setAt} failed={failed} onFailed={onFailed} frame="w-full rounded-2xl bg-neutral-100" frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label="Pin picture" onLoad={shape} overlay={<>{count}<span aria-hidden className="absolute right-2 top-2 rounded-full bg-[#e60023] px-3 py-2 text-sm font-semibold text-white">Save</span></>} />
         ) : (
           <div role="img" aria-label="No picture on this Pin" className="flex aspect-[2/3] w-full items-center justify-center rounded-2xl bg-neutral-100 text-sm text-neutral-500">No picture on this version</div>
         )}
@@ -41,20 +45,20 @@ export function PinterestPin({ view, item, name, device, failed, onFailed, nonce
     <article aria-label="Pinterest Pin preview" style={PLATFORM_FONT} className={cn("w-full overflow-hidden rounded-[2rem] bg-white text-[#111] shadow-[0_1px_20px_rgba(0,0,0,0.1)]", wide && "@container")}>
       <div className={cn("flex flex-col", wide && "@xl:flex-row")}>
         <div className={cn("p-3", wide && "@xl:w-1/2")}>
-          {picture ? (
+          {pictures.length ? (
             <PictureStage
               nonce={nonce}
-              pictures={[picture]}
-              at={0}
-              onAt={() => undefined}
+              pictures={pictures}
+              at={index}
+              onAt={setAt}
               failed={failed}
               onFailed={onFailed}
               frame="w-full rounded-2xl bg-neutral-100"
               frameStyle={{ aspectRatio: String(ratio) }}
               controls="overlay"
               label="Pin picture"
-              onLoad={(_k, w, h) => w && h && setRatio(Math.max(0.5, Math.min(1.91, w / h)))}
-              overlay={<span aria-hidden className="absolute right-3 top-3 rounded-full bg-[#e60023] px-4 py-2.5 text-sm font-semibold text-white">Save</span>}
+              onLoad={shape}
+              overlay={<>{count}<span aria-hidden className="absolute right-3 top-3 rounded-full bg-[#e60023] px-4 py-2.5 text-sm font-semibold text-white">Save</span></>}
             />
           ) : (
             <div role="img" aria-label="No picture on this Pin" className="flex aspect-[2/3] w-full items-center justify-center rounded-2xl bg-neutral-100 text-sm text-neutral-500">No picture on this version</div>

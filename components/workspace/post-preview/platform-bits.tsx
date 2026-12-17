@@ -101,14 +101,17 @@ function StableVideo({ url, onError, label }: { url: string; onError: () => void
 }
 
 /**
- * A post's one picture at its own shape, held between `min` and `max` (width / height) as the platform's feed holds it;
+ * A post's pictures one at a time, with arrows and "n/total" when there are several, at the first one's shape, held between `min` and `max` (width / height) as the platform's feed holds it;
  * none: nothing (a text post). Built on PictureStage: a missing or broken picture says so in place.
  */
-export function SinglePicture({ view, pictureKey, label, min, max, frame, failed, onFailed, nonce, alt }: Pick<MockProps, "view" | "failed" | "onFailed" | "nonce"> & { pictureKey: string | null; label: string; min: number; max: number; frame: string; alt?: string | null }) {
+export function PostPictures({ view, keys, label, min, max, frame, failed, onFailed, nonce, alt }: Pick<MockProps, "view" | "failed" | "onFailed" | "nonce"> & { keys: readonly string[]; label: string; min: number; max: number; frame: string; alt?: string | null }) {
   const [ratio, setRatio] = useState(Math.max(min, Math.min(max, 1)));
-  if (!pictureKey) return null;
-  const picture = view.pictures.find((p) => p.key === pictureKey) ?? { key: pictureKey, url: null };
+  const [at, setAt] = useState(0);
+  if (!keys.length) return null;
+  const pictures = keys.map((key) => view.pictures.find((p) => p.key === key) ?? { key, url: null });
+  const index = Math.min(at, keys.length - 1);
   return (
-    <PictureStage nonce={nonce} pictures={[picture]} at={0} onAt={() => undefined} failed={failed} onFailed={onFailed} frame={frame} frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label={label} alt={alt ?? undefined} onLoad={(_k, w, h) => w && h && setRatio(Math.max(min, Math.min(max, w / h)))} />
+    <PictureStage nonce={nonce} pictures={pictures} at={index} onAt={setAt} failed={failed} onFailed={onFailed} frame={frame} frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label={label} alt={alt ?? undefined} onLoad={(key, w, h) => key === keys[0] && w && h && setRatio(Math.max(min, Math.min(max, w / h)))}
+      overlay={keys.length > 1 ? <span className="absolute right-3 top-3 rounded-full bg-neutral-900/70 px-2 py-0.5 text-xs font-medium tabular-nums text-white">{index + 1}/{keys.length}</span> : null} />
   );
 }
