@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, Eye, PanelRightOpen, TriangleAlert } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Copy, Eye, ListChecks, PanelRightOpen, TriangleAlert } from "lucide-react";
 import { PhoneLoading, previewGrid, PreviewLoading } from "@/components/calendar/calendar-skeletons";
 import { Button } from "@/components/ui/button";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -20,7 +20,7 @@ import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import type { CalendarFilter } from "@/lib/calendar-filter";
 import { itemCount, shortTime } from "@/lib/calendar-month";
-import { afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOrder, NO_DATE, queueOrder, resolvePreview, sameIdea, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOrder, nextWaiting, NO_DATE, queueOrder, resolvePreview, sameIdea, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { postCardDetails } from "@/lib/post-card";
 import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
@@ -51,7 +51,7 @@ const weekday = (day: string) => formatter(undefined, { timeZone: "UTC", weekday
  * post (what most people see); below that one column, the queue folded behind "Post 2 of 6".
  * Ceiling: the month's read stops at 500 posts (said under the view); the way out is a read per week.
  */
-export function PreviewView({ base, filter, me, month, zones, undated, openId, onOpen, onItems, onClearFilters, newPost, todayPress, link, onShown }: {
+export function PreviewView({ base, filter, me, month, zones, undated, openId, onOpen, onItems, onClearFilters, newPost, todayPress, canApprove, link, onShown }: {
   base: string;
   filter: CalendarFilter;
   me: string | null;
@@ -67,6 +67,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
   newPost: ReactNode;
   /** How often the toolbar's Today was pressed: each press goes back to the day the month opens on. */
   todayPress: number;
+  /** They may approve posts: offered the next one waiting. */
+  canApprove: boolean;
   /** The day and post the address names; one it wasn't given by `onShown` (`own`) is shown. */
   link: PreviewLink & { own: boolean };
   /** What shows now, for the address. */
@@ -132,11 +134,12 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
   };
 
   const inMonth = useMemo(() => monthOrder(dated, days), [dated, days]);
+  const dayOf = (p: ContentItem) => zoneDay(new Date(p.scheduledFor!), zone);
   // To a post of any day. What was pressed may go with the selection: keyboard focus then moves to the post, not nowhere.
   const jumped = useRef<string | null>(null);
   const postBox = useRef<HTMLElement>(null);
   const jump = (to: ContentItem) => {
-    const day = zoneDay(new Date(to.scheduledFor!), zone);
+    const day = dayOf(to);
     jumped.current = to.id;
     go(day, to.id, day === now.day && tabOf(to.channel) === now.tab ? now.tab : null);
   };
@@ -206,6 +209,13 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
       )}
     </>
   );
+  const waits = canApprove ? nextWaiting(inMonth, now.id, now.day, dayOf) : null;
+  const reviewNext = waits && (
+    <Button size="sm" variant="outline" onClick={() => jump(waits)}>
+      <ListChecks aria-hidden />
+      Review the next one waiting
+    </Button>
+  );
   const announced = (
     <span aria-live="polite" className="tabular-nums">
       {place}
@@ -244,7 +254,10 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
           <div className="flex flex-col items-start gap-3 py-2 @min-[800px]/cal:col-span-full @min-[1160px]/cal:col-[2/-1]">
             {now.day && <h3 className="text-sm font-semibold">{dayText(now.day)}</h3>}
             <p role="status" className="text-sm text-muted-foreground">{hidden ? "No posts match these filters" : now.day === NO_DATE ? "No posts without a date" : now.day && monthHas ? "No posts on this day" : "Nothing planned this month"}</p>
-            {hidden ? <Button size="sm" variant="secondary" onClick={onClearFilters}>Clear filters</Button> : newPost}
+            <div className="flex flex-wrap gap-2">
+              {hidden ? <Button size="sm" variant="secondary" onClick={onClearFilters}>Clear filters</Button> : newPost}
+              {reviewNext}
+            </div>
           </div>
         ) : (
           <>
@@ -292,7 +305,12 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
                   {announced}
                   {arrows}
                 </span>
-                {actions && <span className="flex flex-wrap gap-2 @min-[1160px]/cal:hidden">{actions}</span>}
+                {(actions || reviewNext) && (
+                  <span className="flex flex-wrap gap-2">
+                    {actions && <span className="contents @min-[1160px]/cal:hidden">{actions}</span>}
+                    {reviewNext}
+                  </span>
+                )}
               </div>
               {now.elsewhere ? (
                 <p role="status" className="rounded-inset border border-border bg-muted px-4 py-3 text-sm">The post open in the review panel isn&rsquo;t in this list: it may be in another month, be hidden by a filter, or no longer exist. Pick a post here to see it in both.</p>

@@ -1,4 +1,5 @@
 import { dayKey, monthGrid } from "@/lib/calendar-month";
+import { isAwaiting } from "@/lib/calendar-filter";
 import { PLATFORM_KEYS, platformOfChannel } from "@/shared";
 
 /**
@@ -39,6 +40,18 @@ export const monthOrder = <T extends Post>(byDay: ReadonlyMap<string, readonly T
 /** The other posts of the same idea. */
 export const sameIdea = <T extends { id: string; opportunityId?: string | null }>(posts: readonly T[], of: T): T[] =>
   of.opportunityId ? posts.filter((p) => p.opportunityId === of.opportunityId && p.id !== of.id) : [];
+
+/**
+ * The next post waiting for approval after the selected one, from the month's posts in order (monthOrder): past the last,
+ * the earliest. Null when no other waits. A selected post that isn't among them (just approved under a filter, say)
+ * counts as the start of its day (`day` null, or in no month: the 1st).
+ */
+export function nextWaiting<T extends Post & { status: string }>(posts: readonly T[], id: string | null, day: string | null, dayOf: (p: T) => string): T | null {
+  const at = posts.findIndex((p) => p.id === id);
+  const from = at >= 0 ? at + 1 : day === null || day === NO_DATE ? 0 : posts.findIndex((p) => dayOf(p) >= day);
+  const turned = from > 0 ? [...posts.slice(from), ...posts.slice(0, from)] : posts;
+  return turned.find((p) => p.id !== id && isAwaiting(p)) ?? null;
+}
 
 /** A day's channel tabs: one per platform present, in the platforms' usual order, with its count. */
 export function dayTabs(posts: readonly Pick<Post, "channel">[]): { key: string; count: number }[] {

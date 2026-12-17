@@ -30,7 +30,7 @@ const monthReads = () => m.request.mock.calls.map((c) => String(c[0])).filter((u
 let base = 0;
 const NO_LINK = { day: null, show: null, own: false };
 const view = (over: object = {}) => (
-  <PreviewView base={`/b${base}`} filter={{}} me={null} month={{ y: 2026, m: 11 }} zones={{ brand: "UTC", viewer: "UTC" }} openId={null} onOpen={() => {}} onItems={() => {}} onClearFilters={() => {}} undated={[]} newPost={null} todayPress={0} link={NO_LINK} onShown={() => {}} {...over} />
+  <PreviewView base={`/b${base}`} filter={{}} me={null} month={{ y: 2026, m: 11 }} zones={{ brand: "UTC", viewer: "UTC" }} openId={null} onOpen={() => {}} onItems={() => {}} onClearFilters={() => {}} undated={[]} newPost={null} todayPress={0} canApprove={false} link={NO_LINK} onShown={() => {}} {...over} />
 );
 // More than once: React commits the month's answer as the first ends, only then does the wait before the post's read start, and after it the next post's.
 const settle = async () => {
@@ -220,6 +220,30 @@ describe("the calendar's Preview", () => {
     expect(selected()).toContain("Post a");
     next(); // no idea of its own
     expect(screen.queryByText("Also on")).toBeNull();
+  });
+
+  it("offers the next one waiting to people who approve, and asks an open review panel to move", async () => {
+    const name = "Review the next one waiting";
+    const items = [POSTS[0], { ...POSTS[1], status: "SCHEDULED" }, post("e", "X_POST", 9, { scheduledFor: "2026-12-20T09:00:00.000Z" })];
+    m.request.mockImplementation(async (url: string) => (url.includes("/preview") ? answer("a") : { items }));
+    const onOpen = vi.fn();
+    const { rerender } = render(view());
+    await settle();
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    rerender(view({ canApprove: true }));
+    const button = screen.getByRole("button", { name });
+    button.focus();
+    fireEvent.click(button);
+    expect(selected()).toContain("Post e");
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button); // round to the earliest
+    expect(selected()).toContain("Post a");
+    rerender(view({ canApprove: true, openId: "a", onOpen }));
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(onOpen).toHaveBeenLastCalledWith("e");
+    expect(selected()).toContain("Post a"); // until the panel has moved
+    rerender(view({ canApprove: true, openId: "e", onOpen }));
+    expect(selected()).toContain("Post e");
   });
 
   it("says when the filters hide the day's posts, and brings the post back when they are cleared", async () => {

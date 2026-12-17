@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupByDay } from "@/lib/calendar-month";
-import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, keptValue, monthDays, monthOfDay, monthOrder, NO_DATE, parseDay, parseShow, queueOrder, readKept, resolvePreview, sameIdea, step, withPreviewLink, type Kept, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, keptValue, monthDays, monthOfDay, monthOrder, nextWaiting, NO_DATE, parseDay, parseShow, queueOrder, readKept, resolvePreview, sameIdea, step, withPreviewLink, type Kept, type PreviewSelection } from "@/lib/calendar-preview";
 
 const post = (id: string, channel = "FACEBOOK_POST", scheduledFor = "2026-12-16T09:00:00Z", title = id) => ({ id, title, channel, scheduledFor });
 const days = monthDays({ y: 2026, m: 11 });
@@ -76,6 +76,24 @@ describe("the same idea", () => {
     expect(month.map((p) => p.id)).toEqual(["a", "x", "b", "y", "c"]);
     expect(sameIdea(month, list[1]).map((p) => p.id)).toEqual(["a", "c"]);
     expect(sameIdea(month, list[3])).toEqual([]);
+  });
+});
+
+describe("the next one waiting", () => {
+  const at = (id: string, day: number, status = "AWAITING_APPROVAL") => ({ ...post(id, "X_POST", `2026-12-${day}T09:00:00Z`), status });
+  const list = [at("a", 10), at("b", 12, "SCHEDULED"), at("c", 16), at("d", 20)];
+  const next = (id: string | null, day: string | null = null, posts = list) => nextWaiting(posts, id, day, (p) => p.scheduledFor.slice(0, 10))?.id ?? null;
+  it("is after the selected post, then the earliest", () => {
+    expect([next("a"), next("b"), next("c"), next("d")]).toEqual(["c", "c", "d", "a"]);
+    expect(next(null)).toBe("a");
+  });
+  it("starts at the day of a post that left the list", () => {
+    expect([next("gone", "2026-12-12"), next("gone", "2026-12-21"), next("u", NO_DATE)]).toEqual(["c", "a", "a"]);
+  });
+  it("is none when only the selected post waits, or no post does", () => {
+    expect(next("a", null, [list[0], list[1]])).toBeNull();
+    expect(next("b", null, [list[1]])).toBeNull();
+    expect(next("b", null, [list[0], list[1]])).toBe("a");
   });
 });
 
