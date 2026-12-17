@@ -8,7 +8,7 @@ import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { cn } from "@/lib/utils";
-import { CAPTION_LIMITS, CHANNEL_TEXT_MAX, postedLength } from "@/shared";
+import { CAPTION_LIMITS, CHANNEL_SPEC, CHANNEL_TEXT_MAX, postedLength } from "@/shared";
 
 /** The text a post is sent with (the post view's `posted`): a Pin also has its title and link, cut as Pinterest takes them. */
 export type Posted = { text: string; title?: string; link?: string | null };
@@ -99,7 +99,7 @@ export function ChannelPostPreview({ channel, posted }: { channel: string; poste
       {pin && (posted.link ? <p className="break-all text-xs text-muted-foreground">Leads to {posted.link}</p> : <p className="text-xs text-muted-foreground">No destination link.</p>)}
       <p className={cn("text-xs tabular-nums", limit && n > limit ? "font-medium text-destructive" : "text-muted-foreground")}>
         {limit ? `${n} / ${limit} characters` : `${n} characters`}
-        {channel === "FACEBOOK_POST" && " · Facebook gets this message and at most one picture"}
+        {channel === "FACEBOOK_POST" && ` · Facebook gets this message and up to ${CHANNEL_SPEC.FACEBOOK_POST.media.max} pictures`}
       </p>
       {BY_HAND.includes(channel) && <p className="text-xs text-muted-foreground">Posted by hand: copy this text when you post it.</p>}
     </div>
