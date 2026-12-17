@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
+import { AgentsBoard } from "@/components/agents/agents-board";
 import { FeaturesProvider } from "@/components/shell/features";
 import { ProjectsPage } from "@/components/tasks/project-list";
 import { ProjectView } from "@/components/tasks/project-view";
@@ -105,5 +106,21 @@ describe("tasks and projects", () => {
     render(on(<TaskView base={`/${b}`} id="t1" perms={perms} userId="u" />));
     expect(said()).toEqual(["Loading task"]);
     expect(screen.getByRole("heading", { name: "Beat" })).toBeTruthy();
+  });
+});
+
+describe("agents", () => {
+  it("/agents: the route and the page draw the same cards, with the log's window under them", () => {
+    at.path = "/agents";
+    const shell = once(<ShellLoading />);
+    expect(shell.said).toEqual(["Loading agents"]);
+    expect(once(<AgentsBoard workspaceId="w" brandId={b} />)).toEqual(shell);
+    render(on(<ShellLoading />));
+    expect(screen.getByText("agents.log")).toBeTruthy();
+  });
+
+  it("one agent's page arrives at once: no skeleton of the list in its place", () => {
+    at.path = "/agents/scout";
+    expect(once(<ShellLoading />).said).not.toContain("Loading agents");
   });
 });

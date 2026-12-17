@@ -29,6 +29,16 @@ function formatTime(d: Date, zone: string): string {
   return zoneDay(d, zone) === zoneDay(new Date(), zone) ? time : `${d.toLocaleDateString(undefined, { timeZone: zone, day: "numeric", month: "short" })} ${time}`;
 }
 
+/** The log window's title bar. */
+export const TerminalBar = () => (
+  <div className="flex items-center gap-1.5 border-b border-white/10 px-4 py-2.5" aria-hidden="true">
+    <span className="size-2.5 rounded-full bg-white/15" />
+    <span className="size-2.5 rounded-full bg-white/15" />
+    <span className="size-2.5 rounded-full bg-white/15" />
+    <span className="ml-3 font-mono text-[11px] text-white/60">agents.log</span>
+  </div>
+);
+
 type Props = {
   workspaceId: string;
   brandId: string;
@@ -117,12 +127,7 @@ export function AgentLog({ workspaceId, brandId, compact = false }: Props) {
       {status === "error" ? <ServiceUnavailable /> : null}
 
       <div className={cn("overflow-hidden bg-terminal text-terminal-foreground", compact ? "rounded-lg" : "rounded-card border border-border")}>
-        <div className={cn("flex items-center gap-1.5 border-b border-white/10 px-4 py-2.5", compact && "hidden")} aria-hidden="true">
-          <span className="size-2.5 rounded-full bg-white/15" />
-          <span className="size-2.5 rounded-full bg-white/15" />
-          <span className="size-2.5 rounded-full bg-white/15" />
-          <span className="ml-3 font-mono text-[11px] text-white/60">agents.log</span>
-        </div>
+        {compact ? null : <TerminalBar />}
         <div
           ref={scrollRef}
           onScroll={onScroll}

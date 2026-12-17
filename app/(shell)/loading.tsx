@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { AgentsLoading } from "@/components/agents/agents-skeleton";
 import { ReportLoading, UrlHistoryLoading } from "@/components/performance/performance-skeletons";
 import { CalendarLoading } from "@/components/calendar/calendar-skeletons";
 import { SettingsLoading } from "@/components/settings/settings-skeletons";
@@ -28,6 +29,7 @@ export default function Loading() {
   if (pathname === "/calendar" || pathname.startsWith("/calendar/")) return <CalendarLoading />;
   if (pathname === "/tasks") return <TasksLoading />;
   if (pathname === "/projects" || pathname.startsWith("/projects/")) return <ProjectsLoading />;
+  if (pathname === "/agents") return <AgentsLoading />;
   return (
     <div className="mx-auto max-w-5xl">
       <PageSkeleton />

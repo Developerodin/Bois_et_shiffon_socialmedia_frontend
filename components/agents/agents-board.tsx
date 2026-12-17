@@ -3,10 +3,13 @@
 import { useCallback } from "react";
 import { AgentLog } from "@/components/agents/agent-log";
 import { AgentTile } from "@/components/agents/agent-tile";
+import { AGENT_GRID, AgentTilesLoading } from "@/components/agents/agents-skeleton";
 import { fetchAgents, type AgentSummary } from "@/components/agents/api";
 import { ServiceUnavailable } from "@/components/agents/service-unavailable";
 import { useAgentsPoll } from "@/components/agents/use-agents-poll";
 import { PageHeader } from "@/components/ui/page-header";
+import { useReveal } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 type Props = {
   workspaceId: string;
@@ -23,6 +26,7 @@ export function AgentsBoard({ workspaceId, brandId }: Props) {
   // agents); move to SSE if many viewers per brand appear.
   const { agents, failed } = useAgentsPoll(workspaceId, brandId);
   const state: LoadState = failed ? { kind: "error" } : agents ? { kind: "ready", agents } : { kind: "loading" };
+  const reveal = useReveal(state.kind === "loading");
   // A fresh read (Retry, a run just started) reaches the poll through the shared request; a failure shows as `failed`.
   const load = useCallback(() => fetchAgents(workspaceId, brandId, true).then(() => undefined, () => console.error("[agents] failed to load agents")), [workspaceId, brandId]);
 
@@ -34,15 +38,7 @@ export function AgentsBoard({ workspaceId, brandId }: Props) {
         </PageHeader>
 
         {state.kind === "loading" ? (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="h-44 animate-pulse rounded-2xl bg-border motion-reduce:animate-none"
-              />
-            ))}
-            <span className="sr-only">Loading agents</span>
-          </div>
+          <AgentTilesLoading />
         ) : state.kind === "error" ? (
           <ServiceUnavailable onRetry={() => void load()} />
         ) : state.agents.length === 0 ? (
@@ -53,7 +49,7 @@ export function AgentsBoard({ workspaceId, brandId }: Props) {
             </p>
           </div>
         ) : (
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className={cn(AGENT_GRID, reveal)}>
             {state.agents.map((agent) => (
               <li key={agent.key}>
                 <AgentTile
