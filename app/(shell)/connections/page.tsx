@@ -1,10 +1,10 @@
 import { Lock, Plug } from "lucide-react";
 import { ConnectionsTab } from "@/components/settings/connections-tab";
+import { ConnectionsHeader } from "@/components/settings/settings-skeletons";
 import { EmptyState } from "@/components/ui/empty-state";
 import { connectNotice } from "@/lib/connect-return";
 import { featureOn } from "@/lib/features";
 import { getShell } from "@/lib/server-fetch";
-import { PageHeader } from "@/components/ui/page-header";
 import { navFor } from "@/lib/nav";
 import { CONNECTIONS_READ } from "@/shared";
 
@@ -57,9 +57,7 @@ export default async function ConnectionsPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader show title="Connections">
-        The accounts this business has connected, and what each one lets the agents do.
-      </PageHeader>
+      <ConnectionsHeader />
       <ConnectionsTab
         key={shell.activeBrandId}
         workspaceId={shell.activeWorkspaceId}

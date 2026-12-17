@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
 import { LoadedSection } from "@/components/settings/shared";
@@ -484,6 +485,20 @@ export const TAB_SKELETONS = {
   account: () => <AccountSkeleton />,
 };
 export type TabKey = keyof typeof TAB_SKELETONS;
+
+export const ConnectionsHeader = () => (
+  <PageHeader show title="Connections">
+    The accounts this business has connected, and what each one lets the agents do.
+  </PageHeader>
+);
+
+/** The Connections page's route: the same card as the Settings tab, under the page's header. */
+export const ConnectionsLoading = () => (
+  <div className="flex flex-col gap-6">
+    <ConnectionsHeader />
+    {TAB_SKELETONS.connections()}
+  </div>
+);
 
 /** Settings before the permissions arrive: the strip's place (which tabs show isn't known yet), then the tab. */
 export function SettingsSkeleton({ tab }: { tab: TabKey }) {

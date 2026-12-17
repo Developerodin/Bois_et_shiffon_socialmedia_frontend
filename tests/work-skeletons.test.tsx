@@ -13,11 +13,13 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { AgentsBoard } from "@/components/agents/agents-board";
+import { ContextBoard } from "@/components/context/context-board";
 import { LibraryBoard } from "@/components/library/library-board";
 import { ShootDetail } from "@/components/photoshoot/shoot-detail";
 import { Studio } from "@/components/photoshoot/studio";
 import { ReelsHome } from "@/components/reels/home";
 import { ReelPage } from "@/components/reels/reel-page";
+import { ConnectionsTab } from "@/components/settings/connections-tab";
 import { FeaturesProvider } from "@/components/shell/features";
 import { ProjectsPage } from "@/components/tasks/project-list";
 import { ProjectView } from "@/components/tasks/project-view";
@@ -183,5 +185,35 @@ describe("library, photoshoot and reels", () => {
     const shell = once(<ShellLoading />);
     expect(shell.said).toEqual(["Loading presenters", "Loading templates", "Loading reels"]);
     expect(once(<ReelsHome workspaceId="w" brandId={b} canCreate canPublish />)).toEqual(shell);
+  });
+});
+
+describe("context, connections and digest", () => {
+  const board = () => <ContextBoard workspaceId="w" brandId={b} brandName="Oak & Co" website={null} perms={["agents.run", "analytics.read", "brand.read"]} />;
+
+  it("/context: the route is the page while it loads", () => {
+    at.path = "/context";
+    const shell = page(<ShellLoading />);
+    expect(page(board())).toBe(shell);
+    expect(once(<ShellLoading />).said).toEqual(["Loading business context"]);
+  });
+
+  it("the competitors keep the place and shimmer they had while the documents arrive", async () => {
+    const entry = { kind: "product-information", title: "Product information", latest: null, confirmed: null };
+    answer({ "/context-docs": { docs: [entry], research: null } });
+    render(on(board()));
+    await settle();
+    expect(screen.getByRole("heading", { name: "Product information" }).closest(".skeleton-reveal")).toBeTruthy();
+    expect(said()).toEqual(["Loading competitors"]);
+    expect(screen.getByRole("heading", { name: "Competitor research" }).closest(".skeleton-reveal")).toBeNull();
+  });
+
+  it("/connections draws the same card as the page's own load; /digest has one status", () => {
+    at.path = "/connections";
+    const shell = once(<ShellLoading />);
+    expect(shell.said).toEqual(["Loading connections"]);
+    expect(once(<ConnectionsTab workspaceId="w" brandId={b} canManage notice={null} showAds showSearch />)).toEqual(shell);
+    at.path = "/digest";
+    expect(once(<ShellLoading />).said).toEqual(["Loading your digests"]);
   });
 });

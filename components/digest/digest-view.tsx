@@ -1,4 +1,5 @@
 import { Mail } from "lucide-react";
+import { DIGEST_CARD, DIGEST_SECTIONS } from "@/components/digest/digest-skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AD_PLATFORMS, purchasesShown, type DigestAds, type DigestDto, type DigestSales, type DigestSection } from "@/shared";
 
@@ -180,14 +181,14 @@ export function DigestView({ digests }: { digests: DigestDto[] }) {
           {d.body.brands.length === 0 && <p className="rounded-card border border-dashed border-border px-5 py-6 text-sm text-muted-foreground">Nothing you can still see in this week.</p>}
           {/* Cards by hand, not PageSection: a brand sits under its week's h2, so its title is an h3 (PageSection's is an h2). */}
           {d.body.brands.map((b) => (
-            <article key={b.brandId} className="min-w-0 rounded-card border border-card-line bg-card px-5 py-4">
+            <article key={b.brandId} className={DIGEST_CARD}>
               <h3 className="flex flex-wrap items-baseline gap-x-2 font-medium break-words">
                 {b.brandName}
                 <span className="text-xs font-normal text-muted-foreground">
                   {b.week.from} to {b.week.to}
                 </span>
               </h3>
-              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <div className={DIGEST_SECTIONS}>
                 {b.sections.map((s) => (
                   <div key={s.kind}>
                     <h4 className="mb-1 text-section text-muted-foreground">{TITLES[s.kind]}</h4>

@@ -13,6 +13,7 @@ import {
   type ContextDocsResponse,
 } from "@/components/context/api";
 import { CompetitorBlock } from "@/components/context/competitor-block";
+import { COLUMNS, ContextHeader, ContextLoading, SIDE_CARD, STATUS_ROW } from "@/components/context/context-skeleton";
 import { DocPane } from "@/components/context/doc-pane";
 import { docState, DocStateBadge } from "@/components/context/doc-state";
 import { guardedNavigate } from "@/components/context/unsaved";
@@ -21,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
 import { cn } from "@/lib/utils";
 import { ListRow } from "@/components/ui/list-row";
-import { PageHeader } from "@/components/ui/page-header";
+import { useReveal } from "@/components/ui/skeleton";
 import { isRunCancelled } from "@/components/languages/languages";
 import { safeHttpUrl } from "@/shared";
 
@@ -29,9 +30,6 @@ import { safeHttpUrl } from "@/shared";
 const RESEARCH_POLL_MS = 3000;
 // No docs could be loaded: try again on this interval (the banner says it retries automatically).
 const RETRY_MS = 15_000;
-
-/** Two cards once the page's column has room (it is narrower than the window beside the docked assistant), else stacked. */
-const COLUMNS = "grid grid-cols-[minmax(0,1fr)] items-start gap-6 @2xl:grid-cols-[18rem_minmax(0,1fr)]";
 
 type LoadState =
   | { kind: "loading" }
@@ -56,6 +54,8 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
   const seesCompetitors = can("analytics.read") && can("brand.read");
   const researchPrice = useRunPrice(workspaceId, "research");
   const [state, setState] = useState<LoadState>({ kind: "loading" });
+  // On each part, not on the whole: the competitors still load their own list by then.
+  const reveal = useReveal(state.kind === "loading");
   const [selected, setSelected] = useState<ContextDocKind>(
     "product-information",
   );
@@ -186,34 +186,10 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      <PageHeader show title="Business context">
-        Agents work from the latest version of each document. Fix anything
-        Research got wrong; agents use your edit on their next run.
-      </PageHeader>
+      <ContextHeader />
 
       {state.kind === "loading" ? (
-        // The loaded layout's shape in grey: the status row, five document rows, the document.
-        <div role="status" aria-busy="true" className="@container flex flex-col gap-6">
-          <span className="sr-only">Loading business context</span>
-          <div className="h-12 rounded-card bg-border motion-safe:animate-pulse" />
-          <div className={COLUMNS}>
-            <div className="hidden flex-col gap-1 rounded-card border border-card-line bg-card p-6 @2xl:flex">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} className="flex items-center justify-between gap-3 py-4">
-                  <div className="h-3.5 w-28 rounded bg-border motion-safe:animate-pulse" />
-                  <div className="h-4 w-12 rounded-badge bg-border motion-safe:animate-pulse" />
-                </div>
-              ))}
-            </div>
-            <div className="flex flex-col gap-3 rounded-card border border-card-line bg-card p-6 lg:p-8">
-              <div className="h-6 w-48 rounded bg-border motion-safe:animate-pulse" />
-              <div className="h-3 w-64 rounded bg-border motion-safe:animate-pulse" />
-              {[100, 92, 96, 70, 100, 88, 60].map((w, i) => (
-                <div key={i} className="mt-2 h-3 rounded bg-border motion-safe:animate-pulse" style={{ width: `${w}%` }} />
-              ))}
-            </div>
-          </div>
-        </div>
+        <ContextLoading run={can("agents.run")} competitors={seesCompetitors} />
       ) : state.kind === "forbidden" ? (
         <p role="status" className="rounded-card border border-card-line bg-card px-4 py-3 text-sm text-muted-foreground">
           Your role doesn&rsquo;t include the business context.
@@ -223,7 +199,7 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
       ) : (
         <>
           {/* One row: where Research is, how much is reviewed, and the next step. */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-card-line bg-card px-6 py-3">
+          <div className={cn(STATUS_ROW, reveal)}>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
               <span className="flex items-center gap-2" aria-live="polite">
                 {researchActive ? (
@@ -286,8 +262,8 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
 
           <div className="@container">
           <div className={COLUMNS}>
-            <div className="flex flex-col gap-5 rounded-card border border-card-line bg-card p-5 sm:p-6">
-              <div className="min-w-0">
+            <div className={SIDE_CARD}>
+              <div className={cn("min-w-0", reveal)}>
                 <h2 className="break-words text-card-title">{brandName}</h2>
                 {site ? (
                   <a href={site.href} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 rounded py-1 text-meta text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
@@ -298,7 +274,7 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
               </div>
 
               {/* Stacked over the document: a compact select. */}
-              <label className="flex flex-col gap-1.5 text-sm @2xl:hidden">
+              <label className={cn("flex flex-col gap-1.5 text-sm @2xl:hidden", reveal)}>
                 <span className="text-section">Source documents</span>
                 <select
                   value={current?.kind}
@@ -314,7 +290,7 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
               </label>
 
               {/* Beside it: the list. */}
-              <nav aria-labelledby="context-docs-h" className="hidden flex-col gap-2 @2xl:flex">
+              <nav aria-labelledby="context-docs-h" className={cn("hidden flex-col gap-2 @2xl:flex", reveal)}>
                 <h3 id="context-docs-h" className="text-section">Source documents</h3>
                 {/* The rows reach into the padding, so their text lines up with the headings. */}
                 <ul className="-mx-3 flex flex-col gap-1">
@@ -338,17 +314,20 @@ export function ContextBoard({ workspaceId, brandId, brandName, website, perms }
             </div>
 
             {current ? (
-              <DocPane
-                key={current.kind}
-                entry={current}
-                workspaceId={workspaceId}
-                brandId={brandId}
-                researchActive={researchActive}
-                canEdit={can("context.edit")}
-                canConfirm={can("context.confirm")}
-                onChanged={onDocChanged}
-                onStale={() => void load()}
-              />
+              // Around the pane, which is new for each document: only the first one fades in.
+              <div className={cn("min-w-0", reveal)}>
+                <DocPane
+                  key={current.kind}
+                  entry={current}
+                  workspaceId={workspaceId}
+                  brandId={brandId}
+                  researchActive={researchActive}
+                  canEdit={can("context.edit")}
+                  canConfirm={can("context.confirm")}
+                  onChanged={onDocChanged}
+                  onStale={() => void load()}
+                />
+              </div>
             ) : null}
           </div>
           </div>

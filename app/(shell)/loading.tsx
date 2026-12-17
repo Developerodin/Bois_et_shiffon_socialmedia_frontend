@@ -4,10 +4,12 @@ import { usePathname } from "next/navigation";
 import { AgentsLoading } from "@/components/agents/agents-skeleton";
 import { ReportLoading, UrlHistoryLoading } from "@/components/performance/performance-skeletons";
 import { CalendarLoading } from "@/components/calendar/calendar-skeletons";
+import { ContextRouteLoading } from "@/components/context/context-skeleton";
+import { DigestLoading } from "@/components/digest/digest-skeleton";
 import { LibraryLoading } from "@/components/library/library-skeleton";
 import { PhotoshootLoading } from "@/components/photoshoot/photoshoot-skeletons";
 import { ReelsLoading } from "@/components/reels/reels-skeletons";
-import { SettingsLoading } from "@/components/settings/settings-skeletons";
+import { ConnectionsLoading, SettingsLoading } from "@/components/settings/settings-skeletons";
 import { AnalyticsLoading } from "@/components/social/analytics/analytics-skeletons";
 import { SocialLoading } from "@/components/social/social-skeletons";
 import { ProjectsLoading, TasksLoading } from "@/components/tasks/tasks-skeletons";
@@ -36,6 +38,9 @@ export default function Loading() {
   if (pathname === "/library") return <LibraryLoading />;
   if (pathname === "/photoshoot" || pathname.startsWith("/photoshoot/")) return <PhotoshootLoading one={pathname !== "/photoshoot"} />;
   if (pathname === "/reels" || pathname.startsWith("/reels/")) return <ReelsLoading one={pathname !== "/reels"} />;
+  if (pathname === "/context") return <ContextRouteLoading />;
+  if (pathname === "/connections") return <ConnectionsLoading />;
+  if (pathname === "/digest") return <DigestLoading />;
   return (
     <div className="mx-auto max-w-5xl">
       <PageSkeleton />

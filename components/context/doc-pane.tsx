@@ -8,6 +8,7 @@ import {
   saveContextDoc,
   type ContextDocEntry,
 } from "@/components/context/api";
+import { DOC_CARD, DOC_HEADER } from "@/components/context/context-skeleton";
 import { DocStateBadge } from "@/components/context/doc-state";
 import { brandBase, translateDoc, TranslateToggle } from "@/components/languages/languages";
 import { Markdown } from "@/components/context/markdown";
@@ -162,9 +163,9 @@ export function DocPane({
   return (
     <article
       aria-labelledby="doc-title"
-      className="flex min-w-0 flex-col gap-5 rounded-card border border-card-line bg-card p-5 sm:p-6 lg:p-8"
+      className={DOC_CARD}
     >
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className={DOC_HEADER}>
         <div className="flex flex-col gap-2">
           <h2
             id="doc-title"

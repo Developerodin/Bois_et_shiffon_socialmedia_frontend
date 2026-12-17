@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { CompetitorFrame, NameBars, NAMES } from "@/components/context/context-skeleton";
 import { brandBase } from "@/components/languages/languages";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { LoadingArea, useReveal } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import type { CompetitorsListDto } from "@/shared";
 
@@ -23,14 +24,13 @@ export function CompetitorBlock({ workspaceId, brandId }: { workspaceId: string;
     off: true,
   });
   useEffect(() => void reload(), [reload]);
+  const reveal = useReveal(!data);
   const more = (data?.length ?? 0) - SHOWN;
   return (
-    <section aria-labelledby="context-competitors-h" className="flex flex-col gap-3 border-t border-border pt-5">
-      <h3 id="context-competitors-h" className="text-section">Competitor research</h3>
+    <CompetitorFrame>
       {data ? (
         data.length ? (
-          // Side by side while the card is stacked over the document, so the block stays short; one per line beside it.
-          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm @2xl:flex-col">
+          <ul className={cn(NAMES, reveal)}>
             {data.slice(0, SHOWN).map((c) => (
               <li key={c.id} className="max-w-full truncate">{c.name}</li>
             ))}
@@ -42,14 +42,8 @@ export function CompetitorBlock({ workspaceId, brandId }: { workspaceId: string;
       ) : failed ? (
         <LoadFailed what="competitors" onRetry={() => void reload()} />
       ) : (
-        <p className="text-sm text-muted-foreground">Loading competitors…</p>
+        <LoadingArea label="Loading competitors" className={NAMES}><NameBars /></LoadingArea>
       )}
-      <Link
-        href="/competitors"
-        className="inline-flex w-fit items-center gap-2 rounded py-1 text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
-      >
-        Manage competitors <ArrowRight aria-hidden="true" className="size-4" />
-      </Link>
-    </section>
+    </CompetitorFrame>
   );
 }
