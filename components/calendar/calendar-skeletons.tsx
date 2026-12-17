@@ -12,6 +12,7 @@ import { PeekSlot } from "@/components/workspace/peek";
 import { editorBack } from "@/components/workspace/post-editor/editor-access";
 import { filterFromSearch, filterToSearch } from "@/lib/calendar-filter";
 import { CELL_FLOOR, monthGrid, zoneMonth } from "@/lib/calendar-month";
+import { parseDay } from "@/lib/calendar-preview";
 import { TONE_DOT, type Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { ROWS } from "@/components/ui/skeleton-rows";
@@ -45,10 +46,12 @@ function useOpening() {
   const at = q.get("at");
   const ym = at ? /^(\d{4})-(\d{2})$/.exec(at) : null;
   const instant = at && !ym && !Number.isNaN(Date.parse(at)) ? new Date(at) : null;
+  const track = q.get("view") === "track" && trackOn;
+  const linked = previewOn && !track && parseDay(q.get("day")) !== null;
   const filtered = stored === "track" && !!filterToSearch(filterFromSearch(new URLSearchParams(q.toString())));
   // An instant's month is the brand's once its zone is read: UTC here, so a post near a month's end may show the next one's weeks.
   return {
-    view: ym || instant ? "month" : offeredView(q.get("view") === "track" && trackOn ? "track" : filtered ? "list" : stored, previewOn, trackOn),
+    view: linked ? "preview" : ym || instant ? "month" : offeredView(track ? "track" : filtered ? "list" : stored, previewOn, trackOn),
     month: ym ? { y: Number(ym[1]), m: Number(ym[2]) - 1 } : zoneMonth(instant ?? new Date(), "UTC"),
     views: viewsOffered(previewOn, trackOn),
   };

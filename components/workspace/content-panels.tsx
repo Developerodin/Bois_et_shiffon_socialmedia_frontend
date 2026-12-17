@@ -30,6 +30,7 @@ import { FromIdea } from "@/components/workspace/from-idea";
 import { PostStepLine } from "@/components/workspace/post-step-line";
 import { TrackIdeaLink } from "@/components/calendar/track-idea-link";
 import { withTrack } from "@/lib/idea-track";
+import { monthOfDay, parseDay, parseShow, withPreviewLink, type PreviewLink } from "@/lib/calendar-preview";
 import { navigate } from "@/lib/workspace-view";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { AgentHeader } from "@/components/agents/agent-header";
@@ -587,14 +588,19 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const { value: storedView, set: setView, pick: pickView, loaded: viewLoaded } = useStoredChoice<CalendarView>(VIEW_KEY, parseCalendarView, "list");
   // `view=track` in the address (a "Track this idea" link, a shared filter) opens Track whatever this browser keeps.
   const trackOn = useFeatureOn("scout-ideas");
-  const trackLink = useSearchParams().get("view") === "track" && trackOn;
+  const params = useSearchParams();
+  const trackLink = params.get("view") === "track" && trackOn;
+  // `day` (and `show`) in the address: Preview on that day and post, whatever this browser keeps. Preview names there
+  // what it shows, so a refresh, Back or a shared link returns to it.
+  const day = previewOn ? parseDay(params.get("day")) : null;
+  const show = day && parseShow(params.get("show"));
   // Track doesn't read the calendar's filters, so a link that carries one ("Review approvals") opens List over a kept
   // Track. For the visit, as ?at= does: clearing the filter later doesn't jump back to Track.
   const filtered = storedView === "track" && !!filterToSearch(filter);
   useEffect(() => {
     if (filtered && !trackLink) setView("list");
   }, [filtered, trackLink, setView]);
-  const view = offeredView(trackLink ? "track" : filtered ? "list" : storedView, previewOn, trackOn);
+  const view = offeredView(trackLink ? "track" : day ? "preview" : filtered ? "list" : storedView, previewOn, trackOn);
   // Track reads its own list.
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[], view !== "track");
   const canExport = perms.includes("content.download");
@@ -648,7 +654,11 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     pickView(v);
     // Track's filters leave the address with it, or a reload would bring it back.
     // Track itself is named there, so it opens also while the address has a calendar filter.
-    if (trackLink !== (v === "track")) navigate(router, `${window.location.pathname}?${withTrack(window.location.search, v === "track" ? {} : null)}`, window.location.pathname, "replace");
+    const now = new URLSearchParams(window.location.search).toString();
+    const track = trackLink !== (v === "track") ? withTrack(now, v === "track" ? {} : null) : now;
+    // Nor do Preview's day and post stay, which would open it again.
+    const next = v === "preview" ? track : withPreviewLink(track, null);
+    if (next !== now) navigate(router, `${window.location.pathname}${next ? `?${next}` : ""}`, window.location.pathname, "replace");
   };
   // Month and Preview both read a month and page through months; what is the grid's alone asks for "month".
   const byMonth = view === "month" || view === "preview";
@@ -657,6 +667,21 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // Until one is picked, today's month in the brand's zone.
   const [picked, setMonth] = useState<{ y: number; m: number } | null>(null);
   const month = picked ?? zoneMonth(new Date(), zone);
+  // The day and post the address last named. `own`: Preview wrote them there itself; any other (a link, Back or Forward)
+  // moves the month here and the selection in Preview. Adjusted while rendering, so neither shows the old one first.
+  const [link, setLink] = useState<PreviewLink & { own: boolean }>({ day: null, show: null, own: false });
+  const [linkSeen, setLinkSeen] = useState("");
+  if (linkSeen !== `${day}/${show}`) {
+    setLinkSeen(`${day}/${show}`);
+    if (day !== link.day || show !== link.show) {
+      setLink({ day, show, own: false });
+      if (day) setMonth(monthOfDay(day));
+    }
+  }
+  const nameShown = useCallback((to: PreviewLink) => {
+    setLink({ ...to, own: true });
+    navigate(router, `${window.location.pathname}?${withPreviewLink(window.location.search, to)}`, window.location.pathname, "replace");
+  }, [router]);
   // Presses of Today: each brings Preview back to the day it opens on, also when the month is already today's.
   const [todayPress, setTodayPress] = useState(0);
   const monthHeadId = useId();
@@ -664,18 +689,20 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const showMonth = (y: number, m: number) => setMonth({ y: new Date(y, m, 1).getFullYear(), m: new Date(y, m, 1).getMonth() });
   // ?at= (a post's "Show on calendar"): Month view on that month, where the open post is highlighted. YYYY-MM, or the
   // post's instant, whose month is taken in the brand's zone once that is known.
-  const at = useSearchParams().get("at");
+  const at = params.get("at");
   // Each ?at= is applied once: a zone that lands or changes later doesn't move a month the person has since paged.
   const atApplied = useRef<string | null>(null);
   // Before the paint, so the saved view never flashes first.
   useLayoutEffect(() => {
     if (!at || !viewLoaded || atApplied.current === at) return;
+    // Preview was opened after it: Show on calendar takes the day out of the address.
+    if (day) return void (atApplied.current = at);
     const hit = /^(\d{4})-(\d{2})$/.exec(at);
     if (!hit && (brandZone === undefined || Number.isNaN(Date.parse(at)))) return;
     atApplied.current = at;
     setView("month");
     setMonth(hit ? { y: Number(hit[1]), m: Number(hit[2]) - 1 } : zoneMonth(new Date(at), zone));
-  }, [at, viewLoaded, brandZone, zone, setView]);
+  }, [at, day, viewLoaded, brandZone, zone, setView]);
   // "Show on calendar" pressed on this page: ?at= may already name that date, so the address alone can't say it was pressed again.
   useEffect(() => {
     const show = (e: Event) => {
@@ -929,7 +956,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
         {filters}
         {zoneNotice}
         {channelPills}
-        <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={newPost} todayPress={todayPress} />
+        <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={newPost} todayPress={todayPress} link={link} onShown={nameShown} />
         </div>
         {strip}
       </div>
@@ -1606,10 +1633,10 @@ function ShowOnCalendar({ id, at }: { id: string; at: string }) {
   const go = () => {
     const here = window.location.pathname === "/calendar";
     const q = new URLSearchParams(here ? withTrack(window.location.search, null) : ""); // out of Track, to its day in Month
-    for (const k of ["agent", "peek", "panel"]) q.delete(k);
+    for (const k of ["agent", "peek", "panel", "day", "show"]) q.delete(k);
     q.set("post", id);
     q.set("at", at);
-    router.push(`/calendar?${q.toString()}`, { scroll: false });
+    navigate(router, `/calendar?${q.toString()}`, window.location.pathname);
     if (here) window.dispatchEvent(new CustomEvent(SHOW_ON_CALENDAR, { detail: at }));
   };
   return (

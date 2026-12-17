@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupByDay } from "@/lib/calendar-month";
-import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, parseDay, parseShow, queueOrder, resolvePreview, step, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOfDay, parseDay, parseShow, queueOrder, resolvePreview, step, withPreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 
 const post = (id: string, channel = "FACEBOOK_POST", scheduledFor = "2026-12-16T09:00:00Z", title = id) => ({ id, title, channel, scheduledFor });
 const days = monthDays({ y: 2026, m: 11 });
@@ -116,5 +116,14 @@ describe("the address", () => {
     for (const bad of [null, "", "2026-02-30", "2026-13-01", "16-12-2026", "2026-12-16T00:00"]) expect(parseDay(bad)).toBeNull();
     expect(parseShow("cm4x_9-Z")).toBe("cm4x_9-Z");
     for (const bad of [null, "", "a/b", "<x>", "a".repeat(65)]) expect(parseShow(bad)).toBeNull();
+  });
+  it("takes the day and post in place, and out again, keeping the rest", () => {
+    expect(withPreviewLink("?post=p&day=2026-12-01&show=a&cf_need=week", { day: "2026-12-16", show: "b" })).toBe("post=p&day=2026-12-16&show=b&cf_need=week");
+    expect(withPreviewLink("at=2026-12&day=2026-12-01&show=a", { day: "2026-12-16", show: null })).toBe("at=2026-12&day=2026-12-16");
+    expect(withPreviewLink("post=p&day=2026-12-01&show=a", null)).toBe("post=p");
+    expect(monthOfDay("2026-01-31")).toEqual({ y: 2026, m: 0 });
+  });
+  it("names a post its day doesn't hold: the day's first", () => {
+    expect(resolve([post("a"), post("b")], { day: "2026-12-16", id: "foreign" })).toMatchObject({ day: "2026-12-16", id: "a" });
   });
 });

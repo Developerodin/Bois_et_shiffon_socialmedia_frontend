@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, Copy, Eye, PanelRightOpen, TriangleAlert } from "lucide-react";
 import { PhoneLoading, previewGrid, PreviewLoading } from "@/components/calendar/calendar-skeletons";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import type { CalendarFilter } from "@/lib/calendar-filter";
 import { itemCount, shortTime } from "@/lib/calendar-month";
-import { afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, queueOrder, resolvePreview, step, tabOf, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { postCardDetails } from "@/lib/post-card";
 import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
@@ -27,7 +28,7 @@ import { bothTimes, formatter, shortDay, yourTime, zoneDay, type Zones } from "@
 import { cn } from "@/lib/utils";
 import type { SpecChannel } from "@/shared";
 
-/** How long the same post must stay selected before its preview is read, so paging quickly reads one post, not each. */
+/** How long the same post must stay selected before its preview is read and the address names it, so paging quickly does either once, not for each. */
 const READ_AFTER_MS = 150;
 
 /** What changes when the post does: the month's poll brings it, and the preview is then read again. */
@@ -50,7 +51,7 @@ const weekday = (day: string) => formatter(undefined, { timeZone: "UTC", weekday
  * post (what most people see); below that one column, the queue folded behind "Post 2 of 6".
  * Ceiling: the month's read stops at 500 posts (said under the view); the way out is a read per week.
  */
-export function PreviewView({ base, filter, me, month, zones, openId, onOpen, onItems, onClearFilters, newPost, todayPress }: {
+export function PreviewView({ base, filter, me, month, zones, openId, onOpen, onItems, onClearFilters, newPost, todayPress, link, onShown }: {
   base: string;
   filter: CalendarFilter;
   me: string | null;
@@ -64,17 +65,25 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
   newPost: ReactNode;
   /** How often the toolbar's Today was pressed: each press goes back to the day the month opens on. */
   todayPress: number;
+  /** The day and post the address names; one it wasn't given by `onShown` (`own`) is shown. */
+  link: PreviewLink & { own: boolean };
+  /** What shows now, for the address. */
+  onShown: (now: PreviewLink) => void;
 }) {
   const zone = zones.brand;
   const today = zoneDay(new Date(), zone);
   const days = useMemo(() => monthDays({ y: month.y, m: month.m }), [month.y, month.m]);
   const { data, byDay, failed, reload } = useMonthPosts({ base, filter, me, month, zone, onItems });
-  const [chosen, setChosen] = useState<PreviewSelection>(EMPTY_SELECTION);
+  const linked: PreviewSelection = { ...EMPTY_SELECTION, day: link.day, id: link.show };
+  const [chosen, setChosen] = useState<PreviewSelection>(linked);
+  const [seenLink, setSeenLink] = useState(link);
+  if (seenLink !== link) setSeenLink(link);
+  const current = seenLink !== link && link.day && !link.own ? linked : chosen;
   // A tab picked while the review panel is open, until the panel has moved to the post it leads to (or never, when the
   // person stays on unsaved edits).
   const [waiting, setWaiting] = useState<{ id: string; tab: string | null } | null>(null);
   const arrived = waiting !== null && waiting.id === openId;
-  const sel = arrived ? { ...chosen, tab: waiting.tab } : chosen;
+  const sel = arrived ? { ...current, tab: waiting.tab } : current;
   const now = resolvePreview({ sel, byDay, days, today, openId, withTabs: !filter.channel });
   const ids = now.queue.map((p) => p.id);
   // Keep what shows as the choice, so a post that leaves the queue later hands over to its neighbour. An emptied day
@@ -82,6 +91,21 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
   const keep: PreviewSelection = now.elsewhere || !data ? sel : { day: now.day, tab: now.tab, id: now.id ?? sel.id, order: ids.length ? ids : sel.order };
   if (arrived) setWaiting(null);
   if (keep.day !== chosen.day || keep.tab !== chosen.tab || keep.id !== chosen.id || keep.order.join() !== chosen.order.join()) setChosen(keep);
+
+  // The address follows what shows. Not while the panel shows a post that isn't here, nor while another address or the
+  // panel's next post is on its way: then this runs again once they agree. A month without posts is named by its 1st.
+  const query = useSearchParams().toString();
+  const shownDay = data && !now.elsewhere ? (now.day ?? days[0]) : null;
+  const shownId = now.day ? keep.id : null;
+  useEffect(() => {
+    if (!shownDay) return;
+    const timer = setTimeout(() => {
+      const here = new URLSearchParams(window.location.search);
+      if (here.toString() !== query || here.get("post") !== openId) return;
+      if (withPreviewLink(query, { day: shownDay, show: shownId }) !== query) onShown({ day: shownDay, show: shownId });
+    }, READ_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [shownDay, shownId, openId, query, onShown]);
 
   const item = now.queue.find((p) => p.id === now.id) ?? null;
   const go = (day: string, id: string | null, tab: string | null) => {
@@ -185,7 +209,7 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
         {!now.day || !now.all.length ? (
           <div className="flex flex-col items-start gap-3 py-2 @min-[800px]/cal:col-span-full @min-[1160px]/cal:col-[2/-1]">
             {now.day && <h3 className="text-sm font-semibold">{dayText(now.day)}</h3>}
-            <p role="status" className="text-sm text-muted-foreground">{filtered && monthHas ? "No posts match these filters" : now.day ? "No posts on this day" : "Nothing planned this month"}</p>
+            <p role="status" className="text-sm text-muted-foreground">{filtered && monthHas ? "No posts match these filters" : now.day && monthHas ? "No posts on this day" : "Nothing planned this month"}</p>
             {filtered && monthHas ? <Button size="sm" variant="secondary" onClick={onClearFilters}>Clear filters</Button> : newPost}
           </div>
         ) : (

@@ -27,8 +27,9 @@ const previewReads = () => m.request.mock.calls.map((c) => String(c[0])).filter(
 const monthReads = () => m.request.mock.calls.map((c) => String(c[0])).filter((u) => u.includes("content?from="));
 
 let base = 0;
+const NO_LINK = { day: null, show: null, own: false };
 const view = (over: object = {}) => (
-  <PreviewView base={`/b${base}`} filter={{}} me={null} month={{ y: 2026, m: 11 }} zones={{ brand: "UTC", viewer: "UTC" }} openId={null} onOpen={() => {}} onItems={() => {}} onClearFilters={() => {}} newPost={null} todayPress={0} {...over} />
+  <PreviewView base={`/b${base}`} filter={{}} me={null} month={{ y: 2026, m: 11 }} zones={{ brand: "UTC", viewer: "UTC" }} openId={null} onOpen={() => {}} onItems={() => {}} onClearFilters={() => {}} newPost={null} todayPress={0} link={NO_LINK} onShown={() => {}} {...over} />
 );
 // Twice: React commits the month's answer as the first ends, and only then does the wait before the post's read start.
 const settle = async () => {

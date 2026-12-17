@@ -100,3 +100,20 @@ export function parseDay(raw: string | null): string | null {
 
 /** A ?show= value: a post's id, else null. */
 export const parseShow = (raw: string | null): string | null => (raw && /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : null);
+
+/** The day and post an address names (?day=&show=). */
+export type PreviewLink = { day: string | null; show: string | null };
+
+/** A query string with the day and post Preview shows, or without either (null), keeping every other parameter. */
+export function withPreviewLink(search: string, link: PreviewLink | null): string {
+  const q = new URLSearchParams(search);
+  for (const k of ["day", "show"] as const) {
+    const v = link?.[k];
+    if (v) q.set(k, v);
+    else q.delete(k);
+  }
+  return q.toString();
+}
+
+/** The month (m from 0) of a YYYY-MM-DD day. */
+export const monthOfDay = (day: string): { y: number; m: number } => ({ y: Number(day.slice(0, 4)), m: Number(day.slice(5, 7)) - 1 });
