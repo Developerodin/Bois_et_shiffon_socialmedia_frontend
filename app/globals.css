@@ -392,6 +392,24 @@
 .wf-scrim[data-state="open"] { animation: wf-scrim-in 200ms ease-out both; }
 .wf-dialog[data-state="open"] { animation: wf-dialog-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 
+/* Every menu and popover: it grows from its control (the caller sets transform-origin) and fades back. Keyframes, as Radix
+   waits for an animation to end, not a transition. --menu-from and --menu-to at 1: a fade only. */
+@keyframes menu-in { from { opacity: 0; transform: scale(var(--menu-from, 0.96)); } }
+@keyframes menu-out { to { opacity: 0; transform: scale(var(--menu-to, 0.98)); } }
+.menu-motion[data-state="open"] { animation: menu-in 150ms cubic-bezier(0.22, 1, 0.36, 1); }
+/* !important: Radix sets pointer-events on the element. */
+.menu-motion[data-state="closed"] { animation: menu-out 100ms ease-out forwards; pointer-events: none !important; }
+/* Radix's own box around a menu would still catch the click. */
+[data-radix-popper-content-wrapper]:has(> .menu-motion[data-state="closed"]) { pointer-events: none; }
+/* Closed from the keyboard: at once, so focus goes back without a wait. Not `animation: none`: a key pressed while a menu
+   fades would then cancel the end Radix waits for, and the menu would stay in the page. */
+.menu-motion[data-state="closed"]:is(:focus-visible, :has(:focus-visible)) { animation-duration: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .menu-motion { --menu-from: 1; --menu-to: 1; }
+  .menu-motion[data-state="open"] { animation-duration: 100ms; }
+  .menu-motion[data-state="closed"] { animation-duration: 80ms; }
+}
+
 /* An opened <details> eases its content in instead of popping. */
 details[open] > :not(summary) {
   animation: rise-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
