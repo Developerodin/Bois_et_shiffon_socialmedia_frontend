@@ -37,6 +37,8 @@ const sameSet = (a: ReadonlySet<string>, b: readonly string[]) => a.size === b.l
 /** Create or edit a role in a side sheet (full screen below `sm`). Built-ins: permissions only (A21). */
 export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog, canSeeHolders, onClose, onSaved }: Props) {
   const id = useId();
+  // Sliding out: the parent is told (and takes the drawer away) once that has ended.
+  const [closing, setClosing] = useState(false);
   // The version being edited: the opened one, or theirs after "Use their version".
   const [base, setBase] = useState(opened);
   const [draft, setDraft] = useState(() => draftOf(opened));
@@ -55,12 +57,12 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
   const dirty = base
     ? draft.name.trim() !== base.name || draft.description.trim() !== (base.description ?? "") || !sameSet(draft.selected, base.permissions)
     : draft.name.trim() !== "" || draft.description.trim() !== "" || draft.selected.size > 0;
-  useUnsavedGuard(dirty, { label: "the role" });
+  useUnsavedGuard(dirty && !closing, { label: "the role" });
   const [askDiscard, setAskDiscard] = useState(false);
   /** Cancel, Escape, the close button or a click outside: unsaved changes ask first. */
   function requestClose() {
     if (dirty) setAskDiscard(true);
-    else onClose();
+    else setClosing(true);
   }
 
   const visible = catalog.kind === "ready" ? catalog.data.filter((p) => scope === "WORKSPACE" || p.scope === "PROJECT") : [];
@@ -109,7 +111,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
         await settingsApi.createRole(workspaceId, { name: draft.name.trim(), description: draft.description.trim() || undefined, scope, permissions });
       }
       onSaved(base ? `The role ${builtIn ? base.name : draft.name.trim()} was saved.` : `The role ${draft.name.trim()} was created.`);
-      onClose();
+      setClosing(true);
     } catch (err) {
       setBusy(false);
       if (err instanceof ApiError && err.code === "role.stale") {
@@ -119,7 +121,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
       if (err instanceof ApiError && err.status === 404 && base) {
         toast({ title: "This role was deleted.", tone: "warning" });
         onSaved("");
-        onClose();
+        setClosing(true);
         return;
       }
       setError(errorMessage(err, "Couldn't save the role."));
@@ -135,8 +137,8 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
 
   return (
     <>
-      <Sheet open onOpenChange={(open) => (open ? undefined : requestClose())}>
-        <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
+      <Sheet open={!closing} onOpenChange={(open) => (open ? undefined : requestClose())}>
+        <SheetContent side="right" onCloseAutoFocus={() => closing && onClose()} className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
           <SheetHeader className="border-b border-border px-6 py-4 text-left">
             <SheetTitle className="font-display font-medium">{base ? `Edit ${base.name}` : "New role"}</SheetTitle>
             <SheetDescription>Choose what people with this role may do.</SheetDescription>
@@ -300,7 +302,7 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
         description="What you changed here won't be saved."
         confirmLabel="Discard"
         cancelLabel="Keep editing"
-        onConfirm={async () => onClose()}
+        onConfirm={async () => setClosing(true)}
       />
     </>
   );

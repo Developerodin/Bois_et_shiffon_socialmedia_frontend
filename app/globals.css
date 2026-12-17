@@ -421,6 +421,20 @@
   .popover-motion:popover-open { animation-duration: 100ms; }
 }
 
+/* Side sheets (components/ui/sheet.tsx) slide from their own edge (--sheet-x, --sheet-y); the dim layer, which comes just
+   before its sheet in the page, fades (--sheet-fade). Closed from the keyboard both go at once, as the menus. */
+@keyframes sheet-in { from { opacity: var(--sheet-fade, 1); transform: translate(var(--sheet-x, 0), var(--sheet-y, 0)); } }
+@keyframes sheet-out { to { opacity: var(--sheet-fade, 1); transform: translate(var(--sheet-x, 0), var(--sheet-y, 0)); } }
+.sheet-motion[data-state="open"] { animation: sheet-in 250ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sheet-motion[data-state="closed"] { animation: sheet-out 200ms ease-out forwards; pointer-events: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .sheet-motion { --sheet-x: 0; --sheet-y: 0; --sheet-fade: 0; }
+  .sheet-motion[data-state="open"] { animation-duration: 100ms; }
+  .sheet-motion[data-state="closed"] { animation-duration: 80ms; }
+}
+.sheet-motion[data-state="closed"]:is(:focus-visible, :has(:focus-visible)),
+.sheet-motion[data-state="closed"]:has(+ .sheet-motion:focus-visible, + .sheet-motion :focus-visible) { animation-duration: 0s; }
+
 /* The top bar's search (components/shell/search-box.tsx): the panel is laid out at full size over its button, and a mask
    opens from the button's outline (--search-from) to 40 px past the panel, so its shadow is never cut. data-keys: Ctrl K,
    used often, so quicker. data-fade: no button to unfold from, a result was picked, or the dim layer behind. */

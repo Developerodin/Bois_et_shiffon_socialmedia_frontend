@@ -5,6 +5,7 @@ import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { cva, type VariantProps } from "class-variance-authority";
 import { X } from "lucide-react";
 import { SHELL_STROKE } from "@/components/shell/icon";
+import { focusTaken } from "@/lib/menu-motion";
 import { cn } from "@/lib/utils";
 
 const Sheet = SheetPrimitive.Root;
@@ -18,7 +19,7 @@ const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Overlay
     className={cn(
-      "fixed inset-0 z-50 bg-overlay",
+      "sheet-motion [--sheet-fade:0] fixed inset-0 z-50 bg-overlay",
       className,
     )}
     {...props}
@@ -28,16 +29,16 @@ const SheetOverlay = React.forwardRef<
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
 
 const sheetVariants = cva(
-  "fixed z-50 gap-4 bg-background p-6 shadow-lg transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500 motion-reduce:transition-none",
+  "sheet-motion fixed z-50 gap-4 bg-background p-6 shadow-lg",
   {
     variants: {
       side: {
-        top: "inset-x-0 top-0 border-b",
+        top: "[--sheet-y:-100%] inset-x-0 top-0 border-b",
         bottom:
-          "inset-x-0 bottom-0 border-t",
-        left: "inset-y-0 left-0 h-full w-3/4 border-r sm:max-w-sm",
+          "[--sheet-y:100%] inset-x-0 bottom-0 border-t",
+        left: "[--sheet-x:-100%] inset-y-0 left-0 h-full w-3/4 border-r sm:max-w-sm",
         right:
-          "inset-y-0 right-0 h-full w-3/4 border-l sm:max-w-sm",
+          "[--sheet-x:100%] inset-y-0 right-0 h-full w-3/4 border-l sm:max-w-sm",
       },
     },
     defaultVariants: {
@@ -53,12 +54,17 @@ interface SheetContentProps
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = "right", className, children, ...props }, ref) => (
+>(({ side = "right", className, children, onCloseAutoFocus, ...props }, ref) => (
   <SheetPortal>
     <SheetOverlay />
     <SheetPrimitive.Content
       ref={ref}
       className={cn(sheetVariants({ side }), className)}
+      onCloseAutoFocus={(e) => {
+        onCloseAutoFocus?.(e);
+        // It is gone only once it has slid out: what took focus meanwhile keeps it.
+        if (focusTaken()) e.preventDefault();
+      }}
       {...props}
     >
       <SheetPrimitive.Close

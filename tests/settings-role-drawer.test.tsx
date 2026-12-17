@@ -260,7 +260,7 @@ describe("RoleDrawer", () => {
     const { onClose } = open(role());
     await screen.findByLabelText(/Approve content for publishing/);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(screen.queryByText("Discard your changes to this role?")).toBeNull();
   });
 
@@ -277,7 +277,7 @@ describe("RoleDrawer", () => {
     const { onClose } = open(role());
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Lead " } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it("ticking a key back keeps Who is affected mounted: one holders fetch", async () => {
