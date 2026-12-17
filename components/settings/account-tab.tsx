@@ -2,12 +2,13 @@
 
 import { useCallback, useState } from "react";
 import { request } from "@/components/settings/api";
-import { LoadError, LoadingArea, useLoad } from "@/components/settings/shared";
+import { LoadError, useLoad } from "@/components/settings/shared";
 import { HELP, NOTIFICATIONS, SwitchBars } from "@/components/settings/settings-skeletons";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { ReportProblemButton } from "@/components/support/report-problem";
 import { buttonVariants } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
+import { LoadingArea, Reveal } from "@/components/ui/skeleton";
 
 /**
  * Settings → My account: what is the person's own, not the team's, so every role has it. `digest`: the digest flag is on.
@@ -36,7 +37,7 @@ function OwnSetting<K extends string>({ url, field, label }: { url: string; fiel
   const { state, reload, set } = useLoad(fetcher, { cacheKey: url });
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  if (state.kind === "loading") return <LoadingArea label="Loading your setting"><SwitchBars /></LoadingArea>;
+  if (state.kind === "loading") return <Reveal loading><LoadingArea label="Loading your setting"><SwitchBars /></LoadingArea></Reveal>;
   if (state.kind !== "ready") return <LoadError message={state.kind === "error" ? state.message : "You can't change this setting."} onRetry={reload} />;
   const saved = state.data;
   async function save(on: boolean) {
@@ -55,12 +56,14 @@ function OwnSetting<K extends string>({ url, field, label }: { url: string; fiel
     }
   }
   return (
-    <div>
-      <label className="flex w-fit cursor-pointer items-center gap-2.5 text-sm pointer-coarse:min-h-11">
-        <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={saved[field]} aria-busy={saving} onChange={(e) => void save(e.target.checked)} />
-        {label}
-      </label>
-      {failed ? <p role="alert" className="mt-1 text-sm text-destructive">We couldn’t save that. Try again in a moment.</p> : null}
-    </div>
+    <Reveal loading={false}>
+      <div>
+        <label className="flex w-fit cursor-pointer items-center gap-2.5 text-sm pointer-coarse:min-h-11">
+          <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={saved[field]} aria-busy={saving} onChange={(e) => void save(e.target.checked)} />
+          {label}
+        </label>
+        {failed ? <p role="alert" className="mt-1 text-sm text-destructive">We couldn’t save that. Try again in a moment.</p> : null}
+      </div>
+    </Reveal>
   );
 }

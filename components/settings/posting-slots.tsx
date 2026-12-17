@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useReveal } from "@/components/ui/skeleton";
 import { ToggleChip } from "@/components/ui/toggle-chip";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { request } from "@/components/settings/api";
@@ -42,6 +43,7 @@ export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZo
   // What the last save stored (the PUT's answer); undefined: none this visit, the read stands.
   const [stored, setStored] = useState<PostingSlots | null | undefined>(undefined);
   const ready = load.state.kind === "ready";
+  const reveal = useReveal(load.state.kind === "loading");
   const saved = stored !== undefined ? stored : ready ? (load.state as { data: PostingSlotsDto }).data.postingSlots : null;
   const shown: ScheduleDraft = draft ?? (saved ? { days: saved.days, time: saved.time } : { days: [], time: DEFAULT_POSTING_TIME });
   const value = draftValue(shown);
@@ -82,51 +84,53 @@ export function PostingSlotsSection({ base, zone, zoneSet, zoneUsable, pendingZo
   return (
     <PageSection
       {...SCHEDULE}
-      actions={<StatusBadge quiet tone={badge.tone}>{badge.text}</StatusBadge>}
+      actions={<StatusBadge quiet tone={badge.tone} className={reveal}>{badge.text}</StatusBadge>}
     >
       {/* In the body, not the description prop, as in the time zone card: the title and the badge keep one line. */}
       <p className="mb-3 text-sm text-muted-foreground">{SCHEDULE_LINE}</p>
-      {/* Read-only people get the schedule as the sentence below, with their own time under it. */}
-      {canEdit && <ScheduleEditor value={shown} onChange={(d) => (setDraft(d), setNote(null))} zone={zone} zoneSet={zoneSet} zoneUsable={zoneUsable} hint={yours} disabled={saving} />}
-      {pendingZone && <p className="mt-2 text-sm text-muted-foreground">Uses {zone} until you save the new time zone ({pendingZone}).</p>}
-      {/* Short by default (owner, 2026-12-07): the lead sentence, the rules behind a disclosure. */}
-      <div className="mt-3 flex flex-col gap-1 rounded-xl bg-muted/60 p-3 text-sm">
-        <p className="max-w-prose font-medium" aria-live="polite">{summary[0]}</p>
-        {!canEdit && yours && <p className="text-xs text-muted-foreground">{yours}</p>}
-        <details className="text-muted-foreground">
-          <summary className="w-fit cursor-pointer rounded py-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            How the Planner picks dates
-          </summary>
-          <div className="mt-1 flex max-w-prose flex-col gap-1">
-            {summary.slice(1).map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </div>
-        </details>
+      <div className={reveal}>
+        {/* Read-only people get the schedule as the sentence below, with their own time under it. */}
+        {canEdit && <ScheduleEditor value={shown} onChange={(d) => (setDraft(d), setNote(null))} zone={zone} zoneSet={zoneSet} zoneUsable={zoneUsable} hint={yours} disabled={saving} />}
+        {pendingZone && <p className="mt-2 text-sm text-muted-foreground">Uses {zone} until you save the new time zone ({pendingZone}).</p>}
+        {/* Short by default (owner, 2026-12-07): the lead sentence, the rules behind a disclosure. */}
+        <div className="mt-3 flex flex-col gap-1 rounded-xl bg-muted/60 p-3 text-sm">
+          <p className="max-w-prose font-medium" aria-live="polite">{summary[0]}</p>
+          {!canEdit && yours && <p className="text-xs text-muted-foreground">{yours}</p>}
+          <details className="text-muted-foreground">
+            <summary className="w-fit cursor-pointer rounded py-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              How the Planner picks dates
+            </summary>
+            <div className="mt-1 flex max-w-prose flex-col gap-1">
+              {summary.slice(1).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
+          </details>
+        </div>
+        {canEdit && (
+          <SaveRow
+            label="Save schedule"
+            onSave={() => void save()}
+            saving={saving}
+            canSave={dirty && value !== undefined}
+            showWhy={!dirty}
+            why="Change the days or the time to save."
+            whyId="posting-schedule-why"
+            note={note}
+          >
+            {shown.days.length > 0 && (
+              <Button variant="ghost" onClick={() => (setDraft({ days: [], time: shown.time }), setNote(null))} disabled={saving}>
+                Use channel defaults
+              </Button>
+            )}
+            {dirty && (
+              <Button variant="ghost" onClick={cancel} disabled={saving}>
+                Cancel
+              </Button>
+            )}
+          </SaveRow>
+        )}
       </div>
-      {canEdit && (
-        <SaveRow
-          label="Save schedule"
-          onSave={() => void save()}
-          saving={saving}
-          canSave={dirty && value !== undefined}
-          showWhy={!dirty}
-          why="Change the days or the time to save."
-          whyId="posting-schedule-why"
-          note={note}
-        >
-          {shown.days.length > 0 && (
-            <Button variant="ghost" onClick={() => (setDraft({ days: [], time: shown.time }), setNote(null))} disabled={saving}>
-              Use channel defaults
-            </Button>
-          )}
-          {dirty && (
-            <Button variant="ghost" onClick={cancel} disabled={saving}>
-              Cancel
-            </Button>
-          )}
-        </SaveRow>
-      )}
     </PageSection>
   );
 }

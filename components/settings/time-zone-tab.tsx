@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { brandBase } from "@/components/languages/languages";
-import { LoadError, SaveRow, useSingleSave } from "@/components/settings/shared";
+import { LoadCacheContext, LoadError, SaveRow, useSingleSave } from "@/components/settings/shared";
 import { PostingSlotsSection } from "@/components/settings/posting-slots";
 import { TIME_COLUMNS, TIME_INTRO, TimeSkeleton, ZONE, ZONE_LINE } from "@/components/settings/settings-skeletons";
 import { SettingsTab } from "@/components/settings/settings-frame";
@@ -40,6 +40,11 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
   const bz = useBrandZone(base);
   // The zone picked and not saved yet: the schedule section names it ("until you save the new time zone").
   const [draft, setDraft] = useState<string | null>(null);
+  const cacheKey = `timezone-slots:${workspaceId}:${brandId}`;
+  const cache = useContext(LoadCacheContext);
+  // The tab's first opening follows a skeleton, the board's even when the shell has read the zone already: the zone is
+  // revealed then. Later the schedule is in the tab cache, and both show at once.
+  const [first] = useState(() => !cache?.has(cacheKey));
 
   // As before the frame: a failed read shows no intro line.
   if (bz.failed) return <SettingsTab><LoadError message="Couldn't read the business's time zone." onRetry={bz.retry} /></SettingsTab>;
@@ -56,7 +61,7 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
             assistant docks (XL in lib/media-query.ts, used by the shell). Below xl it stacks even when the tab is wide
             (1024×768: owner, 2026-12-07). Only with both cards mounted: "Couldn't read" shows the zone card alone. */}
         <div className={cn("grid gap-5", bz.known && TIME_COLUMNS)}>
-          <TimeZoneSection base={base} bz={bz} state={state} setDraft={setDraft} canEdit={canEdit} />
+          <TimeZoneSection base={base} bz={bz} state={state} setDraft={setDraft} canEdit={canEdit} reveal={first ? "skeleton-reveal" : undefined} />
           {bz.known && (
             <PostingSlotsSection
               base={base}
@@ -66,7 +71,7 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
               pendingZone={state.dirty ? state.shown : null}
               viewer={bz.viewer}
               canEdit={canEdit}
-              cacheKey={`timezone-slots:${workspaceId}:${brandId}`}
+              cacheKey={cacheKey}
             />
           )}
         </div>
@@ -76,7 +81,7 @@ export function TimeZoneTab({ workspaceId, brandId, canEdit }: { workspaceId: st
   );
 }
 
-function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string; bz: BrandZone; state: ZoneSectionState; setDraft: (zone: string | null) => void; canEdit: boolean }) {
+function TimeZoneSection({ base, bz, state, setDraft, canEdit, reveal }: { base: string; bz: BrandZone; state: ZoneSectionState; setDraft: (zone: string | null) => void; canEdit: boolean; reveal?: string }) {
   const [index, setIndex] = useState<ZoneEntry[] | null>(null);
   const { save: put, saving, note, setNote } = useSingleSave(async () => {
     const zone = state.shown;
@@ -117,56 +122,58 @@ function TimeZoneSection({ base, bz, state, setDraft, canEdit }: { base: string;
   return (
     <PageSection
       {...ZONE}
-      actions={<StatusBadge quiet tone={badge.tone}>{badge.text}</StatusBadge>}
+      actions={<StatusBadge quiet tone={badge.tone} className={reveal}>{badge.text}</StatusBadge>}
     >
       {/* In the body, not the description prop: the header then holds only the title and the badge, which stay on one
           line in a half-width card (PageSection's header wraps the badge under a wide description). */}
       <p className="mb-3 text-sm text-muted-foreground">{ZONE_LINE}</p>
-      <div className="@container">
-        <div className="grid items-start gap-4 @3xl:grid-cols-2">
-          {editable ? (
-            <ZoneCombobox
-              index={index}
-              value={state.kind === "unset" ? null : state.shown}
-              saved={state.saved}
-              browser={bz.viewer}
-              onPick={(zone) => {
-                setNote(null);
-                setDraft(zone === state.saved ? null : zone);
-              }}
-              disabled={saving}
-            />
-          ) : (
-            // Holds the picker's place for an editor whose zone couldn't be read; read-only people get only the preview.
-            canEdit && <div />
-          )}
-          <ZonePreview zone={state.kind === "unknown" ? bz.viewer : state.shown} entry={entry} note={previewNote} />
+      <div className={reveal}>
+        <div className="@container">
+          <div className="grid items-start gap-4 @3xl:grid-cols-2">
+            {editable ? (
+              <ZoneCombobox
+                index={index}
+                value={state.kind === "unset" ? null : state.shown}
+                saved={state.saved}
+                browser={bz.viewer}
+                onPick={(zone) => {
+                  setNote(null);
+                  setDraft(zone === state.saved ? null : zone);
+                }}
+                disabled={saving}
+              />
+            ) : (
+              // Holds the picker's place for an editor whose zone couldn't be read; read-only people get only the preview.
+              canEdit && <div />
+            )}
+            <ZonePreview zone={state.kind === "unknown" ? bz.viewer : state.shown} entry={entry} note={previewNote} />
+          </div>
         </div>
+        {editable && state.dirty && (
+          <div id="time-zone-notice" className="mt-3 flex flex-col gap-1 rounded-xl border border-border p-3 text-sm">
+            <p className="max-w-prose">Posts already scheduled keep their exact moment. Their local times may read differently.</p>
+            <p className="max-w-prose">Future planning, the calendar and your preferred posting time will use {state.shown}.</p>
+          </div>
+        )}
+        {editable && (
+          <SaveRow
+            label="Save time zone"
+            onSave={() => void save()}
+            saving={saving}
+            canSave={state.dirty}
+            showWhy={!state.dirty}
+            why="Pick a time zone to change it."
+            whyId="time-zone-why"
+            note={note}
+          >
+            {state.dirty && (
+              <Button variant="ghost" onClick={cancel} disabled={saving}>
+                Cancel
+              </Button>
+            )}
+          </SaveRow>
+        )}
       </div>
-      {editable && state.dirty && (
-        <div id="time-zone-notice" className="mt-3 flex flex-col gap-1 rounded-xl border border-border p-3 text-sm">
-          <p className="max-w-prose">Posts already scheduled keep their exact moment. Their local times may read differently.</p>
-          <p className="max-w-prose">Future planning, the calendar and your preferred posting time will use {state.shown}.</p>
-        </div>
-      )}
-      {editable && (
-        <SaveRow
-          label="Save time zone"
-          onSave={() => void save()}
-          saving={saving}
-          canSave={state.dirty}
-          showWhy={!state.dirty}
-          why="Pick a time zone to change it."
-          whyId="time-zone-why"
-          note={note}
-        >
-          {state.dirty && (
-            <Button variant="ghost" onClick={cancel} disabled={saving}>
-              Cancel
-            </Button>
-          )}
-        </SaveRow>
-      )}
     </PageSection>
   );
 }

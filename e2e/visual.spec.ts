@@ -59,11 +59,11 @@ async function open(page: Page, url: string) {
 /** Fonts in, a title there, no placeholder left. Never networkidle: the agent log polls for as long as the page is open. */
 async function loaded(page: Page) {
   await expect(page.locator("h1").first()).toBeAttached({ timeout: 60_000 });
-  await expect(page.locator('[class*="animate-pulse"]:visible')).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.locator('[class*="animate-pulse"]:visible, .skeleton-shimmer:visible')).toHaveCount(0, { timeout: 60_000 });
   await page.evaluate(() => document.fonts.ready);
   // Polled and lazy parts settle: two animation frames are not enough for a late second request.
   await page.waitForTimeout(1500);
-  await expect(page.locator('[class*="animate-pulse"]:visible')).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.locator('[class*="animate-pulse"]:visible, .skeleton-shimmer:visible')).toHaveCount(0, { timeout: 60_000 });
 }
 
 async function shoot(page: Page, name: string) {

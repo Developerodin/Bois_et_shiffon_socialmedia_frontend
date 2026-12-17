@@ -235,6 +235,25 @@
   .review-fade-in { animation: none; }
 }
 
+/* Loading (components/ui/skeleton.tsx). A bar is grey; a light band is fixed to the window, not to the bar, so every bar
+   shows its own part of one sweep. Each frame repaints the bars (not the page) on the main thread: fine for the second or
+   so a load takes, not for anything that stays. iOS draws a fixed background per element: there each bar has its own band.
+   The data then fades in where the bars were; backwards only, so nothing is left on it. */
+.skeleton-shimmer {
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--border) 45%, var(--card)), transparent) -40vw 0 / 40vw 100% no-repeat fixed var(--border);
+  animation: skeleton-shimmer 1.6s linear infinite;
+}
+@keyframes skeleton-shimmer {
+  to { background-position: 100vw 0; }
+}
+.skeleton-reveal {
+  animation: review-fade 240ms ease-out backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer { background: var(--border); animation: none; }
+  .skeleton-reveal { animation: none; }
+}
+
 /* Page parts settling in on first paint (sign-in form): a short rise, staggered with animation-delay. */
 @keyframes rise-in {
   from { opacity: 0; transform: translateY(var(--rise, 6px)); }

@@ -3,7 +3,9 @@
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { PageSection } from "@/components/ui/page-section";
-import { LoadedSection, LoadingArea } from "@/components/settings/shared";
+import { Bar, LoadingArea } from "@/components/ui/skeleton";
+import { LoadedSection } from "@/components/settings/shared";
+import { useFeatureOn } from "@/components/shell/features";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { cn } from "@/lib/utils";
 
@@ -74,18 +76,6 @@ export function ProjectRules() {
       <li>Workspace membership alone shows no project: a Member sees only the projects they are added to.</li>
       <li>Workspace owners and admins reach every project through their workspace role.</li>
     </ul>
-  );
-}
-
-/** The one grey bar. With `children`: those words drawn as bars, for a text whose wrapping has to hold its place. */
-function Bar({ className, children }: { className?: string; children?: ReactNode }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn("animate-pulse rounded-badge bg-border motion-reduce:animate-none", children ? "select-none box-decoration-clone text-transparent" : "block h-3 max-w-full shrink-0", className)}
-    >
-      {children}
-    </span>
   );
 }
 
@@ -389,7 +379,10 @@ function ZoneCardSkeleton({ edit = true }: Edit) {
               <Line w="w-32" h="h-6" />
               <Line w="w-24" h="h-4" />
               <Line w="w-40" h="h-6" />
-              <Line w="w-64" />
+              {/* As long as the clock line of a zone with daylight saving, which takes two lines in a narrow column. */}
+              <p className="text-sm">
+                <Bar>UTC+01:00 · Clocks change to UTC+02:00 on Sun, 28 Mar 2027</Bar>
+              </p>
             </div>
           </div>
         </div>
@@ -452,13 +445,15 @@ export const SwitchBars = () => (
   </div>
 );
 
+/** With connections to manage (`edit`, as above) there is the failure switch; the digest flag adds its own. */
 function AccountSkeleton() {
+  const digest = useFeatureOn("digest");
   return (
     <SettingsTab>
       <PageSection {...NOTIFICATIONS}>
         <LoadingArea label="Loading your settings" className="flex flex-col gap-3">
           <SwitchBars />
-          <SwitchBars />
+          {digest ? <SwitchBars /> : null}
         </LoadingArea>
       </PageSection>
       <PageSection {...HELP} actions={<Control className="w-36" w="w-24" />} />

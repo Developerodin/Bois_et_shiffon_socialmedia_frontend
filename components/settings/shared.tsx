@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { rememberFocus } from "@/components/settings/return-focus";
+import { Bar, LoadingArea, Reveal } from "@/components/ui/skeleton";
 import { liveCause } from "@/lib/known-problem";
 import { bothTimes, type Zones } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
@@ -26,34 +27,15 @@ export const selectClass =
  * `rowClass`: each row's height (default h-16), as tall as the rows the list will show. Settings' tabs have their own
  * (settings-skeletons.tsx).
  */
-export function ListSkeleton({ label, rows = 3, rowClass = "h-16" }: { label: string; rows?: number; rowClass?: string }) {
+export function ListSkeleton({ label, rows = 3, rowClass }: { label: string; rows?: number; rowClass?: string }) {
   return (
     <div role="status" className="flex flex-col gap-3" aria-busy="true">
       {Array.from({ length: rows }, (_, i) => (
-        <div
-          key={i}
-          className={cn(rowClass, "animate-pulse bg-border motion-reduce:animate-none rounded-2xl")}
-        />
+        <Bar key={i} className={cn("h-16 rounded-2xl", rowClass)} />
       ))}
       <span className="sr-only">{label}</span>
     </div>
   );
-}
-
-/** A loading area drawn by its own skeleton (settings-skeletons.tsx): one status that says only the words. */
-export function LoadingArea({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
-  return (
-    <div role="status" aria-busy="true">
-      <div aria-hidden="true" className={className}>{children}</div>
-      <span className="sr-only">{label}</span>
-    </div>
-  );
-}
-
-/** Fades data in where its skeleton was (opacity only). Data there from the start (the tab cache) has no wrapper and no fade. */
-function Arrive({ loading, children }: { loading: boolean; children: ReactNode }) {
-  const [waited] = useState(loading);
-  return waited ? <div className={loading ? undefined : "review-fade-in"}>{children}</div> : children;
 }
 
 /** For a load that reads an account live, how its window is offered (FixProblem's props). */
@@ -338,7 +320,7 @@ export function LoadedSection<T>({ id, title, description, actions, className, q
     state.kind === "loading" ? <LoadingArea label={loadingLabel}>{skeleton}</LoadingArea>
     : ready && !isEmpty ? children(state.data)
     : null;
-  const body = content ? <Arrive loading={state.kind === "loading"}>{content}</Arrive> : null;
+  const body = content ? <Reveal loading={state.kind === "loading"}>{content}</Reveal> : null;
   const introText = intro ? <p className="-mt-2 max-w-prose text-sm text-muted-foreground text-pretty">{intro}</p> : null;
   return (
     <>

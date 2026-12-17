@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const at = { path: "/settings", query: "" };
+const at = { path: "/settings", query: "", zone: "" };
 vi.mock("next/navigation", () => ({
   usePathname: () => at.path,
   useSearchParams: () => new URLSearchParams(at.query),
@@ -10,13 +10,17 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/shell/brand-zone", () => ({
   useBrandTimes: () => ({ zones: { brand: "UTC", viewer: "UTC" } }),
-  useBrandZone: () => ({ zone: undefined, failed: false }),
+  useBrandZone: () => (at.zone ? { zone: at.zone, stored: at.zone, known: true, failed: false, viewer: "UTC" } : { zone: undefined, failed: false }),
 }));
 
+import { AccountTab } from "@/components/settings/account-tab";
 import { settingsApi } from "@/components/settings/api";
 import { SettingsBoard } from "@/components/settings/settings-board";
 import { SettingsSkeleton, TAB_SKELETONS, type TabKey } from "@/components/settings/settings-skeletons";
-import { ListSkeleton, LoadedSection, type Load } from "@/components/settings/shared";
+import { ListSkeleton, LoadCacheContext, LoadedSection, type Load } from "@/components/settings/shared";
+import { TimeZoneTab } from "@/components/settings/time-zone-tab";
+import { FeaturesProvider } from "@/components/shell/features";
+import { Bar } from "@/components/ui/skeleton";
 import ShellLoading from "@/app/(shell)/loading";
 import SettingsRouteLoading from "@/app/(shell)/settings/loading";
 
@@ -48,6 +52,7 @@ const labels = () =>
 beforeEach(() => {
   at.path = "/settings";
   at.query = "";
+  at.zone = "";
   for (const load of ["members", "invitations", "connections", "projectPeople", "permissions", "roles"] as const) vi.spyOn(settingsApi, load).mockImplementation(pending);
   vi.stubGlobal("fetch", vi.fn(pending));
 });
@@ -64,9 +69,9 @@ describe("each tab has its own skeleton", () => {
     const { container } = render(<SettingsSkeleton tab={tab} />);
     expect(labels()).toEqual(LABELS[tab]);
     expect(areas().every((el) => el.getAttribute("role") === "status")).toBe(true);
-    const bars = [...container.querySelectorAll(".animate-pulse")];
+    const bars = [...container.querySelectorAll(".skeleton-shimmer")];
     expect(bars.length).toBeGreaterThan(8);
-    expect(bars.every((b) => b.closest('[aria-hidden="true"]') && b.classList.contains("motion-reduce:animate-none"))).toBe(true);
+    expect(bars.every((b) => b.closest('[aria-hidden="true"]'))).toBe(true);
     expect(container.firstElementChild!.textContent).toBe("");
   });
 });
@@ -131,20 +136,59 @@ describe("the data arriving", () => {
       {(rows) => <p>{rows[0]}</p>}
     </LoadedSection>
   );
-  it("fades in after a skeleton, and not when it was there from the start", () => {
+  const revealed = () => document.querySelectorAll(".skeleton-reveal").length;
+  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+
+  it("is revealed after a skeleton, and not when it was there from the start", () => {
     const { rerender, unmount } = render(section({ kind: "loading" }));
-    expect(document.querySelector(".review-fade-in")).toBeNull();
+    expect(revealed()).toBe(0);
     rerender(section({ kind: "ready", data: ["Row"] }));
-    expect(screen.getByText("Row").parentElement!.className).toBe("review-fade-in");
+    expect(screen.getByText("Row").parentElement!.className).toBe("skeleton-reveal");
     unmount();
     render(section({ kind: "ready", data: ["Row"] }));
-    expect(document.querySelector(".review-fade-in")).toBeNull();
+    expect(revealed()).toBe(0);
+  });
+
+  it.each([
+    ["My account", "checkbox", () => <AccountTab workspaceId="w" digest={false} problemNotices />],
+    ["Time & scheduling", "combobox", () => <TimeZoneTab workspaceId="w" brandId="b" canEdit />],
+  ] as const)("%s: revealed the first time, at once when revisited", async (_, role, tab) => {
+    at.zone = "Europe/Paris";
+    vi.stubGlobal("fetch", vi.fn(async () => json({ on: true, postingSlots: null })));
+    const cache = new Map<string, unknown>();
+    const open = async () => {
+      const view = render(<LoadCacheContext.Provider value={cache}>{tab()}</LoadCacheContext.Provider>);
+      await screen.findByRole(role);
+      await waitFor(() => expect(areas()).toEqual([]));
+      return view;
+    };
+    const { unmount } = await open();
+    expect(screen.getByRole(role).closest(".skeleton-reveal")).not.toBeNull();
+    unmount();
+    await open();
+    expect(revealed()).toBe(0);
   });
 });
 
-it("ListSkeleton looks as before everywhere else", () => {
+describe("My account's switches", () => {
+  it.each([[[], 1], [["digest"], 2]] as const)("flags %j: %i", (features, rows) => {
+    render(<FeaturesProvider features={features}><SettingsSkeleton tab="account" /></FeaturesProvider>);
+    expect(areas()[0]!.firstElementChild!.children.length).toBe(rows);
+  });
+});
+
+it("a bar joins the sweep under way instead of starting its own", () => {
+  const sweep = { startTime: 1234 };
+  const proto = HTMLElement.prototype as { getAnimations?: () => unknown[] };
+  proto.getAnimations = () => [sweep];
+  render(<Bar />);
+  delete proto.getAnimations;
+  expect(sweep.startTime).toBe(0);
+});
+
+it("ListSkeleton keeps its rows, with the shared bar", () => {
   const { container } = render(<ListSkeleton label="Loading" rows={1} />);
   expect(container.innerHTML).toBe(
-    '<div role="status" class="flex flex-col gap-3" aria-busy="true"><div class="h-16 animate-pulse bg-border motion-reduce:animate-none rounded-2xl"></div><span class="sr-only">Loading</span></div>',
+    '<div role="status" class="flex flex-col gap-3" aria-busy="true"><span aria-hidden="true" class="skeleton-shimmer block max-w-full shrink-0 h-16 rounded-2xl"></span><span class="sr-only">Loading</span></div>',
   );
 });
