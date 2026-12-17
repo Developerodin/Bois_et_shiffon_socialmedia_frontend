@@ -18,7 +18,7 @@ import { ContentPanel } from "@/components/workspace/content-panels";
 import { filterFromSearch } from "@/lib/calendar-filter";
 
 const post = (id: string, scheduledFor: string | null, over: object = {}) => ({ id, title: `Post ${id}`, channel: "X_POST", status: "AWAITING_APPROVAL", scheduledFor, pillar: null, brief: null, opportunity: null, publishIssue: null, publishError: null, latest: null, ...over });
-const POSTS = [post("a", "2026-12-16T08:00:00.000Z"), post("b", "2026-12-16T09:00:00.000Z"), post("c", "2026-12-20T09:00:00.000Z"), post("n", "2026-11-05T09:00:00.000Z"), post("m", "2026-11-05T10:00:00.000Z"), post("u", null), post("v", null)];
+const POSTS = [post("a", "2026-12-16T08:00:00.000Z"), post("b", "2026-12-16T09:00:00.000Z"), post("c", "2026-12-20T09:00:00.000Z"), post("n", "2026-11-05T09:00:00.000Z"), post("m", "2026-11-05T10:00:00.000Z"), post("edge", "2026-11-30T09:00:00.000Z"), post("u", null), post("v", null)];
 
 const replaceState = window.history.replaceState.bind(window.history);
 const pushed = vi.fn();
@@ -115,6 +115,15 @@ describe("Preview in the address", () => {
     await settle();
     expect(screen.getByText("Nothing planned this month")).toBeTruthy();
     expect(address()).toBe("?day=2026-10-01");
+  });
+
+  it("opens a month on the same day whichever month it is reached from", async () => {
+    await open("?day=2026-12-16&show=a");
+    for (const name of ["Next month", "Previous month"]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      await settle();
+    }
+    expect(address()).toBe("?day=2026-12-16&show=a");
   });
 
   it("names the posts without a date", async () => {

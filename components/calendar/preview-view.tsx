@@ -98,7 +98,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
   const ids = now.queue.map((p) => p.id);
   // Keep what shows as the choice, so a post that leaves the queue later hands over to its neighbour. An emptied day
   // keeps its last post: clearing the filters brings it back. Adjusted while rendering, as useJob does with its URL.
-  const keep: PreviewSelection = now.elsewhere || !data ? sel : { day: now.day, tab: now.tab, id: now.id ?? sel.id, order: ids.length ? ids : sel.order };
+  // Not while the month changes: the posts are still the old month's then, and one on its edge would become the choice.
+  const keep: PreviewSelection = now.elsewhere || !data || seenDays !== days ? sel : { day: now.day, tab: now.tab, id: now.id ?? sel.id, order: ids.length ? ids : sel.order };
   if (arrived) setWaiting(null);
   if (keep.day !== chosen.day || keep.tab !== chosen.tab || keep.id !== chosen.id || keep.order.join() !== chosen.order.join()) setChosen(keep);
 
