@@ -299,9 +299,9 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   return (
     <section aria-label="Content workflow" className={cn("@container/wf min-w-0 rounded-card border border-card-line bg-card", className, reveal)}>
       {/* The whole header toggles. The next step shows here in both states (the open body's banner says it too). Its focus
-          ring is the design system's ring, inset so it stays inside the card's border. Phones: its end keeps clear of the
+          ring is the design system's ring, inset so it stays inside the card's border. Its end keeps clear of the
           assistant's floating button (AssistantFab). */}
-      <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className={cn("flex min-h-11 w-full min-w-0 items-center gap-3 rounded-card px-3 py-2 max-sm:pr-[max(0.75rem,calc(var(--assistant-fab-w,0px)-1rem))] text-left hover:bg-muted/50 focus-visible:ring-inset", focusRing)}>
+      <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={bodyId} className={cn("flex min-h-11 w-full min-w-0 items-center gap-3 rounded-card px-3 py-2 pr-[max(0.75rem,calc(var(--assistant-fab-w,0px)-1rem))] text-left hover:bg-muted/50 focus-visible:ring-inset", focusRing)}>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <span className="text-sm font-medium">Content workflow</span>

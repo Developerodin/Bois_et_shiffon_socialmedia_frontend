@@ -577,8 +577,8 @@ function ApproveForm({ suspended = false, version, packageHash, ownSaveFrom = nu
       {/* In a peek, the actions sit in its sticky footer, always in view; their state and the note stay here. */}
       {!suspended && (
       <PeekSlot to="footer">
-      {/* Phones: the note and the last row end clear of the assistant's floating button (AssistantFab). */}
-      <div className="flex flex-col gap-2 max-sm:pr-[max(0px,calc(var(--assistant-fab-w,0px)-1rem))]">
+      {/* The note and the last row end clear of the assistant's floating button (AssistantFab). */}
+      <div className="flex flex-col gap-2 pr-[max(0px,calc(var(--assistant-fab-w,0px)-1rem))] sm:pr-[max(0px,calc(var(--assistant-fab-w,0px)-0.5rem))]">
       {/* Beside the disabled Approve, so it is in view on a phone too (the footer stays on screen). */}
       <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => {
         setPin({ version, packageHash });
