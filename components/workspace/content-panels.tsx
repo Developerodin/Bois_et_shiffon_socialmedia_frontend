@@ -16,6 +16,7 @@ import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
+import { useIndicator } from "@/components/ui/use-indicator";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { reelHref } from "@/components/reels/href";
@@ -562,6 +563,22 @@ export function ContentPanel(props: ComponentProps<typeof CalendarPanel>) {
   );
 }
 
+/** List, Month, Preview, Track. A component of its own: Track draws it in a toolbar of its own, once its ideas are read, and the pill is measured where it is drawn. */
+function ViewSwitch({ view, views, onPick }: { view: CalendarView; views: CalendarView[]; onPick: (v: CalendarView) => void }) {
+  const { ref, style: pill } = useIndicator<HTMLDivElement>(view, "box");
+  return (
+    // One height with the toolbar's buttons and selects (32 px); the chosen view carries the --control outline chosen tabs use.
+    <div ref={ref} role="tablist" aria-label="Calendar view" className={VIEW_SWITCH}>
+      <span aria-hidden="true" className="slide-indicator pointer-events-none absolute left-0 top-0 rounded-inset bg-card ring-1 ring-inset ring-control [--slide-width:250ms]" style={pill} />
+      {views.map((v) => (
+        <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => onPick(v)} className={viewTab(view === v, views.length === 2, pill.opacity === 1)}>
+          {VIEW_LABEL[v]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, previewOn = false }: { /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   // List, Month, Preview or Track, remembered per browser; read after mount so the server render and the first client render agree.
@@ -635,16 +652,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   };
   // Month and Preview both read a month and page through months; what is the grid's alone asks for "month".
   const byMonth = view === "month" || view === "preview";
-  const viewSwitch = (
-    // One height with the toolbar's buttons and selects (32 px); the chosen view carries the --control outline chosen tabs use.
-    <div role="tablist" aria-label="Calendar view" className={VIEW_SWITCH}>
-      {viewsOffered(previewOn, trackOn).map((v) => (
-        <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => chooseView(v)} className={viewTab(view === v, !previewOn && !trackOn)}>
-          {VIEW_LABEL[v]}
-        </button>
-      ))}
-    </div>
-  );
+  const viewSwitch = <ViewSwitch view={view} views={viewsOffered(previewOn, trackOn)} onPick={chooseView} />;
   // The month Month shows. It lives here so its name and arrows sit in the toolbar row instead of a row of their own.
   // Until one is picked, today's month in the brand's zone.
   const [picked, setMonth] = useState<{ y: number; m: number } | null>(null);
@@ -916,10 +924,13 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   if (view === "preview") {
     return (
       <div className="@container/cal">
+        {/* A box as Month has, here and in the list: the toolbar then stays the same one, and its view pill glides. */}
+        <div>
         {filters}
         {zoneNotice}
         {channelPills}
         <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={newPost} todayPress={todayPress} />
+        </div>
         {strip}
       </div>
     );
@@ -927,6 +938,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   if (!shown.length) {
     return (
       <div className="@container/cal">
+        <div>
         {filters}
         {zoneNotice}
         {channelPills}
@@ -936,6 +948,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
             Clear filters
           </Button>
         </div>
+        </div>
         {strip}
       </div>
     );
@@ -944,6 +957,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const groups = groupByDay(shown, zone);
   return (
     <div className="@container/cal">
+      <div>
       {filters}
       {zoneNotice}
       {channelPills}
@@ -992,6 +1006,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
           </li>
         ))}
       </ol>
+      </div>
       {strip}
     </div>
   );

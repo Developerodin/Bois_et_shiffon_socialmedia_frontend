@@ -26,7 +26,8 @@ describe("SegmentedRadios", () => {
     expect(html()).toContain("has-[:checked]:bg-card");
     expect(html()).toContain("has-[:checked]:ring-border");
     expect(html()).not.toContain("has-[:checked]:bg-primary");
-    expect(html({ variant: "solid" })).toContain("has-[:checked]:bg-primary has-[:checked]:text-primary-foreground");
+    expect(html({ variant: "solid" })).toContain("has-[:checked]:bg-primary");
+    expect(html({ variant: "solid" })).toContain("has-[:checked]:text-primary-foreground");
     expect(html({ variant: "solid" })).not.toContain("has-[:checked]:bg-card");
   });
 
