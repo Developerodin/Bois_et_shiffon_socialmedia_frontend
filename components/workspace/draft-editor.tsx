@@ -564,7 +564,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
           <div className={EDITOR_FIELDS}>
             {(typeBlock || videoBlock || mediaBlock || ytVideo) && section("ed-format-h", "Format & media", <>{typeBlock}{videoBlock}{mediaBlock}{ytVideo}</>)}
             {library && section("ed-products-h", <>Products <span className="font-normal">(from your catalogue)</span></>, (
-              <ProductPicker base={brandBase(library.workspaceId, library.brandId)} value={products} onChange={(next) => setProducts(next.map((p) => ({ id: p.id, title: p.title, imageUrl: p.imageUrl, sku: p.sku })))} max={POST_PRODUCTS_MAX} fullNote="the most one post links" />
+              <ProductPicker base={brandBase(library.workspaceId, library.brandId)} value={products} onChange={(next) => setProducts(next.map((p) => ({ id: p.id, title: p.title, imageUrl: p.imageUrl, sku: p.sku })))} max={POST_PRODUCTS_MAX} fullNote="the most one post links" collapsible />
             ))}
             {section("ed-content-h", "Content", (
               <>

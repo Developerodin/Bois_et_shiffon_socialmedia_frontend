@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { LoaderCircle, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { LoaderCircle, Plus, X } from "lucide-react";
 import { Thumb } from "@/components/products/thumb";
 import { stockLabel, type Product, type ProductPage } from "@/components/products/api";
 import { price } from "@/components/products/products-board";
@@ -18,10 +19,14 @@ const DEBOUNCE_MS = 300;
  * SKU), 20 at a time with Load more, so a large catalogue never loads whole. The chosen ones stay as chips above the
  * list whatever the search shows. One row per variant as the catalogue lists them; the server stores a product once
  * whichever variant was picked. `max`: the most a workflow takes (`fullNote` says so when reached). `value` needs only
- * what the chips show, so the calendar's filter can name products it knows by id and name only.
+ * what the chips show, so the calendar's filter can name products it knows by id and name only. `collapsible`: only the
+ * chips, with "Add products" to open the search and the list (nothing is read before) and "Done" to close them.
  */
 export type PickedProduct = Pick<Product, "id" | "title" | "imageUrl" | "sku">;
-export function ProductPicker<P extends PickedProduct>({ base, value, onChange, max, fullNote = "the most a workflow takes" }: { base: string; value: P[]; onChange: (next: (P | Product)[]) => void; max: number; fullNote?: string }) {
+export function ProductPicker<P extends PickedProduct>({ base, value, onChange, max, fullNote = "the most a workflow takes", collapsible = false }: { base: string; value: P[]; onChange: (next: (P | Product)[]) => void; max: number; fullNote?: string; collapsible?: boolean }) {
+  const [open, setOpen] = useState(!collapsible);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const [q, setQ] = useState("");
   // One state, so a new search never fetches the old search's next page.
   const [{ query, page }, setView] = useState({ query: "", page: 1 });
@@ -38,6 +43,7 @@ export function ProductPicker<P extends PickedProduct>({ base, value, onChange, 
     return () => clearTimeout(t);
   }, [q]);
   useEffect(() => {
+    if (!open) return;
     let live = true;
     setLoading(true);
     setError(null);
@@ -59,11 +65,24 @@ export function ProductPicker<P extends PickedProduct>({ base, value, onChange, 
     return () => {
       live = false;
     };
-  }, [base, query, page, attempt]);
+  }, [base, open, query, page, attempt]);
 
   const chosen = new Set(value.map((p) => p.id));
   const full = value.length >= max;
   const toggle = (p: P | Product) => onChange(chosen.has(p.id) ? value.filter((x) => x.id !== p.id) : full ? value : [...value, p]);
+
+  // Opening goes to the search, closing back to the button; the next opening starts a new search.
+  const show = (next: boolean) => {
+    flushSync(() => {
+      setOpen(next);
+      if (!next) {
+        setQ("");
+        setView({ query: "", page: 1 });
+      }
+    });
+    (next ? searchRef : toggleRef).current?.focus();
+  };
+  const count = `${value.length}/${max} chosen${full ? ` (${fullNote})` : ""}`;
 
   // On touch (pointer-coarse) the chips' Remove and the search box are 44px targets; the chip wraps and its name
   // truncates, so a phone at 320px never scrolls sideways. A mouse keeps the compact look.
@@ -83,9 +102,18 @@ export function ProductPicker<P extends PickedProduct>({ base, value, onChange, 
           ))}
         </ul>
       )}
-      <Input type="search" className="pointer-coarse:min-h-11" aria-label="Search products by name or SKU" placeholder="Search by name or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
+      {!open ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Button ref={toggleRef} type="button" variant="outline" className="w-fit" onClick={() => show(true)}>
+            <Plus aria-hidden /> Add products
+          </Button>
+          <p className="text-xs text-muted-foreground" aria-live="polite">{count}</p>
+        </div>
+      ) : (
+      <>
+      <Input ref={searchRef} type="search" className="pointer-coarse:min-h-11" aria-label="Search products by name or SKU" placeholder="Search by name or SKU" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={collapsible ? (e) => e.key === "Enter" && e.preventDefault() : undefined} />
       <p className="text-xs text-muted-foreground" aria-live="polite">
-        {value.length}/{max} chosen{full ? ` (${fullNote})` : ""}
+        {count}
         {total !== null && !loading ? ` · ${total} ${query ? (total === 1 ? "match" : "matches") : "in your catalogue"}` : ""}
       </p>
       <div className="max-h-64 overflow-y-auto rounded-lg border border-border bg-card">
@@ -123,6 +151,9 @@ export function ProductPicker<P extends PickedProduct>({ base, value, onChange, 
           </div>
         )}
       </div>
+      {collapsible && <Button type="button" variant="outline" className="w-fit" onClick={() => show(false)}>Done</Button>}
+      </>
+      )}
     </div>
   );
 }

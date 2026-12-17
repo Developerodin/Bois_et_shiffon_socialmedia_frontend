@@ -289,3 +289,137 @@ describe("who can approve what they save", () => {
     [["project.members.manage"], "Someone with approval rights approves it."],
   ])("%j", (perms, text) => expect(ownApprovalText(perms)).toBe(text));
 });
+
+describe("the pictures", () => {
+  const keys = ["w/b/1.jpg", "w/b/2.jpg", "w/b/3.jpg"];
+  const cards = () => [...screen.getByRole("list", { name: "Pictures, in posting order" }).children] as HTMLElement[];
+  const order = () => cards().map((c) => c.dataset.key);
+  const notes = () => (screen.getByLabelText(/^Slides/) as HTMLTextAreaElement).value;
+  const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+  beforeEach(() => {
+    post = item({ channel: "INSTAGRAM_CAROUSEL" }, { photoKeys: keys, slides: ["A", "B", "C"] });
+  });
+
+  it("dragging one onto another's place moves it there, its note along, and saves that order", async () => {
+    await open();
+    fireEvent.dragStart(cards()[2], { dataTransfer });
+    fireEvent.dragOver(cards()[0], { dataTransfer });
+    fireEvent.drop(cards()[0], { dataTransfer });
+    expect(order()).toEqual([keys[2], keys[0], keys[1]]);
+    expect(cards().map((c) => c.textContent)).toEqual(["Cover", "2", "3"]);
+    expect(notes()).toBe("C\nA\nB");
+    fireEvent.click(save());
+    await flush();
+    expect(saves[0].body).toMatchObject({ photoKeys: [keys[2], keys[0], keys[1]], slides: ["C", "A", "B"] });
+  });
+
+  it("dropped where it was, or let go elsewhere, changes nothing", async () => {
+    await open();
+    fireEvent.dragStart(cards()[1], { dataTransfer });
+    fireEvent.drop(cards()[1], { dataTransfer });
+    fireEvent.dragStart(cards()[1], { dataTransfer });
+    fireEvent.dragEnd(cards()[1], { dataTransfer });
+    fireEvent.drop(cards()[0], { dataTransfer });
+    expect(order()).toEqual(keys);
+    expect(save().disabled).toBe(true);
+  });
+
+  it("with the buttons, focus follows the picture; at the end it takes the button that still works", async () => {
+    await open();
+    const later = screen.getByRole("button", { name: "Move picture 1 later" });
+    later.focus();
+    fireEvent.click(later);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move picture 2 later" }));
+    fireEvent.click(document.activeElement!);
+    expect(order()).toEqual([keys[1], keys[2], keys[0]]);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move picture 3 earlier" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove picture 3" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove picture 2" }));
+    expect(notes()).toBe("B\nC");
+  });
+});
+
+describe("the products", () => {
+  it("shows the chosen ones only, and reads the catalogue once Add products is pressed", async () => {
+    post = { ...item(), productIds: ["x"], products: [{ id: "x", name: "Oak chair" }] } as never;
+    await open();
+    const reads = () => m.request.mock.calls.filter(([u]) => String(u).includes("/products?")).length;
+    await flush(1000);
+    expect(screen.getByText("Oak chair")).toBeTruthy();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(reads()).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Add products" }));
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+    expect(reads()).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add products" }));
+    expect(save().disabled).toBe(true);
+  });
+});
+
+describe("Edit or Preview on a narrow page", () => {
+  const show = (name: string) => fireEvent.click(within(screen.getByRole("group", { name: "Show" })).getByRole("radio", { name }));
+  const hidden = (el: Element) => !!el.closest(String.raw`.\@max-\[724px\]\/ed\:hidden`);
+
+  it("keeps the typed text and how far each was scrolled", async () => {
+    const main = document.createElement("main");
+    main.id = "content";
+    document.body.append(main);
+    render(<PostEditorPage workspaceId="w" brandId={brand} postId="p1" perms={PERMS} />, { container: main });
+    await flush();
+    expect(hidden(caption())).toBe(false);
+    expect(hidden(previewArea())).toBe(true);
+    type("Kept");
+    main.scrollTop = 400;
+    show("Preview");
+    expect(hidden(previewArea())).toBe(false);
+    expect(main.scrollTop).toBe(0);
+    show("Edit");
+    expect(main.scrollTop).toBe(400);
+    expect(caption().value).toBe("Kept");
+    cleanup();
+    main.remove();
+  });
+
+  it("a problem with a field goes back to Edit, then to the field", async () => {
+    await open();
+    type("");
+    show("Preview");
+    fireEvent.click(save());
+    await flush();
+    expect(hidden(caption())).toBe(false);
+    expect(document.activeElement).toBe(caption());
+  });
+});
+
+describe("Ctrl+S", () => {
+  /** False when the browser's own dialog was stopped. */
+  const press = (over: object = {}) => fireEvent.keyDown(document.activeElement ?? document.body, { key: "s", ctrlKey: true, ...over });
+  it("saves when Save would, once, and never opens the browser's dialog", async () => {
+    await open();
+    expect(press()).toBe(false);
+    expect(saves).toEqual([]);
+    type("New");
+    saveAnswer = () => new Promise(() => {});
+    expect(press({ ctrlKey: false, metaKey: true, key: "S" })).toBe(false);
+    await flush();
+    expect(press()).toBe(false);
+    expect(saves).toHaveLength(1);
+  });
+  it("leaves other keys alone, and waits while a dialog is open", async () => {
+    await open();
+    type("New");
+    expect(press({ ctrlKey: false })).toBe(true);
+    expect(press({ shiftKey: true })).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Change date/ }));
+    await flush();
+    expect(press()).toBe(false);
+    expect(saves).toEqual([]);
+  });
+  it("is gone with the page", async () => {
+    const { unmount } = await open();
+    unmount();
+    expect(press()).toBe(true);
+  });
+});
