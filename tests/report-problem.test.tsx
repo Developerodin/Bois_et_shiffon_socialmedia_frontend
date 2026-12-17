@@ -112,6 +112,18 @@ describe("the dialog", () => {
     expect(box().value).toBe("my words");
   });
 
+  it("opened from Settings: asks which page and sends none", async () => {
+    const fetch = stub(() => answer(200, { ok: true }));
+    render(<ReportProblemButton workspaceId="w1" askPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
+    expect(screen.getByRole("dialog").textContent).toContain("on which page");
+    expect(screen.getByRole("dialog").textContent).not.toContain("page you’re on");
+    write("It broke");
+    send();
+    await screen.findByText("Your message was sent.");
+    expect(sentBody(fetch)).toEqual({ message: "It broke", workspaceId: "w1" });
+  });
+
   it("asks for a text that isn't empty or too long, without sending", async () => {
     const fetch = stub(() => answer(200, { ok: true }));
     open();

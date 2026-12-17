@@ -41,6 +41,7 @@ export default async function SettingsPage({
       notice={notice}
       showAds={featureOn("ads", shell.activeWorkspaceId)}
       showSearch={featureOn("data", shell.activeWorkspaceId)}
+      showDigest={featureOn("digest", shell.activeWorkspaceId)}
     />
   );
 }

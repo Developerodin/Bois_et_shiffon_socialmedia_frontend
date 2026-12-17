@@ -17,7 +17,7 @@ requireThrowawayPort(throwawayPort());
 
 /** 640×400 stands in for 1280×800 at 200% zoom: Playwright can't press the browser's zoom, and the page lays out the same. */
 const SIZES: [number, number][] = [[1722, 900], [1440, 900], [1280, 800], [1024, 768], [768, 1024], [390, 844], [640, 400]];
-const TABS = ["roles", "invitations", "languages", "timezone"] as const;
+const TABS = ["roles", "invitations", "languages", "timezone", "account"] as const;
 /** Phase 1b's tabs, at the same sizes plus a 790 px tab (838×900: no docked assistant, board = viewport − 48). */
 const TABS_1B = ["members", "project", "connections"] as const;
 const SIZES_1B: [number, number][] = [...SIZES, [838, 900]];
