@@ -84,4 +84,18 @@ describe("the calendar's view", () => {
     expect(asked.some((u) => u.includes("/opportunities/track"))).toBe(true);
     expect(asked.filter((u) => u === `/b${base}/content`)).toEqual([]);
   });
+
+  it("keeps one switch through Track and a wait for the posts, so its pill glides", async () => {
+    await open("?view=track", "list");
+    const strip = screen.getByRole("tablist", { name: "Calendar view" });
+    fireEvent.click(screen.getByRole("tab", { name: "List" }));
+    expect(screen.getByText("Loading calendar")).toBeTruthy();
+    expect(screen.getByRole("tablist", { name: "Calendar view" })).toBe(strip);
+    await settle();
+    for (const view of ["Month", "Track", "Month", "Track", "List"]) {
+      await choose(view);
+      expect(chosen()).toBe(view);
+      expect(screen.getByRole("tablist", { name: "Calendar view" })).toBe(strip);
+    }
+  });
 });

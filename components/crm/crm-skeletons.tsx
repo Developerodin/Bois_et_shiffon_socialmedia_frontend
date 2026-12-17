@@ -80,10 +80,10 @@ export const QUOTES: Pane = {
 
 /** Follow-ups' chips with a number: its place until the counts are in, so a chip doesn't push the next one to a new line. */
 export const ChipCount = ({ filter }: { filter: FollowUpFilter }) => (filter === "open" || filter === "closed" ? null : <Bar className="ml-1.5 inline-block h-2.5 w-2" />);
-/** A row of chips in the size the tabs draw them (customers-tab.tsx, follow-ups-tab.tsx). */
+/** A switch in the size the tabs draw it (SegmentedRadios in customers-tab.tsx, follow-ups-tab.tsx). */
 const Chips = ({ words }: { words: { label: string; count?: ReactNode }[] }) => (
-  <div aria-hidden="true" className="flex flex-wrap gap-1.5">
-    {words.map((c) => <span key={c.label} className="rounded-control border border-border px-3 py-1 text-xs font-medium pointer-coarse:min-h-11"><Bar>{c.label}</Bar>{c.count}</span>)}
+  <div aria-hidden="true" className="flex max-w-full gap-1 self-start overflow-hidden rounded-control bg-background p-1">
+    {words.map((c) => <span key={c.label} className="shrink-0 whitespace-nowrap px-3 py-1 text-xs font-medium pointer-coarse:min-h-11"><Bar>{c.label}</Bar>{c.count}</span>)}
   </div>
 );
 

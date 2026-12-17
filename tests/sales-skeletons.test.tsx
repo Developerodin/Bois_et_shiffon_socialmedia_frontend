@@ -117,8 +117,8 @@ describe("the data takes the skeleton's place", () => {
     expect(name.closest("ul")!.className).toContain("skeleton-reveal");
     expect(areas()).toEqual([]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Companies" }));
-    fireEvent.click(screen.getByRole("button", { name: "Customers" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Companies" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Customers" }));
     expect(screen.getByText("Ana Ruiz").closest("ul")!.className).not.toContain("skeleton-reveal");
     expect(areas()).toEqual([]);
   });

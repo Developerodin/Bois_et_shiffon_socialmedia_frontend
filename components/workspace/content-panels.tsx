@@ -66,7 +66,7 @@ import { shortDay, yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { useBrandTimes, useBrandZone } from "@/components/shell/brand-zone";
 import { BrandZoneNotice } from "@/components/shell/brand-zone-notice";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
-import { CalendarSkeleton, FramesLoading, MonthLegend, MonthLoading, offeredView, parseCalendarView, PostDrawerSkeleton, PreviewLoading, stripClass, VIEW_KEY, VIEW_LABEL, VIEW_SWITCH, viewsOffered, viewTab, type CalendarView } from "@/components/calendar/calendar-skeletons";
+import { CalendarSkeleton, FramesLoading, ListFilterBars, MonthLegend, MonthLoading, offeredView, parseCalendarView, PostDrawerSkeleton, PreviewLoading, stripClass, ToolbarRowBars, TrackViewLoading, ViewLoading, VIEW_KEY, VIEW_LABEL, VIEW_SWITCH, viewsOffered, viewTab, type CalendarView } from "@/components/calendar/calendar-skeletons";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
 import { CHANNEL_LABEL, channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
 import { postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
@@ -542,7 +542,7 @@ const STATUS_GROUP_LABEL: Record<keyof typeof STATUS_GROUPS, string> = { toWrite
 const NEED_LABEL = { overdue: "Overdue", blocked: "Blocked", week: "Next 7 days" } as const;
 // On demand, so List and Month don't load every platform's renderer (Instagram's imports from this file, too).
 const PreviewView = dynamic(() => import("@/components/calendar/preview-view").then((m) => m.PreviewView), { loading: () => <PreviewLoading /> });
-const TrackView = dynamic(() => import("@/components/calendar/track-view").then((m) => m.TrackView), { loading: () => <CalendarSkeleton /> });
+const TrackView = dynamic(() => import("@/components/calendar/track-view").then((m) => m.TrackView), { loading: () => <TrackViewLoading /> });
 type FilteredAnswer = { items: ContentItem[]; filterProducts?: FilterProduct[] };
 // Module-level: useJob restarts its polling when `pick` changes.
 const pickFiltered = (d: FilteredAnswer) => d;
@@ -567,7 +567,7 @@ export function ContentPanel(props: ComponentProps<typeof CalendarPanel>) {
   );
 }
 
-/** List, Month, Preview, Track. A component of its own: Track draws it in a toolbar of its own, once its ideas are read, and the pill is measured where it is drawn. */
+/** List, Month, Preview, Track. One instance for all four (CalendarPanel keeps it in the same place), so its pill glides between them. */
 function ViewSwitch({ view, views, onPick }: { view: CalendarView; views: CalendarView[]; onPick: (v: CalendarView) => void }) {
   const { ref, style: pill } = useIndicator<HTMLDivElement>(view, "box");
   return (
@@ -651,10 +651,13 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const router = useRouter();
   // What waited fades in where its skeleton was, once: not again when a view is switched to.
   const [switched, setSwitched] = useState(false);
+  // A view was picked here, so the toolbar is on the page.
+  const [chose, setChose] = useState(false);
   const waited = useReveal(!data || brandZone === undefined);
   const reveal = switched ? undefined : waited;
   const chooseView = (v: CalendarView) => {
     setSwitched(!!data);
+    setChose(true);
     pickView(v);
     // Track's filters leave the address with it, or a reload would bring it back.
     // Track itself is named there, so it opens also while the address has a calendar filter.
@@ -742,7 +745,44 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const monthFill = useHeightWithCardClosed(month);
   if (brand.failed) return <LoadFailed what="the business's time zone" onRetry={brand.retry} className="p-4" />;
   if (view === "track" && brandZone !== undefined) {
-    return <TrackView base={base} perms={perms} zones={brand.zones} selectedId={selectedId ?? null} onOpen={onOpen} onOpenIdeas={onOpenIdeas} viewSwitch={viewSwitch} actions={<>{planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}{newPost}</>} notice={zoneNotice} strip={strip} />;
+    return (
+      <div className="flex flex-1 flex-col @container/cal">
+        <div className="flex flex-1 flex-col">
+        {/* The other views' toolbar, with nothing in its first two places: the switch then stays the same one, and its pill glides here too. */}
+        <div className="px-4 pt-2 @max-[640px]/cal:px-2">
+          {null}
+          {null}
+          <div className="flex flex-wrap items-center gap-2">
+            {viewSwitch}
+            {null}
+            <span className="ml-auto flex items-center gap-2">
+              {planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}{newPost}
+            </span>
+          </div>
+        </div>
+        <TrackView base={base} perms={perms} zones={brand.zones} selectedId={selectedId ?? null} onOpen={onOpen} onOpenIdeas={onOpenIdeas} notice={zoneNotice} strip={strip} />
+        </div>
+      </div>
+    );
+  }
+  // A view picked here before the posts were read: the toolbar stays, so its pill glides, and what is below it waits.
+  if (chose && brandZone !== undefined && !failed && (!data || !shown)) {
+    return (
+      <div className="flex flex-1 flex-col @container/cal">
+        <div className="flex flex-1 flex-col">
+        <div className="flex flex-col gap-2 border-b border-border px-4 py-2 @max-[640px]/cal:px-2">
+          {null}
+          {null}
+          <div className="flex flex-wrap items-center gap-2">
+            {viewSwitch}
+            <ToolbarRowBars view={view} />
+          </div>
+          {view === "list" && <ListFilterBars />}
+        </div>
+        <ViewLoading view={view} month={month} />
+        </div>
+      </div>
+    );
   }
   if (!data || !shown || brandZone === undefined) return failed ? <LoadFailed what="the calendar" onRetry={reload} className="p-4" /> : <CalendarSkeleton />;
   // A channel's calendar (cf_channel): its header, with counts over what this view has loaded and that range in words.
@@ -770,15 +810,21 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // Month never shows this: past months come from their own read. The switch stays, so a brand with only old posts gets there.
   if (!data.length && view === "list") {
     return (
-      <div className="flex flex-col items-start gap-3 p-4">
-        {channelHeader && <div className="w-full">{channelHeader}</div>}
-        {viewSwitch}
+      <div className="flex flex-col @container/cal">
+        <div className="flex flex-col items-start gap-3 p-4">
+        {/* The toolbar's own places, so the switch stays the same one when the view changes. */}
+        <div className="flex w-full flex-col gap-3">
+          {channelHeader}
+          {null}
+          <div className="flex flex-wrap items-center gap-2">{viewSwitch}</div>
+        </div>
         <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} className="w-full" />
         <p className="text-sm text-muted-foreground">Nothing planned yet. Shortlist an idea in Scout, then press Plan post on it in the Planner to choose its channels and dates.</p>
         <div className="flex flex-wrap gap-2">
           {planWithAgents("Plan posts", "secondary")}
           {newPost}
           {channelsLink()}
+        </div>
         </div>
       </div>
     );

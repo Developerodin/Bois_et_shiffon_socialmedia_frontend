@@ -29,7 +29,7 @@ const answer = (over: Partial<TrackPage> = {}): TrackPage => ({ ideas: [], total
 let base = 0;
 const onOpen = vi.fn();
 const onOpenIdeas = vi.fn();
-const view = (over: object = {}) => <TrackView base={`/b${base}`} perms={["content.create"]} zones={{ brand: "UTC", viewer: "UTC" }} selectedId={null} onOpen={onOpen} onOpenIdeas={onOpenIdeas} viewSwitch={null} actions={null} notice={null} strip={null} {...over} />;
+const view = (over: object = {}) => <TrackView base={`/b${base}`} perms={["content.create"]} zones={{ brand: "UTC", viewer: "UTC" }} selectedId={null} onOpen={onOpen} onOpenIdeas={onOpenIdeas} notice={null} strip={null} {...over} />;
 const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(50)));
 const show = async (page: TrackPage | Error, search = "") => {
   m.search = search;

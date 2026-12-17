@@ -14,6 +14,7 @@ import { SHELL_STROKE, tool } from "@/components/shell/icon";
 import { NotificationItem, filterNotifications, groupByDay, type NotificationFilter } from "@/components/shell/notification-item";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { Bar, LoadingArea, Reveal } from "@/components/ui/skeleton";
+import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { toast } from "@/components/ui/toast";
 import { JOB_INTERVALS } from "@/components/workspace/use-job";
 import { useMediaQuery } from "@/lib/media-query";
@@ -274,7 +275,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
   // first goes back to the bell, so focus never drops onto the page behind. The sheet (modal) traps focus already.
   const keepTab = (e: KeyboardEvent<HTMLElement>) => {
     if (narrow || e.key !== "Tab" || !panelRef.current) return;
-    const all = [...panelRef.current.querySelectorAll<HTMLElement>("button:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])")];
+    const all = [...panelRef.current.querySelectorAll<HTMLElement>("button:not([disabled]), input:checked, a[href], [tabindex]:not([tabindex='-1'])")];
     if (!all.length) return;
     if (e.shiftKey && document.activeElement === all[0]) {
       e.preventDefault();
@@ -366,27 +367,28 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
               </Dialog.Close>
             ) : null}
           </div>
-          <div role="group" aria-label="Show" className="flex gap-1 px-4 py-2">
-            {(["all", "unread"] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={filter === f}
-                onClick={() => setFilter(f)}
-                className={cn(
-                  "rounded-control border px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11",
-                  filter === f ? "border-control bg-accent font-medium text-foreground" : "border-transparent text-muted-foreground hover:bg-accent",
-                )}
-              >
-                {f === "all" ? "All" : "Unread"}
-                {list ? (
-                  <span className="ml-1.5 text-xs text-muted-foreground">
-                    <span className="sr-only">, </span>
-                    {f === "all" ? `${allNotices}${cursor ? "+" : ""}` : unreadNotices}
-                  </span>
-                ) : null}
-              </button>
-            ))}
+          <div className="flex px-4 py-2">
+            <SegmentedRadios
+              label="Show"
+              name="bell-show"
+              size="sm"
+              value={filter}
+              onChange={setFilter}
+              options={(["all", "unread"] as const).map((f) => ({
+                value: f,
+                label: (
+                  <>
+                    {f === "all" ? "All" : "Unread"}
+                    {list ? (
+                      <span className="ml-1.5 tabular-nums">
+                        <span className="sr-only">, </span>
+                        {f === "all" ? `${allNotices}${cursor ? "+" : ""}` : unreadNotices}
+                      </span>
+                    ) : null}
+                  </>
+                ),
+              }))}
+            />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2" onKeyDown={moveFocus}>
             {listError ? (

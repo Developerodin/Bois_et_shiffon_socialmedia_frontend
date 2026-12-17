@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LatestRun, OpenPost, WaitingHere, WaitingNow } from "@/components/agents/drawer/shared";
 import type { DrawerData } from "@/components/agents/drawer/types";
@@ -108,13 +109,7 @@ function Variants({ items, d }: { items: ContentItem[]; d: DrawerData }) {
         <p className="truncate text-xs text-muted-foreground">
           {items[0]!.opportunity?.title ? `From the idea “${items[0]!.opportunity.title}”` : "From the same idea"} · {items.length} channel versions
         </p>
-        <div role="group" aria-label="Channel version" className="flex flex-wrap gap-1">
-          {items.map((p) => (
-            <button key={p.id} type="button" aria-pressed={p.id === current.id} onClick={() => setShown(p.id)} className={cn("rounded-control border px-2.5 py-0.5 text-xs font-medium pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", p.id === current.id ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted")}>
-              {CHANNEL_LABEL[p.channel] ?? p.channel}
-            </button>
-          ))}
-        </div>
+        <SegmentedRadios label="Channel version" name={`channel-version-${items[0]!.id}`} size="sm" scrollable value={current.id} onChange={setShown} options={items.map((p) => ({ value: p.id, label: CHANNEL_LABEL[p.channel] ?? p.channel }))} />
       </div>
       <DraftCard key={current.id} item={current} d={d} named />
     </div>

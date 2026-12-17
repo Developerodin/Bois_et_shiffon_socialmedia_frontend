@@ -40,7 +40,7 @@ const ideasText = (n: number) => `${n} ${n === 1 ? "idea" : "ideas"}`;
 const current = () => trackFromSearch(new URLSearchParams(window.location.search));
 
 /**
- * The calendar's Track view: each idea with its posts, the day each goes out and the step it is at; the posts not from an
+ * The calendar's Track view, below the toolbar's first row (CalendarPanel draws that one in every view): each idea with its posts, the day each goes out and the step it is at; the posts not from an
  * idea in one group at the end. Read-only but for Plan post; a post opens in the calendar's own panel (`onOpen`).
  *
  * Failure modes: a read that fails keeps the last answer and says so, and the next poll tries again; a post that moved
@@ -48,15 +48,13 @@ const current = () => trackFromSearch(new URLSearchParams(window.location.search
  * every answer is the whole page; an idea a link names that is gone, or not for this person to see, says only that it
  * isn't on the list.
  */
-export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas, viewSwitch, actions, notice, strip }: {
+export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas, notice, strip }: {
   base: string;
   perms: readonly string[];
   zones: Zones;
   selectedId: string | null;
   onOpen: (id: string) => void;
   onOpenIdeas?: () => void;
-  viewSwitch: ReactNode;
-  actions: ReactNode;
   notice: ReactNode;
   strip: ReactNode;
 }) {
@@ -108,12 +106,8 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
   const nothing = !!page && page.total === 0 && !page.rest;
   const noPosts = !!page && !narrowed && !page.rest && page.page === 1 && page.ideas.every((o) => !o.postCount);
   return (
-    <div className="flex flex-1 flex-col @container/cal">
-      <div className="flex flex-col gap-2 border-b border-border px-4 py-2 @max-[640px]/cal:px-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {viewSwitch}
-          <span className="ml-auto flex items-center gap-2">{actions}</span>
-        </div>
+    <div className="flex flex-1 flex-col">
+      <div className="border-b border-border px-4 py-2 @max-[640px]/cal:px-2">
         <div role="group" aria-label="Filter ideas" className="flex flex-wrap items-center gap-2">
           <SearchField key={cleared} label="Search by idea name" placeholder="Search by idea name" value={filter.q ?? ""} onChange={search} className="min-w-48 flex-1 basis-56" />
           <FilterSelect label="Step" value={filter.step ?? ""} onChange={(v) => go({ ...current(), page: undefined, step: (v || undefined) as PostStep | undefined })} options={[{ value: "", label: "Any step" }, ...POST_STEPS.map((s) => ({ value: s, label: POST_STEP_LABEL[s] }))]} />

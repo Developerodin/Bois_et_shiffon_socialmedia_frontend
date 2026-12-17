@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListCard, ListDetail, ListRow, useListSelection } from "@/components/ui/list-detail";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { brandBase } from "@/lib/tasks-api";
 import { zonedDayTime } from "@/lib/zoned-time";
@@ -92,23 +93,18 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
   }, [urlId, listed, open]);
 
   const chips = (
-    <div role="group" aria-label="Show follow-ups" className="flex flex-wrap gap-1.5">
-      {followUpChips(counts ?? null).map((c) => (
-        <button
-          key={c.filter}
-          type="button"
-          aria-pressed={c.filter === filter}
-          onClick={() => setFilter(c.filter)}
-          className={cn(
-            "rounded-control border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11",
-            c.filter === filter ? "border-control bg-accent text-foreground" : "border-border text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {c.label}
-          {c.count !== null ? <span className="ml-1.5 tabular-nums">{c.count.toLocaleString("en")}</span> : counts === undefined ? <ChipCount filter={c.filter} /> : null}
-        </button>
-      ))}
-    </div>
+    <SegmentedRadios
+      label="Show follow-ups"
+      name="crm-follow-ups"
+      size="sm"
+      scrollable
+      value={filter}
+      onChange={setFilter}
+      options={followUpChips(counts ?? null).map((c) => ({
+        value: c.filter,
+        label: <>{c.label}{c.count !== null ? <span className="ml-1.5 tabular-nums">{c.count.toLocaleString("en")}</span> : counts === undefined ? <ChipCount filter={c.filter} /> : null}</>,
+      }))}
+    />
   );
   const current = rows?.find((r) => r.id === selected) ?? null;
 

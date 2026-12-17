@@ -16,6 +16,7 @@ import { useRunAgent } from "@/components/agents/use-run-agent";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { useCurrentWorkflowId, useWorkflow } from "@/components/workflow/api";
 import { Button } from "@/components/ui/button";
+import { useIndicator } from "@/components/ui/use-indicator";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useBrandData, type ContentItem } from "@/components/workspace/content-panels";
 import { PeekSlot } from "@/components/workspace/peek";
@@ -113,6 +114,7 @@ export function AgentDrawer({
 
   // Arrow keys move between the tabs (and select), as a tab list does.
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const { ref: tabsRow, style: line } = useIndicator<HTMLDivElement>(tab, "underline");
   const onTabKey = useCallback((e: KeyboardEvent, i: number) => {
     const dir = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!dir) return;
@@ -150,7 +152,8 @@ export function AgentDrawer({
             )}
           </div>
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-          <div role="tablist" aria-label="Agent details" className="-mb-3 flex gap-4">
+          <div ref={tabsRow} role="tablist" aria-label="Agent details" className="relative -mb-3 flex gap-4">
+            <span aria-hidden="true" className="slide-indicator pointer-events-none absolute left-0 top-0 bg-primary [--slide-width:250ms]" style={line} />
             {TABS.map((t, i) => (
               <button
                 key={t.key}
@@ -167,7 +170,8 @@ export function AgentDrawer({
                 onKeyDown={(e) => onTabKey(e, i)}
                 className={cn(
                   "border-b-2 pb-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                  tab === t.key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                  tab === t.key ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                  tab === t.key && line.opacity !== 1 ? "border-primary" : "border-transparent",
                 )}
               >
                 {t.label}

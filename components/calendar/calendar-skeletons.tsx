@@ -59,47 +59,60 @@ function useOpening() {
 
 const Tool = ({ className }: { className?: string }) => <Control className={cn("h-8 shrink-0", className)} w="w-full" />;
 
-function ToolbarBars({ view, views }: { view: CalendarView; views: CalendarView[] }) {
+const TrackFilterBars = () => (
+  <div className="flex flex-wrap items-center gap-2">
+    <Tool className="min-w-48 flex-1 basis-56" />
+    <Tool className="w-24" />
+    <Tool className="w-40" />
+    <Tool className="w-36" />
+  </div>
+);
+
+/** What stands beside the view switch in the toolbar's first row. */
+export function ToolbarRowBars({ view }: { view: CalendarView }) {
   const byMonth = view === "month" || view === "preview";
+  return (
+    <>
+      {byMonth && (
+        <div className="flex items-center gap-1 @max-[640px]/cal:order-last @max-[640px]/cal:w-full">
+          <div className="mx-1 @min-[900px]/cal:min-w-40 @max-[640px]/cal:mr-auto"><Line w="w-28" h="h-6" /></div>
+          <Tool className="w-8 border-transparent" />
+          <Tool className="w-8 border-transparent" />
+          <Tool className="w-16" />
+        </div>
+      )}
+      <div className="ml-auto flex items-center gap-2">
+        {view !== "track" && (
+          <>
+            <Tool className={cn("w-10 @min-[720px]/cal:w-20", !byMonth && "@min-[960px]/cal:hidden")} />
+            <Tool className="w-10 @min-[800px]/cal:w-24" />
+            <Tool className="w-10 @min-[1100px]/cal:w-20" />
+          </>
+        )}
+        <Tool className="w-10 @min-[1100px]/cal:w-44" />
+        <Tool className="w-24" />
+      </div>
+    </>
+  );
+}
+/** List's filters, the toolbar's second row. */
+export const ListFilterBars = () => (
+  <div className="hidden flex-wrap items-center gap-2 @min-[960px]/cal:flex">
+    {["w-28", "w-28", "w-32", "w-32", "w-24", "w-28"].map((w, n) => <Tool key={n} className={w} />)}
+  </div>
+);
+
+function ToolbarBars({ view, views }: { view: CalendarView; views: CalendarView[] }) {
   return (
     <div className="flex flex-col gap-2 border-b border-border px-4 py-2 @max-[640px]/cal:px-2">
       <div className="flex flex-wrap items-center gap-2">
         <div className={VIEW_SWITCH}>
           {views.map((v) => <span key={v} className={cn("inline-flex items-center", viewTab(v === view, views.length === 2))}>{VIEW_LABEL[v]}</span>)}
         </div>
-        {byMonth && (
-          <div className="flex items-center gap-1 @max-[640px]/cal:order-last @max-[640px]/cal:w-full">
-            <div className="mx-1 @min-[900px]/cal:min-w-40 @max-[640px]/cal:mr-auto"><Line w="w-28" h="h-6" /></div>
-            <Tool className="w-8 border-transparent" />
-            <Tool className="w-8 border-transparent" />
-            <Tool className="w-16" />
-          </div>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          {view !== "track" && (
-            <>
-              <Tool className={cn("w-10 @min-[720px]/cal:w-20", !byMonth && "@min-[960px]/cal:hidden")} />
-              <Tool className="w-10 @min-[800px]/cal:w-24" />
-              <Tool className="w-10 @min-[1100px]/cal:w-20" />
-            </>
-          )}
-          <Tool className="w-10 @min-[1100px]/cal:w-44" />
-          <Tool className="w-24" />
-        </div>
+        <ToolbarRowBars view={view} />
       </div>
-      {view === "list" && (
-        <div className="hidden flex-wrap items-center gap-2 @min-[960px]/cal:flex">
-          {["w-28", "w-28", "w-32", "w-32", "w-24", "w-28"].map((w, n) => <Tool key={n} className={w} />)}
-        </div>
-      )}
-      {view === "track" && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Tool className="min-w-48 flex-1 basis-56" />
-          <Tool className="w-24" />
-          <Tool className="w-40" />
-          <Tool className="w-36" />
-        </div>
-      )}
+      {view === "list" && <ListFilterBars />}
+      {view === "track" && <TrackFilterBars />}
     </div>
   );
 }
@@ -273,6 +286,15 @@ const TrackBars = () => (
   </div>
 );
 export const TrackLoading = () => <LoadingArea label="Loading the ideas and their posts"><TrackBars /></LoadingArea>;
+const TrackTitleBar = () => <p className="px-4 pt-3 text-sm font-semibold @max-[640px]/cal:px-2">{TRACK_TITLE}</p>;
+/** Track below the toolbar's first row, while its code comes. */
+export const TrackViewLoading = () => (
+  <LoadingArea label="Loading the ideas and their posts">
+    <div className="border-b border-border px-4 py-2 @max-[640px]/cal:px-2"><TrackFilterBars /></div>
+    <TrackTitleBar />
+    <TrackBars />
+  </LoadingArea>
+);
 
 /** The workflow card, closed: it comes after the calendar and takes its height from Month's weeks, so its place is held. */
 export const StripBars = ({ className }: { className?: string }) => (
@@ -281,29 +303,43 @@ export const StripBars = ({ className }: { className?: string }) => (
 /** The workflow card's margins; Month hides it in a window under 800 px tall. */
 export const stripClass = (view: CalendarView) => cn("mx-4 my-3 @max-[640px]/cal:mx-2", view === "month" && "[@media(max-height:799px)]:hidden");
 
+/** Below the toolbar, for each view. */
+function ViewBars({ view, month }: { view: CalendarView; month: { y: number; m: number } }) {
+  return (
+    <>
+      {view !== "track" && <PillBars />}
+      {view === "month" ? (
+        <>
+          <div className="flex flex-1 flex-col gap-1.5 px-4 pt-2 pb-1.5 @max-[640px]/cal:px-1"><MonthBars month={month} /></div>
+          <StripBars className={stripClass("month")} />
+        </>
+      ) : view === "preview" ? (
+        <PreviewBars />
+      ) : view === "track" ? (
+        <>
+          <TrackTitleBar />
+          <TrackBars />
+        </>
+      ) : (
+        <ListBars />
+      )}
+    </>
+  );
+}
+const areaClass = (view: CalendarView) => (view === "month" ? "flex flex-1 flex-col" : undefined);
+/** Below a toolbar that is already there: the posts weren't read yet when the view was picked (the calendar opened on Track). */
+export const ViewLoading = ({ view, month }: { view: CalendarView; month: { y: number; m: number } }) => (
+  <div className={view === "month" ? FILL : undefined}><LoadingArea label="Loading calendar" className={areaClass(view)}><ViewBars view={view} month={month} /></LoadingArea></div>
+);
+
 /** The whole calendar, in the view it opens on. */
 export function CalendarSkeleton() {
   const { view, month, views } = useOpening();
   return (
     <div className={cn("@container/cal", view === "month" && FILL)}>
-      <LoadingArea label="Loading calendar" className={view === "month" ? "flex flex-1 flex-col" : undefined}>
+      <LoadingArea label="Loading calendar" className={areaClass(view)}>
         <ToolbarBars view={view} views={views} />
-        {view !== "track" && <PillBars />}
-        {view === "month" ? (
-          <>
-            <div className="flex flex-1 flex-col gap-1.5 px-4 pt-2 pb-1.5 @max-[640px]/cal:px-1"><MonthBars month={month} /></div>
-            <StripBars className={stripClass("month")} />
-          </>
-        ) : view === "preview" ? (
-          <PreviewBars />
-        ) : view === "track" ? (
-          <>
-            <p className="px-4 pt-3 text-sm font-semibold @max-[640px]/cal:px-2">{TRACK_TITLE}</p>
-            <TrackBars />
-          </>
-        ) : (
-          <ListBars />
-        )}
+        <ViewBars view={view} month={month} />
       </LoadingArea>
     </div>
   );

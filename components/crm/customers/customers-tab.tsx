@@ -20,6 +20,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { ListCard, ListDetail, ListRow, useListSelection } from "@/components/ui/list-detail";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { focusSectionHeading, PageSection } from "@/components/ui/page-section";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
@@ -166,23 +167,15 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
   );
 
   const viewSwitch = (
-    <div role="group" aria-label="Show customers or companies" className="flex flex-wrap gap-1.5">
-      {(["customers", "companies"] as const).map((v) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={v === view}
-          // Companies read afresh: customer counts change with every customer saved, merged or erased here.
-          onClick={() => (setView(v), setCreatingCompany(false), v === "companies" && reloadCompanies())}
-          className={cn(
-            "rounded-control border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11",
-            v === view ? "border-control bg-accent text-foreground" : "border-border text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {v === "customers" ? "Customers" : "Companies"}
-        </button>
-      ))}
-    </div>
+    <SegmentedRadios
+      label="Show customers or companies"
+      name="crm-customers-view"
+      size="sm"
+      value={view}
+      // Companies read afresh: customer counts change with every customer saved, merged or erased here.
+      onChange={(v) => (setView(v), setCreatingCompany(false), v === "companies" && reloadCompanies())}
+      options={[{ value: "customers", label: "Customers" }, { value: "companies", label: "Companies" }]}
+    />
   );
 
   let body: React.ReactNode;

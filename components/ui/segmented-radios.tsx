@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ComponentType } from "react";
+import { useEffect, type ComponentType, type ReactNode } from "react";
 import { useIndicator } from "@/components/ui/use-indicator";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +16,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
   value: T;
   onChange: (v: T) => void;
   /** `count` shows after the label: "Uploads (3)". `icon` shows before it (a channel's mark). */
-  options: readonly { value: T; label: string; count?: number; icon?: ComponentType<{ className?: string }> }[];
+  options: readonly { value: T; label: ReactNode; count?: number; icon?: ComponentType<{ className?: string }> }[];
   /** "sm": as tall as a small Button (32 px), for a toolbar beside one; 44 px on touch screens. */
   size?: "default" | "sm";
   /** The chosen segment: "accent" white with a light outline; "solid" ink, for a small switch of one panel. */
