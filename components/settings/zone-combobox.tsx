@@ -154,7 +154,9 @@ export function ZoneCombobox({ index, value, saved, browser, onPick, disabled }:
       </div>
       <div
         hidden={!open}
-        className="absolute inset-x-0 top-full z-20 mt-1 flex flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
+        // Opening only: closing is at once, as this is a typing field. Shown again, the motion plays again.
+        data-state="open"
+        className="menu-motion origin-top absolute inset-x-0 top-full z-20 mt-1 flex flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
       >
         {suggested && options.length > 0 && <p className="px-3 pt-2 text-xs font-medium text-muted-foreground" aria-hidden>Suggested</p>}
         <ul id={listId} role="listbox" aria-label={label} className="flex max-h-80 flex-col overflow-y-auto p-1">

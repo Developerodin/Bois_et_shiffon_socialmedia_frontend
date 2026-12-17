@@ -90,7 +90,7 @@ function FreshAudit({ base, c, credits, onDone, compact }: { base: string; c: Co
   }
   return (
     // In a row the confirm step floats over the row's right end (the actions column only fits the two icons).
-    <span className={cn("flex flex-col items-end gap-1", compact && confirm && "absolute right-0 top-1/2 z-10 w-max max-w-64 -translate-y-1/2 rounded-md border border-border bg-card p-1 shadow-md")}>
+    <span data-state={compact && confirm ? "open" : undefined} className={cn("flex flex-col items-end gap-1", compact && confirm && "menu-motion origin-right absolute right-0 top-1/2 z-10 w-max max-w-64 -translate-y-1/2 rounded-md border border-border bg-card p-1 shadow-md")}>
       {confirm ? (
         <span className="flex items-center gap-1.5">
           <Button size="sm" onClick={run} disabled={busy || short} aria-label={compact ? `Spend ${credits.auditCost} credits auditing ${c.name}` : undefined}>

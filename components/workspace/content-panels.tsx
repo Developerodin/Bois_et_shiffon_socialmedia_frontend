@@ -74,6 +74,7 @@ import { PostThumb, useStableSignedUrl } from "@/components/workspace/post-thumb
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { platformOptions } from "@/lib/platform-filter";
+import { useMenuState } from "@/lib/menu-motion";
 import { ideasAnnouncement, type IdeasFilter } from "@/lib/ideas-filter";
 import { leavesList, shortlistedText, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 import { usePlanPost } from "@/components/agents/drawer/plan-post-dialog";
@@ -1051,7 +1052,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
  * button, lined up with its right edge (the button sits at the toolbar's right end).
  */
 function FiltersMenu({ count, onClear, labelClassName, children }: { count: number; onClear: () => void; /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [state, setState] = useMenuState();
+  const open = state === "open";
   const id = useId();
   const btn = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -1062,18 +1064,19 @@ function FiltersMenu({ count, onClear, labelClassName, children }: { count: numb
       const t = e.target as Node;
       // A filter's open menu is portalled to the body: a press in it is still a press inside the popover.
       if ((t as Element).closest?.("[role=menu]")) return;
-      if (!box.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
+      if (!box.current?.contains(t) && !btn.current?.contains(t)) setState("closing");
     };
     document.addEventListener("pointerdown", down);
     return () => document.removeEventListener("pointerdown", down);
-  }, [open]);
-  const close = () => {
-    setOpen(false);
+  }, [open, setState]);
+  /** `motion`: closed with the pointer. */
+  const close = (motion = false) => {
+    setState(motion ? "closing" : "closed");
     btn.current?.focus();
   };
   return (
     <>
-      <Button ref={btn} size="sm" variant="outline" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+      <Button ref={btn} size="sm" variant="outline" aria-expanded={open} aria-controls={id} onClick={(e) => setState(!open ? "open" : e.detail ? "closing" : "closed")}>
         <SlidersHorizontal aria-hidden="true" />
         <span className={labelClassName}>Filters</span>
         {count > 0 && (
@@ -1083,11 +1086,12 @@ function FiltersMenu({ count, onClear, labelClassName, children }: { count: numb
           </span>
         )}
       </Button>
-      {open && (
+      {state !== "closed" && (
         <div
           ref={box}
           id={id}
           role="group"
+          data-state={open ? "open" : "closed"}
           aria-label="Filter posts"
           onKeyDown={(e) => {
             // Esc in a filter's menu closes that menu only (React passes its keys up through the portal).
@@ -1095,7 +1099,7 @@ function FiltersMenu({ count, onClear, labelClassName, children }: { count: numb
             e.preventDefault();
             close();
           }}
-          className="absolute left-2 right-2 top-full z-30 mt-1 flex flex-col gap-2 rounded-2xl border border-border bg-popover p-3 text-popover-foreground shadow-lg @min-[480px]/cal:left-auto @min-[480px]/cal:right-0 @min-[480px]/cal:w-72"
+          className="menu-motion origin-top-right absolute left-2 right-2 top-full z-30 mt-1 flex flex-col gap-2 rounded-2xl border border-border bg-popover p-3 text-popover-foreground shadow-lg @min-[480px]/cal:left-auto @min-[480px]/cal:right-0 @min-[480px]/cal:w-72"
         >
           {children}
           <div className="flex justify-end gap-2 pt-1">
@@ -1104,7 +1108,7 @@ function FiltersMenu({ count, onClear, labelClassName, children }: { count: numb
                 Clear filters
               </Button>
             )}
-            <Button size="sm" variant="secondary" onClick={close}>
+            <Button size="sm" variant="secondary" onClick={(e) => close(e.detail > 0)}>
               Done
             </Button>
           </div>
@@ -1273,7 +1277,8 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
  * button is marked while the open post is one of them.
  */
 function UndatedPosts({ posts, accounts, onOpen, selectedId, zones }: { posts: ContentItem[]; accounts: readonly Connection[] | null; onOpen: (id: string) => void; selectedId: string | null; zones: Zones }) {
-  const [open, setOpen] = useState(false);
+  const [state, setState] = useMenuState();
+  const open = state === "open";
   const id = useId();
   const btn = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -1282,11 +1287,11 @@ function UndatedPosts({ posts, accounts, onOpen, selectedId, zones }: { posts: C
     box.current?.querySelector<HTMLElement>("button")?.focus();
     const down = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!box.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
+      if (!box.current?.contains(t) && !btn.current?.contains(t)) setState("closing");
     };
     document.addEventListener("pointerdown", down);
     return () => document.removeEventListener("pointerdown", down);
-  }, [open]);
+  }, [open, setState]);
   const selected = !!selectedId && posts.some((i) => i.id === selectedId);
   return (
     <span className="relative shrink-0">
@@ -1297,32 +1302,33 @@ function UndatedPosts({ posts, accounts, onOpen, selectedId, zones }: { posts: C
         aria-expanded={open}
         aria-controls={id}
         aria-current={selected ? "true" : undefined}
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => setState(!open ? "open" : e.detail ? "closing" : "closed")}
         className={cn("h-5 gap-1 px-1.5 text-xs font-medium text-foreground", selected && "bg-accent ring-1 ring-foreground")}
       >
         No date &middot; {posts.length}
         <ChevronDown aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
       </Button>
-      {open && (
+      {state !== "closed" && (
         <div
           ref={box}
           id={id}
           role="group"
+          data-state={open ? "open" : "closed"}
           aria-label="Posts with no date"
           onKeyDown={(e) => {
             if (e.key !== "Escape") return;
             e.preventDefault();
-            setOpen(false);
+            setState("closed");
             btn.current?.focus();
           }}
-          className="absolute left-0 top-full z-20 mt-1 max-h-80 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+          className="menu-motion origin-top-left absolute left-0 top-full z-20 mt-1 max-h-80 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
         >
           <DayPosts
             posts={posts}
             accounts={accounts}
             zones={zones}
             onPick={(id) => {
-              setOpen(false);
+              setState("closing");
               onOpen(id);
             }}
           />

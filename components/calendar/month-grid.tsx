@@ -5,6 +5,7 @@ import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TONE_DOT, type Tone } from "@/lib/status";
 import { AGENDA_BELOW, CELL_FLOOR, dayCards, dayCellLabel, dayKey, gridStep, itemCount, monthGrid, popoverLeft, popoverSide, type CardForm, type Noun } from "@/lib/calendar-month";
+import { menuOrigin } from "@/lib/menu-motion";
 import { cn } from "@/lib/utils";
 
 /** The gap (px) between day cells and between weeks. */
@@ -17,8 +18,8 @@ const POPOVER_MAX_H = 320; // what max-h-80 was
 // The close animation is 150 ms; the popover unmounts after this (under reduced motion it is hidden at once meanwhile).
 const POPOVER_EXIT_MS = 200;
 
-/** Where a day popover sits in MonthGrid's box: its left edge, and its top (below the cell) or bottom (above it). */
-type PopoverAt = { left: number; top?: number; bottom?: number; maxHeight: number };
+/** Where a day popover sits in MonthGrid's box: its left edge, and its top (below the cell) or bottom (above it). `cellLeft`: its day's. */
+type PopoverAt = { left: number; cellLeft: number; top?: number; bottom?: number; maxHeight: number };
 
 /** "New post" on an empty day: the button's label and what it does with the day (YYYY-MM-DD). */
 export type NewItem = { label: string; onNew: (day: string) => void };
@@ -82,6 +83,7 @@ function DayPopover({ label, count, noun, open, at, cell, onClose, onExited, new
     <div
       ref={box}
       role="dialog"
+      data-state={open ? "open" : "closed"}
       aria-labelledby={titleId}
       // Esc is used up here, so a side preview around the calendar doesn't close as well.
       onKeyDown={(e) => {
@@ -89,10 +91,9 @@ function DayPopover({ label, count, noun, open, at, cell, onClose, onExited, new
         e.preventDefault();
         onClose();
       }}
-      style={{ left: at.left, top: at.top, bottom: at.bottom, width: POPOVER_W, maxHeight: at.maxHeight }}
+      style={{ left: at.left, top: at.top, bottom: at.bottom, width: POPOVER_W, maxHeight: at.maxHeight, transformOrigin: menuOrigin({ ...at, width: POPOVER_W }, at.cellLeft) }}
       className={cn(
         "absolute z-20 flex max-w-full flex-col gap-1 overflow-y-auto rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-lg transition-[opacity,translate,scale] duration-150 ease-out motion-reduce:transition-none",
-        above ? "origin-bottom-left" : "origin-top-left",
         shown ? "translate-y-0 scale-100 opacity-100" : cn("pointer-events-none scale-[0.96] opacity-0", above ? "translate-y-1" : "-translate-y-1"),
       )}
     >
@@ -233,8 +234,9 @@ export function MonthGrid<T>({ month, today: todayKey, headId, byDay, idOf, sele
     // The room above and below inside the scrolling main area (else the window), which would clip the popover.
     const scroller = wrap.current!.closest("main")?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
     const { side, maxHeight } = popoverSide(scroller.bottom - r.bottom - 4, r.top - scroller.top - 4, POPOVER_MAX_H);
-    const left = popoverLeft(r.left - box.left, POPOVER_W, box.width);
-    setPop({ key: k, open: true, at: side === "below" ? { left, top: r.bottom - box.top + 4, maxHeight } : { left, bottom: box.bottom - r.top + 4, maxHeight } });
+    const cellLeft = r.left - box.left;
+    const left = popoverLeft(cellLeft, POPOVER_W, box.width);
+    setPop({ key: k, open: true, at: side === "below" ? { left, cellLeft, top: r.bottom - box.top + 4, maxHeight } : { left, cellLeft, bottom: box.bottom - r.top + 4, maxHeight } });
   };
   // Closing gives focus back to the day's cell.
   const closeDay = useCallback(() => {

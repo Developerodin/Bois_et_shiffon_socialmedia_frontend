@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { focusAfterRemove, nextActive, platformLabel, popoverPlacement, searchOptions, toggleValue, triggerLabel, type PlatformOption } from "@/lib/platform-filter";
+import { menuOrigin, useMenuState } from "@/lib/menu-motion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -33,7 +34,8 @@ export function PlatformFilter({
   onChange: (next: string[]) => void;
   className?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [state, setState] = useMenuState();
+  const open = state === "open";
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(-1);
   const id = useId();
@@ -46,10 +48,12 @@ export function PlatformFilter({
   // Placed before paint and again on any scroll (capture: the panel's own scroller too) or resize.
   const [place, setPlace] = useState<CSSProperties | null>(null);
   useLayoutEffect(() => {
-    if (!open) return setPlace(null);
+    if (!open) return;
     const place = () => {
       const r = btn.current?.getBoundingClientRect();
-      if (r) setPlace(popoverPlacement(r, window.innerWidth, window.innerHeight));
+      if (!r) return;
+      const at = popoverPlacement(r, window.innerWidth, window.innerHeight);
+      setPlace({ ...at, transformOrigin: menuOrigin(at, r.right) });
     };
     // Scroll and resize fire many times a frame: place once per frame.
     let frame = 0;
@@ -67,7 +71,7 @@ export function PlatformFilter({
   }, [open]);
 
   // Focus moves into the search box once the popover is placed and drawn (the frame after it opens).
-  const placed = place !== null;
+  const placed = open && place !== null;
   useEffect(() => {
     if (placed) input.current?.focus();
   }, [placed]);
@@ -75,21 +79,22 @@ export function PlatformFilter({
     if (!open) return;
     const down = (e: PointerEvent) => {
       const t = e.target as Node;
-      // As close(false): the search and the active option are cleared too, so a reopen starts fresh.
-      if (box.current?.contains(t) || btn.current?.contains(t)) return;
-      setOpen(false);
-      setQuery("");
-      setActive(-1);
+      if (!box.current?.contains(t) && !btn.current?.contains(t)) setState("closing");
     };
     document.addEventListener("pointerdown", down);
     return () => document.removeEventListener("pointerdown", down);
-  }, [open]);
+  }, [open, setState]);
 
-  const close = (focusTrigger: boolean) => {
-    setOpen(false);
+  // The search and the active option are cleared here, not on closing, so the list doesn't refill while it fades.
+  const show = () => {
     setQuery("");
     setActive(-1);
-    if (focusTrigger) btn.current?.focus();
+    setState("open");
+  };
+  /** Back to the trigger; `motion`: closed with the pointer. */
+  const close = (motion = false) => {
+    setState(motion ? "closing" : "closed");
+    btn.current?.focus();
   };
   const toggle = (value: string) => onChange(toggleValue(selected, value));
 
@@ -121,7 +126,7 @@ export function PlatformFilter({
         // The name holds the visible words ("Platforms: Instagram +2", for voice control); the full list is its description.
         aria-label={on ? `${label}: ${visible}` : `${label}: all`}
         aria-describedby={selected.length > 1 ? `${id}-chosen` : undefined}
-        onClick={() => (open ? close(false) : setOpen(true))}
+        onClick={(e) => (open ? setState(e.detail ? "closing" : "closed") : show())}
         className={cn(
           "inline-flex h-8 min-w-0 max-w-56 items-center gap-1.5 rounded-control border bg-card pl-3 pr-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted pointer-coarse:h-11 pointer-coarse:text-sm",
           on ? "border-control text-foreground ring-1 ring-inset ring-control" : "border-input text-muted-foreground",
@@ -135,17 +140,18 @@ export function PlatformFilter({
         )}
         <ChevronDown aria-hidden className="size-3.5 shrink-0 opacity-70" />
       </button>
-      {open && place && createPortal(
+      {state !== "closed" && place && createPortal(
         <div
           ref={box}
           id={`${id}-pop`}
           role="dialog"
+          data-state={open ? "open" : "closed"}
           aria-label={`Filter by ${label.toLowerCase()}`}
           onKeyDown={(e) => {
             // From the search box or a button in it: the peek or drawer around it leaves a prevented Escape alone.
             if (e.key === "Escape") {
               e.preventDefault();
-              close(true);
+              close();
               return;
             }
             // The popover sits at the end of the body: tabbing out of it goes back to the trigger, not past the page.
@@ -153,15 +159,15 @@ export function PlatformFilter({
             const f = [...(box.current?.querySelectorAll<HTMLElement>("input, button") ?? [])];
             if ((e.shiftKey && document.activeElement === f[0]) || (!e.shiftKey && document.activeElement === f[f.length - 1])) {
               e.preventDefault();
-              close(true);
+              close();
             }
           }}
           onBlur={(e) => {
             const to = e.relatedTarget as Node | null;
-            if (to && !box.current?.contains(to) && !btn.current?.contains(to)) close(false);
+            if (to && !box.current?.contains(to) && !btn.current?.contains(to)) setState("closing");
           }}
           style={place}
-          className="fixed z-50 flex flex-col gap-2 overflow-hidden rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-lg"
+          className="menu-motion fixed z-50 flex flex-col gap-2 overflow-hidden rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-lg"
         >
           <div className="relative">
             <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -221,7 +227,7 @@ export function PlatformFilter({
                 Clear
               </Button>
             )}
-            <Button size="sm" variant="secondary" onClick={() => close(true)}>
+            <Button size="sm" variant="secondary" onClick={(e) => close(e.detail > 0)}>
               Done
             </Button>
           </div>
