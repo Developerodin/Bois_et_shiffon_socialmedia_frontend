@@ -142,8 +142,8 @@ export function withPreviewLink(search: string, link: PreviewLink | null): strin
 /** Read previews by key, oldest first; `value` null while its read is out. */
 export type Kept<T> = Map<string, { at: number; read: Promise<T>; value: T | null }>;
 const KEEP_MOST = 30;
-/** Well under the hour a picture's signed link lasts. */
-const KEEP_MS = 10 * 60_000;
+/** Short: whether a post can go out also hangs on its account and products, which its revision doesn't name. */
+const KEEP_MS = 60_000;
 
 /** What was read for `key`, while it may still be shown; else null. */
 export function keptValue<T>(kept: Kept<T>, key: string, now: number): T | null {

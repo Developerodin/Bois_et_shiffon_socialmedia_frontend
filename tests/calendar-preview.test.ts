@@ -158,16 +158,16 @@ describe("what is selected", () => {
 describe("read previews", () => {
   const ok = (v: string) => v !== "failed";
   const MIN = 60_000;
-  it("are kept ten minutes, and a read that is out is joined", async () => {
+  it("are kept one minute, and a read that is out is joined", async () => {
     const kept: Kept<string> = new Map();
     let reads = 0;
     const read = async () => `v${++reads}`;
     const both = [readKept(kept, "a", 0, read, ok), readKept(kept, "a", 1, read, ok)];
     expect(keptValue(kept, "a", 1)).toBeNull();
     expect(await Promise.all(both)).toEqual(["v1", "v1"]);
-    expect(keptValue(kept, "a", 10 * MIN - 1)).toBe("v1");
-    expect(keptValue(kept, "a", 10 * MIN)).toBeNull();
-    expect(await readKept(kept, "a", 10 * MIN, read, ok)).toBe("v2");
+    expect(keptValue(kept, "a", MIN - 1)).toBe("v1");
+    expect(keptValue(kept, "a", MIN)).toBeNull();
+    expect(await readKept(kept, "a", MIN, read, ok)).toBe("v2");
   });
   it("are thirty at most, the oldest out first, and no failure", async () => {
     const kept: Kept<string> = new Map();
