@@ -7,8 +7,11 @@ import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { Stat } from "@/components/data/shared";
 import { DayBars, dayLabel } from "@/components/data/day-bars";
 import { countryName } from "@/lib/country-name";
+import { AccountSkeleton } from "@/components/social/social-skeletons";
+import { useReveal } from "@/components/ui/skeleton";
 import { postType } from "@/components/social/analytics/top-performing-posts";
 import { channelById, fmt, type ReadChannel } from "@/lib/analytics-channels";
+import { cn } from "@/lib/utils";
 import type { AnalyticsChannel, ChannelAnalyticsDto } from "@/shared";
 
 export const DAYS = 28;
@@ -21,7 +24,8 @@ export function AccountNumbers({ base, channel, titled, compact = false }: { bas
   // The Analytics page's own description of the channel: its name and figures (lib/analytics-channels).
   const spec = channelById(channel) as ReadChannel;
   const name = spec.label;
-  if (state.kind === "loading") return <ListSkeleton label={`Loading ${name} numbers`} rows={1} />;
+  const reveal = useReveal(compact && state.kind === "loading");
+  if (state.kind === "loading") return compact ? <AccountSkeleton channel={channel} /> : <ListSkeleton label={`Loading ${name} numbers`} rows={1} />;
   if (state.kind === "forbidden") return null;
   if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
   const a = state.data;
@@ -37,7 +41,7 @@ export function AccountNumbers({ base, channel, titled, compact = false }: { bas
   const range = `${dayLabel(a.from)} – ${dayLabel(a.to)}`;
   const top = ig && a.posts ? [...a.posts].sort((x, y) => (y.metrics?.reach ?? -1) - (x.metrics?.reach ?? -1)).slice(0, 5) : [];
   return (
-    <section className="@container flex min-w-0 flex-col gap-4" aria-label={`${name} numbers`}>
+    <section className={cn("@container flex min-w-0 flex-col gap-4", reveal)} aria-label={`${name} numbers`}>
       <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
         {titled && <span className="font-medium">{name}</span>}
         <span className="text-muted-foreground">{a.account.name}</span>

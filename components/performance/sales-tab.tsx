@@ -14,7 +14,6 @@ import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
-import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
 import { brandApi, change, daysOf, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { exVatNotes } from "@/lib/performance-summary";
 import { cn } from "@/lib/utils";
@@ -54,7 +53,7 @@ function SalesNumbers({ base, range, source, canManage, onSourceChanged }: { bas
 
   let body: React.ReactNode = null;
   let report: React.ReactNode = null;
-  if (state.kind === "loading") report = <PanelSkeleton count={6} label="Loading sales" />;
+  if (state.kind === "loading") report = <ListSkeleton label="Loading sales" />;
   else if (state.kind === "forbidden") body = <p className="text-sm text-muted-foreground">You can&apos;t see sales.</p>;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
   else if (!state.data.currencies.length) body = <p className="text-sm text-muted-foreground">{state.data.unread.length ? "No orders read for these days so far, and some may be missing. The first sync reads the last 60 days and takes a few minutes." : "No orders in these days."}</p>;

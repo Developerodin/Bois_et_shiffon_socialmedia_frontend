@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { RollingNumber } from "@/components/data/rolling-number";
+import { Line } from "@/components/settings/settings-skeletons";
+import { Bar } from "@/components/ui/skeleton";
 import { changeLabel, fmt, type Comparison } from "@/lib/analytics-channels";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +30,11 @@ export function AnalyticsMetricGrid({ count, children, label }: { count: number;
   );
 }
 
+const CARD = "rounded-card border border-card-line bg-card px-4 py-3.5";
+const LABEL = "text-xs font-medium text-muted-foreground";
+const FIGURE = "mt-1 font-semibold leading-tight tracking-tight tabular-nums";
+const FITTED = "block text-[clamp(1.125rem,16cqi,1.5rem)] [overflow-wrap:anywhere]";
+
 /**
  * One figure: its name, the number, how it moved against the previous equal period (only when that can be said: see
  * lib/analytics-channels previousPeriod) and a line on what it counts. Three looks that never mix: a number (0 is a
@@ -44,10 +51,10 @@ export function AnalyticsMetricCard({ label, value, hint, comparison, days, plai
   const missing = value == null;
   const figure = missing ? "—" : <RollingNumber className="block" text={format(value)} />;
   return (
-    <div data-card={plain ? undefined : ""} className={cn("flex min-w-0 flex-col", plain ? "" : "rounded-card border border-card-line bg-card px-4 py-3.5")} title={hint || undefined}>
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className={cn("mt-1 font-semibold leading-tight tracking-tight tabular-nums", fit ? "[container-type:inline-size]" : "text-2xl", missing && "text-muted-foreground")}>
-        {fit ? <span className="block text-[clamp(1.125rem,16cqi,1.5rem)] [overflow-wrap:anywhere]">{figure}</span> : figure}
+    <div data-card={plain ? undefined : ""} className={cn("flex min-w-0 flex-col", !plain && CARD)} title={hint || undefined}>
+      <dt className={LABEL}>{label}</dt>
+      <dd className={cn(FIGURE, fit ? "[container-type:inline-size]" : "text-2xl", missing && "text-muted-foreground")}>
+        {fit ? <span className={FITTED}>{figure}</span> : figure}
       </dd>
       {comparison && !missing && days ? <Change value={value} comparison={comparison} days={days} /> : null}
       {missing ? <dd className="mt-1 text-xs text-muted-foreground">{why}</dd> : hint && !plain ? <dd className="mt-1 text-xs leading-snug text-muted-foreground text-pretty">{hint}</dd> : null}
@@ -81,13 +88,18 @@ function Change({ value, comparison: c, days }: { value: number; comparison: Com
   );
 }
 
-/** The figures' loading look: the same grid, one grey block per figure to come. */
-export function AnalyticsMetricGridSkeleton({ count }: { count: number }) {
+/** The figures' place while they load (in a LoadingArea): the same cards by name, a bar for each number and, without a `hint`, for the line under it. */
+export function AnalyticsMetricGridSkeleton({ figures, fit = false }: { figures: readonly { label: string; hint?: string }[]; fit?: boolean }) {
+  const number = <Bar>{"\u00a0".repeat(8)}</Bar>;
   return (
-    <div className="@container/metrics" aria-hidden>
-      <div className={cn("grid grid-cols-2 gap-3", WIDE[Math.min(count, 6)])}>
-        {Array.from({ length: count }, (_, i) => (
-          <div key={i} className="h-[6.5rem] animate-pulse rounded-2xl bg-muted" />
+    <div className="@container/metrics">
+      <div className={cn("grid grid-cols-2 gap-3", WIDE[Math.min(figures.length, 6)])}>
+        {figures.map((f) => (
+          <div key={f.label} className={cn("flex min-w-0 flex-col", CARD)}>
+            <p className={LABEL}>{f.label}</p>
+            <div className={cn(FIGURE, fit ? "[container-type:inline-size]" : "text-2xl")}>{fit ? <span className={FITTED}>{number}</span> : number}</div>
+            {f.hint ? <p className="mt-1 text-xs leading-snug text-muted-foreground text-pretty">{f.hint}</p> : <div className="mt-1"><Line w="w-20" h="h-4" /></div>}
+          </div>
         ))}
       </div>
     </div>

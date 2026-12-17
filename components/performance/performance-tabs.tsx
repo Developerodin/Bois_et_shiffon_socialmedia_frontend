@@ -3,20 +3,21 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Entrance } from "@/components/data/entrance";
-import { DateRangeFilter, rangeLabel } from "@/components/data/date-range";
+import { DateRangeBars, DateRangeFilter, rangeLabel } from "@/components/data/date-range";
 import { AdsTab } from "@/components/performance/ads-tab";
 import { AiTab } from "@/components/performance/ai-tab";
+import { ReportSkeleton, SIDES } from "@/components/performance/performance-skeletons";
 import { PostsTab } from "@/components/performance/posts-tab";
 import { SalesTab } from "@/components/performance/sales-tab";
 import { SearchTab } from "@/components/performance/search-tab";
 import { WebsiteTab } from "@/components/performance/website-tab";
 import { request } from "@/components/settings/api";
-import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { LoadError, useLoad } from "@/components/settings/shared";
 import { PageHeader } from "@/components/ui/page-header";
 import { PillTabs } from "@/components/ui/pill-tabs";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { DateRangeSelector } from "@/components/social/analytics/date-range-selector";
-import { ChannelReport, connected, PanelSkeleton } from "@/components/social/analytics/analytics-view";
+import { ChannelReport, connected } from "@/components/social/analytics/analytics-view";
 import { useChannelConnections } from "@/components/social/channel-connection";
 import { channelById, type Range } from "@/lib/analytics-channels";
 import { brandApi, PRESETS, presetEnd, presetRange, rangeDays, readRange, useReloadOnFocus, withRange, zoneToday, type DateRange } from "@/lib/data-api";
@@ -125,11 +126,8 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
   }
   if (isData) {
     if (state.kind === "loading") {
-      panel =
-        active === "posts" ? <ListSkeleton label="Loading" />
-        : <PanelSkeleton count={active === "search" || active === "ai" || (active === "website" && !seesSales) ? 4 : active === "website" || active === "sales" ? 6 : 5} line={active === "ai" ? "search" : active === "website" || active === "search" || active === "sales" ? active : "ads"} label="Loading" />;
-      // As large as the date range to come (its days on a second line where it is narrow), so nothing moves.
-      filter = <div aria-hidden className="h-17 @min-[38rem]:h-[38px] @min-[42rem]:h-17 @min-[51rem]:h-[38px]" />;
+      panel = <ReportSkeleton view={active} sales={seesSales} />;
+      filter = <DateRangeBars className="@min-[42rem]:justify-end" />;
     }
     else if (state.kind === "forbidden") panel = <p className="text-sm text-muted-foreground">You can&apos;t see these numbers. Ask a workspace owner for access.</p>;
     else if (state.kind === "error") panel = <LoadError message={state.message} onRetry={reload} />;
@@ -181,7 +179,7 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
             name="report-side"
             value={isReports ? "reports" : "analytics"}
             onChange={(side) => select(side === "reports" ? "reports" : last.analytics ?? groups[0].views[0])}
-            options={[{ value: "reports", label: "Reports" }, { value: "analytics", label: "Analytics" }]}
+            options={[...SIDES]}
           />
         )}
         {filter ? <div className="flex w-full min-w-0 @min-[42rem]:w-auto @min-[42rem]:flex-1 @min-[42rem]:justify-end">{filter}</div> : null}

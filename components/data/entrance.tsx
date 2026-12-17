@@ -61,7 +61,8 @@ export function Entrance(props: ComponentProps<"div">) {
 
     const arm = () => {
       for (const el of root.querySelectorAll<HTMLElement>(PART)) {
-        if (seen.has(el)) continue;
+        // A skeleton's cards (LoadingArea) stay where they are: only the data arrives.
+        if (seen.has(el) || el.closest('[role="status"][aria-busy="true"]')) continue;
         seen.add(el);
         el.dataset.enter = "wait";
         const box = scroller(el);

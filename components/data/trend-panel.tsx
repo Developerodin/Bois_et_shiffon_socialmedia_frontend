@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { DAY_YEAR, spansYears, when } from "@/components/data/day-axis";
+import { trendGrid } from "@/components/data/report-bars";
 import { isPartial, TrendChart, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { Table } from "@/components/ui/responsive-table";
@@ -78,12 +79,7 @@ export function TrendPanel({ id, days, figures, weekly = false, partialKey, data
         {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
       </div>
       {figures.length > 1 ? (
-        <ul className={cn(
-          "grid grid-cols-[minmax(0,1fr)] gap-3",
-          // Never one chart alone on the last row (ten go two by two).
-          figures.length % 2 === 0 && "@min-[30rem]:grid-cols-2",
-          figures.length > 2 && figures.length % 3 !== 1 && "@min-[44rem]:grid-cols-3",
-        )}>
+        <ul className={trendGrid(figures.length)}>
           {figures.map((f) => (
             <li key={f.key} data-draw className={cn("min-w-0 break-inside-avoid rounded-xl border border-border px-3 pb-2 pt-2.5", f.key === key && "border-control ring-1 ring-inset ring-control")}>
               <button

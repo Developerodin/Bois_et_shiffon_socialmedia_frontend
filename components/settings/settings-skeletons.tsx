@@ -80,14 +80,14 @@ export function ProjectRules() {
 }
 
 /** A line of text: `w` is the bar's width, `h` the line's height. */
-const Line = ({ w, h = "h-5" }: { w: string; h?: string }) => (
+export const Line = ({ w, h = "h-5" }: { w: string; h?: string }) => (
   <div className={cn("flex min-w-0 items-center", h)}>
     <Bar className={cn(h === "h-4" && "h-2.5", w)} />
   </div>
 );
 
 /** A button, menu or field: its outline, with a bar for its words. */
-const Control = ({ className, w = "w-12" }: { className?: string; w?: string }) => (
+export const Control = ({ className, w = "w-12" }: { className?: string; w?: string }) => (
   <div className={cn("flex h-9 items-center justify-center rounded-control border border-border px-3 pointer-coarse:min-h-11", className)}>
     <Bar className={cn("h-2.5 shrink", w)} />
   </div>

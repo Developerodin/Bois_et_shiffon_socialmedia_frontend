@@ -2,11 +2,14 @@
 
 import { useCallback, type ReactNode } from "react";
 import { money } from "@/components/data/shared";
+import { TableBars } from "@/components/data/report-bars";
 import { SplitTable } from "@/components/data/split-table";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
+import { BRANDED, SearchSourcesSkeleton, SOURCES, SOURCES_GRID } from "@/components/performance/performance-skeletons";
 import { request } from "@/components/settings/api";
-import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { LoadError, useLoad } from "@/components/settings/shared";
 import { PageSection } from "@/components/ui/page-section";
+import { LoadingArea, useReveal } from "@/components/ui/skeleton";
 import { brandApi, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
 import { type BrandedRevenueDto, type BrandedRevenuePart, type SearchSourcesDto, type SearchSourceType } from "@/shared";
@@ -22,18 +25,20 @@ export function SearchSources({ workspaceId, brandId, range, canManage, seesSale
   const fetcher = useCallback(() => request<SearchSourcesDto>(`${base}/search/sources?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked })), [base, from, to, asked]);
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
+  const reveal = useReveal(state.kind === "loading");
 
   if (state.kind === "forbidden") return null;
+  if (state.kind === "loading") return <SearchSourcesSkeleton />;
   if (state.kind !== "ready" || !state.data.hasSite) {
     return (
       <PageSection id="website-search" title="Google Search" description="Branded searches, and clicks from images, Lens, video and news, from Search Console.">
-        {state.kind === "loading" ? <ListSkeleton label="Loading Search Console clicks" rows={2} /> : state.kind === "error" ? <LoadError message={state.message} onRetry={reload} problem={{ cause: state.cause, canManage, pick: "GOOGLE" }} /> : <ChooseInConnections pick="GOOGLE" canManage={canManage}>No Search Console site chosen yet.</ChooseInConnections>}
+        {state.kind === "error" ? <LoadError message={state.message} onRetry={reload} problem={{ cause: state.cause, canManage, pick: "GOOGLE" }} /> : <ChooseInConnections pick="GOOGLE" canManage={canManage}>No Search Console site chosen yet.</ChooseInConnections>}
       </PageSection>
     );
   }
   const stale = state.data.asked !== asked;
   return (
-    <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50")}>
+    <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50", reveal)}>
       <SearchSourceCards d={state.data} from={stale ? null : from} revenue={seesSales && state.data.branded ? <BrandedRevenue base={base} range={range} canManage={canManage} /> : null} />
     </div>
   );
@@ -45,8 +50,8 @@ export function SearchSourceCards({ d, from, revenue }: { d: SearchSourcesDto; f
   const all = b ? b.branded + b.nonBranded : 0;
   const row = (key: string, name: string, clicks: number) => ({ key, name, value: clicks, cells: [clicks.toLocaleString(), `${Math.round((clicks / all) * 100)}%`] });
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @min-[62rem]/site:grid-cols-2">
-      <PageSection id="website-branded" title="Branded traffic" description="Clicks from Google Search, from Search Console: people who searched for your brand, and everyone else.">
+    <div className={SOURCES_GRID}>
+      <PageSection {...BRANDED}>
         <SplitTable
           hideTitle title="Branded traffic" nameHead="Traffic type" columns={["Clicks", "Share"]}
           rows={b ? [row("branded", "Branded", b.branded), row("non-branded", "Non-branded", b.nonBranded)] : []}
@@ -59,7 +64,7 @@ export function SearchSourceCards({ d, from, revenue }: { d: SearchSourcesDto; f
         ) : null}
         {revenue}
       </PageSection>
-      <PageSection id="website-search-sources" title="Additional traffic sources" description="Clicks from Google outside its ordinary search results, from Search Console.">
+      <PageSection {...SOURCES}>
         <SplitTable hideTitle title="Additional traffic sources" nameHead="Source" columns={["Clicks"]} rows={d.sources.map((s) => ({ key: s.type, name: NAME[s.type], value: s.clicks, cells: [s.clicks.toLocaleString()] }))} empty="No clicks from other sources in these days." />
       </PageSection>
     </div>
@@ -78,10 +83,11 @@ function BrandedRevenue({ base, range, canManage }: { base: string; range: DateR
   const asked = `${from}:${to}`;
   const fetcher = useCallback(() => request<BrandedRevenueDto>(`${base}/search/branded-revenue?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked })), [base, from, to, asked]);
   const { state, reload } = useLoad(fetcher);
+  const reveal = useReveal(state.kind === "loading");
   if (state.kind === "forbidden") return null;
   return (
-    <div className={cn("mt-5 transition-opacity", state.kind === "ready" && state.data.asked !== asked && "opacity-50")}>
-      {state.kind === "loading" ? <ListSkeleton label="Loading revenue" rows={1} /> : state.kind === "error" ? <LoadError message={state.message} onRetry={reload} problem={{ cause: state.cause, canManage, pick: "GOOGLE" }} /> : <BrandedRevenueTable d={state.data} />}
+    <div className={cn("mt-5 transition-opacity", state.kind === "ready" && state.data.asked !== asked && "opacity-50", reveal)}>
+      {state.kind === "loading" ? <LoadingArea label="Loading revenue"><TableBars head={["Landed on", "Purchases", "Revenue"]} rows={3} share /></LoadingArea> : state.kind === "error" ? <LoadError message={state.message} onRetry={reload} problem={{ cause: state.cause, canManage, pick: "GOOGLE" }} /> : <BrandedRevenueTable d={state.data} />}
     </div>
   );
 }

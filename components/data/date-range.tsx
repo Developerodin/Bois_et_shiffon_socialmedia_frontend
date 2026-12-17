@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { Strip } from "@/components/data/report-bars";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
+import { Bar } from "@/components/ui/skeleton";
 import { addDays, PRESETS, presetRange, rangeDays, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
 import { SEARCH_RANGE_MAX_DAYS } from "@/shared";
@@ -19,6 +21,18 @@ function customProblem(from: string, to: string, end: string): string {
   if (to > end) return `The last day can be ${DAY.format(new Date(`${end}T00:00:00Z`))} at the latest.`;
   if (rangeDays({ from, to }) > SEARCH_RANGE_MAX_DAYS) return `Pick at most ${SEARCH_RANGE_MAX_DAYS} days.`;
   return "";
+}
+
+const CHOICES = [...PRESETS.map((n) => ({ value: String(n), label: n === 365 ? "12 months" : `${n} days` })), { value: "custom", label: "Custom" }];
+
+/** DateRangeFilter's place while the days aren't known yet: its own choices and a range as long, as bars. */
+export function DateRangeBars({ className }: { className?: string }) {
+  return (
+    <div className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1.5", className)}>
+      <Strip words={CHOICES.map((c) => c.label)} />
+      <span className="text-sm"><Bar>3 – 30 Nov 2026</Bar></span>
+    </div>
+  );
 }
 
 /** The shared filter: the last 7, 28 or 90 days or 12 months ending on `end` (presetEnd), or Custom: any days up to `end`, at most 366. `className`: how its rows sit (justify-end). */
@@ -58,7 +72,7 @@ export function DateRangeFilter({ range, end, onChange, className }: { range: Da
               name="date-range"
               value={custom ? "custom" : String(preset)}
               onChange={choose}
-              options={[...PRESETS.map((n) => ({ value: String(n), label: n === 365 ? "12 months" : `${n} days` })), { value: "custom", label: "Custom" }]}
+              options={CHOICES}
             />
           </div>
         </div>

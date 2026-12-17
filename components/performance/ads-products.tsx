@@ -7,6 +7,7 @@ import { CampaignSection } from "@/components/performance/campaign-section";
 import { STOCK } from "@/components/products/stock-words";
 import { Thumb } from "@/components/products/thumb";
 import { ListSkeleton } from "@/components/settings/shared";
+import { Bar } from "@/components/ui/skeleton";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import type { AdsCampaignProduct } from "@/shared";
 
@@ -37,7 +38,7 @@ export function CampaignProducts({ base, campaign }: { base: string; campaign: C
       notFound={NOT_READ}
       skeleton={
         <div className="flex flex-col gap-3">
-          <div aria-hidden className="h-8 w-40 animate-pulse rounded-full bg-border motion-reduce:animate-none" />
+          <Bar className="h-8 w-40 rounded-full" />
           <ListSkeleton label="Loading the campaign's products" rows={FIRST} rowClass="h-10" />
         </div>
       }

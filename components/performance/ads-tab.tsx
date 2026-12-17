@@ -16,10 +16,11 @@ import { campaignDays, firstSyncRunning, notSyncedFor, pct, syncLines, whole } f
 import { AdsCampaignTable } from "@/components/performance/ads-campaign-table";
 import { AdsBreakdownSections } from "@/components/performance/ads-breakdown";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
-import { PanelSkeleton } from "@/components/social/analytics/analytics-view";
+import { ReportSkeleton } from "@/components/performance/performance-skeletons";
+import { useReveal } from "@/components/ui/skeleton";
 import { AdsDaysSection, CampaignPeek, useCampaignParam } from "@/components/performance/ads-days-view";
 import { AD_WORDS } from "@/shared";
-import { COUNT_WORDS, TILE_ORDER, tileDelta, tileSets, tileValue, type TileKey, type TileSet } from "@/components/performance/ads-tiles";
+import { ADS_AVERAGES_NOTE, COUNT_WORDS, TILE_ORDER, tileDelta, tileSets, tileValue, type TileKey, type TileSet } from "@/components/performance/ads-tiles";
 import { brandApi, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
 import {
@@ -63,9 +64,6 @@ export function reportNote(summary: AdsSummaryDto): string | null {
   } else if (r.noRate.previous.length) parts.push("Some days of the period before have no euro rate, so the changes are hidden.");
   return parts.join(" ");
 }
-
-/** Owner Q3: the true averages (total ÷ total), not Looker's sums of daily averages. */
-export const ADS_AVERAGES_NOTE = "Averages are worked out from the totals, so they can differ from reports that add up daily averages.";
 
 /** How each tile writes its figure, and why it may have none. */
 const TILE: Record<TileKey, { format: (v: number, currency: string) => string; missing?: string }> = {
@@ -185,18 +183,20 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
     if (!loaded.campaigns.some((c) => c.platform === o.platform && c.accountId === o.accountId && c.campaignId === o.campaignId)) setFilter("all");
   }, [openKey, loaded, campaignParam.open]);
 
+  const reveal = useReveal(figures.kind === "loading" || list.kind === "loading");
+
   let body: ReactNode;
   const failed = [figures, list].find((s) => s.kind === "error");
   if (figures.kind === "forbidden" || list.kind === "forbidden") body = <EmptyState icon={Megaphone} title="You can't see ad results" description="Ask a workspace owner for access." />;
   else if (failed?.kind === "error") body = <LoadError message={failed.message} onRetry={reload} />;
-  else if (figures.kind !== "ready" || list.kind !== "ready") body = <PanelSkeleton count={5} line="ads" label="Loading ad results" />;
+  else if (figures.kind !== "ready" || list.kind !== "ready") body = <ReportSkeleton view={platform === "GOOGLE" ? "google-ads" : "ads"} />;
   else {
     // A range change keeps the last figures until the new ones land: dimmed and marked busy, never the new range's
     // label over the old figures at full ink (M6). Read against the figures' own range.
     const stale = [figures.data.range, list.data.range].some((r) => r.from !== from || r.to !== to) || list.data.filter !== filter;
     const tab = <AdsTabBody {...{ workspaceId, brandId, platform, sources, canManage, canSetBudgets, onSourceChanged, filter }} onFilter={setFilter} days={figures.data.range} data={{ ...figures.data, campaigns: list.data.campaigns }} onOpenCampaign={campaignParam.show} />;
     // Always the same wrapper: adding and removing it would mount the tab again, and its live Meta read with it.
-    body = <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50")}>{tab}</div>;
+    body = <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50", reveal)}>{tab}</div>;
   }
   return (
     <>
