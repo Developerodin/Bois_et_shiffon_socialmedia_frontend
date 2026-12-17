@@ -60,3 +60,8 @@ export const CHANNEL_ICON: Record<string, ChannelIcon> = {
   instagram: InstagramMark,
 };
 export const channelIcon = (v: string): ChannelIcon => CHANNEL_ICON[v] ?? FileText;
+
+/** A reel the person made for Facebook too (New post's tick box). Only Instagram publishes it so far. */
+export const forFacebookToo = (p: { brief?: unknown }): boolean => (p.brief as { alsoFacebook?: unknown } | null | undefined)?.alsoFacebook === true;
+/** A post's channel in words, with Facebook when it is meant for both. */
+export const channelText = (p: { channel: string; brief?: unknown }): string => `${CHANNEL_LABEL[p.channel] ?? p.channel}${forFacebookToo(p) ? " + FB" : ""}`;

@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { composeChoices, isWrittenChannel, postedByHand } from "@/lib/new-post";
+import { channelsFor, composeChoices, INSTAGRAM_AND_FACEBOOK, postedByHand } from "@/lib/new-post";
+import { toast } from "@/components/ui/toast";
 import { MediaManager, pictureSpec } from "@/components/workspace/post-editor/media-manager";
 import { emptyReelDraft, ReelPostFields, reelBody, reelDraftProblem, type ReelDraft } from "@/components/workspace/reel-post-fields";
 import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem, type YouTubeDraft } from "@/components/workspace/youtube-post-fields";
@@ -32,7 +33,8 @@ const rezone = (wall: string, from: string, to: string) => {
  * "New post" for people who can create content. Instagram posts and carousels: a product photo, a goal and a note,
  * then the Creator drafts it. Facebook, Pinterest, Threads, LinkedIn and X: the person writes it (within the channel's
  * limits, shared with the server) and it goes to the check. YouTube: the person picks a video (a Studio reel or an uploaded
- * clip) and writes its title and description; it goes to the check too. An Instagram Reel: a video they upload and its
+ * clip) and writes its title and description; it goes to the check too. Instagram and Facebook: the person writes one text,
+ * which becomes a post on each, approved and edited apart. An Instagram Reel: a video they upload and its
  * caption, straight to approval. A story points to where those are made.
  * With `open`/`onOpenChange` (the top bar's quick create) the caller opens it and no "New post" button shows.
  * The optional date and time field always shows, in the brand's zone (UTC when the brand has none), with the viewer's
@@ -64,6 +66,8 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const [error, setError] = useState("");
   // One id per opening: a double click or a retry after a dropped answer returns the same post instead of a second one.
   const [requestId, setRequestId] = useState("");
+  // The second post's, when one text makes two.
+  const [secondId, setSecondId] = useState("");
   const controlled = openProp !== undefined;
   const shown = controlled ? openProp : open;
   // The brand's zone (useBrandZone, UTC when unset), as the post panel's Date and time row. Until it is read, a typed
@@ -84,7 +88,11 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setReel(emptyReelDraft());
     setWhen(at ? rezone(at, atZone ?? zone, zone) : "");
     setError("");
+    newRequest();
+  }
+  function newRequest() {
     setRequestId(crypto.randomUUID());
+    setSecondId(crypto.randomUUID());
   }
   // Opened by the caller: start fresh, as the button does.
   useEffect(() => {
@@ -95,19 +103,22 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   if (!canCreate || !workspaceId || !brandId) return null;
 
   const choice = choices.find((c) => c.channel === channel) ?? choices[0]!;
-  const written = isWrittenChannel(choice.channel) ? choice.channel : null;
+  const both = choice.channel === INSTAGRAM_AND_FACEBOOK;
+  const targets = channelsFor(choice.channel, photos.length);
+  // Of two, the first is Instagram, the stricter one: the form counts and checks pictures by it.
+  const written = targets[0] ?? null;
   const pin = choice.channel === "PINTEREST_PIN";
-  const several = !!written && (pictureSpec(written)?.max ?? 0) > 1;
+  const several = both || (!!written && (pictureSpec(written)?.max ?? 0) > 1);
   const photo = photos[0] ?? null;
   const sent = several ? photos : photos.slice(0, 1);
-  const textMax = captionMaxFor(choice.channel);
+  const textMax = captionMaxFor(written ?? choice.channel);
   // The server's own check (shared/content-limits.ts): what still stops the post, said under the form.
   const yt = choice.kind === "youtube";
   const isReel = choice.kind === "reel";
   // A new post's date is from now on (the server refuses a past one); empty is fine (No date).
   const whenAt = when ? instantOf(when, zone) : null;
   const dateProblem = !when ? null : !zoneReady ? (bz.failed ? "Couldn't read the business's time zone. Close and try again, or leave the date empty." : "Reading the business's time zone…") : wallProblem(when, zone) ?? (whenAt && whenAt.getTime() > Date.now() ? null : "Pick a date and time from now on, or leave it empty.");
-  const problem = (uploading ? "Uploading the clip…" : yt ? youtubeDraftProblem(youtube) : isReel ? reelDraftProblem(reel) : written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: sent.length }) : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
+  const problem = (uploading ? "Uploading the clip…" : yt ? youtubeDraftProblem(youtube) : isReel ? reelDraftProblem(reel) : written ? targets.map((c) => writtenPostProblem(c, { text, pinTitle, pinLink, photos: sent.length })).find(Boolean) ?? null : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
   const creates = choice.kind === "ai" || choice.kind === "written" || yt || isReel;
 
   function change(next: boolean) {
@@ -128,12 +139,21 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
       : written
       ? { channel: written, text: text.trim(), ...(pin ? { pinTitle: pinTitle.trim(), ...(pinLink.trim() ? { pinLink: pinLink.trim() } : {}) } : {}), photoKeys: sent.map((p) => p.key), ...scheduledFor, requestId }
       : { channel: choice.channel, goal, product: { title: photo!.title.trim() || "Product", photoKey: photo!.key }, ...(direction.trim() ? { direction: direction.trim() } : {}), ...scheduledFor, requestId };
+    let saved = false;
     try {
-      const { id } = await request<{ id: string }>(`${base}/content`, { method: "POST", body: JSON.stringify(body) });
+      const send = (b: object) => request<{ id: string }>(`${base}/content`, { method: "POST", body: JSON.stringify(b) });
+      const { id } = await send(body);
+      if (both) {
+        // Each is its own request: a retry finds the one already made by its id and makes only the other.
+        saved = true;
+        await send({ ...body, channel: targets[1], requestId: secondId });
+        toast({ title: "Created 2 posts: Instagram and Facebook", detail: "Each has its own approval.", tone: "success" });
+      }
       change(false);
       onCreated(id);
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 429 ? "You've made 60 posts today. Try again tomorrow." : errorMessage(e, "Couldn't start the post. Try again."));
+      const why = e instanceof ApiError && e.status === 429 ? "You've made 60 posts today. Try again tomorrow." : errorMessage(e, "Couldn't start the post. Try again.");
+      setError(saved ? `The Instagram post is saved, the Facebook one isn't. Press Create posts again to add only that one. ${why}` : why);
     } finally {
       setBusy(false);
     }
@@ -177,12 +197,12 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
       <Dialog open={shown} onOpenChange={(o) => !busy && !uploading && change(o)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{choice.kind === "ai" ? "New product post" : choice.kind === "written" || yt ? `New ${choice.label} post` : `New ${choice.label}`}</DialogTitle>
+            <DialogTitle>{choice.kind === "ai" ? "New product post" : choice.kind === "written" || yt ? both ? "New post for Instagram and Facebook" : `New ${choice.label} post` : `New ${choice.label}`}</DialogTitle>
             <DialogDescription>
               {choice.kind === "ai"
                 ? "Pick a photo and what the post is for. We’ll draft it, then you review it."
                 : choice.kind === "written" || yt
-                  ? yt ? "Pick the video and write its title and description. It goes straight to approval; the quality check is optional." : "Write it here. It goes straight to approval; the quality check is optional."
+                  ? yt ? "Pick the video and write its title and description. It goes straight to approval; the quality check is optional." : both ? "Write it once. It makes a post on each, and each is approved and edited on its own." : "Write it here. It goes straight to approval; the quality check is optional."
                   : isReel ? "Write its caption and add your video, now or later. It goes straight to approval; the quality check is optional." : "This one is made in its own place."}
             </DialogDescription>
           </DialogHeader>
@@ -196,7 +216,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                   onChange={(e) => {
                     setChannel(e.target.value);
                     // New post's request ids are shared across channels: a new channel is a new request, never a retry.
-                    setRequestId(crypto.randomUUID());
+                    newRequest();
                     setError("");
                   }}
                   className={selectClass}
@@ -228,7 +248,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
             {yt && <YouTubePostFields base={base} value={youtube} onChange={setYouTube} reelsOn={reelsOn} onBusy={setUploading} />}
             {written && (
               <>
-                {postedByHand(written) && (
+                {!both && postedByHand(written) && (
                   <p className="rounded-lg bg-muted px-3 py-2 text-sm">
                     <span className="font-medium">Published by hand.</span> We can&rsquo;t post to {choice.label} for you: plan and approve it here, then post it on {choice.label} yourself and record it on the post.
                   </p>
@@ -260,8 +280,8 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 )}
                 {several ? (
                   <MediaManager
-                    channel={choice.channel} keys={photos.map((p) => p.key)} previews={Object.fromEntries(photos.map((p) => [p.key, p.url]))} workspaceId={workspaceId} brandId={brandId}
-                    note={photos.length ? null : <p className="text-xs text-muted-foreground">Optional. Pictures are posted in the order shown here.</p>}
+                    channel={both ? "INSTAGRAM_POST" : written} most={both ? 10 : undefined} keys={photos.map((p) => p.key)} previews={Object.fromEntries(photos.map((p) => [p.key, p.url]))} workspaceId={workspaceId} brandId={brandId}
+                    note={both ? <p className="text-xs text-muted-foreground">1 to 10 pictures, in the order shown here. With 2 or more, Instagram gets a carousel.</p> : photos.length ? null : <p className="text-xs text-muted-foreground">Optional. Pictures are posted in the order shown here.</p>}
                     onChange={(keys, op) => setPhotos(keys.map((key) => [...photos, ...((op.kind === "add" && op.photos) || [])].find((p) => p.key === key) ?? { key, url: "", title: "", kind: null }))}
                   />
                 ) : imageField}
@@ -284,7 +304,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
             {creates && (
               <Button type="button" disabled={!!problem || busy} aria-describedby={problem ? "new-post-problem" : undefined} onClick={() => void submit()}>
                 {busy && <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
-                {choice.kind === "ai" ? (busy ? "Drafting…" : "Draft post") : busy ? "Saving…" : "Create post"}
+                {choice.kind === "ai" ? (busy ? "Drafting…" : "Draft post") : busy ? "Saving…" : both ? "Create posts" : "Create post"}
               </Button>
             )}
           </DialogFooter>

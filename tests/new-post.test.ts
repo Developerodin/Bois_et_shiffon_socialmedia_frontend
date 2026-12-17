@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMPOSE_CHOICES, composeChoices, isWrittenChannel, postedByHand } from "@/lib/new-post";
+import { COMPOSE_CHOICES, composeChoices, INSTAGRAM_AND_FACEBOOK, isWrittenChannel, postedByHand } from "@/lib/new-post";
 import { draftPhotos } from "@/components/workspace/content-panels";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
 import { CHANNEL_IMAGES, NEW_POST_CHANNELS, writtenPostProblem } from "@/shared";
@@ -17,7 +17,9 @@ describe("composeChoices: what New post offers on a channel's calendar", () => {
     expect(channels("meta")[0]).toBe("INSTAGRAM_POST");
   });
   it("no filter, or one it doesn't know, offers everything, starting on an Instagram post as before", () => {
-    expect(channels()).toHaveLength(10);
+    expect(channels()).toHaveLength(11);
+    expect(channels()[2]).toBe(INSTAGRAM_AND_FACEBOOK);
+    expect(channels("INSTAGRAM_POST")).not.toContain(INSTAGRAM_AND_FACEBOOK);
     expect(channels("NOPE")).toEqual(channels());
     expect(channels()[0]).toBe("INSTAGRAM_POST");
   });

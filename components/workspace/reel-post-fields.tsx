@@ -8,14 +8,14 @@ import { cn } from "@/lib/utils";
 import { captionMaxFor, hashtagCount, hashtagLimitFor, REEL_POST_CHANNEL, reelPostProblem } from "@/shared";
 
 /** A reel as New post holds it: the uploaded, checked video (`key` names it to the server), null until added, and its caption. */
-export type ReelDraft = { video: { key: string; previewUrl: string; title: string } | null; caption: string };
-export const emptyReelDraft = (): ReelDraft => ({ video: null, caption: "" });
+export type ReelDraft = { video: { key: string; previewUrl: string; title: string } | null; caption: string; /** Meant for Facebook too, once the app can publish reels there. */ alsoFacebook: boolean };
+export const emptyReelDraft = (): ReelDraft => ({ video: null, caption: "", alsoFacebook: false });
 
 /** What still stops the reel (the server's own check, shared/content-limits.ts), or null. */
 export const reelDraftProblem = (d: ReelDraft) => reelPostProblem({ text: d.caption });
 
 /** The request body for POST content (the server's ReelPostInput). */
-export const reelBody = (d: ReelDraft) => ({ channel: REEL_POST_CHANNEL, text: d.caption.trim(), ...(d.video ? { videoKey: d.video.key } : {}) });
+export const reelBody = (d: ReelDraft) => ({ channel: REEL_POST_CHANNEL, text: d.caption.trim(), ...(d.video ? { videoKey: d.video.key } : {}), ...(d.alsoFacebook ? { alsoFacebook: true } : {}) });
 
 /** New post's Instagram Reel fields: its caption and a video the person uploads, now or later on the post. With Reels on, a link to make one there instead. */
 export function ReelPostFields({ base, value, onChange, reelsOn, onBusy, onLeave }: { base: string; value: ReelDraft; onChange: Dispatch<SetStateAction<ReelDraft>>; reelsOn: boolean; onBusy: (busy: boolean) => void; /** The Reels link was followed: close the dialog. */ onLeave: () => void }) {
@@ -51,6 +51,13 @@ export function ReelPostFields({ base, value, onChange, reelsOn, onBusy, onLeave
           </span>
         </span>
         <Textarea id="new-reel-caption" value={value.caption} onChange={(e) => set({ caption: e.target.value })} rows={6} aria-describedby="new-reel-caption-count" />
+      </div>
+      <div className="flex flex-col gap-1 text-sm">
+        <label className="flex min-h-11 w-fit items-center gap-2 sm:min-h-0">
+          <input type="checkbox" checked={value.alsoFacebook} onChange={(e) => set({ alsoFacebook: e.target.checked })} aria-describedby="new-reel-facebook" className="size-4 accent-primary" />
+          Also for Facebook
+        </label>
+        <p id="new-reel-facebook" className="text-xs text-muted-foreground">Marks this reel for both. For now it is published on Instagram only: Facebook Reels are coming.</p>
       </div>
     </>
   );

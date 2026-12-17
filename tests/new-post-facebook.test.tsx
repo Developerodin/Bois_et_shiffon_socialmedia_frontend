@@ -79,3 +79,50 @@ describe("New post: several pictures on Facebook", () => {
     expect((await create()).photoKeys).toEqual(["w/b/2.jpg", "w/b/3.jpg"]);
   });
 });
+
+describe("New post: Instagram and Facebook together", () => {
+  const both = () => {
+    open();
+    fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "INSTAGRAM_AND_FACEBOOK" } });
+    write();
+  };
+  const button = () => screen.getByRole("button", { name: "Create posts" }) as HTMLButtonElement;
+
+  it("needs a picture, then makes a post on each with the same text and picture", async () => {
+    both();
+    expect(button().disabled).toBe(true);
+    expect(screen.getByText("Instagram needs a picture.")).toBeTruthy();
+    add();
+    fireEvent.click(button());
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies.map((b) => b.channel)).toEqual(["INSTAGRAM_POST", "FACEBOOK_POST"]);
+    for (const b of bodies) expect(b).toMatchObject({ text: "Oak.", photoKeys: ["w/b/1.jpg"] });
+    expect(bodies[0]!.requestId).not.toBe(bodies[1]!.requestId);
+  });
+
+  it("two pictures: a carousel on Instagram", async () => {
+    both();
+    add(); add();
+    fireEvent.click(button());
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies.map((b) => b.channel)).toEqual(["INSTAGRAM_CAROUSEL", "FACEBOOK_POST"]);
+  });
+
+  it("the second one fails: it says which is saved, and a retry sends the same ids", async () => {
+    let fail = true;
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+      if (body) bodies.push(body);
+      const refuse = fail && body?.channel === "FACEBOOK_POST";
+      return new Response(JSON.stringify(refuse ? { title: "Busy" } : { id: "p" }), { status: refuse ? 500 : 201, headers: { "content-type": "application/json" } });
+    }));
+    both();
+    add();
+    fireEvent.click(button());
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Instagram post is saved, the Facebook one isn't/);
+    fail = false;
+    fireEvent.click(button());
+    await waitFor(() => expect(bodies).toHaveLength(4));
+    expect(bodies.slice(2).map((b) => b.requestId)).toEqual(bodies.slice(0, 2).map((b) => b.requestId));
+  });
+});

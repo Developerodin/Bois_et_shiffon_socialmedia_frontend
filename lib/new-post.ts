@@ -10,6 +10,13 @@ import { AI_POST_CHANNELS, REEL_POST_CHANNEL, VIDEO_POST_CHANNELS, WRITTEN_POST_
  * clip) and writes its title and description (the server's YouTubePostInput).
  */
 export type ComposeKind = "ai" | "written" | "reel" | "story" | "youtube";
+
+/** One text and its pictures as two posts, one for each (owner, 2026-12-17). Only offered without a channel filter. */
+export const INSTAGRAM_AND_FACEBOOK = "INSTAGRAM_AND_FACEBOOK";
+const BOTH: ComposeChoice = { channel: INSTAGRAM_AND_FACEBOOK, label: "Instagram and Facebook", kind: "written" };
+/** The channels a choice makes a post for: both, Instagram's a carousel from two pictures on, or its own. */
+export const channelsFor = (choice: string, pictures: number): WrittenPostChannel[] =>
+  choice === INSTAGRAM_AND_FACEBOOK ? [pictures > 1 ? "INSTAGRAM_CAROUSEL" : "INSTAGRAM_POST", "FACEBOOK_POST"] : isWrittenChannel(choice) ? [choice] : [];
 export type ComposeChoice = { channel: string; label: string; kind: ComposeKind };
 
 const kindOf = (channel: string): ComposeKind =>
@@ -28,13 +35,13 @@ export const COMPOSE_CHOICES: readonly ComposeChoice[] = [...AI_POST_CHANNELS, R
  * the dialog starts.
  */
 export function composeChoices(filter?: string): readonly ComposeChoice[] {
-  if (!filter) return COMPOSE_CHOICES;
+  if (!filter) return [...COMPOSE_CHOICES.slice(0, 2), BOTH, ...COMPOSE_CHOICES.slice(2)];
   const wanted = channelsOf(filter);
   const mine = COMPOSE_CHOICES.filter((c) => wanted.includes(c.channel));
   return mine.length ? mine : COMPOSE_CHOICES;
 }
 
-export const isWrittenChannel = (channel: string): channel is WrittenPostChannel => (WRITTEN_POST_CHANNELS as readonly string[]).includes(channel);
+export const isWrittenChannel = (channel: string): channel is (typeof WRITTEN_POST_CHANNELS)[number] => (WRITTEN_POST_CHANNELS as readonly string[]).includes(channel);
 
 /** No publishing API (LinkedIn, X): planned and approved here, posted by a person. */
 export const postedByHand = (channel: string): boolean => CHANNEL_PROVIDER[channel] === null;

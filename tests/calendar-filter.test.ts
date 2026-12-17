@@ -93,6 +93,11 @@ describe("filterItems", () => {
     expect(filterItems(stories, { need: "overdue" }, "me", now).map((i) => i.id)).toEqual(["s1"]);
   });
   it("keeps everything for owner me when me is unknown", () => expect(filterItems(items, { owner: "me" }, null, now).map((i) => i.id)).toEqual(["1", "2", "3", "4", "5"]));
+  it("a reel made for Facebook too shows under both", () => {
+    const reels = [item({ id: "r1", channel: "INSTAGRAM_REEL", brief: { alsoFacebook: true } }), item({ id: "r2", channel: "INSTAGRAM_REEL", brief: {} })];
+    const under = (channel: string) => filterItems(reels, { channel }, null, now).map((i) => i.id);
+    expect([under("INSTAGRAM_REEL"), under("FACEBOOK_POST"), under("PINTEREST_PIN")]).toEqual([["r1", "r2"], ["r1"], []]);
+  });
   it("combines filters", () => expect(ids({ channel: "INSTAGRAM_POST", owner: "none" })).toEqual(["3"]));
 });
 

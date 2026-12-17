@@ -1,5 +1,5 @@
 import { POST_STAGES, postStage, type PostStage } from "@/lib/agent-workflow";
-import { CHANNEL_LABEL } from "@/lib/post-labels";
+import { CHANNEL_LABEL, forFacebookToo } from "@/lib/post-labels";
 import { addDays, zoneDay } from "@/lib/zoned-time";
 import { CHANNEL_GROUPS, channelsOf, inNextWeek, isBlocked, isChannelGroup, isOverdue, MAX_FILTER_PRODUCTS, STATUS_GROUPS } from "@/shared";
 
@@ -28,6 +28,8 @@ export type CalendarItem = {
   /** Older servers omit it: undefined reads as unassigned. */
   owner?: { id: string; name: string | null } | null;
   latest: { check?: { overall: string } | null } | null;
+  /** Read for a reel meant for Facebook too (forFacebookToo): Facebook's filter keeps it. */
+  brief?: unknown;
   /** Catalogue products the post features; older servers omit it (read as none). */
   productIds?: string[];
   /** Made in the reels studio (its agent stages happen in Reels). */
@@ -71,7 +73,7 @@ export function ownerLabel(owner: CalendarItem["owner"]): string {
 export function filterItems<T extends CalendarItem>(items: T[], f: CalendarFilter, me: string | null, now: Date, zone?: string): T[] {
   return items.filter(
     (i) =>
-      (!f.channel || channelsOf(f.channel).includes(i.channel)) &&
+      (!f.channel || channelsOf(f.channel).includes(i.channel) || (forFacebookToo(i) && channelsOf(f.channel).includes("FACEBOOK_POST"))) &&
       (!f.status || (STATUS_GROUPS[f.status] as readonly string[]).includes(i.status)) &&
       (!f.campaignId || i.campaignId === f.campaignId) &&
       (f.owner !== "me" || !me || i.owner?.id === me) &&

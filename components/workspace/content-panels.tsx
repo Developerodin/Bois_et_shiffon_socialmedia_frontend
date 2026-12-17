@@ -68,7 +68,7 @@ import { BrandZoneNotice } from "@/components/shell/brand-zone-notice";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
 import { CalendarSkeleton, FramesLoading, ListFilterBars, MonthLegend, MonthLoading, offeredView, parseCalendarView, PostDrawerSkeleton, PreviewLoading, stripClass, ToolbarRowBars, TrackViewLoading, ViewLoading, VIEW_KEY, VIEW_LABEL, VIEW_SWITCH, viewsOffered, viewTab, type CalendarView } from "@/components/calendar/calendar-skeletons";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
-import { CHANNEL_LABEL, channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
+import { CHANNEL_LABEL, channelText, channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
 import { postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
 import { PostThumb, useStableSignedUrl } from "@/components/workspace/post-thumb";
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
@@ -1065,7 +1065,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
                       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 @min-[640px]/cal:grid-cols-[9rem_minmax(0,1fr)_fit-content(35%)_auto]">
                         <span className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
                           {time && <span className="shrink-0 tabular-nums">{time}</span>}
-                          <span className="min-w-0 flex-1 truncate">{CHANNEL_LABEL[i.channel] ?? i.channel}</span>
+                          <span className="min-w-0 flex-1 truncate">{channelText(i)}</span>
                           {yours && <span className="basis-full tabular-nums text-xs">{yours}</span>}
                         </span>
                         <span title={i.title} className="col-span-2 row-start-2 text-sm @min-[640px]/cal:col-span-1 @min-[640px]/cal:col-start-2 @min-[640px]/cal:row-start-1 @min-[640px]/cal:truncate">
@@ -1175,7 +1175,7 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
   const time = item.scheduledFor ? shortTime(item.scheduledFor, zones.brand) : null;
   // The card has room for the brand's time only: the viewer's own goes in the tooltip and accessible name.
   const yours = item.scheduledFor && time ? yourTime(item.scheduledFor, zones) : null;
-  const channel = CHANNEL_LABEL[item.channel] ?? item.channel;
+  const channel = channelText(item);
   const Icon = channelIcon(item.channel);
   const status = statusText(item); // once per card: the tooltip and the accessible name both use it
   const d = postCardDetails(item, accounts, useFeatureOn("multi-account"));
@@ -1255,7 +1255,7 @@ function DayPosts({ posts, accounts, onPick, zones, previewOn = false }: { posts
             meta={
               <>
                 {time && <span className="tabular-nums">{time} &middot; </span>}
-                {[CHANNEL_LABEL[i.channel] ?? i.channel, productLabel(i.products), stageHint(i), postCardLine({ ...details, format: null }), pictureState(i.channel, CHANNEL_PROVIDER[i.channel] ?? null, i.latest?.body.photoKeys)].filter(Boolean).join(" · ")}
+                {[channelText(i), productLabel(i.products), stageHint(i), postCardLine({ ...details, format: null }), pictureState(i.channel, CHANNEL_PROVIDER[i.channel] ?? null, i.latest?.body.photoKeys)].filter(Boolean).join(" · ")}
               </>
             }
             status={<PostStatus item={i} />}
@@ -1605,7 +1605,7 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
   return (
     <DraftCard
       label="Story frames"
-      kind={CHANNEL_LABEL[item.channel] ?? item.channel}
+      kind={channelText(item)}
       title={
         <h2 id="story-h" data-review tabIndex={-1} className="scroll-mt-12 text-feature focus-visible:outline-none">
           Story {item.latest ? `v${item.latest.version}` : ""}
