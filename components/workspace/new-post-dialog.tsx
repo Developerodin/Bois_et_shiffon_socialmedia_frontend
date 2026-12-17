@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { composeChoices, isWrittenChannel, postedByHand } from "@/lib/new-post";
+import { MediaManager, pictureSpec } from "@/components/workspace/post-editor/media-manager";
 import { emptyReelDraft, ReelPostFields, reelBody, reelDraftProblem, type ReelDraft } from "@/components/workspace/reel-post-fields";
 import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem, type YouTubeDraft } from "@/components/workspace/youtube-post-fields";
 import { workspaceIdOf } from "@/lib/plan-credits";
@@ -49,7 +50,8 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const [picking, setPicking] = useState(false);
   const [channel, setChannel] = useState(startChannel);
   const [goal, setGoal] = useState<ContentGoal>("newArrival");
-  const [photo, setPhoto] = useState<LibraryPhoto | null>(null);
+  // In posting order. A channel that takes one image uses the first; the others stay for a change back.
+  const [photos, setPhotos] = useState<LibraryPhoto[]>([]);
   const [direction, setDirection] = useState("");
   const [text, setText] = useState("");
   const [pinTitle, setPinTitle] = useState("");
@@ -73,7 +75,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   function reset() {
     setChannel(startChannel);
     setGoal("newArrival");
-    setPhoto(null);
+    setPhotos([]);
     setDirection("");
     setText("");
     setPinTitle("");
@@ -95,6 +97,9 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const choice = choices.find((c) => c.channel === channel) ?? choices[0]!;
   const written = isWrittenChannel(choice.channel) ? choice.channel : null;
   const pin = choice.channel === "PINTEREST_PIN";
+  const several = !!written && (pictureSpec(written)?.max ?? 0) > 1;
+  const photo = photos[0] ?? null;
+  const sent = several ? photos : photos.slice(0, 1);
   const textMax = captionMaxFor(choice.channel);
   // The server's own check (shared/content-limits.ts): what still stops the post, said under the form.
   const yt = choice.kind === "youtube";
@@ -102,7 +107,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   // A new post's date is from now on (the server refuses a past one); empty is fine (No date).
   const whenAt = when ? instantOf(when, zone) : null;
   const dateProblem = !when ? null : !zoneReady ? (bz.failed ? "Couldn't read the business's time zone. Close and try again, or leave the date empty." : "Reading the business's time zone…") : wallProblem(when, zone) ?? (whenAt && whenAt.getTime() > Date.now() ? null : "Pick a date and time from now on, or leave it empty.");
-  const problem = (uploading ? "Uploading the clip…" : yt ? youtubeDraftProblem(youtube) : isReel ? reelDraftProblem(reel) : written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: photo ? 1 : 0 }) : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
+  const problem = (uploading ? "Uploading the clip…" : yt ? youtubeDraftProblem(youtube) : isReel ? reelDraftProblem(reel) : written ? writtenPostProblem(written, { text, pinTitle, pinLink, photos: sent.length }) : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
   const creates = choice.kind === "ai" || choice.kind === "written" || yt || isReel;
 
   function change(next: boolean) {
@@ -121,7 +126,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
       : isReel
       ? { ...reelBody(reel), ...scheduledFor, requestId }
       : written
-      ? { channel: written, text: text.trim(), ...(pin ? { pinTitle: pinTitle.trim(), ...(pinLink.trim() ? { pinLink: pinLink.trim() } : {}) } : {}), photoKeys: photo ? [photo.key] : [], ...scheduledFor, requestId }
+      ? { channel: written, text: text.trim(), ...(pin ? { pinTitle: pinTitle.trim(), ...(pinLink.trim() ? { pinLink: pinLink.trim() } : {}) } : {}), photoKeys: sent.map((p) => p.key), ...scheduledFor, requestId }
       : { channel: choice.channel, goal, product: { title: photo!.title.trim() || "Product", photoKey: photo!.key }, ...(direction.trim() ? { direction: direction.trim() } : {}), ...scheduledFor, requestId };
     try {
       const { id } = await request<{ id: string }>(`${base}/content`, { method: "POST", body: JSON.stringify(body) });
@@ -152,11 +157,12 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
           {photo ? "Change" : "Choose"} {choice.kind === "ai" ? "photo" : "image"}
         </Button>
         {photo && written && !pin && (
-          <Button type="button" size="sm" variant="ghost" onClick={() => setPhoto(null)}>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setPhotos(photos.slice(1))}>
             Remove
           </Button>
         )}
       </div>
+      {photos.length > 1 && <p className="text-xs font-normal text-muted-foreground">Only the first of your {photos.length} pictures is used here.</p>}
     </div>
   );
 
@@ -252,7 +258,13 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                     <p id="pin-link-help" className="text-xs font-normal text-muted-foreground">Leave empty to lead to the brand&rsquo;s website. The board is planned on the post or chosen when it&rsquo;s scheduled.</p>
                   </div>
                 )}
-                {imageField}
+                {several ? (
+                  <MediaManager
+                    channel={choice.channel} keys={photos.map((p) => p.key)} previews={Object.fromEntries(photos.map((p) => [p.key, p.url]))} workspaceId={workspaceId} brandId={brandId}
+                    note={photos.length ? null : <p className="text-xs text-muted-foreground">Optional. Pictures are posted in the order shown here.</p>}
+                    onChange={(keys, op) => setPhotos(keys.map((key) => photos.find((p) => p.key === key) ?? { key, url: (op.kind === "add" && op.url) || "", title: (op.kind === "add" && op.title) || "", kind: null }))}
+                  />
+                ) : imageField}
               </>
             )}
             {creates && (
@@ -278,7 +290,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <LibraryPicker workspaceId={workspaceId} brandId={brandId} open={picking} onOpenChange={setPicking} selectedKey={photo?.key ?? null} canUpload title={choice.kind === "ai" ? "Choose the product photo" : "Choose the image"} onUse={setPhoto} />
+      <LibraryPicker workspaceId={workspaceId} brandId={brandId} open={picking} onOpenChange={setPicking} selectedKey={photo?.key ?? null} canUpload title={choice.kind === "ai" ? "Choose the product photo" : "Choose the image"} onUse={(p) => setPhotos([p, ...photos.slice(1).filter((x) => x.key !== p.key)])} />
     </>
   );
 }

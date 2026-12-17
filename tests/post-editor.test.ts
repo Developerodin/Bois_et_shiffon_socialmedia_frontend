@@ -19,7 +19,7 @@ describe("the full-page editor's form, per channel", () => {
     ["INSTAGRAM_POST", ["Caption", "Hook", "alt text"], ["Slides", "Script", "Pin title", "Video title"]],
     ["INSTAGRAM_CAROUSEL", ["Caption", "Slides", "alt text"], ["Script", "Pin title"]],
     ["INSTAGRAM_REEL", ["Caption", "Script"], ["Slides", "Pin title", "Add from library"]],
-    ["FACEBOOK_POST", ["Caption", "at most one picture"], ["Slides", "Pin title", "alt text"]],
+    ["FACEBOOK_POST", ["Caption", "up to 10 pictures", "(0 of 10)"], ["Slides", "Pin title", "alt text"]],
     ["PINTEREST_PIN", ["Pin title", "Description", "Leads to https://shop.example/oak"], ["Hook", "Slides"]],
     ["THREADS_POST", ["Caption", "alt text"], ["Hook", "Pin title"]],
     ["LINKEDIN_POST", ["Caption", "Posted by hand"], ["Pin title", "alt text"]],
@@ -108,7 +108,8 @@ describe("the full page's pictures (MediaManager)", () => {
     expect(picturesProblem("INSTAGRAM_POST", ["a.jpg", "b.jpg"], ["a.jpg", "b.jpg", "c.jpg"])).toBeNull();
     expect(picturesProblem("INSTAGRAM_CAROUSEL", ["b.jpg", "a.jpg"], ["a.jpg", "b.jpg"])).toBeNull();
     expect(picturesProblem("INSTAGRAM_CAROUSEL", ["a.jpg", "n.png"], ["a.jpg"])).toMatch(/JPEG/);
-    expect(picturesProblem("FACEBOOK_POST", ["n.png"], [])).toBeNull();
+    expect(picturesProblem("FACEBOOK_POST", ["n.png", "a.jpg"], [])).toBeNull();
+    expect(picturesProblem("FACEBOOK_POST", Array.from({ length: 11 }, (_, n) => `${n}.jpg`), [])).toMatch(/posts 10 pictures at most/);
     expect(picturesProblem("INSTAGRAM_REEL", ["a.jpg", "b.jpg"], [])).toBeNull();
   });
   it("moves and removes, taking a carousel's slide note with its picture", () => {

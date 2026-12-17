@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { CHANNEL_SPEC, type SpecChannel } from "@/shared";
 
 /** A change to the pictures, so the editor can move a carousel's slide notes with their pictures (they pair by position). */
-export type PictureOp = { kind: "move"; from: number; to: number } | { kind: "remove"; at: number } | { kind: "add"; /** The picture's signed link, for as long as the editor is open. */ url?: string };
+export type PictureOp = { kind: "move"; from: number; to: number } | { kind: "remove"; at: number } | { kind: "add"; /** The picture's signed link, for as long as the editor is open. */ url?: string; /** Its name in the library. */ title?: string };
 
 /** The channel's pictures as CHANNEL_SPEC says it posts them, or null when it posts none (reels, stories, YouTube). */
 export function pictureSpec(channel: string) {
@@ -126,7 +126,7 @@ export function MediaManager({ channel, keys, previews, onChange, workspaceId, b
         title="Add a picture"
         onUse={(photo) => {
           if (keys.includes(photo.key)) return;
-          onChange([...keys, photo.key], { kind: "add", url: photo.url });
+          onChange([...keys, photo.key], { kind: "add", url: photo.url, title: photo.title });
         }}
       />
     </section>

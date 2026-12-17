@@ -7,20 +7,29 @@ import { Avatar, Expandable, Linked, PLATFORM_FONT } from "@/components/workspac
 import type { MockProps } from "@/components/workspace/post-preview/types";
 
 /**
- * A Facebook Page post: the Page's avatar and name, the text (See more past about five lines), then its one picture or
- * nothing (a text post). No link card: the publisher sends no link field (the photo's caption or the feed message only).
+ * A Facebook Page post: the Page's avatar and name, the text (See more past about five lines), then its pictures in
+ * order, one at a time with arrows and "n/total" (Facebook's own feed lays several out as a grid), or nothing (a text
+ * post). No link card: the publisher sends no link field (the photo's caption or the feed message only).
  * Like, Comment and Share as labels, with no counts.
  */
 export function FacebookPost({ view, name, device, failed, onFailed, nonce }: MockProps) {
   const f = view.fields.platform === "facebook" ? view.fields : null;
-  const picture = f?.picture ? view.pictures.find((p) => p.key === f.picture) ?? { key: f.picture, url: null } : null;
-  // The picture's own shape, kept between 4:5 and 1.91:1 as the feed shows it.
+  // An older server sends only the first one (`picture`).
+  const pictures = (f?.pictures ?? (f?.picture ? [f.picture] : [])).map((key) => view.pictures.find((p) => p.key === key) ?? { key, url: null });
+  const total = pictures.length;
+  const [at, setAt] = useState(0);
+  const index = Math.min(at, Math.max(0, total - 1));
+  // The first picture's own shape, kept between 4:5 and 1.91:1 as the feed shows it.
   const [ratio, setRatio] = useState(1.25);
   // Expanded with a picture: Facebook's photo viewer on desktop, the picture on dark at the left and the post at the
   // right. A text post has no viewer: it shows as in the feed, wider.
-  const viewer = device === "expanded" && !!picture;
-  const stage = picture && (
-    <PictureStage nonce={nonce} pictures={[picture]} at={0} onAt={() => undefined} failed={failed} onFailed={onFailed} frame="w-full bg-neutral-100" frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label="Facebook picture" onLoad={(_k, w, h) => w && h && setRatio(Math.min(1.91, Math.max(0.8, w / h)))} />
+  const viewer = device === "expanded" && total > 0;
+  const stage = total > 0 && (
+    <PictureStage
+      nonce={nonce} pictures={pictures} at={index} onAt={setAt} failed={failed} onFailed={onFailed} frame="w-full bg-neutral-100" frameStyle={{ aspectRatio: String(ratio) }} controls="overlay" label={total > 1 ? "Facebook pictures" : "Facebook picture"}
+      onLoad={(key, w, h) => key === pictures[0]?.key && w && h && setRatio(Math.min(1.91, Math.max(0.8, w / h)))}
+      overlay={total > 1 ? <span className="absolute right-3 top-3 rounded-full bg-neutral-900/70 px-2 py-0.5 text-xs font-medium tabular-nums text-white">{index + 1}/{total}</span> : null}
+    />
   );
   const head = (
       <div className="flex items-center gap-2.5 px-4 pt-3">
