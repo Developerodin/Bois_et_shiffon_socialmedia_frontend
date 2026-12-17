@@ -4,10 +4,13 @@ import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "rea
 import { ArrowRight, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useReveal } from "@/components/ui/skeleton";
 import { errorMessage } from "@/components/settings/api";
-import { ListSkeleton, LoadError } from "@/components/settings/shared";
+import { LoadError } from "@/components/settings/shared";
+import { cn } from "@/lib/utils";
 import { libraryPhotos, siteLabel, type LibraryPhoto } from "@/shared";
 import { initialSource, libraryApi, pickUploads, withFallback } from "./api";
+import { PickerLoading } from "./library-skeleton";
 import { PhotoGrid, SourceSwitch, type Source } from "./photo-grid";
 import { PhotoFileInput, StatusLines } from "./upload-parts";
 import { useBrandLook } from "./use-brand-look";
@@ -56,6 +59,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
   // The upload's own answer, so the photo can be used even if the library can't be read back (it won't refetch for 50 min).
   const [uploaded, setUploaded] = useState<LibraryPhoto | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const reveal = useReveal(!view);
 
   const source = picked ?? initialSource(lib, selectedKey ?? undefined);
   const uploads = withFallback(lib.uploads, uploaded);
@@ -110,9 +114,9 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
       </DialogHeader>
 
       {!view ? (
-        failed ? <LoadError message="Couldn't load your photos." onRetry={() => void reload()} /> : <ListSkeleton label="Loading photos" />
+        failed ? <LoadError message="Couldn't load your photos." onRetry={() => void reload()} /> : <PickerLoading />
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className={cn("flex flex-col gap-4", reveal)}>
           <SourceSwitch name="picker-source" value={source} counts={{ website: lib.website.length, uploads: uploads.length }} onChange={setPicked} />
           {source === "website" && view.website ? (
             <p className="flex flex-wrap items-center gap-2 text-sm">

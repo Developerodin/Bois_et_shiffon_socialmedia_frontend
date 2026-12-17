@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { CaptionCue, ReelDetail } from "@/shared";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { PreviewFrame } from "@/components/ui/preview-frame";
+import { useReveal } from "@/components/ui/skeleton";
 import { StepsRail } from "@/components/ui/steps-rail";
 import { ListSkeleton, LoadError } from "@/components/settings/shared";
+import { cn } from "@/lib/utils";
 import { STEP_LABELS } from "./labels";
 import { PlanStep, usePlanChat } from "./plan-step";
 import { PhotosStep } from "./photos-step";
@@ -18,6 +19,7 @@ import { PresenterStep } from "./presenter-step";
 import { ScriptStep } from "./script-step";
 import { useReelSave } from "./use-reel-save";
 import { BUILT_STEPS, reelHref, renderNews, rendering, stepFrom, stepState, toWebVtt, type ReelStep } from "./reel";
+import { BackLink, PREVIEW_PLACE, REEL_COLUMNS, ReelSkeleton } from "./reels-skeletons";
 import { ReviewStep } from "./review-step";
 import { StoryboardStep } from "./storyboard-step";
 import { VideoStep } from "./video-step";
@@ -25,18 +27,6 @@ import { useReel, useReelOptions } from "./use-reels";
 
 // Loaded when the step opens: the release panel stays out of the page's first load.
 const PublishStep = dynamic(() => import("./publish-step").then((m) => m.PublishStep), { ssr: false, loading: () => <ListSkeleton label="Loading publishing" /> });
-
-function BackLink() {
-  return (
-    <Link
-      href="/reels"
-      className="inline-flex items-center gap-1 self-start rounded-full text-sm text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      Back to reels
-    </Link>
-  );
-}
 
 /** The cues as a WebVTT `blob:` link for the preview's captions track, revoked when the cues change and on unmount. */
 function useCaptionsUrl(cues: CaptionCue[] | null | undefined): string | undefined {
@@ -90,6 +80,7 @@ export function ReelPage({ workspaceId, brandId, reelId, step: stepParam, perms 
     publish: perms.includes("publish.execute"),
   }), [perms]);
   const canCreate = can.create;
+  const reveal = useReveal(!detail);
   const captionsUrl = useCaptionsUrl(detail?.captions);
 
   // Stable while the reel and brand stay, so `go` can go to memoised steps (the plan chat re-renders this page per frame).
@@ -127,7 +118,7 @@ export function ReelPage({ workspaceId, brandId, reelId, step: stepParam, perms 
       <div className="flex flex-col gap-5">
         <BackLink />
         <PageHeader title="Reel" />
-        {failed ? <LoadError message="Couldn't load this reel." onRetry={() => void reload()} /> : <ListSkeleton label="Loading reel" />}
+        {failed ? <LoadError message="Couldn't load this reel." onRetry={() => void reload()} /> : <ReelSkeleton step={stepParam} />}
       </div>
     );
   }
@@ -153,7 +144,7 @@ export function ReelPage({ workspaceId, brandId, reelId, step: stepParam, perms 
       <p aria-live="polite" className={ended && step !== "video" ? "text-sm font-medium" : "sr-only"}>{ended}</p>
 
       {/* lg: rail | editor | preview. md–lg: rail | editor, the preview under the editor. Below md: menu, editor, preview. */}
-      <div className="grid items-start gap-6 md:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-[12rem_minmax(0,1fr)_minmax(0,20rem)]">
+      <div className={cn(REEL_COLUMNS, reveal)}>
         <StepsRail label="Reel steps" steps={steps} current={step} replace />
 
         <section aria-labelledby="reel-step" className="flex min-w-0 flex-col gap-4">
@@ -206,7 +197,7 @@ export function ReelPage({ workspaceId, brandId, reelId, step: stepParam, perms 
           ) : null}
         </section>
 
-        <section id="reel-preview" tabIndex={-1} aria-label="Preview" className="min-w-0 focus-visible:outline-none md:col-start-2 lg:col-start-3 lg:row-start-1">
+        <section id="reel-preview" tabIndex={-1} aria-label="Preview" className={PREVIEW_PLACE}>
           <PreviewFrame
             photoUrl={shown ? detail.photoUrls[shown.photoKey] : undefined}
             videoUrl={showVideo ? (detail.videoUrl ?? undefined) : undefined}

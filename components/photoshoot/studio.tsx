@@ -14,14 +14,10 @@ import { withPrice } from "@/lib/plan-credits";
 import { CurrentShoot } from "./current-shoot";
 import { FashionSetup } from "./fashion-setup";
 import { PastShoots } from "./past-shoots";
+import { KINDS, STUDIO_COLUMNS, THIS_SHOOT, THIS_SHOOT_EMPTY } from "./photoshoot-skeletons";
 import { PRESS_COOLDOWN_MS, isRepeatClick, pressAndShow, pressErrorText } from "./press";
 import { ProductSetup } from "./product-setup";
 import { DEFAULT_FASHION, DEFAULT_PRODUCT, generateBlocker, toRequest, type ShootKind } from "./shoot";
-
-const KINDS = [
-  { value: "product", label: "Product" },
-  { value: "fashion", label: "Fashion" },
-] as const;
 
 /**
  * The photoshoot studio: the setup for a product or a fashion shoot, the shoot just started, and past shoots.
@@ -104,7 +100,7 @@ export function Studio({ workspaceId, brandId, canCreate, canUpload, initialShoo
       {canCreate ? (
         <>
           <SegmentedRadios label="Kind of photoshoot" name="shoot-kind" value={kind} onChange={setKind} options={KINDS} />
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className={STUDIO_COLUMNS}>
             <PageSection id="setup" title="Setup">
               <div className="flex flex-col gap-6">
                 {kind === "product" ? (
@@ -136,7 +132,7 @@ export function Studio({ workspaceId, brandId, canCreate, canUpload, initialShoo
               </div>
             </PageSection>
             <div className="flex flex-col gap-3">
-              <PageSection id="this-shoot" title="This shoot" description={currentId ? undefined : "Your photos appear here after you generate."} />
+              <PageSection {...THIS_SHOOT} description={currentId ? undefined : THIS_SHOOT_EMPTY} />
               {current}
             </div>
           </div>
@@ -145,7 +141,7 @@ export function Studio({ workspaceId, brandId, canCreate, canUpload, initialShoo
         <>
           {current ? (
             <div className="flex flex-col gap-3">
-              <PageSection id="this-shoot" title="This shoot" />
+              <PageSection {...THIS_SHOOT} />
               {current}
             </div>
           ) : null}

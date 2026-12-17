@@ -4,13 +4,11 @@ import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { focusSectionHeading, PageSection } from "@/components/ui/page-section";
-import { ToggleChip } from "@/components/ui/toggle-chip";
 import { errorMessage } from "@/components/settings/api";
-import { MAX_COLORS, TONE_GROUPS, type BrandAssetsView, type Tone } from "@/shared";
+import { MAX_COLORS, type BrandAssetsView, type Tone } from "@/shared";
 import { libraryApi } from "./api";
 import { ColorDialog } from "./color-dialog";
-
-const GROUP_LABEL = { feel: "Feel", style: "Style", positioning: "Positioning" } as const;
+import { SWATCH, ToneChips } from "./library-skeleton";
 
 type Props = { workspaceId: string; brandId: string; view: BrandAssetsView; canEdit: boolean; set: (view: BrandAssetsView) => void };
 
@@ -102,7 +100,6 @@ export function BrandLook({ workspaceId, brandId, view, canEdit, set }: Props) {
                     <span className="font-mono text-xs">{hex}</span>
                   </>
                 );
-                const box = "flex min-w-20 flex-col items-center gap-2 rounded-inset border border-border px-3 py-3";
                 return (
                   // Keyed by place, so an edited swatch stays the same element and focus can return to it.
                   <li key={i}>
@@ -111,12 +108,12 @@ export function BrandLook({ workspaceId, brandId, view, canEdit, set }: Props) {
                         type="button"
                         aria-label={`Edit colour ${hex}`}
                         onClick={() => openEditor(i)}
-                        className={`${box} transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+                        className={`${SWATCH} transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
                       >
                         {swatch}
                       </button>
                     ) : (
-                      <div className={box}>{swatch}</div>
+                      <div className={SWATCH}>{swatch}</div>
                     )}
                   </li>
                 );
@@ -145,18 +142,7 @@ export function BrandLook({ workspaceId, brandId, view, canEdit, set }: Props) {
 
       <PageSection id="tone" title="Creative tone">
         <div className="flex flex-col gap-4">
-          {TONE_GROUPS.map((group) => (
-            <fieldset key={group.key} disabled={!canEdit || saving} className="flex flex-col gap-2">
-              <legend className="mb-2 text-xs text-muted-foreground">{GROUP_LABEL[group.key]}</legend>
-              <div className="flex flex-wrap gap-2">
-                {group.tones.map((tone) => (
-                  <ToggleChip key={tone} checked={tones.includes(tone)} onChange={() => toggle(tone)}>
-                    {tone}
-                  </ToggleChip>
-                ))}
-              </div>
-            </fieldset>
-          ))}
+          <ToneChips tones={tones} disabled={!canEdit || saving} onToggle={toggle} />
           {/* Always mounted so screen readers hear each change; empty lines take no height. */}
           <div>
             <p aria-live="polite" className="text-sm text-muted-foreground">{picked?.length === 0 ? "Pick at least one tone." : status}</p>

@@ -5,6 +5,7 @@ import { Check, Images, Loader2, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import type { LibraryPhoto } from "@/shared";
+import { PHOTO_GRID } from "./library-skeleton";
 
 export type Source = "website" | "uploads";
 
@@ -24,8 +25,6 @@ export function SourceSwitch({ name, value, counts, onChange }: { name: string; 
   );
 }
 
-const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4";
-
 type Props = { photos: LibraryPhoto[]; label: string; empty: { title: string; body: string } } & (
   | { mode: "browse"; onRemove?: (p: LibraryPhoto) => void; busyKey?: string | null }
   | { mode: "pick"; name: string; selected: string | null; onSelect: (key: string) => void }
@@ -41,7 +40,7 @@ export const PhotoGrid = memo(function PhotoGrid(props: Props) {
     return (
       <fieldset>
         <legend className="sr-only">{label}</legend>
-        <div className={GRID}>
+        <div className={PHOTO_GRID}>
           {photos.map((p) => (
             // Chosen: the border and the check; the ring is for keyboard focus only (primary and ring are one colour).
             <label
@@ -68,7 +67,7 @@ export const PhotoGrid = memo(function PhotoGrid(props: Props) {
 
   const { onRemove, busyKey = null } = props;
   return (
-    <ul aria-label={label} className={GRID}>
+    <ul aria-label={label} className={PHOTO_GRID}>
       {photos.map((p) => (
         <li key={p.key}>
           <figure>

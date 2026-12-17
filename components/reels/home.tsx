@@ -8,6 +8,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
+import { useReveal } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/settings/shared";
 import { useBrandLook } from "@/components/library/use-brand-look";
 import { usePlan } from "@/components/shell/use-plan-credits";
@@ -15,11 +16,13 @@ import { fetchShared } from "@/components/workspace/use-job";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { openPaywall } from "@/lib/paywall";
 import { navFor } from "@/lib/nav";
+import { cn } from "@/lib/utils";
 import { reelOptionsUrl, reelsApi, reelsUrl } from "./api";
 import { PLAN_REFUSAL, TEMPLATE_LABELS, presenterState } from "./labels";
 import { TOO_LONG, type CreateBody } from "./plan-stream";
 import { pressLabel, usePaidPress } from "./paid-press";
 import { optionBusy, starters } from "./reel";
+import { HOME_COLUMNS, PresentersLoading, TEMPLATE_GRID, TemplatesLoading } from "./reels-skeletons";
 import { StartCard } from "./start-card";
 import { useReelIdeas, useReelOptions, usePresenterRemove } from "./use-reels";
 import { useReelStream } from "./use-reel-stream";
@@ -77,7 +80,7 @@ export function ReelsHome({ workspaceId, brandId, canCreate, canPublish }: { wor
       ) : null}
       {canCreate ? null : <p className="text-sm text-muted-foreground">Your role can view reels but not make them.</p>}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className={HOME_COLUMNS}>
         {canCreate ? (
           <StartCard
             starters={starterList}
@@ -111,7 +114,9 @@ function SideColumn({ workspaceId, brandId, canCreate, sending, onUse }: {
   sending: boolean;
   onUse: (templateId: string) => void;
 }) {
-  const { data, reload } = useReelOptions(workspaceId, brandId);
+  const { data, failed, reload } = useReelOptions(workspaceId, brandId);
+  const loading = !data && !failed;
+  const reveal = useReveal(loading);
   const { removing, error: removeError, remove } = usePresenterRemove(workspaceId, brandId, reload);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMounted, setDialogMounted] = useState(false);
@@ -125,8 +130,9 @@ function SideColumn({ workspaceId, brandId, canCreate, sending, onUse }: {
   return (
     <div className="flex flex-col gap-6">
       <PageSection id="presenters" title="Presenters" description={data && presenters.length === 0 ? "No presenters yet." : undefined}>
+        {loading ? <PresentersLoading create={canCreate} /> : null}
         {presenters.length > 0 ? (
-          <ul className="flex flex-col gap-2">
+          <ul className={cn("flex flex-col gap-2", reveal)}>
             {presenters.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 text-sm">
                 <span className="min-w-0 truncate font-medium">{p.name}</span>
@@ -169,8 +175,9 @@ function SideColumn({ workspaceId, brandId, canCreate, sending, onUse }: {
       </PageSection>
 
       <PageSection id="templates" title="Templates">
+        {loading ? <TemplatesLoading create={canCreate} /> : null}
         {templates.length > 0 ? (
-          <ul className="grid grid-cols-2 gap-3">
+          <ul className={cn(TEMPLATE_GRID, reveal)}>
             {templates.map((t) => (
               <li key={t.id}>
                 <TemplateCard workspaceId={workspaceId} brandId={brandId} options={data} template={t} playing={playing === t.id} onPreview={() => setPlaying(t.id)} canUse={canCreate} disabled={sending} onUse={() => onUse(t.id)} />

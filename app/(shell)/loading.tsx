@@ -4,6 +4,9 @@ import { usePathname } from "next/navigation";
 import { AgentsLoading } from "@/components/agents/agents-skeleton";
 import { ReportLoading, UrlHistoryLoading } from "@/components/performance/performance-skeletons";
 import { CalendarLoading } from "@/components/calendar/calendar-skeletons";
+import { LibraryLoading } from "@/components/library/library-skeleton";
+import { PhotoshootLoading } from "@/components/photoshoot/photoshoot-skeletons";
+import { ReelsLoading } from "@/components/reels/reels-skeletons";
 import { SettingsLoading } from "@/components/settings/settings-skeletons";
 import { AnalyticsLoading } from "@/components/social/analytics/analytics-skeletons";
 import { SocialLoading } from "@/components/social/social-skeletons";
@@ -30,6 +33,9 @@ export default function Loading() {
   if (pathname === "/tasks") return <TasksLoading />;
   if (pathname === "/projects" || pathname.startsWith("/projects/")) return <ProjectsLoading />;
   if (pathname === "/agents") return <AgentsLoading />;
+  if (pathname === "/library") return <LibraryLoading />;
+  if (pathname === "/photoshoot" || pathname.startsWith("/photoshoot/")) return <PhotoshootLoading one={pathname !== "/photoshoot"} />;
+  if (pathname === "/reels" || pathname.startsWith("/reels/")) return <ReelsLoading one={pathname !== "/reels"} />;
   return (
     <div className="mx-auto max-w-5xl">
       <PageSkeleton />

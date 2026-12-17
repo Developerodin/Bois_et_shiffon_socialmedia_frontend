@@ -13,6 +13,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { AgentsBoard } from "@/components/agents/agents-board";
+import { LibraryBoard } from "@/components/library/library-board";
+import { ShootDetail } from "@/components/photoshoot/shoot-detail";
+import { Studio } from "@/components/photoshoot/studio";
+import { ReelsHome } from "@/components/reels/home";
+import { ReelPage } from "@/components/reels/reel-page";
 import { FeaturesProvider } from "@/components/shell/features";
 import { ProjectsPage } from "@/components/tasks/project-list";
 import { ProjectView } from "@/components/tasks/project-view";
@@ -30,6 +35,13 @@ const once = (el: ReactElement) => {
   const result = { drawn: drawn(), said: said() };
   view.unmount();
   return result;
+};
+/** Everything on the page, not only its loading areas. */
+const page = (el: ReactElement) => {
+  const view = render(on(el));
+  const html = view.container.innerHTML;
+  view.unmount();
+  return html;
 };
 /** Each URL that contains a key gets its answer; any other never answers. */
 const answer = (by: Record<string, unknown>) =>
@@ -122,5 +134,54 @@ describe("agents", () => {
   it("one agent's page arrives at once: no skeleton of the list in its place", () => {
     at.path = "/agents/scout";
     expect(once(<ShellLoading />).said).not.toContain("Loading agents");
+  });
+});
+
+describe("library, photoshoot and reels", () => {
+  it("/library: the route is the page while it loads, with no tone read out as chosen or not", () => {
+    at.path = "/library";
+    const shell = page(<ShellLoading />);
+    expect(page(<LibraryBoard workspaceId="w" brandId={b} canEdit canUpload />)).toBe(shell);
+    expect(once(<ShellLoading />).said).toEqual(["Loading your brand and photos"]);
+    render(on(<ShellLoading />));
+    expect(screen.getByText("Scandinavian")).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("the library is revealed once, and shows at once when it was read before", async () => {
+    answer({ "/assets": { name: "B", website: null, location: null, category: null, assets: null, uploads: [], preferences: { tones: [] } } });
+    const board = () => <LibraryBoard workspaceId="w" brandId={b} canEdit canUpload />;
+    const first = render(on(board()));
+    await settle();
+    expect(screen.getByRole("heading", { name: "Photos" }).closest(".skeleton-reveal")).toBeTruthy();
+    first.unmount();
+    render(on(board()));
+    expect(screen.getByRole("heading", { name: "Photos" }).closest(".skeleton-reveal")).toBeNull();
+  });
+
+  it("/photoshoot: the route draws the setup as it opens, over the same past shoots", () => {
+    at.path = "/photoshoot";
+    const shell = once(<ShellLoading />);
+    expect(shell.said).toEqual(["Loading photoshoots"]);
+    expect(once(<Studio workspaceId="w" brandId={b} canCreate canUpload initialShootId={null} />)).toEqual(shell);
+    const { container } = render(on(<ShellLoading />));
+    expect(container.querySelector("[inert] textarea")).toBeTruthy();
+  });
+
+  it("one shoot and one reel: the route and the page draw the same", () => {
+    at.path = "/photoshoot/s1";
+    expect(page(<ShootDetail workspaceId="w" brandId={b} shootId="s1" canCreate />)).toBe(page(<ShellLoading />));
+    at.path = "/reels/r1";
+    at.query = "step=script";
+    const route = page(<ShellLoading />);
+    expect(page(<ReelPage workspaceId="w" brandId={b} reelId="r1" step="script" perms={["content.create"]} />)).toBe(route);
+    expect(route.match(/Script &amp; voice/g)).toHaveLength(2);
+  });
+
+  it("/reels: the route and the page draw the same parts", () => {
+    at.path = "/reels";
+    const shell = once(<ShellLoading />);
+    expect(shell.said).toEqual(["Loading presenters", "Loading templates", "Loading reels"]);
+    expect(once(<ReelsHome workspaceId="w" brandId={b} canCreate canPublish />)).toEqual(shell);
   });
 });

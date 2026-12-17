@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Download, ExternalLink, Loader2 } from "lucide-react";
+import { Download, ExternalLink, Loader2 } from "lucide-react";
 import type { Shoot } from "@/shared";
 import { Button } from "@/components/ui/button";
 import { JobProgress } from "@/components/ui/job-progress";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { ListSkeleton, LoadError } from "@/components/settings/shared";
+import { useReveal } from "@/components/ui/skeleton";
+import { LoadError } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { useShootPrices } from "@/components/shell/use-plan-credits";
 import { sharedAt, sharedResponse } from "@/components/workspace/use-job";
@@ -19,23 +19,10 @@ import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { shootUrl } from "./api";
 import { refundLine, shootBadge, shootTitle, stagingSummary, waitLine } from "./labels";
+import { BackLink, CARD, DETAIL_COLUMNS, ShootSkeleton, VARIATION_NOTE } from "./photoshoot-skeletons";
 import { pressAndShow, pressErrorText } from "./press";
 import { downloadLink, retryRequest, shootSteps, stepsDone } from "./shoot";
 import { useShoot } from "./use-shoots";
-
-const CARD = "rounded-card border border-card-line bg-card px-5 py-4";
-
-function BackLink() {
-  return (
-    <Link
-      href="/photoshoot"
-      className="inline-flex items-center gap-1 self-start rounded-full text-sm text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      Back to photoshoots
-    </Link>
-  );
-}
 
 /** An id that names no shoot of this brand (or isn't a shoot id at all). */
 export function ShootNotFound() {
@@ -88,17 +75,17 @@ export function ShootDetail({ workspaceId, brandId, shootId, canCreate }: {
     if (shootStatus === "FAILED") void loadPlanCredits(workspaceId, true);
   }, [shootStatus, workspaceId]);
 
-  if (status === 404) return <ShootNotFound />;
-
   // Links cached over 50 minutes ago may have expired: no photos or links until the read that replaces them lands.
   // By the age of the links shown, which keepLinks can hold from before the last read.
   const linksOk = shoot !== null && !stale(linksAt);
+  const reveal = useReveal(!linksOk);
+  if (status === 404) return <ShootNotFound />;
   if (!linksOk) {
     return (
       <div className="flex flex-col gap-5">
         <BackLink />
         <PageHeader title={shoot ? shootTitle(shoot.input) : "Photoshoot"} />
-        {failed ? <LoadError message="Couldn't load this photoshoot." onRetry={() => void reload()} /> : <ListSkeleton label="Loading photoshoot" />}
+        {failed ? <LoadError message="Couldn't load this photoshoot." onRetry={() => void reload()} /> : <ShootSkeleton create={canCreate} />}
       </div>
     );
   }
@@ -166,7 +153,7 @@ export function ShootDetail({ workspaceId, brandId, shootId, canCreate }: {
         </span>
       </PageHeader>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className={cn(DETAIL_COLUMNS, reveal)}>
         <div className="flex flex-col gap-3">
           {sawRunning ? <JobProgress title={waitLine(shoot.input.tier)} steps={steps} value={stepsDone(steps)} job={job} /> : null}
 
@@ -251,7 +238,7 @@ export function ShootDetail({ workspaceId, brandId, shootId, canCreate }: {
                 {pressing ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
                 {withPrice("Variation", prices.priceOf(shoot.input.tier))}
               </Button>
-              <p id="variation-note" className="text-sm text-muted-foreground">Runs the same setup again and is charged again.</p>
+              <p id="variation-note" className="text-sm text-muted-foreground">{VARIATION_NOTE}</p>
               {prices.blocker ? <p id="variation-blocker" className="text-sm text-muted-foreground">{prices.blocker}</p> : null}
               {prices.blocker !== null && prices.failed ? (
                 <Button type="button" variant="ghost" size="sm" onClick={() => void prices.reload()}>

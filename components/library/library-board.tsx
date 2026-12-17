@@ -6,14 +6,16 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { focusSectionHeading, PageSection } from "@/components/ui/page-section";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { useReveal } from "@/components/ui/skeleton";
 import { errorMessage } from "@/components/settings/api";
 import { ConfirmDialog, LoadError } from "@/components/settings/shared";
 import { navFor } from "@/lib/nav";
+import { cn } from "@/lib/utils";
 import { libraryPhotos, siteLabel, type LibraryPhoto } from "@/shared";
 import { initialSource, libraryApi, photoCount, pickUploads } from "./api";
 import { PhotoGrid, SourceSwitch, type Source } from "./photo-grid";
 import { BrandLook } from "./brand-look";
+import { LIBRARY_COLUMNS, LibraryLoading } from "./library-skeleton";
 import { PhotoFileInput, StatusLines } from "./upload-parts";
 import { useBrandLook } from "./use-brand-look";
 
@@ -36,13 +38,11 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const reveal = useReveal(!view);
 
   if (!view) {
-    return (
-      <div>
-        {failed ? <LoadError message="Couldn't load your brand and photos." onRetry={() => void reload()} /> : <PageSkeleton header={false} />}
-      </div>
-    );
+    if (!failed) return <LibraryLoading canEdit={canEdit} canUpload={canUpload} />;
+    return <LoadError message="Couldn't load your brand and photos." onRetry={() => void reload()} />;
   }
 
   const source = picked ?? initialSource(lib);
@@ -116,7 +116,7 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
         Your brand&apos;s colours and tone, and the photos every module draws from. Nothing is published without your approval.
       </PageHeader>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className={cn(LIBRARY_COLUMNS, reveal)}>
         <PageSection
           id="photos"
           title="Photos"

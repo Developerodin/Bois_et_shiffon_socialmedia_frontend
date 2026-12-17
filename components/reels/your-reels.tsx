@@ -6,12 +6,15 @@ import { reelStage, type ReelSummary } from "@/shared";
 import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
-import { ListSkeleton, LoadError } from "@/components/settings/shared";
+import { useReveal } from "@/components/ui/skeleton";
+import { LoadError } from "@/components/settings/shared";
 import { sharedAt } from "@/components/workspace/use-job";
 import { stale } from "@/lib/signed-links";
+import { cn } from "@/lib/utils";
 import { reelsUrl } from "./api";
 import { countByStage, postLinkWanted } from "./reel";
 import { ReelCard } from "./reel-card";
+import { REEL_GRID, YourReelsLoading } from "./reels-skeletons";
 import { useReels } from "./use-reels";
 
 const PostLinkDialog = dynamic(() => import("./post-link-dialog").then((m) => m.PostLinkDialog), { ssr: false });
@@ -29,6 +32,7 @@ export function YourReels({ workspaceId, brandId, canPublish }: { workspaceId: s
   const shown = useMemo(() => (data ?? []).filter((r) => filter === "all" || reelStage(r) === filter), [data, filter]);
   // Links cached over 50 minutes ago may have expired: show nothing until the read that replaces them lands.
   const ready = data !== null && !failed && !stale(sharedAt(reelsUrl(workspaceId, brandId)));
+  const reveal = useReveal(!ready);
 
   const filterSwitch = ready ? (
     <SegmentedRadios
@@ -44,18 +48,19 @@ export function YourReels({ workspaceId, brandId, canPublish }: { workspaceId: s
     />
   ) : null;
 
+  if (!ready && !failed) return <YourReelsLoading />;
   if (!ready || shown.length === 0) {
     return (
       <div className="flex flex-col gap-3">
         <PageSection id="your-reels" title="Your reels" description={ready ? "No reels yet." : undefined} actions={filterSwitch} />
-        {failed ? <LoadError message="Couldn't load your reels." onRetry={() => void reload()} /> : !ready ? <ListSkeleton label="Loading reels" /> : null}
+        {failed ? <LoadError message="Couldn't load your reels." onRetry={() => void reload()} /> : null}
       </div>
     );
   }
 
   return (
     <PageSection id="your-reels" title="Your reels" actions={filterSwitch}>
-      <ul aria-label="Reels" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <ul aria-label="Reels" className={cn(REEL_GRID, reveal)}>
         {shown.map((r) => (
           <li key={r.id}>
             <ReelCard reel={r} brandId={brandId} />
