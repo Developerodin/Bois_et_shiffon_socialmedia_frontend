@@ -543,7 +543,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
           <Button type="button" variant="ghost" disabled={pending} onClick={cancel}>{discarding ? "Discard changes" : "Cancel"}</Button>
           {discarding && <span className="text-xs text-muted-foreground">Click again to throw away your edits.</span>}
         </div>
-        <p className="text-xs text-muted-foreground">Someone else with approval rights signs off your version.</p>
+        <p className="text-xs text-muted-foreground">Someone with approval rights approves your version before it goes out.</p>
       </form>
     );
   }

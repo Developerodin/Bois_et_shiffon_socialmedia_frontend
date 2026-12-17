@@ -63,7 +63,7 @@ export function EditorFacts({ base, item, perms }: { base: string; item: Content
   const date = scheduledFor ? times.fmt(scheduledFor, "full") : "No date yet";
   const Channel = channelIcon(item.channel);
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+    <div className="flex flex-1 basis-44 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       {approval ? <StatusBadge tone={approval.tone}>{approval.text}</StatusBadge> : <StatusBadge status={item.publishIssue ?? item.status}>{statusText(item)}</StatusBadge>}
       <span className="inline-flex items-center gap-1.5">
         <Channel aria-hidden className="size-4 shrink-0" />

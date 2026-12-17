@@ -340,7 +340,7 @@ export const EDITOR_PAGE = "mx-auto flex w-full min-w-0 max-w-[110rem] flex-col 
 export const EDITOR_HEAD = "sticky -top-4 z-20 -mx-4 -mt-4 flex flex-col gap-2 border-b border-border bg-background px-4 py-2 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6";
 /** The title between the way back and the action. The facts are under the title, or on a row of their own where the page is narrow. */
 export const EDITOR_HEAD_ROW = "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @min-[724px]/ed:gap-y-0";
-export const EDITOR_HEAD_FACTS = "col-span-3 flex min-h-6 items-center justify-between gap-x-3 @min-[724px]/ed:col-span-1 @min-[724px]/ed:col-start-2 @min-[724px]/ed:row-start-2";
+export const EDITOR_HEAD_FACTS = "col-span-3 flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1 @min-[724px]/ed:col-span-1 @min-[724px]/ed:col-start-2 @min-[724px]/ed:row-start-2";
 export const EDITOR_TITLE = "text-lg font-semibold leading-6";
 /** The arrow alone on a phone; the label stays its name. */
 export const EDITOR_BACK_SHORT = "@min-[724px]/ed:row-span-2 max-sm:w-11 max-sm:gap-0 max-sm:px-0 max-sm:text-[0px]";

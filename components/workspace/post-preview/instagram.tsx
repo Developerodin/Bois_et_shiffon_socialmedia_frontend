@@ -61,17 +61,20 @@ export function InstagramPost({ view, name, device, failed, onFailed, nonce }: M
         <div role="img" aria-label="No picture on this post" className="flex aspect-square w-full items-center justify-center bg-neutral-100 p-6 text-center text-sm text-neutral-500">No picture on this version</div>
       );
   const actions = (
-      <div className="relative flex items-center gap-4 px-3 pb-1 pt-2.5" aria-hidden>
+    <div aria-hidden>
+      {/* A row of their own: beside the icons, ten dots don't fit the editor's narrow preview. */}
+      {total > 1 && (
+        <div className="flex justify-center gap-1 pt-2">
+          {pictures.map((p, n) => <span key={p.key + n} className={cn("size-1.5 rounded-full", n === index ? "bg-sky-500" : "bg-neutral-300")} />)}
+        </div>
+      )}
+      <div className="flex items-center gap-4 px-3 pb-1 pt-2.5">
         <Heart className="size-6" />
         <MessageCircle className="size-6 -scale-x-100" />
         <Send className="size-6" />
-        {total > 1 && (
-          <span className="absolute left-1/2 flex -translate-x-1/2 gap-1">
-            {pictures.map((p, n) => <span key={p.key + n} className={cn("size-1.5 rounded-full", n === index ? "bg-sky-500" : "bg-neutral-300")} />)}
-          </span>
-        )}
         <Bookmark className="ml-auto size-6" />
       </div>
+    </div>
   );
   if (wide) {
     return (
