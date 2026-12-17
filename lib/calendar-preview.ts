@@ -30,6 +30,13 @@ export const queueOrder = <T extends Post>(posts: readonly T[]): T[] =>
 /** The tab a channel is under: its platform, so Instagram's formats share one; a channel newer than this page, itself. */
 export const tabOf = (channel: string): string => platformOfChannel(channel) ?? channel;
 
+/** The month's posts in the order its days' queues walk them. */
+export const monthOrder = <T extends Post>(byDay: ReadonlyMap<string, readonly T[]>, days: readonly string[]): T[] => days.flatMap((d) => queueOrder(byDay.get(d) ?? []));
+
+/** The other posts of the same idea. */
+export const sameIdea = <T extends { id: string; opportunityId?: string | null }>(posts: readonly T[], of: T): T[] =>
+  of.opportunityId ? posts.filter((p) => p.opportunityId === of.opportunityId && p.id !== of.id) : [];
+
 /** A day's channel tabs: one per platform present, in the platforms' usual order, with its count. */
 export function dayTabs(posts: readonly Pick<Post, "channel">[]): { key: string; count: number }[] {
   const count = new Map<string, number>();

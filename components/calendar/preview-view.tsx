@@ -20,7 +20,7 @@ import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import type { CalendarFilter } from "@/lib/calendar-filter";
 import { itemCount, shortTime } from "@/lib/calendar-month";
-import { afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOrder, queueOrder, resolvePreview, sameIdea, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { postCardDetails } from "@/lib/post-card";
 import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
@@ -124,6 +124,21 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
     const to = (tab ? now.all.filter((p) => tabOf(p.channel) === tab) : now.all).map((p) => p.id);
     if (now.day) go(now.day, afterTab(ids, now.id, to), tab);
   };
+
+  const inMonth = useMemo(() => monthOrder(byDay, days), [byDay, days]);
+  // To a post of any day. What was pressed may go with the selection: keyboard focus then moves to the post, not nowhere.
+  const jumped = useRef<string | null>(null);
+  const postBox = useRef<HTMLElement>(null);
+  const jump = (to: ContentItem) => {
+    const day = zoneDay(new Date(to.scheduledFor!), zone);
+    jumped.current = to.id;
+    go(day, to.id, day === now.day && tabOf(to.channel) === now.tab ? now.tab : null);
+  };
+  useEffect(() => {
+    if (jumped.current === null || jumped.current !== now.id) return;
+    jumped.current = null;
+    if (!document.activeElement || document.activeElement === document.body) postBox.current?.focus();
+  }, [now.id]);
 
   // Today, pressed in the toolbar. With the review panel open it moves there too, once this month's posts are known.
   const pressed = useRef(todayPress);
@@ -263,7 +278,7 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
                 render={(_id, n) => <QueueRow item={now.queue[n]} n={n + 1} zones={zones} />}
               />
             </div>
-            <section aria-label="Post preview" className="flex min-w-0 flex-col gap-3">
+            <section ref={postBox} tabIndex={-1} aria-label="Post preview" className="flex min-w-0 flex-col gap-3 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-sm font-medium @max-[799px]/cal:hidden">
                   {announced}
@@ -289,7 +304,7 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
               )}
             </section>
             {/* The review panel says the same and more, so the details step aside for it. */}
-            {item && openId === null && <PostDetails key={item.id} item={item} data={shown} zones={zones} actions={actions} />}
+            {item && openId === null && <PostDetails key={item.id} item={item} data={shown} zones={zones} actions={actions} also={sameIdea(inMonth, item)} onJump={jump} />}
           </>
         )}
         {data?.truncated && <p className="text-xs text-muted-foreground @min-[800px]/cal:col-span-full">Showing the first 500 posts of this range</p>}
@@ -445,7 +460,7 @@ function Detail({ term, children }: { term: string; children: ReactNode }) {
 }
 
 /** What the picture of the post doesn't say, in short: the rest is in the review panel. `data` null: not read (yet). */
-function PostDetails({ item, data, zones, actions }: { item: ContentItem; data: PreviewResponse | null; zones: Zones; /** Shown here only where the details have their own column. */ actions: ReactNode }) {
+function PostDetails({ item, data, zones, actions, also, onJump }: { item: ContentItem; data: PreviewResponse | null; zones: Zones; /** Shown here only where the details have their own column. */ actions: ReactNode; /** The idea's other posts this month. */ also: ContentItem[]; onJump: (to: ContentItem) => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   const view = data?.version ?? null;
   const entry = PREVIEWS[item.channel as SpecChannel];
@@ -493,6 +508,25 @@ function PostDetails({ item, data, zones, actions }: { item: ContentItem; data: 
         )}
         {view && <Detail term="Media">{mediaText(view)}</Detail>}
         {item.opportunity && <Detail term="Idea">{item.opportunity.title}</Detail>}
+        {also.length > 0 && (
+          <Detail term="Also on">
+            <span className="mt-1 flex flex-wrap gap-2">
+              {also.map((p) => {
+                const Icon = channelIcon(p.channel);
+                const day = zoneDay(new Date(p.scheduledFor!), zones.brand);
+                return (
+                  <Button key={p.id} size="sm" variant="outline" onClick={() => onJump(p)}>
+                    <Icon aria-hidden />
+                    {CHANNEL_LABEL[p.channel] ?? p.channel}
+                    {/* Another day's says which: pressing it changes the day. */}
+                    {!(item.scheduledFor && zoneDay(new Date(item.scheduledFor), zones.brand) === day) && <span className="font-normal text-muted-foreground">{dayText(day)}</span>}
+                    <span className="sr-only">: {p.title}</span>
+                  </Button>
+                );
+              })}
+            </span>
+          </Detail>
+        )}
       </dl>
     </aside>
   );

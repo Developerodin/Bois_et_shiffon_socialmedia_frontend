@@ -187,6 +187,23 @@ describe("the calendar's Preview", () => {
     expect(selected()).toContain("Post d");
   });
 
+  it("goes to the same idea's other posts, other days included, and keeps keyboard focus", async () => {
+    const idea = { opportunity: { title: "Summer" }, opportunityId: "i1" };
+    const other = post("e", "PINTEREST_PIN", 9, { ...idea, scheduledFor: "2026-12-20T09:00:00.000Z" });
+    m.request.mockImplementation(async (url: string) => (url.includes("/preview") ? answer("a") : { items: [post("a", "X_POST", 8, idea), POSTS[1], other] }));
+    render(view());
+    await settle();
+    const button = screen.getByRole("button", { name: /^Pinterest.*Post e$/ });
+    button.focus();
+    fireEvent.click(button);
+    expect(selected()).toContain("Post e");
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Post preview" }));
+    fireEvent.click(screen.getByRole("button", { name: /^X.*Post a$/ }));
+    expect(selected()).toContain("Post a");
+    next(); // no idea of its own
+    expect(screen.queryByText("Also on")).toBeNull();
+  });
+
   it("says when the filters hide the day's posts, and brings the post back when they are cleared", async () => {
     const { rerender } = render(view());
     await settle();

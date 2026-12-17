@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupByDay } from "@/lib/calendar-month";
-import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, keptValue, monthDays, monthOfDay, parseDay, parseShow, queueOrder, readKept, resolvePreview, step, withPreviewLink, type Kept, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, keptValue, monthDays, monthOfDay, monthOrder, parseDay, parseShow, queueOrder, readKept, resolvePreview, sameIdea, step, withPreviewLink, type Kept, type PreviewSelection } from "@/lib/calendar-preview";
 
 const post = (id: string, channel = "FACEBOOK_POST", scheduledFor = "2026-12-16T09:00:00Z", title = id) => ({ id, title, channel, scheduledFor });
 const days = monthDays({ y: 2026, m: 11 });
@@ -49,6 +49,17 @@ describe("queue", () => {
     expect(step(["a", "b", "c"], "a", -1)).toBeNull();
     expect(step(["a", "b"], null, 1)).toBe("a");
     expect(step([], null, 1)).toBeNull();
+  });
+});
+
+describe("the same idea", () => {
+  it("is its other posts of the month, in the days' order; none for a post without an idea", () => {
+    const of = (id: string, at: string, opportunityId: string | null) => ({ ...post(id, "X_POST", at), opportunityId });
+    const list = [of("c", "2026-12-20T09:00:00Z", "i"), of("b", "2026-12-16T10:00:00Z", "i"), of("a", "2026-12-16T09:00:00Z", "i"), of("x", "2026-12-16T09:00:00Z", null), of("y", "2026-12-17T09:00:00Z", null), of("jan", "2027-01-01T09:00:00Z", "i")];
+    const month = monthOrder(groupByDay(list, "UTC"), days);
+    expect(month.map((p) => p.id)).toEqual(["a", "x", "b", "y", "c"]);
+    expect(sameIdea(month, list[1]).map((p) => p.id)).toEqual(["a", "c"]);
+    expect(sameIdea(month, list[3])).toEqual([]);
   });
 });
 
