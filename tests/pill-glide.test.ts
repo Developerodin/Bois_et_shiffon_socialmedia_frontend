@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
-import { useIndicator } from "@/components/ui/use-indicator";
 
 /** jsdom lays nothing out: each label or button is 10 px per character wide, side by side; `hidden` gives every one size 0. */
 let hidden = false;
@@ -89,22 +88,5 @@ describe("SegmentedRadios' gliding pill", () => {
       expect(onChange).toHaveBeenLastCalledWith("pending");
       cleanup();
     }
-  });
-});
-
-describe("useIndicator", () => {
-  // The calendar's view switch: Track has a layout of its own, so the same switch is drawn anew there.
-  function Views({ view }: { view: string }) {
-    const { ref, style } = useIndicator<HTMLDivElement>(view, "box");
-    const tabs = h("div", { ref }, h("span", { className: "slide-indicator", style }), ...["list", "track"].map((v) => h("button", { key: v, "aria-selected": v === view }, v)));
-    return view === "track" ? h("section", null, tabs) : tabs;
-  }
-
-  it("slides on in a container drawn anew, which the old one's last resize leaves alone", () => {
-    measured();
-    const { container, rerender } = render(h(Views, { view: "list" }));
-    rerender(h(Views, { view: "track" }));
-    resized();
-    expect(look(container)).toMatchObject({ opacity: "1", width: "50px", transform: "translate(40px)", transition: "" });
   });
 });

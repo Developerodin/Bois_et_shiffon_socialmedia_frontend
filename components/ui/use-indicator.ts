@@ -25,21 +25,16 @@ export function useIndicator<T extends HTMLElement>(current: string, shape: "und
     setPicked(null);
   }
   const shown = picked ?? current;
-  // Measured again also when the page draws the container anew (the same switch in another layout) or adds an item.
-  const [drawn, setDrawn] = useState<T | null>(null);
+  // Measured again also when an item is added or removed. Call the hook in the component that draws the container: a
+  // container drawn anew by someone else would go unmeasured.
   const [items, setItems] = useState(0);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- every render: a ref's new element announces itself no other way
-  useLayoutEffect(() => {
-    setDrawn(ref.current);
-    setItems(ref.current?.childElementCount ?? 0);
-  });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- every render: the items are the caller's
+  useLayoutEffect(() => setItems(ref.current?.childElementCount ?? 0));
 
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box) return;
     const place = () => {
-      // A container already replaced by a new one: its last resize (to nothing) says nothing about that one.
-      if (!box.isConnected) return;
       const hit = box.querySelector<HTMLElement>('[aria-current], [aria-selected="true"], [aria-checked="true"], input:checked');
       const on = hit instanceof HTMLInputElement ? hit.closest("label") : hit;
       if (!on?.offsetWidth) {
@@ -62,7 +57,7 @@ export function useIndicator<T extends HTMLElement>(current: string, shape: "und
     watch.observe(box);
     box.querySelectorAll("a, button, label").forEach((item) => watch.observe(item));
     return () => watch.disconnect();
-  }, [shown, shape, drawn, items]);
+  }, [shown, shape, items]);
 
   // Opening in a new tab (modifier keys, middle click) leaves this page as it is.
   const pick = (key: string) => (e: React.MouseEvent) => {
