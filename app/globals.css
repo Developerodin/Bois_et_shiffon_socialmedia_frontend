@@ -268,6 +268,10 @@
 .slide-indicator {
   transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1), width var(--slide-width, 0ms) cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms;
 }
+/* Forced colours drop fills and rings, which are all that show the choice. */
+@media (forced-colors: active) {
+  .slide-indicator { outline: 1px solid; outline-offset: -1px; }
+}
 /* Data arriving: chart columns grow from the baseline, share bars from the left (both scale, no layout change). */
 @keyframes grow-y { from { transform: scaleY(0); } to { transform: none; } }
 @keyframes grow-x { from { transform: scaleX(0); } to { transform: none; } }
