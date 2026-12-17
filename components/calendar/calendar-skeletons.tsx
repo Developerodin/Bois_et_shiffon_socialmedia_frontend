@@ -90,7 +90,7 @@ export function ToolbarRowBars({ view }: { view: CalendarView }) {
           </>
         )}
         <Tool className="w-10 @min-[1100px]/cal:w-44" />
-        <Tool className="w-24" />
+        <Tool className={cn("w-24", view !== "track" && "@max-[310px]/cal:w-10")} />
       </div>
     </>
   );

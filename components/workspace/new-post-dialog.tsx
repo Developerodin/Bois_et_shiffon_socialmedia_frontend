@@ -41,7 +41,7 @@ const rezone = (wall: string, from: string, to: string) => {
  * `filter`: the calendar's channel filter (a channel or a group); the dialog offers that channel's choices and starts on
  * the first. Without it, every channel. `reelsOn`: the Reels pages are on, so a Reel links to them too.
  */
-export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, atZone, filter, reelsOn = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; /** The zone `at` is a wall time in (the calendar's); the brand's when not given. */ atZone?: string; filter?: string; reelsOn?: boolean }) {
+export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, atZone, filter, labelClassName, reelsOn = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; /** The zone `at` is a wall time in (the calendar's); the brand's when not given. */ atZone?: string; filter?: string; /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string; reelsOn?: boolean }) {
   const workspaceId = workspaceIdOf(base);
   const brandId = base.split("/brands/")[1];
   const choices = composeChoices(filter);
@@ -171,7 +171,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
       {controlled ? null : (
         <Button size="sm" onClick={() => change(true)}>
           <Plus aria-hidden="true" />
-          New post
+          <span className={labelClassName}>New post</span>
         </Button>
       )}
       <Dialog open={shown} onOpenChange={(o) => !busy && !uploading && change(o)}>

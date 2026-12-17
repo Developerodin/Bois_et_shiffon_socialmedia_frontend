@@ -726,7 +726,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // Opens the new post in the post view, like a calendar row.
   const canCreate = perms.includes("content.create");
   // A channel's calendar offers that channel's posts in New post, starting on it.
-  const newPost = <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} filter={filter.channel} reelsOn={reelsOn} />;
+  const newPostButton = (labelClassName?: string) => <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} filter={filter.channel} labelClassName={labelClassName} reelsOn={reelsOn} />;
+  const newPost = newPostButton();
   // The posts chain (Planner → Brief writer → Creator → Quality) for this calendar's channel, or every channel, and its
   // campaign filter when the campaigns list names it (one archived or long over plans nothing, so it isn't sent). Keyed
   // by channel so a new channel filter preselects afresh.
@@ -951,7 +952,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
           {canExport && <ExportCsvButton url={`${base}/content/export${filter.channel ? `?channel=${encodeURIComponent(filter.channel)}` : ""}`} filename={`calendar-${filter.channel ? `${channelSlug(filter.channel)}-` : ""}${zoneDay(new Date(), zone)}.csv`} labelClassName="@max-[1100px]/cal:sr-only" />}
           {/* Icon only on a narrow panel, as Export, so the row's buttons keep to one line. */}
           {planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}
-          {newPost}
+          {/* Icon only too on a 320 px phone, where its label put the row past the card's edge. */}
+          {newPostButton("@max-[310px]/cal:sr-only")}
         </span>
       </div>
       {!byMonth && (
