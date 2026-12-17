@@ -410,6 +410,22 @@
   .menu-motion[data-state="closed"] { animation-duration: 80ms; }
 }
 
+/* The top bar's search (components/shell/search-box.tsx): the panel is laid out at full size over its button, and a mask
+   opens from the button's outline (--search-from) to 40 px past the panel, so its shadow is never cut. data-keys: Ctrl K,
+   used often, so quicker. data-fade: no button to unfold from, a result was picked, or the dim layer behind. */
+@keyframes search-unfold { from { clip-path: var(--search-from); } to { clip-path: inset(-40px round 16px); } }
+@keyframes search-fold { from { clip-path: inset(-40px round 16px); } 50% { opacity: 1; } to { clip-path: var(--search-from); opacity: 0; } }
+.search-motion { --menu-from: 1; --menu-to: 1; }
+.search-motion[data-state="open"] { animation: search-unfold 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.search-motion[data-state="closed"] { animation: search-fold 120ms cubic-bezier(0.22, 1, 0.36, 1) forwards; pointer-events: none !important; }
+.search-motion[data-fade][data-state="open"] { animation-name: menu-in; }
+.search-motion[data-fade][data-state="closed"] { animation: menu-out 100ms ease-out forwards; }
+.search-motion[data-keys][data-state="open"] { animation-duration: 140ms; }
+@media (prefers-reduced-motion: reduce) {
+  .search-motion[data-state="open"] { animation: menu-in 100ms ease-out; }
+  .search-motion[data-state="closed"] { animation: menu-out 80ms ease-out forwards; }
+}
+
 /* An opened <details> eases its content in instead of popping. */
 details[open] > :not(summary) {
   animation: rise-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
