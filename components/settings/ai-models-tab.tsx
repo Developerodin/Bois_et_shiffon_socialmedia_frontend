@@ -2,6 +2,8 @@
 
 import { useCallback, useState } from "react";
 import { Cpu, Pencil, Plus, Trash2 } from "lucide-react";
+import { ModelsLoading } from "@/components/admin/admin-skeletons";
+import { SECTIONS } from "@/components/admin/page-words";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -10,8 +12,10 @@ import { PageSection } from "@/components/ui/page-section";
 import { Input } from "@/components/ui/input";
 import { errorMessage, settingsApi, type AiModel, type AiModelSettings, type AiTierName } from "@/components/settings/api";
 import { toast } from "@/components/ui/toast";
+import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { ConfirmDialog, ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
+import { ConfirmDialog, LoadError, selectClass, useLoad } from "@/components/settings/shared";
+import { cn } from "@/lib/utils";
 
 const TIER_INFO: Record<AiTierName, string> = {
   heavy: "Writing that shapes everything else or reaches customers: strategy documents, post drafts, the check before approval.",
@@ -33,13 +37,14 @@ export function AiModelsTab() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const data = fresh ?? (state.kind === "ready" ? state.data : null);
 
-  if (state.kind === "loading") return <ListSkeleton label="Loading AI models" />;
+  const reveal = useReveal(state.kind === "loading");
+  if (state.kind === "loading") return <ModelsLoading />;
   if (state.kind === "forbidden") return <EmptyState icon={Cpu} title="Platform admins only" description="AI models apply to every workspace, so only platform admins can change them." />;
   if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
   if (!data) return null;
   return (
-    <div className="flex flex-col gap-6">
-      <PageSection id="ai-tiers" title="Tiers" description="Which model each kind of task uses. A change reaches all workspaces within a minute.">
+    <div className={cn("flex flex-col gap-6", reveal)}>
+      <PageSection {...SECTIONS.tiers}>
         <ul className="-mx-5 -my-4 divide-y divide-border">
           {data.tiers.map((t) => (
             <TierRow key={t.tier} tier={t} models={data.models.map((m) => m.name)} onSaved={setFresh} />
@@ -48,9 +53,7 @@ export function AiModelsTab() {
       </PageSection>
 
       <PageSection
-        id="ai-models"
-        title="Models and prices"
-        description="What each model costs, in USD per 1M tokens. A new price counts for new calls within a minute; past usage keeps its recorded cost."
+        {...SECTIONS.models}
         actions={
           <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
             <Plus /> Add model

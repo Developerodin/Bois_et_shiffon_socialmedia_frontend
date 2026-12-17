@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { AdminLogsResponse, AdminSpend, AdminWorkspaceDetail } from "@/shared";
 import { ChangePlan } from "@/components/admin/change-plan";
 import { LogTable } from "@/components/admin/log-table";
+import { SECTIONS, STATS } from "@/components/admin/page-words";
 import { PlanCard } from "@/components/admin/plan-card";
 import { SpendChart } from "@/components/admin/spend-chart";
 import { fxOf, Section, Stat, withQuery, type Fx } from "@/components/admin/ui";
@@ -31,10 +32,10 @@ export default async function AdminWorkspaceOverview({ params }: { params: Promi
   return (
     <>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat href={`${base}/people`} label="People" value={d.members.length.toLocaleString("en")} hint={d.invitations.length ? `${d.invitations.length} invitation${d.invitations.length === 1 ? "" : "s"} pending` : "no invitations pending"} />
-        <Stat href={`${base}/projects`} label="Projects" value={d.brands.length.toLocaleString("en")} hint={`${d.credits.toLocaleString("en")} credits left`} />
-        <Stat href={`${base}/spend`} label="Spend, last 30 days" value={dollars(s30)} hint={rupees(s30, fx) ?? undefined} />
-        <Stat href={`${base}/logs?log=calls`} label="AI calls, last 30 days" value={spend.calls.toLocaleString("en")} hint={`${spend.apiCalls.toLocaleString("en")} other paid API calls`} />
+        <Stat href={`${base}/people`} label={STATS.workspace.people} value={d.members.length.toLocaleString("en")} hint={d.invitations.length ? `${d.invitations.length} invitation${d.invitations.length === 1 ? "" : "s"} pending` : "no invitations pending"} />
+        <Stat href={`${base}/projects`} label={STATS.workspace.projects} value={d.brands.length.toLocaleString("en")} hint={`${d.credits.toLocaleString("en")} credits left`} />
+        <Stat href={`${base}/spend`} label={STATS.workspace.spend} value={dollars(s30)} hint={rupees(s30, fx) ?? undefined} />
+        <Stat href={`${base}/logs?log=calls`} label={STATS.workspace.calls} value={spend.calls.toLocaleString("en")} hint={`${spend.apiCalls.toLocaleString("en")} other paid API calls`} />
       </div>
 
       <PlanCard
@@ -45,18 +46,18 @@ export default async function AdminWorkspaceOverview({ params }: { params: Promi
         actions={d.plans ? <ChangePlan workspace={d.workspace} subscription={d.subscription} unlimited={d.unlimited} plans={d.plans} /> : undefined}
       />
 
-      <PageSection id="trend" title="Spend per day, last 30 days" description="AI calls plus other paid APIs. Hover a day for the split.">
+      <PageSection {...SECTIONS.workspaceTrend}>
         <SpendChart days={spend.days} fx={fx} title={`${d.workspace.name}: spend per day, last 30 days`} />
       </PageSection>
 
       <div className="flex flex-col gap-6">
-        <Section id="activity" title="Latest activity">
+        <Section {...SECTIONS.latest}>
           <LogTable kind="audit" rows={activity.rows.slice(0, 8)} fx={fx} />
           <Link href={`${base}/logs`} className={more}>
             Audit log
           </Link>
         </Section>
-        <Section id="runs" title="Recent agent runs">
+        <Section {...SECTIONS.runs}>
           <LogTable kind="runs" rows={runs.rows.slice(0, 8)} fx={fx} />
           <Link href={`${base}/logs?log=runs`} className={more}>
             All agent runs

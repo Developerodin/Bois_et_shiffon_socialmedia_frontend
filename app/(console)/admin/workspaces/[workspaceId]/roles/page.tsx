@@ -1,5 +1,6 @@
 import { PERMISSIONS, type AdminWorkspaceDetail } from "@/shared";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { SECTIONS, TABLES } from "@/components/admin/page-words";
 import { Empty, Section, Table } from "@/components/admin/ui";
 import { consoleTitle } from "@/lib/console-title";
 import { api, serverFetch } from "@/lib/server-fetch";
@@ -12,10 +13,9 @@ export default async function AdminWorkspaceRoles({ params }: { params: Promise<
   const d = await serverFetch<AdminWorkspaceDetail>(api`/api/v1/admin/workspaces/${(await params).workspaceId}`);
 
   return (
-    <Section id="roles" title="Roles" description="Built-in and custom roles, how many people hold each, and what it allows. Hover a permission for its meaning.">
+    <Section {...SECTIONS.roles}>
       <Table
-        head={["Role", "Applies to", "People", "Permissions"]}
-        numeric={[2]}
+        {...TABLES.roles}
         empty="No roles."
         rows={d.roles.map((r) => [
           <div key="n" className="min-w-44">

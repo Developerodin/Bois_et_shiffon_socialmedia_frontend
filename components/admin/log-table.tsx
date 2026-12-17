@@ -1,4 +1,5 @@
 import type { AdminLogRow as LogRow, EmailAbout, LogKind } from "@/shared";
+import { logColumns } from "@/components/admin/page-words";
 import { Ago, Empty, Money, Table, when, type Fx } from "@/components/admin/ui";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { actionWords, typeWords } from "@/lib/audit-words";
@@ -45,15 +46,14 @@ const ERROR_TEXT = "line-clamp-2 max-w-xs text-xs text-destructive";
 /** One page of a log. `platform`: rows from every workspace, so a Workspace column is shown. `bare`: an audit log inside a card. `words`: an audit log in plain words, its codes on hover. `pick`: this view narrowed to a workspace, for rows whose text is held back. */
 export function LogTable({ kind, rows, fx, platform, bare, words, pick }: { kind: LogKind; rows: LogRow[]; fx: Fx; platform?: boolean; bare?: boolean; words?: boolean; pick?: Pick }) {
   const ws = (r: LogRow) => (platform ? [r.workspace ?? <span key="ws" className="text-muted-foreground">platform</span>] : []);
-  const wsHead = platform ? ["Workspace"] : [];
+  const columns = logColumns(kind, platform);
   const project = (r: LogRow) => r.brand ?? <Empty key="p" />;
 
   if (kind === "audit") {
     return (
       <Table
-        wide={platform}
+        {...columns}
         bare={bare}
-        head={["When", "Who", "Action", "On", ...wsHead, "Project"]}
         empty="Nothing recorded."
         rows={rows.map((r) => [
           <Ago key="w" at={r.at} />,
@@ -75,9 +75,7 @@ export function LogTable({ kind, rows, fx, platform, bare, words, pick }: { kind
   if (kind === "runs") {
     return (
       <Table
-        wide
-        head={["When", "Agent", ...wsHead, "Project", "Started by", "Status", "Took", "Error"]}
-        numeric={[platform ? 6 : 5]}
+        {...columns}
         empty="No runs."
         rows={rows.map((r) => [
           <Ago key="w" at={r.at} />,
@@ -95,7 +93,7 @@ export function LogTable({ kind, rows, fx, platform, bare, words, pick }: { kind
   if (kind === "events") {
     return (
       <Table
-        head={["When", "Agent", ...wsHead, "Project", "Level", "Message"]}
+        {...columns}
         empty="No lines."
         rows={rows.map((r) => [
           <Ago key="w" at={r.at} />,
@@ -111,9 +109,7 @@ export function LogTable({ kind, rows, fx, platform, bare, words, pick }: { kind
   if (kind === "jobs") {
     return (
       <Table
-        wide
-        head={["Created", "Job", ...wsHead, "Project", "Status", "Tries", "Last change", "Error"]}
-        numeric={[platform ? 5 : 4]}
+        {...columns}
         empty="No jobs."
         rows={rows.map((r) => [
           <Ago key="w" at={r.at} />,
@@ -135,9 +131,7 @@ export function LogTable({ kind, rows, fx, platform, bare, words, pick }: { kind
   if (kind === "email") {
     return (
       <Table
-        wide
-        head={["Created", "To", "About", "Status", "Tries", "Sent", "Error"]}
-        numeric={[4]}
+        {...columns}
         empty="No e-mails."
         rows={rows.map((r) => [
           <Ago key="w" at={r.at} />,
@@ -153,9 +147,7 @@ export function LogTable({ kind, rows, fx, platform, bare, words, pick }: { kind
   }
   return (
     <Table
-      wide
-      head={["When", "Task", ...wsHead, "Model", "Status", "Checks", "Tokens", "Time", "Cost"]}
-      numeric={platform ? [6, 7, 8] : [5, 6, 7]}
+      {...columns}
       empty="No AI calls."
       rows={rows.map((r) => [
         <Ago key="w" at={r.at} />,

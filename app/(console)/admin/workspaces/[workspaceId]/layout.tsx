@@ -1,4 +1,5 @@
 import type { AdminWorkspaceHeader } from "@/shared";
+import { workspaceTabs } from "@/components/admin/page-words";
 import { TabLinks } from "@/components/admin/tab-links";
 import { day } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
@@ -21,14 +22,7 @@ export default async function AdminWorkspaceLayout({ children, params }: { child
       <div className="-mt-4 flex flex-col gap-6">
         <TabLinks
           label="Workspace"
-          tabs={[
-            { href: base, label: "Overview" },
-            { href: `${base}/people`, label: "People", count: ws._count.members },
-            { href: `${base}/projects`, label: "Projects", count: ws._count.brands },
-            { href: `${base}/roles`, label: "Roles", count: ws._count.roles },
-            { href: `${base}/spend`, label: "Usage & Spend" },
-            { href: `${base}/logs`, label: "Logs" },
-          ]}
+          tabs={workspaceTabs(base, ws._count)}
         />
         {children}
       </div>

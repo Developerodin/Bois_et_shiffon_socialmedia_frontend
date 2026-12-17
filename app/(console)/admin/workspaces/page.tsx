@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { ADMIN_PAGE_SIZE, type AdminWorkspaces, type WorkspaceSort } from "@/shared";
 import { Pagination } from "@/components/ui/pagination";
+import { SORT_WORKSPACES, TABLES } from "@/components/admin/page-words";
 import { Ago, day, Empty, fxOf, Money, PlanName, SearchBox, Segmented, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
 import { consoleTitle } from "@/lib/console-title";
@@ -9,19 +10,12 @@ import { serverFetch } from "@/lib/server-fetch";
 
 export const generateMetadata = consoleTitle("Workspaces · Platform admin");
 
-const SORTS: { value: WorkspaceSort; label: string }[] = [
-  { value: "newest", label: "Newest" },
-  { value: "spend", label: "Spend" },
-  { value: "active", label: "Last active" },
-  { value: "name", label: "Name" },
-  { value: "plan", label: "Plan" },
-];
 const usd30 = (s: { aiUsd30: number; apiUsd30: number }) => s.aiUsd30 + s.apiUsd30;
 const count = (n: number, key: string) => (n ? n.toLocaleString("en") : <Empty key={key} />);
 
 export default async function AdminWorkspaces({ searchParams }: { searchParams: Promise<{ q?: string; sort?: string; page?: string }> }) {
   const q = await searchParams;
-  const sort = (SORTS.some((s) => s.value === q.sort) ? q.sort : "newest") as WorkspaceSort;
+  const sort = (SORT_WORKSPACES.some((s) => s.value === q.sort) ? q.sort : "newest") as WorkspaceSort;
   const w = await serverFetch<AdminWorkspaces>(withQuery("/api/v1/admin/workspaces", {}, q));
   const { page } = w;
   const fx = fxOf(w.usdInr);
@@ -36,13 +30,11 @@ export default async function AdminWorkspaces({ searchParams }: { searchParams: 
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SearchBox placeholder="Search by name or owner email" value={q.q} hidden={{ sort: current.sort }} />
-        <Segmented label="Sort by" options={SORTS} value={sort} href={(v) => withQuery("/admin/workspaces", current, { sort: v === "newest" ? undefined : v })} />
+        <Segmented label="Sort by" options={SORT_WORKSPACES} value={sort} href={(v) => withQuery("/admin/workspaces", current, { sort: v === "newest" ? undefined : v })} />
       </div>
 
       <Table
-        wide
-        head={["Workspace", "Plan", "Projects", "People", "Credits", "AI calls (30 days)", "Spend (30 days)", "Last activity"]}
-        numeric={[2, 3, 4, 5, 6, 7]}
+        {...TABLES.workspaces}
         empty={q.q ? "No workspace matches that search." : "No workspaces yet."}
         rows={w.rows.map((x) => [
           <div key="w" className="min-w-0 max-w-xs">

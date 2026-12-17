@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { AdminSpend } from "@/shared";
+import { BREAKDOWNS } from "@/components/admin/page-words";
 import { Empty, Money, Table, type Fx } from "@/components/admin/ui";
 import { PageSection } from "@/components/ui/page-section";
 
@@ -19,17 +20,12 @@ export function Breakdown({ id, title, description, ...table }: { id: string; ti
 /** Every breakdown of the spend response. `platform`: every workspace's spend, so it is split by workspace; one workspace's by project. */
 export function SpendTables({ s, fx, platform }: { s: AdminSpend; fx: Fx; platform: boolean }) {
   const aiTotal = s.aiUsd || 1;
-  const share = "The bars show each row’s share of AI spend.";
   return (
     <>
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         {platform ? (
           <Breakdown
-            id="by-workspace"
-            title="By workspace"
-            description={share}
-            head={["Workspace", "AI calls", "AI spend"]}
-            numeric={[1, 2]}
+            {...BREAKDOWNS.workspace}
             empty="No AI calls."
             rows={s.byWorkspace.map((r) => [
               r.id && r.name !== "Test runs" && r.name !== "Deleted workspace" ? (
@@ -44,11 +40,11 @@ export function SpendTables({ s, fx, platform }: { s: AdminSpend; fx: Fx; platfo
             ])}
           />
         ) : (
-          <Breakdown id="by-project" title="By project" description={share} head={["Project", "AI calls", "AI spend"]} numeric={[1, 2]} empty="No AI calls." rows={s.byBrand.map((r) => [r.name, count(r.calls), <Money key="m" usd={r.usd} fx={fx} share={r.usd / aiTotal} />])} />
+          <Breakdown {...BREAKDOWNS.project} empty="No AI calls." rows={s.byBrand.map((r) => [r.name, count(r.calls), <Money key="m" usd={r.usd} fx={fx} share={r.usd / aiTotal} />])} />
         )}
         <div className="flex min-w-0 flex-col gap-6">
-          <Breakdown id="by-tier" title="By tier" head={["Tier", "AI calls", "AI spend"]} numeric={[1, 2]} empty="No AI calls." rows={s.byTier.map((r) => [<span key="t" className="capitalize">{r.tier}</span>, count(r.calls), <Money key="m" usd={r.usd} fx={fx} />])} />
-          <Breakdown id="by-api" title="Other paid APIs" head={["API", "Calls", "Spend"]} numeric={[1, 2]} empty="No other paid API calls." rows={s.byApi.map((r) => [r.api, count(r.calls), <Money key="m" usd={r.usd} fx={fx} />])} />
+          <Breakdown {...BREAKDOWNS.tier} empty="No AI calls." rows={s.byTier.map((r) => [<span key="t" className="capitalize">{r.tier}</span>, count(r.calls), <Money key="m" usd={r.usd} fx={fx} />])} />
+          <Breakdown {...BREAKDOWNS.api} empty="No other paid API calls." rows={s.byApi.map((r) => [r.api, count(r.calls), <Money key="m" usd={r.usd} fx={fx} />])} />
         </div>
       </div>
       <Breakdown

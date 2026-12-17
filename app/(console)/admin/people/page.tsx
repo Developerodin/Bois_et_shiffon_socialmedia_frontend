@@ -3,6 +3,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { ADMIN_PAGE_SIZE, type AdminPeople } from "@/shared";
 import { Pagination } from "@/components/ui/pagination";
 import { ActivityPickers } from "@/components/admin/activity-pickers";
+import { TABLES } from "@/components/admin/page-words";
 import { accountStatus, Ago, day, Empty, SearchBox, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
 import { consoleTitle } from "@/lib/console-title";
@@ -32,9 +33,7 @@ export default async function AdminPeople({ searchParams }: { searchParams: Prom
         </p>
       ) : null}
       <Table
-        wide
-        head={["Person", "Workspaces", "Project roles", "Account", "Last sign-in", "Joined"]}
-        numeric={[2]}
+        {...TABLES.people}
         empty={page > 1 ? "No results on this page." : q.q ? "Nobody matches that search." : q.ws ? "Nobody is in this workspace." : "No accounts yet."}
         rows={p.rows.map((u) => [
           <div key="p" className="min-w-0 max-w-xs">

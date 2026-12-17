@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ADMIN_PAGE_SIZE, type AdminPlans } from "@/shared";
 import { ChangePlan } from "@/components/admin/change-plan";
 import { OverviewStat } from "@/components/admin/overview-stat";
+import { SECTIONS, TABLES } from "@/components/admin/page-words";
 import { planPeriod, PlanStatus } from "@/components/admin/plan-card";
 import { Empty, PlanName, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
@@ -32,18 +33,12 @@ export default async function AdminPlansPage({ searchParams }: { searchParams: P
         <OverviewStat label="No plan" value={count(p.withoutPlan)} hint="Never had one, or it was canceled. Unlimited workspaces aren’t counted." />
       </div>
 
-      <PageSection
-        id="plans"
-        title="Workspaces with a plan"
-        description={<>Every workspace that has or had one. To give a workspace its first plan, open it from <Link href="/admin/workspaces" className={link}>Workspaces</Link>.</>}
-      >
+      <PageSection {...SECTIONS.plans}>
         <div className="flex flex-col gap-4">
           {page > 1 && !p.rows.length ? <Link href={PATH} className={`text-sm ${link}`}>Go to page 1</Link> : null}
           <Table
-            wide
+            {...TABLES.plans}
             bare={p.rows.length > 0}
-            head={["Workspace", "Plan", "Status", "Period", "Credits added", "Credits used", "Credits left", { label: "Change", srOnly: true }]}
-            numeric={[4, 5, 6, 7]}
             empty={page > 1 ? "No results on this page." : "No workspace has had a plan yet."}
             rows={p.rows.map((r) => [
               <Link key="w" href={`/admin/workspaces/${r.workspaceId}`} prefetch={false} className="font-medium underline-offset-4 hover:underline">

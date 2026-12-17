@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Inbox } from "lucide-react";
+import { REQUEST_VIEWS } from "@/components/admin/page-words";
 import { RequestActions } from "@/components/admin/request-actions";
 import { accountStatus, Ago, Segmented, withQuery } from "@/components/admin/ui";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -25,7 +26,7 @@ export default async function AdminRequestsPage({ searchParams }: { searchParams
   return (
     <>
       <PageHeader eyebrow="Platform admin" title="Requests" />
-      <Segmented label="Requests shown" value={p.status} options={[{ value: "open", label: "Open" }, { value: "resolved", label: "Resolved" }]} href={(v) => withQuery(PATH, {}, { status: v === "open" ? undefined : v })} />
+      <Segmented label="Requests shown" value={p.status} options={REQUEST_VIEWS} href={(v) => withQuery(PATH, {}, { status: v === "open" ? undefined : v })} />
       {p.rows.length ? (
         <ul className="flex flex-col gap-4">
           {p.rows.map((r) => (

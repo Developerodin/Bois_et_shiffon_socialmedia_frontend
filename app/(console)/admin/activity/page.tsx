@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ADMIN_PAGE_SIZE, NO_WORKSPACE, type ActivitySort, type AdminActivityList } from "@/shared";
 import { Pagination } from "@/components/ui/pagination";
 import { ActivityPickers } from "@/components/admin/activity-pickers";
+import { SORT_ACTIVITY, TABLES } from "@/components/admin/page-words";
 import { Ago, Empty, fxOf, Money, period as periodOf, PERIODS, Segmented, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
 import { consoleTitle } from "@/lib/console-title";
@@ -9,13 +10,6 @@ import { serverFetch } from "@/lib/server-fetch";
 
 export const generateMetadata = consoleTitle("Activity · Platform admin");
 
-const SORTS: { value: ActivitySort; label: string }[] = [
-  { value: "active", label: "Last active" },
-  { value: "visits", label: "Visits" },
-  { value: "actions", label: "Actions" },
-  { value: "tasks", label: "Agent tasks" },
-  { value: "spend", label: "Spend" },
-];
 const count = (n: number, key: string) => (n ? n.toLocaleString("en") : <Empty key={key} />);
 
 /** What each person does in each workspace: visits, actions, agent tasks and spend. Never chat text. */
@@ -24,7 +18,7 @@ export default async function AdminActivity({ searchParams }: { searchParams: Pr
   const ws = q.ws || undefined;
   const who = q.who?.trim() || undefined;
   const { value: days, param, span } = periodOf(q.days);
-  const sort = (SORTS.some((s) => s.value === q.sort) ? q.sort : "active") as ActivitySort;
+  const sort = (SORT_ACTIVITY.some((s) => s.value === q.sort) ? q.sort : "active") as ActivitySort;
   const a = await serverFetch<AdminActivityList>(withQuery("/api/v1/admin/activity", {}, q));
   const { page, workspaces } = a;
   const fx = fxOf(a.usdInr);
@@ -39,13 +33,11 @@ export default async function AdminActivity({ searchParams }: { searchParams: Pr
         <ActivityPickers ws={ws} who={who} options={{ workspaces }} hidden={{ days: param, sort: current.sort }} />
         <div className="flex flex-wrap items-center gap-3">
           <Segmented label="Period" options={PERIODS} value={days} href={(v) => withQuery("/admin/activity", current, { days: v === "30" ? undefined : v })} />
-          <Segmented label="Sort by" options={SORTS} value={sort} href={(v) => withQuery("/admin/activity", current, { sort: v === "active" ? undefined : v })} />
+          <Segmented label="Sort by" options={SORT_ACTIVITY} value={sort} href={(v) => withQuery("/admin/activity", current, { sort: v === "active" ? undefined : v })} />
         </div>
       </div>
       <Table
-        wide
-        head={["Person", "Workspace", "Last active", "Page visits", "Actions", "Agent tasks", "Spend"]}
-        numeric={[3, 4, 5, 6]}
+        {...TABLES.activity}
         empty={who ? "Nobody matching that search did anything in this period." : "No activity in this period."}
         rows={a.rows.map((r) => [
           r.userId ? (

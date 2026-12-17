@@ -2,6 +2,7 @@ import Link from "next/link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ADMIN_PAGE_SIZE, NO_WORKSPACE, type AdminPersonTimeline } from "@/shared";
 import { ActivityPickers } from "@/components/admin/activity-pickers";
+import { STATS, TABLES } from "@/components/admin/page-words";
 import { Ago, CursorPager, Empty, fxOf, Money, period as periodOf, PERIODS, Segmented, Stat, Table, withQuery } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
 import { consoleTitle } from "@/lib/console-title";
@@ -37,17 +38,15 @@ export default async function AdminPersonActivity({ params, searchParams }: { pa
         ) : null}
       </PageHeader>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat label="AI spend" value={<Money usd={t.aiUsd} fx={fx} />} hint={`${workspaceId === null ? "outside any workspace" : ws ? "in this workspace" : "everywhere"}, ${span}`} />
-        <Stat label="Other paid APIs" value={<Money usd={t.apiUsd} fx={fx} />} hint="maps, page speed, phone checks" />
+        <Stat label={STATS.personActivity.ai} value={<Money usd={t.aiUsd} fx={fx} />} hint={`${workspaceId === null ? "outside any workspace" : ws ? "in this workspace" : "everywhere"}, ${span}`} />
+        <Stat label={STATS.personActivity.api} value={<Money usd={t.apiUsd} fx={fx} />} hint="maps, page speed, phone checks" />
       </div>
       <div className="flex flex-col items-start gap-3">
         <ActivityPickers ws={ws} options={{ workspaces: t.workspaces }} person={false} noWorkspace hidden={{ days: param }} />
         <Segmented label="Period" options={PERIODS} value={days} href={(v) => withQuery(path, current, { days: v === "30" ? undefined : v })} />
       </div>
       <Table
-        wide
-        head={["When", "What", "Detail", "Workspace", "Project", "Cost"]}
-        numeric={[5]}
+        {...TABLES.timeline}
         empty="Nothing recorded for them here in this period."
         rows={t.items.map((i) => [
           <Ago key="w" at={i.at} />,

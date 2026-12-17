@@ -3,6 +3,7 @@ import type { AdminCredits, AdminSpend, DateRange } from "@/shared";
 import { CreditsReport } from "@/components/admin/credits-report";
 import { RANGE_PROBLEM, readRange, type RangeQuery } from "@/components/admin/overview-range";
 import { ChangeLine, OverviewStat } from "@/components/admin/overview-stat";
+import { SPEND_VIEWS, spendAbout, STATS, TEST_RUNS } from "@/components/admin/page-words";
 import { RangeForm } from "@/components/admin/range-form";
 import { SpendChart } from "@/components/admin/spend-chart";
 import { SpendTables } from "@/components/admin/spend-tables";
@@ -43,11 +44,11 @@ export async function SpendView({ path, query, workspaceId }: { path: string; qu
     <>
       <RangeForm path={path} view={dates} problem={status === 422 ? RANGE_PROBLEM : undefined} keep={keep} allTime />
       <div className="flex flex-wrap items-center gap-3">
-        <Segmented label="Show" options={[{ value: "", label: "Spend" }, { value: "credits", label: "Credits" }]} value={keep.view ?? ""} href={(v) => withQuery(path, dates.params, { view: v || undefined })} />
+        <Segmented label="Show" options={SPEND_VIEWS} value={keep.view ?? ""} href={(v) => withQuery(path, dates.params, { view: v || undefined })} />
         {workspaceId || credits ? null : (
           <Segmented
             label="Test runs"
-            options={[{ value: "", label: "Customers only" }, { value: "1", label: "With test runs" }]}
+            options={TEST_RUNS}
             value={tests ?? ""}
             href={(v) => withQuery(path, dates.params, { tests: v || undefined })}
           />
@@ -67,16 +68,16 @@ function SpendReport({ s, period: { span, versus }, platform, tests }: { s: Admi
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <OverviewStat label="Spend" value={dollars(total)} hint={rupees(total, fx)}>
+        <OverviewStat label={STATS.spend.spend} value={dollars(total)} hint={rupees(total, fx)}>
           {s.change ? <ChangeLine change={s.change.usd.changePct} versus={versus} /> : null}
         </OverviewStat>
-        <OverviewStat label="AI calls" value={s.calls.toLocaleString("en")} hint={`Cost: ${dollars(s.aiUsd)}`}>
+        <OverviewStat label={STATS.spend.calls} value={s.calls.toLocaleString("en")} hint={`Cost: ${dollars(s.aiUsd)}`}>
           {s.change ? <ChangeLine change={s.change.calls.changePct} versus={versus} /> : null}
         </OverviewStat>
-        <OverviewStat label="Other paid API calls" value={s.apiCalls.toLocaleString("en")} hint={`${dollars(s.apiUsd)} (Google Places, Twilio)`}>
+        <OverviewStat label={STATS.spend.api} value={s.apiCalls.toLocaleString("en")} hint={`${dollars(s.apiUsd)} (Google Places, Twilio)`}>
           {s.change ? <ChangeLine change={s.change.apiCalls.changePct} versus={versus} /> : null}
         </OverviewStat>
-        <OverviewStat label="Input read from cache" value={s.input ? `${Math.round((100 * s.cached) / s.input)}%` : "–"} hint={`of ${s.input.toLocaleString("en")} input tokens`} />
+        <OverviewStat label={STATS.spend.cached} value={s.input ? `${Math.round((100 * s.cached) / s.input)}%` : "–"} hint={`of ${s.input.toLocaleString("en")} input tokens`} />
       </div>
       {s.unpriced ? (
         <Notice>
@@ -84,7 +85,7 @@ function SpendReport({ s, period: { span, versus }, platform, tests }: { s: Admi
         </Notice>
       ) : null}
 
-      <PageSection id="trend" title={title} description={`${platform ? (tests ? "Customers and test runs. " : "Customers only. ") : ""}AI calls plus other paid APIs, at list price; hover a day for the split.`}>
+      <PageSection id="trend" title={title} description={spendAbout(platform, tests)}>
         <SpendChart days={s.days} fx={fx} title={title} />
       </PageSection>
       <SpendTables s={s} fx={fx} platform={platform} />

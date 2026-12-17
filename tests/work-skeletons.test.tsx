@@ -12,6 +12,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
+import AdminRouteLoading from "@/app/(console)/admin/loading";
+import { CurrencyRates } from "@/components/admin/currency-rates";
+import { AiModelsTab } from "@/components/settings/ai-models-tab";
 import { AgentsBoard } from "@/components/agents/agents-board";
 import { ContextBoard } from "@/components/context/context-board";
 import { LibraryBoard } from "@/components/library/library-board";
@@ -215,5 +218,55 @@ describe("context, connections and digest", () => {
     expect(once(<ConnectionsTab workspaceId="w" brandId={b} canManage notice={null} showAds showSearch />)).toEqual(shell);
     at.path = "/digest";
     expect(once(<ShellLoading />).said).toEqual(["Loading your digests"]);
+  });
+});
+
+describe("the admin console", () => {
+  it.each([
+    ["/admin", "Loading overview", "Platform health"],
+    ["/admin/people", "Loading people", "Last sign-in"],
+    ["/admin/people/u1", "Loading person", "Agent runs started"],
+    ["/admin/activity", "Loading activity", "Page visits"],
+    ["/admin/activity/u1", "Loading activity", "Other paid APIs"],
+    ["/admin/workspaces", "Loading workspaces", "Last activity"],
+    ["/admin/workspaces/w1", "Loading workspace", "Spend per day, last 30 days"],
+    ["/admin/workspaces/w1/people", "Loading workspace", "Workspace role"],
+    ["/admin/workspaces/w1/projects", "Loading workspace", "People with a project role"],
+    ["/admin/workspaces/w1/roles", "Loading workspace", "Applies to"],
+    ["/admin/workspaces/w1/spend", "Loading workspace", "By project"],
+    ["/admin/workspaces/w1/logs", "Loading workspace", "Who"],
+    ["/admin/plans", "Loading plans & billing", "Credits left"],
+    ["/admin/requests", "Loading requests", "Resolved"],
+    ["/admin/spend", "Loading usage & spend", "By tier"],
+    ["/admin/logs", "Loading logs", "Action"],
+    ["/admin/models", "Loading AI Models", "Models and prices"],
+    ["/admin/rates", "Loading currency rates", "Currency rates"],
+  ])("%s has one status and its own words", (path, label, word) => {
+    at.path = path;
+    render(<AdminRouteLoading />);
+    expect(said()).toEqual([label]);
+    expect(screen.getAllByText(word).length).toBeGreaterThan(0);
+    // Its fields and links are drawn, not usable.
+    for (const el of document.querySelectorAll('[role="status"] :is(a, input, select, button)')) expect(el.closest("[inert]")).toBeTruthy();
+  });
+
+  it("the query picks what is drawn, as it does on the page", () => {
+    at.path = "/admin/logs";
+    at.query = "log=jobs";
+    const { unmount } = render(<AdminRouteLoading />);
+    expect(screen.getAllByText("Last change").length).toBeGreaterThan(0);
+    unmount();
+    at.path = "/admin/spend";
+    at.query = "view=credits";
+    render(<AdminRouteLoading />);
+    expect(screen.getByText("Where credits came from")).toBeTruthy();
+  });
+
+  it("AI models and currency rates draw the route's cards while they read", () => {
+    const body = (html: string) => html.slice(html.indexOf("<section"), html.lastIndexOf("</section>"));
+    for (const [path, part] of [["/admin/models", <AiModelsTab key="m" />], ["/admin/rates", <CurrencyRates key="r" />]] as const) {
+      at.path = path;
+      expect(body(page(part))).toBe(body(page(<AdminRouteLoading />)));
+    }
   });
 });

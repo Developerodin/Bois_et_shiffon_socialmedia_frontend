@@ -2,6 +2,7 @@ import Link from "next/link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { AdminWorkspaceDetail } from "@/shared";
 import { AccessMatrix } from "@/components/admin/access";
+import { SECTIONS, TABLES } from "@/components/admin/page-words";
 import { accountStatus, day, Empty, Section, Table, when } from "@/components/admin/ui";
 import { consoleTitle } from "@/lib/console-title";
 import { api, serverFetch } from "@/lib/server-fetch";
@@ -13,9 +14,9 @@ export default async function AdminWorkspacePeople({ params }: { params: Promise
 
   return (
     <>
-      <Section id="members" title="Members" description="Each person’s workspace role and their project roles. Open a name for everything they belong to across the platform.">
+      <Section {...SECTIONS.members}>
         <Table
-          head={["Person", "Workspace role", "Project roles", "Account", "Joined"]}
+          {...TABLES.members}
           empty="No members."
           rows={d.members.map((m) => [
             <div key="p" className="min-w-0">

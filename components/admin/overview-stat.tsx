@@ -27,7 +27,7 @@ export function ChangeLine({ change, versus }: { change: number | "new" | null; 
 }
 
 /** One figure on the Overview, with its change line as `children`. `muted`: words in place of a number that isn't recorded. */
-export function OverviewStat({ label, value, muted, hint, href, children }: { label: string; value: string; muted?: boolean; hint?: string; href?: string; children?: React.ReactNode }) {
+export function OverviewStat({ label, value, muted, hint, href, children }: { label: string; value: React.ReactNode; muted?: boolean; hint?: string; href?: string; children?: React.ReactNode }) {
   const body = (
     <>
       <p className="text-body text-muted-foreground">{label}</p>

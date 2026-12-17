@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { AdminWorkspaceDetail } from "@/shared";
+import { PROJECTS_ABOUT, TABLES } from "@/components/admin/page-words";
 import { day, Empty, Section, Table, when } from "@/components/admin/ui";
 import { consoleTitle } from "@/lib/console-title";
 import { api, serverFetch } from "@/lib/server-fetch";
@@ -15,10 +16,10 @@ export default async function AdminWorkspaceProjects({ params }: { params: Promi
     <Section
       id="projects"
       title="Projects"
-      description={`Brands in this workspace and the people given a role on each.${wide.length ? ` Reaching every project through their workspace role: ${wide.join(", ")}.` : ""}`}
+      description={`${PROJECTS_ABOUT}${wide.length ? ` Reaching every project through their workspace role: ${wide.join(", ")}.` : ""}`}
     >
       <Table
-        head={["Project", "Status", "People with a project role", "Created"]}
+        {...TABLES.projects}
         empty="No projects."
         rows={d.brands.map((b) => [
           <span key="n" className="font-medium">{b.name}</span>,

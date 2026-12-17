@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { AdminOverview as Overview, AdminTrend, TrendMetric } from "@/shared";
+import type { AdminOverview as Overview, AdminTrend } from "@/shared";
 import { HealthRows, HealthSkeleton } from "@/components/admin/health-rows";
 import { LogTable } from "@/components/admin/log-table";
 import { RANGE_PROBLEM, readOverview, type OverviewQuery } from "@/components/admin/overview-range";
 import { ChangeLine, OverviewStat } from "@/components/admin/overview-stat";
+import { REVENUE, SECTIONS, STATS, TABLES, TRENDS } from "@/components/admin/page-words";
 import { RangeForm } from "@/components/admin/range-form";
 import { DayChart } from "@/components/admin/spend-chart";
 import { Ago, Empty, fxOf, Money, PlanName, Segmented, Table, withQuery, type Fx } from "@/components/admin/ui";
@@ -22,12 +23,6 @@ const count = (v: number) => v.toLocaleString("en");
 const dollars = (v: number) => `$${v.toFixed(v >= 100 || v === 0 ? 0 : v >= 1 ? 2 : 4)}`;
 const rupees = (v: number, fx: Fx) => (fx && v ? ` (₹${(v * fx.rate).toFixed(v * fx.rate >= 100 ? 0 : 2)})` : "");
 const more = "text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline pointer-coarse:py-3.5";
-
-const TRENDS: Record<TrendMetric, { label: string; title: string; unit: string; about: string; empty: string }> = {
-  ai: { label: "AI usage", title: "AI usage per day", unit: "AI calls", about: "AI calls each day.", empty: "No AI calls in this period." },
-  active: { label: "Active users", title: "Active users per day", unit: "active users", about: "People who opened a page each day, platform admins left out.", empty: "No one opened a page in this period." },
-  workspaces: { label: "Workspaces", title: "Workspaces at the end of each day", unit: "workspaces", about: "Workspaces at the end of each day.", empty: "No workspaces in this period." },
-};
 
 /** The console's front page. Each part that fails says so in its own place; the rest of the page still shows. */
 export default async function AdminOverview({ searchParams }: { searchParams: Promise<OverviewQuery> }) {
@@ -91,7 +86,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
             </PageSection>
           </div>
         )}
-        <PageSection id="health" title="Platform health">
+        <PageSection {...SECTIONS.health}>
           <Suspense fallback={<HealthSkeleton />}>
             <HealthRows />
           </Suspense>
@@ -107,16 +102,16 @@ function Figures({ o, versus }: { o: Overview; versus: string }) {
   const { workspaces, users, aiCalls, aiUsd } = o.figures;
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <OverviewStat href="/admin/workspaces" label="Workspaces" value={count(workspaces.value)}>
+      <OverviewStat href="/admin/workspaces" label={STATS.overview.workspaces} value={count(workspaces.value)}>
         <ChangeLine change={workspaces.changePct} versus={versus} />
       </OverviewStat>
-      <OverviewStat href="/admin/people" label="Users" value={count(users.value)}>
+      <OverviewStat href="/admin/people" label={STATS.overview.users} value={count(users.value)}>
         <ChangeLine change={users.changePct} versus={versus} />
       </OverviewStat>
-      <OverviewStat href="/admin/spend" label="AI calls" value={count(aiCalls.value)} hint={`Our cost: ${dollars(aiUsd.value)}${rupees(aiUsd.value, fxOf(o.usdInr))}`}>
+      <OverviewStat href="/admin/spend" label={STATS.overview.calls} value={count(aiCalls.value)} hint={`Our cost: ${dollars(aiUsd.value)}${rupees(aiUsd.value, fxOf(o.usdInr))}`}>
         <ChangeLine change={aiCalls.changePct} versus={versus} />
       </OverviewStat>
-      <OverviewStat label="Platform revenue" value="Not available yet" muted hint="No payments recorded" />
+      <OverviewStat {...REVENUE} />
     </div>
   );
 }
@@ -125,11 +120,10 @@ function Lists({ o }: { o: Overview }) {
   const fx = fxOf(o.usdInr);
   return (
     <>
-      <PageSection id="top" title="Top workspaces" description="The five that cost us most in this period." actions={<Link href="/admin/workspaces" className={more}>All workspaces</Link>}>
+      <PageSection {...SECTIONS.top} actions={<Link href="/admin/workspaces" className={more}>All workspaces</Link>}>
         <Table
           bare={o.topWorkspaces.length > 0}
-          head={["Workspace", "Plan", "Users", "AI calls", "Our cost", "Last active"]}
-          numeric={[2, 3, 4, 5]}
+          {...TABLES.top}
           empty="No workspaces yet."
           rows={o.topWorkspaces.map((w) => [
             <Link key="n" href={`/admin/workspaces/${w.id}`} prefetch={false} className="font-medium underline-offset-4 hover:underline">
@@ -143,7 +137,7 @@ function Lists({ o }: { o: Overview }) {
           ])}
         />
       </PageSection>
-      <PageSection id="activity" title="Recent activity" description="The newest entries in the audit log, whatever the dates above." actions={<Link href="/admin/logs" className={more}>All logs</Link>}>
+      <PageSection {...SECTIONS.recent} actions={<Link href="/admin/logs" className={more}>All logs</Link>}>
         <LogTable kind="audit" rows={o.recent} fx={fx} platform words bare={o.recent.length > 0} />
       </PageSection>
 

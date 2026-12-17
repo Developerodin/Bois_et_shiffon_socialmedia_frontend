@@ -2,6 +2,8 @@
 
 import { useCallback, useState } from "react";
 import { Coins } from "lucide-react";
+import { RatesLoading } from "@/components/admin/admin-skeletons";
+import { SECTIONS } from "@/components/admin/page-words";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -9,7 +11,9 @@ import { PageSection } from "@/components/ui/page-section";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toast } from "@/components/ui/toast";
 import { errorMessage, settingsApi } from "@/components/settings/api";
-import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
+import { useReveal } from "@/components/ui/skeleton";
+import { LoadError, useLoad } from "@/components/settings/shared";
+import { cn } from "@/lib/utils";
 import type { AdminCurrencyRates, CurrencyRateDto } from "@/shared";
 
 /** "1 Jan 2000": rates span years, so the year is always written. */
@@ -35,16 +39,15 @@ export function CurrencyRates() {
   const [fresh, setFresh] = useState<AdminCurrencyRates | null>(null);
   const data = fresh ?? (state.kind === "ready" ? state.data : null);
 
-  if (state.kind === "loading") return <ListSkeleton label="Loading currency rates" />;
+  const reveal = useReveal(state.kind === "loading");
+  if (state.kind === "loading") return <RatesLoading />;
   if (state.kind === "forbidden") return <EmptyState icon={Coins} title="Platform admins only" description="Currency rates apply to every workspace." />;
   if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
   if (!data) return null;
   return (
     <PageSection
-      id="currency-rates"
-      title="Currency rates"
-      description="1 euro in each currency. The ads report converts each day at the latest rate set on or before it; days before a currency's first rate stay in that currency."
-      className="flex flex-col gap-6"
+      {...SECTIONS.rates}
+      className={cn("flex flex-col gap-6", reveal)}
     >
       <ul className="-mx-5 divide-y divide-border">
         {data.currencies.map((c) => (

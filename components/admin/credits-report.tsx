@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { AdminCredits } from "@/shared";
 import { ChangeLine, OverviewStat } from "@/components/admin/overview-stat";
+import { BREAKDOWNS, CREDITS_ABOUT, STATS } from "@/components/admin/page-words";
 import { DayChart } from "@/components/admin/spend-chart";
 import { Breakdown } from "@/components/admin/spend-tables";
 import type { Period } from "@/components/admin/spend-view";
@@ -33,22 +34,22 @@ export function CreditsReport({ c, period: { span, versus }, platform }: { c: Ad
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <OverviewStat label="Credits used" value={c.used.toLocaleString("en")}>
+        <OverviewStat label={STATS.credits.used} value={c.used.toLocaleString("en")}>
           {c.change ? <ChangeLine change={c.change.used.changePct} versus={versus} /> : null}
         </OverviewStat>
-        <OverviewStat label="Credits added" value={c.added.toLocaleString("en")}>
+        <OverviewStat label={STATS.credits.added} value={c.added.toLocaleString("en")}>
           {c.change ? <ChangeLine change={c.change.added.changePct} versus={versus} /> : null}
         </OverviewStat>
-        <OverviewStat label="Charges" value={c.uses.toLocaleString("en")} hint="Refunded ones left out" />
+        <OverviewStat label={STATS.credits.uses} value={c.uses.toLocaleString("en")} hint="Refunded ones left out" />
       </div>
 
-      <PageSection id="trend" title={title} description="Refunded charges are left out. A workspace with unlimited credits is charged nothing, so it adds charges but no credits, and its failed runs count as charges too.">
+      <PageSection id="trend" title={title} description={CREDITS_ABOUT}>
         <DayChart bare points={c.days} title={title} unit="credits" total empty="No credits used in this period." />
       </PageSection>
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <Breakdown id="by-reason" title="What credits were used on" head={["Used on", "Charges", "Credits used"]} numeric={[1, 2]} empty="No credits used." rows={c.byReason.map((r) => [reason(r.reason), count(r.uses), count(r.used)])} />
-        <Breakdown id="by-source" title="Where credits came from" head={["Source", "Credits added"]} numeric={[1]} empty="No credits added." rows={c.bySource.map((r) => [reason(r.reason), count(r.added)])} />
+        <Breakdown {...BREAKDOWNS.reason} empty="No credits used." rows={c.byReason.map((r) => [reason(r.reason), count(r.uses), count(r.used)])} />
+        <Breakdown {...BREAKDOWNS.source} empty="No credits added." rows={c.bySource.map((r) => [reason(r.reason), count(r.added)])} />
       </div>
       {platform ? (
         <Breakdown

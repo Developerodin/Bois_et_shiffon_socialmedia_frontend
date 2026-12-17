@@ -3,6 +3,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { AdminPerson } from "@/shared";
 import { AccessMatrix } from "@/components/admin/access";
 import { LogTable } from "@/components/admin/log-table";
+import { SECTIONS, STATS } from "@/components/admin/page-words";
 import { PersonActions } from "@/components/admin/person-actions";
 import { accountStatus, Ago, day, Section, Stat, when } from "@/components/admin/ui";
 import { PageHeader } from "@/components/ui/page-header";
@@ -35,10 +36,10 @@ export default async function AdminPerson({ params }: { params: Promise<{ userId
       </div>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat label="Account" value={<span className="text-lg">{accountStatus(p.user.status)}</span>} hint={p.user.isPlatformAdmin ? "platform admin" : "not a platform admin"} />
-        <Stat label="Workspaces" value={p.workspaces.length.toLocaleString("en")} hint={`${p.workspaces.reduce((n, w) => n + w.projects.length, 0)} project roles`} />
-        <Stat label="Last sign-in" value={<span className="text-lg">{p.lastSignIn ? <Ago at={p.lastSignIn} /> : "never recorded"}</span>} hint={`signs in with ${p.user.signIn.join(" or ")}`} />
-        <Stat label="Agent runs started" value={p.runsStarted.toLocaleString("en")} />
+        <Stat label={STATS.person.account} value={<span className="text-lg">{accountStatus(p.user.status)}</span>} hint={p.user.isPlatformAdmin ? "platform admin" : "not a platform admin"} />
+        <Stat label={STATS.person.workspaces} value={p.workspaces.length.toLocaleString("en")} hint={`${p.workspaces.reduce((n, w) => n + w.projects.length, 0)} project roles`} />
+        <Stat label={STATS.person.signIn} value={<span className="text-lg">{p.lastSignIn ? <Ago at={p.lastSignIn} /> : "never recorded"}</span>} hint={`signs in with ${p.user.signIn.join(" or ")}`} />
+        <Stat label={STATS.person.runs} value={p.runsStarted.toLocaleString("en")} />
       </div>
 
       <PageSection
@@ -50,7 +51,7 @@ export default async function AdminPerson({ params }: { params: Promise<{ userId
         {p.reactivationEmailUnsent ? <p className="text-body text-warning-ink">The e-mail saying their account works again hasn’t been sent.</p> : null}
       </PageSection>
 
-      <Section id="workspaces" title="Workspaces and what they can do" description="Their role in each workspace and project, and every permission it gives them there, with the role that grants it.">
+      <Section {...SECTIONS.personWorkspaces}>
         {p.workspaces.length ? (
           <div className="flex flex-col gap-4">
             {p.workspaces.map((w) => (
