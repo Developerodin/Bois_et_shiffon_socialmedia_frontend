@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { STOCK } from "@/components/products/stock-words";
 import { defaultKept, FIRST_ACCOUNT, firstAccountPost, gateOf, noProductNote, postLimit, productsChanged, retryTarget, workflowStatusLabel } from "@/lib/workflow";
 import { closeCopy, doneSummary, STAGE_NAME } from "@/lib/workflow-progress";
-import { MAX_WORKFLOW_IDEAS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStatus, type WorkflowView } from "@/shared";
+import { MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type WorkflowIdeaView, type WorkflowPostView, type WorkflowProductView, type WorkflowReview, type WorkflowStatus, type WorkflowView } from "@/shared";
 
 const DECISION: Record<WorkflowIdeaView["decision"], { label: string; tone: "good" | "warn" | "muted" }> = {
   RECOMMEND: { label: "Recommended", tone: "good" },
@@ -349,6 +349,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
 
         {gate && !review && <p className="text-sm text-muted-foreground">Loading what to review…</p>}
         {gate === "ideas" && review && <IdeasReview review={review} limit={postLimit(w.input)} kept={kept ?? []} setKept={setKept} productsOf={productsOf} setProductsOf={setProductsOf} canRun={canRun} />}
+        {gate === "plan" && w.limitReached && <p className="text-sm">This plan stopped at {MAX_WORKFLOW_POSTS} posts. Ideas without a post went back to your list.</p>}
         {(gate === "plan" || gate === "briefs") && review && (
           <PostsReview
             review={review}
