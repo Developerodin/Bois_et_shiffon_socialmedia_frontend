@@ -66,4 +66,16 @@ describe("New post: several pictures on Facebook", () => {
     expect(screen.getByText("Only the first of your 2 pictures is used here.")).toBeTruthy();
     expect((await create()).photoKeys).toEqual(["w/b/1.jpg"]);
   });
+
+  it("Remove on a one-image channel takes off the picture shown, not the others", async () => {
+    open();
+    const channel = screen.getByLabelText("Channel");
+    fireEvent.change(channel, { target: { value: "FACEBOOK_POST" } });
+    write();
+    add(); add(); add();
+    fireEvent.change(channel, { target: { value: "THREADS_POST" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.change(channel, { target: { value: "FACEBOOK_POST" } });
+    expect((await create()).photoKeys).toEqual(["w/b/2.jpg", "w/b/3.jpg"]);
+  });
 });

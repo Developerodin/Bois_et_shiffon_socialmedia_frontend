@@ -157,7 +157,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
           {photo ? "Change" : "Choose"} {choice.kind === "ai" ? "photo" : "image"}
         </Button>
         {photo && written && !pin && (
-          <Button type="button" size="sm" variant="ghost" onClick={() => setPhotos([])}>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setPhotos(photos.slice(1))}>
             Remove
           </Button>
         )}
