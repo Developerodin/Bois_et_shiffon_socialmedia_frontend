@@ -65,7 +65,8 @@ export function RoleDrawer({ workspaceId, role: opened, catalog, onRetryCatalog,
     else setClosing(true);
   }
 
-  const visible = catalog.kind === "ready" ? catalog.data.filter((p) => scope === "WORKSPACE" || p.scope === "PROJECT") : [];
+  // The client key only on a project role: on a workspace role it makes nobody a client, so the server refuses adding it.
+  const visible = catalog.kind === "ready" ? catalog.data.filter((p) => (scope === "WORKSPACE" ? p.key !== CLIENT_KEY || !!base?.permissions.includes(CLIENT_KEY) : p.scope === "PROJECT")) : [];
   const allowed = new Set(visible.map((p) => p.key));
   const permissions = [...draft.selected].filter((k) => allowed.has(k));
   // A key the saved role already holds needs no giving (the server checks only keys being added): anyone editing the

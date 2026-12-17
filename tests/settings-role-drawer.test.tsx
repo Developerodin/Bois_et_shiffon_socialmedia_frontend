@@ -142,14 +142,19 @@ describe("RoleDrawer", () => {
     fireEvent.click(screen.getByLabelText("Approves as the client"));
     expect(screen.queryByText(line)).toBeNull();
     cleanup();
-    // Nobody holds it, or it is a workspace role (the key makes nobody a client there): no line.
+    // Nobody holds it: no line.
     open(role({ peopleCount: 0 }), ["workspace.manage"], [...CATALOG, CLIENT]);
     fireEvent.click(await screen.findByLabelText("Approves as the client"));
     expect(screen.queryByText(line)).toBeNull();
+  });
+
+  it("a workspace role doesn't offer the client key, which makes nobody a client there, unless it holds it already", async () => {
+    open(role({ scope: "WORKSPACE" }), ["workspace.manage"], [...CATALOG, CLIENT]);
+    await screen.findByRole("checkbox", { name: "Content" });
+    expect(screen.queryByLabelText("Approves as the client")).toBeNull();
     cleanup();
-    open(role({ peopleCount: 2, scope: "WORKSPACE" }), ["workspace.manage"], [...CATALOG, CLIENT]);
-    fireEvent.click(await screen.findByLabelText("Approves as the client"));
-    expect(screen.queryByText(line)).toBeNull();
+    open(role({ scope: "WORKSPACE", permissions: [CLIENT.key] }), ["workspace.manage"], [...CATALOG, CLIENT]);
+    expect(((await screen.findByLabelText("Approves as the client")) as HTMLInputElement).checked).toBe(true);
   });
 
   it("the selected count leaves out a key that has no checkbox", async () => {
