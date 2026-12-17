@@ -8,13 +8,14 @@ import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-gri
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { useTaskHref, useTasksChanged } from "@/components/tasks/task-list";
-import { AREA_LABEL, ownerLabel, STATUS_LABEL, TASK_LEGEND, taskTone, tasksQuery, type AreaParam, type SourceParam, type TaskListView } from "@/components/tasks/task-views";
+import { CALENDAR_BAR, CALENDAR_CARD, CalendarNotes, TaskMonthLoading } from "@/components/tasks/tasks-skeletons";
+import { AREA_LABEL, ownerLabel, STATUS_LABEL, taskTone, tasksQuery, type AreaParam, type SourceParam, type TaskListView } from "@/components/tasks/task-views";
 import { dayKey, groupByDay, monthGrid, zoneMonth, type CardForm, type Noun } from "@/lib/calendar-month";
 import type { TaskPage } from "@/lib/tasks-api";
-import { TONE_DOT } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { navigate } from "@/lib/workspace-view";
 import { zoneDay } from "@/lib/zoned-time";
@@ -47,13 +48,14 @@ export function TaskCalendar({ base, view, area, source }: { base: string; view:
   const grid = useMemo(() => monthGrid(month.y, month.m), [month]);
   const query = tasksQuery({ view, area, source, dueFrom: dayKey(grid[0]), dueTo: dayKey(grid[grid.length - 1]) });
   const { data, failed, reload } = useJob(`${base}/${query}`, { pick: pickPage, intervals: JOB_INTERVALS.tasks });
+  const reveal = useReveal(!data);
   useTasksChanged(reload);
   const byDay = useMemo(() => groupByDay(data?.tasks ?? [], (t) => t.dueOn), [data]);
   const open = useCallback((id: string) => navigate(router, taskHref(id), pathname), [router, taskHref, pathname]);
 
   return (
-    <section aria-label="Task calendar" className="@container/cal flex min-h-[36rem] flex-col rounded-card border border-card-line bg-card">
-      <div className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-2 @max-[640px]/cal:px-2">
+    <section aria-label="Task calendar" className={CALENDAR_CARD}>
+      <div className={CALENDAR_BAR}>
         <h2 id={headId} aria-live="polite" className="mx-1 mr-auto text-base font-semibold tracking-tight tabular-nums @min-[900px]/cal:mr-0 @min-[900px]/cal:min-w-40">
           {new Date(month.y, month.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
         </h2>
@@ -84,37 +86,23 @@ export function TaskCalendar({ base, view, area, source }: { base: string; view:
         loaded={!!data}
         gate={(children) =>
           data ? (
-            <>
+            // The same column as the grid's own box around it, so the weeks keep their height; narrow, the legend follows the days.
+            <div className={cn("flex flex-col gap-1.5 @min-[640px]/cal:flex-1", reveal)}>
               {children}
               {failed ? (
                 <p role="status" className="text-xs text-muted-foreground">
                   Couldn&rsquo;t refresh. Showing the last update.
                 </p>
               ) : null}
-            </>
+            </div>
           ) : failed ? (
             <LoadFailed what="this month's tasks" onRetry={reload} className="py-4" />
           ) : (
-            <p role="status" className="py-4 text-sm text-muted-foreground">
-              Loading tasks…
-            </p>
+            <TaskMonthLoading month={month} />
           )
         }
         notes={data?.nextCursor ? <p className="text-xs text-muted-foreground">Showing the first 200 tasks of this month. The list shows them all.</p> : null}
-        footer={
-          <div className="flex flex-col gap-1 border-t border-border pt-2 text-xs text-muted-foreground @max-[640px]/cal:px-2">
-            {/* What each colour means, in words: a dot and its label. */}
-            <ul aria-label="Status colours" className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              {TASK_LEGEND.map(([tone, label]) => (
-                <li key={label} className="flex items-center gap-1.5">
-                  <span aria-hidden className={cn("size-2 shrink-0 rounded-full", TONE_DOT[tone])} />
-                  {label}
-                </li>
-              ))}
-            </ul>
-            <p>Tasks without a due day are in the List.{view === "done" ? " Done shows tasks finished in the last 30 days." : ""}</p>
-          </div>
-        }
+        footer={<CalendarNotes view={view} />}
       />
     </section>
   );

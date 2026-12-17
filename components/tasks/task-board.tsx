@@ -9,11 +9,13 @@ import { selectClass } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { tasksApi, type TaskActionBody, type TaskPage } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { FindingTag, useTaskHref, useTasksChanged } from "@/components/tasks/task-list";
+import { BOARD_CARD, BOARD_COLUMN, BOARD_GRID, TaskBoardLoading } from "@/components/tasks/tasks-skeletons";
 import { shallowClick } from "@/lib/workspace-view";
 import {
   AREA_LABEL,
@@ -38,6 +40,7 @@ const pickPage = (d: TaskPage) => d;
 export function TaskBoard({ base, area, source }: { base: string; area: AreaParam; source?: SourceParam }) {
   const open = useJob(`${base}/${tasksQuery({ view: "open", area, source })}`, { pick: pickPage, intervals: JOB_INTERVALS.tasks });
   const done = useJob(`${base}/${tasksQuery({ view: "done", area, source })}`, { pick: pickPage, intervals: JOB_INTERVALS.tasks });
+  const reveal = useReveal(!open.data || !done.data);
   const { reload: reloadOpen } = open;
   const { reload: reloadDone } = done;
   const [message, setMessage] = useState("");
@@ -54,9 +57,7 @@ export function TaskBoard({ base, area, source }: { base: string; area: AreaPara
     return open.failed || done.failed ? (
       <LoadFailed what="tasks" onRetry={reloadBoth} className="py-4" />
     ) : (
-      <p role="status" className="py-4 text-sm text-muted-foreground">
-        Loading tasks…
-      </p>
+      <TaskBoardLoading />
     );
   }
 
@@ -85,7 +86,7 @@ export function TaskBoard({ base, area, source }: { base: string; area: AreaPara
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn("flex flex-col gap-3", reveal)}>
       {message ? (
         <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {message}
@@ -97,7 +98,7 @@ export function TaskBoard({ base, area, source }: { base: string; area: AreaPara
         </p>
       ) : null}
       {truncated ? <p className="text-xs text-muted-foreground">The board shows the first 50 open and 50 done tasks. The list shows them all.</p> : null}
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className={BOARD_GRID}>
         {BOARD_COLUMNS.map((col) => {
           const inCol = tasks.filter((t) => t.status === col);
           return (
@@ -113,7 +114,7 @@ export function TaskBoard({ base, area, source }: { base: string; area: AreaPara
                 setDragId(null);
                 if (t) moveTo(t, col);
               }}
-              className="flex min-h-40 flex-col gap-2 rounded-card border border-card-line bg-card p-3"
+              className={BOARD_COLUMN}
             >
               <h2 className="px-1 text-sm font-medium">
                 {STATUS_LABEL[col]} <span className="text-muted-foreground">({inCol.length})</span>
@@ -144,7 +145,7 @@ function Card({ task, busy, dragging, onDrag, onMove }: { task: TaskDto; busy: b
       }}
       onDragEnd={() => onDrag(null)}
       aria-busy={busy || undefined}
-      className={cn("flex flex-col gap-2 rounded-xl border border-border bg-background p-3 active:cursor-grabbing", (dragging || busy) && "opacity-50")}
+      className={cn(BOARD_CARD, "active:cursor-grabbing", (dragging || busy) && "opacity-50")}
     >
       <Link href={taskHref(task.id)} scroll={false} draggable={false} onClick={(e) => shallowClick(e, taskHref(task.id), pathname)} className="text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {task.title}

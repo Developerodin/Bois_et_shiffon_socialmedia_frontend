@@ -13,19 +13,18 @@ import { Input } from "@/components/ui/input";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
+import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toast } from "@/components/ui/toast";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { navFor } from "@/lib/nav";
 import { brandBase, projectsApi, projectsQuery, type ProjectPage } from "@/lib/tasks-api";
+import { cn } from "@/lib/utils";
 import { ProjectProgress } from "@/components/tasks/project-header";
+import { LIST_CARD, PROJECT_FILTERS, PROJECT_ROW, ProjectListLoading, projectsCrumbs } from "@/components/tasks/tasks-skeletons";
 import { dueLabel, ownerLabel, PROJECT_STATUS_LABEL } from "@/components/tasks/task-views";
 
-const FILTERS = [
-  { value: "", label: "Current" },
-  { value: "ARCHIVED", label: "Archived" },
-] as const;
-type Filter = (typeof FILTERS)[number]["value"];
+type Filter = (typeof PROJECT_FILTERS)[number]["value"];
 
 const pickPage = (d: ProjectPage) => d;
 
@@ -37,13 +36,13 @@ export function ProjectsPage({ workspaceId, brandId, perms }: { workspaceId: str
     <div className="flex w-full flex-col gap-5">
       <PageHeader
         title={navFor("/projects").title}
-        crumbs={[{ href: "/tasks", label: navFor("/tasks").title }, { label: navFor("/projects").title }]}
+        crumbs={projectsCrumbs()}
       >
         Launches and pieces of work, with their tasks, milestones and posts in one place.
       </PageHeader>
       {perms.includes("tasks.manage") ? <NewProject base={base} /> : null}
-      <SegmentedRadios label="Which projects" name="project-filter" value={filter} onChange={setFilter} options={FILTERS} />
-      <section className="rounded-card border border-card-line bg-card px-5 py-2">
+      <SegmentedRadios label="Which projects" name="project-filter" value={filter} onChange={setFilter} options={PROJECT_FILTERS} />
+      <section className={LIST_CARD}>
         <Pages key={filter} base={base} query={projectsQuery(filter)} />
       </section>
     </div>
@@ -52,6 +51,7 @@ export function ProjectsPage({ workspaceId, brandId, perms }: { workspaceId: str
 
 function Pages({ base, query }: { base: string; query: string }) {
   const { data, failed, reload } = useJob(`${base}/${query}`, { pick: pickPage, intervals: JOB_INTERVALS.tasks });
+  const reveal = useReveal(!data);
   const [more, setMore] = useState<WorkProjectDto[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -61,9 +61,7 @@ function Pages({ base, query }: { base: string; query: string }) {
     return failed ? (
       <LoadFailed what="projects" onRetry={() => void reload()} className="py-4" />
     ) : (
-      <p role="status" className="py-4 text-sm text-muted-foreground">
-        Loading projects…
-      </p>
+      <ProjectListLoading />
     );
   }
   const next = cursor === undefined ? data.nextCursor : cursor;
@@ -87,7 +85,7 @@ function Pages({ base, query }: { base: string; query: string }) {
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn("flex flex-col gap-3", reveal)}>
       {failed ? (
         <p role="status" className="text-xs text-muted-foreground">
           Couldn&rsquo;t refresh. Showing the last update.
@@ -95,7 +93,7 @@ function Pages({ base, query }: { base: string; query: string }) {
       ) : null}
       <ul className="flex flex-col">
         {projects.map((p) => (
-          <li key={p.id} className="grid gap-2 border-b border-border py-3 last:border-0 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(10rem,1fr)] sm:items-center sm:gap-4">
+          <li key={p.id} className={PROJECT_ROW}>
             <div className="flex min-w-0 flex-col gap-1">
               <Link href={`/projects/${encodeURIComponent(p.id)}`} className="break-words font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {p.name}

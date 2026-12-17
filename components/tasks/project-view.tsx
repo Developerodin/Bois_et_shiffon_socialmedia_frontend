@@ -4,30 +4,28 @@ import { useCallback, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { SearchX } from "lucide-react";
 import type { PostRow, WorkProjectDetailDto } from "@/shared";
-import { ListSkeleton } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
+import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { CHANNEL_LABEL, STATUS_LABEL as POST_STATUS_LABEL } from "@/lib/post-labels";
 import { JOB_INTERVALS, putShared, useJob } from "@/components/workspace/use-job";
 import { navFor } from "@/lib/nav";
 import { recentKey } from "@/lib/recent";
 import { brandBase } from "@/lib/tasks-api";
+import { cn } from "@/lib/utils";
 import { Milestones } from "@/components/tasks/milestones";
 import { NewTaskButton } from "@/components/tasks/new-task-dialog";
 import { ProjectHeader } from "@/components/tasks/project-header";
 import { TaskList, useTasksChanged } from "@/components/tasks/task-list";
 import { TaskPeek } from "@/components/tasks/task-view";
+import { PROJECT_CARD, PROJECT_COLUMNS, PROJECT_TASK_VIEWS, projectCrumbs, ProjectSkeleton } from "@/components/tasks/tasks-skeletons";
 
 const pickProject = (d: { project: WorkProjectDetailDto }) => d.project;
 const STOP_ON = [403, 404] as const;
-const TASK_VIEWS = [
-  { value: "open", label: "Open" },
-  { value: "done", label: "Done (30 days)" },
-] as const;
 
 /**
  * /projects/:id: the project's facts and progress, milestones, its tasks (open or recently done; a title opens the task
@@ -37,19 +35,21 @@ export function ProjectView({ workspaceId, brandId, projectId, perms, userId }: 
   const base = brandBase(workspaceId, brandId);
   const url = `${base}/work-projects/${encodeURIComponent(projectId)}`;
   const { data: project, failed, status, reload } = useJob(url, { pick: pickProject, intervals: JOB_INTERVALS.tasks, stopOn: STOP_ON });
+  // Each part that the project brings, not the whole page: the tasks card goes on loading its own list.
+  const reveal = useReveal(!project);
   const refresh = useCallback(() => void reload(), [reload]);
   useTasksChanged(refresh);
   const { zones } = useBrandTimes(base);
-  const [view, setView] = useState<(typeof TASK_VIEWS)[number]["value"]>("open");
+  const [view, setView] = useState<(typeof PROJECT_TASK_VIEWS)[number]["value"]>("open");
   const canManage = perms.includes("tasks.manage");
-  const crumbs = [{ href: "/projects", label: navFor("/projects").title }];
+  const crumbs = projectCrumbs();
 
   let body: ReactNode;
   if (!project) {
     if (failed && (status === 404 || status === 403)) {
       body = <EmptyState icon={SearchX} title="Project not found" description="It isn't on this business, or it isn't shared with you." className="py-10" />;
     } else if (failed) body = <LoadFailed what="this project" onRetry={refresh} className="py-6" />;
-    else body = <ListSkeleton label="Loading project" rows={4} />;
+    else body = <ProjectSkeleton edit={canManage} />;
     return (
       <div className="flex w-full flex-col gap-4">
         <PageHeader title={navFor("/projects").title} crumbs={crumbs} />
@@ -66,21 +66,25 @@ export function ProjectView({ workspaceId, brandId, projectId, perms, userId }: 
           Couldn&rsquo;t refresh. Showing the last update.
         </p>
       ) : null}
-      <ProjectHeader base={base} project={project} canManage={canManage} canAdmin={perms.includes("tasks.all")} onSaved={(p) => putShared(url, { project: p })} />
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)] 2xl:grid-cols-[minmax(0,3fr)_minmax(20rem,1fr)]">
-        <section aria-labelledby="project-tasks" className="flex min-w-0 flex-col gap-3 rounded-card border border-card-line bg-card px-4 py-3">
+      <div className={reveal}>
+        <ProjectHeader base={base} project={project} canManage={canManage} canAdmin={perms.includes("tasks.all")} onSaved={(p) => putShared(url, { project: p })} />
+      </div>
+      <div className={PROJECT_COLUMNS}>
+        <section aria-labelledby="project-tasks" className={PROJECT_CARD}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="project-tasks" className="text-base font-medium">
               Tasks
             </h2>
             <div className="flex flex-wrap items-center gap-2">
-              <SegmentedRadios label="Which tasks" name="project-task-view" value={view} onChange={setView} options={TASK_VIEWS} />
+              <SegmentedRadios label="Which tasks" name="project-task-view" value={view} onChange={setView} options={PROJECT_TASK_VIEWS} />
               {canManage ? <NewTaskButton base={base} projectId={project.id} all={perms.includes("tasks.all")} userId={userId} /> : null}
             </div>
           </div>
           <TaskList base={base} view={view} area="" workProjectId={project.id} empty={view === "open" ? "No open tasks in this project." : "Nothing finished in the last 30 days."} />
         </section>
-        <Milestones base={base} projectId={project.id} milestones={project.milestones} canEdit={canManage} onChanged={refresh} />
+        <div className={cn("min-w-0", reveal)}>
+          <Milestones base={base} projectId={project.id} milestones={project.milestones} canEdit={canManage} onChanged={refresh} />
+        </div>
       </div>
       {project.campaign ? <CampaignPosts name={project.campaign.name} posts={project.posts} zone={zones.brand} /> : null}
       <TaskPeek base={base} perms={perms} userId={userId} recentKey={recentKey(workspaceId, brandId, userId)} />

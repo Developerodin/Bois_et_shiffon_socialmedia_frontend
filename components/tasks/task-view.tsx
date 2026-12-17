@@ -6,12 +6,13 @@ import { SearchX } from "lucide-react";
 import { SEARCH_MAX, SEARCH_MIN, TASK_PRIORITIES, type TaskDetailDto, type TaskDto, type TaskPersonDto } from "@/shared";
 import { UnsavedGuardOff, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage } from "@/components/settings/api";
-import { ListSkeleton, selectClass } from "@/components/settings/shared";
+import { selectClass } from "@/components/settings/shared";
 import { SearchHit } from "@/components/shell/search-hit";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
 import { AgentHeader } from "@/components/agents/agent-header";
@@ -30,6 +31,7 @@ import { TaskAttachments, TaskFiles } from "@/components/tasks/task-attachments"
 import { TaskChecklist } from "@/components/tasks/task-checklist";
 import { TaskComments } from "@/components/tasks/task-comments";
 import { FindingTag } from "@/components/tasks/task-list";
+import { TaskSkeleton } from "@/components/tasks/tasks-skeletons";
 import { WebsiteChecks, WebsiteFacts, WebsiteInputs } from "@/components/tasks/website-fields";
 import { AREA_LABEL, dueLabel, ownerFromValue, ownerLabel, ownerValue, peekReaction, pickableAreas, PRIORITY_LABEL, STATUS_LABEL } from "@/components/tasks/task-views";
 
@@ -92,6 +94,7 @@ export function changedFields(t: TaskDto, edits: Partial<TaskDraft>): Record<str
 export const taskUrl = (base: string, id: string) => `${base}/tasks/${encodeURIComponent(id)}`;
 
 const WEBSITE = "WEBSITE";
+const TASK_BODY = "relative flex flex-col gap-5 px-5 py-4";
 
 /**
  * One task in the side peek: status, blocked note, the actions the server lists for this person, the fields (editable
@@ -106,6 +109,7 @@ const WEBSITE = "WEBSITE";
 export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }: { base: string; id: string; perms: string[]; userId: string | null | undefined; onLoaded?: (t: TaskDetailDto) => void; blog?: boolean; seoHistory?: boolean }) {
   const canManage = perms.includes("tasks.manage");
   const [task, setTask] = useState<TaskDetailDto | null>(null);
+  const reveal = useReveal(!task);
   const [loadError, setLoadError] = useState<"gone" | "failed" | null>(null);
   const [people, setPeople] = useState<TaskPersonDto[] | null>(null);
   const [roles, setRoles] = useState<TaskTeam["roles"]>([]);
@@ -160,12 +164,15 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
     };
   }, [base]);
 
+  // Beat's role as the sidebar words it while tasks are on, which they are here (agentEntries).
+  const agent = <AgentHeader agent="beat" role="Projects & tasks" />;
   if (!task) {
     if (loadError === "gone") return <EmptyState icon={SearchX} title="Task not found" description="It was deleted, or it isn't shared with you." className="rounded-inset py-10" />;
     if (loadError === "failed") return <LoadFailed what="this task" onRetry={load} className="px-5 py-6" />;
     return (
-      <div className="px-5 py-6">
-        <ListSkeleton label="Loading task" rows={3} />
+      <div className={TASK_BODY}>
+        {agent}
+        <TaskSkeleton edit={canManage} />
       </div>
     );
   }
@@ -175,9 +182,9 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
   const canEditPhotos = canManage || (!!userId && task.owner?.id === userId && perms.includes("content.create"));
   return (
     // relative: hidden file inputs (absolute) stay in the scrolling body, or they overflow the shell and it scrolls the drawer.
-    <div className="relative flex flex-col gap-5 px-5 py-4">
-      {/* Beat's role as the sidebar words it while tasks are on, which they are here (agentEntries). */}
-      <AgentHeader agent="beat" role="Projects & tasks" />
+    <div className={TASK_BODY}>
+      {agent}
+      <div className={cn("flex flex-col gap-5", reveal)}>
       <DraftCard
         kind="Task"
         label="Task"
@@ -223,6 +230,7 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
       <TaskFiles base={base} task={task} canEdit={mine && !task.viewerIsClient} />
       {/* Both flags come from the server: whether some client can see the task, and whether the reader is one. */}
       <TaskComments base={base} taskId={task.id} staff={!task.viewerIsClient} clientVisible={task.clientVisible} />
+      </div>
     </div>
   );
 }

@@ -10,12 +10,15 @@ import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { CHANNEL_LABEL, STATUS_LABEL as POST_STATUS_LABEL } from "@/lib/post-labels";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { listsCare, onTasksChanged, tasksApi, type TaskPage, type TaskTeam } from "@/lib/tasks-api";
+import { cn } from "@/lib/utils";
 import { shallowClick } from "@/lib/workspace-view";
 import { NO_CHOICE, PersonSelect } from "@/components/tasks/task-actions";
+import { check, TASK_HEADS, TaskListLoading, td, th } from "@/components/tasks/tasks-skeletons";
 import { AREA_LABEL, dueLabel, ownerFromValue, ownerLabel, ownerValue, PRIORITY_LABEL, STATUS_LABEL, tasksQuery, type AreaParam, type SourceParam, type TaskListView } from "@/components/tasks/task-views";
 
 const pickPage = (d: TaskPage) => d;
@@ -42,10 +45,6 @@ export function FindingTag({ kind }: { kind: TaskDto["findingKind"] }) {
   return <span className="shrink-0 rounded-[8px] bg-accent px-2 text-xs text-accent-foreground">{kind}</span>;
 }
 
-const th = "px-3 py-2 text-left text-xs font-medium text-muted-foreground";
-const td = "px-3 py-3 align-top";
-const check = "flex size-4 items-center justify-center pointer-coarse:size-11";
-
 /** The people and roles the list's owner pickers offer (TasksPage reads them once); people is null while loading. */
 type Assign = { people: TaskPersonDto[] | null; roles: TaskTeam["roles"] };
 /** POST tasks/assign takes up to this many tasks. */
@@ -65,6 +64,7 @@ export function TaskList(props: { base: string; view: TaskListView; area: AreaPa
 function Pages({ base, query, empty, assign }: { base: string; query: string; empty?: string; assign?: Assign }) {
   const url = `${base}/${query}`;
   const { data, failed, reload } = useJob(url, { pick: pickPage, intervals: JOB_INTERVALS.tasks });
+  const reveal = useReveal(!data);
   const { zones } = useBrandTimes(base);
   // Pages after the first, loaded on request; a reload drops them (the first page is fresh, they may not be).
   const [more, setMore] = useState<TaskDto[]>([]);
@@ -120,9 +120,7 @@ function Pages({ base, query, empty, assign }: { base: string; query: string; em
     return failed ? (
       <LoadFailed what="tasks" onRetry={() => void reload()} className="py-4" />
     ) : (
-      <p role="status" className="py-4 text-sm text-muted-foreground">
-        Loading tasks…
-      </p>
+      <TaskListLoading assign={!!assign} />
     );
   }
 
@@ -199,7 +197,7 @@ function Pages({ base, query, empty, assign }: { base: string; query: string; em
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn("flex flex-col gap-3", reveal)}>
       {failed ? (
         <p role="status" className="text-xs text-muted-foreground">
           Couldn&rsquo;t refresh. Showing the last update.
@@ -259,13 +257,7 @@ function Pages({ base, query, empty, assign }: { base: string; query: string; em
                   </label>
                 </th>
               ) : null}
-              <th scope="col" className={th}>Title</th>
-              <th scope="col" className={th}>Areas</th>
-              <th scope="col" className={th}>Owner</th>
-              <th scope="col" className={th}>Due</th>
-              <th scope="col" className={th}>Priority</th>
-              <th scope="col" className={th}>Status</th>
-              <th scope="col" className={th}>Project</th>
+              {TASK_HEADS.map((h) => <th key={h} scope="col" className={th}>{h}</th>)}
             </tr>
           </thead>
           <tbody>

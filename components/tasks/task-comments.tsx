@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import type { TaskCommentDto } from "@/shared";
 import { errorMessage } from "@/components/settings/api";
+import { Line } from "@/components/settings/settings-skeletons";
 import { Button } from "@/components/ui/button";
+import { LoadingArea, useReveal } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { onTasksChanged, tasksApi } from "@/lib/tasks-api";
 import { timeAgo } from "@/lib/time";
+import { cn } from "@/lib/utils";
 
 /** "Share with client" is for staff, and only on a task a client can see; elsewhere it would share with nobody. */
 export const shareToggleShown = (p: { staff: boolean; clientVisible: boolean }) => p.staff && p.clientVisible;
@@ -19,6 +22,7 @@ const KIND_LABEL: Record<string, string> = { APPROVED: "Approved", CHANGES_REQUE
  */
 export function TaskComments({ base, taskId, staff, clientVisible }: { base: string; taskId: string; staff: boolean; clientVisible: boolean }) {
   const [comments, setComments] = useState<TaskCommentDto[] | null>(null);
+  const reveal = useReveal(comments === null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [body, setBody] = useState("");
   const [share, setShare] = useState(false);
@@ -75,14 +79,12 @@ export function TaskComments({ base, taskId, staff, clientVisible }: { base: str
             </Button>
           </p>
         ) : (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading comments…
-          </p>
+          <LoadingArea label="Loading comments"><Line w="w-32" /></LoadingArea>
         )
       ) : comments.length === 0 ? (
         <p className="text-sm text-muted-foreground">No comments yet.</p>
       ) : (
-        <ol className="flex flex-col gap-3">
+        <ol className={cn("flex flex-col gap-3", reveal)}>
           {comments.map((c) => (
             <li key={c.id} className="flex flex-col gap-1 rounded-xl border border-border bg-card px-3 py-2">
               <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">

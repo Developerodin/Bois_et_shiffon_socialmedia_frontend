@@ -17,14 +17,9 @@ import { TaskBoard } from "@/components/tasks/task-board";
 import { TaskCalendar } from "@/components/tasks/task-calendar";
 import { TaskList } from "@/components/tasks/task-list";
 import { TaskPeek } from "@/components/tasks/task-view";
+import { BoardNote, LAYOUTS, LIST_CARD, TaskListLoading } from "@/components/tasks/tasks-skeletons";
 import { navigate } from "@/lib/workspace-view";
 import { areaParam, areaTabs, readSaved, SOURCE_TABS, sourceParam, TASK_LIST_VIEWS, TASKS_VIEW_KEY, type AreaParam, type SourceParam, type TaskLayout, type TaskListView } from "@/components/tasks/task-views";
-
-const LAYOUTS = [
-  { value: "list", label: "List" },
-  { value: "board", label: "Board" },
-  { value: "calendar", label: "Calendar" },
-] as const;
 
 /**
  * /tasks: area tabs (from ?area=, so the Website and Performance nav links land on theirs), on Performance a filter by
@@ -115,13 +110,15 @@ export function TasksPage({ workspaceId, brandId, userId, perms, crm, blog, seoH
           <SegmentedRadios label="Layout" name="task-layout" value={layout} onChange={(l) => remember({ view, layout: l })} options={LAYOUTS} />
         </div>
       </div>
-      {layout === "board" ? <p className="-mt-2 text-xs text-muted-foreground">The board shows every open task and the last 30 days&rsquo; done ones.</p> : null}
-      {!loaded ? null : layout === "board" ? (
+      {layout === "board" ? <BoardNote /> : null}
+      {!loaded ? (
+        <div className={LIST_CARD}><TaskListLoading assign={canAssign} /></div>
+      ) : layout === "board" ? (
         <TaskBoard base={base} area={area} source={source} />
       ) : layout === "calendar" ? (
         <TaskCalendar base={base} view={view} area={area} source={source} />
       ) : (
-        <section className="rounded-card border border-card-line bg-card px-5 py-2">
+        <section className={LIST_CARD}>
           <TaskList base={base} view={view} area={area} source={source} assign={canAssign ? team : undefined} />
         </section>
       )}

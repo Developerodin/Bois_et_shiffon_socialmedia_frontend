@@ -149,7 +149,7 @@ export const MonthLegend = () => (
   </ul>
 );
 
-function MonthBars({ month }: { month: { y: number; m: number } }) {
+function MonthBars({ month, legend = true }: { month: { y: number; m: number }; legend?: boolean }) {
   const weeks = monthGrid(month.y, month.m).length / 7;
   return (
     <>
@@ -170,15 +170,15 @@ function MonthBars({ month }: { month: { y: number; m: number } }) {
           ))}
         </div>
       </div>
-      <MonthLegend />
+      {legend ? <MonthLegend /> : null}
     </>
   );
 }
 
-/** The month's grid while its posts are read, inside MonthGrid's own box. */
-export const MonthLoading = ({ month }: { month: { y: number; m: number } }) => (
+/** The month's grid while its posts (or tasks, whose legend is their own) are read, inside MonthGrid's own box. */
+export const MonthLoading = ({ month, label = "Loading this month", legend }: { month: { y: number; m: number }; label?: string; legend?: boolean }) => (
   <div className={FILL}>
-    <LoadingArea label="Loading this month" className="flex flex-1 flex-col gap-1.5"><MonthBars month={month} /></LoadingArea>
+    <LoadingArea label={label} className="flex flex-1 flex-col gap-1.5"><MonthBars month={month} legend={legend} /></LoadingArea>
   </div>
 );
 

@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { projectsApi, tasksApi } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { PersonSelect } from "@/components/tasks/task-actions";
+import { PROJECT_CARD, PROJECT_FACTS } from "@/components/tasks/tasks-skeletons";
 import { BOARD_COLUMNS, dueLabel, ownerLabel, progressLabel, progressPercent, PROJECT_STATUS_LABEL, STATUS_LABEL } from "@/components/tasks/task-views";
 
 /** A project's progress: a bar and "3 of 8 done" (cancelled tasks don't count). */
@@ -92,9 +93,9 @@ export function ProjectHeader({
   );
 
   return (
-    <section aria-label="About this project" className="flex flex-col gap-3 rounded-card border border-card-line bg-card px-4 py-3">
+    <section aria-label="About this project" className={PROJECT_CARD}>
       {project.description ? <p className="whitespace-pre-wrap text-sm">{project.description}</p> : null}
-      <dl className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+      <dl className={PROJECT_FACTS}>
         {canManage && canAdmin
           ? row(
               "Owner",

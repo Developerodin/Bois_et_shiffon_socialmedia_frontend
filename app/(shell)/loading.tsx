@@ -6,6 +6,7 @@ import { CalendarLoading } from "@/components/calendar/calendar-skeletons";
 import { SettingsLoading } from "@/components/settings/settings-skeletons";
 import { AnalyticsLoading } from "@/components/social/analytics/analytics-skeletons";
 import { SocialLoading } from "@/components/social/social-skeletons";
+import { ProjectsLoading, TasksLoading } from "@/components/tasks/tasks-skeletons";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { OverviewSkeleton } from "@/components/workspace/overview-skeletons";
 
@@ -25,6 +26,8 @@ export default function Loading() {
   if (pathname === "/social") return <SocialLoading />;
   if (pathname === "/social/analytics") return <AnalyticsLoading />;
   if (pathname === "/calendar" || pathname.startsWith("/calendar/")) return <CalendarLoading />;
+  if (pathname === "/tasks") return <TasksLoading />;
+  if (pathname === "/projects" || pathname.startsWith("/projects/")) return <ProjectsLoading />;
   return (
     <div className="mx-auto max-w-5xl">
       <PageSkeleton />

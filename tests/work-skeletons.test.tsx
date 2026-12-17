@@ -1,0 +1,109 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+
+const at = vi.hoisted(() => ({ path: "/", query: "" }));
+const m = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock("@/components/settings/api", async (orig) => ({ ...(await orig<object>()), request: m.request }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => at.path,
+  useSearchParams: () => new URLSearchParams(at.query),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
+import { FeaturesProvider } from "@/components/shell/features";
+import { ProjectsPage } from "@/components/tasks/project-list";
+import { ProjectView } from "@/components/tasks/project-view";
+import { TaskView } from "@/components/tasks/task-view";
+import { TasksPage } from "@/components/tasks/tasks-page";
+import ShellLoading from "@/app/(shell)/loading";
+
+const pending = () => new Promise<never>(() => {});
+const on = (el: ReactElement) => <FeaturesProvider features={["tasks", "crm"] as never}>{el}</FeaturesProvider>;
+const areas = () => [...document.querySelectorAll('[role="status"][aria-busy="true"]')];
+const drawn = () => areas().map((el) => el.innerHTML);
+const said = () => areas().map((el) => el.querySelector(":scope > .sr-only")?.textContent);
+const once = (el: ReactElement) => {
+  const view = render(on(el));
+  const result = { drawn: drawn(), said: said() };
+  view.unmount();
+  return result;
+};
+/** Each URL that contains a key gets its answer; any other never answers. */
+const answer = (by: Record<string, unknown>) =>
+  m.request.mockImplementation((url: string) => {
+    const hit = Object.entries(by).find(([part]) => url.includes(part));
+    return hit ? Promise.resolve(hit[1]) : pending();
+  });
+const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+
+// The polled answers are kept per address: a new business for each test.
+let n = 0;
+let b = "";
+beforeEach(() => {
+  b = `b${++n}`;
+  at.query = "";
+  localStorage.clear();
+  m.request.mockImplementation(pending);
+  vi.stubGlobal("fetch", vi.fn(pending));
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+});
+afterEach(() => {
+  cleanup();
+  m.request.mockReset();
+  vi.unstubAllGlobals();
+});
+
+describe("tasks and projects", () => {
+  const perms = ["tasks.read", "tasks.all", "tasks.manage"];
+  const tasks = () => <TasksPage workspaceId="w" brandId={b} userId="u" perms={perms} crm />;
+  const task = { id: "t1", title: "Fix the menu", areas: ["WEBSITE"], owner: null, ownerRole: null, dueOn: null, priority: "NORMAL", status: "TODO", blockedReason: null, findingKind: null, project: null, checklist: { done: 0, total: 0 }, actions: [] };
+
+  it.each(["list", "board", "calendar"])("/tasks as a %s: the route and the page draw the same", (layout) => {
+    at.path = "/tasks";
+    localStorage.setItem("tasks.view.v1", JSON.stringify({ view: "open", layout }));
+    const shell = once(<ShellLoading />);
+    expect(shell.said).toEqual(["Loading tasks"]);
+    expect(once(tasks())).toEqual(shell);
+  });
+
+  it("a link to one view opens the list over a kept calendar", () => {
+    at.path = "/tasks";
+    at.query = "view=approvals";
+    localStorage.setItem("tasks.view.v1", JSON.stringify({ view: "open", layout: "calendar" }));
+    render(on(<ShellLoading />));
+    expect(screen.queryByText("Tasks without a due day are in the List.")).toBeNull();
+  });
+
+  it("the list is revealed once, and shows at once when it was read before", async () => {
+    at.path = "/tasks";
+    answer({ "tasks?view": { tasks: [task], posts: [], nextCursor: null } });
+    const first = render(on(tasks()));
+    expect(said()).toEqual(["Loading tasks"]);
+    await settle();
+    expect(screen.getByText("Fix the menu").closest(".skeleton-reveal")).toBeTruthy();
+    expect(areas()).toEqual([]);
+    first.unmount();
+    render(on(tasks()));
+    expect(screen.getByText("Fix the menu").closest(".skeleton-reveal")).toBeNull();
+  });
+
+  it("/projects and one project: the route and the page draw the same", () => {
+    at.path = "/projects";
+    const list = once(<ShellLoading />);
+    expect(list.said).toEqual(["Loading projects"]);
+    expect(once(<ProjectsPage workspaceId="w" brandId={b} perms={perms} />)).toEqual(list);
+    at.path = "/projects/p1";
+    const one = once(<ShellLoading />);
+    expect(one.said).toEqual(["Loading project"]);
+    expect(once(<ProjectView workspaceId="w" brandId={b} projectId="p1" perms={perms} userId="u" />)).toEqual(one);
+  });
+
+  it("an open task says so once, under its agent's name", () => {
+    render(on(<TaskView base={`/${b}`} id="t1" perms={perms} userId="u" />));
+    expect(said()).toEqual(["Loading task"]);
+    expect(screen.getByRole("heading", { name: "Beat" })).toBeTruthy();
+  });
+});
