@@ -51,7 +51,7 @@ const sent = () => calls.filter((c) => c.url.endsWith("/content")).map((c) => c.
 describe("New post: Instagram Reel", () => {
   it.each([true, false])("shows the form (Reels on: %s), with the link to Reels only when it is on", (reelsOn) => {
     open("INSTAGRAM_REEL", reelsOn);
-    expect(screen.getByText("Choose your video and write its caption. It goes straight to approval; the quality check is optional.")).toBeTruthy();
+    expect(screen.getByText("Write its caption and add your video, now or later. It goes straight to approval; the quality check is optional.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Choose a video" })).toBeTruthy();
     expect(screen.getByText(/up to 300 MB, 3 seconds to 15 minutes/)).toBeTruthy();
     expect(caption()).toBeTruthy();
@@ -69,7 +69,7 @@ describe("New post: Instagram Reel", () => {
   it("says what is missing until it can be created, then sends exactly the reel", async () => {
     open("INSTAGRAM_REEL");
     expect(create().disabled).toBe(true);
-    expect(screen.getByText("Choose the reel's video.")).toBeTruthy();
+    expect(screen.getByText("Write the reel's caption.")).toBeTruthy();
     tickRights();
     pick();
     await screen.findByText("oak.mp4");
@@ -84,6 +84,15 @@ describe("New post: Instagram Reel", () => {
     fireEvent.click(create());
     await waitFor(() => expect(created).toHaveBeenCalledWith("post1"));
     expect(sent()).toEqual([{ channel: "INSTAGRAM_REEL", text: "Oak, oiled by hand #oak", videoKey: "w/b/clip.mp4", requestId: expect.any(String) }]);
+  });
+
+  it("can be saved without its video, saying it is needed before approval", async () => {
+    open("INSTAGRAM_REEL");
+    expect(screen.getByText(/can’t be approved or published without it/)).toBeTruthy();
+    type(caption(), "Oak");
+    fireEvent.click(create());
+    await waitFor(() => expect(created).toHaveBeenCalledWith("post1"));
+    expect(sent()).toEqual([{ channel: "INSTAGRAM_REEL", text: "Oak", requestId: expect.any(String) }]);
   });
 
   it("shows why a video was refused, and takes a second one", async () => {

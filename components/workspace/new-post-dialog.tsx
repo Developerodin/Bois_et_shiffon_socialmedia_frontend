@@ -183,7 +183,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 ? "Pick a photo and what the post is for. We’ll draft it, then you review it."
                 : choice.kind === "written" || yt
                   ? yt ? "Pick the video and write its title and description. It goes straight to approval; the quality check is optional." : "Write it here. It goes straight to approval; the quality check is optional."
-                  : isReel ? "Choose your video and write its caption. It goes straight to approval; the quality check is optional." : "This one is made in its own place."}
+                  : isReel ? "Write its caption and add your video, now or later. It goes straight to approval; the quality check is optional." : "This one is made in its own place."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4">

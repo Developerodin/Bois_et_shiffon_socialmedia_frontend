@@ -7,17 +7,17 @@ import { ClipPreview, ClipUpload, REEL_UPLOAD_TEXT } from "@/components/workspac
 import { cn } from "@/lib/utils";
 import { captionMaxFor, hashtagCount, hashtagLimitFor, REEL_POST_CHANNEL, reelPostProblem } from "@/shared";
 
-/** A reel as New post holds it: the uploaded, checked video (`key` names it to the server) and its caption. */
+/** A reel as New post holds it: the uploaded, checked video (`key` names it to the server), null until added, and its caption. */
 export type ReelDraft = { video: { key: string; previewUrl: string; title: string } | null; caption: string };
 export const emptyReelDraft = (): ReelDraft => ({ video: null, caption: "" });
 
 /** What still stops the reel (the server's own check, shared/content-limits.ts), or null. */
-export const reelDraftProblem = (d: ReelDraft) => reelPostProblem({ text: d.caption, hasVideo: !!d.video });
+export const reelDraftProblem = (d: ReelDraft) => reelPostProblem({ text: d.caption });
 
 /** The request body for POST content (the server's ReelPostInput). */
-export const reelBody = (d: ReelDraft) => ({ channel: REEL_POST_CHANNEL, text: d.caption.trim(), videoKey: d.video!.key });
+export const reelBody = (d: ReelDraft) => ({ channel: REEL_POST_CHANNEL, text: d.caption.trim(), ...(d.video ? { videoKey: d.video.key } : {}) });
 
-/** New post's Instagram Reel fields: a video the person uploads and its caption. With Reels on, a link to make one there instead. */
+/** New post's Instagram Reel fields: its caption and a video the person uploads, now or later on the post. With Reels on, a link to make one there instead. */
 export function ReelPostFields({ base, value, onChange, reelsOn, onBusy, onLeave }: { base: string; value: ReelDraft; onChange: Dispatch<SetStateAction<ReelDraft>>; reelsOn: boolean; onBusy: (busy: boolean) => void; /** The Reels link was followed: close the dialog. */ onLeave: () => void }) {
   const set = (patch: Partial<ReelDraft>) => onChange((d) => ({ ...d, ...patch }));
   const length = value.caption.trim().length;
@@ -32,11 +32,14 @@ export function ReelPostFields({ base, value, onChange, reelsOn, onBusy, onLeave
         </p>
       )}
       <fieldset className="flex flex-col gap-2 text-sm">
-        <legend className="mb-1.5 font-medium">Video</legend>
+        <legend className="mb-1.5 font-medium">Video (optional)</legend>
         {value.video ? (
           <ClipPreview url={value.video.previewUrl} title={value.video.title} onChange={() => set({ video: null })} />
         ) : (
-          <ClipUpload base={base} kind="reel" help={`${REEL_UPLOAD_TEXT}.`} onClip={(c) => set({ video: { key: c.key!, previewUrl: c.previewUrl, title: c.title } })} onBusy={onBusy} />
+          <>
+            <ClipUpload base={base} kind="reel" help={`${REEL_UPLOAD_TEXT}.`} onClip={(c) => set({ video: { key: c.key!, previewUrl: c.previewUrl, title: c.title } })} onBusy={onBusy} />
+            <p className="text-xs text-muted-foreground">You can add the video later, on the post. The reel can’t be approved or published without it.</p>
+          </>
         )}
       </fieldset>
       <div className="flex flex-col gap-1.5 text-sm font-medium">
