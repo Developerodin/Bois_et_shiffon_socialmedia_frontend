@@ -94,10 +94,10 @@ export const Control = ({ className, w = "w-12" }: { className?: string; w?: str
 );
 const Field = ({ className, w = "w-24" }: { className?: string; w?: string }) => <Control className={cn("justify-start", className)} w={w} />;
 
-const Badge = ({ w = "w-16" }: { w?: string }) => <Bar className={cn("h-[22px]", w)} />;
+export const Badge = ({ w = "w-16" }: { w?: string }) => <Bar className={cn("h-[22px]", w)} />;
 
 /** A name over a smaller line. */
-const Two = ({ a = "w-40", b = "w-28" }: { a?: string; b?: string }) => (
+export const Two = ({ a = "w-40", b = "w-28" }: { a?: string; b?: string }) => (
   <div className="min-w-0">
     <Line w={a} />
     <Line w={b} h="h-4" />
@@ -122,7 +122,7 @@ const SaveBars = () => (
 );
 
 /** A list's length isn't known: three rows. */
-const ROWS = [0, 1, 2];
+export const ROWS = [0, 1, 2];
 
 /**
  * ResponsiveTable's two forms as Settings uses it (bare, a table from @3xl): a head and columns, or each row's title over

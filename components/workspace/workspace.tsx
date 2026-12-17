@@ -25,7 +25,6 @@ import {
   RotateCw,
   ScanSearch,
   ShieldCheck,
-  SquareTerminal,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -37,6 +36,7 @@ import { guardedNavigate, okToDiscard, UnsavedGuardOff } from "@/components/cont
 import { errorMessage, request, settingsApi, type Connection } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
+import { Bar, useReveal } from "@/components/ui/skeleton";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { Findings, Score } from "@/components/performance/audit-board";
@@ -61,7 +61,8 @@ import { setTopBarMoreItem } from "@/components/shell/top-bar-more";
 import { usePeek, type PeekItem } from "@/components/workspace/use-peek";
 import { reelHref } from "@/components/reels/href";
 import { Markdown } from "@/components/context/markdown";
-import { PanelLayout, type PanelDef, type Preset } from "@/components/workspace/panel-layout";
+import { PanelLayout, type PanelDef } from "@/components/workspace/panel-layout";
+import { AccountsLoading, AgentsLoading, BOARD_KEY, CompetitorsLoading, DocsLoading, FeedLoading, PANEL_HEAD, PeekLoading, PRESETS, ReportLoading, SummaryLoading, TodayLoading } from "@/components/workspace/overview-skeletons";
 import { AGENT_PERSONA, NAV, personaLabel, type AgentKey } from "@/lib/nav";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { cn } from "@/lib/utils";
@@ -73,6 +74,7 @@ import { timeAgo } from "@/lib/time";
 import { RunEvents } from "@/components/agents/run-events";
 import { useRunAgent } from "@/components/agents/use-run-agent";
 import { nothingToDo } from "@/lib/agent-runs";
+import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { cachedPost, knownName } from "@/components/workspace/known-name";
 import { offersFullEditor, postEditorHref } from "@/components/workspace/post-editor/editor-access";
 import { recentKey, viewToEntry, writeRecent } from "@/lib/recent";
@@ -127,6 +129,7 @@ const POLL_MS = 5000;
 
 // Today's "Needs action" counts. Numbers, so a poll that changes nothing doesn't re-render Today.
 const pickOverdue = (d: { items: ContentItem[] }) => { const now = new Date(); return d.items.filter((i) => isOverdue(i, now)).length; };
+const pickAnswered = () => true;
 const pickBlocked = (d: { items: ContentItem[] }) => d.items.filter((i) => isBlocked(i)).length;
 
 type Props = {
@@ -169,6 +172,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
   const [view, setView] = useState<View>({ kind: "home" });
   const [focus, setFocus] = useState<{ id: PanelId; n: number } | undefined>();
   const [urlRead, setUrlRead] = useState(false);
+  const [todaySettled, setTodaySettled] = useState(false);
   const [failed, setFailed] = useState(NONE_FAILED);
   const mark = useCallback((k: keyof typeof NONE_FAILED, v: boolean) => setFailed((f) => (f[k] === v ? f : { ...f, [k]: v })), []);
   const viewNow = useRef(view);
@@ -356,7 +360,13 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
   const today = {
     failed: (canReports && !reports && failed.reports) || (canAccounts && !connections && failed.connections) || pipelineFailed,
     loading: (canReports && !reports && !failed.reports) || (canAccounts && !connections && !failed.connections) || (!pipeline && !pipelineFailed),
+    settled: todaySettled,
   };
+  // Today shows in one go, its task groups included, instead of row by row: until each source has answered or failed.
+  // Once only: Try again and the polls keep the rows that show.
+  const readsTasks = tasksOn && perms.includes("tasks.read");
+  const tasksQ = useJob(`${base}/tasks?view=today`, { pick: pickAnswered, intervals: JOB_INTERVALS.tasks, off: !readsTasks });
+  if (!todaySettled && !today.loading && (!readsTasks || tasksQ.data || tasksQ.failed)) setTodaySettled(true);
   const reloadIdeas = ideas.reload, reloadContent = awaitingQ.reload;
   const retry = useCallback(() => {
     setFailed(NONE_FAILED);
@@ -418,8 +428,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
   const panels: PanelDef<PanelId>[] = [
     {
       id: "context",
-      title: "Context",
-      icon: <FileText />,
+      ...PANEL_HEAD.context,
       render: () => (
         <ContextPane
           base={base}
@@ -443,11 +452,10 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
     },
     {
       id: "home",
-      title: "Today & agents",
-      icon: <ScanSearch />,
+      ...PANEL_HEAD.home,
       render: () => (
         <>
-          <DecisionsBox base={base} perms={perms} tasksOn={tasksOn && perms.includes("tasks.read")} isAside={(id) => setAside(todayMarks.marks, id)} onOpen={open} onShowPanel={revealPanel} />
+          <DecisionsBox base={base} perms={perms} tasksOn={readsTasks} isAside={(id) => setAside(todayMarks.marks, id)} onOpen={open} onShowPanel={revealPanel} />
           <Home
             todayMarks={todayMarks}
             workspaceId={workspaceId}
@@ -468,8 +476,8 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
             onShowPanel={revealPanel}
             onRetry={retry}
             due={<>{perms.includes("publish.execute") ? <DueStories base={base} onOpen={open} /> : null}{crmOn && perms.includes("inbox.read") ? <FollowUpCounts base={base} /> : null}</>}
-            taskGroups={tasksOn && perms.includes("tasks.read") ? <TodayTasks base={base} onOpen={(id) => open({ kind: "task", id })} /> : null}
-            week={<UpcomingWeek base={base} withTasks={tasksOn && perms.includes("tasks.read")} onOpen={open} />}
+            taskGroups={readsTasks ? <TodayTasks base={base} onOpen={(id) => open({ kind: "task", id })} /> : null}
+            week={<UpcomingWeek base={base} withTasks={readsTasks} onOpen={open} />}
             performance={<PerformanceSummary base={base} ads={adsOn && perms.includes("ads.read")} sales={salesOn && perms.includes("crm.read")} />}
             showAgents={canAgents}
             digestOn={digestOn}
@@ -480,23 +488,20 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
     },
     {
       id: "analytics",
-      title: "Analytics",
-      icon: <Gauge />,
+      ...PANEL_HEAD.analytics,
       render: () => (canReports ? <AnalyticsPanel reports={reports} failed={failed.reports} onRetry={retry} onOpenAgent={(key) => open({ kind: "agent", key })} /> : <NotForRole what="reports" />),
     },
     {
       id: "feed",
-      title: "Agents feed",
-      icon: <ListChecks />,
+      ...PANEL_HEAD.feed,
       render: () => !canAgents ? <NotForRole what="the agents" /> : <AgentsFeed planned={planned} agents={agents} agentsFailed={failed.agents} onRetry={retry} reports={reports} docs={docs} workspaceId={workspaceId} brandId={brandId} canRun={canRun} onRan={refreshAgents} onOpen={open} />,
     },
     {
       id: "ideas",
-      title: "Ideas",
-      icon: <Compass />,
+      ...PANEL_HEAD.ideas,
       render: () => <IdeasPanel base={base} perms={perms} onRunScout={() => open({ kind: "agent", key: "scout", run: true })} onOpenPosts={openCalendar} onOpenPost={(id) => open({ kind: "content", id })} />,
     },
-    { id: "log", title: "Agent Log", icon: <SquareTerminal />, render: () => (canAgents ? <div className="p-2"><AgentLog workspaceId={workspaceId} brandId={brandId} compact /></div> : <NotForRole what="the Agent Log" />) },
+    { id: "log", ...PANEL_HEAD.log, render: () => (canAgents ? <div className="p-2"><AgentLog workspaceId={workspaceId} brandId={brandId} compact /></div> : <NotForRole what="the Agent Log" />) },
   ];
 
   // The peek's title: documents and agents from state, posts and competitors from the lists their views already
@@ -513,11 +518,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
   const peek = usePeek(peekItem);
   // Until its list has loaded, a document or agent shows a skeleton: never "Ready" and a Run button for an agent not
   // yet known. Once the list arrives the Overview re-renders and the view gets the real entry; an unknown one closes.
-  const peekLoading = (
-    <div className="px-6 py-6">
-      <ListSkeleton label="Loading" rows={3} />
-    </div>
-  );
+  const peekLoading = <PeekLoading />;
   // `live` is false while the closed item slides out: that snapshot never auto-runs an agent.
   const peekView = (v: View, live: boolean) =>
     v.kind === "doc" ? (
@@ -590,7 +591,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
       {rKey && topSlot && createPortal(<RecentMenu storageKey={rKey} base={base} docs={docs} agents={agents} canAgents={canAgents} onOpen={openRecent} />, topSlot)}
       {canAgents && <ActivityStrip base={base} />}
       <div className="relative min-h-0 flex-1">
-        <PanelLayout panels={panels} presets={PRESETS} storageKey="ws.layout.v1" focus={focus} revealRef={revealRef} onOpenInPeek={(id) => open({ kind: "panel", id })} previewing={view.kind === "panel" ? view.id : null} />
+        <PanelLayout panels={panels} presets={PRESETS} storageKey={BOARD_KEY} focus={focus} revealRef={revealRef} onOpenInPeek={(id) => open({ kind: "panel", id })} previewing={view.kind === "panel" ? view.id : null} />
         {peek.shown && (
           <Peek open={peek.live} title={peek.shown.title} crumb={peek.shown.crumb} fullPageHref={peek.shown.fullPageHref} onClose={close} onExited={peek.onExited} asideRef={peek.ref}>
             {/* Keyed by item: a replaced item remounts fresh, never carrying one item's state into another. */}
@@ -611,30 +612,6 @@ const NONE_FAILED = { docs: false, agents: false, reports: false, connections: f
 export function NotForRole({ what }: { what: string }) {
   return <p className="p-5 text-sm text-muted-foreground">Your role doesn&rsquo;t include {what}.</p>;
 }
-
-const PRESETS: Preset<PanelId>[] = [
-  {
-    name: "Focus",
-    description: "Context, today and agents, agents feed",
-    layout: { columns: [{ id: "a", size: 1, panels: ["context"] }, { id: "b", size: 2.2, panels: ["home"] }, { id: "c", size: 1.3, panels: ["feed"] }], collapsed: [] },
-  },
-  {
-    // The content calendar has its own page now (/calendar); a saved copy of this preset loses it the same way.
-    name: "Content team",
-    description: "Ideas, today and agents",
-    layout: { columns: [{ id: "a", size: 1.1, panels: ["ideas"] }, { id: "b", size: 1.8, panels: ["home"] }], collapsed: [] },
-  },
-  {
-    name: "Classic",
-    description: "Context, analytics, agents feed",
-    layout: { columns: [{ id: "a", size: 1, panels: ["context"] }, { id: "b", size: 1.15, panels: ["analytics"] }, { id: "c", size: 1.15, panels: ["feed"] }], collapsed: [] },
-  },
-  {
-    name: "Operator",
-    description: "Agents and live log side by side",
-    layout: { columns: [{ id: "a", size: 1, panels: ["context", "analytics"] }, { id: "b", size: 1.8, panels: ["home", "log"] }, { id: "c", size: 1.2, panels: ["feed"] }], collapsed: [] },
-  },
-];
 
 /* ───────────── Context pane (left) ───────────── */
 
@@ -743,6 +720,10 @@ function ContextPane({
   const [editing, setEditing] = useState(false);
   const [siteSaved, setSiteSaved] = useState(false);
   const researchPrice = useRunPrice(workspaceIdOf(base), "research");
+  const docsLoading = !docs && !docsFailed;
+  const revealDocs = useReveal(docsLoading);
+  const revealCompetitors = useReveal(!reportsReady);
+  const revealAccounts = useReveal(!connections);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -780,13 +761,15 @@ function ContextPane({
           )}
           {!show.docs ? null : summary ? (
             <>
-              <p className="mt-3 line-clamp-4 text-body text-muted-foreground">{summary}</p>
+              <p className={cn("mt-3 line-clamp-4 text-body text-muted-foreground", revealDocs)}>{summary}</p>
               <button type="button" onClick={() => onOpenDoc("product-information")} className="mt-1 rounded py-1 text-xs font-medium hover:underline pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 View more
               </button>
             </>
+          ) : docsLoading ? (
+            <SummaryLoading />
           ) : (
-            <p className="mt-3 text-body text-muted-foreground">{researching && !product?.latest ? "Reading your website…" : "Your brand summary appears once Research has drafted the product document."}</p>
+            <p className={cn("mt-3 text-body text-muted-foreground", revealDocs)}>{researching && !product?.latest ? "Reading your website…" : "Your brand summary appears once Research has drafted the product document."}</p>
           )}
           {/* Products left the sidebar (owner, 2026-12-14): its way in from the Overview. */}
           <Link href="/products" className="mt-1 block w-fit rounded py-1 text-xs font-medium hover:underline pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -801,17 +784,17 @@ function ContextPane({
           {/* Wraps under the heading where the panel is narrow, rather than clipping the link. */}
           <div className="flex flex-wrap items-baseline justify-between gap-x-2">
             <h2 id="docs-h" className="flex items-center gap-2 text-section">
-              Strategy documents <span className="rounded-badge bg-muted px-1.5 text-meta text-muted-foreground">{docs?.docs.filter((d) => d.latest).length ?? 0}</span>
+              Strategy documents {docsLoading ? <Bar className="h-[1.125rem] w-5" /> : <span className="rounded-badge bg-muted px-1.5 text-meta text-muted-foreground">{docs?.docs.filter((d) => d.latest).length ?? 0}</span>}
             </h2>
             {/* Business context left the sidebar (owner, 2026-12-14): its page from here. */}
             <Link href="/context" className="whitespace-nowrap rounded py-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               All documents
             </Link>
           </div>
-          <LoadGate ready={!!docs} failed={docsFailed} what="your documents" onRetry={onRetry} rows={2} className="mt-2">
+          <LoadGate ready={!!docs} failed={docsFailed} what="your documents" onRetry={onRetry} className="mt-2" skeleton={<DocsLoading />}>
           {docs?.docs.length ? (
             // Rows bleed into the padding so their text lines up with the headings.
-            <ul className="@container -mx-3 mt-2">
+            <ul className={cn("@container -mx-3 mt-2", revealDocs)}>
               {docs.docs.map((d) => (
                 // A document not drafted yet has nothing to open: its row is plain text.
                 <ListRow key={d.kind} onSelect={d.latest ? () => onOpenDoc(d.kind) : undefined} leading={<Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}>
@@ -836,11 +819,11 @@ function ContextPane({
           <h2 id="comp-h" className="flex items-center gap-2 text-section">
             Competitors {reportsReady && <span className="rounded-badge bg-muted px-1.5 text-meta text-muted-foreground">{competitors.length}</span>}
           </h2>
-          <LoadGate ready={reportsReady} failed={reportsFailed} what="competitors" onRetry={onRetry} rows={1} className="mt-2">
+          <LoadGate ready={reportsReady} failed={reportsFailed} what="competitors" onRetry={onRetry} className="mt-2" skeleton={<CompetitorsLoading />}>
           {competitors.length ? (
             <>
               <p className="mt-1 text-meta text-muted-foreground">Brands AI assistants recommend instead of you. Audit them on the{" "}<Link href="/competitors" className="rounded font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Competitors page</Link>.</p>
-              <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5">
+              <ul className={cn("mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5", revealCompetitors)}>
                 {competitors.map((c) => (
                   <li key={c.name} className="flex min-w-0 items-center gap-2 text-sm">
                     <span className="grid size-5 shrink-0 place-items-center rounded bg-muted text-xs font-semibold">{c.name[0]?.toUpperCase()}</span>
@@ -861,9 +844,9 @@ function ContextPane({
           <h2 id="conn-h" className="text-section">
             Accounts
           </h2>
-          <LoadGate ready={!!connections} failed={connectionsFailed} what="your accounts" onRetry={onRetry} rows={1} className="mt-2">
+          <LoadGate ready={!!connections} failed={connectionsFailed} what="your accounts" onRetry={onRetry} className="mt-2" skeleton={<AccountsLoading />}>
           {connections?.length ? (
-            <ul className="mt-2 flex flex-wrap gap-1.5">
+            <ul className={cn("mt-2 flex flex-wrap gap-1.5", revealAccounts)}>
               {connections.map((c) => (
                 <li key={c.id} className={cn("rounded-badge border px-2.5 py-0.5 text-xs", c.status === "ACTIVE" ? "border-border" : "border-destructive/50 text-destructive")}>
                   {c.status === "ACTIVE" ? c.displayName : <Link href="/settings?tab=connections" className="rounded underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{c.displayName} · reconnect</Link>}
@@ -978,7 +961,7 @@ function Home({
   agents: AgentSummary[] | null;
   agentsFailed: boolean;
   /** Whether Today's sources are still loading, or one failed with nothing to show. */
-  today: { loading: boolean; failed: boolean };
+  today: { loading: boolean; failed: boolean; /** Every source has answered or failed once. */ settled: boolean };
   onRetry: () => void;
   reports: { seo: Report; geo: Report } | null;
   connections: Connection[] | null;
@@ -1122,6 +1105,8 @@ function Home({
   const done = tasks.filter((t) => t.done).length;
   const open = tasks.filter((t) => !t.done && !setAside(marks, t.id));
   const built = (agents ?? []).filter((a) => a.key !== "systems-check");
+  const revealToday = useReveal(!today.settled);
+  const revealAgents = useReveal(!agents);
 
   return (
     <div className="flex flex-col">
@@ -1139,7 +1124,7 @@ function Home({
           <h2 id="today-h" className="text-base font-semibold">
             Today
           </h2>
-          {tasks.length > 0 && (
+          {today.settled && tasks.length > 0 && (
             <span className="flex items-center gap-3 text-xs text-muted-foreground">
               <span className="h-1 w-24 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                 <span className="block h-full bg-success" style={{ width: `${(done / tasks.length) * 100}%` }} />
@@ -1148,10 +1133,12 @@ function Home({
             </span>
           )}
         </div>
-        {taskGroups}
+        {today.settled && <div className={revealToday}>{taskGroups}</div>}
         {due}
-        {open.length > 0 ? (
-          <ul className="mt-4 divide-y divide-border rounded-xl border border-border">
+        {!today.settled ? (
+          <TodayLoading />
+        ) : open.length > 0 ? (
+          <ul className={cn("mt-4 divide-y divide-border rounded-xl border border-border", revealToday)}>
             {open.slice(0, 5).map((t) => {
               const Icon = TASK_ICON[t.id] ?? FileText;
               return (
@@ -1172,13 +1159,11 @@ function Home({
             })}
           </ul>
         ) : today.loading ? (
-          <div className="mt-4">
-            <ListSkeleton label="Loading your tasks" rows={2} />
-          </div>
+          <TodayLoading />
         ) : today.failed ? null : (
           <p className="mt-4 text-sm text-muted-foreground">{!tasks.length ? "Nothing to do today." : done === tasks.length ? "All done for today." : "The rest is set aside until tomorrow."}</p>
         )}
-        {today.failed && !(today.loading && open.length === 0) && (
+        {today.settled && today.failed && !(today.loading && open.length === 0) && (
           <div className="mt-2">
             <LoadFailed what="today’s tasks" message={tasks.length ? "Some of today’s tasks didn’t load." : undefined} onRetry={onRetry} />
           </div>
@@ -1195,15 +1180,15 @@ function Home({
           <h2 id="agents-h" className="text-base font-semibold">
             Agents
           </h2>
-          <span className="text-xs text-muted-foreground">
+          <span className={cn("text-xs text-muted-foreground", revealAgents, !agents && !agentsFailed && "invisible")}>
             {built.length} active · {planned.length} coming
           </span>
         </div>
-        <LoadGate ready={!!agents} failed={agentsFailed} what="your agents" onRetry={onRetry} rows={1} className="mt-4">
+        <LoadGate ready={!!agents} failed={agentsFailed} what="your agents" onRetry={onRetry} className="mt-4" skeleton={<AgentsLoading />}>
         {built.length === 0 ? (
           <p className="mt-4 text-sm text-muted-foreground">No agents are set up for this business yet.</p>
         ) : (
-        <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-3 gap-y-5">
+        <ul className={cn("mt-4 grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-3 gap-y-5", revealAgents)}>
           {built.map((a) => {
             const meta = AGENT_META[a.key] ?? { icon: ScanSearch, tint: "text-primary-strong" };
             const running = a.lastRun?.status === "RUNNING" || a.lastRun?.status === "QUEUED";
@@ -1553,11 +1538,13 @@ function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { 
   const [tab, setTab] = useState<"seo" | "geo">("seo");
   const report = reports?.[tab] ?? null;
   const ps = tab === "seo" ? ((report?.metrics.pageSpeed as PageSpeed | null) ?? null) : null;
+  const reveal = useReveal(!reports);
   const questions = tab === "geo" ? ((report?.metrics.questions ?? []) as { question: string; mentioned: boolean; branded?: boolean }[]) : [];
   return (
     <div className="flex flex-col gap-4 p-5">
       <SegmentedRadios label="Report" name="analytics-report" variant="solid" value={tab} onChange={setTab} options={[{ value: "seo", label: "SEO" }, { value: "geo", label: "AI visibility (GEO)" }]} />
-      <LoadGate ready={!!reports} failed={failed} what="your reports" onRetry={onRetry} rows={2}>
+      <LoadGate ready={!!reports} failed={failed} what="your reports" onRetry={onRetry} skeleton={<ReportLoading />}>
+      <div className={cn("flex flex-col gap-4", reveal)}>
       {!report ? (
         <EmptyState
           variant="bare"
@@ -1612,6 +1599,7 @@ function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { 
           <Findings findings={report.findings as Parameters<typeof Findings>[0]["findings"]} />
         </>
       )}
+      </div>
       </LoadGate>
     </div>
   );
@@ -1683,6 +1671,7 @@ function AgentsFeed({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const built = (agents ?? []).filter((a) => a.key !== "systems-check");
+  const reveal = useReveal(!agents);
   async function run(key: string) {
     setBusy(key);
     try {
@@ -1704,13 +1693,14 @@ function AgentsFeed({
         {built.length > 0 && <span className="shrink-0 rounded-badge bg-muted px-2 py-0.5 text-meta font-medium">{built.length} {built.length === 1 ? "agent" : "agents"}</span>}
       </div>
       {error && <p role="alert" className="px-3 py-2 text-sm text-destructive">{error}</p>}
-      {(!agents || agentsFailed) && (
+      {!agents && !agentsFailed && <FeedLoading />}
+      {agentsFailed && (
         <div className="px-3 py-2">
-          <LoadGate ready={!!agents} failed={agentsFailed} what="your agents" onRetry={onRetry} rows={2} />
+          <LoadGate ready={!!agents} failed={agentsFailed} what="your agents" onRetry={onRetry} />
         </div>
       )}
       {agents && built.length === 0 && <EmptyState variant="bare" headingLevel="h3" icon={ListChecks} title="No agents yet" description="No agents are set up for this business." className="px-3 py-3" />}
-      <ul>
+      <ul className={reveal}>
         {built.map((a) => {
           const running = a.lastRun?.status === "RUNNING" || a.lastRun?.status === "QUEUED";
           const persona = personaLabel(a.key);
@@ -1731,7 +1721,7 @@ function AgentsFeed({
             />
           );
         })}
-        {planned.map((p) => (
+        {(agents || agentsFailed) && planned.map((p) => (
           <FeedItem
             key={p.key}
             agent={p.key as AgentKey}

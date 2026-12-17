@@ -5,11 +5,13 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Ban, CalendarDays, CircleCheck, Copy, Hand, History, Image as ImageIcon, Info, Layers, Link as LinkIcon, MoreHorizontal, Pencil, Send, ShieldCheck, TriangleAlert, Type, UserRoundCheck } from "lucide-react";
 import { request } from "@/components/settings/api";
+import { FactsBar, PostPreviewLoading, PREVIEW_BACK, PREVIEW_HEAD, PREVIEW_PAGE, PREVIEW_TITLE, PREVIEW_WORDS } from "@/components/calendar/calendar-skeletons";
 import { ListSkeleton } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { PillTabs } from "@/components/ui/pill-tabs";
+import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { PostTimeline } from "@/components/workflow/post-timeline";
 import type { ContentItem } from "@/components/workspace/content-panels";
@@ -74,6 +76,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
 
   const back = postDrawerHref(postId);
   const data = load.state === "ok" ? load.data : null;
+  const reveal = useReveal(load.state === "loading");
   const unsaved = !!data?.unsaved;
   const view: PreviewView | null = data?.unsaved ?? data?.version ?? null;
   const saved: SavedVersion | null = data?.version ?? null;
@@ -97,16 +100,17 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
   }
 
   return (
-    <div className="post-fields mx-auto flex w-full min-w-0 max-w-[90rem] flex-col gap-3 @container/pv">
+    <div className={PREVIEW_PAGE}>
       {/* One compact band over the page's padding (MainArea: 16 px, 24 px from sm), closed by a line: back, title and actions, facts. */}
-      <header className="-mx-4 -mt-4 flex flex-col gap-0.5 px-4 pb-3 pt-2.5 sm:-mx-6 sm:-mt-6 sm:px-6 border-b border-border">
-        <Link href={load.state === "missing" ? "/calendar" : back} className="-ml-1 inline-flex min-h-6 w-fit items-center gap-1 rounded-md px-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+      <header className={PREVIEW_HEAD}>
+        <Link href={load.state === "missing" ? "/calendar" : back} className={PREVIEW_BACK}>
           <ArrowLeft aria-hidden className="size-4" />
-          {load.state === "missing" ? "Content calendar" : "Back to post"}
+          {load.state === "missing" ? "Content calendar" : PREVIEW_WORDS.back}
         </Link>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
-            <h1 id="pv-title" tabIndex={-1} className="text-xl font-semibold leading-7 break-words focus-visible:outline-none">{item ? `Preview: ${item.title}` : "Post preview"}</h1>
+            <h1 id="pv-title" tabIndex={-1} className={PREVIEW_TITLE}>{item ? `Preview: ${item.title}` : PREVIEW_WORDS.title}</h1>
+            {load.state === "loading" && <FactsBar />}
             {item && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                 <Channel aria-hidden className="size-4 shrink-0" />
@@ -144,7 +148,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
       </header>
 
       {load.state === "loading" ? (
-        <div className="min-h-48"><ListSkeleton label="Loading the preview" rows={4} /></div>
+        <PostPreviewLoading />
       ) : load.state === "failed" ? (
         <LoadFailed what="the preview" message={load.message} onRetry={retry} />
       ) : load.state === "missing" ? (
@@ -152,7 +156,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
       ) : load.state === "draftGone" ? (
         <p role="status" className="text-sm">This unsaved preview is no longer available. Open it again from the editor.</p>
       ) : !data || !item ? null : (
-        <>
+        <div className={cn("flex min-w-0 flex-col gap-3", reveal)}>
           <Controls
             data={data}
             device={device}
@@ -192,7 +196,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
               <DetailsPanel base={base} data={data} view={view} saved={saved} unsaved={unsaved} byHand={CHANNEL_SPEC[item.channel as SpecChannel]?.provider === null} onMadeMain={() => (v ? set("v", null) : retry())} />
             </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

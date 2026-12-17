@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { PreviewView } from "@/components/calendar/preview-view";
-import { offeredView, parseCalendarView } from "@/components/workspace/content-panels";
+import { offeredView, parseCalendarView } from "@/components/calendar/calendar-skeletons";
 
 const latest = { version: 1, packageHash: "h", body: {}, byPerson: false, check: null, review: null };
 const post = (id: string, channel: string, hour: number, over: object = {}) => ({ id, title: `Post ${id}`, channel, status: "AWAITING_APPROVAL", scheduledFor: `2026-12-16T${String(hour).padStart(2, "0")}:00:00.000Z`, pillar: null, brief: null, opportunity: null, publishIssue: null, publishError: null, latest, ...over });

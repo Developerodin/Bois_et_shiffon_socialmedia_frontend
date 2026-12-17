@@ -14,7 +14,7 @@ vi.mock("@/components/agents/drawer/plan-post-dialog", async (orig) => ({ ...(aw
 import { TrackIdeaLink } from "@/components/calendar/track-idea-link";
 import { TrackView } from "@/components/calendar/track-view";
 import { FeaturesProvider } from "@/components/shell/features";
-import { offeredView, parseCalendarView } from "@/components/workspace/content-panels";
+import { offeredView, parseCalendarView } from "@/components/calendar/calendar-skeletons";
 import { stepsText, trackFromSearch, trackHref, trackUrl, withDay, withTrack } from "@/lib/idea-track";
 import type { TrackIdea, TrackPage, TrackPost } from "@/shared";
 

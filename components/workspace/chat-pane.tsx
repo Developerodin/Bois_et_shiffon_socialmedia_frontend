@@ -11,6 +11,7 @@ import { CLIENT_TAG, isOffline, NET_MESSAGE, send } from "@/lib/net";
 import { Markdown } from "@/components/context/markdown";
 import { Button } from "@/components/ui/button";
 import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
+import { Bar, LoadingArea } from "@/components/ui/skeleton";
 import { dismissToast, toast } from "@/components/ui/toast";
 import { closeThread, isClosedThread, reopenThread, restoreThread } from "@/lib/chat-undo";
 import { cn } from "@/lib/utils";
@@ -133,10 +134,10 @@ export function ChatPane({ header, empty, ...props }: Props & ChatSlots) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         {header({ busy: false, empty: true, onNew: () => {} })}
-        <div className="flex flex-1 flex-col gap-4 px-5 py-4" role="status" aria-label="Loading chat">
-          <div className="h-4 w-3/4 animate-pulse rounded-lg bg-border motion-reduce:animate-none" />
-          <div className="h-4 w-1/2 animate-pulse rounded-lg bg-border motion-reduce:animate-none" />
-        </div>
+        <LoadingArea label="Loading chat" className="flex flex-col gap-4 px-5 py-4">
+          <Bar className="h-4 w-3/4" />
+          <Bar className="h-4 w-1/2" />
+        </LoadingArea>
       </div>
     );
   }

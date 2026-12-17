@@ -2,6 +2,8 @@
 
 import { eventsUrl, type AgentEvent } from "@/components/agents/api";
 import { useBrandTimes } from "@/components/shell/brand-zone";
+import { useReveal } from "@/components/ui/skeleton";
+import { ActivityLoading } from "@/components/workspace/overview-skeletons";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { useMediaQuery } from "@/lib/media-query";
 import { readable } from "@/lib/agent-message";
@@ -29,17 +31,18 @@ export function ActivityStrip({ base }: { base: string }) {
  * changes every few seconds while agents work.
  */
 export function ActivityLine({ events, failed, fmt }: { events: AgentEvent[] | null; failed: boolean; fmt: (iso: string) => string }) {
+  const reveal = useReveal(events === null);
   return (
     <section aria-labelledby="activity-h" className="hidden h-10 shrink-0 items-center gap-4 overflow-hidden px-4 text-meta text-muted-foreground sm:flex">
       <h2 id="activity-h" className="shrink-0 text-section text-foreground">
         Agent activity
       </h2>
       {events === null ? (
-        failed ? <p>Couldn&rsquo;t load the latest activity.</p> : <span role="status" className="h-3 w-64 animate-pulse rounded bg-border motion-reduce:animate-none"><span className="sr-only">Loading the latest activity</span></span>
+        failed ? <p>Couldn&rsquo;t load the latest activity.</p> : <ActivityLoading />
       ) : events.length === 0 ? (
         <p>No activity yet</p>
       ) : (
-        <ol className="flex min-w-0 flex-1 gap-6">
+        <ol className={cn("flex min-w-0 flex-1 gap-6", reveal)}>
           {events.map((e, i) => {
             const who = personaLabel(e.agentKey) ?? agentLabel(e.agentKey);
             const line = readable(e.message);

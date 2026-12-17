@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { ApiError, request } from "@/components/settings/api";
-import { ListSkeleton } from "@/components/settings/shared";
+import { EDITOR_BACK, EDITOR_PAGE, EDITOR_TITLE, EDITOR_WORDS, EditorLoading, FactsBar } from "@/components/calendar/calendar-skeletons";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { Reveal } from "@/components/ui/skeleton";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { DraftEditor } from "@/components/workspace/draft-editor";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
@@ -50,13 +51,14 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
   const refusal = item ? editorRefusal(item, perms) : null;
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-5">
+    <div className={EDITOR_PAGE}>
       <div className="flex flex-col gap-2">
-        <Link href={state === "missing" ? editorHome(from) : back} className="-ml-2 inline-flex min-h-11 w-fit items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Link href={state === "missing" ? editorHome(from) : back} className={EDITOR_BACK}>
           <ChevronLeft aria-hidden className="size-4" />
-          {state === "missing" ? (editorHome(from) === "/" ? "Overview" : "Content calendar") : "Back to the post"}
+          {state === "missing" ? (editorHome(from) === "/" ? "Overview" : "Content calendar") : EDITOR_WORDS.back}
         </Link>
-        <h1 className="text-xl font-semibold break-words">{item ? `Edit: ${item.title}` : "Edit post"}</h1>
+        <h1 className={EDITOR_TITLE}>{item ? `Edit: ${item.title}` : EDITOR_WORDS.title}</h1>
+        {state === "loading" && <FactsBar />}
         {item && (
           <p className="text-sm text-muted-foreground">
             {CHANNEL_LABEL[item.channel] ?? item.channel}
@@ -68,8 +70,9 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
         )}
       </div>
 
+      <Reveal loading={state === "loading"}>
       {state === "loading" ? (
-        <div className="min-h-48"><ListSkeleton label="Loading post" rows={4} /></div>
+        <EditorLoading />
       ) : state === "failed" ? (
         <LoadFailed what="this post" onRetry={() => setTries((n) => n + 1)} />
       ) : state === "missing" || !item ? (
@@ -98,6 +101,7 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
           )}
         />
       )}
+      </Reveal>
     </div>
   );
 }

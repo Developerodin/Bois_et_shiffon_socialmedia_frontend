@@ -5,8 +5,10 @@ import Link from "next/link";
 import { rangeLabel } from "@/components/data/date-range";
 import { money, Stat } from "@/components/data/shared";
 import { request } from "@/components/settings/api";
-import { ListSkeleton, useLoad } from "@/components/settings/shared";
+import { useLoad } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { Reveal } from "@/components/ui/skeleton";
+import { NumbersLoading } from "@/components/workspace/overview-skeletons";
 import { SALES_VIEW_SHOWN } from "@/lib/report-views";
 import { cn } from "@/lib/utils";
 import { defaultRange, rangeQuery, type DateRange } from "@/lib/data-api";
@@ -42,7 +44,7 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
 
   let body: React.ReactNode;
   let range: DateRange | null = null;
-  if (state.kind === "loading") body = <ListSkeleton label="Loading the key numbers" rows={1} />;
+  if (state.kind === "loading") body = <NumbersLoading n={ads && sales ? 2 : 1} />;
   else if (state.kind === "forbidden") body = <p className="text-sm text-muted-foreground">Your role doesn&rsquo;t include these numbers.</p>;
   else if (state.kind === "error") body = <LoadFailed what="the key numbers" onRetry={reload} />;
   else {
@@ -97,7 +99,7 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
         </h2>
         {range && <span className="text-xs text-muted-foreground">Last 28 days · {rangeLabel(range)}</span>}
       </div>
-      <div className="mt-4">{body}</div>
+      <div className="mt-4"><Reveal loading={state.kind === "loading"}>{body}</Reveal></div>
     </section>
   );
 }

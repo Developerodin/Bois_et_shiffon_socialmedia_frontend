@@ -10,6 +10,7 @@ import type { Conns } from "@/components/social/channel-connection";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
 import { errorMessage, request } from "@/components/settings/api";
+import { StripBars } from "@/components/calendar/calendar-skeletons";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { STRIP_COLLAPSED_KEY } from "@/components/agents/workflow-strip-skeleton";
 import { Button } from "@/components/ui/button";
@@ -241,7 +242,12 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
       setStarting(null);
     }
   }
-  if (!canRead || !agents) return canRead && !agentsFailed && loading ? loading(collapsed) : null;
+  if (canRead && !agents && !agentsFailed) {
+    if (loading) return loading(collapsed);
+    // Under Month its place is held while it loads, or the weeks above would shrink when it comes.
+    if (defaultCollapsed) return <StripBars className={className} />;
+  }
+  if (!canRead || !agents) return null;
   const runOf = (key: string) => agents.find((a) => a.key === key)?.lastRun;
   const counts = workflowCounts(ideas, posts);
   const next = nextAction(counts, agents.some((a) => CHAIN_AGENTS.includes(a.key) && going(a.lastRun)));

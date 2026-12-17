@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { CalendarDays } from "lucide-react";
+import { CalendarLoading } from "@/components/calendar/calendar-skeletons";
 import { featureAccess } from "@/components/shell/feature-access";
 import { PostPreviewPage } from "@/components/workspace/post-preview/preview-page";
 import { navFor } from "@/lib/nav";
@@ -24,7 +25,7 @@ export default async function PreviewPostRoute({ params }: { params: Promise<{ p
   const shell = await getShell();
   const { postId } = await params;
   return (
-    <Suspense>
+    <Suspense fallback={<CalendarLoading />}>
       <PostPreviewPage key={`${access.brandId}:${postId}`} workspaceId={access.workspaceId} brandId={access.brandId} postId={postId} perms={shell.brandPermissions} />
     </Suspense>
   );
