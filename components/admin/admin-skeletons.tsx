@@ -12,13 +12,14 @@ import {
 import { TabLinks } from "@/components/admin/tab-links";
 import { PERIODS, SearchBox, Section, Stat, Table } from "@/components/admin/ui";
 import { PlotBars } from "@/components/data/report-bars";
-import { Badge, Control, Line, ROWS, Two } from "@/components/settings/settings-skeletons";
+import { Badge, Control, Line, Two } from "@/components/settings/settings-skeletons";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { HEALTH_KEYS } from "@/shared";
+import { ROWS } from "@/components/ui/skeleton-rows";
 
 /**
  * What the console's pages show while they load, by address: their real frame and known words, grey where the data goes.

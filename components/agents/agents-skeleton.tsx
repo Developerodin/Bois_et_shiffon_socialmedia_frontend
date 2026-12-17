@@ -1,15 +1,18 @@
 import { TerminalBar } from "@/components/agents/agent-log";
-import { Badge, Line, ROWS } from "@/components/settings/settings-skeletons";
+import { Badge, Line } from "@/components/settings/settings-skeletons";
 import { Card } from "@/components/ui/card";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
 
 export const AGENT_GRID = "grid gap-4 sm:grid-cols-2 xl:grid-cols-3";
 
+/** How many agents the server lists today, so the log below doesn't jump when they arrive. */
+const TILES = 11;
+
 /** The agents' cards, as AgentTile draws them. */
 export function AgentTilesLoading() {
   return (
     <LoadingArea label="Loading agents" className={AGENT_GRID}>
-      {ROWS.map((i) => (
+      {Array.from({ length: TILES }, (_, i) => (
         <Card key={i} className="flex h-full flex-col gap-4 p-5">
           <div className="flex items-start justify-between gap-3">
             <p className="text-card-title"><Bar className="inline-block h-4 w-24" /></p>

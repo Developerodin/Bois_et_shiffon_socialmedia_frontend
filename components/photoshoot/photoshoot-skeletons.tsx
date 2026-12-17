@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Strip } from "@/components/data/report-bars";
 import { PHOTO_GRID } from "@/components/library/library-skeleton";
-import { Badge, Control, Line, ROWS } from "@/components/settings/settings-skeletons";
+import { Badge, Control, Line } from "@/components/settings/settings-skeletons";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
@@ -14,6 +14,7 @@ import { navFor } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { ProductSetup } from "./product-setup";
 import { DEFAULT_PRODUCT, generateBlocker } from "./shoot";
+import { ROWS } from "@/components/ui/skeleton-rows";
 
 /** What the photoshoot pages show while they load, for the routes and each part's own load alike. */
 

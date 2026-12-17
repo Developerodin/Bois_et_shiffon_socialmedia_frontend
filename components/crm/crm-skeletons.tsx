@@ -7,13 +7,14 @@ import { CRM_TAB_LABEL, type CrmTab } from "@/components/crm/crm-link";
 import { followUpChips } from "@/components/crm/follow-ups/labels";
 import { closesDeal } from "@/components/crm/pipeline/labels";
 import { Strip } from "@/components/data/report-bars";
-import { Badge, Control, Field, Labelled, Line, ROWS } from "@/components/settings/settings-skeletons";
+import { Badge, Control, Field, Labelled, Line } from "@/components/settings/settings-skeletons";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListCard, ListDetail, type ListLoading } from "@/components/ui/list-detail";
 import { PageSection } from "@/components/ui/page-section";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { DEAL_STAGE_LABEL, DEAL_STAGES, type DealStage, type FollowUpFilter } from "@/shared";
+import { ROWS } from "@/components/ui/skeleton-rows";
 
 /**
  * What /crm shows while it loads: per tab, its real cards and known words, with grey bars where its data goes. The route

@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Strip } from "@/components/data/report-bars";
-import { Badge, Control, Line, ROWS } from "@/components/settings/settings-skeletons";
+import { Badge, Control, Line } from "@/components/settings/settings-skeletons";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
 import { PreviewFrame } from "@/components/ui/preview-frame";
@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { STEP_LABELS } from "./labels";
 import { BUILT_STEPS } from "./reel";
 import { StartCard } from "./start-card";
+import { ROWS } from "@/components/ui/skeleton-rows";
 
 /** What the reels pages show while they load, for the routes and each part's own load alike. */
 

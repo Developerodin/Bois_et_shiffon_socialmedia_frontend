@@ -1,7 +1,8 @@
-import { Control, Line, ROWS, Two } from "@/components/settings/settings-skeletons";
+import { Control, Line, Two } from "@/components/settings/settings-skeletons";
 import { Card } from "@/components/ui/card";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { ROWS } from "@/components/ui/skeleton-rows";
 
 /**
  * What /competitors and a competitor's audit show while they load: the list's real heads, with grey bars where the data

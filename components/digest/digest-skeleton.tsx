@@ -1,7 +1,8 @@
-import { Line, ROWS } from "@/components/settings/settings-skeletons";
+import { Line } from "@/components/settings/settings-skeletons";
 import { PageHeader } from "@/components/ui/page-header";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
 import { navFor } from "@/lib/nav";
+import { ROWS } from "@/components/ui/skeleton-rows";
 
 export const DIGEST_PAGE = "mx-auto flex max-w-4xl flex-col gap-5";
 export const DIGEST_CARD = "min-w-0 rounded-card border border-card-line bg-card px-5 py-4";

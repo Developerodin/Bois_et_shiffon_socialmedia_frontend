@@ -3,7 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronLeft } from "lucide-react";
 import type { CSSProperties } from "react";
-import { Badge, Control, Line, ROWS, Two } from "@/components/settings/settings-skeletons";
+import { Badge, Control, Line, Two } from "@/components/settings/settings-skeletons";
 import { useFeatureOn } from "@/components/shell/features";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { Card } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { filterFromSearch, filterToSearch } from "@/lib/calendar-filter";
 import { CELL_FLOOR, monthGrid, zoneMonth } from "@/lib/calendar-month";
 import { TONE_DOT, type Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import { ROWS } from "@/components/ui/skeleton-rows";
 
 /**
  * What the content calendar and a post's own pages show while they load: grey bars in the page's own shape. The route

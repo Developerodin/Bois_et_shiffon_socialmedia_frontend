@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { MonthLoading } from "@/components/calendar/calendar-skeletons";
 import { Strip } from "@/components/data/report-bars";
-import { Badge, Control, Line, ROWS } from "@/components/settings/settings-skeletons";
+import { Badge, Control, Line } from "@/components/settings/settings-skeletons";
 import { useFeatureOn } from "@/components/shell/features";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { PageHeader } from "@/components/ui/page-header";
@@ -15,6 +15,7 @@ import { navFor } from "@/lib/nav";
 import { TONE_DOT } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { areaParam, areaTabs, BOARD_COLUMNS, readSaved, SOURCE_TABS, STATUS_LABEL, TASK_LEGEND, TASK_LIST_VIEWS, TASKS_VIEW_KEY, type TaskListView } from "@/components/tasks/task-views";
+import { ROWS } from "@/components/ui/skeleton-rows";
 
 /**
  * What tasks and projects show while they load: the page's real frame and known words, with grey bars where its data

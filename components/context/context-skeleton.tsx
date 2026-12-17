@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { Badge, Control, Line, ROWS } from "@/components/settings/settings-skeletons";
+import { Badge, Control, Line } from "@/components/settings/settings-skeletons";
 import { PageHeader } from "@/components/ui/page-header";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { ROWS } from "@/components/ui/skeleton-rows";
 
 /** What Business context shows while it loads, for the route and the board alike. */
 

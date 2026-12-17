@@ -69,8 +69,8 @@ export const CatalogueSkeleton = ({ canEdit }: May) => (
 export const CampaignsSkeleton = ({ canManage = true }: { canManage?: boolean }) => (
   <PageSection {...CAMPAIGNS} description={<Line w="w-56" h="h-[21px]" />} actions={canManage ? <Control className="w-36" w="w-24" /> : null}>
     <LoadingArea label="Loading campaigns" className="-mx-5 flex items-start justify-between gap-3 px-5 py-3">
-      <div><Line w="w-48" /><Line w="w-56" /><Line w="w-32" h="h-4" /></div>
-      {canManage ? <div className="flex h-8 items-center gap-6 px-3"><Bar className="h-2.5 w-6" /><Bar className="h-2.5 w-12" /></div> : null}
+      <div className="min-w-0 overflow-hidden"><Line w="w-48" /><Line w="w-56" /><Line w="w-32" h="h-4" /></div>
+      {canManage ? <div className="flex h-8 shrink-0 items-center gap-6 px-3"><Bar className="h-2.5 w-6" /><Bar className="h-2.5 w-12" /></div> : null}
     </LoadingArea>
   </PageSection>
 );

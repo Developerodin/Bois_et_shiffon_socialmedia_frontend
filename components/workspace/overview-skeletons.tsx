@@ -2,13 +2,14 @@
 
 import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight, Compass, FileText, Gauge, GripVertical, ListChecks, ScanSearch, SquareTerminal } from "lucide-react";
-import { Badge, Control, Line, ROWS, Two } from "@/components/settings/settings-skeletons";
+import { Badge, Control, Line, Two } from "@/components/settings/settings-skeletons";
 import { useFeatureOn } from "@/components/shell/features";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
 import { sanitize, type Layout, type Preset } from "@/lib/board-layout";
 import { cn } from "@/lib/utils";
 import { PANEL_IDS, type PanelId } from "@/lib/workspace-view";
+import { ROWS } from "@/components/ui/skeleton-rows";
 
 /**
  * What the Overview shows while it loads: the board as this browser keeps it, each panel with grey bars in its own

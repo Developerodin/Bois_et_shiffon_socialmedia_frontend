@@ -9,6 +9,7 @@ import { LoadedSection } from "@/components/settings/shared";
 import { useFeatureOn } from "@/components/shell/features";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { cn } from "@/lib/utils";
+import { ROWS } from "@/components/ui/skeleton-rows";
 
 /**
  * What Settings shows while it loads: per tab, its real cards and known words, with grey bars where its data goes. The
@@ -121,9 +122,6 @@ const SaveBars = () => (
     <Line w="w-40" h="h-4" />
   </div>
 );
-
-/** A list's length isn't known: three rows. */
-export const ROWS = [0, 1, 2];
 
 /**
  * ResponsiveTable's two forms as Settings uses it (bare, a table from @3xl): a head and columns, or each row's title over
