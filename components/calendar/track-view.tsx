@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Route } from "lucide-react";
 import { ideaView, type IdeaView } from "@/components/agents/drawer/idea-actions";
 import { usePlanPost } from "@/components/agents/drawer/plan-post-dialog";
-import { ListSkeleton } from "@/components/settings/shared";
+import { TRACK_COLS as COLS, TRACK_TITLE, TrackHeads, TrackLoading } from "@/components/calendar/calendar-skeletons";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchField } from "@/components/ui/search-field";
+import { useReveal } from "@/components/ui/skeleton";
 import { stepNote } from "@/components/workspace/content-panels";
 import { DatePassed } from "@/components/workspace/date-passed";
 import { dateText } from "@/components/workspace/post-date-field";
@@ -35,8 +36,6 @@ const IDEA_STATE: Record<IdeaView["kind"], string> = {
 };
 const postsText = (n: number) => `${n} ${n === 1 ? "post" : "posts"}`;
 const ideasText = (n: number) => `${n} ${n === 1 ? "idea" : "ideas"}`;
-/** One set of columns for the ideas and their posts, so dates and steps line up; a post's title takes the State and Posts columns. */
-const COLS = "@min-[900px]/cal:grid-cols-[minmax(0,5fr)_9rem_4rem_minmax(0,4fr)_minmax(0,4fr)]";
 /** The address now, not this render's: a search typed just before another filter is picked stays. */
 const current = () => trackFromSearch(new URLSearchParams(window.location.search));
 
@@ -82,6 +81,7 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
   // Only a new answer: on the render that changes the filter, useJob still holds the old one.
   if (data && last?.page !== data) setLast({ ...asked, page: data });
   const page = data ?? last?.page ?? null;
+  const reveal = useReveal(!page);
   const shown = data || !last ? asked : last;
 
   // What was done in the post's panel shows as it closes or moves to another post, not a poll later.
@@ -129,7 +129,7 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
       {notice}
       {dialog}
       <h2 id={HEADING} tabIndex={-1} className="px-4 pt-3 text-sm font-semibold outline-none @max-[640px]/cal:px-2">
-        Ideas and their posts
+        {TRACK_TITLE}
         {page && !nothing && <span className="font-normal text-muted-foreground tabular-nums"> &middot; {ideasText(page.total)}</span>}
       </h2>
       <p role="status" className="sr-only">{data ? `${ideasText(data.total)}${data.rest ? `, and ${postsText(data.rest.matched)} not from an idea` : ""}` : ""}</p>
@@ -137,9 +137,9 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
       {failed && !data ? (
         <LoadFailed what="the ideas and their posts" onRetry={() => void reload()} className="p-4" />
       ) : !page ? (
-        <div className="min-h-48 p-4"><ListSkeleton label="Loading the ideas and their posts" rows={4} /></div>
+        <TrackLoading />
       ) : nothing ? (
-        <div aria-busy={!data} className={cn("p-4 @max-[640px]/cal:px-2", !data && "opacity-60")}>
+        <div aria-busy={!data} className={cn("p-4 @max-[640px]/cal:px-2", !data && "opacity-60", reveal)}>
           {!narrowed ? (
             <EmptyState variant="bare" headingLevel="h3" icon={Route} title="Nothing to follow yet" description="Each idea shows here with its posts, the day each one goes out and the step it is at. Start with an idea from Scout." action={ideasButton} />
           ) : (
@@ -147,7 +147,7 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
           )}
         </div>
       ) : (
-        <div aria-busy={!data} className={cn("flex flex-col gap-3 p-4 transition-opacity motion-reduce:transition-none @max-[640px]/cal:px-2", !data && "opacity-60")}>
+        <div aria-busy={!data} className={cn("flex flex-col gap-3 p-4 transition-opacity motion-reduce:transition-none @max-[640px]/cal:px-2", !data && "opacity-60", reveal)}>
           {noPosts && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-card-line bg-muted/50 px-4 py-3">
               <p className="text-sm">{perms.includes("content.create") ? "No posts yet. Shortlist an idea you like, then plan its post: it shows here with its day and its step." : "No posts yet. A post planned from an idea shows here with its day and its step."}</p>
@@ -156,9 +156,7 @@ export function TrackView({ base, perms, zones, selectedId, onOpen, onOpenIdeas,
           )}
           {page.ideas.length > 0 && (
             <div>
-              <div aria-hidden className={cn("hidden gap-4 pb-1.5 pl-11 pr-4 text-xs text-muted-foreground @min-[900px]/cal:grid", COLS)}>
-                <span>Idea</span><span>State</span><span>Posts</span><span>Next date</span><span>Where the posts are</span>
-              </div>
+              <TrackHeads />
               <ul aria-labelledby={HEADING} className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
                 {page.ideas.map((o) => (
                   <IdeaRow key={o.id} o={o} zones={zones} open={isOpen(o.id)} onToggle={toggle} onPlan={plan}>

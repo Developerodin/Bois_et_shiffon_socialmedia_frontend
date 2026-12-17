@@ -3,10 +3,11 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, ChevronRight, Copy, Eye, PanelRightOpen, TriangleAlert } from "lucide-react";
-import { ListSkeleton } from "@/components/settings/shared";
+import { PhoneLoading, previewGrid, PreviewLoading } from "@/components/calendar/calendar-skeletons";
 import { Button } from "@/components/ui/button";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
+import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadGate, statusText, type ContentItem } from "@/components/workspace/content-panels";
 import { postPreviewHref } from "@/components/workspace/post-editor/editor-access";
@@ -116,6 +117,8 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
   const queueId = useId();
   const preview = usePostPreview({ base, postId: item?.latest ? item.id : null, followAttempt: true, revision: item ? revisionOf(item) : "", delayMs: READ_AFTER_MS });
   const shown = preview.load.state === "ok" ? preview.load.data : null;
+  const reveal = useReveal(!data);
+  const revealPost = useReveal(preview.load.state === "loading");
 
   const at = now.id === null ? -1 : ids.indexOf(now.id);
   const place = at < 0 ? itemCount(ids.length) : `Post ${at + 1} of ${ids.length}`;
@@ -154,13 +157,10 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
   );
 
   return (
-    <LoadGate ready={!!data} failed={failed} what="this month" onRetry={reload} className="p-4">
+    <LoadGate ready={!!data} failed={failed} what="this month" onRetry={reload} className="p-4" skeleton={<PreviewLoading />}>
       <div
         data-preview-view
-        className={cn(
-          "flex min-w-0 flex-col gap-3 p-4 @max-[640px]/cal:p-2 @min-[800px]/cal:grid @min-[800px]/cal:grid-cols-[17rem_minmax(0,1fr)] @min-[800px]/cal:items-start @min-[800px]/cal:gap-4",
-          openId === null ? "@min-[1160px]/cal:grid-cols-[9rem_17rem_minmax(0,1fr)_17rem]" : "@min-[1160px]/cal:grid-cols-[9rem_17rem_minmax(0,1fr)]",
-        )}
+        className={cn(previewGrid(openId !== null), reveal)}
       >
         <PickList
           label="Days"
@@ -241,14 +241,14 @@ export function PreviewView({ base, filter, me, month, zones, openId, onOpen, on
               ) : item && !item.latest ? (
                 <NoDraft title={item.title} />
               ) : preview.load.state === "loading" ? (
-                <div className="min-h-96"><ListSkeleton label="Loading the preview" rows={4} /></div>
+                <PhoneLoading />
               ) : preview.load.state === "failed" ? (
                 <LoadFailed what="the preview" message={preview.load.message} onRetry={preview.retry} />
               ) : item && shown ? (
-                <>
+                <div className={cn("flex min-w-0 flex-col gap-3", revealPost)}>
                   <PostCanvas key={item.id} phone device="mobile" className="sm:py-6" data={shown} view={shown.version ?? null} name={accountOf(shown)?.displayName ?? shown.brandName} failed={preview.failed} onFailed={preview.onFailed} nonce={preview.nonce} />
                   <PostNotes data={shown} />
-                </>
+                </div>
               ) : (
                 <p role="status" className="text-sm text-muted-foreground">This post is no longer here.</p>
               )}

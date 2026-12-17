@@ -20,6 +20,7 @@ import { toast } from "@/components/ui/toast";
 import { LG, useLg } from "@/lib/media-query";
 import { cn } from "@/lib/utils";
 import { arrow, drag, KEY_STEP, split } from "@/components/workspace/resize";
+import { colId, sanitize, type Layout, type Preset } from "@/lib/board-layout";
 
 /**
  * VS Code-style free layout: columns of stacked panels. Drag a panel by its header to another
@@ -30,10 +31,6 @@ import { arrow, drag, KEY_STEP, split } from "@/components/workspace/resize";
  * another column (or hiding it) drops its weight back to 1; there's no pixel-exact height to keep.
  */
 export type PanelDef<Id extends string> = { id: Id; title: string; icon: ReactNode; render: () => ReactNode; actions?: ReactNode };
-type Column<Id extends string> = { id: string; size: number; panels: Id[] };
-/** `heights`: each expanded panel's share of its column's height (flex-grow), 1 when missing. */
-export type Layout<Id extends string> = { columns: Column<Id>[]; collapsed: Id[]; heights?: Partial<Record<Id, number>> };
-export type Preset<Id extends string> = { name: string; description: string; layout: Layout<Id> };
 
 const MIN_PX = 240;
 // A panel dragged smaller keeps its header (44 px), a 120 px body and its borders.
@@ -41,8 +38,6 @@ const MIN_PANEL_PX = 166;
 // The board from Tailwind's lg breakpoint (LG). Only the layout on screen renders panels: rendering both (one hidden
 // by CSS) would mount every panel twice, double the polling, duplicate element ids and split edit state.
 // A panel shown in the side preview (`previewing`) is left out of the board while it's there, so it isn't mounted twice.
-let seq = 0;
-const colId = () => `c${Date.now().toString(36)}${seq++}`;
 
 /** What bringing a panel into view needs: nothing but a scroll, an expand, or adding it to a column. */
 export function revealPlan<Id extends string>(layout: Layout<Id>, id: Id): "scroll" | "expand" | "add" {
@@ -58,18 +53,6 @@ export function withPanel<Id extends string>(l: Layout<Id>, id: Id): Layout<Id> 
 }
 const FLASH = ["outline", "outline-2", "outline-primary", "outline-offset-2"];
 const FLASH_MS = 1200;
-
-export function sanitize<Id extends string>(raw: unknown, ids: Id[], fallback: Layout<Id>): Layout<Id> {
-  const l = raw as Layout<Id> | null;
-  if (!l || !Array.isArray(l.columns)) return fallback;
-  const seen = new Set<Id>();
-  const columns = l.columns
-    .map((c) => ({ id: String(c.id ?? colId()), size: Number(c.size) > 0 ? Number(c.size) : 1, panels: (c.panels ?? []).filter((p) => ids.includes(p) && !seen.has(p) && seen.add(p)) }))
-    .filter((c) => c.panels.length);
-  // Saved before panel heights existed, or a bad weight (not a number, or too small to be a real share): missing, so 1.
-  const heights = Object.fromEntries(Object.entries(l.heights ?? {}).filter(([p, w]) => ids.includes(p as Id) && typeof w === "number" && w >= 0.05 && Number.isFinite(w))) as Layout<Id>["heights"];
-  return columns.length ? { columns, collapsed: (l.collapsed ?? []).filter((p) => ids.includes(p)), heights } : fallback;
-}
 
 /** What a screen reader hears after a panel is moved or hidden (WCAG 4.1.3). */
 export function layoutMessage<Id extends string>(title: string, layout: Layout<Id>, id: Id): string {

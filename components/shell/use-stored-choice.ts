@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * A choice remembered per browser in localStorage (a view, a width, an order, a layout). The value starts as `initial`
- * and the saved one is read after mount, so the server render and the first client render agree; `loaded` turns true
- * then. `parse` turns the stored string (null: nothing saved) into a value and owns its own checks; a `parse` that
+ * and the saved one is read after mount, so the server render and the first client render agree (before the first paint,
+ * so the initial one never flashes); `loaded` turns true then. `parse` turns the stored string (null: nothing saved) into a value and owns its own checks; a `parse` that
  * throws, or storage that is blocked, leaves `initial`. Read again when `key` changes.
  *
  * - `pick(v)`: set and save (`serialize`, String by default). A blocked or full storage keeps the choice for this
@@ -22,7 +22,7 @@ export function useStoredChoice<T>(key: string, parse: (raw: string | null) => T
   // The latest callbacks, so a caller's inline functions neither re-read nor change `pick`.
   const latest = useRef({ parse, initial, ...opts });
   latest.current = { parse, initial, ...opts };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const read = (first: boolean) => {
       try {
         setValue(latest.current.parse(localStorage.getItem(key)));

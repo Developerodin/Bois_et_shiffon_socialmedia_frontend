@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { useReveal } from "@/components/ui/skeleton";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -41,6 +42,7 @@ import type { ReviewSection } from "@/components/workspace/post-review/section-s
 import { decisionWaits, pictureState, readinessPill } from "@/components/workspace/post-review/review-state";
 import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
 import { blockingFindings, decideText, GoToApproval, NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
+import { IdeasLoading } from "@/components/workspace/overview-skeletons";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
@@ -52,7 +54,7 @@ import { useFeatureOn } from "@/components/shell/features";
 import { agentsOfferedOn } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { TONE_CLASS, TONE_DOT, toneOf, type Tone } from "@/lib/status";
+import { TONE_CLASS, toneOf } from "@/lib/status";
 import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaActionKey, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
 import { activeFilterCount, filterItems, filterToSearch, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
@@ -62,6 +64,7 @@ import { shortDay, yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { useBrandTimes, useBrandZone } from "@/components/shell/brand-zone";
 import { BrandZoneNotice } from "@/components/shell/brand-zone-notice";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
+import { CalendarSkeleton, FramesLoading, MonthLegend, MonthLoading, offeredView, parseCalendarView, PostDrawerSkeleton, PreviewLoading, stripClass, VIEW_KEY, VIEW_LABEL, VIEW_SWITCH, viewsOffered, viewTab, type CalendarView } from "@/components/calendar/calendar-skeletons";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
 import { CHANNEL_LABEL, channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
 import { postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
@@ -168,7 +171,7 @@ export { LoadFailed };
 /**
  * A polled block: a skeleton until the first load, LoadFailed if that failed, then the content. A refresh that fails
  * after a load keeps the content and says so, until a refresh works again. Without children (a list row of its own)
- * it renders only those states.
+ * it renders only those states. `skeleton`: the content's own shape, with its loading area, instead of the plain bars.
  */
 export function LoadGate({
   ready,
@@ -176,6 +179,7 @@ export function LoadGate({
   what,
   onRetry,
   rows,
+  skeleton,
   className,
   children,
 }: {
@@ -184,10 +188,12 @@ export function LoadGate({
   what: string;
   onRetry: () => void;
   rows?: number;
+  skeleton?: React.ReactNode;
   className?: string;
   children?: React.ReactNode;
 }) {
   if (!ready) {
+    if (skeleton && !failed) return skeleton;
     return <div className={className}>{failed ? <LoadFailed what={what} onRetry={onRetry} /> : <ListSkeleton label={`Loading ${what}`} rows={rows} />}</div>;
   }
   return (
@@ -312,7 +318,8 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   }, [listed.status, hide, refreshIdeas]);
   const { plan: planPost, dialog: planDialog } = usePlanPost({ base, perms, onOpenPost: openPost, onPlanned, onMoved: refreshIdeas, focusId: "ideas-panel" });
 
-  if (!data) return ideas.failed ? <LoadFailed what="ideas" onRetry={ideas.reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading ideas" rows={3} /></div>;
+  const reveal = useReveal(!data);
+  if (!data) return ideas.failed ? <LoadFailed what="ideas" onRetry={ideas.reload} className="p-4" /> : <IdeasLoading />;
   const shown = data;
   // Brand-wide, whatever the filters. Plan posts plans the shortlisted ideas no workflow holds (`free`); the rest wait
   // for their workflow's review, and the line says so rather than counting them.
@@ -322,7 +329,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   const filtered = filter.platforms.length > 0;
   const total = ideas.total ?? shown.length;
   return (
-    <div id="ideas-panel" className="flex flex-col outline-none">
+    <div id="ideas-panel" className={cn("flex flex-col outline-none", reveal)}>
       {planDialog}
       {/* Pinned, so the next step (Plan posts) and the filters stay in view while scrolling the ideas. */}
       <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-border bg-card px-4 py-2 text-xs">
@@ -528,15 +535,9 @@ function useAgentsAtWork(base: string, perms: readonly string[]): readonly strin
 
 const STATUS_GROUP_LABEL: Record<keyof typeof STATUS_GROUPS, string> = { toWrite: "To write", awaiting: "Awaiting approval", approved: "Approved", scheduled: "Scheduled", published: "Published" };
 const NEED_LABEL = { overdue: "Overdue", blocked: "Blocked", week: "Next 7 days" } as const;
-const VIEW_KEY = "cal.view.v1";
-type CalendarView = "list" | "month" | "preview" | "track";
-const VIEW_LABEL: Record<CalendarView, string> = { list: "List", month: "Month", preview: "Preview", track: "Track" };
-export const parseCalendarView = (raw: string | null): CalendarView => (raw === "month" || raw === "preview" || raw === "track" ? raw : "list");
-/** The view to show: Preview only where the post preview is offered (flag `posteditor`), else Month, which reads the same posts; Track with the ideas it follows (flag `scout-ideas`), else List. */
-export const offeredView = (stored: CalendarView, previewOn: boolean, trackOn = false): CalendarView => (stored === "preview" && !previewOn ? "month" : stored === "track" && !trackOn ? "list" : stored);
 // On demand, so List and Month don't load every platform's renderer (Instagram's imports from this file, too).
-const PreviewView = dynamic(() => import("@/components/calendar/preview-view").then((m) => m.PreviewView), { loading: () => <div className="p-4"><ListSkeleton label="Loading the preview" rows={4} /></div> });
-const TrackView = dynamic(() => import("@/components/calendar/track-view").then((m) => m.TrackView), { loading: () => <div className="p-4"><ListSkeleton label="Loading the ideas and their posts" rows={4} /></div> });
+const PreviewView = dynamic(() => import("@/components/calendar/preview-view").then((m) => m.PreviewView), { loading: () => <PreviewLoading /> });
+const TrackView = dynamic(() => import("@/components/calendar/track-view").then((m) => m.TrackView), { loading: () => <CalendarSkeleton /> });
 type FilteredAnswer = { items: ContentItem[]; filterProducts?: FilterProduct[] };
 // Module-level: useJob restarts its polling when `pick` changes.
 const pickFiltered = (d: FilteredAnswer) => d;
@@ -621,7 +622,12 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     setMonthFrom(null);
   }, [base]);
   const router = useRouter();
+  // What waited fades in where its skeleton was, once: not again when a view is switched to.
+  const [switched, setSwitched] = useState(false);
+  const waited = useReveal(!data || brandZone === undefined);
+  const reveal = switched ? undefined : waited;
   const chooseView = (v: CalendarView) => {
+    setSwitched(!!data);
     pickView(v);
     // Track's filters leave the address with it, or a reload would bring it back.
     // Track itself is named there, so it opens also while the address has a calendar filter.
@@ -631,9 +637,9 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const byMonth = view === "month" || view === "preview";
   const viewSwitch = (
     // One height with the toolbar's buttons and selects (32 px); the chosen view carries the --control outline chosen tabs use.
-    <div role="tablist" aria-label="Calendar view" className="flex h-8 items-center gap-1 rounded-control bg-muted p-1 text-xs pointer-coarse:h-auto">
-      {(["list", "month", ...(previewOn ? (["preview"] as const) : []), ...(trackOn ? (["track"] as const) : [])] as const).map((v) => (
-        <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => chooseView(v)} className={cn("h-6 rounded-inset font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted pointer-coarse:min-h-11", previewOn || trackOn ? "px-2.5" : "px-3", view === v ? "bg-card text-foreground ring-1 ring-inset ring-control" : "text-muted-foreground hover:text-foreground")}>
+    <div role="tablist" aria-label="Calendar view" className={VIEW_SWITCH}>
+      {viewsOffered(previewOn, trackOn).map((v) => (
+        <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => chooseView(v)} className={viewTab(view === v, !previewOn && !trackOn)}>
           {VIEW_LABEL[v]}
         </button>
       ))}
@@ -653,7 +659,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const at = useSearchParams().get("at");
   // Each ?at= is applied once: a zone that lands or changes later doesn't move a month the person has since paged.
   const atApplied = useRef<string | null>(null);
-  useEffect(() => {
+  // Before the paint, so the saved view never flashes first.
+  useLayoutEffect(() => {
     if (!at || !viewLoaded || atApplied.current === at) return;
     const hit = /^(\d{4})-(\d{2})$/.exec(at);
     if (!hit && (brandZone === undefined || Number.isNaN(Date.parse(at)))) return;
@@ -666,6 +673,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     const show = (e: Event) => {
       const iso = (e as CustomEvent<string>).detail;
       if (brandZone === undefined || Number.isNaN(Date.parse(iso))) return;
+      setSwitched(true);
       setView("month");
       setMonth(zoneMonth(new Date(iso), zone));
     };
@@ -685,7 +693,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const [dayAgents, setDayAgents] = useState<string | null>(null);
   // Below the calendar (owner, 2026-12-14). In Month it gives its height to the weeks in a window under 800 px tall
   // (1280 x 720 fits a six-week month only without it); List and /social still show it there.
-  const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={byMonth} className={cn("mx-4 my-3 @max-[640px]/cal:mx-2", view === "month" && "[@media(max-height:799px)]:hidden")} />;
+  const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={byMonth} className={stripClass(view)} />;
   // Below the toolbar (never inside Month's sticky one), while the business has no time zone: the prompt to set one (its times are then UTC).
   const zoneNotice = <BrandZoneNotice base={base} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />;
   // The same dialog, opened from an empty day in Month, set to that day (newPostTime; a day that is over starts undated).
@@ -696,7 +704,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   if (view === "track" && brandZone !== undefined) {
     return <TrackView base={base} perms={perms} zones={brand.zones} selectedId={selectedId ?? null} onOpen={onOpen} onOpenIdeas={onOpenIdeas} viewSwitch={viewSwitch} actions={<>{planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}{newPost}</>} notice={zoneNotice} strip={strip} />;
   }
-  if (!data || !shown || brandZone === undefined) return failed ? <LoadFailed what="the calendar" onRetry={reload} className="p-4" /> : <div className="min-h-48 p-4"><ListSkeleton label="Loading calendar" rows={3} /></div>;
+  if (!data || !shown || brandZone === undefined) return failed ? <LoadFailed what="the calendar" onRetry={reload} className="p-4" /> : <CalendarSkeleton />;
   // A channel's calendar (cf_channel): its header, with counts over what this view has loaded and that range in words.
   // Month counts wait for the shown month's own read; List counts its open posts and the last 30 days of changes.
   const monthName = new Date(month.y, month.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
@@ -746,7 +754,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // The channel filter as one pill per network above the calendar (owner, 2026-12-14), not a select in Filters: the same
   // choices, labels and marks, one at a time; "All channels" clears it. Scrolls sideways on a narrow panel.
   const channelPills = (
-    <div className="px-4 pt-3 @max-[640px]/cal:px-2">
+    <div className={cn("px-4 pt-3 @max-[640px]/cal:px-2", reveal)}>
       <SegmentedRadios label="Channel" name={channelPillsName} size="sm" scrollable value={filter.channel ?? ""} onChange={(v) => set({ channel: v || undefined })} options={[{ value: "", label: "All channels" }, ...pillChannels(filter.channel).map((ch) => ({ value: ch, label: PILL_LABEL[ch] ?? channelLabel(ch), icon: channelIcon(ch) }))]} />
     </div>
   );
@@ -838,7 +846,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // card's white so nothing shows through. Not in List, whose day headings stick to the same top.
   // Month's toolbar sticks flush to the top of the scrolling page (minus its padding), so nothing scrolls into view above it.
   const filters = (
-    <div className={cn("relative flex flex-col gap-2 border-b border-border px-4 py-2 @max-[640px]/cal:px-2", view === "month" && "sticky -top-4 z-10 rounded-t-card bg-card sm:-top-6")}>
+    <div className={cn("relative flex flex-col gap-2 border-b border-border px-4 py-2 @max-[640px]/cal:px-2", view === "month" && "sticky -top-4 z-10 rounded-t-card bg-card sm:-top-6", reveal)}>
       {channelHeader}
       {/* Here, in the toolbar every view shares, so switching between the list, "no match" and Month never remounts it. */}
       {productDialog}
@@ -939,7 +947,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
       {filters}
       {zoneNotice}
       {channelPills}
-      <ol className="flex flex-col">
+      <ol className={cn("flex flex-col", reveal)}>
         {[...groups].map(([k, list]) => (
           <li key={k}>
             <p className="sticky top-0 z-[1] bg-background/95 px-4 py-1 text-xs font-semibold text-muted-foreground backdrop-blur">{k === "unscheduled" ? "No date" : shortDay(list[0].scheduledFor!, zone)}</p>
@@ -1059,9 +1067,6 @@ function FiltersMenu({ count, onClear, labelClassName, children }: { count: numb
   );
 }
 
-/** The month's cards mark their status with a coloured edge: this says what each colour is, since colour alone is not a label. */
-const LEGEND: readonly (readonly [Tone, string])[] = [["info", "Awaiting approval · Scheduled"], ["good", "Approved · Published"], ["warn", "Needs a look"], ["bad", "Blocked · Rejected"], ["muted", "To write"]];
-
 /**
  * One post as a month card (CalendarCard): the channel's icon, the stage, the time and the format above the title when
  * stacked; the icon and the stage's tiny form before it on one line (the time left to the tooltip). The full time,
@@ -1173,6 +1178,7 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
   const zone = zones.brand;
   const today = zoneDay(new Date(), zone);
   const { data, byDay, failed, reload } = useMonthPosts({ base, filter, me, month, zone, onItems });
+  const reveal = useReveal(!data);
   return (
     <MonthGrid
       month={month}
@@ -1192,8 +1198,9 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
       dayAction={onAgents && { label: "Create with agents", icon: <Sparkles aria-hidden="true" />, onNew: onAgents, offered: (day) => agentsOfferedOn(day, today, zone) }}
       loaded={!!data}
       gate={(children) => (
-        <LoadGate ready={!!data} failed={failed} what="this month" onRetry={reload}>
-          {children}
+        <LoadGate ready={!!data} failed={failed} what="this month" onRetry={reload} skeleton={<MonthLoading month={month} />}>
+          {/* The same column as the grid's own box around it, so the weeks keep their height. */}
+          <div className={cn("flex flex-1 flex-col gap-1.5", reveal)}>{children}</div>
         </LoadGate>
       )}
       // The undated posts behind one "No date" button above the grid (its list opens over the grid), so the weeks keep the height.
@@ -1205,18 +1212,7 @@ function MonthView({ base, filter, me, month, zones, headId, undated, onOpen, se
         )
       }
       notes={data?.truncated && <p className="text-xs text-muted-foreground">Showing the first 500 posts of this range</p>}
-      footer={
-        // What each colour means, in words: a dot and its label. Tight gaps keep it to one line from a 640 px panel
-        // (1280 x 720 with the assistant docked), so a six-week month there still fits without scrolling.
-        <ul aria-label="Status colours" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-1 text-xs text-muted-foreground @max-[640px]/cal:px-2">
-          {LEGEND.map(([tone, label]) => (
-            <li key={label} className="flex items-center gap-1">
-              <span aria-hidden className={cn("size-2 shrink-0 rounded-full", TONE_DOT[tone])} />
-              {label}
-            </li>
-          ))}
-        </ul>
-      }
+      footer={<MonthLegend />}
     />
   );
 }
@@ -1515,7 +1511,7 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
       }
     >
       {!data ? (
-        failed ? <LoadFailed what="the frames" onRetry={reload} /> : <div className="min-h-24"><ListSkeleton label="Loading frames" rows={1} /></div>
+        failed ? <LoadFailed what="the frames" onRetry={reload} /> : <FramesLoading />
       ) : (
         <>
           {data.rendering && (
@@ -1686,6 +1682,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
   }, [missing, base, id, tries]);
   const item = listed ?? (outside?.id === id ? outside : undefined);
   const found = !!item;
+  const reveal = useReveal(!found);
   // Deleted from here: said so at once, while the lists are read again.
   const [deleted, setDeleted] = useState<string | null>(null);
   useEffect(() => {
@@ -1759,16 +1756,16 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
           ) : lookup === "failed" ? (
             <LoadFailed what="this post" onRetry={() => setTries((n) => n + 1)} className="p-6" />
           ) : (
-            <div className="min-h-48 p-6"><ListSkeleton label="Loading post" rows={3} /></div>
+            <PostDrawerSkeleton key="loading" />
           )
         ) : failed ? (
           <LoadFailed what="this post" onRetry={reload} className="p-6" />
         ) : (
-          <div className="min-h-48 p-6"><ListSkeleton label="Loading post" rows={3} /></div>
+          <PostDrawerSkeleton key="loading" />
         )
       ) : (
         // relative: hidden file inputs (absolute) stay in the scrolling body, or they overflow the shell and it scrolls the drawer.
-        <div className="post-review relative flex flex-col gap-5 px-5 py-5">
+        <div className={cn("post-review relative flex flex-col gap-5 px-5 py-5", reveal)}>
           <AgentHeader agent="wave" fromContext={!!item.latest && !item.latest.byPerson && !item.studio} />
           <ReviewHeader
             item={item}

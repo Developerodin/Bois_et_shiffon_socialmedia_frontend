@@ -1,11 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import { CalendarDays, ChevronRight, Compass, ListChecks, type LucideIcon } from "lucide-react";
 import { ListRow } from "@/components/ui/list-row";
 import type { ContentItem, Opportunity } from "@/components/workspace/content-panels";
+import { useReveal } from "@/components/ui/skeleton";
+import { DecisionsLoading } from "@/components/workspace/overview-skeletons";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { isAwaiting, isBlocked, isOverdue } from "@/lib/calendar-filter";
 import { isNewRecommended } from "@/lib/ideas-filter";
+import { cn } from "@/lib/utils";
 import type { PanelId, View } from "@/lib/workspace-view";
 import type { TaskDto, TodayDto } from "@/shared";
 
@@ -46,18 +50,24 @@ export function nextDecisions({ posts, tasks, ideas, perms, tasksOn, isAside, no
 
 type Open = { onOpen: (v: View) => void; onShowPanel: (id: PanelId) => void };
 
-/** "Your next decisions", at the top of Today & agents. Nothing at all when nothing waits, or while it loads. */
+/** "Your next decisions", at the top of Today & agents. Its place is held until each list has answered or failed; nothing at all when nothing waits. */
 export function DecisionsBox({ base, perms, tasksOn, isAside, ...open }: { base: string; perms: readonly string[]; tasksOn: boolean; isAside: (todayId: string) => boolean } & Open) {
-  const posts = useBrandData(base, "content", pickPosts as (d: never) => ContentItem[]).data;
-  const ideas = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]).data;
-  const tasks = useJob(`${base}/tasks?view=today`, { pick: pickApprovals as (d: never) => TaskDto[], intervals: JOB_INTERVALS.tasks, off: !tasksOn }).data;
-  return <DecisionsList decisions={nextDecisions({ posts, tasks, ideas, perms, tasksOn, isAside, now: new Date() })} {...open} />;
+  const posts = useBrandData(base, "content", pickPosts as (d: never) => ContentItem[]);
+  const ideas = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
+  const tasks = useJob(`${base}/tasks?view=today`, { pick: pickApprovals as (d: never) => TaskDto[], intervals: JOB_INTERVALS.tasks, off: !tasksOn });
+  const loading = [posts, ideas, ...(tasksOn ? [tasks] : [])].some((q) => q.data == null && !q.failed);
+  // Once only: a list read again after it failed leaves the decisions that show.
+  const [settled, setSettled] = useState(!loading);
+  if (!settled && !loading) setSettled(true);
+  const reveal = useReveal(!settled);
+  if (!settled) return <DecisionsLoading />;
+  return <DecisionsList decisions={nextDecisions({ posts: posts.data, tasks: tasks.data, ideas: ideas.data, perms, tasksOn, isAside, now: new Date() })} className={reveal} {...open} />;
 }
 
-export function DecisionsList({ decisions, onOpen, onShowPanel }: { decisions: Decision[] } & Open) {
+export function DecisionsList({ decisions, className, onOpen, onShowPanel }: { decisions: Decision[]; className?: string } & Open) {
   if (!decisions.length) return null;
   return (
-    <section aria-labelledby="decisions-h" className="mx-5 mt-5 rounded-inset bg-muted p-2">
+    <section aria-labelledby="decisions-h" className={cn("mx-5 mt-5 rounded-inset bg-muted p-2", className)}>
       <h2 id="decisions-h" className="px-3 pb-1 pt-2 text-section">
         Your next decisions
       </h2>

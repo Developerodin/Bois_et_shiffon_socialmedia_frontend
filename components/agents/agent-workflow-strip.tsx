@@ -10,6 +10,7 @@ import type { Conns } from "@/components/social/channel-connection";
 import { PlanWithAgents } from "@/components/agents/plan-with-agents";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
 import { errorMessage, request } from "@/components/settings/api";
+import { StripBars } from "@/components/calendar/calendar-skeletons";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { startWorkflow, useCurrentWorkflowId, useWorkflow, useWorkflowList } from "@/components/workflow/api";
@@ -151,7 +152,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
 }) {
   const canRead = perms.includes("agents.read");
   const canRun = perms.includes("agents.run");
-  const agents = useJob(`${base}/agents`, { pick: pickAgents as (d: never) => AgentSummary[], done: idle, intervals: JOB_INTERVALS.agents, off: !canRead }).data;
+  const { data: agents, failed: agentsFailed } = useJob(`${base}/agents`, { pick: pickAgents as (d: never) => AgentSummary[], done: idle, intervals: JOB_INTERVALS.agents, off: !canRead });
   const running = agents ? busy(agents) : false;
   // Ideas and posts move with the runs: read again while one goes, once otherwise.
   // The ideas' totals from the paged list (the plain list stops at the best 100).
@@ -237,6 +238,8 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
       setStarting(null);
     }
   }
+  // Under Month its place is held while it loads, or the weeks above would shrink when it comes.
+  if (canRead && !agents && !agentsFailed && defaultCollapsed) return <StripBars className={className} />;
   if (!canRead || !agents) return null;
   const runOf = (key: string) => agents.find((a) => a.key === key)?.lastRun;
   const counts = workflowCounts(ideas, posts);

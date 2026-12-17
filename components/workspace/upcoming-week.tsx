@@ -3,17 +3,19 @@
 import { useCallback, useMemo } from "react";
 import Link from "next/link";
 import { CalendarDays, Flag, Globe } from "lucide-react";
-import { ListSkeleton } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { BrandZoneNotice } from "@/components/shell/brand-zone-notice";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { useReveal } from "@/components/ui/skeleton";
 import { useTasksChanged } from "@/components/tasks/task-list";
 import { useBrandData, type ContentItem } from "@/components/workspace/content-panels";
+import { WeekLoading } from "@/components/workspace/overview-skeletons";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { filterToSearch, isThisWeek } from "@/lib/calendar-filter";
 import { addDays, zoneToday } from "@/lib/data-api";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { mergeUpcoming, type UpcomingRow, type WeekPost } from "@/lib/upcoming";
+import { cn } from "@/lib/utils";
 import type { View } from "@/lib/workspace-view";
 import type { UpcomingDto } from "@/shared";
 
@@ -54,6 +56,7 @@ export function UpcomingWeek({ base, withTasks, onOpen }: { base: string; withTa
   const merged = useMemo(() => mergeUpcoming(posts.data ?? [], route, zone ?? "UTC"), [posts.data, route, zone]);
   // Rows wait for the brand's zone (it puts posts on the brand's days) and, with tasks on, the route: nothing moves once they land.
   const loading = !zone || (posts.data == null && !posts.failed) || (withTasks && upcoming.data == null && !upcoming.failed);
+  const reveal = useReveal(loading);
   const rows = loading ? [] : merged.rows;
   const more = loading ? { post: 0, website: 0, milestone: 0 } : merged.more;
   // A part that failed with nothing to show: never say "nothing scheduled", only what did load and Retry.
@@ -99,7 +102,7 @@ export function UpcomingWeek({ base, withTasks, onOpen }: { base: string; withTa
       </div>
       <BrandZoneNotice base={base} className="mt-1" />
       {rows.length > 0 ? (
-        <ul className="mt-4 divide-y divide-border rounded-xl border border-border">
+        <ul className={cn("mt-4 divide-y divide-border rounded-xl border border-border", reveal)}>
           {rows.map((r) => (
             <li key={`${r.kind}:${r.id}`}>
               {r.kind === "milestone" ? (
@@ -115,9 +118,7 @@ export function UpcomingWeek({ base, withTasks, onOpen }: { base: string; withTa
           ))}
         </ul>
       ) : loading ? (
-        <div className="mt-4">
-          <ListSkeleton label="Loading the next 7 days" rows={2} />
-        </div>
+        <WeekLoading />
       ) : partFailed ? null : (
         <p className="mt-4 text-sm text-muted-foreground">Nothing scheduled in the next 7 days.</p>
       )}

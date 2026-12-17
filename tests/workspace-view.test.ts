@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RUN_ID_PATTERN } from "@/shared";
 import { entryToView, parseRecent, viewToEntry } from "@/lib/recent";
 import { agentLabel, calendarRedirect, competitorsRedirect, namesItem, navigate, parseViewParts, peekCrumb, peekKey, peekTitle, shallowClick, viewFromSearch, viewToSearch, withoutOpenItem, workflowPeekFromSearch, PANEL_IDS, type PanelId } from "@/lib/workspace-view";
-import { sanitize, type Layout } from "@/components/workspace/panel-layout";
+import { sanitize, type Layout } from "@/lib/board-layout";
 
 describe("workspace view URL", () => {
   it("round-trips an agent's run", () => {

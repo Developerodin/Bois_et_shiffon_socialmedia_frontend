@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { layoutMessage, revealPlan, sanitize, withPanel, type Layout } from "@/components/workspace/panel-layout";
+import { layoutMessage, revealPlan, withPanel } from "@/components/workspace/panel-layout";
+import { sanitize, type Layout } from "@/lib/board-layout";
 
 type Id = "a" | "b" | "c";
 const ids: Id[] = ["a", "b", "c"];
