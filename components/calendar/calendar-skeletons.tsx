@@ -344,7 +344,7 @@ export const EDITOR_HEAD_ROW = "grid grid-cols-[auto_minmax(0,1fr)_auto] items-c
 export const EDITOR_HEAD_FACTS = "col-span-3 flex min-h-6 items-center justify-between gap-x-3 @min-[724px]/ed:col-span-1 @min-[724px]/ed:col-start-2 @min-[724px]/ed:row-start-2";
 export const EDITOR_TITLE = "text-lg font-semibold leading-6";
 /** The arrow alone on a phone; the label stays its name. */
-export const EDITOR_BACK = "@min-[724px]/ed:row-span-2 max-sm:w-11 max-sm:gap-0 max-sm:px-0 max-sm:text-[0px]";
+export const EDITOR_BACK_SHORT = "@min-[724px]/ed:row-span-2 max-sm:w-11 max-sm:gap-0 max-sm:px-0 max-sm:text-[0px]";
 export const EDITOR_WORDS = { back: "Back to the post", title: "Edit post" };
 /** The fields and the post as it goes out, side by side while the page (not the window: the docked chat takes from it) is 724 px wide: from a 1024 px window, not on an upright tablet. */
 export const EDITOR_GRID = "grid gap-5 @min-[724px]/ed:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[724px]/ed:items-start";
@@ -355,6 +355,9 @@ export const EDITOR_SECTION = "flex min-w-0 flex-col gap-4 border-b border-borde
 export const EDITOR_BAR = "sticky -bottom-4 z-10 -mx-4 -mb-4 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6";
 /** The line of facts under either page's title. */
 export const FactsBar = () => <div aria-hidden><Line w="w-64" /></div>;
+
+/** The editor's: its Edit and Preview switch too, where the page is narrow. */
+export const EditorFactsBar = () => <><FactsBar /><div aria-hidden className="@min-[724px]/ed:hidden"><Control className="h-8 w-32 pointer-coarse:h-[52px]" /></div></>;
 
 const FieldBars = ({ w, className }: { w: string; className?: string }) => <div className="flex flex-col gap-1.5"><Line w={w} /><Control className={cn("h-11 justify-start", className)} w="w-1/2" /></div>;
 /** The sections' fields beside the post as it goes out, then the save bar. */
@@ -403,9 +406,9 @@ function EditorRouteLoading() {
     <div className={EDITOR_PAGE}>
       <header className={EDITOR_HEAD}>
         <div className={EDITOR_HEAD_ROW}>
-          <BackButton href={editorBack(id, useSearchParams().get("from"))} label={EDITOR_WORDS.back} className={EDITOR_BACK} />
+          <BackButton href={editorBack(id, useSearchParams().get("from"))} label={EDITOR_WORDS.back} className={EDITOR_BACK_SHORT} />
           <p aria-hidden className={EDITOR_TITLE}>{EDITOR_WORDS.title}</p>
-          <div className={EDITOR_HEAD_FACTS}><FactsBar /></div>
+          <div className={EDITOR_HEAD_FACTS}><EditorFactsBar /></div>
         </div>
       </header>
       <EditorLoading />

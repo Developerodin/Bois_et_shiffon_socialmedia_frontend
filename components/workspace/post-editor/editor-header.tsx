@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { CalendarClock, History } from "lucide-react";
-import { EDITOR_BACK, EDITOR_HEAD, EDITOR_HEAD_FACTS, EDITOR_HEAD_ROW, EDITOR_TITLE, EDITOR_WORDS, FactsBar } from "@/components/calendar/calendar-skeletons";
+import { EDITOR_BACK_SHORT, EDITOR_HEAD, EDITOR_HEAD_FACTS, EDITOR_HEAD_ROW, EDITOR_TITLE, EDITOR_WORDS, EditorFactsBar } from "@/components/calendar/calendar-skeletons";
 import { ListSkeleton } from "@/components/settings/shared";
 import { READ_ONCE, STOP_GONE, useBrandTimes } from "@/components/shell/brand-zone";
 import { useBarHeightVar } from "@/components/shell/use-bar-height-var";
@@ -24,14 +24,14 @@ import { cn } from "@/lib/utils";
  * the post's facts and the page's action. Its height is published as --ed-head-h, which the preview beside the form
  * stays under. `title` null: the post is still read.
  */
-export function EditorHeader({ back, backLabel, title, facts, action }: { back: string; backLabel: string; title: string | null; facts?: ReactNode; action?: ReactNode }) {
+export function EditorHeader({ back, backLabel, title, facts, views, action }: { back: string; backLabel: string; title: string | null; facts?: ReactNode; /** The switch between the fields and the preview, where the page is too narrow for both. */ views?: ReactNode; action?: ReactNode }) {
   const [whole, setWhole] = useState(false);
   const ref = useRef<HTMLElement>(null);
   useBarHeightVar("--ed-head-h", ref, true);
   return (
     <header ref={ref} className={EDITOR_HEAD}>
       <div className={EDITOR_HEAD_ROW}>
-        <BackButton href={back} label={backLabel} className={EDITOR_BACK} />
+        <BackButton href={back} label={backLabel} className={EDITOR_BACK_SHORT} />
         <h1 className={cn(EDITOR_TITLE, "min-w-0")}>
           {title === null ? EDITOR_WORDS.title : (
             <button type="button" aria-expanded={whole} title={title} onClick={() => setWhole((w) => !w)} className={cn("block max-w-full rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 @min-[724px]/ed:pointer-coarse:min-h-0", whole ? "break-words" : "truncate")}>
@@ -40,7 +40,7 @@ export function EditorHeader({ back, backLabel, title, facts, action }: { back: 
           )}
         </h1>
         {action && <div className="col-start-3 row-start-1 @min-[724px]/ed:row-span-2">{action}</div>}
-        {(title === null || facts) && <div className={EDITOR_HEAD_FACTS}>{title === null ? <FactsBar /> : facts}</div>}
+        {(title === null || facts) && <div className={EDITOR_HEAD_FACTS}>{title === null ? <EditorFactsBar /> : facts}{views && <div className="shrink-0 @min-[724px]/ed:hidden">{views}</div>}</div>}
       </div>
     </header>
   );

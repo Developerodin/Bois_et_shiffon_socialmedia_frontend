@@ -54,6 +54,7 @@ export function DraftEditor(props: EditorProps) {
 /** The editor's draft as typed (keys only, never links), for the Post Preview's Unsaved view; `baseVersion`: the version it edits; `channel`: its new type, when changed. */
 export type UnsavedDraft = { baseVersion: number; channel?: string; body: Record<string, unknown> };
 
+export type EditorView = "edit" | "preview";
 type EditorProps = {
   url: string;
   item: ContentItem;
@@ -69,6 +70,9 @@ type EditorProps = {
   /** The full page: who can approve the version this save makes (ownApprovalText), and what stands above the fields. */
   approvalNote?: string;
   above?: ReactNode;
+  /** The full page where it is too narrow for both: which of the fields and the preview shows. The other stays mounted, so nothing typed is lost. `onEdit`: a problem with a field shows the fields. */
+  view?: EditorView;
+  onEdit?: () => void;
   /** The brand, for the full page's pictures (MediaManager's library); with it, the pictures are edited and saved in order. */
   library?: { workspaceId: string; brandId: string };
 };
@@ -127,7 +131,7 @@ function youtubeFieldProblem(y: { title: string; privacy: YouTubePrivacy; madeFo
 const staysOn = (parts: string[], version: number) =>
   parts.length ? `The ${parts.join(" and the ")} ${parts.length > 1 || parts[0] === "slides" ? "stay" : "stays"} on v${version}.` : null;
 
-function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, library, approvalNote, above }: EditorProps) {
+function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, library, approvalNote, above, view = "edit", onEdit }: EditorProps) {
   const start = item.latest?.body ?? EMPTY;
   // The version this edit is based on, fixed when the editor opens: the item prop refreshes every few
   // seconds, and sending the fresh version would silently overwrite someone else's newer save.
@@ -314,6 +318,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       if (page) {
         setTried(true);
         setError(null);
+        onEdit?.();
         setAim({ ...problem });
       } else {
         setError(problem.text);
@@ -340,6 +345,19 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       setPending(false);
     }
   }
+
+  // Ctrl+S or Cmd+S on the full page: the save bar's Save, when it would work, and never the browser's "Save page as".
+  useEffect(() => {
+    if (!page) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "s") return;
+      e.preventDefault();
+      // Behind an open dialog (Radix turns the page's pointer events off) the draft isn't what is being worked on.
+      if (!e.repeat && dirty && !pending && !uploading && document.body.style.pointerEvents !== "none") void submit();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const field = "flex flex-col gap-1.5";
   const label = "text-sm font-medium";
@@ -541,7 +559,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
     <form onSubmit={save} className="post-fields flex flex-col gap-4" aria-label="Edit draft">
       <div className={EDITOR_GRID}>
         {/* A field or button focused by keyboard scrolls clear of the header and the save bar. */}
-        <div className="flex min-w-0 flex-col gap-4 [&_:is(textarea,select,button,input:not([type=checkbox]))]:scroll-my-36">
+        <div className={cn("flex min-w-0 flex-col gap-4 [&_:is(textarea,select,button,input:not([type=checkbox]))]:scroll-my-36", view === "preview" && "@max-[724px]/ed:hidden")}>
           {above}
           <div className={EDITOR_FIELDS}>
             {(typeBlock || videoBlock || mediaBlock || ytVideo) && section("ed-format-h", "Format & media", <>{typeBlock}{videoBlock}{mediaBlock}{ytVideo}</>)}
@@ -569,7 +587,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
         {preview && (
           // Beside the fields it stays in view until they end, and scrolls by itself when it is taller than the room
           // between the header and the save bar. 6.5rem: the top bar, and 1 rem above and below.
-          <div className={cn(EDITOR_PREVIEW, "@min-[724px]/ed:sticky @min-[724px]/ed:top-[calc(var(--ed-head-h,4.5rem)-0.5rem)] @min-[724px]/ed:max-h-[calc(100dvh-6.5rem-var(--ed-head-h,4.5rem)-var(--ed-bar-h,4.5rem))] @min-[724px]/ed:overflow-y-auto")}>
+          <div className={cn(EDITOR_PREVIEW, view === "edit" && "@max-[724px]/ed:hidden", "@min-[724px]/ed:sticky @min-[724px]/ed:top-[calc(var(--ed-head-h,4.5rem)-0.5rem)] @min-[724px]/ed:max-h-[calc(100dvh-6.5rem-var(--ed-head-h,4.5rem)-var(--ed-bar-h,4.5rem))] @min-[724px]/ed:overflow-y-auto")}>
             {preview(posted, { baseVersion, ...(typeDirty ? { channel: ch } : {}), body: { ...body, hashtags: asTags(body.hashtags), photoKeys, ...(videoKey ? { videoKey } : {}), ...(youtube ? { youtube } : {}) } })}
           </div>
         )}
@@ -583,7 +601,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
         )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <div className="flex gap-2">
-            <Button type="submit" className="min-h-11" disabled={working || !dirty}>{pending ? "Saving…" : `Save as v${baseVersion + 1}`}</Button>
+            <Button type="submit" aria-keyshortcuts="Control+S Meta+S" className="min-h-11" disabled={working || !dirty}>{pending ? "Saving…" : `Save as v${baseVersion + 1}`}</Button>
             <Button type="button" variant="ghost" className="min-h-11" disabled={pending} onClick={cancel}>{discarding ? "Discard changes" : "Cancel"}</Button>
           </div>
           <span aria-live="polite" className="text-xs font-medium empty:hidden">

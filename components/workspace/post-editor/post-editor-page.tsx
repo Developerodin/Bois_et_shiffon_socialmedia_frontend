@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, request } from "@/components/settings/api";
 import { EDITOR_PAGE, EDITOR_WORDS, EditorLoading } from "@/components/calendar/calendar-skeletons";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { Reveal } from "@/components/ui/skeleton";
-import { DraftEditor, type UnsavedDraft } from "@/components/workspace/draft-editor";
+import { DraftEditor, type EditorView, type UnsavedDraft } from "@/components/workspace/draft-editor";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { editorBack, editorHome, editorRefusal, ownApprovalText, REFUSAL_TEXT } from "@/components/workspace/post-editor/editor-access";
 import { EditorFacts, EditorHeader } from "@/components/workspace/post-editor/editor-header";
@@ -14,6 +15,9 @@ import { LivePreview } from "@/components/workspace/post-editor/live-preview";
 import { WhyEdit } from "@/components/workspace/post-editor/why-edit";
 import { OpenUnsavedPreview } from "@/components/workspace/post-preview/open-unsaved";
 import { brandBase } from "@/lib/tasks-api";
+
+/** The shell's MainArea, which scrolls the page. */
+const scroller = () => document.getElementById("content");
 
 /**
  * The full-page editor for one post: read by id (so a post outside the calendar's window opens too), refused when the
@@ -26,6 +30,17 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
   const router = useRouter();
   // The draft as typed (LivePreview keeps it), for the header's preview button.
   const draft = useRef<UnsavedDraft | null>(null);
+  // Where the page is too narrow for both, the fields or the preview; each keeps how far it was scrolled.
+  const [view, setView] = useState<EditorView>("edit");
+  const scrolled = useRef<Record<EditorView, number>>({ edit: 0, preview: 0 });
+  const show = (next: EditorView) => {
+    scrolled.current[view] = scroller()?.scrollTop ?? 0;
+    setView(next);
+  };
+  useLayoutEffect(() => {
+    const el = scroller();
+    if (el) el.scrollTop = scrolled.current[view];
+  }, [view]);
   const [item, setItem] = useState<ContentItem | null>(null);
   const [state, setState] = useState<"loading" | "found" | "missing" | "failed">("loading");
   const [tries, setTries] = useState(0);
@@ -59,6 +74,7 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
         backLabel={missing ? (editorHome(from) === "/" ? "Overview" : "Content calendar") : EDITOR_WORDS.back}
         title={item ? `Edit: ${item.title}` : state === "loading" ? null : EDITOR_WORDS.title}
         facts={item && <EditorFacts base={base} item={item} perms={perms} />}
+        views={editing && <SegmentedRadios size="sm" label="Show" name="ed-view" value={view} onChange={show} options={[{ value: "edit", label: "Edit" }, { value: "preview", label: "Preview" }]} />}
         action={editing && <OpenUnsavedPreview workspaceId={workspaceId} brandId={brandId} postId={item.id} channel={item.channel} draft={() => draft.current} />}
       />
       <Reveal loading={state === "loading"}>
@@ -84,6 +100,8 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
           onSaved={() => router.push(back)}
           onCancel={() => router.push(back)}
           approvalNote={ownApprovalText(perms)}
+          view={view}
+          onEdit={() => view === "preview" && show("edit")}
           above={<WhyEdit latest={item.latest} />}
           preview={(posted, d) => <LivePreview workspaceId={workspaceId} brandId={brandId} item={item} draft={d} posted={posted} latest={draft} />}
         />
