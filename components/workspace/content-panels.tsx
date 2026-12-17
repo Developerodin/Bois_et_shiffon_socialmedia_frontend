@@ -924,10 +924,13 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   if (view === "preview") {
     return (
       <div className="@container/cal">
+        {/* A box as Month has, here and in the list: the toolbar then stays the same one, and its view pill glides. */}
+        <div>
         {filters}
         {zoneNotice}
         {channelPills}
         <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={newPost} todayPress={todayPress} />
+        </div>
         {strip}
       </div>
     );
@@ -935,6 +938,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   if (!shown.length) {
     return (
       <div className="@container/cal">
+        <div>
         {filters}
         {zoneNotice}
         {channelPills}
@@ -944,6 +948,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
             Clear filters
           </Button>
         </div>
+        </div>
         {strip}
       </div>
     );
@@ -952,6 +957,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const groups = groupByDay(shown, zone);
   return (
     <div className="@container/cal">
+      <div>
       {filters}
       {zoneNotice}
       {channelPills}
@@ -1000,6 +1006,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
           </li>
         ))}
       </ol>
+      </div>
       {strip}
     </div>
   );

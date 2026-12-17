@@ -17,6 +17,10 @@ export function useIndicator<T extends HTMLElement>(current: string, shape: "und
   const ref = useRef<T>(null);
   const [style, setStyle] = useState<React.CSSProperties>({ opacity: 0 });
   const placed = useRef(false);
+  // Mounted again with what it remembers (development does it at once): a first placement still doesn't slide.
+  useLayoutEffect(() => () => {
+    placed.current = false;
+  }, []);
   const [picked, setPicked] = useState<string | null>(null);
   // A pick lasts until the page's own value changes (the page arrived, or back/forward moved it).
   const [seen, setSeen] = useState(current);
