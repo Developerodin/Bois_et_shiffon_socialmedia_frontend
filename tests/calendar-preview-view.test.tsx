@@ -64,6 +64,18 @@ describe("the calendar's Preview", () => {
     expect(selected()).toContain("Post u");
   });
 
+  it("also on: finds one the channel filter hides, and opens it in the review panel", async () => {
+    const together = { brief: { group: "g" } };
+    const onOpen = vi.fn();
+    m.request.mockImplementation(async (url: string) => (url.includes("/preview") ? answer(/content\/(\w+)\/preview/.exec(url)![1]) : { items: [post("a", "X_POST", 8, together), post("b", "FACEBOOK_POST", 9, together)] }));
+    render(view({ filter: { channel: "X_POST" }, onOpen, list: [post("u", "THREADS_POST", 9, { ...together, scheduledFor: null })] }));
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: /^Facebook.*Post b/ }));
+    expect(onOpen).toHaveBeenCalledWith("b");
+    fireEvent.click(screen.getByRole("button", { name: /Threads.*No date/ }));
+    expect(onOpen).toHaveBeenCalledWith("u");
+  });
+
   it("opens on one month read, one post read, then the next one's", async () => {
     render(view());
     await act(async () => void (await vi.advanceTimersByTimeAsync(0)));

@@ -52,7 +52,7 @@ const weekday = (day: string) => formatter(undefined, { timeZone: "UTC", weekday
  * post (what most people see); below that one column, the queue folded behind "Post 2 of 6".
  * Ceiling: the month's read stops at 500 posts (said under the view); the way out is a read per week.
  */
-export function PreviewView({ base, filter, me, month, zones, undated, openId, onOpen, onItems, onClearFilters, newPost, todayPress, canApprove, link, onShown }: {
+export function PreviewView({ base, filter, me, month, zones, undated, list = undated, openId, onOpen, onItems, onClearFilters, newPost, todayPress, canApprove, link, onShown }: {
   base: string;
   filter: CalendarFilter;
   me: string | null;
@@ -60,6 +60,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
   zones: Zones;
   /** The list's posts without a date, after the filters. */
   undated: ContentItem[];
+  /** The list's posts before the filters: "Also on" finds the ones a filter hides. */
+  list?: readonly ContentItem[];
   openId: string | null;
   onOpen: (id: string) => void;
   onItems: (items: ContentItem[], from: string) => void;
@@ -142,6 +144,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
   const jumped = useRef<string | null>(null);
   const postBox = useRef<HTMLElement>(null);
   const jump = (to: ContentItem) => {
+    // Hidden here by a filter, or on the grid's edge in another month: the review panel shows it instead.
+    if (![...inMonth, ...undated].some((p) => p.id === to.id)) return onOpen(to.id);
     const day = to.scheduledFor ? dayOf(to) : NO_DATE;
     jumped.current = to.id;
     go(day, to.id, day === now.day && tabOf(to.channel) === now.tab ? now.tab : null);
@@ -330,7 +334,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
               )}
             </section>
             {/* The review panel says the same and more, so the details step aside for it. */}
-            {item && openId === null && <PostDetails key={item.id} item={item} data={shown} zones={zones} actions={actions} also={alsoOnPosts([...inMonth, ...undated], item)} onJump={jump} />}
+            {item && openId === null && <PostDetails key={item.id} item={item} data={shown} zones={zones} actions={actions} also={alsoOnPosts([...(data?.items ?? []), ...list.filter((p) => !p.scheduledFor)], item)} onJump={jump} />}
           </>
         )}
         {data?.truncated && <p className="text-xs text-muted-foreground @min-[800px]/cal:col-span-full">Showing the first 500 posts of this range</p>}
@@ -494,7 +498,7 @@ function Detail({ term, children }: { term: string; children: ReactNode }) {
 }
 
 /** What the picture of the post doesn't say, in short: the rest is in the review panel. `data` null: not read (yet). */
-function PostDetails({ item, data, zones, actions, also, onJump }: { item: ContentItem; data: PreviewResponse | null; zones: Zones; /** Shown here only where the details have their own column. */ actions: ReactNode; /** The posts made together with it and the idea's others: this month's and those without a date (another month's aren't read here; the review panel lists them). */ also: ContentItem[]; onJump: (to: ContentItem) => void }) {
+function PostDetails({ item, data, zones, actions, also, onJump }: { item: ContentItem; data: PreviewResponse | null; zones: Zones; /** Shown here only where the details have their own column. */ actions: ReactNode; /** The posts made together with it and the idea's others: this month's and those without a date, also ones the filters hide (another month's aren't read here; the review panel lists them). */ also: ContentItem[]; onJump: (to: ContentItem) => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   const view = data?.version ?? null;
   const entry = PREVIEWS[item.channel as SpecChannel];
