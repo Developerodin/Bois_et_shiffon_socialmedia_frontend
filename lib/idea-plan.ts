@@ -1,5 +1,5 @@
 import { instantOf, wallIn } from "@/lib/zoned-time";
-import type { IdeaPlanRefusal, IdeaPlanRequest, IdeaPlanStart, IdeaPost, PostChannel } from "@/shared";
+import { autoPublishNeedsAccount, type IdeaPlanRefusal, type IdeaPlanRequest, type IdeaPlanStart, type IdeaPost, type PostChannel } from "@/shared";
 
 /* Pure helpers for "Plan post" (an idea onto the calendar by hand) and for naming a post's idea; no React or DOM. */
 
@@ -19,6 +19,12 @@ export const handMade = (channel: string): boolean => channel === "INSTAGRAM_REE
  */
 export type PlanRow = { channel: PostChannel; on: boolean; connectionId: string | null; wall: string; at: string | null };
 
+/**
+ * The account a row starts on. A post that names a LinkedIn Page goes out there by itself once approved, so among
+ * several the person picks (owner, 2026-12-18); the one Page is filled in. Elsewhere the first, as auto-publish would.
+ */
+const firstAccount = (c: IdeaPlanStart["channels"][number]) => (c.accounts.length > 1 && autoPublishNeedsAccount(c.channel) ? null : (c.accounts[0]?.connectionId ?? null));
+
 const wallOf = (at: string | null, zone: string) => (at && !Number.isNaN(Date.parse(at)) ? wallIn(new Date(at), zone) : "");
 
 /**
@@ -29,7 +35,7 @@ export function startRows(s: IdeaPlanStart, zone: string): PlanRow[] {
   return [...s.channels].sort((a, b) => Number(b.suggested) - Number(a.suggested)).map((c) => ({
     channel: c.channel,
     on: c.suggested && c.accounts.length > 0 && !handMade(c.channel),
-    connectionId: c.accounts[0]?.connectionId ?? null,
+    connectionId: firstAccount(c),
     wall: wallOf(c.next, zone),
     at: wallOf(c.next, zone) ? c.next : null,
   }));
@@ -41,12 +47,16 @@ export const typeWall = (r: PlanRow, wall: string, zone: string): PlanRow => ({ 
 /** The same instants shown in another zone; a field with no real time yet stays as typed, read in the new zone. */
 export const showIn = (rows: readonly PlanRow[], zone: string): PlanRow[] => rows.map((r) => (r.at ? { ...r, wall: wallOf(r.at, zone) } : typeWall(r, r.wall, zone)));
 
-/** The rows against a fresh answer (an account went meanwhile): the choices stay; an account that is gone becomes the first one left. */
+/** The rows against a fresh answer (an account went meanwhile): the choices stay; an account that is gone becomes the first one left, a LinkedIn Page none (the person picks again). */
 export const withAccounts = (rows: readonly PlanRow[], s: IdeaPlanStart): PlanRow[] =>
   rows.map((r) => {
     const accounts = s.channels.find((c) => c.channel === r.channel)?.accounts ?? [];
-    return accounts.some((a) => a.connectionId === r.connectionId) ? r : { ...r, connectionId: accounts[0]?.connectionId ?? null };
+    return accounts.some((a) => a.connectionId === r.connectionId) ? r : { ...r, connectionId: autoPublishNeedsAccount(r.channel) ? null : (accounts[0]?.connectionId ?? null) };
   });
+
+/** A ticked LinkedIn row with a Page to have and none picked: it isn't sent until one is. */
+export const needsPage = (r: PlanRow, s: IdeaPlanStart | null): boolean =>
+  r.on && !r.connectionId && autoPublishNeedsAccount(r.channel) && !!s?.channels.find((c) => c.channel === r.channel)?.accounts.length;
 
 /** Whether the person changed anything the window started with (the zone shown is not a change). */
 export const rowsChanged = (a: readonly PlanRow[], b: readonly PlanRow[]): boolean =>

@@ -112,6 +112,23 @@ describe("the Plan post window", () => {
     expect(broken).not.toContain("by hand");
   });
 
+  it("several LinkedIn Pages: no Next until the person picks one, and that one is sent", async () => {
+    const accounts = [{ connectionId: "l1", name: "Oak" }, { connectionId: "l2", name: "Oak Outlet" }];
+    m.answer.mockImplementation(async (url, init) => (init?.method === "POST" ? post() : url.endsWith("/plan") ? { ...START, channels: [{ channel: "LINKEDIN_POST", suggested: true, byHand: false, accounts, next }] } : { items: [] }));
+    const w = await openWindow();
+    const go = () => w.getByRole("button", { name: "Next" }) as HTMLButtonElement;
+    expect(go().disabled).toBe(true);
+    expect(w.getByText("Choose the LinkedIn Page to post from.")).toBeTruthy();
+    const select = w.getByRole("combobox", { name: "Account for LinkedIn" }) as HTMLSelectElement;
+    expect(select.selectedOptions[0]!.textContent).toBe("Choose a Page");
+    fireEvent.change(select, { target: { value: "l2" } });
+    fireEvent.click(go());
+    expect(w.getByText(/LinkedIn · Oak Outlet/)).toBeTruthy();
+    fireEvent.click(w.getByRole("button", { name: "Add to calendar" }));
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    expect(posted()[0].posts).toMatchObject([{ channel: "LINKEDIN_POST", connectionId: "l2" }]);
+  });
+
   it("looks first, then sends one request however often it is pressed, and links to the post", async () => {
     const w = await openWindow();
     fireEvent.click(w.getByRole("checkbox", { name: /Reel/ }));

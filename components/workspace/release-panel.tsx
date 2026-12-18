@@ -15,7 +15,7 @@ import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PRE
 import { LoadFailed } from "@/components/ui/load-failed";
 import type { PreviewResponse } from "@/components/workspace/post-preview/types";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
-import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, plannedGone, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
@@ -192,12 +192,14 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
     return madeMain;
   }
 
-  // What the last answer warned about (the account's login ends before the post goes out), until the next action. Held
-  // here: the form that booked it goes away. Older servers send none.
-  const [warned, setWarned] = useState<{ id: string; list: PostDateWarning[] } | null>(null);
+  // What the last answer warned about (the account's login ends before the post goes out), held here since the form that
+  // booked it goes away. Until the next action, and only while that booking stands: moved, sent or cancelled (also by
+  // someone else), it no longer holds. Older servers send none.
+  const [warned, setWarned] = useState<{ id: string; runAt?: string; list: PostDateWarning[] } | null>(null);
+  const booked = (d: Pick<Release, "attempts">) => d.attempts.find((a) => a.status === "SCHEDULED")?.runAt;
   const post = async (body: Record<string, unknown>) => {
-    const { warnings } = await request<Release & { warnings?: PostDateWarning[] }>(url, { method: "POST", body: JSON.stringify(body) });
-    setWarned(warnings?.length ? { id, list: warnings } : null);
+    const res = await request<Release & { warnings?: PostDateWarning[] }>(url, { method: "POST", body: JSON.stringify(body) });
+    setWarned(res.warnings?.length ? { id, runAt: booked(res), list: res.warnings } : null);
   };
 
   async function act(body: Record<string, unknown>) {
@@ -404,7 +406,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         <p className="text-sm text-muted-foreground">Rejected. Editing the draft sends it back through review.</p>
       ) : null}
       </div>
-      {warned?.id === id && <WarningLines warnings={warned.list} />}
+      {warned?.id === id && warned.runAt && warned.runAt === booked(data) && <WarningLines warnings={warned.list} />}
       {status === "PUBLISHED" && safeHttpUrl(data.postUrl) && (
         <a href={safeHttpUrl(data.postUrl)!.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium underline-offset-2 hover:underline">
           Posted by hand <ExternalLink aria-hidden className="size-3.5" />
@@ -732,7 +734,13 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   const arrived = approving ? arrivedSince(pin, { version, packageHash }) : null;
   const sent = approving ? pin : { version, packageHash };
   const { requirements: req, accounts } = data;
-  const [accountId, setAccountId] = useState(() => defaultAccount(accounts, data.plannedConnectionId, data.copyFor));
+  const start = defaultAccount(accounts, data.plannedConnectionId, data.copyFor, req.provider);
+  const [picked, setPicked] = useState(start);
+  // An account connected while the form is open.
+  if (!picked && start) setPicked(start);
+  // One that went meanwhile is no choice any more: the person picks again, never another in its place.
+  const account = accounts.find((a) => a.id === picked);
+  const accountId = account?.id ?? "";
   // Boards made here, per account, merged into every reload so a poll that predates them doesn't drop them.
   const [made, setMade] = useState<Record<string, { id: string; name: string }[]>>({});
   const served = data.boards?.[accountId];
@@ -776,7 +784,6 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = PROVIDER_NAME[req.provider ?? ""] ?? "this channel";
-  const account = accounts.find((a) => a.id === accountId);
   // A chosen time is lost on leaving (the prefilled planned date isn't a change).
   useUnsavedGuard(later && runAt !== prefill.wall);
 
@@ -810,10 +817,11 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   const trial = req.provider === "PINTEREST" && data.attempts[0]?.code === PINTEREST_TRIAL ? data.attempts[0].error : null;
 
   const held = copyNote(data.copyFor);
+  const gone = !held && plannedGone(accounts, data.plannedConnectionId, req.provider);
   // A PNG on Instagram first (it comes off as a new draft), then the zone and a typed time that isn't one (or one
   // already past): publishBlocker would only say "Pick a date and time."
   const missing = (pngs > 0 ? `Instagram only takes JPEG: ${pngs === 1 ? "a picture on this draft is a PNG" : `${pngs} pictures on this draft are PNGs`}. Remove ${pngs === 1 ? "it" : "them"}${previewOwnsMedia ? " in Preview" : " by editing the post"}: that makes a new draft to approve.` : null)
-    ?? (held && !accountId ? "Choose the account to post from." : null)
+    ?? (accountId ? null : gone ? "The Page this post was planned for needs reconnecting or was disconnected. Choose the Page to post from." : "Choose the account to post from.")
     ?? (later && !zoneReady ? (times.failed ? "Couldn't read the business's time zone. Reload to schedule, or publish now." : "Reading the business's time zone…") : later && runAt ? rowDateProblem(runAt, zone, "move") : null) ?? publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
     allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt: runAtAt ? runAtAt.toISOString() : "", now: new Date(), photosAdded, shortBy: short,
@@ -844,12 +852,12 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
       {approving && <ArrivedBanner arrived={arrived} pinned={pin.version} onShow={() => { setPin({ version, packageHash }); setError(null); showDraft(); }} />}
       {arrived === null && <p className="text-sm text-muted-foreground">{approving ? `Publishing approves draft v${pin.version} first.` : `Draft v${version} is approved. Choose where and when it goes out.`}</p>}
       {held && <p className="text-sm text-muted-foreground">{held} Other accounts may have their own copy of it: check before you post it on one of them.</p>}
-      {accounts.length > 1 || held ? (
+      {accounts.length > 1 || held || gone || !accountId ? (
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{name} account</legend>
           {accounts.map((a) => (
             <label key={a.id} className="flex min-h-11 items-center gap-2 text-sm">
-              <input type="radio" name="account" value={a.id} checked={accountId === a.id} onChange={() => setAccountId(a.id)} className="size-4 accent-primary" />
+              <input type="radio" name="account" value={a.id} checked={accountId === a.id} onChange={() => setPicked(a.id)} className="size-4 accent-primary" />
               {a.displayName}
             </label>
           ))}
@@ -858,7 +866,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
         <p className="text-sm">Posting as <span className="font-medium">{accounts[0].displayName}</span> on {name}</p>
       )}
 
-      {req.needsBoard && (!held || accountId) && (
+      {req.needsBoard && accountId && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor="pub-board" className="text-sm font-medium">Board</label>
           {boards === undefined ? (
@@ -937,9 +945,9 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={pending || Boolean(missing) || arrived !== null} aria-describedby={arrived !== null ? "arrived" : missing ? "publish-why" : undefined}>
           {later ? <CalendarClock aria-hidden /> : <Send aria-hidden />}
-          {pending ? (later ? "Scheduling…" : "Publishing…") : confirming ? (later ? `Confirm: schedule for ${account?.displayName}` : `Confirm: post to ${account?.displayName} now`) : later ? "Schedule" : "Publish now"}
+          {pending ? (later ? "Scheduling…" : "Publishing…") : confirming && account ? (later ? `Confirm: schedule for ${account.displayName}` : `Confirm: post to ${account.displayName} now`) : later ? "Schedule" : "Publish now"}
         </Button>
-        {confirming && !pending && <Button type="button" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>}
+        {confirming && account && !pending && <Button type="button" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>}
       </div>
       {missing && <p id="publish-why" className="flex items-start gap-2 text-sm text-muted-foreground"><Info aria-hidden className="mt-0.5 size-4 shrink-0" />{missing}</p>}
     </form>

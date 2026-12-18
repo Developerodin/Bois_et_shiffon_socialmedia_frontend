@@ -15,13 +15,14 @@ import { toast } from "@/components/ui/toast";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { dateText, DateTimeField, wallProblem } from "@/components/workspace/post-date-field";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
-import { FIX_CHOICES, handMade, IDEA_MOVED, madeAsAsked, planRequest, REFUSAL_TEXT, rowPast, rowsChanged, showIn, startRows, typeWall, withAccounts, type PlanRow } from "@/lib/idea-plan";
+import { FIX_CHOICES, handMade, IDEA_MOVED, madeAsAsked, needsPage, planRequest, REFUSAL_TEXT, rowPast, rowsChanged, showIn, startRows, typeWall, withAccounts, type PlanRow } from "@/lib/idea-plan";
 import { CHANNEL_LABEL, channelIcon, STATUS_LABEL } from "@/lib/post-labels";
 import { postedByHand } from "@/lib/social-channels";
 import { newRequestId } from "@/lib/workflow";
 import { browserZone, canonicalZone, usableZone, wallIn, zoneDay } from "@/lib/zoned-time";
 import { CHANNEL_SPEC, IDEA_PLAN_REFUSALS, zoneCity, type IdeaPlanned, type IdeaPlanRefusal, type IdeaPlanStart, type IdeaPost, type SpecChannel } from "@/shared";
 
+const NO_PAGE = "Choose the LinkedIn Page to post from.";
 const channelName = (c: string) => CHANNEL_LABEL[c] ?? c;
 const pickPosts = (d: { items: ContentItem[] }) => d.items;
 const refusalOf = (e: unknown): IdeaPlanRefusal | null =>
@@ -125,7 +126,7 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
   const rowProblem = (r: PlanRow, now = Date.now()): string | null =>
     !r.at ? ((r.wall && wallProblem(r.wall, zone)) || "Choose a date and time.") : rowPast(r, now) ? "This time has passed. Pick a later one." : null;
   const on = rows?.filter((r) => r.on) ?? [];
-  const problem = !on.length ? "Choose at least one channel." : on.some((r) => rowProblem(r)) ? "Fix the dates marked above first." : null;
+  const problem = !on.length ? "Choose at least one channel." : on.some((r) => needsPage(r, start)) ? NO_PAGE : on.some((r) => rowProblem(r)) ? "Fix the dates marked above first." : null;
   const edit = (channel: string, change: (r: PlanRow) => PlanRow) => {
     setError(null);
     setRows((rs) => rs && rs.map((r) => (r.channel === channel ? change(r) : r)));
@@ -139,6 +140,11 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
 
   async function send() {
     if (sending.current || !rows) return;
+    // Its Page can go while the person looks (the accounts were read again).
+    if (on.some((r) => needsPage(r, start))) {
+      setLook(false);
+      return setError(NO_PAGE);
+    }
     // A time can pass while the person looks.
     if (on.some((r) => rowProblem(r))) {
       setLook(false);
@@ -237,17 +243,18 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
                       <span className="min-w-0">
                         <span className="block font-medium">{channelName(r.channel)}</span>
                         <span className="block break-words text-xs text-muted-foreground">
-                          {[suggested ? "Scout suggests it" : null, accounts.length > 1 ? `${accounts.length} accounts` : accountText(r)].filter(Boolean).join(" · ")}
+                          {[suggested ? "Scout suggests it" : null, accounts.length > 1 ? `${accounts.length} accounts` : needsPage(r, start) ? "1 account" : accountText(r)].filter(Boolean).join(" · ")}
                         </span>
                         {handMade(r.channel) && <span className="block text-xs text-muted-foreground">The agents don&rsquo;t make reels: you add the video yourself.</span>}
                       </span>
                     </label>
                     {r.on && (
                       <>
-                        {accounts.length > 1 && (
+                        {(accounts.length > 1 || needsPage(r, start)) && (
                           <label className="flex flex-col gap-1.5 text-sm font-medium">
                             Account
                             <select aria-label={`Account for ${channelName(r.channel)}`} value={r.connectionId ?? ""} onChange={(e) => edit(r.channel, (x) => ({ ...x, connectionId: e.target.value }))} className={selectClass}>
+                              {!r.connectionId && <option value="" disabled>Choose a Page</option>}
                               {accounts.map((a) => <option key={a.connectionId} value={a.connectionId}>{a.name}</option>)}
                             </select>
                           </label>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromIdeaTitle, madeAsAsked, planRequest, rowPast, rowsChanged, showIn, startRows, typeWall, withAccounts, type PlanRow } from "@/lib/idea-plan";
+import { fromIdeaTitle, madeAsAsked, needsPage, planRequest, rowPast, rowsChanged, showIn, startRows, typeWall, withAccounts, type PlanRow } from "@/lib/idea-plan";
 import { agentHref, postAgentHref } from "@/lib/workspace-view";
 import type { IdeaPlanStart } from "@/shared";
 
@@ -51,6 +51,20 @@ describe("the Plan post window's rows", () => {
     const rows = startRows(s, "Europe/Paris").map((r) => (r.channel === "FACEBOOK_POST" ? { ...r, connectionId: "fb2" } : r));
     expect(withAccounts(rows, s).find((r) => r.channel === "FACEBOOK_POST")!.connectionId).toBe("fb2");
     expect(withAccounts(rows, start([channel("FACEBOOK_POST", true, ["fb1"])])).find((r) => r.channel === "FACEBOOK_POST")!.connectionId).toBe("fb1");
+  });
+
+  it("fills in the one LinkedIn Page, and leaves several, or one in place of a gone one, to the person", () => {
+    const li = (...pages: string[]) => start([channel("LINKEDIN_POST", true, pages)]);
+    const row = (st: IdeaPlanStart) => startRows(st, "Europe/Paris")[0]!;
+    expect(row(li("a"))).toMatchObject({ on: true, connectionId: "a" });
+    expect(needsPage(row(li("a")), li("a"))).toBe(false);
+    expect(row(li("a", "b"))).toMatchObject({ on: true, connectionId: null });
+    expect(needsPage(row(li("a", "b")), li("a", "b"))).toBe(true);
+    const [left] = withAccounts([{ ...row(li("a", "b")), connectionId: "b" }], li("a"));
+    expect(left!.connectionId).toBeNull();
+    expect(needsPage(left!, li("a"))).toBe(true);
+    expect(needsPage(row(li()), li())).toBe(false); // by hand, or its Page is broken: planned without one
+    expect(needsPage({ ...left!, on: false }, li("a"))).toBe(false);
   });
 
   it("tells the first try's posts from the ones asked for now", () => {
