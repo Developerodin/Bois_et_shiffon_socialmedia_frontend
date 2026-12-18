@@ -118,6 +118,29 @@ describe("Connections account row", () => {
   });
 });
 
+describe("Connections: LinkedIn", () => {
+  const offered = () => void (api.connections = vi.fn(async () => ({ ...answer(), providers: [...PROVIDERS, { provider: "LINKEDIN", label: "LinkedIn", configured: true, kind: "oauth" }] })));
+  it("is a Social row once the server offers it, with what it does; not listed while it doesn't", async () => {
+    render(tab());
+    await screen.findAllByText(/^Last updated /);
+    expect(screen.queryByText("LinkedIn")).toBeNull();
+    cleanup();
+    expect(groupOf("LINKEDIN")).toBe("Social");
+    offered();
+    render(tab());
+    expect(await screen.findByRole("button", { name: "Connect LinkedIn" })).toBeTruthy();
+    expect(screen.getByText(/^Publish approved posts to your LinkedIn company Pages\./)).toBeTruthy();
+  });
+
+  it("says when a Page's access ends, with Reconnect", async () => {
+    api.extra = [{ id: "c3", provider: "LINKEDIN", displayName: "Oak Page", ...base, problem: { cause: "access-ending", until: "2026-12-20T09:00:00Z" } }];
+    offered();
+    render(tab());
+    expect(await screen.findByText(/^This account's access ends /)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "How to fix it: Oak Page" })).toBeTruthy();
+  });
+});
+
 describe("Connections: why an account doesn't work", () => {
   const broken = { status: "ERROR", lastError: "Stored words.", problem: { cause: "shopify-token-refused" } };
 

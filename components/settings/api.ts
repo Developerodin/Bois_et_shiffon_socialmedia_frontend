@@ -359,7 +359,7 @@ export type ProjectPeople = {
   me?: string;
 };
 
-export type Provider = "META" | "INSTAGRAM" | "THREADS" | "GOOGLE" | "GOOGLE_BUSINESS" | "REDDIT" | "PINTEREST" | "SHOPIFY" | "META_ADS" | "GOOGLE_ADS" | "YOUTUBE";
+export type Provider = "META" | "INSTAGRAM" | "THREADS" | "GOOGLE" | "GOOGLE_BUSINESS" | "REDDIT" | "PINTEREST" | "SHOPIFY" | "META_ADS" | "GOOGLE_ADS" | "YOUTUBE" | "LINKEDIN";
 /**
  * `kind`: "oauth" signs in on the platform; "token" (Shopify) takes a pasted Admin API token in a dialog.
  * `askCart` (Shopify only): how this platform reads a store through AskCart, with no token: "per-brand" (each brand

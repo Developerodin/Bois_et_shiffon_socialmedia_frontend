@@ -27,8 +27,8 @@ export default function TermsPage() {
 
       <h2>Connected platforms</h2>
       <p>
-        When you connect Facebook, Instagram, Threads, Pinterest, Reddit, YouTube, Shopify, AskCart or Google services, you
-        also follow their terms; for YouTube, that is the{" "}
+        When you connect Facebook, Instagram, Threads, Pinterest, LinkedIn, Reddit, YouTube, Shopify, AskCart or Google
+        services, you also follow their terms; for YouTube, that is the{" "}
         <a className="underline underline-offset-2" href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">
           YouTube Terms of Service
         </a>
