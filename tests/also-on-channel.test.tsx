@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/shell/brand-zone", async (original) => ({ ...(await original<object>()), useBrandZone: () => ({ zone: "UTC" }) }));
@@ -36,8 +36,8 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-const show = (channel: string, o: { waits?: boolean; brief?: object; body?: object; opportunityId?: string } = {}) =>
-  render(<AlsoOnChannel url={`${base}/content/p1`} item={{ id: "p1", channel, brief: o.brief ?? {}, opportunityId: o.opportunityId, latest: { version: 4, body: { caption: "Oak.", hashtags: ["#oak"], photoKeys: ["w/b/1.jpg"], ...o.body }, photoUrls: [] } } as unknown as ContentItem} waits={!!o.waits} />);
+const show = (channel: string, o: { waits?: boolean; brief?: object; body?: object; opportunityId?: string; status?: string } = {}) =>
+  render(<AlsoOnChannel url={`${base}/content/p1`} item={{ id: "p1", status: o.status ?? "AWAITING_APPROVAL", channel, brief: o.brief ?? {}, opportunityId: o.opportunityId, latest: { version: 4, body: { caption: "Oak.", hashtags: ["#oak"], photoKeys: ["w/b/1.jpg"], ...o.body }, photoUrls: [] } } as unknown as ContentItem} waits={!!o.waits} />);
 const menu = () => {
   fireEvent.keyDown(screen.getByRole("button", { name: "Add channel" }), { key: "Enter" });
   return screen.getAllByRole("menuitem").map((i) => i.textContent);
@@ -88,6 +88,25 @@ describe("AlsoOnChannel", () => {
     reply = () => json({ id: "old", repeated: true });
     fireEvent.click(screen.getByRole("button", { name: "Add Threads" }));
     expect(await screen.findByText(/already had one on Threads\. That one wasn’t changed/)).toBeTruthy();
+    // What was written stays, to copy from; nothing is left to add.
+    expect((screen.getByLabelText("Text") as HTMLTextAreaElement).value).toContain("Oak.");
+    expect(screen.queryByRole("button", { name: "Add Threads" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("a draft the server won't copy: says so before anyone writes a text", () => {
+    show("INSTAGRAM_POST", { status: "DRAFT_REVIEW" });
+    expect((screen.getByRole("button", { name: "Add channel" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/isn’t ready to copy/)).toBeTruthy();
+  });
+  it("the list is read again after one was added", async () => {
+    show("INSTAGRAM_POST");
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    await act(async () => {});
+    choose("Threads");
+    alsoOn = [{ id: "copy", channel: "THREADS_POST", status: "AWAITING_APPROVAL", scheduledFor: null }];
+    fireEvent.click(screen.getByRole("button", { name: "Add Threads" }));
+    expect((await screen.findByRole("link", { name: /^Threads.*No date/ })).getAttribute("href")).toBe("/calendar?post=copy");
   });
   it("waits for unsaved changes", () => {
     show("INSTAGRAM_POST", { waits: true });

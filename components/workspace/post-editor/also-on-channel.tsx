@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LoaderCircle, Plus } from "lucide-react";
 import { errorMessage, request } from "@/components/settings/api";
@@ -15,7 +15,7 @@ import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { ChannelFields, useByHand, usePinBoards } from "@/components/workspace/written-post-fields";
 import { calendarHref } from "@/lib/calendar-filter";
 import { alsoOnPosts } from "@/lib/calendar-preview";
-import { emptyWritten, newSaveIds, saveChannels, tickProblem, type SavedPost, type WrittenDraft } from "@/lib/new-post";
+import { emptyWritten, newSaveIds, noPicturesNote, saveChannels, tickProblem, type SavedPost, type Unsure, type WrittenDraft } from "@/lib/new-post";
 import { PLATFORM_LABEL } from "@/lib/platform-filter";
 import { channelIcon, channelText, forFacebookToo } from "@/lib/post-labels";
 import { CHANNEL_SPEC, channelForTick, POST_TICKS, postText, tickOfChannel, type PostTick, type SpecChannel } from "@/shared";
@@ -65,6 +65,9 @@ function ReelOnFacebook({ url, item }: { url: string; item: ContentItem }) {
   );
 }
 
+/** Drafts the server won't copy (its addChannel): known here, so nobody writes or shortens a text for nothing. */
+const NOT_READY = ["PLANNED", "BRIEF_READY", "DRAFT_REVIEW", "BLOCKED", "REJECTED", "CANCELLED"];
+
 const pickView = (d: Pick<ReleaseSummary, "alsoOn">) => d;
 const pickItems = (d: { items: ContentItem[] }) => d.items;
 
@@ -81,6 +84,7 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
   const taken = [from, ...group.map((p) => tickOfChannel(p.channel)), ...made.map((m) => m.tick)];
   const free = POST_TICKS.filter((t) => !taken.includes(t));
   const last = made.at(-1);
+  const notReady = NOT_READY.includes(item.status);
 
   return (
     <section aria-labelledby="ed-channels-h" className="flex flex-col gap-2">
@@ -90,7 +94,7 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
         {free.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" className="min-h-11" disabled={waits} aria-describedby="ed-channels-help"><Plus aria-hidden /> Add channel</Button>
+              <Button type="button" variant="outline" className="min-h-11" disabled={waits || notReady} aria-describedby="ed-channels-help"><Plus aria-hidden /> Add channel</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               {free.map((t) => {
@@ -104,11 +108,11 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
       <AlsoOn posts={also} zone={zone} href={(id) => calendarHref({}, id)} />
       {free.length > 0 && (
         <p id="ed-channels-help" className="text-xs text-muted-foreground">
-          {waits ? "Save your changes first: the new post is made from the saved draft." : `Makes a post of its own from v${item.latest?.version}, with the same date, approved on its own.`}
+          {notReady ? "This post isn’t ready to copy: it must be waiting for approval or approved." : waits ? "Save your changes first: the new post is made from the saved draft." : `Makes a post of its own from v${item.latest?.version}, with the same date, approved on its own.`}
         </p>
       )}
-      <p aria-live="polite" className={last ? "text-sm" : "sr-only"}>
-        {last && (
+      <p aria-live="polite" className={last && !adding ? "text-sm" : "sr-only"}>
+        {last && !adding && (
           <>
             {last.differs ? `This post already had one on ${PLATFORM_LABEL[last.tick]}. That one wasn’t changed, so the text you just wrote may not be in it.` : `${PLATFORM_LABEL[last.tick]} post made. It waits for approval.`}{" "}
             <Link href={calendarHref({}, last.id)} className="font-medium underline underline-offset-4">Open it</Link>
@@ -120,7 +124,8 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
           key={adding} base={base} item={item} from={from} tick={adding} onClose={() => setAdding(null)}
           onMade={(post) => {
             setMade((m) => [...m, { ...post, tick: adding }]);
-            setAdding(null);
+            // Already there: the form stays, so what was written can still be copied.
+            if (!post.differs) setAdding(null);
             void reload();
           }}
         />
@@ -140,11 +145,20 @@ function AddChannelDialog({ base, item, from, tick, onClose, onMade }: { base: s
   const [shortening, setShortening] = useState(false);
   const [error, setError] = useState("");
   const [ids] = useState(newSaveIds);
-  const unsure = useRef<Partial<Record<PostTick, string>>>({});
+  const [there, setThere] = useState<string | null>(null);
+  const unsure = useRef<Unsure>({});
+  // Adding disables the pressed button: when the form stays open, focus goes back to the one that is left.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    document.getElementById(there ? "add-channel-close" : "add-channel-go")?.focus();
+  });
   const byHand = useByHand(base, [tick]);
   const pins = usePinBoards(base, [tick], NONE, true);
   const label = PLATFORM_LABEL[tick];
   const problem = tickProblem(draft, tick);
+  const bare = noPicturesNote(draft, [tick]);
 
   async function add() {
     if (problem || busy || shortening) return;
@@ -156,8 +170,11 @@ function AddChannelDialog({ base, item, from, tick, onClose, onMade }: { base: s
     });
     setBusy(false);
     const post = r.saved[tick];
-    if (post) onMade(post);
-    else setError(r.failed[tick]!);
+    if (post) {
+      if (post.differs) setThere(post.id);
+      onMade(post);
+    } else setError(tick in unsure.current ? `${r.failed[tick]} It may have been saved: press Add ${label} again, or check the calendar.` : r.failed[tick]!);
+    refocus.current = true;
   }
 
   return (
@@ -171,13 +188,20 @@ function AddChannelDialog({ base, item, from, tick, onClose, onMade }: { base: s
           <ChannelFields base={base} tick={tick} mode="add" id="add-channel-text" draft={draft} onDraft={setDraft} photos={photos} byHand={byHand(tick)} pins={pins} onBusy={setShortening} />
         </fieldset>
         {problem && <p id="add-channel-problem" className="text-xs text-muted-foreground">{problem}{tick === "instagram" && !photos.some((p) => /\.jpe?g$/i.test(p.key)) ? " Add one to this post first, and save it." : ""}</p>}
+        {bare && <p role="status" className="text-xs text-warning-ink">{bare}</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {there && (
+          <p role="alert" className="text-sm text-warning-ink">
+            This post already had one on {label}. That one wasn&rsquo;t changed. Copy what you need from here before you close.{" "}
+            <Link href={calendarHref({}, there)} target="_blank" className="font-medium underline underline-offset-4">Open that post<span className="sr-only"> (in a new tab)</span></Link>
+          </p>
+        )}
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button type="button" disabled={!!problem || busy || shortening} aria-describedby={problem ? "add-channel-problem" : undefined} onClick={() => void add()}>
+          <Button id="add-channel-close" type="button" variant="outline" disabled={busy} onClick={onClose}>{there ? "Close" : "Cancel"}</Button>
+          {!there && <Button id="add-channel-go" type="button" disabled={!!problem || busy || shortening} aria-describedby={problem ? "add-channel-problem" : undefined} onClick={() => void add()}>
             {busy && <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />}
             {busy ? "Adding…" : `Add ${label}`}
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
