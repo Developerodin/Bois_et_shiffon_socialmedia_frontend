@@ -15,7 +15,7 @@ import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PRE
 import { LoadFailed } from "@/components/ui/load-failed";
 import type { PreviewResponse } from "@/components/workspace/post-preview/types";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
-import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, PAGE_GONE, pagesBroken, plannedGone, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, plannedAccount, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, PAGE_GONE, pagesBroken, plannedGone, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
@@ -736,8 +736,16 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   const arrived = approving ? arrivedSince(pin, { version, packageHash }) : null;
   const sent = approving ? pin : { version, packageHash };
   const { requirements: req, accounts } = data;
-  const start = defaultAccount(accounts, data.plannedConnectionId, data.copyFor, req.provider);
+  const planned = data.plannedBoard?.id ?? null;
+  const own = plannedAccount(accounts, data.plannedConnectionId, planned, data.boards, data.copyFor);
+  const start = own === "" ? "" : defaultAccount(accounts, own, data.copyFor, req.provider);
   const [picked, setPicked] = useState(start);
+  // A board planned while the form is open brings its account with it, once, as boardChoice does for the board.
+  const [boardSeen, setBoardSeen] = useState(planned);
+  if (boardSeen !== planned) {
+    setBoardSeen(planned);
+    if (planned) setPicked(start);
+  }
   // An account connected while the form is open.
   if (!picked && start) setPicked(start);
   // One that went meanwhile is no choice any more: the person picks again, never another in its place.
@@ -791,7 +799,6 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
 
   // Starts on the planned board when this account lists it, else the first; a plan set or changed while the form is open
   // moves the choice to it once (boardChoice).
-  const planned = data.plannedBoard?.id ?? null;
   const plannedSeen = useRef<string | null>(null);
   useEffect(() => {
     const next = boardChoice(boards ?? [], boardId, planned, plannedSeen.current);

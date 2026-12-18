@@ -40,6 +40,16 @@ export function PinFields({ id, value, onChange, asked, accounts, onRetry }: { i
   const unread = (accounts ?? []).filter((a) => !a.boards);
   const several = (accounts ?? []).length > 1;
   const options = (a: (typeof listed)[number]) => a.boards!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>);
+  const again = (
+    <Button type="button" size="sm" variant="outline" className="pointer-coarse:min-h-11"
+      onClick={() => {
+        onRetry();
+        // The button goes while they load.
+        document.getElementById(`${id}-link`)?.focus();
+      }}
+    >
+      Load again</Button>
+  );
   return (
     <>
       <div className="flex flex-col gap-1.5 text-sm font-medium">
@@ -59,14 +69,7 @@ export function PinFields({ id, value, onChange, asked, accounts, onRetry }: { i
       {shown && (problem ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <p role="status">{problem} {accounts === undefined ? "" : "Choose the board when scheduling."}</p>
-          {(accounts === null || unread.length > 0) && <Button type="button" size="sm" variant="outline" className="pointer-coarse:min-h-11"
-            onClick={() => {
-              onRetry();
-              // The button goes while they load.
-              document.getElementById(`${id}-link`)?.focus();
-            }}
-          >
-            Load again</Button>}
+          {(accounts === null || unread.length > 0) && again}
         </div>
       ) : (
         <div className="flex flex-col gap-1.5 text-sm font-medium">
@@ -80,7 +83,12 @@ export function PinFields({ id, value, onChange, asked, accounts, onRetry }: { i
             <option value="">Choose the board when scheduling</option>
             {several ? listed.map((a) => <optgroup key={a.id} label={a.name}>{options(a)}</optgroup>) : listed.map(options)}
           </select>
-          {unread.length > 0 && <p className="text-xs font-normal text-muted-foreground">Couldn&rsquo;t load the boards of {unread.map((a) => a.name).join(", ")}.</p>}
+          {unread.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-normal text-muted-foreground">Couldn&rsquo;t load the boards of {unread.map((a) => a.name).join(", ")}.</p>
+              {again}
+            </div>
+          )}
         </div>
       ))}
     </>

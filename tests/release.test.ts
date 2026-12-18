@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addedTooMany, addPhotosEdit, draftPictureCount, nonJpeg, boardChoice, defaultAccount, mergeBoards, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type PublishCheck } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, draftPictureCount, nonJpeg, boardChoice, defaultAccount, plannedAccount, mergeBoards, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type PublishCheck } from "@/components/workspace/release";
 
 describe("publishCalls", () => {
   const body = { connectionId: "c1" };
@@ -96,6 +96,24 @@ describe("defaultAccount", () => {
     expect(defaultAccount(accounts, "gone", { account: "Page C", draftOnly: false, ready: false })).toBe("");
     expect(defaultAccount(accounts, null, { account: null, draftOnly: true, ready: false })).toBe("");
     expect(defaultAccount(accounts, "a2", { account: "Page B", draftOnly: false, ready: true })).toBe("a2");
+  });
+});
+
+describe("plannedAccount", () => {
+  const accounts = [{ id: "a1" }, { id: "a2" }];
+  const boards = { a1: [{ id: "tables" }], a2: [{ id: "outdoor" }] };
+  it("is the account that lists the pin's planned board, not the first", () => {
+    expect(plannedAccount(accounts, null, "outdoor", boards)).toBe("a2");
+    expect(plannedAccount(accounts, "a1", "outdoor", boards)).toBe("a2");
+  });
+  it("is nobody's when no account lists the board, so the person chooses", () => {
+    expect(plannedAccount(accounts, null, "gone", boards)).toBe("");
+    expect(plannedAccount(accounts, null, "outdoor", { ...boards, a2: null })).toBe("");
+  });
+  it("leaves posts without a board, a single account and a copy made for one account as they were", () => {
+    expect(plannedAccount(accounts, null, null, boards)).toBeNull();
+    expect(plannedAccount(accounts.slice(0, 1), null, "gone", boards)).toBeNull();
+    expect(plannedAccount(accounts, "a1", "outdoor", boards, { account: "A", draftOnly: false, ready: true })).toBe("a1");
   });
 });
 

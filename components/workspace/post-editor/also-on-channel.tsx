@@ -183,7 +183,7 @@ function AddChannelDialog({ base, item, from, tick, onClose, onMade }: { base: s
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Add {label}</DialogTitle>
-          <DialogDescription>Makes a {label} post of its own, with this post&rsquo;s date. It is approved on its own.</DialogDescription>
+          <DialogDescription>Makes a post of its own on {label}, with this post&rsquo;s date. It is approved on its own.</DialogDescription>
         </DialogHeader>
         <fieldset disabled={busy || shortening} className="flex min-w-0 flex-col gap-4">
           <ChannelFields base={base} tick={tick} mode="add" id="add-channel-text" draft={draft} onDraft={setDraft} photos={photos} byHand={byHand(tick)} pins={pins} onBusy={setShortening} />

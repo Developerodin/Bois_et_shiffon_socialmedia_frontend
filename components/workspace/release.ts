@@ -57,6 +57,16 @@ export function defaultAccount(accounts: readonly { id: string }[], planned: str
   return accounts.find((a) => a.id === planned)?.id ?? accounts[0]?.id ?? "";
 }
 
+/**
+ * The account a post is planned for, with a pin's planned board counted in: of several Pinterest accounts, the one that
+ * lists the board (a pin keeps its board, not the board's account). "" when none does, so the person chooses instead of
+ * the pin starting on another account's board. A copy made for one account (CopyFor) keeps its own.
+ */
+export function plannedAccount(accounts: readonly { id: string }[], planned: string | null | undefined, board: string | null, boards: Readonly<Record<string, readonly { id: string }[] | null>> | undefined, copyFor?: CopyFor): string | null {
+  if (!board || copyFor || accounts.length < 2) return planned ?? null;
+  return accounts.find((a) => boards?.[a.id]?.some((b) => b.id === board))?.id ?? planned ?? "";
+}
+
 /** What the publish form knows when it decides whether Publish can be pressed. */
 export type PublishCheck = {
   needsBoard: boolean;
