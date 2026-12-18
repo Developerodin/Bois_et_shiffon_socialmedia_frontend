@@ -41,8 +41,10 @@ export type ManualChannel = Base & {
   kind: "manual";
   /** The calendar's channel value of its posts (GET content items' `channel`). */
   postChannel: string;
-  /** How a post goes out today, in a sentence. */
+  /** How a post posted by hand goes out, in a sentence. */
   workflow: string;
+  /** The connection its posts can go out through (LinkedIn); none: always by hand. Either way its numbers aren't read. */
+  provider?: Provider;
 };
 export type Channel = ReadChannel | ManualChannel;
 
@@ -178,6 +180,7 @@ export const CHANNELS: readonly Channel[] = [
     label: "LinkedIn",
     calendar: calendarHref({ channel: "LINKEDIN_POST" }),
     postChannel: "LINKEDIN_POST",
+    provider: "LINKEDIN",
     workflow: "LinkedIn posts are planned here and published by hand on LinkedIn.",
   },
   {
@@ -242,11 +245,13 @@ export function changeLabel(change: number): string {
 }
 
 export type ConnState = "on" | "off" | "broken" | "unknown";
+/** Whether a channel with nothing to read is posted by hand: always without a connection to have, else when none is there. */
+export const byHandNow = (channel: Channel, conn: ConnState): boolean => channel.kind === "manual" && (!channel.provider || conn === "off");
 export type Load = { kind: "loading" } | { kind: "ready"; data: ChannelAnalyticsDto } | { kind: "error"; message: string };
 
 /**
  * What a channel's panel shows:
- * - manual: published by hand, nothing to read;
+ * - manual: nothing to read (published by hand, or LinkedIn, whose numbers aren't read);
  * - disconnected / reconnect: no working connection (from Connections, or from the read itself);
  * - loading / error: the read is under way or failed (a retry is offered);
  * - incomplete: nothing arrived because reads timed out or were rate limited (temporary: try again);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADDITIVE, changeLabel, channelById, CHANNELS, comparable, panelState, pendingTail, postColumns, postSorts, previousPeriod, seriesOf, topPosts, type Channel, type Load, type ReadChannel } from "@/lib/analytics-channels";
+import { ADDITIVE, byHandNow, changeLabel, channelById, CHANNELS, comparable, panelState, pendingTail, postColumns, postSorts, previousPeriod, seriesOf, topPosts, type Channel, type Load, type ReadChannel } from "@/lib/analytics-channels";
 import type { ChannelAnalyticsDto, ChannelPostDto } from "@/shared";
 
 const read = (over: Partial<ChannelAnalyticsDto> = {}): ChannelAnalyticsDto => ({
@@ -78,6 +78,12 @@ describe("panelState", () => {
   it("LinkedIn and X are manual whatever the connections say", () => {
     expect(panelState(ch("linkedin"), "unknown", { kind: "loading" })).toEqual({ kind: "manual" });
     expect(panelState(ch("x"), "on", { kind: "loading" })).toEqual({ kind: "manual" });
+  });
+
+  it("X is always by hand; LinkedIn only once it is known to have no Page", () => {
+    expect((["on", "off", "broken", "unknown"] as const).map((c) => byHandNow(ch("x"), c))).toEqual([true, true, true, true]);
+    expect((["on", "off", "broken", "unknown"] as const).map((c) => byHandNow(ch("linkedin"), c))).toEqual([false, true, false, false]);
+    expect(byHandNow(ch("threads"), "off")).toBe(false);
   });
 
   it("a known missing or broken connection wins over the read", () => {

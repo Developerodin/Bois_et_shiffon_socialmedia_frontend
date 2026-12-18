@@ -26,12 +26,18 @@ describe("plannedPosts", () => {
 
 describe("ManualPublishingState", () => {
   it("explains why X sends no numbers and offers to plan X posts, never figures", () => {
-    const html = renderToStaticMarkup(createElement(ManualPublishingState, { base: "/api/v1/workspaces/w/brands/b", channel: channelById("x") as ManualChannel, icon: XMark }));
+    const html = renderToStaticMarkup(createElement(ManualPublishingState, { base: "/api/v1/workspaces/w/brands/b", channel: channelById("x") as ManualChannel, hand: true, icon: XMark }));
     expect(html).toContain("X is published by hand");
     expect(html).toContain("Plan X posts");
     expect(html).toContain("cf_channel=X_POST");
     expect(html).toContain("Coming up on X");
     expect(html).toContain("cf_status=published");
     expect(html).not.toContain("Followers");
+  });
+  it("LinkedIn with a Page: its numbers aren't here yet, never that it is by hand", () => {
+    const html = renderToStaticMarkup(createElement(ManualPublishingState, { base: "/api/v1/workspaces/w/brands/b", channel: channelById("linkedin") as ManualChannel, hand: false, icon: XMark }));
+    expect(html).toContain("LinkedIn&#x27;s numbers aren&#x27;t here yet");
+    expect(html).toContain("Plan LinkedIn posts");
+    expect(html).not.toContain("by hand");
   });
 });
