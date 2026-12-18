@@ -144,7 +144,7 @@ describe("New post: Instagram Reel", () => {
     tickRights();
     pick();
     await screen.findByText("oak.mp4");
-    type(screen.getByLabelText("Channel"), "FACEBOOK_POST");
+    type(screen.getByLabelText("Channel"), "WRITTEN"); // on the Meta calendar Facebook is ticked
     type(screen.getByLabelText("Text"), "Oak");
     fireEvent.click(create());
     await waitFor(() => expect(sent()).toHaveLength(1));

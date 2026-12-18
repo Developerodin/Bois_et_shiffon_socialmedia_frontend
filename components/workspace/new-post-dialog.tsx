@@ -1,26 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, Plus } from "lucide-react";
 import { LibraryPicker } from "@/components/library/library-picker";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { selectClass } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { channelsFor, composeChoices, INSTAGRAM_AND_FACEBOOK } from "@/lib/new-post";
-import { postedByHand, type ChannelSummary } from "@/lib/social-channels";
+import { calendarHref } from "@/lib/calendar-filter";
+import { composeChoices, emptyWritten, newSaveIds, saveChannels, startTicks, ticksText, tickProblem, type Saved, type SaveIds, type WrittenDraft } from "@/lib/new-post";
+import { PLATFORM_LABEL } from "@/lib/platform-filter";
 import { toast } from "@/components/ui/toast";
-import { MediaManager, picturesProblem } from "@/components/workspace/post-editor/media-manager";
 import { emptyReelDraft, ReelPostFields, reelBody, reelDraftProblem, type ReelDraft } from "@/components/workspace/reel-post-fields";
+import { usePinBoards, WrittenPostFields } from "@/components/workspace/written-post-fields";
 import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem, type YouTubeDraft } from "@/components/workspace/youtube-post-fields";
 import { workspaceIdOf } from "@/lib/plan-credits";
 import { instantOf, wallIn } from "@/lib/zoned-time";
 import { useBrandZone } from "@/components/shell/brand-zone";
 import { DateTimeField, wallProblem } from "@/components/workspace/post-date-field";
-import { cn } from "@/lib/utils";
-import { CAPTION_LIMITS, CHANNEL_SPEC, CONTENT_GOALS, CONTENT_GOAL_LABELS, counterMaxFor, postedLength, premiumNote, writtenPostProblem, type ContentGoal, type LibraryPhoto, type SpecChannel } from "@/shared";
+import { CONTENT_GOALS, CONTENT_GOAL_LABELS, type ContentGoal, type LibraryPhoto, type PostTick } from "@/shared";
 
 const DIRECTION_MAX = 2000;
 
@@ -32,17 +31,17 @@ const rezone = (wall: string, from: string, to: string) => {
 
 /**
  * "New post" for people who can create content. Instagram posts and carousels: a product photo, a goal and a note,
- * then the Creator drafts it. Facebook, Pinterest, Threads, LinkedIn and X: the person writes it (within the channel's
- * limits, shared with the server) and it goes to the check. YouTube: the person picks a video (a Studio reel or an uploaded
- * clip) and writes its title and description; it goes to the check too. Instagram and Facebook: the person writes one text,
- * which becomes a post on each, approved and edited apart. An Instagram Reel: a video they upload and its
- * caption, straight to approval. A story points to where those are made.
+ * then the Creator drafts it. Their own words: the person ticks Instagram, Facebook, Threads, LinkedIn, X or Pinterest and
+ * writes one text (within each channel's limits, shared with the server), which becomes a post on each, approved and
+ * edited apart; when some can't be saved the dialog stays open and only those are tried again (saveChannels). YouTube:
+ * the person picks a video (a Studio reel or an uploaded clip) and writes its title and description. An Instagram Reel: a
+ * video they upload and its caption, straight to approval. A story points to where those are made.
  * With `open`/`onOpenChange` (the top bar's quick create) the caller opens it and no "New post" button shows.
  * The optional date and time field always shows, in the brand's zone (UTC when the brand has none), with the viewer's
  * own time under it when different, as the post panel's Date and time row: `at` (a datetime-local
  * value; the calendar's empty day) fills it; empty, the post is made undated (No date).
  * `filter`: the calendar's channel filter (a channel or a group); the dialog offers that channel's choices and starts on
- * the first. Without it, every channel. `reelsOn`: the Reels pages are on, so a Reel links to them too.
+ * the first, with the calendar's channel ticked. Without it, every channel. `reelsOn`: the Reels pages are on, so a Reel links to them too.
  */
 export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, atZone, filter, labelClassName, reelsOn = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; /** The zone `at` is a wall time in (the calendar's); the brand's when not given. */ atZone?: string; filter?: string; /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string; reelsOn?: boolean }) {
   const workspaceId = workspaceIdOf(base);
@@ -56,9 +55,14 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   // In posting order. An AI draft starts from the first; the others stay for a change back.
   const [photos, setPhotos] = useState<LibraryPhoto[]>([]);
   const [direction, setDirection] = useState("");
-  const [text, setText] = useState("");
-  const [pinTitle, setPinTitle] = useState("");
-  const [pinLink, setPinLink] = useState("");
+  const [ticks, setTicks] = useState<PostTick[]>(() => startTicks(filter));
+  const [tab, setTab] = useState<PostTick | null>(null);
+  const [written, setWritten] = useState<WrittenDraft>(emptyWritten);
+  const [saved, setSaved] = useState<Saved>({});
+  const [failed, setFailed] = useState<Partial<Record<PostTick, string>>>({});
+  const [shortening, setShortening] = useState(false);
+  const ids = useRef<SaveIds | null>(null);
+  const unsure = useRef<Partial<Record<PostTick, string>>>({});
   const [youtube, setYouTube] = useState<YouTubeDraft>(emptyYouTubeDraft);
   const [reel, setReel] = useState<ReelDraft>(emptyReelDraft);
   const [uploading, setUploading] = useState(false);
@@ -80,9 +84,14 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setGoal("newArrival");
     setPhotos([]);
     setDirection("");
-    setText("");
-    setPinTitle("");
-    setPinLink("");
+    setTicks(startTicks(filter));
+    setTab(null);
+    setWritten(emptyWritten());
+    setSaved({});
+    setFailed({});
+    setShortening(false);
+    ids.current = newSaveIds();
+    unsure.current = {};
     setYouTube(emptyYouTubeDraft());
     setReel(emptyReelDraft());
     setWhen(at ? rezone(at, atZone ?? zone, zone) : "");
@@ -92,46 +101,37 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   // Opened by the caller: start fresh, as the button does.
   useEffect(() => {
     if (controlled && openProp) reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset reads `at`, `atZone` and `startChannel`, listed; it is remade each render
-  }, [controlled, openProp, at, atZone, startChannel]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset reads `at`, `atZone`, `startChannel` and `filter`, listed; it is remade each render
+  }, [controlled, openProp, at, atZone, startChannel, filter]);
 
-  // A channel that is by hand only without an account (LinkedIn): the server says which it is now. Until it has, or when
-  // it can't be read, the form says nothing about it.
-  const asks = canCreate && shown && !!CHANNEL_SPEC[channel as SpecChannel]?.handWhenUnconnected;
-  const [handRead, setHandRead] = useState<{ channel: string; byHand: boolean } | null>(null);
-  useEffect(() => {
-    if (!asks) return;
-    let live = true;
-    request<{ channels: ChannelSummary[] }>(`${base}/content/summary`).then(
-      (r) => live && setHandRead({ channel, byHand: postedByHand(channel, r.channels.find((c) => c.channel === channel)?.byHand) }),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [asks, base, channel]);
+  const pins = usePinBoards(base, ticks, startTicks(filter), canCreate && shown && choices.find((c) => c.channel === channel)?.kind === "written");
 
   if (!canCreate || !workspaceId || !brandId) return null;
 
   const choice = choices.find((c) => c.channel === channel) ?? choices[0]!;
-  const both = choice.channel === INSTAGRAM_AND_FACEBOOK;
-  const targets = channelsFor(choice.channel, photos.length);
-  // Of two, the first is Instagram, the stricter one: the form counts and checks pictures by it.
-  const written = targets[0] ?? null;
-  const byHand = !both && (asks ? handRead?.channel === channel && handRead.byHand : postedByHand(choice.channel));
-  const pin = choice.channel === "PINTEREST_PIN";
+  const own = choice.kind === "written";
+  const several = own && ticks.length > 1;
+  // The pictures are kept once, with their links, for every kind of post.
+  const draft: WrittenDraft = { ...written, photos: photos.map((p) => p.key) };
+  const left = ticks.filter((t) => !saved[t]);
+  const partly = own && Object.keys(saved).length > 0;
   const photo = photos[0] ?? null;
-  const textLength = postedLength(choice.channel, text.trim());
-  const textMax = counterMaxFor(written ?? choice.channel, textLength);
-  const premium = premiumNote(choice.channel, textLength);
   // The server's own check (shared/content-limits.ts): what still stops the post, said under the form.
   const yt = choice.kind === "youtube";
   const isReel = choice.kind === "reel";
   // A new post's date is from now on (the server refuses a past one); empty is fine (No date).
   const whenAt = when ? instantOf(when, zone) : null;
   const dateProblem = !when ? null : !zoneReady ? (bz.failed ? "Couldn't read the business's time zone. Close and try again, or leave the date empty." : "Reading the business's time zone…") : wallProblem(when, zone) ?? (whenAt && whenAt.getTime() > Date.now() ? null : "Pick a date and time from now on, or leave it empty.");
-  const problem = (uploading ? "Uploading the clip…" : yt ? youtubeDraftProblem(youtube) : isReel ? reelDraftProblem(reel) : written ? targets.map((c) => writtenPostProblem(c, { text, pinTitle, pinLink, photos: photos.length })).find(Boolean) ?? (both ? picturesProblem(written, photos.map((p) => p.key), []) : null) : photo ? null : "Choose a photo to draft the post.") ?? dateProblem;
-  const creates = choice.kind === "ai" || choice.kind === "written" || yt || isReel;
+  const ownProblem = () => {
+    if (!ticks.length) return "Choose at least one channel.";
+    for (const t of left) {
+      const p = tickProblem(draft, t);
+      if (p) return several ? `${PLATFORM_LABEL[t]}: ${p}` : p;
+    }
+    return null;
+  };
+  const problem = (uploading ? "Uploading the clip…" : yt ? youtubeDraftProblem(youtube) : isReel ? reelDraftProblem(reel) : own ? ownProblem() : photo ? null : "Choose a photo to draft the post.") ?? (partly ? null : dateProblem);
+  const creates = choice.kind === "ai" || own || yt || isReel;
 
   function change(next: boolean) {
     if (next) reset();
@@ -139,8 +139,45 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     else setOpen(next);
   }
 
+  /** Every ticked channel has its post: said when there are several, then the first one opens. */
+  function finish(all: Saved) {
+    const made = ticks.filter((t) => all[t]);
+    if (made.length > 1) toast({ title: `Created ${made.length} posts: ${ticksText(made)}`, detail: "Each has its own approval.", tone: "success" });
+    change(false);
+    onCreated(all[made[0]!]!.id);
+  }
+
+  /** Closed by the person: what is saved stays, and is told apart from what isn't. */
+  function close() {
+    if (partly && !left.length) return finish(saved);
+    if (partly) {
+      const done = ticks.filter((t) => saved[t]);
+      toast({ title: `Saved on ${ticksText(done)}, not on ${ticksText(left)}`, detail: "To add the rest, open the saved post and press Edit, then Add channel.", href: calendarHref({}, saved[done[0]!]!.id), tone: "warning" });
+    }
+    change(false);
+  }
+
+  async function submitOwn() {
+    setBusy(true);
+    setError("");
+    setFailed({});
+    const r = await saveChannels({
+      draft, ticks, saved, ids: ids.current!, unsure: unsure.current, scheduledFor: whenAt?.toISOString(),
+      post: (id, body) => request(id ? `${base}/content/${encodeURIComponent(id)}` : `${base}/content`, { method: "POST", body: JSON.stringify(body) }),
+    });
+    setBusy(false);
+    // Anything to tell keeps the dialog open: a channel that failed, or one whose post may lack the last changes.
+    if (ticks.every((t) => r.saved[t] && !r.saved[t].differs)) return finish(r.saved);
+    setSaved(r.saved);
+    setFailed(r.failed);
+    const look = ticks.find((t) => r.failed[t]);
+    if (look) setTab(look);
+    setError(ticks.flatMap((t) => (r.failed[t] ? [ticks.length > 1 ? `${PLATFORM_LABEL[t]}: ${r.failed[t]}` : r.failed[t]] : [])).join(" "));
+  }
+
   async function submit() {
-    if (!creates || problem || busy) return;
+    if (!creates || problem || busy || shortening) return;
+    if (own) return left.length ? submitOwn() : finish(saved);
     setBusy(true);
     setError("");
     const scheduledFor = whenAt ? { scheduledFor: whenAt.toISOString() } : {};
@@ -148,19 +185,9 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
       ? { ...youtubeBody(youtube), ...scheduledFor, requestId }
       : isReel
       ? { ...reelBody(reel), ...scheduledFor, requestId }
-      : written
-      ? { channel: written, text: text.trim(), ...(pin ? { pinTitle: pinTitle.trim(), ...(pinLink.trim() ? { pinLink: pinLink.trim() } : {}) } : {}), photoKeys: photos.map((p) => p.key), ...scheduledFor, requestId }
       : { channel: choice.channel, goal, product: { title: photo!.title.trim() || "Product", photoKey: photo!.key }, ...(direction.trim() ? { direction: direction.trim() } : {}), ...scheduledFor, requestId };
     try {
       const { id } = await request<{ id: string }>(`${base}/content`, { method: "POST", body: JSON.stringify(body) });
-      if (both) {
-        // The Facebook post comes from the saved one. If that fails the saved one opens: its edit page adds Facebook, so
-        // trying again here can't make a second Instagram post or two different texts.
-        const added = await request(`${base}/content/${id}`, { method: "POST", body: JSON.stringify({ action: "addChannel" }) }).then(() => true, () => false);
-        toast(added
-          ? { title: "Created 2 posts: Instagram and Facebook", detail: "Each has its own approval.", tone: "success" }
-          : { title: "The Instagram post is saved, the Facebook one isn’t", detail: "Open Edit on this post and press Add Facebook.", tone: "warning" });
-      }
       change(false);
       onCreated(id);
     } catch (e) {
@@ -170,11 +197,6 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     }
   }
 
-  const count = (n: number, max: number, id: string, noted = false) => (
-    <span id={id} className={cn("text-xs font-normal tabular-nums", n > max && !noted ? "text-destructive" : "text-muted-foreground")}>
-      {n}/{max}
-    </span>
-  );
   const imageField = (
     <div className="flex flex-col gap-1.5 text-sm font-medium">
       <span>
@@ -199,15 +221,15 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
           <span className={labelClassName}>New post</span>
         </Button>
       )}
-      <Dialog open={shown} onOpenChange={(o) => !busy && !uploading && change(o)}>
+      <Dialog open={shown} onOpenChange={(o) => !busy && !uploading && (o ? change(true) : close())}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{choice.kind === "ai" ? "New product post" : choice.kind === "written" || yt ? both ? "New post for Instagram and Facebook" : `New ${choice.label} post` : `New ${choice.label}`}</DialogTitle>
+            <DialogTitle>{choice.kind === "ai" ? "New product post" : own ? several ? `New post for ${ticks.length} channels` : ticks[0] ? `New ${PLATFORM_LABEL[ticks[0]]} post` : "New post" : yt ? `New ${choice.label} post` : `New ${choice.label}`}</DialogTitle>
             <DialogDescription>
               {choice.kind === "ai"
                 ? "Pick a photo and what the post is for. We’ll draft it, then you review it."
-                : choice.kind === "written" || yt
-                  ? yt ? "Pick the video and write its title and description. It goes straight to approval; the quality check is optional." : both ? "Write it once. It makes a post on each, and each is approved and edited on its own." : "Write it here. It goes straight to approval; the quality check is optional."
+                : own || yt
+                  ? yt ? "Pick the video and write its title and description. It goes straight to approval; the quality check is optional." : several ? "Write it once. It makes a post on each, and each is approved and edited on its own." : "Write it here. It goes straight to approval; the quality check is optional."
                   : isReel ? "Write its caption and add your video, now or later. It goes straight to approval; the quality check is optional." : "This one is made in its own place."}
             </DialogDescription>
           </DialogHeader>
@@ -217,7 +239,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 Channel
                 <select
                   value={choice.channel}
-                  disabled={uploading}
+                  disabled={uploading || busy || shortening || partly}
                   onChange={(e) => {
                     setChannel(e.target.value);
                     // New post's request ids are shared across channels: a new channel is a new request, never a retry.
@@ -251,65 +273,31 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
               </>
             )}
             {yt && <YouTubePostFields base={base} value={youtube} onChange={setYouTube} reelsOn={reelsOn} onBusy={setUploading} />}
-            {written && (
-              <>
-                {byHand && (
-                  <p className="rounded-lg bg-muted px-3 py-2 text-sm">
-                    <span className="font-medium">Published by hand.</span> We can&rsquo;t post to {choice.label} for you: plan and approve it here, then post it on {choice.label} yourself and record it on the post.
-                  </p>
-                )}
-                {pin && (
-                  <div className="flex flex-col gap-1.5 text-sm font-medium">
-                    <span className="flex justify-between">
-                      <label htmlFor="new-post-pin-title">Pin title</label>
-                      {count(pinTitle.trim().length, CAPTION_LIMITS.pinTitleMax, "pin-title-count")}
-                    </span>
-                    <Input id="new-post-pin-title" value={pinTitle} onChange={(e) => setPinTitle(e.target.value)} aria-describedby="pin-title-count" className="h-11" />
-                  </div>
-                )}
-                <div className="flex flex-col gap-1.5 text-sm font-medium">
-                  <span className="flex justify-between">
-                    <label htmlFor="new-post-text">{pin ? "Description" : "Text"}</label>
-                    {count(textLength, textMax, "text-count", !!premium)}
-                  </span>
-                  <Textarea id="new-post-text" value={text} onChange={(e) => setText(e.target.value)} rows={6} aria-describedby={premium ? "text-count text-premium" : "text-count"} />
-                  {/* Always there, so a screen reader hears the note once, as the text passes 280. */}
-                  <p id="text-premium" aria-live="polite" className={premium ? "text-xs font-normal text-warning-ink" : "sr-only"}>{premium}</p>
-                </div>
-                {pin && (
-                  <div className="flex flex-col gap-1.5 text-sm font-medium">
-                    <label htmlFor="new-post-pin-link">
-                      Link <span className="font-normal text-muted-foreground">(where the pin leads)</span>
-                    </label>
-                    <Input id="new-post-pin-link" type="url" inputMode="url" placeholder="https://" value={pinLink} onChange={(e) => setPinLink(e.target.value)} className="h-11" aria-describedby="pin-link-help" />
-                    <p id="pin-link-help" className="text-xs font-normal text-muted-foreground">Leave empty to lead to the brand&rsquo;s website. The board is planned on the post or chosen when it&rsquo;s scheduled.</p>
-                  </div>
-                )}
-                <MediaManager
-                  channel={both ? "INSTAGRAM_POST" : written} most={both ? 10 : undefined} quiet keys={photos.map((p) => p.key)} previews={Object.fromEntries(photos.map((p) => [p.key, p.url]))} workspaceId={workspaceId} brandId={brandId}
-                  note={both ? <p className="text-xs text-muted-foreground">1 to 10 pictures, in the order shown here. With 2 or more, Instagram gets a carousel.</p> : photos.length || pin ? null : <p className="text-xs text-muted-foreground">Optional. Pictures are posted in the order shown here.</p>}
-                  onChange={(keys, op) => setPhotos(keys.map((key) => [...photos, ...((op.kind === "add" && op.photos) || [])].find((p) => p.key === key) ?? { key, url: "", title: "", kind: null }))}
-                />
-              </>
+            {own && (
+              <WrittenPostFields
+                base={base} workspaceId={workspaceId} brandId={brandId} ticks={ticks} onTicks={(next) => { setTicks(next); setError(""); }} draft={draft} onDraft={setWritten} photos={photos} onPhotos={setPhotos}
+                tab={tab} onTab={setTab} saved={saved} failed={failed} pins={pins} disabled={busy || shortening} onBusy={setShortening}
+              />
             )}
             {creates && (
               <div className="flex flex-col gap-1">
-                <DateTimeField label="Date and time (optional)" value={when} min={wallIn(new Date(), zone)} onChange={setWhen} zone={zone} viewer={bz.viewer} />
-                <p className="text-xs text-muted-foreground">{when ? "You can change it later on the post." : "Empty: the post goes to No date. You can set a date later."}</p>
+                <DateTimeField label="Date and time (optional)" value={when} min={wallIn(new Date(), zone)} onChange={setWhen} zone={zone} viewer={bz.viewer} disabled={busy || partly} />
+                <p className="text-xs text-muted-foreground">{partly ? "The posts still to save get the date of the saved ones." : when ? "You can change it later on the post." : "Empty: the post goes to No date. You can set a date later."}</p>
               </div>
             )}
             {creates && problem && <p id="new-post-problem" className="text-xs text-muted-foreground">{problem}</p>}
+            {partly && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">Saved: {ticksText(ticks.filter((t) => saved[t]))}.{left.length ? ` Not saved yet: ${ticksText(left)}. Closing keeps the saved ${ticks.length - left.length > 1 ? "posts" : "post"}.` : ""}{ticks.some((t) => saved[t]?.differs) ? ` ${ticksText(ticks.filter((t) => saved[t]?.differs))} already had its post, so what you changed since may not be in it: open it to check.` : ""}</p>}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {creates && <p className="text-sm text-muted-foreground">Cost: included in your plan</p>}
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy || uploading} onClick={() => change(false)}>
-              {creates ? "Cancel" : "Close"}
+            <Button type="button" variant="outline" disabled={busy || uploading} onClick={close}>
+              {creates && !partly ? "Cancel" : "Close"}
             </Button>
             {creates && (
-              <Button type="button" disabled={!!problem || busy} aria-describedby={problem ? "new-post-problem" : undefined} onClick={() => void submit()}>
+              <Button type="button" disabled={!!problem || busy || shortening} aria-describedby={problem ? "new-post-problem" : undefined} onClick={() => void submit()}>
                 {busy && <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
-                {choice.kind === "ai" ? (busy ? "Drafting…" : "Draft post") : busy ? "Saving…" : both ? "Create posts" : "Create post"}
+                {choice.kind === "ai" ? (busy ? "Drafting…" : "Draft post") : busy ? "Saving…" : partly ? (left.length ? "Try again" : "Done") : several ? `Create ${ticks.length} posts` : "Create post"}
               </Button>
             )}
           </DialogFooter>

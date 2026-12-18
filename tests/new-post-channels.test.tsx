@@ -1,0 +1,364 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/components/shell/brand-zone", async (original) => ({ ...(await original<object>()), useBrandZone: () => ({ zone: "UTC", viewer: "UTC", set: true, known: true, failed: false, retry: () => {} }) }));
+// Each opening of the picker hands over the next photo; `ext` is its type.
+let n = 0;
+let ext = "jpg";
+vi.mock("@/components/library/library-picker", () => ({
+  LibraryPicker: ({ open, onOpenChange, onUse }: { open: boolean; onOpenChange: (o: boolean) => void; onUse: (p: object) => void }) =>
+    open ? <button onClick={() => { n += 1; onUse({ key: `w/b/${n}.${ext}`, url: `https://s.example/${n}`, title: `Photo ${n}`, kind: null }); onOpenChange(false); }}>use next</button> : null,
+}));
+
+import { NewPostDialog } from "@/components/workspace/new-post-dialog";
+import { clearToasts, currentToasts } from "@/components/ui/toast";
+
+/** New post for several channels: one text, a tab for each channel, and a save per channel. */
+type Body = Record<string, unknown>;
+type Call = { path: string; body: Body | null };
+type Reply = { status: number; body: object };
+let calls: Call[];
+/** The server's answer to a call; undefined: the usual one. Throws: no answer. */
+let answer: (c: Call) => Reply | undefined | Promise<Reply>;
+const BASE = "/api/v1/workspaces/w/brands/b";
+const created = vi.fn();
+const changed = vi.fn();
+const BOARDS = { accounts: [{ id: "a1", name: "Shop", boards: [{ id: "b1", name: "Oak" }] }] };
+const problem = (status: number, detail: string, code?: string): Reply => ({ status, body: { title: "x", detail, code } });
+
+beforeEach(() => {
+  n = 0;
+  ext = "jpg";
+  calls = [];
+  answer = () => undefined;
+  created.mockClear();
+  changed.mockClear();
+  clearToasts();
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+    const call = { path: String(input).replace(BASE, ""), body: typeof init?.body === "string" ? (JSON.parse(init.body) as Body) : null };
+    calls.push(call);
+    const usual: Reply = call.path === "/content/pinterest-boards" ? { status: 200, body: BOARDS }
+      : call.path === "/content/summary" ? { status: 200, body: { channels: [] } }
+      : { status: 201, body: call.body?.action ? { id: `${call.body.tick}-post`, repeated: false } : { id: "first" } };
+    const r = (await answer(call)) ?? usual;
+    return new Response(JSON.stringify(r.body), { status: r.status, headers: { "content-type": "application/json" } });
+  }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const tick = (name: string) => fireEvent.click(screen.getByRole("checkbox", { name }));
+const open = (...ticks: string[]) => {
+  render(<NewPostDialog base={BASE} canCreate open onOpenChange={changed} onCreated={created} />);
+  fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "WRITTEN" } });
+  for (const t of ticks) tick(t);
+};
+const add = (type = "jpg") => {
+  ext = type;
+  fireEvent.click(screen.getByRole("button", { name: "Add from library" }));
+  fireEvent.click(screen.getByText("use next"));
+};
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const shared = (value: string) => type("Text for every channel", value);
+const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${name}`) }));
+const value = (label: string) => (screen.getByLabelText(label) as HTMLTextAreaElement).value;
+const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const saves = () => calls.filter((c) => c.body && !c.path.endsWith("/shorten"));
+const why = () => document.getElementById("new-post-problem")?.textContent ?? null;
+
+describe("ticks", () => {
+  it("none: asks for a channel; one: no tabs, and the post is sent as it always was", async () => {
+    open();
+    expect(why()).toBe("Choose at least one channel.");
+    tick("Threads");
+    expect(screen.queryByRole("tablist")).toBeNull();
+    type("Text", " Oak. ");
+    fireEvent.click(button("Create post"));
+    await waitFor(() => expect(created).toHaveBeenCalledWith("first"));
+    expect(saves()).toEqual([{ path: "/content", body: { channel: "THREADS_POST", text: "Oak.", photoKeys: [], requestId: expect.any(String) } }]);
+    expect(currentToasts()).toEqual([]);
+  });
+
+  it("Instagram alone, two pictures: a carousel in the person's words", async () => {
+    open("Instagram");
+    type("Text", "Oak.");
+    expect(button("Create post").disabled).toBe(true); // it needs a picture
+    add(); add();
+    fireEvent.click(button("Create post"));
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0]!.body).toMatchObject({ channel: "INSTAGRAM_CAROUSEL", text: "Oak.", photoKeys: ["w/b/1.jpg", "w/b/2.jpg"] });
+  });
+
+  it("several: the first post with the group, then one addChannel each, in order; a double click saves once", async () => {
+    open("X", "Facebook", "Instagram");
+    shared("Oak.");
+    add(); add();
+    const go = button("Create 3 posts");
+    fireEvent.click(go);
+    fireEvent.click(go);
+    await waitFor(() => expect(created).toHaveBeenCalledWith("first"));
+    expect(saves().map((c) => c.path)).toEqual(["/content", "/content/first", "/content/first"]);
+    const [first, ...rest] = saves().map((c) => c.body!);
+    expect(first).toMatchObject({ channel: "INSTAGRAM_CAROUSEL", text: "Oak.", group: expect.any(String), requestId: expect.any(String) });
+    expect(rest).toEqual(["facebook", "x"].map((t) => ({ action: "addChannel", tick: t, text: "Oak.", photoKeys: ["w/b/1.jpg", "w/b/2.jpg"] })));
+    expect(currentToasts()[0]!.title).toBe("Created 3 posts: Instagram, Facebook and X");
+  });
+});
+
+describe("a channel's tab", () => {
+  it("follows the shared text until it is changed there, and can go back", async () => {
+    open("Facebook", "Threads");
+    shared("Oak.");
+    tab("Threads");
+    expect(value("Text on Threads")).toBe("Oak.");
+    type("Text on Threads", "Oak, for Threads.");
+    shared("Beech.");
+    expect(value("Text on Threads")).toBe("Oak, for Threads.");
+    tab("Facebook");
+    expect(value("Text on Facebook")).toBe("Beech.");
+    tab("Threads");
+    fireEvent.click(button("Use the shared text"));
+    expect(value("Text on Threads")).toBe("Beech.");
+    expect(document.activeElement).toBe(screen.getByLabelText("Text on Threads"));
+    type("Text on Threads", "Own again.");
+    fireEvent.click(button("Create 2 posts"));
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(saves().map((c) => c.body!.text)).toEqual(["Beech.", "Own again."]);
+  });
+
+  it("counts and names its own problem; the form says which channel stops it", () => {
+    open("Facebook", "Threads");
+    shared("a".repeat(501));
+    tab("Threads");
+    expect(document.getElementById("new-post-text-threads-count")!.textContent).toContain("501");
+    expect(screen.getByRole("tab", { name: /^Threads.*needs a change/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Facebook" })).toBeTruthy();
+    expect(why()).toMatch(/^Threads: .*500/);
+    expect(button("Create 2 posts").disabled).toBe(true);
+  });
+
+  it("asks which pictures to keep past its limit, and sends those in the post's order", async () => {
+    open("Facebook", "X");
+    shared("Oak.");
+    for (let i = 0; i < 5; i++) add();
+    expect(why()).toMatch(/^X: .*4/);
+    tab("X");
+    const boxes = () => within(screen.getByRole("tabpanel")).getAllByRole("checkbox");
+    expect(boxes()).toHaveLength(5);
+    fireEvent.click(boxes()[1]!);
+    expect(why()).toBeNull();
+    fireEvent.click(button("Create 2 posts"));
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(saves().map((c) => (c.body!.photoKeys as string[]).map((k) => k.at(-5)))).toEqual([["1", "2", "3", "4", "5"], ["1", "3", "4", "5"]]);
+  });
+
+  it("Instagram: its hashtags are counted, and a PNG has to be taken off there", () => {
+    open("Instagram", "Facebook");
+    shared("Oak #a #b #c #d #e #f");
+    add(); add("png");
+    tab("Instagram");
+    expect(screen.getByText("6 of 5 hashtags.").className).toContain("text-destructive");
+    expect(why()).toMatch(/^Instagram: .*hashtag/);
+    shared("Oak #a");
+    expect(why()).toMatch(/^Instagram: .*JPEG/);
+    fireEvent.click(within(screen.getByRole("tabpanel")).getAllByRole("checkbox")[1]!);
+    expect(why()).toBeNull();
+  });
+});
+
+describe("Pinterest", () => {
+  it("asks for the boards only once it is ticked, and sends the one chosen with the title", async () => {
+    open("Facebook");
+    expect(calls.some((c) => c.path.endsWith("pinterest-boards"))).toBe(false);
+    tick("Pinterest");
+    shared("Oak.");
+    add();
+    expect(why()).toMatch(/^Pinterest: .*title/);
+    type("Pin title", "Oak table");
+    fireEvent.change(await screen.findByLabelText(/^Board/), { target: { value: "b1" } });
+    fireEvent.click(button("Create 2 posts"));
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(saves()[1]!.body).toEqual({ action: "addChannel", tick: "pinterest", text: "Oak.", pinTitle: "Oak table", board: { id: "b1", name: "Oak" }, photoKeys: ["w/b/1.jpg"] });
+    expect(calls.filter((c) => c.path.endsWith("pinterest-boards"))).toHaveLength(1);
+  });
+
+  it.each([
+    ["not connected", { status: 200, body: { accounts: [] } }, /No Pinterest account is connected\. Choose the board when scheduling\./],
+    ["not loaded", { status: 200, body: { accounts: [{ id: "a", name: "S", boards: null }] } }, /couldn’t be loaded\. Choose the board when scheduling\./],
+    ["an older server", problem(404, "Not found"), /couldn’t be loaded\. Choose the board when scheduling\./],
+  ])("%s: says why there is no board, and saves without one", async (_what, reply, text) => {
+    answer = (c) => (c.path.endsWith("pinterest-boards") ? reply : undefined);
+    open("Facebook", "Pinterest");
+    expect(await screen.findByText(text)).toBeTruthy();
+    shared("Oak.");
+    add();
+    type("Pin title", "Oak table");
+    fireEvent.click(button("Create 2 posts"));
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(saves()[1]!.body).not.toHaveProperty("board");
+    expect(saves()[1]!.body).not.toHaveProperty("pinLink");
+  });
+
+  it("several accounts: the boards are grouped by account", async () => {
+    answer = (c) => (c.path.endsWith("pinterest-boards") ? { status: 200, body: { accounts: [...BOARDS.accounts, { id: "a2", name: "Atelier", boards: [{ id: "b2", name: "Beech" }] }] } } : undefined);
+    open("Pinterest");
+    const board = await screen.findByLabelText(/^Board/);
+    expect([...board.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Shop", "Atelier"]);
+  });
+
+  it("a pin alone on the Pinterest calendar: as before, no boards asked", async () => {
+    render(<NewPostDialog base={BASE} canCreate open onOpenChange={changed} onCreated={created} filter="PINTEREST_PIN" />);
+    type("Pin title", "Oak table");
+    type("Description", "Oak.");
+    add();
+    fireEvent.click(button("Create post"));
+    await waitFor(() => expect(created).toHaveBeenCalledWith("first"));
+    expect(calls).toEqual([{ path: "/content", body: { channel: "PINTEREST_PIN", text: "Oak.", pinTitle: "Oak table", photoKeys: ["w/b/1.jpg"], requestId: expect.any(String) } }]);
+  });
+});
+
+describe("Shorten", () => {
+  it("for X past 280 shows the shorter text, which can be undone", async () => {
+    answer = (c) => (c.path.endsWith("/shorten") ? { status: 200, body: { text: "Short oak.", length: 10, max: 280 } } : undefined);
+    open("Facebook", "X");
+    const long = "a".repeat(300);
+    shared(long);
+    tab("X");
+    expect(why()).toBeNull(); // X takes it, with Premium
+    fireEvent.click(button(/^Shorten/));
+    await waitFor(() => expect(value("Text on X")).toBe("Short oak."));
+    expect(calls.find((c) => c.path.endsWith("/shorten"))).toEqual({ path: "/content/shorten", body: { channel: "X_POST", text: long } });
+    expect(value("Text for every channel")).toBe(long);
+    fireEvent.click(button(/^Undo/));
+    expect(value("Text on X")).toBe(long);
+    expect(screen.queryByRole("button", { name: "Use the shared text" })).toBeNull(); // it follows again
+  });
+
+  it("holds the form still while it is asked, and is not offered for a text that fits or is past 5,000", async () => {
+    let finish!: (r: Reply) => void;
+    answer = (c) => (c.path.endsWith("/shorten") ? new Promise<Reply>((r) => (finish = r)) : undefined);
+    open("X");
+    type("Text", "a".repeat(280));
+    expect(screen.queryByRole("button", { name: /Shorten/ })).toBeNull();
+    type("Text", "a".repeat(5001));
+    expect(screen.queryByRole("button", { name: /Shorten/ })).toBeNull();
+    type("Text", "a".repeat(281));
+    fireEvent.click(button(/^Shorten/));
+    expect(button("Create post").disabled).toBe(true);
+    expect(screen.getByLabelText("Text").matches(":disabled")).toBe(true);
+    await act(async () => finish({ status: 200, body: { text: "Short.", length: 6, max: 280 } }));
+    await waitFor(() => expect(button("Create post").disabled).toBe(false));
+    expect(document.activeElement).toBe(screen.getByLabelText("Text"));
+  });
+
+  it.each([
+    [400, "shorten.keptTooLong", "The links and hashtags alone are over 500 characters. Remove some by hand first."],
+    [422, "shorten.refused", "The AI couldn't shorten this text without changing its links."],
+    [429, "shorten.personLimit", "You can shorten 20 texts an hour."],
+    [429, "shorten.dailyLimit", "Your team has used today's AI requests."],
+    [502, "shorten.unavailable", "The AI couldn't shorten this text."],
+  ])("%i %s: the server's sentence, and the text stays", async (status, code, detail) => {
+    answer = (c) => (c.path.endsWith("/shorten") ? problem(status, detail, code) : undefined);
+    open("Threads");
+    type("Text", "a".repeat(600));
+    fireEvent.click(button(/^Shorten/));
+    expect((await screen.findByRole("alert")).textContent).toBe(detail);
+    expect(value("Text")).toBe("a".repeat(600));
+  });
+});
+
+describe("some can't be saved", () => {
+  /** Threads is refused until `ok`. */
+  let ok: boolean;
+  const refuse = () => {
+    ok = false;
+    answer = (c) => (c.body?.tick === "threads" && !ok ? problem(500, "Busy.") : undefined);
+  };
+  /** Threads is saved, but its first answer never comes; then the server says it was there. */
+  let lost: boolean;
+  const lose = () => {
+    lost = true;
+    answer = (c) => {
+      if (c.body?.tick !== "threads") return undefined;
+      if (lost) throw new TypeError("no answer");
+      return { status: 200, body: { id: "threads-post", repeated: true } };
+    };
+  };
+
+  it("stays open, locks the saved ones, and tries only the failed one again", async () => {
+    refuse();
+    open("Facebook", "Threads", "X");
+    shared("Oak.");
+    fireEvent.click(button("Create 3 posts"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^Threads: /);
+    expect(saves().map((c) => c.body!.tick ?? c.body!.channel)).toEqual(["FACEBOOK_POST", "threads", "x"]);
+    expect([created.mock.calls.length, changed.mock.calls.length]).toEqual([0, 0]);
+    expect(screen.getByText(/^Saved: Facebook and X\. Not saved yet: Threads\. Closing keeps the saved posts\./)).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /^Threads/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("checkbox", { name: "X" }).matches(":disabled")).toBe(true);
+    tab("X");
+    expect(screen.queryByLabelText("Text on X")).toBeNull();
+    expect(screen.getByRole("link", { name: /Open it/ }).getAttribute("href")).toBe("/calendar?post=x-post");
+    tab("Threads");
+    type("Text on Threads", "Oak, again.");
+    ok = true;
+    fireEvent.click(button("Try again"));
+    await waitFor(() => expect(created).toHaveBeenCalledWith("first"));
+    expect(saves()).toHaveLength(4);
+    expect(saves()[3]).toEqual({ path: "/content/first", body: { action: "addChannel", tick: "threads", text: "Oak, again.", photoKeys: [] } });
+  });
+
+  it("the first one fails: nothing else is sent, and trying again uses the same ids", async () => {
+    let down = true;
+    answer = () => (down ? problem(503, "Down.") : undefined);
+    open("Facebook", "Threads");
+    shared("Oak.");
+    fireEvent.click(button("Create 2 posts"));
+    await screen.findByRole("alert");
+    expect(saves()).toHaveLength(1);
+    down = false;
+    fireEvent.click(button("Create 2 posts"));
+    await waitFor(() => expect(created).toHaveBeenCalled());
+    expect(saves()[1]).toEqual(saves()[0]);
+  });
+
+  it("closing half way says what was saved and what wasn't", async () => {
+    refuse();
+    open("Facebook", "Threads");
+    shared("Oak.");
+    fireEvent.click(button("Create 2 posts"));
+    await screen.findByRole("alert");
+    fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" })[0]!);
+    expect(changed).toHaveBeenCalledWith(false);
+    expect(currentToasts()[0]).toMatchObject({ title: "Saved on Facebook, not on Threads", href: "/calendar?post=first", tone: "warning" });
+  });
+
+  it("there already, with other text: says so and waits, instead of closing as if it were saved", async () => {
+    lose();
+    open("Facebook", "Threads");
+    shared("Oak.");
+    fireEvent.click(button("Create 2 posts"));
+    await screen.findByRole("alert");
+    lost = false;
+    type("Text on Threads", "Changed.");
+    fireEvent.click(button("Try again"));
+    expect(await screen.findByText(/Threads already had its post, so what you changed since may not be in it/)).toBeTruthy();
+    expect(created).not.toHaveBeenCalled();
+    fireEvent.click(button("Done"));
+    expect(created).toHaveBeenCalledWith("first");
+  });
+
+  it("there already, with the same text: that is simply saved", async () => {
+    lose();
+    open("Facebook", "Threads");
+    shared("Oak.");
+    fireEvent.click(button("Create 2 posts"));
+    await screen.findByRole("alert");
+    lost = false;
+    fireEvent.click(button("Try again"));
+    await waitFor(() => expect(created).toHaveBeenCalledWith("first"));
+  });
+});

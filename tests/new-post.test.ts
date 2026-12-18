@@ -1,39 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { COMPOSE_CHOICES, composeChoices, INSTAGRAM_AND_FACEBOOK, isWrittenChannel } from "@/lib/new-post";
+import { COMPOSE_CHOICES, composeChoices, startTicks, WRITTEN } from "@/lib/new-post";
 import { draftPhotos } from "@/components/workspace/content-panels";
 import { CHANNEL_PROVIDER, postedByHand } from "@/lib/social-channels";
-import { CHANNEL_IMAGES, NEW_POST_CHANNELS, writtenPostProblem } from "@/shared";
+import { CHANNEL_IMAGES, channelForTick, NEW_POST_CHANNELS, POST_TICKS, writtenPostProblem } from "@/shared";
 
 const channels = (filter?: string) => composeChoices(filter).map((c) => c.channel);
 const kind = (channel: string) => COMPOSE_CHOICES.find((c) => c.channel === channel)?.kind;
 
 describe("composeChoices: what New post offers on a channel's calendar", () => {
-  it("one channel: only that one, so the dialog starts on it", () => {
-    for (const c of ["FACEBOOK_POST", "PINTEREST_PIN", "THREADS_POST", "LINKEDIN_POST", "X_POST", "INSTAGRAM_CAROUSEL"]) expect(channels(c)).toEqual([c]);
+  it("a written channel: only the person's own words, with that channel ticked; another: only that one", () => {
+    for (const [c, tick] of [["FACEBOOK_POST", "facebook"], ["PINTEREST_PIN", "pinterest"], ["THREADS_POST", "threads"], ["LINKEDIN_POST", "linkedin"], ["X_POST", "x"]] as const) {
+      expect(channels(c)).toEqual([WRITTEN]);
+      expect(startTicks(c)).toEqual([tick]);
+    }
+    expect([channels("INSTAGRAM_CAROUSEL"), startTicks("INSTAGRAM_CAROUSEL")]).toEqual([["INSTAGRAM_CAROUSEL"], []]);
   });
-  it("Meta: Facebook and the Instagram formats; Instagram: its four formats", () => {
-    expect(channels("meta").sort()).toEqual(["FACEBOOK_POST", "INSTAGRAM_CAROUSEL", "INSTAGRAM_POST", "INSTAGRAM_REEL", "INSTAGRAM_STORY"]);
+  it("Meta: the Instagram formats and own words, Facebook ticked; Instagram: its four formats", () => {
+    expect(channels("meta")).toEqual(["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", WRITTEN, "INSTAGRAM_REEL", "INSTAGRAM_STORY"]);
+    expect(startTicks("meta")).toEqual(["facebook"]);
     expect(channels("instagram")).toEqual(["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", "INSTAGRAM_REEL", "INSTAGRAM_STORY"]);
-    expect(channels("meta")[0]).toBe("INSTAGRAM_POST");
   });
   it("no filter, or one it doesn't know, offers everything, starting on an Instagram post as before", () => {
-    expect(channels()).toHaveLength(11);
-    expect(channels()[2]).toBe(INSTAGRAM_AND_FACEBOOK);
-    expect(channels("INSTAGRAM_POST")).not.toContain(INSTAGRAM_AND_FACEBOOK);
+    expect(channels()).toEqual(["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", WRITTEN, "INSTAGRAM_REEL", "INSTAGRAM_STORY", "YOUTUBE_VIDEO"]);
     expect(channels("NOPE")).toEqual(channels());
-    expect(channels()[0]).toBe("INSTAGRAM_POST");
+    expect([startTicks(), startTicks("NOPE")]).toEqual([[], []]);
   });
-  it("a story hands off; nothing else is offered that the server can't make", () => {
-    expect(kind("INSTAGRAM_REEL")).toBe("reel");
-    expect(kind("INSTAGRAM_STORY")).toBe("story");
-    expect(kind("YOUTUBE_VIDEO")).toBe("youtube");
-    const makes = COMPOSE_CHOICES.filter((c) => c.kind === "ai" || c.kind === "written" || c.kind === "youtube" || c.kind === "reel").map((c) => c.channel);
-    expect(makes.sort()).toEqual([...NEW_POST_CHANNELS].sort());
-    expect(COMPOSE_CHOICES.filter((c) => c.kind === "written").every((c) => isWrittenChannel(c.channel))).toBe(true);
+  it("a story hands off; with the ticks, everything the server makes is offered and nothing else", () => {
+    expect([kind("INSTAGRAM_REEL"), kind("INSTAGRAM_STORY"), kind("YOUTUBE_VIDEO"), kind(WRITTEN)]).toEqual(["reel", "story", "youtube", "written"]);
+    const makes = new Set([...COMPOSE_CHOICES.filter((c) => c.kind !== "story" && c.kind !== "written").map((c) => c.channel), ...POST_TICKS.map((t) => channelForTick(t, 1))]);
+    expect([...makes].sort()).toEqual([...NEW_POST_CHANNELS].sort());
   });
   it("without the server's word LinkedIn and X are published by hand; the rest publish through a connection", () => {
-    expect(COMPOSE_CHOICES.filter((c) => postedByHand(c.channel)).map((c) => c.channel).sort()).toEqual(["LINKEDIN_POST", "X_POST"]);
-    for (const c of COMPOSE_CHOICES) expect(c.channel in CHANNEL_PROVIDER).toBe(true);
+    const made = POST_TICKS.map((t) => channelForTick(t, 1));
+    expect(made.filter((c) => postedByHand(c))).toEqual(["LINKEDIN_POST", "X_POST"]);
+    for (const c of made) expect(c in CHANNEL_PROVIDER).toBe(true);
   });
 });
 
