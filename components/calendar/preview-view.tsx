@@ -457,7 +457,7 @@ function NoDraft({ title }: { title: string }) {
 
 const CARRIED: Record<string, string> = { SCHEDULED: "the version that is scheduled", PUBLISHING: "the version that is going out", PENDING_VERIFY: "the version that may have gone out" };
 
-const blockersOf = (data: PreviewResponse | null) => (data ? publishBlockers(data.item.status, data.version) : []);
+const blockersOf = (data: PreviewResponse | null) => (data ? publishBlockers(data, data.version) : []);
 
 /**
  * The account the post goes out from; null with several and none chosen yet, when naming one would be a guess. `several`

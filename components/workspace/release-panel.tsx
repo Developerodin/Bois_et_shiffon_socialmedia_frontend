@@ -15,7 +15,7 @@ import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PRE
 import { LoadFailed } from "@/components/ui/load-failed";
 import type { PreviewResponse } from "@/components/workspace/post-preview/types";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
-import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, plannedGone, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
+import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, PAGE_GONE, pagesBroken, plannedGone, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
@@ -321,7 +321,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           ))}
         </ul>
       )}
-      {pz.ready && plannedNotBooked(status, data) && <PlannedNotBooked scheduledFor={data.scheduledFor!} zone={pz.zone} viewer={times.viewer} canPublish={canPublish} />}
+      {pz.ready && plannedNotBooked(status, data) && <PlannedNotBooked scheduledFor={data.scheduledFor!} zone={pz.zone} viewer={times.viewer} canPublish={canPublish} broken={pagesBroken(data)} />}
       {/* While the draft or the alt text is being edited, nothing here signs off or sends the version under it: the forms
           are hidden, not unmounted, and nothing is in the footer. The reel page passes approveFirst; the Overview doesn't. */}
       {editing ? (
@@ -807,10 +807,11 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
     // The last try took the account out (Meta refused it for the app): say that, not "connect one". LinkedIn with no
     // account at all is posted by hand, so here it has one that stopped working.
     const reconnect = data.attempts[0]?.code === RECONNECT || req.provider === "LINKEDIN";
+    // LinkedIn can't always be connected: Connections says whether it can, so the link doesn't promise it.
     return (
       <p className="text-sm">
         {reconnect ? `${approving ? "" : "Approved. "}The ${name} account needs reconnecting before this can publish.` : approving ? `Connect an account for ${name} to publish it.` : `Approved. Connect an account for ${name} to publish it.`}{" "}
-        <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">{reconnect ? "Reconnect" : "Open Connections"}</Link>
+        <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">{reconnect && req.provider !== "LINKEDIN" ? "Reconnect" : "Open Connections"}</Link>
       </p>
     );
   }
@@ -823,7 +824,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   // A PNG on Instagram first (it comes off as a new draft), then the zone and a typed time that isn't one (or one
   // already past): publishBlocker would only say "Pick a date and time."
   const missing = (pngs > 0 ? `Instagram only takes JPEG: ${pngs === 1 ? "a picture on this draft is a PNG" : `${pngs} pictures on this draft are PNGs`}. Remove ${pngs === 1 ? "it" : "them"}${previewOwnsMedia ? " in Preview" : " by editing the post"}: that makes a new draft to approve.` : null)
-    ?? (accountId ? null : gone ? "The Page this post was planned for needs reconnecting or was disconnected. Choose the Page to post from." : "Choose the account to post from.")
+    ?? (accountId ? null : gone ? PAGE_GONE : "Choose the account to post from.")
     ?? (later && !zoneReady ? (times.failed ? "Couldn't read the business's time zone. Reload to schedule, or publish now." : "Reading the business's time zone…") : later && runAt ? rowDateProblem(runAt, zone, "move") : null) ?? publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
     allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt: runAtAt ? runAtAt.toISOString() : "", now: new Date(), photosAdded, shortBy: short,
@@ -1474,7 +1475,7 @@ function History({ url, fmt, data, removals, canPublish, onSettle, onAct, onMake
               {a.error && a.status !== "PUBLISHED" && <span className="text-muted-foreground">{a.error}</span>}
               {/* The latest try only: an older one's account may have been reconnected since. */}
               {a.code === RECONNECT && a.id === data.attempts[0]?.id && (
-                <Link href={CONNECTIONS_PAGE} className="w-fit font-medium underline underline-offset-2">Reconnect</Link>
+                <Link href={CONNECTIONS_PAGE} className="w-fit font-medium underline underline-offset-2">{a.provider === "LINKEDIN" ? "Open Connections" : "Reconnect"}</Link>
               )}
               {overdue && <span className="text-muted-foreground">Overdue: waiting for the job runner to post it.</span>}
               {!canPublish && a.status === "PENDING_VERIFY" && <span className="text-muted-foreground">Waiting for someone who can publish to confirm whether it posted.</span>}

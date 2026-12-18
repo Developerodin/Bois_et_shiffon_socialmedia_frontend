@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import { isVertical, PREVIEWS } from "@/components/workspace/post-preview/registry";
+import { defaultAccount } from "@/components/workspace/release";
 import type { Device, MockProps, PreviewResponse, PreviewView } from "@/components/workspace/post-preview/types";
 import { cn } from "@/lib/utils";
 import type { SpecChannel } from "@/shared";
@@ -15,9 +16,12 @@ const WIDTH: Record<Device, string> = { mobile: "max-w-[375px]", desktop: "max-w
 
 type Media = Pick<MockProps, "failed" | "onFailed" | "nonce">;
 
-/** The account a preview is drawn for: the one asked for, else the post's own, else the first; null without any. */
+/**
+ * The account a preview is drawn for: the one asked for, else the one the publish form starts on (defaultAccount): the
+ * post's own, else the first, but on LinkedIn never another Page than its own. Null without any.
+ */
 export const previewAccount = (d: PreviewResponse, wanted: string | null = null) =>
-  d.accounts.find((a) => a.id === wanted) ?? d.accounts.find((a) => a.id === d.item.connectionId) ?? d.accounts[0] ?? null;
+  d.accounts.find((a) => a.id === wanted) ?? d.accounts.find((a) => a.id === defaultAccount(d.accounts, d.item.connectionId, undefined, d.item.channel === "LINKEDIN_POST" ? "LINKEDIN" : null)) ?? null;
 
 /** How many pictures, frames or videos a version posts, in words: "3 pictures"; "no video yet" for a video post without one. */
 export function mediaText(view: PreviewView | null): string {

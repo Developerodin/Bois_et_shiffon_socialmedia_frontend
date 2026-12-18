@@ -150,6 +150,10 @@ describe("the platform mocks show what the publisher sends", () => {
     }
   });
 
+  it("X counts a link as 23 whatever letters it holds", () => {
+    expect(textCount("X_POST", "https://shop.fr/oakoakoakoak")?.n).toBe(23);
+  });
+
   it("LinkedIn: folds past about three lines behind …more; a text post has no picture", () => {
     show("LINKEDIN_POST", { caption: WORDS(40), hashtags: [], photoKeys: [] });
     const post = screen.getByRole("article", { name: "LinkedIn post preview" });

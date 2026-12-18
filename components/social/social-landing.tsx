@@ -26,6 +26,7 @@ import { attentionPosts, connectionState, landingCounts, providersOf, rowByHand,
 import { agentsPlan } from "@/lib/workflow";
 import { namesItem, navigate, peekKey, viewToSearch, type View, type WorkflowPeekView } from "@/lib/workspace-view";
 import { zonedDayTime } from "@/lib/zoned-time";
+import { LINKEDIN_NOT_YET } from "@/shared";
 
 type Summary = { channels: ChannelSummary[] };
 // Module-level: useJob restarts its polling when `pick` changes.
@@ -179,10 +180,10 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
   const providers = providersOf(row.filter);
   const state = conns && typeof conns === "object" ? connectionState(providers, conns.list, conns.names) : null;
   // Connect while any of its connections isn't working; Manage once all are. Only for people who manage connections.
-  // By hand (the server says so): LinkedIn can still be connected, once the server offers it.
+  // LinkedIn by hand can still be connected, once the server offers it; until then the row says so.
   const hand = rowByHand(summary, row.filter);
-  const offered = !hand || (conns && typeof conns === "object" && providers.some((p) => conns.names.has(p)));
-  const action = !canManage || !state || state.kind === "manual" || !offered ? null : state.kind === "connected" ? "Manage" : state.kind === "reconnect" ? "Reconnect" : "Connect";
+  const closed = providers.includes("LINKEDIN") && !(conns && typeof conns === "object" && conns.linkedinOpen);
+  const action = !canManage || !state || state.kind === "manual" || (closed && state.kind === "none") ? null : state.kind === "connected" || closed ? "Manage" : state.kind === "reconnect" ? "Reconnect" : "Connect";
   return (
     <li className={`${ROW_SHELL} ${ROW}`}>
       <RowName icon={channelIcon(row.filter)} label={row.label} blurb={row.blurb} href={calendarHref({ channel: row.filter })} />
@@ -212,6 +213,7 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
             {action}
           </Link>
         )}
+        {canManage && closed && state?.kind === "none" && <p className="text-xs text-muted-foreground">{LINKEDIN_NOT_YET}</p>}
         {/* Owner answer 6: future posts planned here can't go out until the channel is connected; they stay drafts. */}
         {cut > 0 && (
           <Link href={calendarHref({ channel: row.filter })} aria-label={`${row.label}: ${cut} planned ${cut === 1 ? "post" : "posts"} can't go out, the channel isn't connected`} className={`${ROW_LINK} rounded-badge`}>
