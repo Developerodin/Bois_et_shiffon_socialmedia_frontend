@@ -8,7 +8,7 @@ import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
 import { cn } from "@/lib/utils";
-import { CAPTION_LIMITS, CHANNEL_SPEC, CHANNEL_TEXT_MAX, postedLength } from "@/shared";
+import { CAPTION_LIMITS, CHANNEL_SPEC, CHANNEL_TEXT_MAX, counterMaxFor, postedLength, premiumNote } from "@/shared";
 
 /** The text a post is sent with (the post view's `posted`): a Pin also has its title and link, cut as Pinterest takes them. */
 export type Posted = { text: string; title?: string; link?: string | null };
@@ -106,14 +106,16 @@ export function PinTitleOver({ title }: { title?: string }) {
 
 /** How long the posted text is against the channel's limit, and that a format is posted by hand: what the post itself doesn't show. */
 export function PostedCount({ channel, text }: { channel: string; text: string }) {
-  const limit = channel === "PINTEREST_PIN" ? CAPTION_LIMITS.pinDescriptionMax : (CHANNEL_TEXT_MAX as Record<string, number>)[channel];
   const n = postedLength(channel, text);
+  const limit = channel in CHANNEL_TEXT_MAX ? counterMaxFor(channel, n) : undefined;
+  const premium = premiumNote(channel, n);
   return (
     <>
-      <p className={cn("text-xs tabular-nums", limit && n > limit ? "font-medium text-destructive" : "text-muted-foreground")}>
+      <p className={cn("text-xs tabular-nums", limit && n > limit && !premium ? "font-medium text-destructive" : "text-muted-foreground")}>
         {limit ? `${n} / ${limit} characters` : `${n} characters`}
         {channel === "FACEBOOK_POST" && ` · Facebook gets this message and up to ${CHANNEL_SPEC.FACEBOOK_POST.media.max} pictures`}
       </p>
+      {premium && <p className="text-xs text-warning-ink">{premium}</p>}
       {BY_HAND.includes(channel) && <p className="text-xs text-muted-foreground">Posted by hand: copy this text when you post it.</p>}
     </>
   );

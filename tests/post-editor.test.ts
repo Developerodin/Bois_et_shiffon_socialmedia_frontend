@@ -46,6 +46,15 @@ describe("the full-page editor's form, per channel", () => {
     expect(html).toContain("Oak table.\n\n#oak #wood");
   });
 
+  it("X past 280 shows the X Premium note by the field, in no error colour; past 5,000 it is an error", () => {
+    const html = (n: number) => page(post("X_POST", { caption: "x".repeat(n), hashtags: [] }));
+    expect(html(280)).not.toContain("X Premium");
+    expect(html(281)).toMatch(/text-muted-foreground">281\/280</);
+    expect(html(281)).toMatch(/id="ed-premium"[^>]*>Over 280 characters needs X Premium\./);
+    expect(html(5001)).toMatch(/text-destructive">5001\/5000</);
+    expect(html(5001)).not.toContain("X Premium");
+  });
+
   it("the drawer's form is unchanged: no preview, no sticky row, no page note", () => {
     const html = renderToStaticMarkup(createElement(DraftEditor, { url: "/b", item: post("INSTAGRAM_POST"), onSaved: () => {}, onCancel: () => {} }));
     expect(html).not.toContain("As it posts on");

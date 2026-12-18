@@ -140,9 +140,15 @@ describe("what the server refuses whoever approves", () => {
     expect(screen.getByText("The caption is empty. Edit the post first.")).toBeTruthy();
     cleanup();
     // Posted by hand: readiness names no limit, so the posted text is counted as X counts it.
-    person({ requirements: { ...reel, provider: null, needsVideo: false }, posted: { text: "x".repeat(281) } }, { channel: "X_POST", draftBody: body("x".repeat(281)) });
+    const x = (n: number) => person({ requirements: { ...reel, provider: null, needsVideo: false }, posted: { text: "x".repeat(n) } }, { channel: "X_POST", draftBody: body("x".repeat(n)) });
+    x(5001);
     expect(shown("Approve v3")).toBe(true);
-    expect(screen.getByText("The text is over this channel's 280-character limit.")).toBeTruthy();
+    expect(screen.getByText("The text is over this channel's 5000-character limit.")).toBeTruthy();
+    for (const n of [281, 5000]) {
+      cleanup();
+      x(n); // needs X Premium: a note, never a stop
+      expect(shown("Approve v3")).toBe(false);
+    }
   });
   it("leaves Approve on for what can still be fixed after approval, and for another version's reasons", () => {
     person(ready("addPicture", "This channel needs an image"));

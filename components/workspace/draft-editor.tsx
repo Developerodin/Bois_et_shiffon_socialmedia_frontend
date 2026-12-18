@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { captionMaxFor, CHANNEL_SPEC, countedHashtags, hashtagLimitFor, pinTitleOf, postedLength, postText, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, type YouTubePrivacy } from "@/shared";
+import { CHANNEL_SPEC, countedHashtags, counterMaxFor, hashtagLimitFor, pinTitleOf, postedLength, postText, premiumNote, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, type YouTubePrivacy } from "@/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { ClipPreview, ClipUpload, MadeForKids, PRIVACY_LABEL, REEL_UPLOAD_TEXT, tagList } from "@/components/workspace/youtube-post-fields";
 import { FORMAT } from "@/lib/post-card";
@@ -223,8 +223,6 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
 
   // The channel's hashtag limit (CHANNEL_SPEC): Instagram refuses past it, elsewhere the counter only turns red.
   const tagLimit = hashtagLimitFor(ch);
-  // Limits shared with server/content/rules.ts, New post and the publish check (Pinterest's is checked in rules only).
-  const captionMax = captionMaxFor(ch);
   const body: Body = {
     hook,
     caption,
@@ -241,6 +239,9 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   // Hashtags are added under the caption when it posts (server/services/publishing.ts postText), so they count too.
   const tagText = body.hashtags.map((h) => `#${h.replace(/^#*/, "")}`).join(" ");
   const postLength = postedLength(ch, tagText ? `${caption.trim()}\n\n${tagText}` : caption.trim());
+  // Limits shared with server/content/rules.ts, New post and the publish check (Pinterest's is checked in rules only).
+  const captionMax = counterMaxFor(ch, postLength);
+  const premium = premiumNote(ch, postLength);
   const tagCount = countedHashtags(ch, body);
   const ytDirty = !!youtube && JSON.stringify(youtube) !== JSON.stringify({ title: yt?.title ?? "", privacy: yt?.privacy ?? "public", ...(yt?.madeForKids === undefined ? {} : { madeForKids: yt.madeForKids }), tags: yt?.tags ?? [] });
   // Only the fields this form edits, read back the way the form reads them: the saved draft also holds pictures,
@@ -362,8 +363,8 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
 
   const field = "flex flex-col gap-1.5";
   const label = "text-sm font-medium";
-  const count = (n: number, max: number) => (
-    <span className={cn("text-xs tabular-nums", n > max ? "text-destructive" : "text-muted-foreground")}>
+  const count = (n: number, max: number, noted = false) => (
+    <span className={cn("text-xs tabular-nums", n > max && !noted ? "text-destructive" : "text-muted-foreground")}>
       {n}/{max}
     </span>
   );
@@ -473,8 +474,9 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   );
   const captionField = (
     <div className={field}>
-      <span className="flex justify-between"><label htmlFor="ed-caption" className={label}>{ch === "PINTEREST_PIN" || ch === "YOUTUBE_VIDEO" ? "Description" : "Caption"}</label>{count(postLength, captionMax)}</span>
-      <Textarea id="ed-caption" ref={captionRef} value={caption} onChange={(e) => setCaption(e.target.value)} rows={8} {...(page ? invalid("caption") : { "aria-invalid": !caption.trim() && Boolean(error) })} />
+      <span className="flex justify-between"><label htmlFor="ed-caption" className={label}>{ch === "PINTEREST_PIN" || ch === "YOUTUBE_VIDEO" ? "Description" : "Caption"}</label>{count(postLength, captionMax, !!premium)}</span>
+      <Textarea id="ed-caption" ref={captionRef} value={caption} onChange={(e) => setCaption(e.target.value)} rows={8} aria-describedby={premium ? "ed-premium" : undefined} {...(page ? invalid("caption") : { "aria-invalid": !caption.trim() && Boolean(error) })} />
+      {premium && <p id="ed-premium" className="text-xs text-warning-ink">{premium}</p>}
       {fieldError("caption")}
     </div>
   );

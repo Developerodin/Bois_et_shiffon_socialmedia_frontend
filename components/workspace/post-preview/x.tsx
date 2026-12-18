@@ -3,11 +3,11 @@
 import { BarChart2, Bookmark, Heart, MessageCircle, MoreHorizontal, Repeat2, Share } from "lucide-react";
 import { Avatar, Expandable, Linked, PLATFORM_FONT, PostPictures } from "@/components/workspace/post-preview/platform-bits";
 import type { MockProps } from "@/components/workspace/post-preview/types";
-import { CHANNEL_SPEC, postedLength } from "@/shared";
+import { CAPTION_LIMITS, postedLength } from "@/shared";
 import { cn } from "@/lib/utils";
 
-/** Where X folds a post: past its 280-character limit, behind "Show more" (CHANNEL_SPEC X_POST). */
-export const X_FOLD = CHANNEL_SPEC.X_POST.text.max!;
+/** Where X folds a post: past 280 characters, behind "Show more", also for an account with X Premium. */
+export const X_FOLD = CAPTION_LIMITS.xMax;
 
 /**
  * A post on X: the avatar and name (no handle: an X post is posted by hand and we hold no X account, so none is made

@@ -55,13 +55,14 @@ describe("text folds", () => {
     expect(foldText(" ".repeat(300) + "x", 280)).toBeNull();
   });
 
-  it("X folds at its own 280-character limit", () => {
-    expect(X_FOLD).toBe(CHANNEL_SPEC.X_POST.text.max);
+  it("X folds at 280, not at the most a draft takes", () => {
+    expect(X_FOLD).toBe(280);
   });
 
   it("counts X's posted text against its 280; no count on the other channels", () => {
-    expect(textCount("X_POST", "x".repeat(281))).toEqual({ n: 281, max: 280, over: true });
-    expect(textCount("X_POST", "x".repeat(280))).toEqual({ n: 280, max: 280, over: false });
+    expect(textCount("X_POST", "x".repeat(281))).toEqual({ n: 281, max: 280, over: false, note: "Over 280 characters needs X Premium." });
+    expect(textCount("X_POST", "x".repeat(280))).toEqual({ n: 280, max: 280, over: false, note: null });
+    expect(textCount("X_POST", "x".repeat(5001))).toEqual({ n: 5001, max: 5000, over: true, note: null });
     for (const channel of ["THREADS_POST", "LINKEDIN_POST", "INSTAGRAM_POST", "INSTAGRAM_STORY", "YOUTUBE_VIDEO"]) expect(textCount(channel, "hi"), channel).toBeNull();
   });
 });

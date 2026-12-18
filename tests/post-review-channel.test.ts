@@ -33,7 +33,18 @@ describe("the channel preview", () => {
     const long = renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "PINTEREST_PIN", posted: { text: "d".repeat(501), title: "t".repeat(101), link: null } }));
     expect(long).toMatch(/text-destructive[^>]*>Title: 101 \/ 100 characters/);
     expect(long).toMatch(/text-destructive[^>]*>501 \/ 500 characters/);
-    expect(renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "X_POST", posted: { text: "x".repeat(281) } }))).toMatch(/text-destructive[^>]*>281 \/ 280 characters/);
+  });
+  it("X: past 280 is a note about X Premium, only past 5,000 is over", () => {
+    const x = (n: number) => renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "X_POST", posted: { text: "x".repeat(n) } }));
+    expect(x(280)).toContain("280 / 280 characters");
+    expect(x(280)).not.toContain("X Premium");
+    for (const n of [281, 5000]) {
+      expect(x(n)).toContain(`${n} / 280 characters`);
+      expect(x(n)).toContain("Over 280 characters needs X Premium.");
+      expect(x(n)).not.toContain("text-destructive");
+    }
+    expect(x(5001)).toMatch(/text-destructive[^>]*>5001 \/ 5000 characters/);
+    expect(x(5001)).not.toContain("X Premium");
   });
   it("LinkedIn and X say they are posted by hand; Facebook says what it takes", () => {
     expect(renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "LINKEDIN_POST", posted: { text: "hi" } }))).toContain("Posted by hand");

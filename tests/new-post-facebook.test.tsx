@@ -65,6 +65,28 @@ describe("New post: several pictures on Facebook", () => {
     }
   });
 
+  it("X past 280: a note and Create still on; past 5,000 it stops. A link counts 23, and Threads has no such note", () => {
+    open();
+    fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "X_POST" } });
+    const type = (value: string) => fireEvent.change(screen.getByLabelText("Text"), { target: { value } });
+    const off = () => (screen.getByRole("button", { name: "Create post" }) as HTMLButtonElement).disabled;
+    const premium = () => screen.queryByText("Over 280 characters needs X Premium.");
+    type(`${"a".repeat(256)} https://example.com/${"b".repeat(60)}`);
+    expect([screen.getByText("280/280").className.includes("text-destructive"), premium(), off()]).toEqual([false, null, false]);
+    for (const n of [281, 5000]) {
+      type("a".repeat(n));
+      expect(screen.getByText(`${n}/280`).className).not.toContain("text-destructive");
+      expect([!!premium(), off()]).toEqual([true, false]);
+    }
+    type("a".repeat(5001));
+    expect(screen.getByText("5001/5000").className).toContain("text-destructive");
+    expect([premium(), off()]).toEqual([null, true]);
+    type("a".repeat(501));
+    fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "THREADS_POST" } });
+    expect(screen.getByText("501/500").className).toContain("text-destructive");
+    expect([premium(), off()]).toEqual([null, true]);
+  });
+
   it("too many for the next channel: says so, and nothing is sent", () => {
     open();
     const channel = screen.getByLabelText("Channel");

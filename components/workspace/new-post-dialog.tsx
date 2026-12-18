@@ -19,7 +19,7 @@ import { instantOf, wallIn } from "@/lib/zoned-time";
 import { useBrandZone } from "@/components/shell/brand-zone";
 import { DateTimeField, wallProblem } from "@/components/workspace/post-date-field";
 import { cn } from "@/lib/utils";
-import { CAPTION_LIMITS, CONTENT_GOALS, CONTENT_GOAL_LABELS, captionMaxFor, postedLength, writtenPostProblem, type ContentGoal, type LibraryPhoto } from "@/shared";
+import { CAPTION_LIMITS, CONTENT_GOALS, CONTENT_GOAL_LABELS, counterMaxFor, postedLength, premiumNote, writtenPostProblem, type ContentGoal, type LibraryPhoto } from "@/shared";
 
 const DIRECTION_MAX = 2000;
 
@@ -103,7 +103,9 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const written = targets[0] ?? null;
   const pin = choice.channel === "PINTEREST_PIN";
   const photo = photos[0] ?? null;
-  const textMax = captionMaxFor(written ?? choice.channel);
+  const textLength = postedLength(choice.channel, text.trim());
+  const textMax = counterMaxFor(written ?? choice.channel, textLength);
+  const premium = premiumNote(choice.channel, textLength);
   // The server's own check (shared/content-limits.ts): what still stops the post, said under the form.
   const yt = choice.kind === "youtube";
   const isReel = choice.kind === "reel";
@@ -150,8 +152,8 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     }
   }
 
-  const count = (n: number, max: number, id: string) => (
-    <span id={id} className={cn("text-xs font-normal tabular-nums", n > max ? "text-destructive" : "text-muted-foreground")}>
+  const count = (n: number, max: number, id: string, noted = false) => (
+    <span id={id} className={cn("text-xs font-normal tabular-nums", n > max && !noted ? "text-destructive" : "text-muted-foreground")}>
       {n}/{max}
     </span>
   );
@@ -250,9 +252,10 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 <div className="flex flex-col gap-1.5 text-sm font-medium">
                   <span className="flex justify-between">
                     <label htmlFor="new-post-text">{pin ? "Description" : "Text"}</label>
-                    {count(postedLength(choice.channel, text.trim()), textMax, "text-count")}
+                    {count(textLength, textMax, "text-count", !!premium)}
                   </span>
-                  <Textarea id="new-post-text" value={text} onChange={(e) => setText(e.target.value)} rows={6} aria-describedby="text-count" />
+                  <Textarea id="new-post-text" value={text} onChange={(e) => setText(e.target.value)} rows={6} aria-describedby={premium ? "text-count text-premium" : "text-count"} />
+                  {premium && <p id="text-premium" className="text-xs font-normal text-warning-ink">{premium}</p>}
                 </div>
                 {pin && (
                   <div className="flex flex-col gap-1.5 text-sm font-medium">

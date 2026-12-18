@@ -29,7 +29,7 @@ import { QualityCheck } from "@/components/workspace/quality-check";
 import { CHANNEL_LABEL, channelIcon, STATUS_LABEL } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
-import { CHANNEL_SPEC, postedLength, type SpecChannel } from "@/shared";
+import { CHANNEL_SPEC, counterMaxFor, postedLength, premiumNote, type SpecChannel } from "@/shared";
 
 const DEVICES: { id: Device; label: string }[] = [{ id: "mobile", label: "Mobile" }, { id: "desktop", label: "Desktop" }, { id: "expanded", label: "Expanded" }];
 const deviceOf = (raw: string | null): Device => DEVICES.find((d) => d.id === raw)?.id ?? "mobile";
@@ -259,14 +259,15 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
 const COUNTED: readonly string[] = ["X_POST"];
 
 /**
- * The posted text's length against the channel's limit (CHANNEL_SPEC text.max), as the drawer counts it, on the
- * channels in COUNTED; null elsewhere (readiness already says when text is over a limit).
+ * The posted text's length against the channel's limit (counterMaxFor), as the drawer counts it, on the channels in
+ * COUNTED; null elsewhere (readiness already says when text is over a limit). `note`: over X's 280, which isn't an error.
  */
-export function textCount(channel: string, text: string): { n: number; max: number; over: boolean } | null {
-  const max = CHANNEL_SPEC[channel as SpecChannel]?.text.max;
-  if (!max || !COUNTED.includes(channel)) return null;
+export function textCount(channel: string, text: string): { n: number; max: number; over: boolean; note: string | null } | null {
+  if (!COUNTED.includes(channel)) return null;
   const n = postedLength(channel, text);
-  return { n, max, over: n > max };
+  const max = counterMaxFor(channel, n);
+  const note = premiumNote(channel, n);
+  return { n, max, over: n > max && !note, note };
 }
 
 type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
@@ -447,7 +448,7 @@ function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; 
           {saved && !saved.latest && <span className="block text-xs text-muted-foreground">Not what publishes: v{data.versions[0]?.version} is the latest draft.</span>}
         </Row>
         <Row icon={ImageIcon} term="Media"><span className="inline-block first-letter:uppercase">{mediaText(view)}</span></Row>
-        {count && <Row icon={Type} term="Text"><span className={cn("tabular-nums", count.over && "font-medium text-destructive")}>{count.n} / {count.max} characters</span></Row>}
+        {count && <Row icon={Type} term="Text"><span className={cn("tabular-nums", count.over && "font-medium text-destructive")}>{count.n} / {count.max} characters</span>{count.note && <span className="block text-xs text-warning-ink">{count.note}</span>}</Row>}
         {byHand && <Row icon={Hand} term="Posting">By hand: nothing goes out on its own. Copy the text and download the picture when you post it.</Row>}
         <Row icon={blocked ? Ban : Send} term="Publishing">
           {!r ? <span className="text-muted-foreground">Judged on the latest draft only.</span> : publishing}
