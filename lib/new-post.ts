@@ -21,7 +21,7 @@ const choice = (channel: string, kind: ComposeKind): ComposeChoice => ({ channel
 /** Every choice, in the order the dialog lists them. */
 export const COMPOSE_CHOICES: readonly ComposeChoice[] = [
   ...AI_POST_CHANNELS.map((c) => choice(c, "ai")),
-  { channel: WRITTEN, label: "Write it yourself, for one or more channels", kind: "written" },
+  { channel: WRITTEN, label: `Write it yourself (${POST_TICKS.map((t) => PLATFORM_LABEL[t]).join(", ")})`, kind: "written" },
   choice(REEL_POST_CHANNEL, "reel"),
   choice("INSTAGRAM_STORY", "story"),
   ...VIDEO_POST_CHANNELS.map((c) => choice(c, "youtube")),
@@ -53,16 +53,17 @@ export const EMPTY_PIN: PinDraft = { title: "", link: "", board: null };
 
 /**
  * What a channel has of its own. `text`: its own version (absent: it follows the shared text). `before`: its own text
- * before Shorten, for Undo (null: it followed the shared one). `keys`: which of the pictures it keeps (absent: all).
+ * before Shorten, for Undo (null: it followed the shared one). `off`: the pictures taken off it (absent: none). Those,
+ * not the ones kept, so a picture added or swapped later goes to every channel (owner, 2026-12-18).
  */
-export type OwnDraft = { text?: string; before?: string | null; keys?: readonly string[] };
+export type OwnDraft = { text?: string; before?: string | null; off?: readonly string[] };
 export type WrittenDraft = { text: string; /** The pictures' keys, in posting order. */ photos: readonly string[]; own: Partial<Record<PostTick, OwnDraft>>; pin: PinDraft };
 export const emptyWritten = (): WrittenDraft => ({ text: "", photos: [], own: {}, pin: EMPTY_PIN });
 
 export const textFor = (d: WrittenDraft, t: PostTick): string => d.own[t]?.text ?? d.text;
 export function keysFor(d: WrittenDraft, t: PostTick): readonly string[] {
-  const keep = d.own[t]?.keys;
-  return keep ? d.photos.filter((k) => keep.includes(k)) : d.photos;
+  const off = d.own[t]?.off;
+  return off ? d.photos.filter((k) => !off.includes(k)) : d.photos;
 }
 export const channelFor = (d: WrittenDraft, t: PostTick): WrittenPostChannel => channelForTick(t, keysFor(d, t).length);
 /** The most pictures a post on the channel takes (Instagram's: a carousel's). */
@@ -74,12 +75,29 @@ const withOwn = (d: WrittenDraft, t: PostTick, own: OwnDraft): WrittenDraft => (
 /** Typed in a channel's own field: from now on it no longer follows the shared text. */
 export const editOwn = (d: WrittenDraft, t: PostTick, text: string): WrittenDraft => withOwn(d, t, { ...d.own[t], text });
 /** Back to the shared text. */
-export const followShared = (d: WrittenDraft, t: PostTick): WrittenDraft => withOwn(d, t, { keys: d.own[t]?.keys });
+export const followShared = (d: WrittenDraft, t: PostTick): WrittenDraft => withOwn(d, t, { off: d.own[t]?.off });
 export const takeShortened = (d: WrittenDraft, t: PostTick, text: string): WrittenDraft => withOwn(d, t, { ...d.own[t], text, before: d.own[t]?.text ?? null });
-export const undoShortened = (d: WrittenDraft, t: PostTick): WrittenDraft => withOwn(d, t, { keys: d.own[t]?.keys, text: d.own[t]?.before ?? undefined });
-export const keepPictures = (d: WrittenDraft, t: PostTick, keys: readonly string[] | undefined): WrittenDraft => withOwn(d, t, { ...d.own[t], keys });
+export const undoShortened = (d: WrittenDraft, t: PostTick): WrittenDraft => withOwn(d, t, { off: d.own[t]?.off, text: d.own[t]?.before ?? undefined });
+/** The channel keeps these of the pictures (undefined: all of them). */
+export function keepPictures(d: WrittenDraft, t: PostTick, keys: readonly string[] = d.photos): WrittenDraft {
+  const off = d.photos.filter((k) => !keys.includes(k));
+  return withOwn(d, t, { ...d.own[t], off: off.length ? off : undefined });
+}
+/** The post's pictures changed. One removed from the post is forgotten everywhere: added again, it is a new picture. */
+export const withPhotos = (d: WrittenDraft, photos: readonly string[]): WrittenDraft => ({
+  ...d, photos,
+  own: Object.fromEntries(Object.entries(d.own).map(([t, own]) => {
+    const off = own.off?.filter((k) => photos.includes(k));
+    return [t, { ...own, off: off?.length ? off : undefined }];
+  })),
+});
+/** Said wherever the post is saved, not only on the channel's tab: these would go out without any of the post's pictures. Null when none does. */
+export function noPicturesNote(d: WrittenDraft, ticks: readonly PostTick[]): string | null {
+  const bare = ticks.filter((t) => d.photos.length > 0 && !keysFor(d, t).length && CHANNEL_IMAGES[channelFor(d, t)][0] === 0);
+  return bare.length ? `No picture goes to ${ticksText(bare)}: all of them were taken off there.` : null;
+}
 /** The channel can't take all the pictures, or a choice was made: its tab asks which to keep. Nothing is left out by itself. */
-export const asksPictures = (d: WrittenDraft, t: PostTick): boolean => !!d.own[t]?.keys || d.photos.length > mostPictures(t) || d.photos.some((k) => pictureRefusal(t, k));
+export const asksPictures = (d: WrittenDraft, t: PostTick): boolean => !!d.own[t]?.off || d.photos.length > mostPictures(t) || d.photos.some((k) => pictureRefusal(t, k));
 
 /** Shorten is offered: past the channel's length (on X its 280, though more may be saved), and no more than the server reads. */
 export function canShorten(channel: string, text: string): boolean {
@@ -109,13 +127,35 @@ const content = (d: WrittenDraft, t: PostTick) => ({
   photoKeys: [...keysFor(d, t)],
 });
 export const addChannelBody = (d: WrittenDraft, t: PostTick) => ({ action: "addChannel" as const, tick: t, ...content(d, t) });
+/** A channel would be sent the same from both: what was said about its last try still holds. */
+export const sameContent = (a: WrittenDraft, b: WrittenDraft, t: PostTick): boolean => JSON.stringify(content(a, t)) === JSON.stringify(content(b, t));
 
 /** A channel's saved post. `differs`: the server had it already, so what was typed since isn't in it. */
 export type SavedPost = { id: string; differs: boolean };
 export type Saved = Partial<Record<PostTick, SavedPost>>;
+/** The channels sent without a clear answer, with what was sent: the server may have saved them. */
+export type Unsure = Partial<Record<PostTick, string>>;
 /** Fixed for one opening of the dialog, so a retry finds the posts already made: a request id per channel, and the group's id. */
 export type SaveIds = { group: string; request: Record<PostTick, string> };
 export const newSaveIds = (): SaveIds => ({ group: crypto.randomUUID(), request: Object.fromEntries(POST_TICKS.map((t) => [t, crypto.randomUUID()])) as Record<PostTick, string> });
+
+/** The ticked channels by what is known of their posts. */
+export const standings = (ticks: readonly PostTick[], saved: Saved, unsure: Unsure) => ({
+  done: ticks.filter((t) => saved[t]),
+  maybe: ticks.filter((t) => !saved[t] && t in unsure),
+  not: ticks.filter((t) => !saved[t] && !(t in unsure)),
+});
+
+/** New post closed before every channel was saved: what is, what may be and what isn't. Null when nothing was saved or left open. */
+export function closingNote(ticks: readonly PostTick[], saved: Saved, unsure: Unsure): { title: string; detail: string } | null {
+  const { done, maybe, not } = standings(ticks, saved, unsure);
+  if (!done.length && !maybe.length) return null;
+  const known = [done.length && `saved on ${ticksText(done)}`, not.length && `not on ${ticksText(not)}`].filter(Boolean).join(", ");
+  return {
+    title: [maybe.length && `${ticksText(maybe)} may have been saved`, known && known[0]!.toUpperCase() + known.slice(1)].filter(Boolean).join(". "),
+    detail: [maybe.length && `Check the calendar for ${ticksText(maybe)} before you write it again.`, done.length && not.length && "To add the rest, open the saved post and press Edit, then Add channel."].filter(Boolean).join(" "),
+  };
+}
 
 /**
  * Saves a post per ticked channel, one after another: the first with the group's id, the others added to it. `saved`
@@ -125,7 +165,7 @@ export const newSaveIds = (): SaveIds => ({ group: crypto.randomUUID(), request:
  * made twice, and one changed since is told apart (`differs`).
  */
 export async function saveChannels({ draft, ticks, saved, ids, unsure, scheduledFor, post }: {
-  draft: WrittenDraft; ticks: readonly PostTick[]; saved: Saved; ids: SaveIds; unsure: Partial<Record<PostTick, string>>; scheduledFor?: string;
+  draft: WrittenDraft; ticks: readonly PostTick[]; saved: Saved; ids: SaveIds; unsure: Unsure; scheduledFor?: string;
   /** Sends to the brand's content (no id) or to a post. */
   post: (id: string | null, body: object) => Promise<{ id: string; repeated?: boolean }>;
 }): Promise<{ saved: Saved; failed: Partial<Record<PostTick, string>> }> {

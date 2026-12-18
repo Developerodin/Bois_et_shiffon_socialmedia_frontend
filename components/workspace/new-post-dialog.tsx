@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { calendarHref } from "@/lib/calendar-filter";
-import { composeChoices, emptyWritten, newSaveIds, saveChannels, startTicks, ticksText, tickProblem, type Saved, type SaveIds, type WrittenDraft } from "@/lib/new-post";
+import { closingNote, composeChoices, emptyWritten, newSaveIds, noPicturesNote, sameContent, saveChannels, standings, startTicks, ticksText, tickProblem, withPhotos, type Saved, type SaveIds, type Unsure, type WrittenDraft } from "@/lib/new-post";
 import { PLATFORM_LABEL } from "@/lib/platform-filter";
 import { toast } from "@/components/ui/toast";
 import { emptyReelDraft, ReelPostFields, reelBody, reelDraftProblem, type ReelDraft } from "@/components/workspace/reel-post-fields";
@@ -62,7 +62,14 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const [failed, setFailed] = useState<Partial<Record<PostTick, string>>>({});
   const [shortening, setShortening] = useState(false);
   const ids = useRef<SaveIds | null>(null);
-  const unsure = useRef<Partial<Record<PostTick, string>>>({});
+  const [unsure, setUnsure] = useState<Unsure>({});
+  // Where keyboard focus goes once a save that keeps the dialog open has ended: the pressed button was disabled meanwhile.
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    if (busy || !focusNext.current) return;
+    document.getElementById(focusNext.current)?.focus();
+    focusNext.current = null;
+  });
   const [youtube, setYouTube] = useState<YouTubeDraft>(emptyYouTubeDraft);
   const [reel, setReel] = useState<ReelDraft>(emptyReelDraft);
   const [uploading, setUploading] = useState(false);
@@ -91,7 +98,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setFailed({});
     setShortening(false);
     ids.current = newSaveIds();
-    unsure.current = {};
+    setUnsure({});
     setYouTube(emptyYouTubeDraft());
     setReel(emptyReelDraft());
     setWhen(at ? rezone(at, atZone ?? zone, zone) : "");
@@ -113,8 +120,22 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const several = own && ticks.length > 1;
   // The pictures are kept once, with their links, for every kind of post.
   const draft: WrittenDraft = { ...written, photos: photos.map((p) => p.key) };
+  const { done, maybe, not } = standings(ticks, saved, unsure);
   const left = ticks.filter((t) => !saved[t]);
-  const partly = own && Object.keys(saved).length > 0;
+  const partly = own && done.length > 0;
+  /** Sent at least once with something saved, or perhaps. */
+  const tried = partly || (own && maybe.length > 0);
+  const bare = own ? noPicturesNote(draft, left) : null;
+  const ownError = ticks.flatMap((t) => (failed[t] ? [several ? `${PLATFORM_LABEL[t]}: ${failed[t]}` : failed[t]] : [])).join(" ");
+  const changeDraft = (next: WrittenDraft) => {
+    setWritten(next);
+    // What was said about a channel goes once what it would be sent changes.
+    setFailed((f) => Object.fromEntries(Object.entries(f).filter(([t]) => sameContent(draft, next, t as PostTick))));
+  };
+  const changePhotos = (next: LibraryPhoto[]) => {
+    setPhotos(next);
+    changeDraft(withPhotos(draft, next.map((p) => p.key)));
+  };
   const photo = photos[0] ?? null;
   // The server's own check (shared/content-limits.ts): what still stops the post, said under the form.
   const yt = choice.kind === "youtube";
@@ -150,10 +171,8 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   /** Closed by the person: what is saved stays, and is told apart from what isn't. */
   function close() {
     if (partly && !left.length) return finish(saved);
-    if (partly) {
-      const done = ticks.filter((t) => saved[t]);
-      toast({ title: `Saved on ${ticksText(done)}, not on ${ticksText(left)}`, detail: "To add the rest, open the saved post and press Edit, then Add channel.", href: calendarHref({}, saved[done[0]!]!.id), tone: "warning" });
-    }
+    const note = own && closingNote(ticks, saved, unsure);
+    if (note) toast({ ...note, href: calendarHref({}, done[0] && saved[done[0]]!.id), tone: "warning" });
     change(false);
   }
 
@@ -161,18 +180,20 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setBusy(true);
     setError("");
     setFailed({});
+    const sent: Unsure = { ...unsure };
     const r = await saveChannels({
-      draft, ticks, saved, ids: ids.current!, unsure: unsure.current, scheduledFor: whenAt?.toISOString(),
+      draft, ticks, saved, ids: ids.current!, unsure: sent, scheduledFor: whenAt?.toISOString(),
       post: (id, body) => request(id ? `${base}/content/${encodeURIComponent(id)}` : `${base}/content`, { method: "POST", body: JSON.stringify(body) }),
     });
     setBusy(false);
     // Anything to tell keeps the dialog open: a channel that failed, or one whose post may lack the last changes.
     if (ticks.every((t) => r.saved[t] && !r.saved[t].differs)) return finish(r.saved);
     setSaved(r.saved);
+    setUnsure(sent);
     setFailed(r.failed);
     const look = ticks.find((t) => r.failed[t]);
     if (look) setTab(look);
-    setError(ticks.flatMap((t) => (r.failed[t] ? [ticks.length > 1 ? `${PLATFORM_LABEL[t]}: ${r.failed[t]}` : r.failed[t]] : [])).join(" "));
+    focusNext.current = look && several ? `new-post-tab-${look}` : "new-post-submit";
   }
 
   async function submit() {
@@ -239,7 +260,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 Channel
                 <select
                   value={choice.channel}
-                  disabled={uploading || busy || shortening || partly}
+                  disabled={uploading || busy || shortening || tried}
                   onChange={(e) => {
                     setChannel(e.target.value);
                     // New post's request ids are shared across channels: a new channel is a new request, never a retry.
@@ -275,35 +296,36 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
             {yt && <YouTubePostFields base={base} value={youtube} onChange={setYouTube} reelsOn={reelsOn} onBusy={setUploading} />}
             {own && (
               <WrittenPostFields
-                base={base} workspaceId={workspaceId} brandId={brandId} ticks={ticks} onTicks={(next) => { setTicks(next); setError(""); }} draft={draft} onDraft={setWritten} photos={photos} onPhotos={setPhotos}
-                tab={tab} onTab={setTab} saved={saved} failed={failed} pins={pins} disabled={busy || shortening} onBusy={setShortening}
+                base={base} workspaceId={workspaceId} brandId={brandId} ticks={ticks} onTicks={setTicks} draft={draft} onDraft={changeDraft} photos={photos} onPhotos={changePhotos}
+                tab={tab} onTab={setTab} saved={saved} unsure={unsure} failed={failed} pins={pins} disabled={busy || shortening} onBusy={setShortening}
               />
             )}
             {creates && (
               <div className="flex flex-col gap-1">
                 <DateTimeField label="Date and time (optional)" value={when} min={wallIn(new Date(), zone)} onChange={setWhen} zone={zone} viewer={bz.viewer} disabled={busy || partly} />
-                <p className="text-xs text-muted-foreground">{partly ? "The posts still to save get the date of the saved ones." : when ? "You can change it later on the post." : "Empty: the post goes to No date. You can set a date later."}</p>
+                <p className="text-xs text-muted-foreground">{partly && left.length && whenAt ? (whenAt.getTime() > Date.now() ? "The posts still to save get the date of the saved ones." : "This time has passed, so the posts still to save go to No date. You can set a date later.") : when ? "You can change it later on the post." : "Empty: the post goes to No date. You can set a date later."}</p>
               </div>
             )}
             {creates && problem && <p id="new-post-problem" className="text-xs text-muted-foreground">{problem}</p>}
-            {partly && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">Saved: {ticksText(ticks.filter((t) => saved[t]))}.{left.length ? ` Not saved yet: ${ticksText(left)}. Closing keeps the saved ${ticks.length - left.length > 1 ? "posts" : "post"}.` : ""}{ticks.some((t) => saved[t]?.differs) ? ` ${ticksText(ticks.filter((t) => saved[t]?.differs))} already had its post, so what you changed since may not be in it: open it to check.` : ""}</p>}
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {bare && <p role="status" className="text-xs text-warning-ink">{bare}</p>}
+            {tried && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">{partly && `Saved: ${ticksText(done)}.`}{partly && not.length ? ` Not saved yet: ${ticksText(not)}.` : ""}{maybe.length ? ` ${ticksText(maybe)} may have been saved: press Try again, or check the calendar.` : ""}{partly && left.length ? ` Closing keeps the saved ${done.length > 1 ? "posts" : "post"}.` : ""}{ticks.some((t) => saved[t]?.differs) ? ` ${ticksText(ticks.filter((t) => saved[t]?.differs))} already had its post, so what you changed since may not be in it: open it to check.` : ""}</p>}
+            {(own ? ownError : error) && <p role="alert" className="text-sm text-destructive">{own ? ownError : error}</p>}
             {creates && <p className="text-sm text-muted-foreground">Cost: included in your plan</p>}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy || uploading} onClick={close}>
-              {creates && !partly ? "Cancel" : "Close"}
+              {creates && !tried ? "Cancel" : "Close"}
             </Button>
             {creates && (
-              <Button type="button" disabled={!!problem || busy || shortening} aria-describedby={problem ? "new-post-problem" : undefined} onClick={() => void submit()}>
+              <Button id="new-post-submit" type="button" disabled={!!problem || busy || shortening} aria-describedby={problem ? "new-post-problem" : undefined} onClick={() => void submit()}>
                 {busy && <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
-                {choice.kind === "ai" ? (busy ? "Drafting…" : "Draft post") : busy ? "Saving…" : partly ? (left.length ? "Try again" : "Done") : several ? `Create ${ticks.length} posts` : "Create post"}
+                {choice.kind === "ai" ? (busy ? "Drafting…" : "Draft post") : busy ? "Saving…" : tried ? (left.length ? "Try again" : "Done") : several ? `Create ${ticks.length} posts` : "Create post"}
               </Button>
             )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <LibraryPicker workspaceId={workspaceId} brandId={brandId} open={picking} onOpenChange={setPicking} selectedKey={photo?.key ?? null} canUpload title="Choose the product photo" onUse={(p) => setPhotos([p, ...photos.slice(1).filter((x) => x.key !== p.key)])} />
+      <LibraryPicker workspaceId={workspaceId} brandId={brandId} open={picking} onOpenChange={setPicking} selectedKey={photo?.key ?? null} canUpload title="Choose the product photo" onUse={(p) => changePhotos([p, ...photos.slice(1).filter((x) => x.key !== p.key)])} />
     </>
   );
 }

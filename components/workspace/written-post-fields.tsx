@@ -13,7 +13,7 @@ import { PictureChoice } from "@/components/workspace/picture-choice";
 import { PinFields, usePinAccounts } from "@/components/workspace/pin-fields";
 import { MediaManager } from "@/components/workspace/post-editor/media-manager";
 import { calendarHref } from "@/lib/calendar-filter";
-import { asksPictures, channelFor, editOwn, followShared, keepPictures, keysFor, textFor, tickProblem, undoShortened, takeShortened, type PinAccounts, type Saved, type WrittenDraft } from "@/lib/new-post";
+import { asksPictures, channelFor, editOwn, followShared, keepPictures, keysFor, textFor, tickProblem, undoShortened, takeShortened, type PinAccounts, type Saved, type Unsure, type WrittenDraft } from "@/lib/new-post";
 import { PLATFORM_LABEL } from "@/lib/platform-filter";
 import { channelIcon } from "@/lib/post-labels";
 import { postedByHand, type ChannelSummary } from "@/lib/social-channels";
@@ -104,10 +104,20 @@ export function ChannelFields({ base, tick: t, mode, id, draft, onDraft, photos,
           </span>
         ))}
       </ChannelText>
-      {(mode === "alone" ? own?.keys : asksPictures(draft, t)) && (
+      {(mode === "alone" ? own?.off : asksPictures(draft, t)) && (
         <div className="flex flex-col items-start gap-2">
           <PictureChoice tick={t} pictures={photos} keys={keysFor(draft, t)} onChange={(keys) => onDraft(keepPictures(draft, t, keys))} />
-          {own?.keys && <Button type="button" size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => onDraft(keepPictures(draft, t, undefined))}>Use all the pictures</Button>}
+          {own?.off && (
+            <Button type="button" size="sm" variant="ghost" className="pointer-coarse:min-h-11"
+              onClick={() => {
+                onDraft(keepPictures(draft, t));
+                // The button goes, and the choice may too.
+                document.getElementById(id)?.focus();
+              }}
+            >
+              Use all the pictures
+            </Button>
+          )}
         </div>
       )}
       {problem && <p className="text-xs text-destructive">{problem}</p>}
@@ -118,16 +128,17 @@ export function ChannelFields({ base, tick: t, mode, id, draft, onDraft, photos,
 /**
  * New post's own words: the ticked channels, one text with its pictures, and, with two or more, a tab for what each
  * channel has of its own. With one channel there is only its text, as a post for that channel has always been written.
- * A saved channel is locked: only its post changes it now. `onBusy`: a text is being shortened, so nothing else may change.
+ * A saved channel is locked: only its post changes it now. One that may have been saved can't be unticked: its post would
+ * be there and nobody told. `onBusy`: a text is being shortened, so nothing else may change.
  */
-export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, draft, onDraft, photos, onPhotos, tab, onTab, saved, failed, pins, disabled, onBusy }: {
+export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, draft, onDraft, photos, onPhotos, tab, onTab, saved, unsure, failed, pins, disabled, onBusy }: {
   base: string; workspaceId: string; brandId: string;
   ticks: readonly PostTick[]; onTicks: (ticks: PostTick[]) => void;
   draft: WrittenDraft; onDraft: (d: WrittenDraft) => void;
   /** The pictures with their signed links, in posting order (draft.photos holds their keys). */
   photos: readonly LibraryPhoto[]; onPhotos: (photos: LibraryPhoto[]) => void;
   tab: PostTick | null; onTab: (t: PostTick) => void;
-  saved: Saved; failed: Partial<Record<PostTick, string>>;
+  saved: Saved; unsure: Unsure; failed: Partial<Record<PostTick, string>>;
   pins: Pins;
   disabled: boolean; onBusy: (busy: boolean) => void;
 }) {
@@ -164,7 +175,7 @@ export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, 
       channel={only ? channelForTick(only, 0) : "FACEBOOK_POST"} most={only === "instagram" ? CHANNEL_SPEC.INSTAGRAM_CAROUSEL.media.max : undefined} quiet
       keys={photos.map((p) => p.key)} previews={Object.fromEntries(photos.map((p) => [p.key, p.url]))} workspaceId={workspaceId} brandId={brandId}
       note={ticks.includes("instagram") ? <p className="text-xs text-muted-foreground">1 to 10 pictures, in the order shown here. With 2 or more, Instagram gets a carousel.</p> : photos.length || only === "pinterest" ? null : <p className="text-xs text-muted-foreground">Optional. Pictures are posted in the order shown here.</p>}
-      onChange={(keys, op) => onPhotos(keys.map((key) => [...photos, ...((op.kind === "add" && op.photos) || [])].find((p) => p.key === key) ?? { key, url: "", title: "", kind: null }))}
+      locked={disabled} onChange={(keys, op) => onPhotos(keys.map((key) => [...photos, ...((op.kind === "add" && op.photos) || [])].find((p) => p.key === key) ?? { key, url: "", title: "", kind: null }))}
     />
   );
 
@@ -176,8 +187,8 @@ export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, 
           {POST_TICKS.map((t) => {
             const Icon = channelIcon(channelForTick(t, 0));
             return (
-              // A saved channel can't be unticked here: its post is made.
-              <fieldset key={t} disabled={!!saved[t]} className="contents">
+              // A saved channel can't be unticked here: its post is made, or may be.
+              <fieldset key={t} disabled={!!saved[t] || (t in unsure && ticks.includes(t))} className="contents">
                 <ToggleChip checked={ticks.includes(t)} onChange={() => toggle(t)}>
                   <Icon aria-hidden className="size-4" />
                   {PLATFORM_LABEL[t]}
@@ -206,6 +217,8 @@ export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, 
                   {PLATFORM_LABEL[t]}
                   {saved[t] ? (
                     <><Check aria-hidden className="size-3.5" /><span className="sr-only">, saved</span></>
+                  ) : t in unsure ? (
+                    <><span aria-hidden className="size-1.5 rounded-full bg-destructive" /><span className="sr-only">, may have been saved</span></>
                   ) : failed[t] || (textFor(draft, t).trim() && tickProblem(draft, t)) ? (
                     <><span aria-hidden className="size-1.5 rounded-full bg-destructive" /><span className="sr-only">, needs a change</span></>
                   ) : null}
@@ -215,7 +228,7 @@ export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, 
           />
           <div role="tabpanel" id={`new-post-panel-${current}`} aria-labelledby={`new-post-tab-${current}`} className="flex flex-col gap-4">
             {saved[current] ? savedPanel(current) : fields(current)}
-            {failed[current] && <p className="text-sm text-destructive">Not saved: {failed[current]}</p>}
+            {failed[current] && <p className="text-sm text-destructive">{current in unsure ? "It may have been saved" : "Not saved"}: {failed[current]}</p>}
           </div>
         </div>
       )}

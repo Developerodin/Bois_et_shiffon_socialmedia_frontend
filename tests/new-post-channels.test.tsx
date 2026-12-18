@@ -169,7 +169,110 @@ describe("a channel's tab", () => {
   });
 });
 
+describe("pictures after a choice", () => {
+  it("one added later reaches the channel; all taken off is said on the form, whatever tab is open", async () => {
+    open("Facebook", "X");
+    shared("Oak.");
+    for (let i = 0; i < 5; i++) add();
+    tab("X");
+    const boxes = () => within(screen.getByRole("tabpanel")).getAllByRole("checkbox");
+    for (const n of [1, 2, 3, 4]) fireEvent.click(boxes()[n]!);
+    fireEvent.click(button("Remove picture 1"));
+    tab("Facebook");
+    expect(screen.getByText("No picture goes to X: all of them were taken off there.")).toBeTruthy();
+    add();
+    expect(screen.queryByText(/No picture goes to X/)).toBeNull();
+    fireEvent.click(button("Create 2 posts"));
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(saves()[1]!.body!.photoKeys).toEqual(["w/b/6.jpg"]);
+  });
+
+  it("Use all the pictures brings them back, and focus stays in the form", () => {
+    open("Facebook", "Instagram");
+    add(); add("png");
+    tab("Instagram");
+    const png = () => within(screen.getByRole("tabpanel")).getAllByRole("checkbox")[1] as HTMLInputElement;
+    fireEvent.click(png());
+    expect([png().checked, png().disabled]).toEqual([false, true]); // refused: it can't be ticked again
+    fireEvent.click(button("Use all the pictures"));
+    expect(png().checked).toBe(true);
+    expect(document.activeElement).toBe(screen.getByLabelText("Text on Instagram"));
+  });
+});
+
+describe("a second post", () => {
+  it("opened again after one was made: new ids, nothing left of the first", async () => {
+    const dialog = (o: boolean) => <NewPostDialog base={BASE} canCreate open={o} onOpenChange={changed} onCreated={created} filter="FACEBOOK_POST" />;
+    const { rerender } = render(dialog(true));
+    // A failed try first, so there is something left to forget.
+    answer = () => { throw new TypeError("no answer"); };
+    type("Text", "Oak.");
+    fireEvent.click(button("Create post"));
+    await screen.findByRole("alert");
+    expect(document.activeElement).toBe(button("Try again"));
+    answer = () => undefined;
+    fireEvent.click(button("Try again"));
+    await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
+    rerender(dialog(false));
+    rerender(dialog(true));
+    expect(value("Text")).toBe("");
+    type("Text", "Beech.");
+    fireEvent.click(button("Create post"));
+    await waitFor(() => expect(created).toHaveBeenCalledTimes(2));
+    const [first, retry, second] = saves().map((c) => c.body!);
+    expect(retry!.requestId).toBe(first!.requestId);
+    expect(second!.text).toBe("Beech.");
+    expect(second!.requestId).not.toBe(first!.requestId);
+  });
+});
+
+describe("a post after one that was partly saved", () => {
+  it("has no channel locked, and starts a group of its own", async () => {
+    answer = (c) => (c.body?.tick === "threads" ? problem(409, "Busy.") : undefined);
+    const dialog = (o: boolean) => <NewPostDialog base={BASE} canCreate open={o} onOpenChange={changed} onCreated={created} filter="FACEBOOK_POST" />;
+    const { rerender } = render(dialog(true));
+    tick("Threads");
+    shared("Oak.");
+    fireEvent.click(button("Create 2 posts"));
+    await screen.findByRole("alert");
+    rerender(dialog(false));
+    rerender(dialog(true));
+    expect(screen.getByRole("checkbox", { name: "Facebook" }).matches(":disabled")).toBe(false);
+    tick("Threads");
+    shared("Beech.");
+    fireEvent.click(button("Create 2 posts"));
+    await screen.findByRole("alert");
+    const firsts = saves().filter((c) => c.path === "/content").map((c) => c.body!);
+    expect(firsts.map((b) => b.text)).toEqual(["Oak.", "Beech."]);
+    expect(firsts[0]!.group).not.toBe(firsts[1]!.group);
+  });
+
+  it("its pictures can't be dragged while it is being saved", async () => {
+    let finish!: (r: Reply) => void;
+    answer = (c) => (c.path === "/content" ? new Promise<Reply>((r) => (finish = r)) : undefined);
+    open("Facebook");
+    type("Text", "Oak.");
+    add(); add();
+    const card = () => screen.getByRole("list", { name: "Pictures, in posting order" }).children[0]!.getAttribute("draggable");
+    expect(card()).toBe("true");
+    fireEvent.click(button("Create post"));
+    expect(card()).toBe("false");
+    await act(async () => finish({ status: 201, body: { id: "first" } }));
+    expect(created).toHaveBeenCalledWith("first");
+  });
+});
+
 describe("Pinterest", () => {
+  it("Load again asks for the boards once more", async () => {
+    let up = false;
+    answer = (c) => (c.path.endsWith("pinterest-boards") && !up ? problem(502, "Down.") : undefined);
+    open("Pinterest");
+    up = true;
+    fireEvent.click(await screen.findByRole("button", { name: "Load again" }));
+    expect(await screen.findByLabelText(/^Board/)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("Link (where the pin leads)"));
+  });
+
   it("asks for the boards only once it is ticked, and sends the one chosen with the title", async () => {
     open("Facebook");
     expect(calls.some((c) => c.path.endsWith("pinterest-boards"))).toBe(false);
@@ -254,6 +357,21 @@ describe("Shorten", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("Text"));
   });
 
+  it("an answer after closing goes nowhere", async () => {
+    let finish!: (r: Reply) => void;
+    answer = (c) => (c.path.endsWith("/shorten") ? new Promise<Reply>((r) => (finish = r)) : undefined);
+    const dialog = (o: boolean) => <NewPostDialog base={BASE} canCreate open={o} onOpenChange={changed} onCreated={created} filter="X_POST" />;
+    const { rerender } = render(dialog(true));
+    type("Text", "a".repeat(281));
+    fireEvent.click(button(/^Shorten/));
+    rerender(dialog(false));
+    rerender(dialog(true));
+    type("Text", "Another post.");
+    await act(async () => finish({ status: 200, body: { text: "Short.", length: 6, max: 280 } }));
+    expect(value("Text")).toBe("Another post.");
+    expect(button("Create post").disabled).toBe(false);
+  });
+
   it.each([
     [400, "shorten.keptTooLong", "The links and hashtags alone are over 500 characters. Remove some by hand first."],
     [422, "shorten.refused", "The AI couldn't shorten this text without changing its links."],
@@ -275,7 +393,7 @@ describe("some can't be saved", () => {
   let ok: boolean;
   const refuse = () => {
     ok = false;
-    answer = (c) => (c.body?.tick === "threads" && !ok ? problem(500, "Busy.") : undefined);
+    answer = (c) => (c.body?.tick === "threads" && !ok ? problem(409, "Busy.") : undefined);
   };
   /** Threads is saved, but its first answer never comes; then the server says it was there. */
   let lost: boolean;
@@ -313,7 +431,7 @@ describe("some can't be saved", () => {
 
   it("the first one fails: nothing else is sent, and trying again uses the same ids", async () => {
     let down = true;
-    answer = () => (down ? problem(503, "Down.") : undefined);
+    answer = () => (down ? problem(429, "Down.") : undefined);
     open("Facebook", "Threads");
     shared("Oak.");
     fireEvent.click(button("Create 2 posts"));
@@ -323,6 +441,70 @@ describe("some can't be saved", () => {
     fireEvent.click(button("Create 2 posts"));
     await waitFor(() => expect(created).toHaveBeenCalled());
     expect(saves()[1]).toEqual(saves()[0]);
+  });
+
+  it("one that may have been saved can't be unticked, and nothing says it wasn't", async () => {
+    lose();
+    open("Facebook", "Threads", "X");
+    shared("Oak.");
+    fireEvent.click(button("Create 3 posts"));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("checkbox", { name: "Threads" }).matches(":disabled")).toBe(true);
+    expect(screen.getByRole("checkbox", { name: "X" }).matches(":disabled")).toBe(false);
+    const line = screen.getByText(/Threads may have been saved: press Try again, or check the calendar\./).textContent!;
+    expect(line).toContain("Saved: Facebook. Not saved yet: X.");
+    expect(within(screen.getByRole("tabpanel")).getByText(/^It may have been saved: /)).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" })[0]!);
+    expect(currentToasts()[0]!.title).toBe("Threads may have been saved. Saved on Facebook, not on X");
+  });
+
+  it("the first one's answer is lost: it stays ticked, with the kind of post locked, and closing says so", async () => {
+    answer = () => { throw new TypeError("no answer"); };
+    open("Facebook", "Threads");
+    shared("Oak.");
+    fireEvent.click(button("Create 2 posts"));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("checkbox", { name: "Facebook" }).matches(":disabled")).toBe(true);
+    expect((screen.getByLabelText("Channel") as HTMLSelectElement).disabled).toBe(true);
+    answer = () => undefined;
+    fireEvent.click(button("Try again"));
+    await waitFor(() => expect(created).toHaveBeenCalledWith("first"));
+    expect(saves()[1]).toEqual(saves()[0]);
+  });
+
+  it("after a failure focus is on that channel's tab, and its message goes once its text changes", async () => {
+    refuse();
+    open("Facebook", "Threads");
+    shared("Oak.");
+    fireEvent.click(button("Create 2 posts"));
+    await screen.findByRole("alert");
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: /^Threads/ }));
+    expect(screen.getByText("Not saved: Busy.")).toBeTruthy();
+    type("Text on Threads", "Oak, again.");
+    expect([screen.queryByRole("alert"), screen.queryByText(/^Not saved: /)]).toEqual([null, null]);
+    expect(screen.getByRole("tab", { name: "Threads" })).toBeTruthy();
+  });
+
+  it("once one is saved the date and the kind of post are locked; a date that has passed is said to be dropped", async () => {
+    refuse();
+    open("Facebook", "Threads");
+    shared("Oak.");
+    const soon = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 16);
+    const date = screen.getByLabelText("Date") as HTMLInputElement;
+    fireEvent.change(date, { target: { value: soon.slice(0, 10) } });
+    fireEvent.change(screen.getByLabelText("Time (24-hour)"), { target: { value: soon.slice(11) } });
+    fireEvent.blur(screen.getByLabelText("Time (24-hour)"));
+    fireEvent.click(button("Create 2 posts"));
+    await screen.findByRole("alert");
+    expect([date.matches(":disabled"), (screen.getByLabelText("Channel") as HTMLSelectElement).disabled]).toEqual([true, true]);
+    expect(saves()[0]!.body!.scheduledFor).toBe(`${soon}:00.000Z`);
+    expect(screen.getByText("The posts still to save get the date of the saved ones.")).toBeTruthy();
+    expect(screen.getByText("Changes here no longer reach the saved posts.")).toBeTruthy();
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 4 * 3600_000);
+    type("Text on Threads", "Oak, again.");
+    expect(screen.getByText(/^This time has passed, so the posts still to save go to No date\./)).toBeTruthy();
+    expect(button("Try again").disabled).toBe(false);
+    now.mockRestore();
   });
 
   it("closing half way says what was saved and what wasn't", async () => {
@@ -347,8 +529,12 @@ describe("some can't be saved", () => {
     fireEvent.click(button("Try again"));
     expect(await screen.findByText(/Threads already had its post, so what you changed since may not be in it/)).toBeTruthy();
     expect(created).not.toHaveBeenCalled();
-    fireEvent.click(button("Done"));
+    // Closing is the same as Done: everything is saved.
+    fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" })[0]!);
     expect(created).toHaveBeenCalledWith("first");
+    expect(currentToasts()[0]!.title).toBe("Created 2 posts: Facebook and Threads");
+    fireEvent.click(button("Done"));
+    expect(created).toHaveBeenCalledTimes(2);
   });
 
   it("there already, with the same text: that is simply saved", async () => {

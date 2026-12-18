@@ -59,7 +59,14 @@ export function PinFields({ id, value, onChange, asked, accounts, onRetry }: { i
       {shown && (problem ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <p role="status">{problem} {accounts === undefined ? "" : "Choose the board when scheduling."}</p>
-          {(accounts === null || unread.length > 0) && <Button type="button" size="sm" variant="outline" className="pointer-coarse:min-h-11" onClick={onRetry}>Load again</Button>}
+          {(accounts === null || unread.length > 0) && <Button type="button" size="sm" variant="outline" className="pointer-coarse:min-h-11"
+            onClick={() => {
+              onRetry();
+              // The button goes while they load.
+              document.getElementById(`${id}-link`)?.focus();
+            }}
+          >
+            Load again</Button>}
         </div>
       ) : (
         <div className="flex flex-col gap-1.5 text-sm font-medium">
