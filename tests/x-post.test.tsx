@@ -174,7 +174,7 @@ describe("Made with AI", () => {
   });
 
   it("others read it; booked, those who could change it hear how; without pictures there is none", () => {
-    show(label({ canChange: false }), {}, { perms: [] });
+    show(label({ canChange: false }), {}, { perms: [], status: "SCHEDULED" });
     expect(screen.queryByRole("checkbox", { name: "Made with AI" })).toBeNull();
     expect(screen.getByText(/label on X/).parentElement!.textContent).toMatch(/ Yes$/);
     expect(screen.queryByText(/Cancel the schedule first/)).toBeNull();
@@ -182,6 +182,10 @@ describe("Made with AI", () => {
     show(label({ canChange: false, value: false }), {}, { perms: ["content.approve"], status: "SCHEDULED" });
     expect(screen.getByText(/label on X/).parentElement!.textContent).toMatch(/ No$/);
     expect(screen.getByText("Cancel the schedule first to change this.")).toBeTruthy();
+    cleanup();
+    show(label({ canChange: false })); // approved, and this person publishes but doesn't approve
+    expect(screen.queryByRole("checkbox", { name: "Made with AI" })).toBeNull();
+    expect(screen.getByText("Only someone who approves posts can change this now.")).toBeTruthy();
     cleanup();
     show({});
     expect(screen.queryByText(/Made with AI/)).toBeNull();

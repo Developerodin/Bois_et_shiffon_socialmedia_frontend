@@ -7,14 +7,15 @@ import { useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
 import { ChannelText } from "@/components/workspace/channel-text";
 import { canShorten } from "@/lib/new-post";
+import { cents, usd } from "@/lib/x-cost";
 import { X_PAUSED, type XPostView } from "@/shared";
 
 /**
  * X's "Made with AI" label on a post with pictures. Saved at once, beside the draft: the approval holds. Whoever the server
- * lets change it (`canChange`) gets the tick box, everyone else reads it. `booked`: it is fixed until the schedule is
- * cancelled, and this person could change it then.
+ * lets change it (`canChange`) gets the tick box, everyone else reads it. `hint`: who or what can still
+ * change it, for someone who only reads it.
  */
-export function MadeWithAi({ label, booked, onSet }: { label: NonNullable<XPostView["madeWithAi"]>; booked: boolean; onSet: (value: boolean) => Promise<void> }) {
+export function MadeWithAi({ label, hint, onSet }: { label: NonNullable<XPostView["madeWithAi"]>; hint: string | null; onSet: (value: boolean) => Promise<void> }) {
   // What was just ticked, until the post says it: a failed save goes back to what is stored.
   const [saving, setSaving] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +38,7 @@ export function MadeWithAi({ label, booked, onSet }: { label: NonNullable<XPostV
     return (
       <div className="flex flex-col gap-1">
         <p className="text-sm"><span className="text-muted-foreground">“Made with AI” label on X</span> {label.value ? "Yes" : "No"}</p>
-        {booked && <p className="text-xs text-muted-foreground">Cancel the schedule first to change this.</p>}
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       </div>
     );
   }
@@ -53,11 +54,6 @@ export function MadeWithAi({ label, booked, onSet }: { label: NonNullable<XPostV
     </div>
   );
 }
-
-/** In whole cents, half a cent up; by tenths of a cent first, the server's own unit, since 9.015 * 100 is 901.4999. */
-const cents = (n: number) => Math.round(Math.round(n * 1000) / 10);
-/** "$9", "$9.80", "$0.02". */
-const usd = (c: number) => `$${c % 100 ? (c / 100).toFixed(2) : c / 100}`;
 
 /**
  * What the publish form says about X's side: posting is paused for everyone (trying is still allowed), what this month's
