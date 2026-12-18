@@ -309,7 +309,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       {carried && data.videoUrl && <p className="text-sm">The rewrite kept the earlier draft&rsquo;s video. Keep it when you approve, or choose a new video.</p>}
       {chooseVideo && <ReelVideo base={base} checkOptional={data.checkOptional} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && EDITABLE.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
-      {data.x?.madeWithAi && <MadeWithAi key={id} label={data.x.madeWithAi} hint={status === "SCHEDULED" && canApprove ? "Cancel the schedule first to change this." : status === "APPROVED" && canPublish && !canApprove ? "Only someone who approves posts can change this now." : null} onSet={(value) => act({ action: "madeWithAi", value })} />}
+      {data.x?.madeWithAi && <MadeWithAi key={`ai-${id}`} label={data.x.madeWithAi} hint={status === "SCHEDULED" && canApprove ? "Cancel the schedule first to change this." : status === "APPROVED" && canPublish && !canApprove ? "Only someone who approves posts can change this now." : null} onSet={(value) => act({ action: "madeWithAi", value })} />}
       {quality && <p className="text-sm">The quality check found problems in v{version}. Nothing goes out until someone decides.</p>}
       {issues.length + (quality?.length ?? 0) > 0 && (
         <ul aria-label="Issues" className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm">

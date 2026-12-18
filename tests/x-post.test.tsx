@@ -165,6 +165,14 @@ describe("Made with AI", () => {
     expect(screen.queryByText("Saving…")).toBeNull();
   });
 
+  it("stays one box when the panel draws again", () => {
+    const { rerender } = show(label());
+    const again = <ReleasePanel base="/b" id="p1" channel="X_POST" status="APPROVED" version={2} packageHash="h" qualityBlocked={false} perms={[]} draftBody={body} onChanged={() => {}} />;
+    rerender(again);
+    rerender(again);
+    expect(screen.getAllByRole("checkbox", { name: "Made with AI" })).toHaveLength(1);
+  });
+
   it("a failed save says why and goes back", async () => {
     show(label());
     m.request.mockRejectedValueOnce(new ApiError(409, "Cancel the schedule first to change this.", "madeWithAi.booked"));
