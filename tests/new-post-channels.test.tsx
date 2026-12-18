@@ -108,6 +108,22 @@ describe("ticks", () => {
   });
 });
 
+describe("the Instagram calendar", () => {
+  it("starts on the AI post as before; Write it yourself has Instagram ticked and the others to add", async () => {
+    render(<NewPostDialog base={BASE} canCreate open onOpenChange={changed} onCreated={created} filter="instagram" />);
+    expect((screen.getByLabelText("Channel") as HTMLSelectElement).value).toBe("INSTAGRAM_POST");
+    expect(button("Draft post")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "WRITTEN" } });
+    expect((screen.getAllByRole("checkbox") as HTMLInputElement[]).map((b) => b.checked)).toEqual([true, false, false, false, false, false]);
+    tick("Threads");
+    shared("Oak.");
+    add();
+    fireEvent.click(button("Create 2 posts"));
+    await waitFor(() => expect(created).toHaveBeenCalledWith("first"));
+    expect(saves().map((c) => c.body!.tick ?? c.body!.channel)).toEqual(["INSTAGRAM_POST", "threads"]);
+  });
+});
+
 describe("a channel's tab", () => {
   it("follows the shared text until it is changed there, and can go back", async () => {
     open("Facebook", "Threads");

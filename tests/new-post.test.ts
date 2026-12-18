@@ -15,10 +15,11 @@ describe("composeChoices: what New post offers on a channel's calendar", () => {
     }
     expect([channels("INSTAGRAM_CAROUSEL"), startTicks("INSTAGRAM_CAROUSEL")]).toEqual([["INSTAGRAM_CAROUSEL"], []]);
   });
-  it("Meta: the Instagram formats and own words, Facebook ticked; Instagram: its four formats", () => {
+  it("Meta: the Instagram formats and own words, Facebook ticked; Instagram: its four formats and own words, Instagram ticked", () => {
     expect(channels("meta")).toEqual(["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", WRITTEN, "INSTAGRAM_REEL", "INSTAGRAM_STORY"]);
     expect(startTicks("meta")).toEqual(["facebook"]);
-    expect(channels("instagram")).toEqual(["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", "INSTAGRAM_REEL", "INSTAGRAM_STORY"]);
+    expect(channels("instagram")).toEqual(["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", WRITTEN, "INSTAGRAM_REEL", "INSTAGRAM_STORY"]);
+    expect(startTicks("instagram")).toEqual(["instagram"]);
   });
   it("no filter, or one it doesn't know, offers everything, starting on an Instagram post as before", () => {
     expect(channels()).toEqual(["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", WRITTEN, "INSTAGRAM_REEL", "INSTAGRAM_STORY", "YOUTUBE_VIDEO"]);

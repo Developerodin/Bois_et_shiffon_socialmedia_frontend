@@ -36,11 +36,11 @@ export const isWrittenChannel = (channel: string): channel is (typeof WRITTEN_PO
 export function composeChoices(filter?: string): readonly ComposeChoice[] {
   if (!filter) return COMPOSE_CHOICES;
   const wanted = channelsOf(filter);
-  const mine = COMPOSE_CHOICES.filter((c) => (c.channel === WRITTEN ? wanted.some(isWrittenChannel) : wanted.includes(c.channel)));
+  const mine = COMPOSE_CHOICES.filter((c) => (c.channel === WRITTEN ? startTicks(filter).length > 0 : wanted.includes(c.channel)));
   return mine.length ? mine : COMPOSE_CHOICES;
 }
-/** The channels ticked when the dialog opens on a channel's calendar; none without a filter. */
-export const startTicks = (filter?: string): PostTick[] => (filter ? channelsOf(filter).filter(isWrittenChannel).flatMap((c) => tickOfChannel(c) ?? []) : []);
+/** The channels ticked when the dialog opens on a channel's calendar (Instagram on Instagram's own, though its AI post comes first); none without a filter. */
+export const startTicks = (filter?: string): PostTick[] => (filter === "instagram" ? ["instagram"] : filter ? channelsOf(filter).filter(isWrittenChannel).flatMap((c) => tickOfChannel(c) ?? []) : []);
 
 /** "Instagram, Facebook and X". */
 export const ticksText = (ticks: readonly PostTick[]): string => new Intl.ListFormat("en-GB", { type: "conjunction" }).format(ticks.map((t) => PLATFORM_LABEL[t]));
