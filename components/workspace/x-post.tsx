@@ -13,9 +13,9 @@ import { X_PAUSED, type XPostView } from "@/shared";
 /**
  * X's "Made with AI" label on a post with pictures. Saved at once, beside the draft: the approval holds. Whoever the server
  * lets change it (`canChange`) gets the tick box, everyone else reads it. `hint`: who or what can still
- * change it, for someone who only reads it.
+ * change it, for someone who only reads it. `byHand`: no account posts it, so X shows only what the person ticks there (TickOnX).
  */
-export function MadeWithAi({ label, hint, onSet }: { label: NonNullable<XPostView["madeWithAi"]>; hint: string | null; onSet: (value: boolean) => Promise<void> }) {
+export function MadeWithAi({ label, hint, byHand, onSet }: { label: NonNullable<XPostView["madeWithAi"]>; hint: string | null; byHand: boolean; onSet: (value: boolean) => Promise<void> }) {
   // What was just ticked, until the post says it: a failed save goes back to what is stored.
   const [saving, setSaving] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,12 +48,15 @@ export function MadeWithAi({ label, hint, onSet }: { label: NonNullable<XPostVie
         <input type="checkbox" checked={saving ?? label.value} onChange={(e) => void set(e.target.checked)} aria-busy={saving !== null} aria-describedby="x-ai-help" className="size-4 accent-primary" />
         Made with AI
       </label>
-      <p id="x-ai-help" className="text-xs text-muted-foreground">X shows this label on the post. It starts ticked when a picture comes from a photoshoot. Changing it keeps the approval.</p>
+      <p id="x-ai-help" className="text-xs text-muted-foreground">{!byHand && "X shows this label on the post. "}It starts ticked when a picture comes from a photoshoot. Changing it keeps the approval.</p>
       <p role="status" className="text-xs text-muted-foreground empty:hidden">{saving === null ? "" : "Saving…"}</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   );
 }
+
+/** Beside the tools to post it by hand: the label is X's own there, and nobody ticks it for them. */
+export const TickOnX = () => <p className="text-sm text-muted-foreground">Posting it by hand? Tick X’s own “Made with AI” label when you post it.</p>;
 
 /**
  * What the publish form says about X's side: posting is paused for everyone (trying is still allowed), what this month's
@@ -66,11 +69,12 @@ export function XNotes({ x, at, refused }: { x: XPostView; at: Date | null; refu
   const note = "flex items-start gap-2 text-sm";
   const icon = <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />;
   // A thousandth of slack: the amounts are sums of fractions ($0.015).
-  const full = !!spend && spend.used + spend.thisPost > spend.limit + 0.001 && (at ?? new Date()).toISOString().slice(0, 7) === spend.month;
+  const month = (d: Date) => d.toISOString().slice(0, 7);
+  const full = !!spend && spend.used + spend.thisPost > spend.limit + 0.001 && month(at ?? new Date()) === spend.month;
   return (
     <>
       {paused && <p className={note}>{icon}{X_PAUSED}</p>}
-      {spend && (
+      {spend?.month === month(new Date()) && (
         <p className="text-sm text-muted-foreground">
           {usd(cents(spend.used))} used of {usd(cents(spend.limit))} this month.{spend.hasLink && ` Posts with links use more: ${usd(Math.max(0, cents(spend.limit) - cents(spend.used)))} is left.`}
         </p>

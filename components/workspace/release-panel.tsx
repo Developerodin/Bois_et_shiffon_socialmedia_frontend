@@ -17,7 +17,7 @@ import type { PreviewResponse } from "@/components/workspace/post-preview/types"
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { accountGone, accountsBroken, addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, plannedAccount, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, namesAccount, plannedGone, postedTextEdit, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
-import { MadeWithAi, ShortenToPost, XNotes } from "@/components/workspace/x-post";
+import { MadeWithAi, ShortenToPost, TickOnX, XNotes } from "@/components/workspace/x-post";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
 import { MakeMain, makeMainCall, VersionList, type MadeMain } from "@/components/workspace/make-main";
@@ -342,7 +342,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       {carried && data.videoUrl && <p className="text-sm">The rewrite kept the earlier draft&rsquo;s video. Keep it when you approve, or choose a new video.</p>}
       {chooseVideo && <ReelVideo base={base} checkOptional={data.checkOptional} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && EDITABLE.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
-      {data.x?.madeWithAi && <MadeWithAi key={`ai-${id}`} label={data.x.madeWithAi} hint={status === "SCHEDULED" && canApprove ? "Cancel the schedule first to change this." : status === "APPROVED" && canPublish && !canApprove ? "Only someone who approves posts can change this now." : null} onSet={setLabel} />}
+      {data.x?.madeWithAi && <MadeWithAi key={`ai-${id}`} label={data.x.madeWithAi} hint={status === "SCHEDULED" && canApprove ? "Cancel the schedule first to change this." : status === "APPROVED" && canPublish && !canApprove ? "Only someone who approves posts can change this now." : null} byHand={!data.requirements.provider} onSet={setLabel} />}
       {quality && <p className="text-sm">The quality check found problems in v{version}. Nothing goes out until someone decides.</p>}
       {issues.length + (quality?.length ?? 0) > 0 && (
         <ul aria-label="Issues" className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm">
@@ -425,12 +425,14 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           <>
             <PublishForm waiting={labelSaving === id} onShorten={onShorten} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
             {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
+            {data.x?.madeWithAi?.value && <TickOnX />}
             <PostedByHand studio={!!data.requirements.studio} onAct={act} />
           </>
         ) : (
           <>
             <p className="text-sm text-muted-foreground">Approved. Someone who can publish will post it.</p>
             {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
+            {manual && data.x?.madeWithAi?.value && <TickOnX />}
             {/* An editor who can't publish can still add the pictures a short carousel lacks. */}
             {short > 0 && version !== null && !previewOwnsMedia && <AddPictures base={base} checkOptional={data.checkOptional} requirements={data.requirements} counted={counted} version={version} addPhotos={addPhotos} />}
           </>

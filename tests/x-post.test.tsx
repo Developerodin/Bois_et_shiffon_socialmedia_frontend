@@ -136,8 +136,8 @@ describe("the month's cost", () => {
     show({ spend: spend({ used: 9.9, thisPost: 0.2 }) }, { attempts: [{ id: "t", status: "FAILED", provider: "X", account: "@oak", runAt: new Date().toISOString(), publishedAt: null, externalUrl: null, error, code: "x.monthLimit", by: "Ana" }] });
     expect(screen.getAllByText(error)).toHaveLength(2); // beside the button and in the history
     cleanup();
-    show({ spend: spend({ used: 10, month: "2020-01" }) });
-    expect(screen.queryByText(/isn’t enough/)).toBeNull();
+    show({ spend: spend({ used: 10, month: "2020-01" }) }); // read last month: it says nothing about this one
+    expect(screen.queryByText(/isn’t enough|this month/)).toBeNull();
   });
 
   it("paused on our side is a note; trying is allowed", () => {
@@ -171,6 +171,20 @@ describe("Made with AI", () => {
     rerender(again);
     rerender(again);
     expect(screen.getAllByRole("checkbox", { name: "Made with AI" })).toHaveLength(1);
+  });
+
+  it("posted by hand, the person hears to tick X's own label, and nothing promises it", () => {
+    const byHand = { requirements: { provider: null, needsImage: false, minImages: 0, maxImages: 4, needsVideo: false, needsBoard: false }, accounts: [] };
+    show(label(), byHand);
+    expect(screen.getByText(/^Posting it by hand\? Tick X’s own “Made with AI” label/)).toBeTruthy();
+    expect(screen.queryByText(/X shows this label on the post/)).toBeNull();
+    cleanup();
+    show(label({ value: false }), byHand);
+    expect(screen.queryByText(/Posting it by hand\?/)).toBeNull();
+    cleanup();
+    show(label()); // with an account it can still be posted by hand
+    expect(screen.getByText(/X shows this label on the post/)).toBeTruthy();
+    expect(screen.getByText(/^Posting it by hand\?/)).toBeTruthy();
   });
 
   it("a failed save says why and goes back", async () => {
