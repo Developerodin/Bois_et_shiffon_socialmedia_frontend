@@ -5,6 +5,7 @@ import { Info } from "lucide-react";
 import { errorMessage } from "@/components/settings/api";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { ChannelText } from "@/components/workspace/channel-text";
 import { canShorten } from "@/lib/new-post";
 import { cents, usd } from "@/lib/x-cost";
@@ -86,10 +87,12 @@ export function XNotes({ x, at, refused }: { x: XPostView; at: Date | null; refu
 
 /**
  * The posted text of an approved post that is too long for the account, to shorten (the same Shorten as New post) or cut
- * by hand, and save as a new draft. `text`: as it posts, hashtags included (postedTextEdit).
+ * by hand, and save as a new draft. `posted`: as it posts, hashtags included (postedTextEdit). `typed`: what the person
+ * made of it (null: nothing yet), held by the panel so it outlives this box (UnsavedShorter).
  */
-export function ShortenToPost({ base, version, text: posted, onSave }: { base: string; version: number; text: string; onSave: (text: string) => Promise<void> }) {
-  const [text, setText] = useState(posted);
+export function ShortenToPost({ base, version, posted, typed, onType, onSave }: { base: string; version: number; posted: string; typed: string | null; onType: (text: string | null) => void; onSave: (text: string) => Promise<void> }) {
+  const text = typed ?? posted;
+  const setText = (t: string) => onType(t === posted ? null : t);
   const [before, setBefore] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -128,5 +131,21 @@ export function ShortenToPost({ base, version, text: posted, onSave }: { base: s
       </Button>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </fieldset>
+  );
+}
+
+/**
+ * A shorter text that was not saved and whose box is gone: someone saved a newer draft first. Nothing is written over
+ * theirs: the person copies what they need from here, then removes it.
+ */
+export function UnsavedShorter({ text, onRemove }: { text: string; onRemove: () => void }) {
+  useUnsavedGuard(true);
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3">
+      <label htmlFor="x-unsaved" className="text-sm font-medium">Your shorter text, not saved</label>
+      <Textarea id="x-unsaved" readOnly rows={4} value={text} onFocus={(e) => e.target.select()} aria-describedby="x-unsaved-help" />
+      <p id="x-unsaved-help" className="text-xs text-muted-foreground">The post has changed since you typed it. Copy what you need before you remove it.</p>
+      <Button type="button" variant="outline" className="w-fit pointer-coarse:min-h-11" onClick={onRemove}>Remove</Button>
+    </div>
   );
 }

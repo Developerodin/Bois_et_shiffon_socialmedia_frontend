@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CalendarClock, Check, CircleAlert, Download, ExternalLink, ImageUp, Info, LoaderCircle, Plus, Send, ShieldCheck, Undo2, Upload, X } from "lucide-react";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
@@ -17,7 +17,7 @@ import type { PreviewResponse } from "@/components/workspace/post-preview/types"
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { accountGone, accountsBroken, addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, plannedAccount, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, namesAccount, plannedGone, postedTextEdit, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
-import { MadeWithAi, ShortenToPost, TickOnX, XNotes } from "@/components/workspace/x-post";
+import { MadeWithAi, ShortenToPost, TickOnX, UnsavedShorter, XNotes } from "@/components/workspace/x-post";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
 import { MakeMain, makeMainCall, VersionList, type MadeMain } from "@/components/workspace/make-main";
@@ -224,6 +224,8 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
 
   // The post whose "Made with AI" label is being saved: Approve and Publish wait, or it could go out with the old one.
   const [labelSaving, setLabelSaving] = useState<string | null>(null);
+  // A shorter text typed for an X post (ShortenToPost) and not saved yet: kept when its box goes.
+  const [shorter, setShorter] = useState<{ id: string; version: number; text: string } | null>(null);
   async function setLabel(value: boolean) {
     setLabelSaving(id);
     try {
@@ -294,7 +296,25 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   // approved text and pictures (content package).
   const manual = (!data.requirements.provider || namesAccount(data.requirements.provider)) && perms.includes("content.download");
   // A text too long for an X account without Premium, shortened here: a new draft, as any edit.
-  const onShorten = perms.includes("content.create") && draftBody && version !== null && data.latestVersion === version ? (text: string) => act(postedTextEdit(version, draftBody, text)).then(focusPanel) : undefined;
+  const typed = shorter?.id === id ? shorter : null;
+  const canShortenIt = perms.includes("content.create") && draftBody && version !== null && data.latestVersion === version && data.x?.needsPremium && data.posted;
+  const shorten = canShortenIt ? (
+    <ShortenToPost
+      key={version}
+      base={base}
+      version={version}
+      posted={data.posted!.text}
+      typed={typed?.version === version ? typed.text : null}
+      onType={(text) => setShorter(text === null ? null : { id, version, text })}
+      onSave={async (text) => {
+        await post(postedTextEdit(version, draftBody, text));
+        setShorter(null);
+        await reload();
+        onChanged();
+        focusPanel();
+      }}
+    />
+  ) : undefined;
   const short = photoShortfall({ photoCount: counted.usable, minImages: data.requirements.minImages, maxImages: data.requirements.maxImages });
   // "Approve anyway" past a product issue vouches for product data too (rules.approve).
   const canOverride = canApprove && perms.includes("rules.approve");
@@ -423,7 +443,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "APPROVED" && data.approvalValid ? (
         canPublish ? (
           <>
-            <PublishForm waiting={labelSaving === id} onShorten={onShorten} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
+            <PublishForm waiting={labelSaving === id} shorten={shorten} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
             {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
             {data.x?.madeWithAi?.value && <TickOnX />}
             <PostedByHand studio={!!data.requirements.studio} onAct={act} />
@@ -450,6 +470,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         <p className="text-sm text-muted-foreground">Rejected. Editing the draft sends it back through review.</p>
       ) : null}
       </div>
+      {typed && !(typed.version === version && shorten && status === "APPROVED" && data.approvalValid && !refused) && <UnsavedShorter text={typed.text} onRemove={() => { setShorter(null); focusPanel(); }} />}
       {warned?.id === id && warned.runAt && warned.runAt === booked(data) && <WarningLines warnings={warned.list} />}
       {status === "PUBLISHED" && safeHttpUrl(data.postUrl) && (
         <a href={safeHttpUrl(data.postUrl)!.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium underline-offset-2 hover:underline">
@@ -770,7 +791,7 @@ function PlannedBoard({ data, canEdit, onSet }: { data: Release; canEdit: boolea
 
 /** approving: the press approves draft v`version` first (approveFirst). */
 /** addPhotos: saves pictures added to a draft too short of them as a new draft (absent: this person can't edit the post). */
-function PublishForm({ waiting = false, onShorten, base, data, photos = [], photoKeys, counted, addPhotos, version, packageHash, approving, onPublish, previewOwnsMedia = false }: { /** The AI label is being saved: nothing is booked until it is. */ waiting?: boolean; /** Saves a shorter text as a new draft (absent: this person can't edit the post). */ onShorten?: (text: string) => Promise<void>; /** The approved draft's picture keys, in order: what is sent (the previews only show them). */ photoKeys?: readonly string[]; /** The drawer's Preview shows and fixes the pictures; this form only points there. */ previewOwnsMedia?: boolean; base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
+function PublishForm({ waiting = false, shorten, base, data, photos = [], photoKeys, counted, addPhotos, version, packageHash, approving, onPublish, previewOwnsMedia = false }: { /** The AI label is being saved: nothing is booked until it is. */ waiting?: boolean; /** ShortenToPost, for a text too long for the account (absent: it fits, or this person can't edit the post). */ shorten?: ReactNode; /** The approved draft's picture keys, in order: what is sent (the previews only show them). */ photoKeys?: readonly string[]; /** The drawer's Preview shows and fixes the pictures; this form only points there. */ previewOwnsMedia?: boolean; base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
   // Approve-first (the reel page): the draft this one press approves is the one shown when the form opened. A newer one
   // arriving meanwhile is announced, and Publish stays off until the person shows it. Plain publishing needs no pin:
   // the server publishes only the approved draft.
@@ -1021,7 +1042,7 @@ function PublishForm({ waiting = false, onShorten, base, data, photos = [], phot
           {X_PREMIUM_RECONNECT} <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">Open Connections</Link>
         </p>
       )}
-      {tooLong && onShorten && data.posted && <ShortenToPost key={version} base={base} version={version} text={data.posted.text} onSave={onShorten} />}
+      {shorten}
     </form>
   );
 }

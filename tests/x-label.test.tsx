@@ -140,3 +140,26 @@ describe("the label the person saw goes with it", () => {
     expect(sent()).toEqual([]);
   });
 });
+
+it("a shorter text refused because someone saved first stays after its box goes, until it is removed", async () => {
+  const long = view(true, { x: { ...view(true).x, needsPremium: true }, posted: { text: "Oak. ".repeat(80).trim() } });
+  const draftBody = { hook: "", caption: long.posted.text, hashtags: [], slides: [], script: [], pinTitle: "", altText: "" };
+  const editor = (status: string, version: number) => (
+    <ReleasePanel base="/b" id={id} channel="X_POST" status={status} version={version} packageHash="h" qualityBlocked={false} perms={["publish.execute", "content.create"]} draftBody={draftBody} onChanged={() => {}} />
+  );
+  read = async () => long;
+  putShared(`/b/content/${id}`, long);
+  const r = render(editor("APPROVED", 2));
+  await act(async () => {});
+  fireEvent.change(screen.getByLabelText("Shorter text"), { target: { value: "Oak, short." } });
+  posts = [async () => { throw new ApiError(409, "Someone saved a newer draft.", "draft.changed"); }];
+  await act(async () => fireEvent.click(button("Save as draft v3")));
+  expect(screen.getByRole("alert").textContent).toBe("Someone saved a newer draft.");
+  expect(screen.queryByLabelText(/Your shorter text/)).toBeNull();
+  read = async () => view(true, { latestVersion: 3, approvalValid: false });
+  await act(async () => r.rerender(editor("AWAITING_APPROVAL", 3)));
+  expect(screen.queryByLabelText("Shorter text")).toBeNull();
+  expect((screen.getByLabelText("Your shorter text, not saved") as HTMLTextAreaElement).value).toBe("Oak, short.");
+  fireEvent.click(button("Remove"));
+  expect(screen.queryByLabelText(/Your shorter text/)).toBeNull();
+});
