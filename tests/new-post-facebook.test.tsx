@@ -118,7 +118,6 @@ describe("New post: several pictures on Facebook", () => {
 
   it("too many for the next channel: says so, and nothing is sent", () => {
     open();
-    const channel = screen.getByLabelText("Channel");
     own("Facebook");
     write();
     for (let i = 0; i < 5; i++) add();
