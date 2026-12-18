@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/shell/brand-zone", async (original) => ({ ...(await original<object>()), useBrandZone: () => ({ zone: "UTC", viewer: "UTC", set: true, known: true, failed: false, retry: () => {} }) }));
@@ -63,6 +63,24 @@ describe("New post: several pictures on Facebook", () => {
       fireEvent.change(channel, { target: { value: c } });
       expect(screen.getByText(new RegExp(`0 of ${max}`)), c).toBeTruthy();
     }
+  });
+
+  it("LinkedIn says by hand only when the server does, or is too old to say; X always", async () => {
+    const line = /Published by hand/;
+    const opened = async (channel: object) => {
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ channels: [channel] }), { headers: { "content-type": "application/json" } })));
+      open("LINKEDIN_POST");
+      expect(screen.queryByText(line)).toBeNull();
+      await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+      const said = !!screen.queryByText(line);
+      cleanup();
+      return said;
+    };
+    expect(await opened({ channel: "LINKEDIN_POST", byHand: true })).toBe(true);
+    expect(await opened({ channel: "LINKEDIN_POST" })).toBe(true);
+    expect(await opened({ channel: "LINKEDIN_POST", byHand: false })).toBe(false);
+    open("X_POST");
+    expect(screen.getByText(line)).toBeTruthy();
   });
 
   it("too many for the next channel: says so, and nothing is sent", () => {

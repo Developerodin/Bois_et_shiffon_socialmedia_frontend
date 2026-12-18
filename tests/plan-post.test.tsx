@@ -93,6 +93,25 @@ describe("the Plan post window", () => {
     expect((w.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("LinkedIn: by hand without a Page (an older server says nothing), Reconnect when its Page stopped working", async () => {
+    const said = async (byHand?: boolean) => {
+      const channels = [...START.channels, { channel: "LINKEDIN_POST", suggested: true, accounts: [], next, byHand }];
+      m.answer.mockImplementation(async (url) => (url.endsWith("/plan") ? { ...START, channels } : { items: [] }));
+      const w = await openWindow();
+      const box = w.getByRole("checkbox", { name: /LinkedIn/ }) as HTMLInputElement;
+      if (!box.checked) fireEvent.click(box);
+      const text = box.closest("li")!.textContent!;
+      cleanup();
+      return text;
+    };
+    expect(await said()).toContain("You post it by hand");
+    expect(await said(true)).toContain("You post it by hand");
+    const broken = await said(false);
+    expect(broken).toContain("Needs reconnecting");
+    expect(broken).toContain("Reconnect the account before it can go out.");
+    expect(broken).not.toContain("by hand");
+  });
+
   it("looks first, then sends one request however often it is pressed, and links to the post", async () => {
     const w = await openWindow();
     fireEvent.click(w.getByRole("checkbox", { name: /Reel/ }));

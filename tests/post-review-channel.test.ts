@@ -35,6 +35,9 @@ describe("the channel preview", () => {
     expect(long).toMatch(/text-destructive[^>]*>501 \/ 500 characters/);
     expect(renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "X_POST", posted: { text: "x".repeat(281) } }))).toMatch(/text-destructive[^>]*>281 \/ 280 characters/);
   });
+  it("LinkedIn through a connected Page isn't said to be by hand", () => {
+    expect(renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "LINKEDIN_POST", posted: { text: "hi" }, byHand: false }))).not.toContain("Posted by hand");
+  });
   it("LinkedIn and X say they are posted by hand; Facebook says what it takes", () => {
     expect(renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "LINKEDIN_POST", posted: { text: "hi" } }))).toContain("Posted by hand");
     expect(renderToStaticMarkup(createElement(ChannelPostPreview, { channel: "FACEBOOK_POST", posted: { text: "hi" } }))).toContain("up to 10 pictures");

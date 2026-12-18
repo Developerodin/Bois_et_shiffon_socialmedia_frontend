@@ -304,12 +304,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
       )}
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       <p role="status" data-testid="post-date-saved" className="mt-2 text-xs font-medium text-success-ink empty:hidden">{!editing && saved}</p>
-      {!editing && warnings.map((w) => (
-        <p key={w.code} role="status" className="mt-2 flex items-start gap-1.5 text-xs text-warning-ink">
-          <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
-          {w.message}
-        </p>
-      ))}
+      {!editing && <WarningLines className="mt-2" warnings={warnings} />}
       {!inDialog && history.length > 0 && (
         <details className="mt-2 text-xs text-muted-foreground">
           <summary className="cursor-pointer">Date changes ({history.length})</summary>
@@ -325,6 +320,16 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
       )}
     </section>
   );
+}
+
+/** What the server warned about with an answer it gave (a date set, a post booked). */
+export function WarningLines({ warnings, className }: { warnings: readonly PostDateWarning[]; className?: string }) {
+  return warnings.map((w) => (
+    <p key={w.code} role="status" className={cn("flex items-start gap-1.5 text-xs text-warning-ink", className)}>
+      <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
+      {w.message}
+    </p>
+  ));
 }
 
 /**

@@ -238,7 +238,7 @@ export function afterShow(
 const STOPS_APPROVAL = ["noVideo", "youtube", "textOver", "hashtagsOver", "pinTitleOver", "altTextOver", "tooManyPictures"];
 /**
  * Why nobody can approve this draft as it is, not even anyway, or null. Readiness says most of it (the server's words).
- * It names no text limit for a channel posted by hand (LinkedIn, X) and never an empty caption: those are judged here.
+ * It names no text limit for a channel posted by hand (X, LinkedIn without a Page) and never an empty caption: those are judged here.
  * A studio reel and a story have their own checks. `caption`, `channel`: undefined when the parent has no draft row.
  */
 export function approvalStop(d: { requirements: { provider: string | null; needsVideo: boolean; studio?: boolean; frames?: unknown }; hasVideo?: boolean; readiness?: { blockers: readonly { code: string; message: string }[] }; posted?: { text: string } | null }, channel: string | undefined, caption: string | undefined): string | null {

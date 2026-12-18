@@ -7,6 +7,7 @@ import { DraftEditor } from "@/components/workspace/draft-editor";
 import { YouTubeSummary } from "@/components/workspace/youtube-post-fields";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
+import { postedByHand } from "@/lib/social-channels";
 import { cn } from "@/lib/utils";
 import { CAPTION_LIMITS, CHANNEL_SPEC, CHANNEL_TEXT_MAX, postedLength } from "@/shared";
 
@@ -17,7 +18,7 @@ export type Posted = { text: string; title?: string; link?: string | null };
  * The draft under review: its text as written, or the in-drawer editor. `canEdit`: this person may edit it now (the
  * Edit button); `onEdit`/`onCancel`/`onSaved` move the drawer in and out of editing.
  */
-export function DraftSection({ base, item, editing, canEdit, onEdit, onCancel, onSaved, posted }: { base: string; item: ContentItem; editing: boolean; canEdit: boolean; onEdit: () => void; onCancel: () => void; onSaved: () => void; /** The text as the publisher sends it (the post view); until it arrives, the draft's fields as written. */ posted?: Posted | null }) {
+export function DraftSection({ base, item, editing, canEdit, onEdit, onCancel, onSaved, posted, byHand }: { base: string; item: ContentItem; editing: boolean; canEdit: boolean; onEdit: () => void; onCancel: () => void; onSaved: () => void; /** The text as the publisher sends it (the post view); until it arrives, the draft's fields as written. */ posted?: Posted | null; /** This brand posts it by hand (the post view). */ byHand?: boolean }) {
   const b = item.latest?.body;
   return (
     <DraftCard
@@ -45,7 +46,7 @@ export function DraftSection({ base, item, editing, canEdit, onEdit, onCancel, o
       ) : posted ? (
         <div className="flex flex-col gap-3 text-body">
           {b.youtube && <YouTubeSummary settings={b.youtube} />}
-          <ChannelPostPreview channel={item.channel} posted={posted} />
+          <ChannelPostPreview channel={item.channel} posted={posted} byHand={byHand} />
           <CreativeNotes hook={b.hook && !b.caption.startsWith(b.hook) && item.channel !== "PINTEREST_PIN" ? b.hook : ""} slides={b.slides} script={b.script} />
         </div>
       ) : (
@@ -76,14 +77,12 @@ export function DraftSection({ base, item, editing, canEdit, onEdit, onCancel, o
   );
 }
 
-/** Formats posted by hand (no publishing API yet): the preview is the text to copy. */
-const BY_HAND = ["LINKEDIN_POST", "X_POST"];
-
 /**
  * The post as its channel receives it: only what the publisher sends (the server's posted text, never worked out
  * again here), with the channel's character count. A Pin: its title, description and link. Facebook takes no link field.
+ * `byHand`: what the server says (absent: postedByHand's answer for the channel).
  */
-export function ChannelPostPreview({ channel, posted }: { channel: string; posted: Posted }) {
+export function ChannelPostPreview({ channel, posted, byHand }: { channel: string; posted: Posted; byHand?: boolean }) {
   const pin = channel === "PINTEREST_PIN";
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
@@ -93,7 +92,7 @@ export function ChannelPostPreview({ channel, posted }: { channel: string; poste
       {pin && <PinTitleOver title={posted.title} />}
       {posted.text ? <p className="whitespace-pre-wrap">{posted.text}</p> : <p className="text-muted-foreground">No text.</p>}
       {pin && (posted.link ? <p className="break-all text-xs text-muted-foreground">Leads to {posted.link}</p> : <p className="text-xs text-muted-foreground">No destination link.</p>)}
-      <PostedCount channel={channel} text={posted.text} />
+      <PostedCount channel={channel} text={posted.text} byHand={byHand} />
     </div>
   );
 }
@@ -105,7 +104,7 @@ export function PinTitleOver({ title }: { title?: string }) {
 }
 
 /** How long the posted text is against the channel's limit, and that a format is posted by hand: what the post itself doesn't show. */
-export function PostedCount({ channel, text }: { channel: string; text: string }) {
+export function PostedCount({ channel, text, byHand }: { channel: string; text: string; byHand?: boolean }) {
   const limit = channel === "PINTEREST_PIN" ? CAPTION_LIMITS.pinDescriptionMax : (CHANNEL_TEXT_MAX as Record<string, number>)[channel];
   const n = postedLength(channel, text);
   return (
@@ -114,7 +113,7 @@ export function PostedCount({ channel, text }: { channel: string; text: string }
         {limit ? `${n} / ${limit} characters` : `${n} characters`}
         {channel === "FACEBOOK_POST" && ` · Facebook gets this message and up to ${CHANNEL_SPEC.FACEBOOK_POST.media.max} pictures`}
       </p>
-      {BY_HAND.includes(channel) && <p className="text-xs text-muted-foreground">Posted by hand: copy this text when you post it.</p>}
+      {postedByHand(channel, byHand) && <p className="text-xs text-muted-foreground">Posted by hand: copy this text when you post it.</p>}
     </>
   );
 }

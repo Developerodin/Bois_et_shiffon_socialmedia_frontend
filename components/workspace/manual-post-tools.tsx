@@ -12,7 +12,8 @@ type ManualPackage = { text: string; pictures: { n: number; url: string; ext: st
 const packageUrl = (base: string, id: string) => `${base}/content/${encodeURIComponent(id)}/package`;
 
 /**
- * Posting an approved LinkedIn or X post by hand (no publishing API): copy the approved text, exactly as it would be
+ * Posting an approved LinkedIn or X post by hand (nothing posts X; LinkedIn needs a Page connected, and can still be posted by
+ * hand with one): copy the approved text, exactly as it would be
  * posted (the server's postText, read fresh so it is the approved version's), and download its pictures in order.
  * The server refuses both unless the approval still holds. Shown to people who can download packages.
  */

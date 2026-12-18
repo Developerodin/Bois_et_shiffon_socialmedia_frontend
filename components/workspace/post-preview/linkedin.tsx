@@ -10,8 +10,8 @@ export const LINKEDIN_FOLD = 210;
 
 /**
  * A LinkedIn company Page post: the Page's square logo (its initial) and name, the text with "…more" past about three
- * lines, its pictures at the first one's shape, and Like, Comment, Repost and Send as labels with no counts. It is posted
- * by hand (the panel says so): nothing here implies it goes out on its own. Expanded shows it as the post's own page,
+ * lines, its pictures at the first one's shape, and Like, Comment, Repost and Send as labels with no counts. Whether it
+ * is posted by hand is the panel's to say: nothing here implies either. Expanded shows it as the post's own page,
  * a wider column.
  */
 export function LinkedInPost({ view, name, device, failed, onFailed, nonce }: MockProps) {

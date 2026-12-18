@@ -29,6 +29,14 @@ describe("Create with agents destinations", () => {
     expect(destinationsFor(conns, true).find((d) => d.group === "x")!.state).toBe("manual");
   });
 
+  it("LinkedIn stays off while the agents don't plan it, Page or not; allowed, a connected Page is its own row", () => {
+    const li = (hand: boolean, ...page: Connection[]) => destinationsFor([...conns, ...page], hand).filter((d) => d.group === "linkedin").map((d) => [d.state, d.connectionId]);
+    expect(li(false, conn("li", "LINKEDIN"))).toEqual([["off", null]]);
+    expect(li(true)).toEqual([["manual", null]]);
+    expect(li(true, conn("li", "LINKEDIN"))).toEqual([["connected", "li"]]);
+    expect(li(true, conn("li", "LINKEDIN", "ERROR"))).toEqual([["reconnect", null]]);
+  });
+
   it("without the connections (the role can't read them) every network's state is unknown and bound to no account", () => {
     const rows = destinationsFor(null, false).filter((d) => !["linkedin", "x"].includes(d.group));
     expect(rows.every((d) => d.state === "unknown" && d.connectionId === null && !d.draftOnly)).toBe(true);
@@ -284,7 +292,9 @@ describe("editing a planned post", () => {
   });
 
   it("offers no choice for a by-hand channel or when the role can't read connections", () => {
+    expect(accountChoices(conns, "X_POST", null)).toBeNull();
     expect(accountChoices(conns, "LINKEDIN_POST", null)).toBeNull();
+    expect(accountChoices([...conns, conn("li", "LINKEDIN", "ACTIVE", "Oak")], "LINKEDIN_POST", null)).toEqual([{ id: "li", label: "Oak", usable: true }]);
     expect(accountChoices(null, "INSTAGRAM_POST", "ig1")).toBeNull();
   });
 
@@ -303,6 +313,7 @@ describe("editing a planned post", () => {
     expect(firstAccountPost(input, "INSTAGRAM_POST")).toBe(true);
     expect(firstAccountPost(input, "FACEBOOK_POST")).toBe(false);
     expect(firstAccountPost(input, "INSTAGRAM_REEL")).toBe(false);
+    expect(firstAccountPost({ targets: [{ channel: "LINKEDIN_POST", connectionId: null, draftOnly: false }] }, "LINKEDIN_POST")).toBe(false);
     expect(firstAccountPost({ targets: [{ channel: "INSTAGRAM_POST", connectionId: null }] }, "INSTAGRAM_POST")).toBe(false);
   });
 

@@ -1,6 +1,5 @@
 import { channelsOf } from "@/lib/calendar-filter";
 import { CHANNEL_LABEL } from "@/lib/post-labels";
-import { CHANNEL_PROVIDER } from "@/lib/social-channels";
 import { AI_POST_CHANNELS, REEL_POST_CHANNEL, VIDEO_POST_CHANNELS, WRITTEN_POST_CHANNELS, type WrittenPostChannel } from "@/shared";
 
 /**
@@ -42,6 +41,3 @@ export function composeChoices(filter?: string): readonly ComposeChoice[] {
 }
 
 export const isWrittenChannel = (channel: string): channel is (typeof WRITTEN_POST_CHANNELS)[number] => (WRITTEN_POST_CHANNELS as readonly string[]).includes(channel);
-
-/** No publishing API (LinkedIn, X): planned and approved here, posted by a person. */
-export const postedByHand = (channel: string): boolean => CHANNEL_PROVIDER[channel] === null;

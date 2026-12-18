@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, settingsApi, type Connection } from "@/components/settings/api";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { accountNames, connectionState, providersOf } from "@/lib/social-channels";
+import { accountNames, connectionState, handNow, providersOf } from "@/lib/social-channels";
 
 /** Connections as the channel views show them: the list, "hidden" (the role can't read them), "failed", or null while loading. */
 export type Conns = { list: Connection[]; names: Map<string, string> } | "hidden" | "failed" | null;
@@ -30,12 +30,14 @@ export function useChannelConnections(workspaceId: string, brandId: string, canS
 
 /**
  * A channel's (or channel group's) connection state as a badge, and, for a group with two connections (Meta: Facebook
- * Pages and Instagram), the ones that aren't connected under it on one short line (all of them in its tooltip). Manual publishing needs no connection data, so it shows even when the
- * role can't see connections; any other state shows only once the connections are read, never guessed.
+ * Pages and Instagram), the ones that aren't connected under it on one short line (all of them in its tooltip). Any state shows only once it is known, never
+ * guessed: Manual publishing for X without any connection data, and for LinkedIn from `byHand` (the server's, where the
+ * page reads it) or the connections.
  */
-export function ChannelConnection({ filter, conns, detail = true, action }: { filter: string; conns: Conns; detail?: boolean; action?: ReactNode }) {
+export function ChannelConnection({ filter, conns, byHand, detail = true, action }: { filter: string; conns: Conns; byHand?: boolean; detail?: boolean; action?: ReactNode }) {
   const providers = providersOf(filter);
-  if (!providers.length) return <StatusBadge quiet tone="muted">Manual publishing</StatusBadge>;
+  const hand = byHand ?? (conns && typeof conns === "object" ? handNow(filter, conns.list) : !providers.length);
+  if (hand) return <StatusBadge quiet tone="muted">Manual publishing</StatusBadge>;
   if (conns === "hidden") return null;
   if (conns === "failed") return <span className="text-xs text-muted-foreground">Connection unavailable</span>;
   if (conns === null) return <span className="text-xs text-muted-foreground">Checking connection…</span>;

@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/social",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
+import { FeaturesProvider } from "@/components/shell/features";
+import { SocialLanding } from "@/components/social/social-landing";
+
+/** LinkedIn's row on the Social page. Each case is its own brand: answers are kept per address. */
+const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+let brand = 0;
+const row = async (line: object | null, offered: boolean, status?: string) => {
+  brand++;
+  vi.stubGlobal("fetch", vi.fn((url: string) => {
+    if (url.endsWith("/content/summary")) return Promise.resolve(json({ channels: line ? [{ channel: "LINKEDIN_POST", awaiting: 0, next: null, ...line }] : [] }));
+    if (url.endsWith("/connections"))
+      return Promise.resolve(json({
+        providers: offered ? [{ provider: "LINKEDIN", label: "LinkedIn", configured: true, kind: "oauth" }] : [],
+        connections: status ? [{ id: "li", provider: "LINKEDIN", displayName: "Oak Page", status, lastError: null, tokenExpiresAt: null, connectedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" }] : [],
+      }));
+    return new Promise<never>(() => {});
+  }));
+  render(<FeaturesProvider features={[]}><SocialLanding workspaceId="w" brandId={`b${brand}`} canSeeConnections canManageConnections blogOn={false} perms={[]} /></FeaturesProvider>);
+  await screen.findAllByText("Manual publishing"); // X's, once the rows are in
+  await screen.findAllByText("Not connected"); // and the connections (Pinterest's)
+  return within(screen.getByText("Company page updates").closest("li")!);
+};
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("by hand, and Connect once the server offers LinkedIn", async () => {
+  const r = await row({ byHand: true }, true);
+  expect(r.getByText("Manual publishing")).toBeTruthy();
+  expect(r.getByRole("link", { name: "Connect LinkedIn" })).toBeTruthy();
+});
+
+it("a server that doesn't offer it, or is too old to: by hand with nothing to press", async () => {
+  for (const line of [{ byHand: true }, {}]) {
+    const r = await row(line, false);
+    expect(r.getByText("Manual publishing")).toBeTruthy();
+    expect(r.queryByRole("link", { name: /Connect/ })).toBeNull();
+    cleanup();
+  }
+});
+
+it("with a Page: connected, named, or needing a reconnect", async () => {
+  const on = await row({ byHand: false }, true, "ACTIVE");
+  expect(on.getByText("Oak Page")).toBeTruthy();
+  expect(on.queryByText("Manual publishing")).toBeNull();
+  cleanup();
+  const broken = await row({ byHand: false }, true, "ERROR");
+  expect(broken.getByRole("link", { name: "Reconnect LinkedIn" })).toBeTruthy();
+});

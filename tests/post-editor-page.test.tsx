@@ -23,6 +23,7 @@ type Draft = { channel: string; body: { caption: string; youtube?: object } };
 let post: ReturnType<typeof item>;
 let saves: { action: string; body: Record<string, unknown> }[];
 let saveAnswer: () => Promise<unknown>;
+let byHand: boolean | undefined;
 let previews: { draft: Draft; answer: (text?: string) => Promise<void>; fail: () => Promise<void> }[];
 const view = (text: string) => ({ text, fields: {}, pictures: [], video: null, frames: [], story: null, readiness: null, timeZone: "UTC" });
 const flush = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -35,6 +36,7 @@ beforeEach(() => {
   post = item();
   saves = [];
   previews = [];
+  byHand = undefined;
   saveAnswer = async () => ({});
   m.push.mockClear();
   m.request.mockImplementation((url: string, init?: RequestInit) => {
@@ -47,7 +49,7 @@ beforeEach(() => {
         previews.push({
           draft,
           answer: async (text = draft.body.caption) => {
-            ok({ item: { ...post, channel: draft.channel, studio: false, connectionId: null, plannedBoardName: null }, brandName: "Bois", accounts: [], versions: [], unsaved: view(text) });
+            ok({ item: { ...post, channel: draft.channel, studio: false, connectionId: null, plannedBoardName: null }, brandName: "Bois", accounts: [], versions: [], unsaved: view(text), byHand });
             await flush();
           },
           fail: async () => {
@@ -182,7 +184,16 @@ describe("the live preview", () => {
   it("keeps what the post itself doesn't show: the count and that it is posted by hand", async () => {
     await open();
     expect(previewArea().textContent).toMatch(/\d+ \/ 3000 characters/);
+    expect(previewArea().textContent).not.toContain("Posted by hand");
+    await previews[0].answer();
     expect(previewArea().textContent).toContain("Posted by hand");
+  });
+  it("LinkedIn with a Page isn't said to be posted by hand", async () => {
+    byHand = false;
+    await open();
+    await previews[0].answer();
+    expect(previewArea().textContent).toMatch(/\d+ \/ 3000 characters/);
+    expect(previewArea().textContent).not.toContain("Posted by hand");
   });
 });
 

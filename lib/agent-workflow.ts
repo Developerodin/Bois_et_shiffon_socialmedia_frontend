@@ -12,7 +12,7 @@ export const singleRunBody = (agentKey: string): string | undefined => (agentKey
 /**
  * The six channels "Plan with agents" offers, each with the content channels the Planner may plan for it (no Reels: the
  * Planner never plans them). `filter`: the calendar filter value its connection state is read for. LinkedIn and X are
- * published by hand.
+ * the hand channels: planned only where the server lets the agents (plannerHandChannels), LinkedIn also with a Page connected.
  */
 export const PLAN_CHANNELS = [
   { key: "instagram", label: "Instagram", filter: "instagram", channels: ["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", "INSTAGRAM_STORY"], byHand: false },

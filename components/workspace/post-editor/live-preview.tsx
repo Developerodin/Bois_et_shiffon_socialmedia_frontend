@@ -11,6 +11,7 @@ import { isVertical, PREVIEWS } from "@/components/workspace/post-preview/regist
 import type { Device, PreviewResponse, StoredDraft } from "@/components/workspace/post-preview/types";
 import { usePostPreview } from "@/components/workspace/post-preview/use-post-preview";
 import { PinTitleOver, PostedCount, type Posted } from "@/components/workspace/post-review/draft-section";
+import { CHANNEL_PROVIDER, postedByHand } from "@/lib/social-channels";
 import { brandBase } from "@/lib/tasks-api";
 import type { SpecChannel } from "@/shared";
 
@@ -77,7 +78,8 @@ export function LivePreview({ workspaceId, brandId, item, draft, posted, latest 
       )}
       <div className="flex flex-col gap-1">
         {channel === "PINTEREST_PIN" && <PinTitleOver title={posted.title} />}
-        <PostedCount channel={channel} text={posted.text} />
+        {/* Until the preview has answered for this channel, only X is known to be by hand. */}
+        <PostedCount channel={channel} text={posted.text} byHand={good?.item.channel === channel ? postedByHand(channel, good.byHand) : CHANNEL_PROVIDER[channel] === null} />
       </div>
     </section>
   );

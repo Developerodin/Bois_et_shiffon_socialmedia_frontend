@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { approvalSummary, DateTimeField, rowDateProblem, wallProblem } from "@/components/workspace/post-date-field";
+import { approvalSummary, DateTimeField, rowDateProblem, wallProblem, WarningLines } from "@/components/workspace/post-date-field";
 import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PREFILL, PlannedNotBooked, plannedNotBooked, sameMinute, type DateChanged } from "@/components/workspace/publish-date";
 import { LoadFailed } from "@/components/ui/load-failed";
 import type { PreviewResponse } from "@/components/workspace/post-preview/types";
@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/settings/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { BY_HAND_STEPS, safeHttpUrl, zoneCity } from "@/shared";
+import { BY_HAND_STEPS, safeHttpUrl, zoneCity, type PostDateWarning } from "@/shared";
 
 type Attempt = {
   id: string;
@@ -192,8 +192,16 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
     return madeMain;
   }
 
+  // What the last answer warned about (the account's login ends before the post goes out), until the next action. Held
+  // here: the form that booked it goes away. Older servers send none.
+  const [warned, setWarned] = useState<{ id: string; list: PostDateWarning[] } | null>(null);
+  const post = async (body: Record<string, unknown>) => {
+    const { warnings } = await request<Release & { warnings?: PostDateWarning[] }>(url, { method: "POST", body: JSON.stringify(body) });
+    setWarned(warnings?.length ? { id, list: warnings } : null);
+  };
+
   async function act(body: Record<string, unknown>) {
-    await request<Release>(url, { method: "POST", body: JSON.stringify(body) });
+    await post(body);
     await reload();
     // The post's status lives in the parent's list: refresh it now, not on its next poll.
     onChanged();
@@ -209,7 +217,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
     let reached = status;
     try {
       for (const call of publishCalls(pin.version, status, body, pin.packageHash, data?.scheduledFor ?? null)) {
-        await request<Release>(url, { method: "POST", body: JSON.stringify(call) });
+        await post(call);
         reached = call.action === "decide" ? "APPROVED" : "SCHEDULED";
       }
     } finally {
@@ -241,8 +249,9 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const addPhotos = perms.includes("content.create") && draftBody && version !== null ? (added: string[]) => act(addPhotosEdit(version, draftBody, added, data.requirements.provider)) : undefined;
   // Counted from the draft's keys (a preview that failed to sign still counts); without them, from the previews.
   const counted = draftPictureCount(data.requirements.provider, draftBody?.photoKeys ?? (photos ?? []).map((p) => p.key));
-  // LinkedIn and X have no publishing API: people who can download copy the approved text and pictures (content package).
-  const manual = !data.requirements.provider && perms.includes("content.download");
+  // X, and LinkedIn with or without a Page (a Page's posts can still be put up by hand): people who can download copy the
+  // approved text and pictures (content package).
+  const manual = (!data.requirements.provider || data.requirements.provider === "LINKEDIN") && perms.includes("content.download");
   const short = photoShortfall({ photoCount: counted.usable, minImages: data.requirements.minImages, maxImages: data.requirements.maxImages });
   // "Approve anyway" past a product issue vouches for product data too (rules.approve).
   const canOverride = canApprove && perms.includes("rules.approve");
@@ -395,6 +404,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         <p className="text-sm text-muted-foreground">Rejected. Editing the draft sends it back through review.</p>
       ) : null}
       </div>
+      {warned?.id === id && <WarningLines warnings={warned.list} />}
       {status === "PUBLISHED" && safeHttpUrl(data.postUrl) && (
         <a href={safeHttpUrl(data.postUrl)!.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium underline-offset-2 hover:underline">
           Posted by hand <ExternalLink aria-hidden className="size-3.5" />
@@ -785,8 +795,9 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
     return <p className="text-sm text-muted-foreground">This format is posted by hand: copy the approved text and download its pictures below, post it in the app, then say you posted it.</p>;
   }
   if (!accounts.length) {
-    // The last try took the account out (Meta refused it for the app): say that, not "connect one".
-    const reconnect = data.attempts[0]?.code === RECONNECT;
+    // The last try took the account out (Meta refused it for the app): say that, not "connect one". LinkedIn with no
+    // account at all is posted by hand, so here it has one that stopped working.
+    const reconnect = data.attempts[0]?.code === RECONNECT || req.provider === "LINKEDIN";
     return (
       <p className="text-sm">
         {reconnect ? `${approving ? "" : "Approved. "}The ${name} account needs reconnecting before this can publish.` : approving ? `Connect an account for ${name} to publish it.` : `Approved. Connect an account for ${name} to publish it.`}{" "}

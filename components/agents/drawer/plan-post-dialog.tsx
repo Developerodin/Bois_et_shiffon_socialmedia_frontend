@@ -16,11 +16,11 @@ import type { ContentItem } from "@/components/workspace/content-panels";
 import { dateText, DateTimeField, wallProblem } from "@/components/workspace/post-date-field";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
 import { FIX_CHOICES, handMade, IDEA_MOVED, madeAsAsked, planRequest, REFUSAL_TEXT, rowPast, rowsChanged, showIn, startRows, typeWall, withAccounts, type PlanRow } from "@/lib/idea-plan";
-import { postedByHand } from "@/lib/new-post";
 import { CHANNEL_LABEL, channelIcon, STATUS_LABEL } from "@/lib/post-labels";
+import { postedByHand } from "@/lib/social-channels";
 import { newRequestId } from "@/lib/workflow";
 import { browserZone, canonicalZone, usableZone, wallIn, zoneDay } from "@/lib/zoned-time";
-import { IDEA_PLAN_REFUSALS, zoneCity, type IdeaPlanned, type IdeaPlanRefusal, type IdeaPlanStart, type IdeaPost } from "@/shared";
+import { CHANNEL_SPEC, IDEA_PLAN_REFUSALS, zoneCity, type IdeaPlanned, type IdeaPlanRefusal, type IdeaPlanStart, type IdeaPost, type SpecChannel } from "@/shared";
 
 const channelName = (c: string) => CHANNEL_LABEL[c] ?? c;
 const pickPosts = (d: { items: ContentItem[] }) => d.items;
@@ -131,8 +131,11 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
     setRows((rs) => rs && rs.map((r) => (r.channel === channel ? change(r) : r)));
   };
   const accountsOf = (channel: string) => start?.channels.find((c) => c.channel === channel)?.accounts ?? [];
+  const byHand = (channel: string) => postedByHand(channel, start?.channels.find((c) => c.channel === channel)?.byHand);
+  // Not by hand and no working account: LinkedIn then has one that needs reconnecting (without any it is by hand).
+  const broken = (channel: string) => !byHand(channel) && !!CHANNEL_SPEC[channel as SpecChannel]?.handWhenUnconnected;
   const accountText = (r: PlanRow) =>
-    accountsOf(r.channel).find((a) => a.connectionId === r.connectionId)?.name ?? (postedByHand(r.channel) ? "You post it by hand" : "No account connected");
+    accountsOf(r.channel).find((a) => a.connectionId === r.connectionId)?.name ?? (byHand(r.channel) ? "You post it by hand" : broken(r.channel) ? "Needs reconnecting" : "No account connected");
 
   async function send() {
     if (sending.current || !rows) return;
@@ -249,7 +252,7 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
                             </select>
                           </label>
                         )}
-                        {!accounts.length && !postedByHand(r.channel) && <p className="text-xs text-warning-ink">The post is kept on the calendar. Connect an account before it can go out.</p>}
+                        {!accounts.length && !byHand(r.channel) && <p className="text-xs text-warning-ink">The post is kept on the calendar. {broken(r.channel) ? "Reconnect the" : "Connect an"} account before it can go out.</p>}
                         <DateTimeField
                           label={`${channelName(r.channel)}: date and time`}
                           value={r.wall}

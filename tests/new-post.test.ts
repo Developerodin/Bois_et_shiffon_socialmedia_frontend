@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { COMPOSE_CHOICES, composeChoices, INSTAGRAM_AND_FACEBOOK, isWrittenChannel, postedByHand } from "@/lib/new-post";
+import { COMPOSE_CHOICES, composeChoices, INSTAGRAM_AND_FACEBOOK, isWrittenChannel } from "@/lib/new-post";
 import { draftPhotos } from "@/components/workspace/content-panels";
-import { CHANNEL_PROVIDER } from "@/lib/social-channels";
+import { CHANNEL_PROVIDER, postedByHand } from "@/lib/social-channels";
 import { CHANNEL_IMAGES, NEW_POST_CHANNELS, writtenPostProblem } from "@/shared";
 
 const channels = (filter?: string) => composeChoices(filter).map((c) => c.channel);
@@ -31,7 +31,7 @@ describe("composeChoices: what New post offers on a channel's calendar", () => {
     expect(makes.sort()).toEqual([...NEW_POST_CHANNELS].sort());
     expect(COMPOSE_CHOICES.filter((c) => c.kind === "written").every((c) => isWrittenChannel(c.channel))).toBe(true);
   });
-  it("LinkedIn and X are published by hand; the rest publish through a connection", () => {
+  it("without the server's word LinkedIn and X are published by hand; the rest publish through a connection", () => {
     expect(COMPOSE_CHOICES.filter((c) => postedByHand(c.channel)).map((c) => c.channel).sort()).toEqual(["LINKEDIN_POST", "X_POST"]);
     for (const c of COMPOSE_CHOICES) expect(c.channel in CHANNEL_PROVIDER).toBe(true);
   });

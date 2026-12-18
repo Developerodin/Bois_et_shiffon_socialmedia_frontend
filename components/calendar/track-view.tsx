@@ -20,7 +20,7 @@ import { dateText } from "@/components/workspace/post-date-field";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { POST_STEP_LABEL, STEP_TONE } from "@/lib/agent-workflow";
 import { stepsText, trackFromSearch, trackNarrowed, trackUrl, withDay, withTrack, type TrackFilter } from "@/lib/idea-track";
-import { postedByHand } from "@/lib/new-post";
+import { postedByHand } from "@/lib/social-channels";
 import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
 import { TONE_DOT } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -309,8 +309,8 @@ function PostRows({ posts, label, zones, selectedId, onOpen }: { posts: readonly
     <ul aria-label={label} className="divide-y divide-border">
       {posts.map((p) => {
         const Mark = channelIcon(p.channel);
-        // LinkedIn and X have no account to publish with, and a story planned by hand needs none.
-        const account = p.byHand || postedByHand(p.channel) ? "Posted by hand" : (p.account ?? (p.account === null && p.step !== "published" ? "No account yet" : null));
+        // X, and LinkedIn without a Page, have no account to publish with, and a story planned by hand needs none.
+        const account = p.byHand || postedByHand(p.channel, p.channelByHand) ? "Posted by hand" : (p.account ?? (p.account === null && p.step !== "published" ? "No account yet" : null));
         const note = stepNote(p, p.step === "writing");
         const selected = selectedId === p.id;
         return (
