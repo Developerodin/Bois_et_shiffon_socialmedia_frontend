@@ -37,6 +37,9 @@ it("with Pages connected: the Page is chosen and published to, and posting by ha
   expect(screen.getByRole("group", { name: "LinkedIn account" })).toBeTruthy();
   expect(screen.getByRole("button", { name: /Copy/ })).toBeTruthy();
   expect(screen.queryByText(/This format is posted by hand/)).toBeNull();
+  // The post names no Page and there are several: none is chosen for the person.
+  expect(screen.getAllByRole("radio").filter((r) => PAGES.some((p) => r.closest("label")?.textContent?.includes(p.displayName)) && (r as HTMLInputElement).checked)).toEqual([]);
+  expect(screen.getByText("Choose the account to post from.")).toBeTruthy();
   fireEvent.click(screen.getByRole("radio", { name: "Oak Outlet" }));
   fireEvent.click(screen.getByRole("button", { name: "Publish now" }));
   fireEvent.click(screen.getByRole("button", { name: /Oak Outlet/ }));
@@ -100,7 +103,7 @@ it("a post whose own Page is broken or gone starts on no other: the person picks
 it("a Page connected, or gone, while the panel is open: never a post to nobody or to another Page", () => {
   data("LINKEDIN", []);
   const { rerender } = render(panel("APPROVED"));
-  data("LINKEDIN", PAGES);
+  data("LINKEDIN", PAGES.slice(0, 1));
   rerender(panel("APPROVED"));
   fireEvent.click(screen.getByRole("button", { name: "Publish now" }));
   expect(screen.getByRole("button", { name: "Confirm: post to Oak now" })).toBeTruthy();

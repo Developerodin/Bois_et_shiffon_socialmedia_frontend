@@ -119,12 +119,17 @@ describe("Connections account row", () => {
 });
 
 describe("Connections: LinkedIn", () => {
-  const offered = () => void (api.connections = vi.fn(async () => ({ ...answer(), providers: [...PROVIDERS, { provider: "LINKEDIN", label: "LinkedIn", configured: true, kind: "oauth" }] })));
-  it("is a Social row once the server offers it, with what it does; not listed while it doesn't", async () => {
-    render(tab());
-    await screen.findAllByText(/^Last updated /);
-    expect(screen.queryByText("LinkedIn")).toBeNull();
-    cleanup();
+  const offered = (configured = true) => void (api.connections = vi.fn(async () => ({ ...answer(), providers: [...PROVIDERS, { provider: "LINKEDIN", label: "LinkedIn", configured, kind: "oauth" }] })));
+  it("is always a Social row: it says when connecting isn't available yet, with no Connect, and what it does once it is", async () => {
+    offered(false);
+    for (const canManage of [true, false]) {
+      render(tab(canManage));
+      expect(await screen.findByText("Connecting isn't available yet. You can still write and approve LinkedIn posts, and post them by hand.")).toBeTruthy();
+      expect(screen.getByText("Not available yet")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Connect LinkedIn" })).toBeNull();
+      expect(screen.getAllByText(/^Not set up on this server: /).map((l) => l.textContent).join()).not.toContain("LinkedIn");
+      cleanup();
+    }
     expect(groupOf("LINKEDIN")).toBe("Social");
     offered();
     render(tab());
@@ -140,6 +145,15 @@ describe("Connections: LinkedIn", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Disconnect.*Oak Page/ }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Disconnect" }));
     expect((await screen.findByText(/^Disconnected Oak Page/)).textContent!.endsWith(says)).toBe(true);
+  });
+
+  it("while it can't be connected, a Page that is there keeps its row and Disconnect, without Reconnect", async () => {
+    api.extra = [{ id: "c3", provider: "LINKEDIN", displayName: "Oak Page", ...base, status: "ERROR", lastError: "Stored words." }];
+    offered(false);
+    render(tab());
+    expect(await screen.findByRole("button", { name: "Disconnect Oak Page" })).toBeTruthy();
+    expect(screen.getByText("Stored words.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Reconnect.*(Oak Page|LinkedIn)/ })).toBeNull();
   });
 
   it("says when a Page's access ends, with Reconnect", async () => {

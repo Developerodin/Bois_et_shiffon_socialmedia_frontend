@@ -45,10 +45,11 @@ export const plannedGone = (accounts: readonly { id: string }[], planned: string
  * The account the schedule step starts on: the one a workflow planned the post for while it is listed (active), else
  * the first, as before. None for a copy whose own account can't take it while other accounts have their own copies
  * (CopyFor): starting on one of theirs would post it there twice. Nor for a LinkedIn post whose Page is broken or gone
- * (plannedGone): the person picks another. The server checks whichever is chosen.
+ * (plannedGone): the person picks another. Nor for one that names no Page while there are several (owner, 2026-12-18).
+ * The server checks whichever is chosen.
  */
 export function defaultAccount(accounts: readonly { id: string }[], planned: string | null | undefined, copyFor?: CopyFor, provider?: string | null): string {
-  if ((copyFor && !copyFor.ready) || plannedGone(accounts, planned, provider)) return "";
+  if ((copyFor && !copyFor.ready) || plannedGone(accounts, planned, provider) || (provider === "LINKEDIN" && !planned && accounts.length > 1)) return "";
   return accounts.find((a) => a.id === planned)?.id ?? accounts[0]?.id ?? "";
 }
 

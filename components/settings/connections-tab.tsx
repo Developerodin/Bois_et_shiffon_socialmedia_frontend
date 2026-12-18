@@ -36,6 +36,7 @@ import { knownProblem } from "@/lib/known-problem";
 import { pollDelay } from "@/lib/sync-poll";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { LINKEDIN_NOT_YET } from "@/shared";
 import { formatter } from "@/lib/zoned-time";
 
 const PURPOSE: Record<Provider, string> = {
@@ -111,17 +112,20 @@ const GROUP: Record<Provider, Group> = {
 /** A provider this build doesn't know yet (a newer server) goes under Other. */
 export const groupOf = (provider: string): Group => (GROUP as Record<string, Group | undefined>)[provider] ?? "Other";
 
+/** LinkedIn while the server can't connect it: never hidden, its row says so (owner, 2026-12-18). It opens by itself. */
+const notYet = (p: { provider: string; configured: boolean }) => p.provider === "LINKEDIN" && !p.configured;
+
 /**
  * A group's providers in the order shown: those with accounts, then those set up on the server but not connected.
  * A provider that isn't set up and has no account is only named, in the group's folded line (`notSetUp`); one that
- * still has accounts keeps its row, so the accounts stay in view.
+ * still has accounts keeps its row, so the accounts stay in view. LinkedIn always has its row (notYet).
  */
 export function groupProviders<P extends { provider: string; configured: boolean }>(providers: P[], hasAccounts: (p: P) => boolean) {
   return GROUPS.flatMap((group) => {
     const mine = providers.filter((p) => groupOf(p.provider) === group);
     const connected = mine.filter(hasAccounts);
     const rest = mine.filter((p) => !hasAccounts(p));
-    return mine.length ? [{ group, rows: [...connected, ...rest.filter((p) => p.configured)], notSetUp: rest.filter((p) => !p.configured) }] : [];
+    return mine.length ? [{ group, rows: [...connected, ...rest.filter((p) => p.configured || notYet(p))], notSetUp: rest.filter((p) => !p.configured && !notYet(p)) }] : [];
   });
 }
 
@@ -346,15 +350,15 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                 <div className="min-w-0">
                   <p className="text-card-title">{p.label}</p>
                   <p className="mt-1 text-body text-muted-foreground">
-                    {PURPOSE[p.provider]}
-                    {agents ? ` Used by ${agents}.` : ""}
+                    {notYet(p) ? LINKEDIN_NOT_YET : PURPOSE[p.provider]}
+                    {agents && !notYet(p) ? ` Used by ${agents}.` : ""}
                   </p>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3">
               {/* With accounts, each account's own badge below says how it is. */}
               {!p.configured ? (
-                <StatusBadge tone="muted">Not set up</StatusBadge>
+                <StatusBadge tone="muted">{notYet(p) ? "Not available yet" : "Not set up"}</StatusBadge>
               ) : !accounts.length ? (
                 <StatusBadge tone="muted">Not connected</StatusBadge>
               ) : null}
@@ -435,7 +439,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                 ) : c.status !== "ACTIVE" && (
                   <p className="basis-full text-xs text-muted-foreground">
                     {c.lastError ?? "This account's access stopped working."}
-                    {c.provider === "SHOPIFY" || c.provider === "META_ADS" || c.provider === "GOOGLE_ADS" ? "" : " Posts to it fail until you press Reconnect."}
+                    {c.provider === "SHOPIFY" || c.provider === "META_ADS" || c.provider === "GOOGLE_ADS" || notYet(p) ? "" : " Posts to it fail until you press Reconnect."}
                   </p>
                 )}
                 {canManage && (
@@ -469,7 +473,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           </section>
         ))}
         {/* Once, for the folded providers and for a "Not set up" row that still has accounts. */}
-        {groups.some((g) => g.notSetUp.length || g.rows.some((p) => !p.configured)) ? (
+        {groups.some((g) => g.notSetUp.length || g.rows.some((p) => !p.configured && !notYet(p))) ? (
           <p className="px-1 text-meta text-muted-foreground">
             Providers that aren&apos;t set up need app keys on the server. Ask your platform admin.
           </p>

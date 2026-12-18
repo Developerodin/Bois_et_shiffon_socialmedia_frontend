@@ -14,13 +14,13 @@ import { SocialLanding } from "@/components/social/social-landing";
 /** LinkedIn's row on the Social page. Each case is its own brand: answers are kept per address. */
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 let brand = 0;
-const row = async (line: object | null, offered: boolean, status?: string) => {
+const row = async (line: object | null, offered: boolean | "closed", status?: string) => {
   brand++;
   vi.stubGlobal("fetch", vi.fn((url: string) => {
     if (url.endsWith("/content/summary")) return Promise.resolve(json({ channels: line ? [{ channel: "LINKEDIN_POST", awaiting: 0, next: null, ...line }] : [] }));
     if (url.endsWith("/connections"))
       return Promise.resolve(json({
-        providers: offered ? [{ provider: "LINKEDIN", label: "LinkedIn", configured: true, kind: "oauth" }] : [],
+        providers: offered ? [{ provider: "LINKEDIN", label: "LinkedIn", configured: offered !== "closed", kind: "oauth" }] : [],
         connections: status ? [{ id: "li", provider: "LINKEDIN", displayName: "Oak Page", status, lastError: null, tokenExpiresAt: null, connectedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" }] : [],
       }));
     return new Promise<never>(() => {});
@@ -46,10 +46,11 @@ it("by hand, and Connect once the server offers LinkedIn", async () => {
   expect(r.getByRole("link", { name: "Connect LinkedIn" })).toBeTruthy();
 });
 
-it("a server that doesn't offer it, or is too old to: by hand with nothing to press", async () => {
-  for (const line of [{ byHand: true }, {}]) {
-    const r = await row(line, false);
+it("while it can't be connected, or on a server too old to list it: by hand, says so, with nothing to press", async () => {
+  for (const [line, offered] of [[{ byHand: true }, "closed"], [{ byHand: true }, false], [{}, false]] as const) {
+    const r = await row(line, offered);
     expect(r.getByText("Manual publishing")).toBeTruthy();
+    expect(r.getByText(/^Connecting isn't available yet\./)).toBeTruthy();
     expect(r.queryByRole("link", { name: /Connect/ })).toBeNull();
     cleanup();
   }
@@ -62,4 +63,8 @@ it("with a Page: connected, named, or needing a reconnect", async () => {
   cleanup();
   const broken = await row({ byHand: false }, true, "ERROR");
   expect(broken.getByRole("link", { name: "Reconnect LinkedIn" })).toBeTruthy();
+  cleanup();
+  const shut = await row({ byHand: false }, "closed", "ERROR");
+  expect(shut.getByRole("link", { name: "Manage LinkedIn" })).toBeTruthy();
+  expect(shut.queryByRole("link", { name: "Reconnect LinkedIn" })).toBeNull();
 });

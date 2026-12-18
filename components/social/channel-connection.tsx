@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { accountNames, connectionState, handNow, providersOf } from "@/lib/social-channels";
 
 /** Connections as the channel views show them: the list, "hidden" (the role can't read them), "failed", or null while loading. */
-export type Conns = { list: Connection[]; names: Map<string, string> } | "hidden" | "failed" | null;
+export type Conns = { list: Connection[]; names: Map<string, string>; /** LinkedIn can be connected now; an older server that doesn't list it: no. */ linkedinOpen?: boolean } | "hidden" | "failed" | null;
 
 /**
  * The brand's connections (GET connections) for the Social & Content page and a channel's calendar. Only for roles that
@@ -18,7 +18,7 @@ export function useChannelConnections(workspaceId: string, brandId: string, canS
     if (!canSee) return;
     let live = true;
     settingsApi.connections(workspaceId, brandId).then(
-      (r) => live && setConns({ list: r.connections, names: new Map(r.providers.map((p) => [p.provider, p.label])) }),
+      (r) => live && setConns({ list: r.connections, names: new Map(r.providers.map((p) => [p.provider, p.label])), linkedinOpen: r.providers.some((p) => p.provider === "LINKEDIN" && p.configured) }),
       (e) => live && setConns(e instanceof ApiError && e.status === 403 ? "hidden" : "failed"),
     );
     return () => {

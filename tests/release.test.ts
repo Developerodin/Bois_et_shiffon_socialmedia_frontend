@@ -84,10 +84,12 @@ describe("defaultAccount", () => {
     expect(defaultAccount(accounts, "gone")).toBe("a1");
     expect(defaultAccount([], "a2")).toBe("");
   });
-  it("none for a LinkedIn post whose Page is broken or gone; the first when it names none", () => {
+  it("none for a LinkedIn post whose Page is broken or gone, or that names none of several; the only one when it names none", () => {
     expect(defaultAccount(accounts, "gone", undefined, "LINKEDIN")).toBe("");
     expect(defaultAccount(accounts, "a2", undefined, "LINKEDIN")).toBe("a2");
-    expect(defaultAccount(accounts, null, undefined, "LINKEDIN")).toBe("a1");
+    expect(defaultAccount(accounts, null, undefined, "LINKEDIN")).toBe("");
+    expect(defaultAccount(accounts.slice(0, 1), null, undefined, "LINKEDIN")).toBe("a1");
+    expect(defaultAccount(accounts, null, undefined, "META")).toBe("a1");
     expect(defaultAccount(accounts, "gone", undefined, "META")).toBe("a1");
   });
   it("none for one of several accounts' copies whose own account can't take it: the others have theirs", () => {

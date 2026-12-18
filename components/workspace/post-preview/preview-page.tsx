@@ -30,7 +30,7 @@ import { CHANNEL_LABEL, channelIcon, STATUS_LABEL } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { postedByHand } from "@/lib/social-channels";
-import { CHANNEL_SPEC, counterMaxFor, postedLength, premiumNote, type SpecChannel } from "@/shared";
+import { counterMaxFor, postedLength, premiumNote, type SpecChannel } from "@/shared";
 
 const DEVICES: { id: Device; label: string }[] = [{ id: "mobile", label: "Mobile" }, { id: "desktop", label: "Desktop" }, { id: "expanded", label: "Expanded" }];
 const deviceOf = (raw: string | null): Device => DEVICES.find((d) => d.id === raw)?.id ?? "mobile";
