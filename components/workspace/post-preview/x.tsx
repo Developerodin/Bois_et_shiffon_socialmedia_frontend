@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils";
 export const X_FOLD = CAPTION_LIMITS.xMax;
 
 /**
- * A post on X: the avatar and name (no handle: an X post is posted by hand and we hold no X account, so none is made
- * up), the text with "Show more" past 280, its pictures at the first one's shape, and the actions as icons only (no counts).
+ * A post on X: the avatar and the connected account's handle (the business's name while none is connected: no handle is
+ * made up), the text with "Show more" past 280, its pictures at the first one's shape, and the actions as icons only (no counts).
  * One post, never a thread. The character count and "posted by hand" stay outside, in the panel.
  */
 export function XPost({ view, name, device, failed, onFailed, nonce }: MockProps) {

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import { isVertical, PREVIEWS } from "@/components/workspace/post-preview/registry";
 import { defaultAccount } from "@/components/workspace/release";
+import { CHANNEL_PROVIDER } from "@/lib/social-channels";
 import type { Device, MockProps, PreviewResponse, PreviewView } from "@/components/workspace/post-preview/types";
 import { cn } from "@/lib/utils";
 import type { SpecChannel } from "@/shared";
@@ -18,11 +19,11 @@ type Media = Pick<MockProps, "failed" | "onFailed" | "nonce">;
 
 /**
  * The account a preview is drawn for: the one asked for, else the one the publish form starts on (defaultAccount): the
- * post's own, else the first, but on LinkedIn never another Page than its own. Null without any, and for a pin that
+ * post's own, else the first, but on LinkedIn and X never another account than its own. Null without any, and for a pin that
  * names none of several accounts: its board decides, which the preview doesn't know.
  */
 export const previewAccount = (d: PreviewResponse, wanted: string | null = null) =>
-  d.accounts.find((a) => a.id === wanted) ?? (d.item.channel === "PINTEREST_PIN" && !d.item.connectionId && d.accounts.length > 1 ? undefined : d.accounts.find((a) => a.id === defaultAccount(d.accounts, d.item.connectionId, undefined, d.item.channel === "LINKEDIN_POST" ? "LINKEDIN" : null))) ?? null;
+  d.accounts.find((a) => a.id === wanted) ?? (d.item.channel === "PINTEREST_PIN" && !d.item.connectionId && d.accounts.length > 1 ? undefined : d.accounts.find((a) => a.id === defaultAccount(d.accounts, d.item.connectionId, undefined, CHANNEL_PROVIDER[d.item.channel]))) ?? null;
 
 /** How many pictures, frames or videos a version posts, in words: "3 pictures"; "no video yet" for a video post without one. */
 export function mediaText(view: PreviewView | null): string {

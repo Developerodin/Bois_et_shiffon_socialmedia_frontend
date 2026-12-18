@@ -1,3 +1,4 @@
+import { NOT_YET } from "@/lib/social-channels";
 import { CHANNEL_SPEC, EDITABLE_STATUSES, postedLength, type SpecChannel } from "@/shared";
 
 /**
@@ -36,26 +37,31 @@ export type CopyFor = { account: string | null; draftOnly: boolean; ready: boole
 export const copyNote = (c: CopyFor | undefined): string | null =>
   !c || c.ready ? null : c.draftOnly ? "This post is draft only: nothing publishes it on its own." : `This post is for ${c.account ?? "an account"}, which needs reconnecting: it won't go out on its own.`;
 
+/** LinkedIn and X: their posts go out only from the account they name, and by hand while none is connected. */
+export const namesAccount = (provider: string | null | undefined): provider is string => !!provider && provider in NOT_YET;
+
 /**
- * The post names a LinkedIn Page that can't take it now (it needs reconnecting, or was disconnected). Other networks
- * still start on their first account then; dropping the provider check does the same for them.
+ * The post names a LinkedIn Page or X account that can't take it now (it needs reconnecting, or was disconnected). Other
+ * networks still start on their first account then; dropping the provider check does the same for them.
  */
 export const plannedGone = (accounts: readonly { id: string }[], planned: string | null | undefined, provider: string | null | undefined): boolean =>
-  provider === "LINKEDIN" && !!planned && !accounts.some((a) => a.id === planned);
-export const PAGE_GONE = "The Page this post was planned for needs reconnecting or was disconnected. Choose the Page to post from.";
-/** Every Page of this LinkedIn post's business needs reconnecting (without any it is by hand), so there is no form to schedule it with. */
-export const pagesBroken = (d: { requirements?: { provider: string | null }; readiness?: { blockers: readonly { code: string }[] } }): boolean =>
-  d.requirements?.provider === "LINKEDIN" && !!d.readiness?.blockers.some((b) => b.code === "connect");
+  namesAccount(provider) && !!planned && !accounts.some((a) => a.id === planned);
+/** What LinkedIn and X call it. */
+export const accountWord = (provider: string | null | undefined) => (provider === "LINKEDIN" ? "Page" : "account");
+export const accountGone = (provider: string | null | undefined) => `The ${accountWord(provider)} this post was planned for needs reconnecting or was disconnected. Choose the ${accountWord(provider)} to post from.`;
+/** Every account of this LinkedIn or X post's business needs reconnecting (without any it is by hand), so there is no form to schedule it with. */
+export const accountsBroken = (d: { requirements?: { provider: string | null }; readiness?: { blockers: readonly { code: string }[] } }): boolean =>
+  namesAccount(d.requirements?.provider) && !!d.readiness?.blockers.some((b) => b.code === "connect");
 
 /**
  * The account the schedule step starts on: the one a workflow planned the post for while it is listed (active), else
  * the first, as before. None for a copy whose own account can't take it while other accounts have their own copies
- * (CopyFor): starting on one of theirs would post it there twice. Nor for a LinkedIn post whose Page is broken or gone
- * (plannedGone): the person picks another. Nor for one that names no Page while there are several (owner, 2026-12-18).
+ * (CopyFor): starting on one of theirs would post it there twice. Nor for a LinkedIn or X post whose account is broken or gone
+ * (plannedGone): the person picks another. Nor for one that names none while there are several (owner, 2026-12-18).
  * The server checks whichever is chosen.
  */
 export function defaultAccount(accounts: readonly { id: string }[], planned: string | null | undefined, copyFor?: CopyFor, provider?: string | null): string {
-  if ((copyFor && !copyFor.ready) || plannedGone(accounts, planned, provider) || (provider === "LINKEDIN" && !planned && accounts.length > 1)) return "";
+  if ((copyFor && !copyFor.ready) || plannedGone(accounts, planned, provider) || (namesAccount(provider) && !planned && accounts.length > 1)) return "";
   return accounts.find((a) => a.id === planned)?.id ?? accounts[0]?.id ?? "";
 }
 
@@ -167,6 +173,15 @@ export function altTextEdit(version: number, body: DraftBody, altText: string) {
   return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText } };
 }
 
+/**
+ * The edit call that replaces the whole posted text (a text shortened to post): it already holds the hashtags, so the
+ * draft's own list goes, or they would post twice. Everything else is kept, as altTextEdit does.
+ */
+export function postedTextEdit(version: number, body: DraftBody, text: string) {
+  const { hook, slides, script, pinTitle, altText } = body;
+  return { action: "edit", version, body: { hook, caption: text.trim(), hashtags: [], slides, script, pinTitle, altText } };
+}
+
 function photosEdit(version: number, body: DraftBody, photoKeys: string[]) {
   const { hook, caption, hashtags, slides, script, pinTitle, altText } = body;
   return { action: "edit", version, body: { hook, caption, hashtags, slides, script, pinTitle, altText, photoKeys } };
@@ -264,7 +279,7 @@ export function afterShow(
 const STOPS_APPROVAL = ["noVideo", "youtube", "textOver", "hashtagsOver", "pinTitleOver", "altTextOver", "tooManyPictures"];
 /**
  * Why nobody can approve this draft as it is, not even anyway, or null. Readiness says most of it (the server's words).
- * It names no text limit for a channel posted by hand (X, LinkedIn without a Page) and never an empty caption: those are judged here.
+ * It names no text limit for a channel posted by hand (LinkedIn and X without an account) and never an empty caption: those are judged here.
  * A studio reel and a story have their own checks. `caption`, `channel`: undefined when the parent has no draft row.
  */
 export function approvalStop(d: { requirements: { provider: string | null; needsVideo: boolean; studio?: boolean; frames?: unknown }; hasVideo?: boolean; readiness?: { blockers: readonly { code: string; message: string }[] }; posted?: { text: string } | null }, channel: string | undefined, caption: string | undefined): string | null {

@@ -15,8 +15,9 @@ import { DATE_CHANGE_HINT, DateChangedDialog, dateChangedOf, nextPrefill, NO_PRE
 import { LoadFailed } from "@/components/ui/load-failed";
 import type { PreviewResponse } from "@/components/workspace/post-preview/types";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
-import { addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, plannedAccount, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, PAGE_GONE, pagesBroken, plannedGone, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
+import { accountGone, accountsBroken, addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, plannedAccount, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, namesAccount, plannedGone, postedTextEdit, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
 import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
+import { MadeWithAi, ShortenToPost, XNotes } from "@/components/workspace/x-post";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
 import { MakeMain, makeMainCall, VersionList, type MadeMain } from "@/components/workspace/make-main";
@@ -31,7 +32,7 @@ import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/settings/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { BY_HAND_STEPS, safeHttpUrl, zoneCity, type PostDateWarning } from "@/shared";
+import { BY_HAND_STEPS, safeHttpUrl, X_NEEDS_PREMIUM, X_PREMIUM_RECONNECT, zoneCity, type PostDateWarning, type XPostView } from "@/shared";
 
 type Attempt = {
   id: string;
@@ -123,6 +124,8 @@ export type Release = {
   products?: ProductCardData[];
   /** The posts made together with it on other channels; older servers omit it. */
   alsoOn?: AlsoOnPost[];
+  /** An X post's own: Premium, the "Made with AI" label, the month's cost. Absent on other channels and from older servers. */
+  x?: XPostView;
 };
 type PhotoRemoval = { by: string; pictures: number[]; from: number | null; to: number | null; at: string };
 /** "Asha took picture 2 off (v1 → v2)". */
@@ -145,6 +148,7 @@ const notGoingOut = (d: Release) =>
   });
 const SELECT_CLASS = "h-11 rounded-control border border-control bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const RECONNECT = "connection.reconnect";
+const X_MONTH_LIMIT = "x.monthLimit";
 const PINTEREST_TRIAL = "pinterest.trialAccess";
 /**
  * The brand's zone for everything in this panel: the post view's (polled, so a zone changed in Settings shows here at
@@ -253,9 +257,11 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const addPhotos = perms.includes("content.create") && draftBody && version !== null ? (added: string[]) => act(addPhotosEdit(version, draftBody, added, data.requirements.provider)) : undefined;
   // Counted from the draft's keys (a preview that failed to sign still counts); without them, from the previews.
   const counted = draftPictureCount(data.requirements.provider, draftBody?.photoKeys ?? (photos ?? []).map((p) => p.key));
-  // X, and LinkedIn with or without a Page (a Page's posts can still be put up by hand): people who can download copy the
+  // LinkedIn and X, with or without an account (its posts can still be put up by hand): people who can download copy the
   // approved text and pictures (content package).
-  const manual = (!data.requirements.provider || data.requirements.provider === "LINKEDIN") && perms.includes("content.download");
+  const manual = (!data.requirements.provider || namesAccount(data.requirements.provider)) && perms.includes("content.download");
+  // A text too long for an X account without Premium, shortened here: a new draft, as any edit.
+  const onShorten = perms.includes("content.create") && draftBody && version !== null && data.latestVersion === version ? (text: string) => act(postedTextEdit(version, draftBody, text)).then(focusPanel) : undefined;
   const short = photoShortfall({ photoCount: counted.usable, minImages: data.requirements.minImages, maxImages: data.requirements.maxImages });
   // "Approve anyway" past a product issue vouches for product data too (rules.approve).
   const canOverride = canApprove && perms.includes("rules.approve");
@@ -303,6 +309,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       {carried && data.videoUrl && <p className="text-sm">The rewrite kept the earlier draft&rsquo;s video. Keep it when you approve, or choose a new video.</p>}
       {chooseVideo && <ReelVideo base={base} checkOptional={data.checkOptional} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && EDITABLE.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
+      {data.x?.madeWithAi && <MadeWithAi key={id} label={data.x.madeWithAi} booked={status === "SCHEDULED" && (canApprove || canPublish)} onSet={(value) => act({ action: "madeWithAi", value })} />}
       {quality && <p className="text-sm">The quality check found problems in v{version}. Nothing goes out until someone decides.</p>}
       {issues.length + (quality?.length ?? 0) > 0 && (
         <ul aria-label="Issues" className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm">
@@ -321,7 +328,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           ))}
         </ul>
       )}
-      {pz.ready && plannedNotBooked(status, data) && <PlannedNotBooked scheduledFor={data.scheduledFor!} zone={pz.zone} viewer={times.viewer} canPublish={canPublish} broken={pagesBroken(data)} />}
+      {pz.ready && plannedNotBooked(status, data) && <PlannedNotBooked scheduledFor={data.scheduledFor!} zone={pz.zone} viewer={times.viewer} canPublish={canPublish} broken={accountsBroken(data) ? PROVIDER_NAME[data.requirements.provider!] : undefined} />}
       {/* While the draft or the alt text is being edited, nothing here signs off or sends the version under it: the forms
           are hidden, not unmounted, and nothing is in the footer. The reel page passes approveFirst; the Overview doesn't. */}
       {editing ? (
@@ -383,7 +390,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "APPROVED" && data.approvalValid ? (
         canPublish ? (
           <>
-            <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
+            <PublishForm onShorten={onShorten} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
             {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
             <PostedByHand studio={!!data.requirements.studio} onAct={act} />
           </>
@@ -728,7 +735,7 @@ function PlannedBoard({ data, canEdit, onSet }: { data: Release; canEdit: boolea
 
 /** approving: the press approves draft v`version` first (approveFirst). */
 /** addPhotos: saves pictures added to a draft too short of them as a new draft (absent: this person can't edit the post). */
-function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, version, packageHash, approving, onPublish, previewOwnsMedia = false }: { /** The approved draft's picture keys, in order: what is sent (the previews only show them). */ photoKeys?: readonly string[]; /** The drawer's Preview shows and fixes the pictures; this form only points there. */ previewOwnsMedia?: boolean; base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
+function PublishForm({ onShorten, base, data, photos = [], photoKeys, counted, addPhotos, version, packageHash, approving, onPublish, previewOwnsMedia = false }: { /** Saves a shorter text as a new draft (absent: this person can't edit the post). */ onShorten?: (text: string) => Promise<void>; /** The approved draft's picture keys, in order: what is sent (the previews only show them). */ photoKeys?: readonly string[]; /** The drawer's Preview shows and fixes the pictures; this form only points there. */ previewOwnsMedia?: boolean; base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
   // Approve-first (the reel page): the draft this one press approves is the one shown when the form opened. A newer one
   // arriving meanwhile is announced, and Publish stays off until the person shows it. Plain publishing needs no pin:
   // the server publishes only the approved draft.
@@ -814,14 +821,14 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
     return <p className="text-sm text-muted-foreground">This format is posted by hand: copy the approved text and download its pictures below, post it in the app, then say you posted it.</p>;
   }
   if (!accounts.length) {
-    // The last try took the account out (Meta refused it for the app): say that, not "connect one". LinkedIn with no
+    // The last try took the account out (Meta refused it for the app): say that, not "connect one". LinkedIn and X with no
     // account at all is posted by hand, so here it has one that stopped working.
-    const reconnect = data.attempts[0]?.code === RECONNECT || req.provider === "LINKEDIN";
-    // LinkedIn can't always be connected: Connections says whether it can, so the link doesn't promise it.
+    const reconnect = data.attempts[0]?.code === RECONNECT || namesAccount(req.provider);
+    // These can't always be connected: Connections says whether it can, so the link doesn't promise it.
     return (
       <p className="text-sm">
         {reconnect ? `${approving ? "" : "Approved. "}The ${name} account needs reconnecting before this can publish.` : approving ? `Connect an account for ${name} to publish it.` : `Approved. Connect an account for ${name} to publish it.`}{" "}
-        <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">{reconnect && req.provider !== "LINKEDIN" ? "Reconnect" : "Open Connections"}</Link>
+        <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">{reconnect && !namesAccount(req.provider) ? "Reconnect" : "Open Connections"}</Link>
       </p>
     );
   }
@@ -833,8 +840,9 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   const gone = !held && plannedGone(accounts, data.plannedConnectionId, req.provider);
   // A PNG on Instagram first (it comes off as a new draft), then the zone and a typed time that isn't one (or one
   // already past): publishBlocker would only say "Pick a date and time."
-  const missing = (pngs > 0 ? `Instagram only takes JPEG: ${pngs === 1 ? "a picture on this draft is a PNG" : `${pngs} pictures on this draft are PNGs`}. Remove ${pngs === 1 ? "it" : "them"}${previewOwnsMedia ? " in Preview" : " by editing the post"}: that makes a new draft to approve.` : null)
-    ?? (accountId ? null : gone ? PAGE_GONE : "Choose the account to post from.")
+  const tooLong = !!data.x?.needsPremium;
+  const missing = (tooLong ? X_NEEDS_PREMIUM : null) ?? (pngs > 0 ? `Instagram only takes JPEG: ${pngs === 1 ? "a picture on this draft is a PNG" : `${pngs} pictures on this draft are PNGs`}. Remove ${pngs === 1 ? "it" : "them"}${previewOwnsMedia ? " in Preview" : " by editing the post"}: that makes a new draft to approve.` : null)
+    ?? (accountId ? null : gone ? accountGone(req.provider) : "Choose the account to post from.")
     ?? (later && !zoneReady ? (times.failed ? "Couldn't read the business's time zone. Reload to schedule, or publish now." : "Reading the business's time zone…") : later && runAt ? rowDateProblem(runAt, zone, "move") : null) ?? publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
     allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt: runAtAt ? runAtAt.toISOString() : "", now: new Date(), photosAdded, shortBy: short,
@@ -954,6 +962,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
         )}
       </fieldset>
 
+      {data.x && <XNotes x={data.x} at={runAtAt} refused={data.attempts[0]?.code === X_MONTH_LIMIT ? data.attempts[0].error : null} />}
       {error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{error}</p>}
       {trial && <p className="flex items-start gap-2 text-sm"><Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />The last try didn&rsquo;t go out: {trial}</p>}
       <div className="flex flex-wrap items-center gap-2">
@@ -964,6 +973,12 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
         {confirming && account && !pending && <Button type="button" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>}
       </div>
       {missing && <p id="publish-why" className="flex items-start gap-2 text-sm text-muted-foreground"><Info aria-hidden className="mt-0.5 size-4 shrink-0" />{missing}</p>}
+      {tooLong && (
+        <p className="text-sm">
+          {X_PREMIUM_RECONNECT} <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">Open Connections</Link>
+        </p>
+      )}
+      {tooLong && onShorten && data.posted && <ShortenToPost key={version} base={base} version={version} text={data.posted.text} onSave={onShorten} />}
     </form>
   );
 }
@@ -1486,7 +1501,7 @@ function History({ url, fmt, data, removals, canPublish, onSettle, onAct, onMake
               {a.error && a.status !== "PUBLISHED" && <span className="text-muted-foreground">{a.error}</span>}
               {/* The latest try only: an older one's account may have been reconnected since. */}
               {a.code === RECONNECT && a.id === data.attempts[0]?.id && (
-                <Link href={CONNECTIONS_PAGE} className="w-fit font-medium underline underline-offset-2">{a.provider === "LINKEDIN" ? "Open Connections" : "Reconnect"}</Link>
+                <Link href={CONNECTIONS_PAGE} className="w-fit font-medium underline underline-offset-2">{namesAccount(a.provider) ? "Open Connections" : "Reconnect"}</Link>
               )}
               {overdue && <span className="text-muted-foreground">Overdue: waiting for the job runner to post it.</span>}
               {!canPublish && a.status === "PENDING_VERIFY" && <span className="text-muted-foreground">Waiting for someone who can publish to confirm whether it posted.</span>}

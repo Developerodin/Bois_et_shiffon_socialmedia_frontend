@@ -53,12 +53,12 @@ export function plannedNotBooked(status: string, d: { approvalValid?: boolean; s
   return at > now && !d.attempts.some((a) => a.status === "SCHEDULED");
 }
 
-export function PlannedNotBooked({ scheduledFor, zone, viewer, canPublish, broken = false }: { /** pagesBroken: nothing to schedule it with until then. */ broken?: boolean; scheduledFor: string; /** The brand's zone; the viewer's own time shows beside it when its clock differs. */ zone: string; viewer?: string; canPublish: boolean }) {
+export function PlannedNotBooked({ scheduledFor, zone, viewer, canPublish, broken }: { /** The network whose account needs reconnecting (accountsBroken): nothing to schedule it with until then. */ broken?: string; scheduledFor: string; /** The brand's zone; the viewer's own time shows beside it when its clock differs. */ zone: string; viewer?: string; canPublish: boolean }) {
   return (
     <p data-testid="planned-not-booked" className="flex items-start gap-2 text-sm">
       <CalendarClock aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <span>
-        Planned for {dateText(scheduledFor, zone, viewer)}, not booked yet: {broken ? "the LinkedIn account needs reconnecting before it can be scheduled." : canPublish ? "schedule it below so it goes out then." : "someone who can publish needs to schedule it."}
+        Planned for {dateText(scheduledFor, zone, viewer)}, not booked yet: {broken ? `the ${broken} account needs reconnecting before it can be scheduled.` : canPublish ? "schedule it below so it goes out then." : "someone who can publish needs to schedule it."}
       </span>
     </p>
   );

@@ -11,7 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { DatePassed } from "@/components/workspace/date-passed";
-import { copyNote, pagesBroken, type CopyFor } from "@/components/workspace/release";
+import { accountsBroken, accountWord, copyNote, namesAccount, type CopyFor } from "@/components/workspace/release";
+import { PROVIDER_NAME } from "@/lib/social-channels";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
 import { READ_ONCE, STOP_GONE, useBrandZone } from "@/components/shell/brand-zone";
 import { TIME_INPUT_PROPS, typedTime } from "@/lib/time-input";
@@ -346,8 +347,8 @@ export function approvalSummary(version: number, d: { scheduledFor?: string | nu
   const when = d.scheduledFor ? `to go out ${dateText(d.scheduledFor, zone, viewer)}` : "with no date yet";
   const where = d.goesOut ? ` on ${d.goesOut.channel}${d.goesOut.account ? ` ${d.goesOut.account}` : ""}` : "";
   if (!booked) return `You're approving v${version}${where && ` to go out${where}`}.`;
-  // Auto-publish never picks a LinkedIn Page: a post that names none waits for a person.
-  const choose = d.requirements?.provider === "LINKEDIN" && d.goesOut && !d.goesOut.account ? pagesBroken(d) ? " The LinkedIn account needs reconnecting before it can be scheduled." : " Someone still has to choose the Page and schedule it." : "";
+  // Auto-publish never picks a LinkedIn Page or X account: a post that names none waits for a person.
+  const choose = namesAccount(d.requirements?.provider) && d.goesOut && !d.goesOut.account ? accountsBroken(d) ? ` The ${PROVIDER_NAME[d.requirements.provider]} account needs reconnecting before it can be scheduled.` : ` Someone still has to choose the ${accountWord(d.requirements.provider)} and schedule it.` : "";
   return `You're approving v${version} ${when}${where}.${choose}`;
 }
 
