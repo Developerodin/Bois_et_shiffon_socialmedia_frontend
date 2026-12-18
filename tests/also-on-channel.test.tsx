@@ -99,6 +99,27 @@ describe("AlsoOnChannel", () => {
     expect((screen.getByRole("button", { name: "Add channel" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/isn’t ready to copy/)).toBeTruthy();
   });
+  it("a post with claims to confirm is approved first", () => {
+    show("INSTAGRAM_POST", { body: { needsConfirmation: ["Solid oak"] } });
+    expect((screen.getByRole("button", { name: "Add channel" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Approve this post first: it has claims to confirm.")).toBeTruthy();
+    cleanup();
+    show("INSTAGRAM_POST", { status: "APPROVED", body: { needsConfirmation: ["Solid oak"] } });
+    expect((screen.getByRole("button", { name: "Add channel" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+  it("no clear answer: says it may have been saved", async () => {
+    reply = () => json({ title: "x", detail: "Broken." }, 500);
+    show("INSTAGRAM_POST");
+    choose("Threads");
+    fireEvent.click(screen.getByRole("button", { name: "Add Threads" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/It may have been saved: press Add Threads again, or check the calendar\.$/);
+  });
+  it("every picture taken off: says none goes there", () => {
+    show("INSTAGRAM_POST", { body: { photoKeys: [1, 2, 3, 4, 5].map((i) => `w/b/${i}.jpg`) } });
+    choose("X");
+    for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+    expect(screen.getByText("No picture goes to X: the ones left were taken off there.")).toBeTruthy();
+  });
   it("the list is read again after one was added", async () => {
     show("INSTAGRAM_POST");
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());

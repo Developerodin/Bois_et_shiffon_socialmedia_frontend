@@ -84,7 +84,8 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
   const taken = [from, ...group.map((p) => tickOfChannel(p.channel)), ...made.map((m) => m.tick)];
   const free = POST_TICKS.filter((t) => !taken.includes(t));
   const last = made.at(-1);
-  const notReady = NOT_READY.includes(item.status);
+  const notReady = NOT_READY.includes(item.status) ? "This post isn’t ready to copy: it must be waiting for approval or approved."
+    : item.status === "AWAITING_APPROVAL" && item.latest?.body.needsConfirmation?.length ? "Approve this post first: it has claims to confirm." : null;
 
   return (
     <section aria-labelledby="ed-channels-h" className="flex flex-col gap-2">
@@ -94,7 +95,7 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
         {free.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" className="min-h-11" disabled={waits || notReady} aria-describedby="ed-channels-help"><Plus aria-hidden /> Add channel</Button>
+              <Button type="button" variant="outline" className="min-h-11" disabled={waits || !!notReady} aria-describedby="ed-channels-help"><Plus aria-hidden /> Add channel</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               {free.map((t) => {
@@ -108,7 +109,7 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
       <AlsoOn posts={also} zone={zone} href={(id) => calendarHref({}, id)} />
       {free.length > 0 && (
         <p id="ed-channels-help" className="text-xs text-muted-foreground">
-          {notReady ? "This post isn’t ready to copy: it must be waiting for approval or approved." : waits ? "Save your changes first: the new post is made from the saved draft." : `Makes a post of its own from v${item.latest?.version}, with the same date, approved on its own.`}
+          {notReady ?? (waits ? "Save your changes first: the new post is made from the saved draft." : `Makes a post of its own from v${item.latest?.version}, with the same date, approved on its own.`)}
         </p>
       )}
       <p aria-live="polite" className={last && !adding ? "text-sm" : "sr-only"}>

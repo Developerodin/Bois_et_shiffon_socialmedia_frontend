@@ -26,7 +26,7 @@ describe("a channel's own pictures", () => {
   });
   it("its last picture gone is said, for the channels that can do without", () => {
     const d = withPhotos(keepPictures(draft({ photos: jpg(1, 2) }), "x", jpg(1)), jpg(2));
-    expect(noPicturesNote(d, ["facebook", "x"])).toBe("No picture goes to X: all of them were taken off there.");
+    expect(noPicturesNote(d, ["facebook", "x"])).toBe("No picture goes to X: the ones left were taken off there.");
     expect(noPicturesNote(d, ["facebook"])).toBeNull();
     expect(noPicturesNote(draft(), ["x"])).toBeNull();
     expect(noPicturesNote(keepPictures(draft({ photos: jpg(1) }), "instagram", []), ["instagram"])).toBeNull(); // its problem says so

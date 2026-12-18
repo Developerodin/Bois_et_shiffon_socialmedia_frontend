@@ -128,17 +128,17 @@ export function ChannelFields({ base, tick: t, mode, id, draft, onDraft, photos,
 /**
  * New post's own words: the ticked channels, one text with its pictures, and, with two or more, a tab for what each
  * channel has of its own. With one channel there is only its text, as a post for that channel has always been written.
- * A saved channel is locked: only its post changes it now. One that may have been saved can't be unticked: its post would
- * be there and nobody told. `onBusy`: a text is being shortened, so nothing else may change.
+ * A saved channel is locked: only its post changes it now. One that may have been saved can't be unticked
+ * until it was tried again (`stuck`): its post would be there unnoticed. `onBusy`: a text is being shortened, so nothing else may change.
  */
-export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, draft, onDraft, photos, onPhotos, tab, onTab, saved, unsure, failed, pins, disabled, onBusy }: {
+export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, draft, onDraft, photos, onPhotos, tab, onTab, saved, unsure, stuck, failed, pins, disabled, onBusy }: {
   base: string; workspaceId: string; brandId: string;
   ticks: readonly PostTick[]; onTicks: (ticks: PostTick[]) => void;
   draft: WrittenDraft; onDraft: (d: WrittenDraft) => void;
   /** The pictures with their signed links, in posting order (draft.photos holds their keys). */
   photos: readonly LibraryPhoto[]; onPhotos: (photos: LibraryPhoto[]) => void;
   tab: PostTick | null; onTab: (t: PostTick) => void;
-  saved: Saved; unsure: Unsure; failed: Partial<Record<PostTick, string>>;
+  saved: Saved; unsure: Unsure; /** Unsure after another try too. */ stuck: readonly PostTick[]; failed: Partial<Record<PostTick, string>>;
   pins: Pins;
   disabled: boolean; onBusy: (busy: boolean) => void;
 }) {
@@ -188,7 +188,7 @@ export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, 
             const Icon = channelIcon(channelForTick(t, 0));
             return (
               // A saved channel can't be unticked here: its post is made, or may be.
-              <fieldset key={t} disabled={!!saved[t] || (t in unsure && ticks.includes(t))} className="contents">
+              <fieldset key={t} disabled={!!saved[t] || (t in unsure && ticks.includes(t) && !stuck.includes(t))} className="contents">
                 <ToggleChip checked={ticks.includes(t)} onChange={() => toggle(t)}>
                   <Icon aria-hidden className="size-4" />
                   {PLATFORM_LABEL[t]}

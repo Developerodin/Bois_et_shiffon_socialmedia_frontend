@@ -195,7 +195,7 @@ describe("pictures after a choice", () => {
     for (const n of [1, 2, 3, 4]) fireEvent.click(boxes()[n]!);
     fireEvent.click(button("Remove picture 1"));
     tab("Facebook");
-    expect(screen.getByText("No picture goes to X: all of them were taken off there.")).toBeTruthy();
+    expect(screen.getByText("No picture goes to X: the ones left were taken off there.")).toBeTruthy();
     add();
     expect(screen.queryByText(/No picture goes to X/)).toBeNull();
     fireEvent.click(button("Create 2 posts"));
@@ -214,6 +214,22 @@ describe("pictures after a choice", () => {
     expect(png().checked).toBe(true);
     expect(document.activeElement).toBe(screen.getByLabelText("Text on Instagram"));
   });
+});
+
+it("a picture taken off a channel, removed from the post and added again reaches it", async () => {
+  open("Facebook", "X");
+  shared("Oak.");
+  for (let i = 0; i < 5; i++) add();
+  tab("X");
+  fireEvent.click(within(screen.getByRole("tabpanel")).getAllByRole("checkbox")[4]!);
+  fireEvent.click(button("Remove picture 5"));
+  n = 4; // the picker hands over the same one
+  add();
+  expect(why()).toMatch(/^X: .*4/);
+  fireEvent.click(button("Remove picture 1"));
+  fireEvent.click(button("Create 2 posts"));
+  await waitFor(() => expect(saves()).toHaveLength(2));
+  expect(saves()[1]!.body!.photoKeys).toEqual([2, 3, 4, 5].map((i) => `w/b/${i}.jpg`));
 });
 
 describe("a second post", () => {
@@ -261,6 +277,24 @@ describe("a post after one that was partly saved", () => {
     const firsts = saves().filter((c) => c.path === "/content").map((c) => c.body!);
     expect(firsts.map((b) => b.text)).toEqual(["Oak.", "Beech."]);
     expect(firsts[0]!.group).not.toBe(firsts[1]!.group);
+  });
+
+  it("one that kept failing then is held again at its first unclear answer", async () => {
+    answer = (c) => (c.body ? problem(500, "Broken.") : undefined);
+    const dialog = (o: boolean) => <NewPostDialog base={BASE} canCreate open={o} onOpenChange={changed} onCreated={created} filter="FACEBOOK_POST" />;
+    const { rerender } = render(dialog(true));
+    const facebook = () => screen.getByRole("checkbox", { name: "Facebook" });
+    type("Text", "Oak.");
+    fireEvent.click(button("Create post"));
+    await screen.findByRole("alert");
+    fireEvent.click(button("Try again"));
+    await waitFor(() => expect(facebook().matches(":disabled")).toBe(false));
+    rerender(dialog(false));
+    rerender(dialog(true));
+    type("Text", "Beech.");
+    fireEvent.click(button("Create post"));
+    await screen.findByRole("alert");
+    expect(facebook().matches(":disabled")).toBe(true);
   });
 
   it("its pictures can't be dragged while it is being saved", async () => {
@@ -472,6 +506,42 @@ describe("some can't be saved", () => {
     expect(within(screen.getByRole("tabpanel")).getByText(/^It may have been saved: /)).toBeTruthy();
     fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" })[0]!);
     expect(currentToasts()[0]!.title).toBe("Threads may have been saved. Saved on Facebook, not on X");
+  });
+
+  it("a first one that always fails: after the second try it can be unticked, and it is still said that it may be there", async () => {
+    answer = (c) => (c.body?.channel === "INSTAGRAM_POST" ? problem(500, "Broken.") : undefined);
+    open("Instagram", "Facebook", "Threads");
+    shared("Oak.");
+    add();
+    const instagram = () => screen.getByRole("checkbox", { name: "Instagram" });
+    fireEvent.click(button("Create 3 posts"));
+    await screen.findByRole("alert");
+    expect(instagram().matches(":disabled")).toBe(true);
+    fireEvent.click(button("Try again"));
+    expect(await screen.findByText(/Instagram may have been saved: press Try again, untick Instagram to save the others, or check the calendar\./)).toBeTruthy();
+    expect(instagram().matches(":disabled")).toBe(false);
+    tick("Instagram");
+    expect(screen.getByText(/Instagram may have been saved: check the calendar\./)).toBeTruthy();
+    fireEvent.click(button("Create 2 posts"));
+    await waitFor(() => expect(created).toHaveBeenCalledWith("first"));
+    expect(saves().map((c) => c.body!.tick ?? c.body!.channel)).toEqual(["INSTAGRAM_POST", "INSTAGRAM_POST", "FACEBOOK_POST", "threads"]);
+    expect(currentToasts()[0]).toMatchObject({ title: "Instagram may have been saved. Saved on Facebook and Threads", detail: "Check the calendar for Instagram before you write it again.", href: "/calendar", tone: "warning" });
+  });
+
+  it("the one left after unticking keeps the group, and closing instead says the other may be there", async () => {
+    answer = (c) => (c.body?.channel === "FACEBOOK_POST" ? problem(500, "Broken.") : c.body ? problem(409, "Busy.") : undefined);
+    open("Facebook", "Threads");
+    shared("Oak.");
+    fireEvent.click(button("Create 2 posts"));
+    await screen.findByRole("alert");
+    fireEvent.click(button("Try again"));
+    await screen.findByText(/untick Facebook to save the others/);
+    tick("Facebook");
+    fireEvent.click(button("Create post"));
+    await screen.findByText("Busy.");
+    expect(saves()[2]!.body).toMatchObject({ channel: "THREADS_POST", group: saves()[0]!.body!.group });
+    fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" })[0]!);
+    expect(currentToasts()[0]!.title).toBe("Facebook may have been saved. Not on Threads");
   });
 
   it("the first one's answer is lost: it stays ticked, with the kind of post locked, and closing says so", async () => {

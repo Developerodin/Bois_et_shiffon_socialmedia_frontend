@@ -63,6 +63,8 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const [shortening, setShortening] = useState(false);
   const ids = useRef<SaveIds | null>(null);
   const [unsure, setUnsure] = useState<Unsure>({});
+  // Tried again and still not known: these may be unticked, so one that always fails doesn't hold the others back.
+  const [stuck, setStuck] = useState<readonly PostTick[]>([]);
   // Where keyboard focus goes once a save that keeps the dialog open has ended: the pressed button was disabled meanwhile.
   const focusNext = useRef<string | null>(null);
   useEffect(() => {
@@ -99,6 +101,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setShortening(false);
     ids.current = newSaveIds();
     setUnsure({});
+    setStuck([]);
     setYouTube(emptyYouTubeDraft());
     setReel(emptyReelDraft());
     setWhen(at ? rezone(at, atZone ?? zone, zone) : "");
@@ -125,6 +128,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const partly = own && done.length > 0;
   /** Sent at least once with something saved, or perhaps. */
   const tried = partly || (own && maybe.length > 0);
+  const unticking = several ? stuck.filter((t) => maybe.includes(t) && ticks.includes(t)) : [];
   const bare = own ? noPicturesNote(draft, left) : null;
   const ownError = ticks.flatMap((t) => (failed[t] ? [several ? `${PLATFORM_LABEL[t]}: ${failed[t]}` : failed[t]] : [])).join(" ");
   const changeDraft = (next: WrittenDraft) => {
@@ -160,17 +164,18 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     else setOpen(next);
   }
 
-  /** Every ticked channel has its post: said when there are several, then the first one opens. */
-  function finish(all: Saved) {
+  /** Every ticked channel has its post: said when there are several, or when one unticked may be there too; then the first one opens. */
+  function finish(all: Saved, open: Unsure) {
     const made = ticks.filter((t) => all[t]);
-    if (made.length > 1) toast({ title: `Created ${made.length} posts: ${ticksText(made)}`, detail: "Each has its own approval.", tone: "success" });
+    if (standings(ticks, all, open).maybe.length) toast({ ...closingNote(ticks, all, open)!, href: calendarHref({}), tone: "warning" });
+    else if (made.length > 1) toast({ title: `Created ${made.length} posts: ${ticksText(made)}`, detail: "Each has its own approval.", tone: "success" });
     change(false);
     onCreated(all[made[0]!]!.id);
   }
 
   /** Closed by the person: what is saved stays, and is told apart from what isn't. */
   function close() {
-    if (partly && !left.length) return finish(saved);
+    if (partly && !left.length) return finish(saved, unsure);
     const note = own && closingNote(ticks, saved, unsure);
     if (note) toast({ ...note, href: calendarHref({}, done[0] && saved[done[0]]!.id), tone: "warning" });
     change(false);
@@ -187,9 +192,10 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     });
     setBusy(false);
     // Anything to tell keeps the dialog open: a channel that failed, or one whose post may lack the last changes.
-    if (ticks.every((t) => r.saved[t] && !r.saved[t].differs)) return finish(r.saved);
+    if (ticks.every((t) => r.saved[t] && !r.saved[t].differs)) return finish(r.saved, sent);
     setSaved(r.saved);
     setUnsure(sent);
+    setStuck([...stuck, ...ticks.filter((t) => t in unsure && r.failed[t])]);
     setFailed(r.failed);
     const look = ticks.find((t) => r.failed[t]);
     if (look) setTab(look);
@@ -198,7 +204,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
 
   async function submit() {
     if (!creates || problem || busy || shortening) return;
-    if (own) return left.length ? submitOwn() : finish(saved);
+    if (own) return left.length ? submitOwn() : finish(saved, unsure);
     setBusy(true);
     setError("");
     const scheduledFor = whenAt ? { scheduledFor: whenAt.toISOString() } : {};
@@ -297,7 +303,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
             {own && (
               <WrittenPostFields
                 base={base} workspaceId={workspaceId} brandId={brandId} ticks={ticks} onTicks={setTicks} draft={draft} onDraft={changeDraft} photos={photos} onPhotos={changePhotos}
-                tab={tab} onTab={setTab} saved={saved} unsure={unsure} failed={failed} pins={pins} disabled={busy || shortening} onBusy={setShortening}
+                tab={tab} onTab={setTab} saved={saved} unsure={unsure} stuck={stuck} failed={failed} pins={pins} disabled={busy || shortening} onBusy={setShortening}
               />
             )}
             {creates && (
@@ -308,7 +314,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
             )}
             {creates && problem && <p id="new-post-problem" className="text-xs text-muted-foreground">{problem}</p>}
             {bare && <p role="status" className="text-xs text-warning-ink">{bare}</p>}
-            {tried && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">{partly && `Saved: ${ticksText(done)}.`}{partly && not.length ? ` Not saved yet: ${ticksText(not)}.` : ""}{maybe.length ? ` ${ticksText(maybe)} may have been saved: press Try again, or check the calendar.` : ""}{partly && left.length ? ` Closing keeps the saved ${done.length > 1 ? "posts" : "post"}.` : ""}{ticks.some((t) => saved[t]?.differs) ? ` ${ticksText(ticks.filter((t) => saved[t]?.differs))} already had its post, so what you changed since may not be in it: open it to check.` : ""}</p>}
+            {tried && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">{partly && `Saved: ${ticksText(done)}.`}{partly && not.length ? ` Not saved yet: ${ticksText(not)}.` : ""}{maybe.length ? ` ${ticksText(maybe)} may have been saved: ${maybe.some((t) => ticks.includes(t)) ? `press Try again, ${unticking.length ? `untick ${ticksText(unticking)} to save the others, ` : ""}or ` : ""}check the calendar.` : ""}{partly && left.length ? ` Closing keeps the saved ${done.length > 1 ? "posts" : "post"}.` : ""}{ticks.some((t) => saved[t]?.differs) ? ` ${ticksText(ticks.filter((t) => saved[t]?.differs))} already had its post, so what you changed since may not be in it: open it to check.` : ""}</p>}
             {(own ? ownError : error) && <p role="alert" className="text-sm text-destructive">{own ? ownError : error}</p>}
             {creates && <p className="text-sm text-muted-foreground">Cost: included in your plan</p>}
           </div>
@@ -319,7 +325,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
             {creates && (
               <Button id="new-post-submit" type="button" disabled={!!problem || busy || shortening} aria-describedby={problem ? "new-post-problem" : undefined} onClick={() => void submit()}>
                 {busy && <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
-                {choice.kind === "ai" ? (busy ? "Drafting…" : "Draft post") : busy ? "Saving…" : tried ? (left.length ? "Try again" : "Done") : several ? `Create ${ticks.length} posts` : "Create post"}
+                {choice.kind === "ai" ? (busy ? "Drafting…" : "Draft post") : busy ? "Saving…" : partly && !left.length ? "Done" : partly || ticks.some((t) => t in unsure) ? "Try again" : several ? `Create ${ticks.length} posts` : "Create post"}
               </Button>
             )}
           </DialogFooter>

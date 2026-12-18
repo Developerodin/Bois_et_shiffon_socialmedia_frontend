@@ -94,7 +94,7 @@ export const withPhotos = (d: WrittenDraft, photos: readonly string[]): WrittenD
 /** Said wherever the post is saved, not only on the channel's tab: these would go out without any of the post's pictures. Null when none does. */
 export function noPicturesNote(d: WrittenDraft, ticks: readonly PostTick[]): string | null {
   const bare = ticks.filter((t) => d.photos.length > 0 && !keysFor(d, t).length && CHANNEL_IMAGES[channelFor(d, t)][0] === 0);
-  return bare.length ? `No picture goes to ${ticksText(bare)}: all of them were taken off there.` : null;
+  return bare.length ? `No picture goes to ${ticksText(bare)}: the ones left were taken off there.` : null;
 }
 /** The channel can't take all the pictures, or a choice was made: its tab asks which to keep. Nothing is left out by itself. */
 export const asksPictures = (d: WrittenDraft, t: PostTick): boolean => !!d.own[t]?.off || d.photos.length > mostPictures(t) || d.photos.some((k) => pictureRefusal(t, k));
@@ -139,10 +139,10 @@ export type Unsure = Partial<Record<PostTick, string>>;
 export type SaveIds = { group: string; request: Record<PostTick, string> };
 export const newSaveIds = (): SaveIds => ({ group: crypto.randomUUID(), request: Object.fromEntries(POST_TICKS.map((t) => [t, crypto.randomUUID()])) as Record<PostTick, string> });
 
-/** The ticked channels by what is known of their posts. */
+/** The ticked channels by what is known of their posts; `maybe` also has those unticked since, whose post may be there all the same. */
 export const standings = (ticks: readonly PostTick[], saved: Saved, unsure: Unsure) => ({
   done: ticks.filter((t) => saved[t]),
-  maybe: ticks.filter((t) => !saved[t] && t in unsure),
+  maybe: POST_TICKS.filter((t) => !saved[t] && t in unsure),
   not: ticks.filter((t) => !saved[t] && !(t in unsure)),
 });
 
@@ -162,7 +162,7 @@ export function closingNote(ticks: readonly PostTick[], saved: Saved, unsure: Un
  * ones are never sent again. Without the first there is nothing to add to, and without a connection the rest fail too, so
  * both stop it; any other refusal leaves the next channel its turn. `unsure`: what was sent when no clear answer came (it
  * may have been saved), kept by the caller between tries: such a channel goes first, under the same id, so it can't be
- * made twice, and one changed since is told apart (`differs`).
+ * made twice, and one changed since is told apart (`differs`). One unticked since may be there too, so the group is kept for it.
  */
 export async function saveChannels({ draft, ticks, saved, ids, unsure, scheduledFor, post }: {
   draft: WrittenDraft; ticks: readonly PostTick[]; saved: Saved; ids: SaveIds; unsure: Unsure; scheduledFor?: string;
@@ -175,7 +175,7 @@ export async function saveChannels({ draft, ticks, saved, ids, unsure, scheduled
   for (const t of todo) {
     const first = Object.values(now)[0]?.id ?? null;
     const same = JSON.stringify([content(draft, t), scheduledFor]);
-    const body = first ? addChannelBody(draft, t) : { channel: channelFor(draft, t), ...content(draft, t), ...(scheduledFor ? { scheduledFor } : {}), requestId: ids.request[t], ...(ticks.length > 1 ? { group: ids.group } : {}) };
+    const body = first ? addChannelBody(draft, t) : { channel: channelFor(draft, t), ...content(draft, t), ...(scheduledFor ? { scheduledFor } : {}), requestId: ids.request[t], ...(ticks.length > 1 || Object.keys(unsure).some((u) => u !== t) ? { group: ids.group } : {}) };
     try {
       const r = await post(first, body);
       // Only addChannel says it was there already; a first post sent again after no answer may have been.
