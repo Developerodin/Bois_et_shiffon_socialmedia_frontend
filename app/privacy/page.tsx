@@ -18,9 +18,10 @@ export default function PrivacyPage() {
         <li>Account details: your name, email address and sign-in information.</li>
         <li>Workspace content: briefs, drafts, captions, images, videos, comments, approvals and tasks you create.</li>
         <li>
-          Connected accounts: when you connect Facebook Pages, Instagram, Threads, Pinterest, LinkedIn, Reddit, Google
+          Connected accounts: when you connect Facebook Pages, Instagram, Threads, Pinterest, LinkedIn, X, Reddit, Google
           Business Profile or YouTube, we receive the access tokens the platform grants, the names and IDs of the Pages, profiles, boards or
-          locations you choose, and the posts, messages and insights those permissions allow.
+          locations you choose, and the posts, messages and insights those permissions allow. For X we also keep whether the account has X Premium, and
+          what the posts we publish there cost.
         </li>
         <li>Ad accounts: when you connect Meta ad accounts, read-only spend and results for those accounts.</li>
         <li>
