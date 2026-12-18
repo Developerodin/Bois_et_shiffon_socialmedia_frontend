@@ -83,3 +83,60 @@ describe("the label on screen", () => {
     expect(button(name).disabled).toBe(false);
   });
 });
+
+describe("the label the person saw goes with it", () => {
+  const changed = new ApiError(409, "The label was changed meanwhile. Check it and try again.", "x.labelChanged");
+
+  it("a booking refused for another label says so, shows the label as it is now and asks for Confirm again", async () => {
+    read = async () => view(true);
+    await open(view(true));
+    read = async () => view(false);
+    posts = [async () => { throw changed; }, async () => view(false)];
+    fireEvent.click(button("Publish now"));
+    await act(async () => fireEvent.click(button("Confirm: post to @oak now")));
+    expect(sent()[0]).toMatchObject({ action: "publish", shownMadeWithAi: true });
+    expect(screen.getByRole("alert").textContent).toBe(changed.message);
+    expect(box().checked).toBe(false);
+    fireEvent.click(button("Publish now"));
+    await act(async () => fireEvent.click(button("Confirm: post to @oak now")));
+    expect(sent()[1]).toMatchObject({ action: "publish", shownMadeWithAi: false });
+  });
+
+  it("an approval sends it too, and a refused one shows the label as it is now; a request for changes doesn't", async () => {
+    const waiting = (value: boolean) => view(value, { approvalValid: false });
+    read = async () => waiting(true);
+    await open(waiting(true), { status: "AWAITING_APPROVAL" });
+    read = async () => waiting(false);
+    posts = [async () => { throw changed; }, async () => waiting(false)];
+    await act(async () => fireEvent.click(button(/^Approve v2/)));
+    expect(sent()[0]).toMatchObject({ action: "decide", verdict: "APPROVED", shownMadeWithAi: true });
+    expect(screen.getByRole("alert").textContent).toBe(changed.message);
+    expect(box().checked).toBe(false);
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Shorter." } });
+    await act(async () => fireEvent.click(button("Request changes")));
+    expect(sent()[1]).not.toHaveProperty("shownMadeWithAi");
+  });
+
+  it("without pictures, and on other channels, nothing more is sent", async () => {
+    const plain = view(true, { x: { ...view(true).x, madeWithAi: null } });
+    read = async () => plain;
+    await open(plain);
+    posts = [async () => plain];
+    fireEvent.click(button("Publish now"));
+    await act(async () => fireEvent.click(button("Confirm: post to @oak now")));
+    expect(sent()[0]).not.toHaveProperty("shownMadeWithAi");
+  });
+
+  it("a newer version, or another label, arriving after the first press asks for Confirm again", async () => {
+    read = async () => view(true);
+    const r = await open(view(true));
+    fireEvent.click(button("Publish now"));
+    await act(async () => putShared(`/b/content/${id}`, view(false)));
+    expect(button("Publish now")).toBeTruthy();
+    fireEvent.click(button("Publish now"));
+    read = async () => view(false, { latestVersion: 3 });
+    await act(async () => r.rerender(panel({ version: 3 })));
+    expect(button("Publish now")).toBeTruthy();
+    expect(sent()).toEqual([]);
+  });
+});

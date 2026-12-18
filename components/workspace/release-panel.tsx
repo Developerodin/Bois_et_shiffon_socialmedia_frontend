@@ -149,6 +149,10 @@ const notGoingOut = (d: Release) =>
 const SELECT_CLASS = "h-11 rounded-control border border-control bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const RECONNECT = "connection.reconnect";
 const X_MONTH_LIMIT = "x.monthLimit";
+/** The server refused an approval or a booking: the "Made with AI" label isn't the one the person was shown (shownLabel). */
+const X_LABEL_CHANGED = "x.labelChanged";
+/** The label on screen, sent with an approval and a booking of an X post with pictures; nothing for any other post. */
+const shownLabel = (d: Release) => (d.x?.madeWithAi ? { shownMadeWithAi: d.x.madeWithAi.value } : {});
 const PINTEREST_TRIAL = "pinterest.trialAccess";
 /**
  * The brand's zone for everything in this panel: the post view's (polled, so a zone changed in Settings shows here at
@@ -232,7 +236,13 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   }
 
   async function act(body: Record<string, unknown>) {
-    await post(body);
+    try {
+      await post(body);
+    } catch (e) {
+      // Show the label it has now beside the refusal.
+      if (e instanceof ApiError && e.code === X_LABEL_CHANGED) await reload();
+      throw e;
+    }
     await reload();
     // The post's status lives in the parent's list: refresh it now, not on its next poll.
     onChanged();
@@ -313,7 +323,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const suspended = editing || altEditing;
   // Read for this version only, as `quality` is.
   const stop = data.latestVersion === version ? approvalStop(data, channel, draftBody?.caption) : null;
-  const decideProps = { suspended, stop, waiting: labelSaving === id, version: version!, packageHash, ownSaveFrom: Math.max(ownSaveFrom ?? 0, madeOn?.id === id ? madeOn.from : 0) || null, issues, canOverride, carriedVideo: carried, removals, unseen: mediaReady ? null : "Every picture has to show before you approve: see Preview.", dateCheck, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null } : {}), ...extra })).then(focusPanel) };
+  const decideProps = { suspended, stop, waiting: labelSaving === id, version: version!, packageHash, ownSaveFrom: Math.max(ownSaveFrom ?? 0, madeOn?.id === id ? madeOn.from : 0) || null, issues, canOverride, carriedVideo: carried, removals, unseen: mediaReady ? null : "Every picture has to show before you approve: see Preview.", dateCheck, onDecide: (pin: ApprovalPin, verdict: Decision["verdict"], note: string, extra: object) => act(decideCall(pin, verdict, note, { ...(verdict === "APPROVED" ? { ...noAutoPublish, seenScheduledFor: data.scheduledFor ?? null } : {}), ...(verdict === "APPROVED" ? shownLabel(data) : {}), ...extra })).then(focusPanel) };
 
   return (
     <section aria-labelledby="release-h" className={cn("flex flex-col gap-4 rounded-xl border border-border p-4", className)}>
@@ -780,6 +790,13 @@ function PublishForm({ waiting = false, onShorten, base, data, photos = [], phot
       setConfirming(false); // the confirm names the account: a change asks again
     }
   }
+  // Confirm is for the version and the label the person saw when they armed it: another one asks again.
+  const label = data.x?.madeWithAi?.value;
+  const [armedFor, setArmedFor] = useState({ version, label });
+  if (armedFor.version !== version || armedFor.label !== label) {
+    setArmedFor({ version, label });
+    setConfirming(false);
+  }
   // An account connected while the form is open.
   if (!picked && start) setPicked(start);
   // One that went meanwhile is no choice any more: the person picks again, never another in its place.
@@ -881,6 +898,7 @@ function PublishForm({ waiting = false, onShorten, base, data, photos = [], phot
         ...(req.needsBoard ? { boardId, boardName: boards?.find((b) => b.id === boardId)?.name } : {}),
         ...(keys.length ? { mediaKeys: keys } : {}),
         ...(later && runAtAt ? { runAt: runAtAt.toISOString() } : {}),
+        ...shownLabel(data),
       }, sent);
       setConfirming(false);
     } catch (e) {
