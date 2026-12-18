@@ -23,7 +23,7 @@ export function PlanCard({ subscription: s, credits, unlimited = false, x, actio
         ] as [string, React.ReactNode][])
       : []),
     ["Credits left", count(credits)],
-    ...(x ? ([["X posting", x.allowed ? "Allowed" : "Not allowed"], ...(x.allowed && x.spend ? [["X cost this month", `${usd(cents(x.spend.used))} of ${usd(cents(x.spend.limit))}`]] : [])] as [string, React.ReactNode][]) : []),
+    ...(x ? ([["X posting", x.allowed ? "Allowed" : "Not allowed"], ...(x.spend && (x.allowed || x.spend.used > 0) ? [["X cost this month", `${usd(cents(x.spend.used))} of ${usd(cents(x.spend.limit))}`]] : [])] as [string, React.ReactNode][]) : []),
   ];
   return (
     <PageSection id="plan" title="Plan" actions={actions}>
