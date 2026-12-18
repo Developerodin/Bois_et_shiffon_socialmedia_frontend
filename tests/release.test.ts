@@ -19,9 +19,9 @@ describe("publishCalls", () => {
 
 describe("boardChoice", () => {
   const boards = [{ id: "b1" }, { id: "b2" }, { id: "b3" }];
-  it("starts on the planned board when the account lists it, else the first", () => {
+  it("starts on the planned board when the account lists it, on none when it doesn't, on the first with none planned", () => {
     expect(boardChoice(boards, "", "b2", null)).toBe("b2");
-    expect(boardChoice(boards, "", "gone", null)).toBe("b1");
+    expect(boardChoice(boards, "", "gone", null)).toBeNull();
     expect(boardChoice(boards, "", null, null)).toBe("b1");
   });
   it("keeps the person's pick once the plan was applied", () => {
@@ -31,8 +31,9 @@ describe("boardChoice", () => {
     expect(boardChoice(boards, "b1", "b3", "b2")).toBe("b3");
     expect(boardChoice(boards, "b1", "b3", null)).toBe("b3");
   });
-  it("on another account, falls back when the current board isn't listed there", () => {
-    expect(boardChoice([{ id: "x1" }], "b2", "b2", "b2")).toBe("x1");
+  it("on another account, clears a board that isn't listed there, and never starts on one nobody planned", () => {
+    expect(boardChoice([{ id: "x1" }], "b2", "b2", "b2")).toBe("");
+    expect(boardChoice([{ id: "x1" }], "x1", "b2", "b2")).toBeNull();
     expect(boardChoice([], "b2", "b2", null)).toBeNull();
   });
 });
@@ -105,6 +106,14 @@ describe("plannedAccount", () => {
   it("is the account that lists the pin's planned board, not the first", () => {
     expect(plannedAccount(accounts, null, "outdoor", boards)).toBe("a2");
     expect(plannedAccount(accounts, "a1", "outdoor", boards)).toBe("a2");
+  });
+  it("is the pin's own account when several share the board", () => {
+    const shared = { a1: [{ id: "both" }], a2: [{ id: "both" }] };
+    expect(plannedAccount(accounts, "a2", "both", shared)).toBe("a2");
+    expect(plannedAccount(accounts, null, "both", shared)).toBe("a1");
+  });
+  it("is nobody's when its own account is gone and no other lists the board", () => {
+    expect(plannedAccount(accounts, "broken", "gone", boards)).toBe("");
   });
   it("is nobody's when no account lists the board, so the person chooses", () => {
     expect(plannedAccount(accounts, null, "gone", boards)).toBe("");

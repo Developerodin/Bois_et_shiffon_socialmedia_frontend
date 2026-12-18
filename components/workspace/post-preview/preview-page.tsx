@@ -234,7 +234,7 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
         <label className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           Account
           <select className={select} value={account ?? ""} onChange={(e) => onAccount(e.target.value)}>
-            {account === null && <option value="" disabled>No Page chosen</option>}
+            {account === null && <option value="" disabled>{data.item.channel === "LINKEDIN_POST" ? "No Page chosen" : "No account chosen"}</option>}
             {data.accounts.map((a) => <option key={a.id} value={a.id}>{a.displayName}</option>)}
           </select>
         </label>
