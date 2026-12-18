@@ -68,7 +68,7 @@ export function PinFields({ id, value, onChange, asked, accounts, onRetry }: { i
       </div>
       {shown && (problem ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <p role="status">{problem} {accounts === undefined ? "" : "Choose the board when scheduling."}</p>
+          <p role="status">{problem} {value.board ? `The pin keeps its board, ${value.board.name}.` : accounts === undefined ? "" : "Choose the board when scheduling."}</p>
           {(accounts === null || unread.length > 0) && again}
         </div>
       ) : (

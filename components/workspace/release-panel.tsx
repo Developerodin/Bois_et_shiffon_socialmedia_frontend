@@ -742,9 +742,13 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
   const [picked, setPicked] = useState(start);
   // A board planned while the form is open brings its account with it, once, as boardChoice does for the board.
   const [boardSeen, setBoardSeen] = useState(planned);
+  const [confirming, setConfirming] = useState(false);
   if (boardSeen !== planned) {
     setBoardSeen(planned);
-    if (planned) setPicked(start);
+    if (planned) {
+      setPicked(start);
+      setConfirming(false); // the confirm names the account: a change asks again
+    }
   }
   // An account connected while the form is open.
   if (!picked && start) setPicked(start);
@@ -790,7 +794,6 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
     }
   }
   const runAtAt = later && runAt && zoneReady ? instantOf(runAt, zone) : null;
-  const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = PROVIDER_NAME[req.provider ?? ""] ?? "this channel";
@@ -887,6 +890,7 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
             <p className="text-sm text-muted-foreground">This account has no boards yet. Create one below.</p>
           ) : (
             <select id="pub-board" value={boardId} onChange={(e) => setBoardId(e.target.value)} className={SELECT_CLASS}>
+              {!boardId && <option value="">Choose a board</option>}
               {boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           )}
