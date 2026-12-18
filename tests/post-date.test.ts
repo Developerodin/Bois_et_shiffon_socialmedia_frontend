@@ -121,6 +121,10 @@ describe("the approver's line", () => {
   it("says when there is no date yet, and leaves out an account it doesn't know", () => {
     // Approved anyway: nothing is booked, so no date is promised.
     expect(approvalSummary(3, { scheduledFor: "2026-12-09T09:00:00Z", goesOut: { channel: "Instagram", account: "@boisetchiffons" } }, undefined, false)).toBe("You're approving v3 to go out on Instagram @boisetchiffons.");
+    const li = (account: string | null, provider: string | null = "LINKEDIN") => approvalSummary(3, { scheduledFor: "2026-12-09T09:00:00Z", goesOut: { channel: "LinkedIn", account }, requirements: { provider } });
+    expect(li(null)).toMatch(/on LinkedIn\. Someone still has to choose the Page and schedule it\.$/);
+    expect(li("Oak")).toMatch(/on LinkedIn Oak\.$/);
+    expect(li(null, null)).toMatch(/on LinkedIn\.$/);
     expect(approvalSummary(3, { scheduledFor: "2026-12-09T09:00:00Z" }, undefined, false)).toBe("You're approving v3.");
     expect(approvalSummary(1, { scheduledFor: null, date: { timeZone: "Europe/Paris" }, goesOut: { channel: "Facebook", account: null } })).toBe("You're approving v1 with no date yet on Facebook.");
   });

@@ -32,7 +32,7 @@ export function plannedPosts(items: readonly ContentItem[], postChannel: string,
  * Page or while that isn't known. Instead of an empty dashboard, what happens to its posts, Plan posts (and the ones already out, on the calendar's Published
  * filter), and its next planned posts from the calendar's list (GET content, filtered here). The list is a help, not the point: when it can't be read, it is just left out.
  */
-export function ManualPublishingState({ base, channel, hand, icon, status }: { base: string; channel: ManualChannel; hand: boolean; icon: Icon; status?: ReactNode }) {
+export function ManualPublishingState({ base, channel, hand, icon, status }: { base: string; channel: ManualChannel; hand: boolean | null; icon: Icon; status?: ReactNode }) {
   const { fmt } = useBrandTimes(base);
   const [items, setItems] = useState<ContentItem[] | null | "failed">(null);
   useEffect(() => {
@@ -51,13 +51,13 @@ export function ManualPublishingState({ base, channel, hand, icon, status }: { b
 }
 
 /** The card itself: all of it known but `aside`'s posts. */
-export function ManualCard({ channel, hand, icon, status, aside }: { channel: ManualChannel; hand: boolean; icon: Icon; status?: ReactNode; aside?: ReactNode }) {
+export function ManualCard({ channel, hand, icon, status, aside }: { channel: ManualChannel; /** null: not known yet (the connections are being read). */ hand: boolean | null; icon: Icon; status?: ReactNode; aside?: ReactNode }) {
   return (
     <AnalyticsEmptyState
       still
       icon={icon}
       status={status}
-      title={hand ? `${channel.label} is published by hand` : `${channel.label}'s numbers aren't here yet`}
+      title={hand === null ? channel.label : hand ? `${channel.label} is published by hand` : `${channel.label}'s numbers aren't here yet`}
       primary={
         <Button asChild size="sm">
           <Link href={channel.calendar}>
@@ -73,7 +73,7 @@ export function ManualCard({ channel, hand, icon, status, aside }: { channel: Ma
       }
       aside={aside}
     >
-      {hand ? <>{channel.workflow} Because the posts don&apos;t go out through a connection, {channel.label} sends no numbers here:</> : <>{channel.label} posts are planned and approved here, but their numbers aren&apos;t read yet:</>} reach, likes and the rest are in {channel.label}&apos;s own analytics.
+      {hand === null ? <Bar className="h-10 w-full max-w-80" /> : <>{hand ? <>{channel.workflow} Because the posts don&apos;t go out through a connection, {channel.label} sends no numbers here:</> : <>{channel.label} posts are planned and approved here, but their numbers aren&apos;t read yet:</>} reach, likes and the rest are in {channel.label}&apos;s own analytics.</>}
     </AnalyticsEmptyState>
   );
 }

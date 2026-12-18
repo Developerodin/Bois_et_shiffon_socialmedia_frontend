@@ -91,6 +91,8 @@ describe("plannedNotBooked", () => {
     expect(plannedNotBooked("APPROVED", { ...base, scheduledFor: new Date(NOW - DAY).toISOString() }, NOW)).toBe(false);
     expect(plannedNotBooked("APPROVED", { ...base, scheduledFor: null }, NOW)).toBe(false);
     expect(plannedNotBooked("APPROVED", { ...base, byHand: true }, NOW)).toBe(false);
+    expect(plannedNotBooked("APPROVED", { ...base, requirements: { provider: null } }, NOW)).toBe(false);
+    expect(plannedNotBooked("APPROVED", { ...base, requirements: { provider: "LINKEDIN" } }, NOW)).toBe(true);
     expect(plannedNotBooked("APPROVED", { ...base, approvalValid: false }, NOW)).toBe(false);
     expect(plannedNotBooked("SCHEDULED", base, NOW)).toBe(false);
     expect(plannedNotBooked("AWAITING_APPROVAL", base, NOW)).toBe(false);

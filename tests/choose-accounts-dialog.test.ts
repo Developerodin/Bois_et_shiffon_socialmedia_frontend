@@ -48,6 +48,8 @@ describe("choosing LinkedIn Pages", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: /^Oak\s*123/ }));
     fireEvent.click(button("Save"));
     expect(await screen.findByText("Connected 1 LinkedIn Page.")).toBeTruthy();
+    expect(savedText("LINKEDIN", { connected: 0, kept: 0, disconnected: 1, cancelledPosts: 2 })).toMatch(/schedule them again from the calendar, or post them by hand\.$/);
+    expect(savedText("META", { connected: 0, kept: 0, disconnected: 1, cancelledPosts: 2 })).toMatch(/from the calendar\.$/);
   });
 });
 

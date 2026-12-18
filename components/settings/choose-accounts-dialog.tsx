@@ -35,7 +35,7 @@ export function savedText(provider: ChoiceProvider, { connected, kept, disconnec
     kept ? `${count(kept, one)} kept the system user token.` : null,
     disconnected ? `Disconnected ${count(disconnected, one)}.` : null,
     analytics === false ? "Analytics couldn't be set to show the chosen account. Press Change ad account below to choose it." : null,
-    cancelledPosts ? `${count(cancelledPosts, "scheduled post")} ${cancelledPosts === 1 ? "was" : "were"} cancelled; schedule ${cancelledPosts === 1 ? "it" : "them"} again from the calendar.` : null,
+    cancelledPosts ? `${count(cancelledPosts, "scheduled post")} ${cancelledPosts === 1 ? "was" : "were"} cancelled; schedule ${cancelledPosts === 1 ? "it" : "them"} again from the calendar${provider === "LINKEDIN" ? `, or post ${cancelledPosts === 1 ? "it" : "them"} by hand` : ""}.` : null,
   ].filter(Boolean).join(" ");
 }
 

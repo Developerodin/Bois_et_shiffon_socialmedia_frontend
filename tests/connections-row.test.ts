@@ -27,10 +27,10 @@ const PROVIDERS = [
   { provider: "META_ADS", label: "Meta Ads", configured: true, kind: "oauth" },
   { provider: "SHOPIFY", label: "Shopify", configured: true, kind: "token", askCart: null, mcp: false },
 ];
-const api = vi.hoisted(() => ({ shopify: {} as Record<string, unknown>, extra: [] as object[], connections: vi.fn<() => Promise<unknown>>(), startConnect: vi.fn() }));
+const api = vi.hoisted(() => ({ shopify: {} as Record<string, unknown>, extra: [] as object[], connections: vi.fn<() => Promise<unknown>>(), startConnect: vi.fn(), disconnect: vi.fn() }));
 vi.mock("@/components/settings/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/components/settings/api")>();
-  return { ...real, settingsApi: { connections: () => api.connections(), startConnect: api.startConnect } };
+  return { ...real, settingsApi: { connections: () => api.connections(), startConnect: api.startConnect, disconnect: api.disconnect } };
 });
 const answer = () => ({
   providers: PROVIDERS,
@@ -130,6 +130,16 @@ describe("Connections: LinkedIn", () => {
     render(tab());
     expect(await screen.findByRole("button", { name: "Connect LinkedIn" })).toBeTruthy();
     expect(screen.getByText(/^Publish approved posts to your LinkedIn company Pages\./)).toBeTruthy();
+  });
+
+  it.each([["LINKEDIN", "2 scheduled posts were cancelled; schedule them again from the calendar, or post them by hand."], ["META", "2 scheduled posts were cancelled; schedule them again from the calendar."]])("disconnecting %s with posts scheduled says what to do with them", async (provider, says) => {
+    api.extra = [{ id: "c3", provider, displayName: "Oak Page", ...base }];
+    offered();
+    api.disconnect.mockResolvedValueOnce({ cancelled: 2 });
+    render(tab());
+    fireEvent.click(await screen.findByRole("button", { name: /^Disconnect.*Oak Page/ }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Disconnect" }));
+    expect((await screen.findByText(/^Disconnected Oak Page/)).textContent!.endsWith(says)).toBe(true);
   });
 
   it("says when a Page's access ends, with Reconnect", async () => {

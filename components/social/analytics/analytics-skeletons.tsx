@@ -65,7 +65,7 @@ export function ChannelLoading({ channel, days }: { channel: Channel; days?: Ran
       <div className="@container/panel min-w-0">
         {manual ? (
           <LoadingArea label="Loading planned posts">
-            <div inert><ManualCard channel={channel} hand={hand} icon={icon} aside={<Planned channel={channel} posts={null} fmt={String} />} /></div>
+            <div inert><ManualCard channel={channel} hand={hand || null} icon={icon} aside={<Planned channel={channel} posts={null} fmt={String} />} /></div>
           </LoadingArea>
         ) : <ChannelSkeleton channel={channel} />}
       </div>

@@ -120,7 +120,7 @@ export function ChannelReport({ base, conns, id, days, onDays, onUnread }: { bas
       {/* The container for the panel's own layout (two insight columns once it has room). */}
       <div className="@container/panel min-w-0">
         {channel.kind === "manual" ? (
-          <ManualPublishingState base={base} channel={channel} hand={hand} icon={Icon} />
+          <ManualPublishingState base={base} channel={channel} hand={hand || (conns === null ? null : false)} icon={Icon} />
         ) : (
           <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50")}>
             {/* key: another account starts a fresh panel (its chart choice included). */}
