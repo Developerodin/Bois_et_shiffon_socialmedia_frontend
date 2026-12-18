@@ -22,11 +22,10 @@ import { useWorkflowPeek, WorkflowPeekBody } from "@/components/workspace/workfl
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { calendarHref } from "@/lib/calendar-filter";
 import { channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
-import { attentionPosts, connectionState, landingCounts, providersOf, rowByHand, rowDisconnected, rowSummary, SOCIAL_ROWS, type ChannelSummary, type SocialRow } from "@/lib/social-channels";
+import { attentionPosts, connectionState, landingCounts, NOT_YET, providersOf, rowByHand, rowDisconnected, rowSummary, SOCIAL_ROWS, type ChannelSummary, type SocialRow } from "@/lib/social-channels";
 import { agentsPlan } from "@/lib/workflow";
 import { namesItem, navigate, peekKey, viewToSearch, type View, type WorkflowPeekView } from "@/lib/workspace-view";
 import { zonedDayTime } from "@/lib/zoned-time";
-import { LINKEDIN_NOT_YET } from "@/shared";
 
 type Summary = { channels: ChannelSummary[] };
 // Module-level: useJob restarts its polling when `pick` changes.
@@ -157,7 +156,7 @@ function Figures({ summary, items, itemsFailed, conns }: { summary: ChannelSumma
   );
   return (
     <dl aria-label="Channels at a glance" className={FIGURE_GRID}>
-      {/* Accounts connected for publishing; X is published by hand and never counts here. */}
+      {/* Accounts connected for publishing. */}
       {conns !== "hidden" && figure(FIGURES.accounts, conns === null ? undefined : n.accounts, CONNECTIONS)}
       {figure(FIGURES.scheduled, items ? n.scheduled : itemsFailed ? null : undefined, calendarHref({ status: "scheduled" }))}
       {figure(FIGURES.awaiting, n.awaiting, calendarHref({ status: "awaiting" }))}
@@ -180,9 +179,10 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
   const providers = providersOf(row.filter);
   const state = conns && typeof conns === "object" ? connectionState(providers, conns.list, conns.names) : null;
   // Connect while any of its connections isn't working; Manage once all are. Only for people who manage connections.
-  // LinkedIn by hand can still be connected, once the server offers it; until then the row says so.
+  // LinkedIn and X by hand can still be connected, once the server offers it; until then the row says so.
   const hand = rowByHand(summary, row.filter);
-  const closed = providers.includes("LINKEDIN") && !(conns && typeof conns === "object" && conns.linkedinOpen);
+  const shut = providers.find((p) => p in NOT_YET && !(conns && typeof conns === "object" && conns.open?.has(p)));
+  const closed = !!shut;
   const action = !canManage || !state || state.kind === "manual" || (closed && state.kind === "none") ? null : state.kind === "connected" || closed ? "Manage" : state.kind === "reconnect" ? "Reconnect" : "Connect";
   return (
     <li className={`${ROW_SHELL} ${ROW}`}>
@@ -213,7 +213,7 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
             {action}
           </Link>
         )}
-        {canManage && closed && state?.kind === "none" && <p className="text-xs text-muted-foreground">{LINKEDIN_NOT_YET}</p>}
+        {canManage && shut && state?.kind === "none" && <p className="text-xs text-muted-foreground">{NOT_YET[shut]}</p>}
         {/* Owner answer 6: future posts planned here can't go out until the channel is connected; they stay drafts. */}
         {cut > 0 && (
           <Link href={calendarHref({ channel: row.filter })} aria-label={`${row.label}: ${cut} planned ${cut === 1 ? "post" : "posts"} can't go out, the channel isn't connected`} className={`${ROW_LINK} rounded-badge`}>

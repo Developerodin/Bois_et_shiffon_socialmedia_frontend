@@ -3,13 +3,22 @@ import { channelsOf, onChannel, type CalendarItem } from "@/lib/calendar-filter"
 import { channelLabel } from "@/lib/post-labels";
 import { connectionBadge, type Tone } from "@/lib/status";
 import { zoneDay } from "@/lib/zoned-time";
-import { CHANNEL_SPEC, OPEN_STATUSES, postsByHand, STATUS_GROUPS, type SpecChannel } from "@/shared";
+import { CHANNEL_SPEC, LINKEDIN_NOT_YET, OPEN_STATUSES, postsByHand, STATUS_GROUPS, type SpecChannel } from "@/shared";
 
 /** The Settings tab where channels are connected and reconnected. */
 export const CONNECTIONS_PAGE = "/settings?tab=connections";
 
 /** A connection's provider as people name it ("on Facebook", "Instagram needs reconnecting"). */
-export const PROVIDER_NAME: Readonly<Record<string, string>> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube" };
+export const PROVIDER_NAME: Readonly<Record<string, string>> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", LINKEDIN: "LinkedIn", X: "X", YOUTUBE: "YouTube" };
+
+/**
+ * The networks whose row stays in view while the server can't connect them (owner, 2026-12-18), with what it says then.
+ * Their posts go by hand until an account is connected (CHANNEL_SPEC handWhenUnconnected).
+ */
+export const NOT_YET: Readonly<Record<string, string>> = {
+  LINKEDIN: LINKEDIN_NOT_YET,
+  X: "Connecting isn't available yet. You can still write and approve X posts, and post them by hand.",
+};
 
 /** The next planned post on a channel, as GET content/summary sends it. */
 export type NextPost = { id: string; title: string; scheduledFor: string; status: string };
@@ -22,7 +31,7 @@ export type ChannelSummary = { channel: string; awaiting: number; next: NextPost
 
 /**
  * The connection each channel publishes through; null: no publishing API, posted by hand (and LinkedIn
- * is too while no Page is connected: postedByHand, handNow). Mirrors the server's
+ * and X are too while no account is connected: postedByHand, handNow). Mirrors the server's
  * CHANNEL_PROVIDER (server/services/publishing.ts): Facebook goes through a Facebook Pages login (META) and every
  * Instagram format through its own Instagram login (INSTAGRAM), two separate connections.
  */
@@ -35,13 +44,13 @@ export const CHANNEL_PROVIDER: Readonly<Record<string, Provider | null>> = {
   PINTEREST_PIN: "PINTEREST",
   THREADS_POST: "THREADS",
   LINKEDIN_POST: "LINKEDIN",
-  X_POST: null,
+  X_POST: "X",
   YOUTUBE_VIDEO: "YOUTUBE",
 };
 
 /**
  * Whether a brand posts a channel by hand. `byHand`: the server's answer, which decides. A server from before that field
- * can't post to LinkedIn at all, so without it LinkedIn is by hand, as X always is.
+ * can't post to LinkedIn or X at all, so without it both are by hand.
  */
 export const postedByHand = (channel: string, byHand?: boolean): boolean => byHand ?? (CHANNEL_PROVIDER[channel] === null || !!CHANNEL_SPEC[channel as SpecChannel]?.handWhenUnconnected);
 
@@ -98,7 +107,7 @@ export type ConnectionLine = { provider: Provider; name: string; tone: Tone; lab
 /**
  * Each of a row's connections as a badge: none → "Not connected"; any account not working → "Needs reconnect" (the worst
  * wins when a provider has several); else "Connected". `names`: the providers' labels from GET connections.
- * "byHand": the row has no publishing connection (X).
+ * "byHand": the row has no publishing connection.
  */
 export function connectionLines(providers: readonly Provider[], connections: readonly Connection[], names: ReadonlyMap<string, string>): ConnectionLine[] | "byHand" {
   if (!providers.length) return "byHand";
@@ -143,7 +152,7 @@ export function accountNames(providers: readonly Provider[], connections: readon
     .join(" · ");
 }
 
-/** Every connection a channel row publishes through (Facebook Pages, Instagram, Pinterest, LinkedIn, Threads, YouTube). */
+/** Every connection a channel row publishes through (Facebook Pages, Instagram, Pinterest, LinkedIn, X, Threads, YouTube). */
 const SOCIAL_PROVIDERS: ReadonlySet<Provider> = new Set(SOCIAL_ROWS.flatMap((r) => providersOf(r.filter)));
 
 /**

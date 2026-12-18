@@ -36,7 +36,8 @@ import { knownProblem } from "@/lib/known-problem";
 import { pollDelay } from "@/lib/sync-poll";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { LINKEDIN_NOT_YET } from "@/shared";
+import { NOT_YET } from "@/lib/social-channels";
+import { X_PREMIUM_RECONNECT } from "@/shared";
 import { formatter } from "@/lib/zoned-time";
 
 const PURPOSE: Record<Provider, string> = {
@@ -49,6 +50,7 @@ const PURPOSE: Record<Provider, string> = {
   PINTEREST: "Publish approved Pins to your boards and read saves and clicks.",
   SHOPIFY: "Sync your products, prices and stock from your Shopify store.",
   LINKEDIN: "Publish approved posts to your LinkedIn company Pages. LinkedIn asks you to sign in again about every 60 days.",
+  X: "Publish approved posts to your X account. One account per business.",
   YOUTUBE: "Upload approved Shorts and videos to your YouTube channel. Asks only to upload and to see your channel.",
   META_ADS: "Read ad spend, purchases and ROAS from your Meta ad accounts. Its own login, asking for ad reading only.",
   // Disconnecting doesn't revoke at Google: the grant is shared with the login's other Google connections.
@@ -68,6 +70,7 @@ function usedBy(provider: Provider, { showAds, showSearch }: { showAds: boolean;
       return showSearch ? "Wave and Surge" : "Wave";
     case "PINTEREST":
     case "LINKEDIN":
+    case "X":
     case "YOUTUBE":
       return "Wave";
     case "SHOPIFY":
@@ -101,6 +104,7 @@ const GROUP: Record<Provider, Group> = {
   THREADS: "Social",
   PINTEREST: "Social",
   LINKEDIN: "Social",
+  X: "Social",
   YOUTUBE: "Social",
   REDDIT: "Social",
   SHOPIFY: "Commerce",
@@ -112,15 +116,15 @@ const GROUP: Record<Provider, Group> = {
 /** A provider this build doesn't know yet (a newer server) goes under Other. */
 export const groupOf = (provider: string): Group => (GROUP as Record<string, Group | undefined>)[provider] ?? "Other";
 
-/** LinkedIn while the server can't connect it: never hidden, its row says so (owner, 2026-12-18). It opens by itself. */
-const notYet = (p: { provider: string; configured: boolean }) => p.provider === "LINKEDIN" && !p.configured;
-/** The same with a Page already there: nobody is told to post by hand what goes out by itself. */
+/** LinkedIn or X while the server can't connect it: never hidden, its row says so (owner, 2026-12-18). It opens by itself. */
+const notYet = (p: { provider: string; configured: boolean }) => p.provider in NOT_YET && !p.configured;
+/** LinkedIn with a Page already there: nobody is told to post by hand what goes out by itself. (X's account isn't listed then.) */
 const LINKEDIN_PAGES_STAY = "Connecting isn't available right now. Connected Pages keep working; one that needs reconnecting has to wait until connecting is available.";
 
 /**
  * A group's providers in the order shown: those with accounts, then those set up on the server but not connected.
  * A provider that isn't set up and has no account is only named, in the group's folded line (`notSetUp`); one that
- * still has accounts keeps its row, so the accounts stay in view. LinkedIn always has its row (notYet).
+ * still has accounts keeps its row, so the accounts stay in view. LinkedIn and X always have their row (notYet).
  */
 export function groupProviders<P extends { provider: string; configured: boolean }>(providers: P[], hasAccounts: (p: P) => boolean) {
   return GROUPS.flatMap((group) => {
@@ -352,7 +356,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                 <div className="min-w-0">
                   <p className="text-card-title">{p.label}</p>
                   <p className="mt-1 text-body text-muted-foreground">
-                    {notYet(p) ? (accounts.length ? LINKEDIN_PAGES_STAY : LINKEDIN_NOT_YET) : PURPOSE[p.provider]}
+                    {notYet(p) ? (accounts.length ? LINKEDIN_PAGES_STAY : NOT_YET[p.provider]) : PURPOSE[p.provider]}
                     {agents && !notYet(p) ? ` Used by ${agents}.` : ""}
                   </p>
                 </div>
@@ -407,6 +411,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                   <span className="truncate text-sm">{c.displayName}</span>
                   {c.accountId ? <span className="text-xs text-muted-foreground">{c.accountId}</span> : null}
                   {c.inAnalytics ? <span className="text-xs text-muted-foreground">Shown in Analytics</span> : null}
+                  {c.premium === undefined ? null : <span className="text-xs text-muted-foreground">{c.premium ? "X Premium" : "No X Premium"}</span>}
                   {c.via === "mcp" ? <span className="text-xs text-muted-foreground">Shopify MCP · products only</span> : null}
                   <span className="text-xs text-muted-foreground">
                     {fresh.has(c.displayName) && c.status === "ACTIVE" ? "just now" : `since ${formatDate(c.connectedAt, zones)}`}
@@ -423,6 +428,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                     </span>
                   ) : null}
                 </div>
+                {c.premium === false && c.status === "ACTIVE" ? <p className="basis-full text-xs text-muted-foreground">Posts over 280 characters need X Premium. {X_PREMIUM_RECONNECT}</p> : null}
                 {/* Also on a working account, when its access ends soon. */}
                 {c.problem && p.configured && knownProblem(c.problem.cause) ? (
                   <FixProblem
@@ -540,7 +546,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           setError(null);
           setShown({
             kind: "ok",
-            text: `Disconnected ${c.displayName}. Agents will no longer use it.${cancelled ? ` ${cancelled} scheduled post${cancelled === 1 ? " was" : "s were"} cancelled; schedule ${cancelled === 1 ? "it" : "them"} again from the calendar${c.provider === "LINKEDIN" ? `, or post ${cancelled === 1 ? "it" : "them"} by hand` : ""}.` : ""}`,
+            text: `Disconnected ${c.displayName}. Agents will no longer use it.${cancelled ? ` ${cancelled} scheduled post${cancelled === 1 ? " was" : "s were"} cancelled; schedule ${cancelled === 1 ? "it" : "them"} again from the calendar${c.provider in NOT_YET ? `, or post ${cancelled === 1 ? "it" : "them"} by hand` : ""}.` : ""}`,
           });
           reload();
         }}

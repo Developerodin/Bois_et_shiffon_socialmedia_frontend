@@ -80,9 +80,8 @@ describe("panelState", () => {
     expect(panelState(ch("x"), "on", { kind: "loading" })).toEqual({ kind: "manual" });
   });
 
-  it("X is always by hand; LinkedIn only once it is known to have no Page", () => {
-    expect((["on", "off", "broken", "unknown"] as const).map((c) => byHandNow(ch("x"), c))).toEqual([true, true, true, true]);
-    expect((["on", "off", "broken", "unknown"] as const).map((c) => byHandNow(ch("linkedin"), c))).toEqual([false, true, false, false]);
+  it("LinkedIn and X are by hand only once they are known to have no account", () => {
+    for (const id of ["linkedin", "x"]) expect((["on", "off", "broken", "unknown"] as const).map((c) => byHandNow(ch(id), c)), id).toEqual([false, true, false, false]);
     expect(byHandNow(ch("threads"), "off")).toBe(false);
   });
 

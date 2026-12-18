@@ -20,8 +20,8 @@ export const handMade = (channel: string): boolean => channel === "INSTAGRAM_REE
 export type PlanRow = { channel: PostChannel; on: boolean; connectionId: string | null; wall: string; at: string | null };
 
 /**
- * The account a row starts on. A post that names a LinkedIn Page goes out there by itself once approved, so among
- * several the person picks (owner, 2026-12-18); the one Page is filled in. Elsewhere the first, as auto-publish would.
+ * The account a row starts on. A post that names a LinkedIn Page or an X account goes out there by itself once approved, so among
+ * several the person picks (owner, 2026-12-18); the only one is filled in. Elsewhere the first, as auto-publish would.
  */
 const firstAccount = (c: IdeaPlanStart["channels"][number]) => (c.accounts.length > 1 && autoPublishNeedsAccount(c.channel) ? null : (c.accounts[0]?.connectionId ?? null));
 
@@ -47,14 +47,14 @@ export const typeWall = (r: PlanRow, wall: string, zone: string): PlanRow => ({ 
 /** The same instants shown in another zone; a field with no real time yet stays as typed, read in the new zone. */
 export const showIn = (rows: readonly PlanRow[], zone: string): PlanRow[] => rows.map((r) => (r.at ? { ...r, wall: wallOf(r.at, zone) } : typeWall(r, r.wall, zone)));
 
-/** The rows against a fresh answer (an account went meanwhile): the choices stay; an account that is gone becomes the first one left, a LinkedIn Page none (the person picks again). */
+/** The rows against a fresh answer (an account went meanwhile): the choices stay; an account that is gone becomes the first one left, a LinkedIn Page or X account none (the person picks again). */
 export const withAccounts = (rows: readonly PlanRow[], s: IdeaPlanStart): PlanRow[] =>
   rows.map((r) => {
     const accounts = s.channels.find((c) => c.channel === r.channel)?.accounts ?? [];
     return accounts.some((a) => a.connectionId === r.connectionId) ? r : { ...r, connectionId: autoPublishNeedsAccount(r.channel) ? null : (accounts[0]?.connectionId ?? null) };
   });
 
-/** A ticked LinkedIn row with a Page to have and none picked: it isn't sent until one is. */
+/** A ticked LinkedIn or X row with an account to have and none picked: it isn't sent until one is. */
 export const needsPage = (r: PlanRow, s: IdeaPlanStart | null): boolean =>
   r.on && !r.connectionId && autoPublishNeedsAccount(r.channel) && !!s?.channels.find((c) => c.channel === r.channel)?.accounts.length;
 

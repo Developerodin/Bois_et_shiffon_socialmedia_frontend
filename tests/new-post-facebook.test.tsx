@@ -98,22 +98,22 @@ describe("New post: several pictures on Facebook", () => {
     expect([premium(), off()]).toEqual([null, true]);
   });
 
-  it("LinkedIn says by hand only when the server does, or is too old to say; X always", async () => {
+  it("LinkedIn and X say by hand only when the server does, or is too old to say", async () => {
     const line = /Published by hand/;
-    const opened = async (channel: object) => {
+    const opened = async (channel: { channel: string; byHand?: boolean }) => {
       vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ channels: [channel] }), { headers: { "content-type": "application/json" } })));
-      open("LINKEDIN_POST");
-      expect(screen.queryByText(line)).toBeNull();
+      open(channel.channel);
+      expect(screen.queryByText(line)).toBeNull(); // nothing is claimed while the answer is loading
       await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
       const said = !!screen.queryByText(line);
       cleanup();
       return said;
     };
-    expect(await opened({ channel: "LINKEDIN_POST", byHand: true })).toBe(true);
-    expect(await opened({ channel: "LINKEDIN_POST" })).toBe(true);
-    expect(await opened({ channel: "LINKEDIN_POST", byHand: false })).toBe(false);
-    open("X_POST");
-    expect(screen.getByText(line)).toBeTruthy();
+    for (const channel of ["LINKEDIN_POST", "X_POST"]) {
+      expect(await opened({ channel, byHand: true }), channel).toBe(true);
+      expect(await opened({ channel }), channel).toBe(true);
+      expect(await opened({ channel, byHand: false }), channel).toBe(false);
+    }
   });
 
   it("too many for the next channel: says so, and nothing is sent", () => {

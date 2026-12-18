@@ -13,7 +13,7 @@ import { autoPublishNeedsAccount, CHANNEL_SPEC, MAX_WORKFLOW_START_DAYS, MAX_WOR
  * One destination the wizard offers: an account to post from, or a network with no working account (draft only: the
  * posts are written and approved but nothing can publish them until it connects), or a by-hand network.
  * connected: an ACTIVE account. reconnect: an account that needs reconnecting (ERROR), draft only. none: no account,
- * draft only. manual: X, and LinkedIn without a Page, posted by hand. off: LinkedIn and X while the agents don't plan them yet
+ * draft only. manual: LinkedIn and X without an account, posted by hand. off: LinkedIn and X while the agents don't plan them yet
  * (PLANNER_HAND_CHANNELS). unknown: the role can't read connections (or they failed to load); the posts are bound to
  * no account, as before workflows.
  */
@@ -335,7 +335,7 @@ export function planPostChange(post: { productIds: readonly string[]; connection
  * its channel's target was bound to no account (draftOnly false: the wizard couldn't read the connections), which
  * auto-publish reads that way (server: automations.autoPublish). ponytail: draft only is decided per target, not per
  * post, so on such a channel a single post can't be made draft only; that needs a per-post flag on the server.
- * Never on a channel with several targets, nor on one that needs the account named (LinkedIn): auto-publish books no
+ * Never on a channel with several targets, nor on one that needs the account named (LinkedIn, X): auto-publish books no
  * post without an account there.
  */
 export const firstAccountPost = (input: Pick<WorkflowView["input"], "targets">, channel: string) => {

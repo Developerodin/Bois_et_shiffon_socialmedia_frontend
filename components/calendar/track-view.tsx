@@ -309,7 +309,7 @@ function PostRows({ posts, label, zones, selectedId, onOpen }: { posts: readonly
     <ul aria-label={label} className="divide-y divide-border">
       {posts.map((p) => {
         const Mark = channelIcon(p.channel);
-        // X, and LinkedIn without a Page, have no account to publish with, and a story planned by hand needs none.
+        // LinkedIn and X without one have no account to publish with, and a story planned by hand needs none.
         const account = p.byHand || postedByHand(p.channel, p.channelByHand) ? "Posted by hand" : (p.account ?? (p.account === null && p.step !== "published" ? "No account yet" : null));
         const note = stepNote(p, p.step === "writing");
         const selected = selectedId === p.id;

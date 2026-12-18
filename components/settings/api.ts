@@ -359,7 +359,7 @@ export type ProjectPeople = {
   me?: string;
 };
 
-export type Provider = "META" | "INSTAGRAM" | "THREADS" | "GOOGLE" | "GOOGLE_BUSINESS" | "REDDIT" | "PINTEREST" | "SHOPIFY" | "META_ADS" | "GOOGLE_ADS" | "YOUTUBE" | "LINKEDIN";
+export type Provider = "META" | "INSTAGRAM" | "THREADS" | "GOOGLE" | "GOOGLE_BUSINESS" | "REDDIT" | "PINTEREST" | "SHOPIFY" | "META_ADS" | "GOOGLE_ADS" | "YOUTUBE" | "LINKEDIN" | "X";
 /**
  * `kind`: "oauth" signs in on the platform; "token" (Shopify) takes a pasted Admin API token in a dialog.
  * `askCart` (Shopify only): how this platform reads a store through AskCart, with no token: "per-brand" (each brand
@@ -403,6 +403,8 @@ export type Connection = {
   via?: "mcp";
   /** Meta Ads only: the ad account's id ("act_123"), since several can share a name. */
   accountId?: string;
+  /** X only: whether the account had X Premium when it was last connected (posts over 280 characters need it). */
+  premium?: boolean;
   /**
    * Only on the Shopify store products are read from, when the brand's last product sync read it: when it ran and how
    * it went ("incomplete": only part was read, or the store listed nothing once).

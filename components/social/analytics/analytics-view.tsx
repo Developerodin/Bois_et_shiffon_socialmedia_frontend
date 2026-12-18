@@ -36,7 +36,7 @@ export function connected(conns: Conns, provider: Provider | null): { name: stri
   return { name: null, state: mine.length ? "broken" : "off" };
 }
 
-/** The connection a channel's posts go out through; null: none (X). */
+/** The connection a channel's posts go out through; null: none. */
 const providerOf = (c: Channel): Provider | null => c.provider ?? null;
 
 /** The header's status pill: manual publishing, or the connection as the read (else Connections) says it is. */

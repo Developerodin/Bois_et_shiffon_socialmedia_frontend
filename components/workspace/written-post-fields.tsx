@@ -39,7 +39,7 @@ export const usePinBoards = (base: string, ticks: readonly PostTick[], start: re
   return { asked, ...usePinAccounts(base, asked) };
 };
 
-/** Which of these channels the brand posts by hand: X always, LinkedIn as the server says (until it has, nothing is said). */
+/** Which of these channels the brand posts by hand: LinkedIn and X as the server says (until it has, nothing is said). */
 export function useByHand(base: string, ticks: readonly PostTick[]): (t: PostTick) => boolean {
   const unsure = (t: PostTick) => !!CHANNEL_SPEC[channelForTick(t, 0)].handWhenUnconnected;
   const asks = ticks.some(unsure);

@@ -11,24 +11,25 @@ vi.mock("next/navigation", () => ({
 import { FeaturesProvider } from "@/components/shell/features";
 import { SocialLanding } from "@/components/social/social-landing";
 
-/** LinkedIn's row on the Social page. Each case is its own brand: answers are kept per address. */
+/** LinkedIn's row on the Social page, and X's, which follows it. Each case is its own brand: answers are kept per address. */
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 let brand = 0;
-const row = async (line: object | null, offered: boolean | "closed", status?: string, manage = true) => {
+const row = async (line: object | null, offered: boolean | "closed", status?: string, manage = true, x = false) => {
+  const [channel, provider, label, blurb] = x ? ["X_POST", "X", "X", "Short posts"] : ["LINKEDIN_POST", "LINKEDIN", "LinkedIn", "Company page updates"];
   brand++;
   vi.stubGlobal("fetch", vi.fn((url: string) => {
-    if (url.endsWith("/content/summary")) return Promise.resolve(json({ channels: line ? [{ channel: "LINKEDIN_POST", awaiting: 0, next: null, ...line }] : [] }));
+    if (url.endsWith("/content/summary")) return Promise.resolve(json({ channels: line ? [{ channel, awaiting: 0, next: null, ...line }] : [] }));
     if (url.endsWith("/connections"))
       return Promise.resolve(json({
-        providers: offered ? [{ provider: "LINKEDIN", label: "LinkedIn", configured: offered !== "closed", kind: "oauth" }] : [],
-        connections: status ? [{ id: "li", provider: "LINKEDIN", displayName: "Oak Page", status, lastError: null, tokenExpiresAt: null, connectedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" }] : [],
+        providers: offered ? [{ provider, label, configured: offered !== "closed", kind: "oauth" }] : [],
+        connections: status ? [{ id: "li", provider, displayName: "Oak Page", status, lastError: null, tokenExpiresAt: null, connectedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" }] : [],
       }));
     return new Promise<never>(() => {});
   }));
   render(<FeaturesProvider features={[]}><SocialLanding workspaceId="w" brandId={`b${brand}`} canSeeConnections canManageConnections={manage} blogOn={false} perms={[]} /></FeaturesProvider>);
-  await screen.findAllByText("Manual publishing"); // X's, once the rows are in
+  await screen.findAllByText("Manual publishing"); // the other one's, once the rows are in
   await screen.findAllByText("Not connected"); // and the connections (Pinterest's)
-  return within(screen.getByText("Company page updates").closest("li")!);
+  return within(screen.getByText(blurb).closest("li")!);
 };
 
 beforeEach(() => {
@@ -60,6 +61,22 @@ it("the note is only for people who can connect", async () => {
   const r = await row({ byHand: true }, "closed", undefined, false);
   expect(r.getByText("Manual publishing")).toBeTruthy();
   expect(r.queryByText(/^Connecting isn't available yet/)).toBeNull();
+});
+
+it("X: by hand with Connect once it is offered, the note while it isn't, and the account once connected", async () => {
+  const open = await row({ byHand: true }, true, undefined, true, true);
+  expect(open.getByText("Manual publishing")).toBeTruthy();
+  expect(open.getByRole("link", { name: "Connect X" })).toBeTruthy();
+  cleanup();
+  const off = await row({ byHand: true }, "closed", undefined, true, true);
+  expect(off.getByText("Connecting isn't available yet. You can still write and approve X posts, and post them by hand.")).toBeTruthy();
+  expect(off.queryByRole("link", { name: "Connect X" })).toBeNull();
+  cleanup();
+  const on = await row({ byHand: false }, true, "ACTIVE", true, true);
+  expect(on.getByText("Connected")).toBeTruthy();
+  expect(on.getByText("Oak Page")).toBeTruthy();
+  cleanup();
+  expect((await row({ byHand: false }, true, "ERROR", true, true)).getByRole("link", { name: "Reconnect X" })).toBeTruthy();
 });
 
 it("with a Page: connected, named, or needing a reconnect", async () => {

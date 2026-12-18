@@ -150,5 +150,6 @@ it("the channel's connection: the server's word, else the connections, and nothi
   expect(said({ conns: conns("ERROR") })).toBe("Needs reconnect");
   expect(said({ conns: "hidden", byHand: true })).toBe("Manual publishing");
   expect(said({ conns: "hidden" })).toBe("");
-  expect(said({ filter: "X_POST", conns: "hidden" })).toBe("Manual publishing");
+  expect(said({ filter: "X_POST", conns: "hidden" })).toBe("");
+  expect(said({ filter: "X_POST" })).toBe("Manual publishing");
 });

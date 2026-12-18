@@ -41,6 +41,7 @@ const answer = () => ({
   ],
 });
 
+const { ApiError } = await import("@/components/settings/api");
 const { ConnectionsTab, groupOf, groupProviders } = await import("@/components/settings/connections-tab");
 const tab = (canManage = true, showAds = false, showSearch = false) => createElement(ConnectionsTab, { workspaceId: "w1", brandId: "b1", canManage, notice: null, showAds, showSearch });
 
@@ -233,6 +234,64 @@ describe("Connections: why an account doesn't work", () => {
     render(tab(false));
     expect(await screen.findByText(/its token changed\. Ask someone who manages connections\.$/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /How to fix it/ })).toBeNull();
+  });
+});
+
+describe("Connections: X", () => {
+  const offered = (configured = true) => void (api.connections = vi.fn(async () => ({ ...answer(), providers: [...PROVIDERS, { provider: "X", label: "X", configured, kind: "oauth" }] })));
+  const account = (over: object = {}) => void (api.extra = [{ id: "x1", provider: "X", displayName: "@oak", ...base, xTier: "None", premium: false, ...over }]);
+  const advice = /Just upgraded\? Reconnect X in Connections\./;
+
+  it("off: its row stays, says it isn't available yet, and has nothing to press", async () => {
+    offered(false);
+    render(tab());
+    expect(await screen.findByText("Connecting isn't available yet. You can still write and approve X posts, and post them by hand.")).toBeTruthy();
+    expect(screen.getByText("Not available yet")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /X$/ })).toBeNull();
+    expect(groupOf("X")).toBe("Social");
+  });
+
+  it("not connected: Connect starts X's sign-in, and a refusal is said", async () => {
+    offered();
+    api.startConnect.mockRejectedValueOnce(new ApiError(409, "X said no."));
+    render(tab());
+    fireEvent.click(await screen.findByRole("button", { name: "Connect X" }));
+    expect(api.startConnect).toHaveBeenLastCalledWith("w1", "b1", "X");
+    expect(await screen.findByText("X said no.")).toBeTruthy();
+    expect(screen.queryByText(/No X Premium/)).toBeNull();
+  });
+
+  it("connected: the handle, with or without Premium, and the advice only without", async () => {
+    offered();
+    account();
+    render(tab());
+    expect(await screen.findByText("@oak")).toBeTruthy();
+    expect(screen.getByText("No X Premium")).toBeTruthy();
+    expect(screen.getByText(advice)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reconnect X" })).toBeTruthy();
+    cleanup();
+    account({ xTier: "Premium", premium: true });
+    render(tab());
+    expect(await screen.findByText("X Premium")).toBeTruthy();
+    expect(screen.queryByText(advice)).toBeNull();
+  });
+
+  it("disconnecting with posts scheduled says they can also go by hand", async () => {
+    offered();
+    account();
+    api.disconnect.mockResolvedValueOnce({ cancelled: 1 });
+    render(tab());
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect @oak" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Disconnect" }));
+    expect((await screen.findByText(/^Disconnected @oak/)).textContent).toMatch(/schedule it again from the calendar, or post it by hand\.$/);
+  });
+
+  it("needs reconnecting: says so once, with the account's own Reconnect", async () => {
+    offered();
+    account({ status: "ERROR", lastError: "X's access expired or was withdrawn." });
+    render(tab());
+    expect(await screen.findByRole("button", { name: "Reconnect @oak" })).toBeTruthy();
+    expect(screen.queryByText(advice)).toBeNull();
   });
 });
 

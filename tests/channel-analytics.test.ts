@@ -9,9 +9,9 @@ describe("analyticsFor", () => {
     expect(analyticsFor("FACEBOOK_POST")).toEqual(["facebook"]);
   });
 
-  it("says X is posted by hand; Pinterest, Threads and LinkedIn have no numbers here yet", () => {
+  it("Pinterest, Threads, LinkedIn and X have no numbers here yet", () => {
     expect(analyticsFor("LINKEDIN_POST")).toBe("notYet");
-    expect(analyticsFor("X_POST")).toBe("byHand");
+    expect(analyticsFor("X_POST")).toBe("notYet");
     expect(analyticsFor("PINTEREST_PIN")).toBe("notYet");
     expect(analyticsFor("THREADS_POST")).toBe("notYet");
   });

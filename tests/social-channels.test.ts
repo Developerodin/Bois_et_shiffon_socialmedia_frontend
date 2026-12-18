@@ -21,9 +21,9 @@ describe("SOCIAL_ROWS", () => {
       expect(CHANNEL_ICON[r.filter]).toBeDefined();
     }
   });
-  it("lists Meta, Instagram, Pinterest, LinkedIn, X and Threads; only X has no connection", () => {
+  it("lists Meta, Instagram, Pinterest, LinkedIn, X and Threads, each with its connection", () => {
     expect(SOCIAL_ROWS.map((r) => r.label)).toEqual(["Meta", "Instagram", "Pinterest", "LinkedIn", "X", "Threads", "YouTube"]);
-    expect(SOCIAL_ROWS.filter((r) => !providersOf(r.filter).length).map((r) => r.key)).toEqual(["x"]);
+    expect(SOCIAL_ROWS.filter((r) => !providersOf(r.filter).length).map((r) => r.key)).toEqual([]);
   });
 });
 
@@ -76,9 +76,9 @@ describe("providersOf", () => {
     expect(providersOf("INSTAGRAM_REEL")).toEqual(["INSTAGRAM"]);
     expect(providersOf("FACEBOOK_POST")).toEqual(["META"]);
   });
-  it("LinkedIn is its Pages login; X and an unknown value have none", () => {
+  it("LinkedIn is its Pages login and X its own; an unknown value has none", () => {
     expect(providersOf("LINKEDIN_POST")).toEqual(["LINKEDIN"]);
-    expect(providersOf("X_POST")).toEqual([]);
+    expect(providersOf("X_POST")).toEqual(["X"]);
     expect(providersOf("nope")).toEqual([]);
   });
 });
@@ -104,6 +104,7 @@ describe("posted by hand", () => {
     expect(handNow("LINKEDIN_POST", [conn("LINKEDIN", "ERROR")])).toBe(false);
     expect(handNow("LINKEDIN_POST", [conn("LINKEDIN", "REVOKED")])).toBe(true);
     expect(handNow("X_POST", [conn("LINKEDIN", "ACTIVE")])).toBe(true);
+    expect(handNow("X_POST", [conn("X", "ERROR")])).toBe(false);
     expect(handNow("meta", [])).toBe(false);
   });
 });
@@ -119,7 +120,7 @@ describe("channelName", () => {
 describe("connectionState", () => {
   const state = (filter: string, list: Connection[]) => connectionState(providersOf(filter), list, names);
   it("is Manual publishing without a connection to publish through, whatever is connected", () => {
-    expect(state("X_POST", [conn("META", "ACTIVE")])).toMatchObject({ kind: "manual", label: "Manual publishing", lines: [] });
+    expect(state("nope", [conn("META", "ACTIVE")])).toMatchObject({ kind: "manual", label: "Manual publishing", lines: [] });
   });
   it("Meta: both working is Connected, one Partially connected, neither Not connected", () => {
     expect(state("meta", [conn("META", "ACTIVE"), conn("INSTAGRAM", "ACTIVE")])).toMatchObject({ kind: "connected", tone: "good" });

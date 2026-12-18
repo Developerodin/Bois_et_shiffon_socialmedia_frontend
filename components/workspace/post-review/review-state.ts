@@ -83,7 +83,7 @@ export type Readiness = { ready: boolean; blockers: { code: string; message: str
 export function readinessPill(status: string, r: Readiness | undefined): { text: string; tone: Tone } | null {
   if (!r || status === "SCHEDULED" || status === "PUBLISHED") return null;
   if (r.ready) return { text: "Ready to publish", tone: "good" };
-  // X, and LinkedIn without a Page: posted by hand, which isn't a fault.
+  // LinkedIn and X without an account: posted by hand, which isn't a fault.
   if (r.blockers.some((b) => b.code === "manual")) return { text: "Post by hand", tone: "muted" };
   return r.blockers.some((b) => b.code !== "approval") ? { text: "Publishing blocked", tone: "bad" } : null;
 }

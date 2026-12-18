@@ -28,8 +28,8 @@ export function plannedPosts(items: readonly ContentItem[], postChannel: string,
 }
 
 /**
- * A channel whose numbers aren't read: published by hand (`hand`: X, and LinkedIn without a Page), or LinkedIn with a
- * Page or while that isn't known. Instead of an empty dashboard, what happens to its posts, Plan posts (and the ones already out, on the calendar's Published
+ * A channel whose numbers aren't read: published by hand (`hand`: LinkedIn and X without an account), or with one
+ * or while that isn't known. Instead of an empty dashboard, what happens to its posts, Plan posts (and the ones already out, on the calendar's Published
  * filter), and its next planned posts from the calendar's list (GET content, filtered here). The list is a help, not the point: when it can't be read, it is just left out.
  */
 export function ManualPublishingState({ base, channel, hand, icon, status }: { base: string; channel: ManualChannel; hand: boolean | null; icon: Icon; status?: ReactNode }) {

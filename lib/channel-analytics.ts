@@ -3,8 +3,8 @@ import { providersOf } from "@/lib/social-channels";
 
 /**
  * What a channel calendar's analytics panel shows for its filter (a channel or a channel group): the accounts read
- * from Meta (GET insights/channel), in order; "byHand" for channels nothing can post to (X); "notYet" for
- * channels with a publishing connection whose analytics aren't built (Pinterest, Threads, LinkedIn).
+ * from Meta (GET insights/channel), in order; "byHand" for channels nothing can post to; "notYet" for
+ * channels with a publishing connection whose analytics aren't built (Pinterest, Threads, LinkedIn, X).
  */
 /** The Analytics page, open on one account's tab. */
 export const analyticsHref = (account?: AnalyticsChannel) => (account ? `/social/analytics?account=${account}` : "/social/analytics");

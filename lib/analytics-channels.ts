@@ -43,7 +43,7 @@ export type ManualChannel = Base & {
   postChannel: string;
   /** How a post posted by hand goes out, in a sentence. */
   workflow: string;
-  /** The connection its posts can go out through (LinkedIn); none: always by hand. Either way its numbers aren't read. */
+  /** The connection its posts can go out through; none: always by hand. Either way its numbers aren't read. */
   provider?: Provider;
 };
 export type Channel = ReadChannel | ManualChannel;
@@ -189,6 +189,7 @@ export const CHANNELS: readonly Channel[] = [
     label: "X",
     calendar: calendarHref({ channel: "X_POST" }),
     postChannel: "X_POST",
+    provider: "X",
     workflow: "Posts for X are planned here and published by hand on X.",
   },
 ];
@@ -251,7 +252,7 @@ export type Load = { kind: "loading" } | { kind: "ready"; data: ChannelAnalytics
 
 /**
  * What a channel's panel shows:
- * - manual: nothing to read (published by hand, or LinkedIn, whose numbers aren't read);
+ * - manual: nothing to read (published by hand, or LinkedIn and X, whose numbers aren't read);
  * - disconnected / reconnect: no working connection (from Connections, or from the read itself);
  * - loading / error: the read is under way or failed (a retry is offered);
  * - incomplete: nothing arrived because reads timed out or were rate limited (temporary: try again);

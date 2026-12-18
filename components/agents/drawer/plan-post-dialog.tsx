@@ -22,7 +22,7 @@ import { newRequestId } from "@/lib/workflow";
 import { browserZone, canonicalZone, usableZone, wallIn, zoneDay } from "@/lib/zoned-time";
 import { CHANNEL_SPEC, IDEA_PLAN_REFUSALS, zoneCity, type IdeaPlanned, type IdeaPlanRefusal, type IdeaPlanStart, type IdeaPost, type SpecChannel } from "@/shared";
 
-const NO_PAGE = "Choose the LinkedIn Page to post from.";
+const noAccount = (channel: string) => (channel === "LINKEDIN_POST" ? "Choose the LinkedIn Page to post from." : `Choose the ${channelName(channel)} account to post from.`);
 const channelName = (c: string) => CHANNEL_LABEL[c] ?? c;
 const pickPosts = (d: { items: ContentItem[] }) => d.items;
 const refusalOf = (e: unknown): IdeaPlanRefusal | null =>
@@ -126,14 +126,15 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
   const rowProblem = (r: PlanRow, now = Date.now()): string | null =>
     !r.at ? ((r.wall && wallProblem(r.wall, zone)) || "Choose a date and time.") : rowPast(r, now) ? "This time has passed. Pick a later one." : null;
   const on = rows?.filter((r) => r.on) ?? [];
-  const problem = !on.length ? "Choose at least one channel." : on.some((r) => needsPage(r, start)) ? NO_PAGE : on.some((r) => rowProblem(r)) ? "Fix the dates marked above first." : null;
+  const unnamed = on.find((r) => needsPage(r, start));
+  const problem = !on.length ? "Choose at least one channel." : unnamed ? noAccount(unnamed.channel) : on.some((r) => rowProblem(r)) ? "Fix the dates marked above first." : null;
   const edit = (channel: string, change: (r: PlanRow) => PlanRow) => {
     setError(null);
     setRows((rs) => rs && rs.map((r) => (r.channel === channel ? change(r) : r)));
   };
   const accountsOf = (channel: string) => start?.channels.find((c) => c.channel === channel)?.accounts ?? [];
   const byHand = (channel: string) => postedByHand(channel, start?.channels.find((c) => c.channel === channel)?.byHand);
-  // Not by hand and no working account: LinkedIn then has one that needs reconnecting (without any it is by hand).
+  // Not by hand and no working account: LinkedIn or X then has one that needs reconnecting (without any it is by hand).
   const broken = (channel: string) => !byHand(channel) && !!CHANNEL_SPEC[channel as SpecChannel]?.handWhenUnconnected;
   const accountText = (r: PlanRow) =>
     accountsOf(r.channel).find((a) => a.connectionId === r.connectionId)?.name ?? (byHand(r.channel) ? "You post it by hand" : broken(r.channel) ? "Needs reconnecting" : "No account connected");
@@ -141,9 +142,9 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
   async function send() {
     if (sending.current || !rows) return;
     // Its Page can go while the person looks (the accounts were read again).
-    if (on.some((r) => needsPage(r, start))) {
+    if (unnamed) {
       setLook(false);
-      return setError(NO_PAGE);
+      return setError(noAccount(unnamed.channel));
     }
     // A time can pass while the person looks.
     if (on.some((r) => rowProblem(r))) {
@@ -254,7 +255,7 @@ export function PlanPostDialog({ base, ideaId, onClose, onOpenPost, onMoved, onP
                           <label className="flex flex-col gap-1.5 text-sm font-medium">
                             Account
                             <select aria-label={`Account for ${channelName(r.channel)}`} value={r.connectionId ?? ""} onChange={(e) => edit(r.channel, (x) => ({ ...x, connectionId: e.target.value }))} className={selectClass}>
-                              {!r.connectionId && <option value="" disabled>Choose a Page</option>}
+                              {!r.connectionId && <option value="" disabled>{r.channel === "LINKEDIN_POST" ? "Choose a Page" : "Choose an account"}</option>}
                               {accounts.map((a) => <option key={a.connectionId} value={a.connectionId}>{a.name}</option>)}
                             </select>
                           </label>
