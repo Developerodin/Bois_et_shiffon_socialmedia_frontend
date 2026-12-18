@@ -22,7 +22,7 @@ import { PeekSlot } from "@/components/workspace/peek";
 import { MakeMain, makeMainCall, VersionList, type MadeMain } from "@/components/workspace/make-main";
 import { ManualPostTools } from "@/components/workspace/manual-post-tools";
 import { goToSection } from "@/components/workspace/post-review/checks-section";
-import { approvalMark, type Readiness } from "@/components/workspace/post-review/review-state";
+import { approvalMark, type AlsoOnPost, type Readiness } from "@/components/workspace/post-review/review-state";
 import type { ProductCardData } from "@/components/workspace/post-review/product-cards";
 import { downloadFile } from "@/lib/download";
 import { mainVersionText, typeChangeText, type MainVersion, type TypeChange } from "@/lib/post-timeline";
@@ -121,6 +121,8 @@ export type Release = {
   posted?: { text: string; title?: string; link?: string | null } | null;
   /** The draft's products for the drawer's cards (up to 10); older servers omit it. */
   products?: ProductCardData[];
+  /** The posts made together with it on other channels; older servers omit it. */
+  alsoOn?: AlsoOnPost[];
 };
 type PhotoRemoval = { by: string; pictures: number[]; from: number | null; to: number | null; at: string };
 /** "Asha took picture 2 off (v1 → v2)". */

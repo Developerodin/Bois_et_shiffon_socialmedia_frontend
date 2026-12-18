@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupByDay } from "@/lib/calendar-month";
-import { afterChange, afterTab, dayTabs, EMPTY_SELECTION, firstDay, keptValue, monthDays, monthOfDay, monthOrder, nextWaiting, NO_DATE, parseDay, parseShow, queueOrder, readKept, resolvePreview, sameIdea, step, withPreviewLink, type Kept, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterChange, afterTab, alsoOnPosts, dayTabs, EMPTY_SELECTION, firstDay, keptValue, monthDays, monthOfDay, monthOrder, nextWaiting, NO_DATE, parseDay, parseShow, queueOrder, readKept, resolvePreview, sameIdea, step, withPreviewLink, type Kept, type PreviewSelection } from "@/lib/calendar-preview";
 
 const post = (id: string, channel = "FACEBOOK_POST", scheduledFor = "2026-12-16T09:00:00Z", title = id) => ({ id, title, channel, scheduledFor });
 const days = monthDays({ y: 2026, m: 11 });
@@ -195,5 +195,25 @@ describe("the address", () => {
   });
   it("names a post its day doesn't hold: the day's first", () => {
     expect(resolve([post("a"), post("b")], { day: "2026-12-16", id: "foreign" })).toMatchObject({ day: "2026-12-16", id: "a" });
+  });
+});
+
+describe("also on", () => {
+  const of = (id: string, brief: object | null = null, opportunityId: string | null = null, scheduledFor: string | null = null) => ({ id, brief, opportunityId, scheduledFor });
+  const ids = (posts: readonly { id: string }[]) => posts.map((p) => p.id);
+  it("lists the posts made together first, dated or not, then the same idea's others, each once", () => {
+    const list = [of("idea", null, "i"), of("a", { group: "g" }, "i"), of("b", { group: "g" }), of("c", { group: "g" }, "i", "2026-12-20T09:00:00Z"), of("x", { group: "other" })];
+    expect(ids(alsoOnPosts(list, list[1]!))).toEqual(["b", "c", "idea"]);
+    expect(ids(alsoOnPosts(list, list[4]!))).toEqual([]);
+  });
+  it("links pairs made before groups were stored, from either side, and a later copy of them", () => {
+    const list = [of("ig"), of("fb", { requestId: "also:ig" }), of("x", { group: "ig", requestId: "also:ig:x" }), of("alone")];
+    expect(ids(alsoOnPosts(list, list[0]!))).toEqual(["fb", "x"]);
+    expect(ids(alsoOnPosts(list, list[1]!))).toEqual(["ig", "x"]);
+    expect(ids(alsoOnPosts(list, list[3]!))).toEqual([]);
+  });
+  it("takes the server's group when it is given", () => {
+    const list = [of("a", null, "i"), of("b", null, "i")];
+    expect(ids(alsoOnPosts(list, list[0]!, [{ id: "far" }, { id: "b" }]))).toEqual(["far", "b"]);
   });
 });

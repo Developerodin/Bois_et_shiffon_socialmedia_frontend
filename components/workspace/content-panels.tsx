@@ -5,7 +5,7 @@ import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { postPreviewHref } from "@/components/workspace/post-editor/editor-access";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Compass, ExternalLink, Eye, LayoutList, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, Upload, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
@@ -20,6 +20,7 @@ import { useIndicator } from "@/components/ui/use-indicator";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { reelHref } from "@/components/reels/href";
+import { AlsoOn } from "@/components/workspace/also-on";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { ChannelCalendarHeader } from "@/components/social/channel-calendar-header";
 import type { Conns } from "@/components/social/channel-connection";
@@ -30,8 +31,8 @@ import { FromIdea } from "@/components/workspace/from-idea";
 import { PostStepLine } from "@/components/workspace/post-step-line";
 import { TrackIdeaLink } from "@/components/calendar/track-idea-link";
 import { withTrack } from "@/lib/idea-track";
-import { monthOfDay, parseDay, parseShow, withPreviewLink, type PreviewLink } from "@/lib/calendar-preview";
-import { navigate } from "@/lib/workspace-view";
+import { alsoOnPosts, monthOfDay, parseDay, parseShow, withPreviewLink, type PreviewLink } from "@/lib/calendar-preview";
+import { navigate, postHref } from "@/lib/workspace-view";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { AgentHeader } from "@/components/agents/agent-header";
 import { DraftCard } from "@/components/workspace/draft-card";
@@ -1847,6 +1848,9 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
       ]
     : [];
   usePeekTitle(item?.title);
+  // Another post of the group opens in this same panel, with the page's other parameters kept.
+  const pathname = usePathname();
+  const search = useSearchParams();
 
   return (
     <div>
@@ -1889,6 +1893,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
             }
           />
           <PostStepLine post={item} note={stepNote(item, item.writing)} />
+          <AlsoOn posts={alsoOnPosts(data ?? [], item, release?.alsoOn)} zone={zone} href={(to) => postHref(pathname, search.toString(), to)} />
           <PostDateRow base={base} id={item.id} status={item.status} scheduledFor={item.scheduledFor} perms={perms} onChanged={reload} />
           <div>
             {item.opportunity && <p className="text-sm text-muted-foreground">From the idea: {item.opportunity.title}{item.opportunityId && <TrackIdeaLink id={item.opportunityId} title={item.opportunity.title} className="ml-2" />}</p>}

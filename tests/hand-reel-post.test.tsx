@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const list = vi.hoisted(() => ({ items: [] as unknown[], release: null as unknown }));
 const went = vi.hoisted(() => ({ to: [] as string[] }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/calendar", useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/workspace/use-job", async (original) => ({
   ...(await original<object>()),
   useBrandData: () => ({ data: list.items, failed: false, reload: async () => {} }),

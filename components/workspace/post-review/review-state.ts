@@ -13,7 +13,10 @@ export type ReleaseSummary = {
   copyFor?: CopyFor;
   /** Older servers omit it. */
   readiness?: Readiness;
+  /** The posts made together with it on other channels; older servers omit it. */
+  alsoOn?: AlsoOnPost[];
 };
+export type AlsoOnPost = { id: string; channel: string; status: string; scheduledFor: string | null };
 
 /**
  * The approval pill: "Approved v2" only while that approval still holds (approvalValid). A newer draft than the last

@@ -21,7 +21,7 @@ import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import type { CalendarFilter } from "@/lib/calendar-filter";
 import { itemCount, shortTime } from "@/lib/calendar-month";
-import { afterTab, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOrder, nextWaiting, NO_DATE, queueOrder, resolvePreview, sameIdea, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterTab, alsoOnPosts, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOrder, nextWaiting, NO_DATE, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { postCardDetails } from "@/lib/post-card";
 import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
@@ -142,7 +142,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
   const jumped = useRef<string | null>(null);
   const postBox = useRef<HTMLElement>(null);
   const jump = (to: ContentItem) => {
-    const day = dayOf(to);
+    const day = to.scheduledFor ? dayOf(to) : NO_DATE;
     jumped.current = to.id;
     go(day, to.id, day === now.day && tabOf(to.channel) === now.tab ? now.tab : null);
   };
@@ -330,7 +330,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, openId, o
               )}
             </section>
             {/* The review panel says the same and more, so the details step aside for it. */}
-            {item && openId === null && <PostDetails key={item.id} item={item} data={shown} zones={zones} actions={actions} also={sameIdea(inMonth, item)} onJump={jump} />}
+            {item && openId === null && <PostDetails key={item.id} item={item} data={shown} zones={zones} actions={actions} also={alsoOnPosts([...inMonth, ...undated], item)} onJump={jump} />}
           </>
         )}
         {data?.truncated && <p className="text-xs text-muted-foreground @min-[800px]/cal:col-span-full">Showing the first 500 posts of this range</p>}
@@ -494,7 +494,7 @@ function Detail({ term, children }: { term: string; children: ReactNode }) {
 }
 
 /** What the picture of the post doesn't say, in short: the rest is in the review panel. `data` null: not read (yet). */
-function PostDetails({ item, data, zones, actions, also, onJump }: { item: ContentItem; data: PreviewResponse | null; zones: Zones; /** Shown here only where the details have their own column. */ actions: ReactNode; /** The idea's other posts this month. */ also: ContentItem[]; onJump: (to: ContentItem) => void }) {
+function PostDetails({ item, data, zones, actions, also, onJump }: { item: ContentItem; data: PreviewResponse | null; zones: Zones; /** Shown here only where the details have their own column. */ actions: ReactNode; /** The posts made together with it and the idea's others: this month's and those without a date (another month's aren't read here; the review panel lists them). */ also: ContentItem[]; onJump: (to: ContentItem) => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   const view = data?.version ?? null;
   const entry = PREVIEWS[item.channel as SpecChannel];
@@ -547,7 +547,7 @@ function PostDetails({ item, data, zones, actions, also, onJump }: { item: Conte
             <span className="mt-1 flex flex-wrap gap-2">
               {also.map((p) => {
                 const Icon = channelIcon(p.channel);
-                const day = zoneDay(new Date(p.scheduledFor!), zones.brand);
+                const day = p.scheduledFor ? zoneDay(new Date(p.scheduledFor), zones.brand) : NO_DATE;
                 return (
                   <Button key={p.id} size="sm" variant="outline" onClick={() => onJump(p)}>
                     <Icon aria-hidden />

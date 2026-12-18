@@ -53,6 +53,17 @@ afterEach(() => {
 });
 
 describe("the calendar's Preview", () => {
+  it("also on: goes to a post made together with it that has no date, and says so", async () => {
+    const together = { brief: { group: "g" } };
+    m.request.mockImplementation(async (url: string) => (url.includes("/preview") ? answer(/content\/(\w+)\/preview/.exec(url)![1]) : { items: [post("a", "X_POST", 8, together), POSTS[1]] }));
+    render(view({ undated: [post("u", "THREADS_POST", 9, { ...together, scheduledFor: null })] }));
+    await settle();
+    expect(selected()).toContain("Post a");
+    fireEvent.click(screen.getByRole("button", { name: /Threads.*No date/ }));
+    await settle();
+    expect(selected()).toContain("Post u");
+  });
+
   it("opens on one month read, one post read, then the next one's", async () => {
     render(view());
     await act(async () => void (await vi.advanceTimersByTimeAsync(0)));

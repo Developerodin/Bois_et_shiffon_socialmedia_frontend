@@ -1,6 +1,6 @@
 import { dayKey, monthGrid } from "@/lib/calendar-month";
 import { isAwaiting } from "@/lib/calendar-filter";
-import { PLATFORM_KEYS, platformOfChannel } from "@/shared";
+import { PLATFORM_KEYS, platformOfChannel, postGroup } from "@/shared";
 
 /**
  * The calendar's Preview view, its rules: which day shows first, the day's queue and its channel tabs, and which post is
@@ -40,6 +40,15 @@ export const monthOrder = <T extends Post>(byDay: ReadonlyMap<string, readonly T
 /** The other posts of the same idea. */
 export const sameIdea = <T extends { id: string; opportunityId?: string | null }>(posts: readonly T[], of: T): T[] =>
   of.opportunityId ? posts.filter((p) => p.opportunityId === of.opportunityId && p.id !== of.id) : [];
+
+/** The other posts made together with this one on other channels (shared postGroup), also from before groups were stored. */
+export const sameGroup = <T extends { id: string; brief?: unknown }>(posts: readonly T[], of: T): T[] => posts.filter((p) => p.id !== of.id && postGroup(p) === postGroup(of));
+
+/** "Also on": the posts made together, then the same idea's others. `group`: as the server lists them (the post view's alsoOn), else found among `posts`. */
+export const alsoOnPosts = <T extends { id: string; brief?: unknown; opportunityId?: string | null }, G extends { id: string } = T>(posts: readonly T[], of: T, group: readonly (G | T)[] = sameGroup(posts, of)): (G | T)[] => [
+  ...group,
+  ...sameIdea(posts, of).filter((p) => !group.some((g) => g.id === p.id)),
+];
 
 /**
  * The next post waiting for approval after the selected one, from the month's posts in order (monthOrder): past the last,
