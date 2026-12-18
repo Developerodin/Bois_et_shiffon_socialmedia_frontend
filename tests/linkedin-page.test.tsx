@@ -115,6 +115,14 @@ it("a Page connected, or gone, while the panel is open: never a post to nobody o
   expect((screen.getByRole("button", { name: "Publish now" }) as HTMLButtonElement).disabled).toBe(false);
 });
 
+it("a dated post whose only Page is broken says to reconnect, not to schedule it below", () => {
+  data("LINKEDIN", []);
+  m.data = { ...(m.data as object), scheduledFor: new Date(Date.now() + 5 * 86_400_000).toISOString(), readiness: { ready: false, blockers: [{ code: "connect", message: "Reconnect the LinkedIn account to publish this post.", action: "connect" }] } };
+  render(panel("APPROVED"));
+  expect(screen.getByTestId("planned-not-booked").textContent).toMatch(/not booked yet: the LinkedIn account needs reconnecting before it can be scheduled\.$/);
+  expect(screen.queryByText(/schedule it below/)).toBeNull();
+});
+
 it("a Page that needs reconnecting says so, not that LinkedIn is by hand", () => {
   show("LINKEDIN", []);
   expect(screen.getByText(/The LinkedIn account needs reconnecting before this can publish/)).toBeTruthy();

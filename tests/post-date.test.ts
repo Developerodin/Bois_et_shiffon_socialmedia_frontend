@@ -123,6 +123,8 @@ describe("the approver's line", () => {
     expect(approvalSummary(3, { scheduledFor: "2026-12-09T09:00:00Z", goesOut: { channel: "Instagram", account: "@boisetchiffons" } }, undefined, false)).toBe("You're approving v3 to go out on Instagram @boisetchiffons.");
     const li = (account: string | null, provider: string | null = "LINKEDIN") => approvalSummary(3, { scheduledFor: "2026-12-09T09:00:00Z", goesOut: { channel: "LinkedIn", account }, requirements: { provider } });
     expect(li(null)).toMatch(/on LinkedIn\. Someone still has to choose the Page and schedule it\.$/);
+    const broken = { requirements: { provider: "LINKEDIN" }, readiness: { blockers: [{ code: "approval" }, { code: "connect" }] } };
+    expect(approvalSummary(3, { scheduledFor: "2026-12-09T09:00:00Z", goesOut: { channel: "LinkedIn", account: null }, ...broken })).toMatch(/on LinkedIn\. The LinkedIn account needs reconnecting before it can be scheduled\.$/);
     expect(li("Oak")).toMatch(/on LinkedIn Oak\.$/);
     expect(li(null, null)).toMatch(/on LinkedIn\.$/);
     expect(approvalSummary(3, { scheduledFor: "2026-12-09T09:00:00Z" }, undefined, false)).toBe("You're approving v3.");

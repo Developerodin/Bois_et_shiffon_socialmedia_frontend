@@ -1,4 +1,5 @@
 import type { Tone } from "@/lib/status";
+import { PAGE_GONE, plannedGone } from "@/components/workspace/release";
 import { holdMark } from "@/components/workspace/post-review/review-state";
 import type { PlatformFields } from "@/shared";
 
@@ -89,5 +90,10 @@ export function readDraft(raw: string | null, route: { workspaceId: string; bran
  * Why this version can't publish yet, in the server's words: none once scheduled or
  * out (the server then says "cancel it first"), and neither waiting for approval nor posting by hand is a fault.
  */
-export const publishBlockers = (status: string, view: Pick<PreviewView, "readiness"> | null | undefined): Blocker[] =>
-  status === "SCHEDULED" || status === "PUBLISHED" ? [] : (view?.readiness?.blockers ?? []).filter((b) => b.code !== "approval" && b.code !== "manual");
+export function publishBlockers({ item, accounts, byHand, attempts }: Pick<PreviewResponse, "item" | "accounts" | "byHand" | "attempts">, view: Pick<PreviewView, "readiness"> | null | undefined): Blocker[] {
+  if (item.status === "SCHEDULED" || item.status === "PUBLISHED" || !view?.readiness) return [];
+  const said = view.readiness.blockers.filter((b) => b.code !== "approval" && b.code !== "manual");
+  // The server judges whether any Page can take it; the publish form also waits for a choice when its own can't (not once it is on its way or out).
+  const gone = !byHand && !attempts?.length && item.channel === "LINKEDIN_POST" && plannedGone(accounts, item.connectionId, "LINKEDIN") && !said.some((b) => b.code === "connect");
+  return gone ? [...said, { code: "connect", message: PAGE_GONE }] : said;
+}

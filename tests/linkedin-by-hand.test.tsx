@@ -71,6 +71,34 @@ describe("a post's by-hand line", () => {
   });
 });
 
+describe("the Post Preview of a post planned for a Page that can't take it", () => {
+  const open = async (channel: string, connectionId: string | null, attempts: object[] = []) => {
+    const provider = channel === "LINKEDIN_POST" ? "LINKEDIN" : "THREADS";
+    m.request.mockImplementation(async (url: string) =>
+      url.includes("/preview")
+        ? {
+            item: { id: "p1", title: "Post", channel, status: "APPROVED", studio: false, scheduledFor: null, plannedBoardName: null, connectionId },
+            brandName: "Brand name", accounts: [{ id: "a", displayName: "Oak Page", provider }, { id: "b", displayName: "Elm Page", provider }], versions: [{ version: 1, state: "approvedCurrent" }], attempts, byHand: false,
+            version: { version: 1, state: "approvedCurrent", latest: true, quality: null, readiness: { ready: true, blockers: [] }, timeZone: "UTC", text: "Hi.", frames: [], story: null, video: null, pictures: [], fields: { platform: channel === "LINKEDIN_POST" ? "linkedin" : "threads", text: "Hi.", picture: null, pictures: [] } },
+          }
+        : new Promise(() => {}));
+    render(<PostPreviewPage workspaceId="w" brandId="b" postId="p1" perms={[]} />);
+    await screen.findByText("Version", { selector: "dt" });
+    return { named: screen.queryAllByText(/Oak Page/, { ignore: "option" }).length > 0, ready: !!screen.queryByText("Ready to publish"), gone: !!screen.queryByText(/^The Page this post was planned for/), picked: (screen.getByRole("combobox", { name: "Account" }) as HTMLSelectElement).value };
+  };
+  it("never names another Page nor says it is ready; LinkedIn only", async () => {
+    expect(await open("LINKEDIN_POST", "gone")).toEqual({ named: false, ready: false, gone: true, picked: "" });
+    cleanup();
+    expect(await open("LINKEDIN_POST", "a")).toEqual({ named: true, ready: true, gone: false, picked: "a" });
+    cleanup();
+    expect(await open("LINKEDIN_POST", null)).toMatchObject({ named: false, gone: false, picked: "" });
+    cleanup();
+    expect(await open("LINKEDIN_POST", "gone", [{ status: "PUBLISHED", at: "2026-12-01T09:00:00Z", version: 1 }])).toMatchObject({ named: false, gone: false });
+    cleanup();
+    expect(await open("THREADS_POST", "gone")).toEqual({ named: true, ready: true, gone: false, picked: "a" });
+  });
+});
+
 describe("LinkedIn in Analytics", () => {
   const open = (status?: string) => {
     m.request.mockImplementation(async (url: string) => (url === "/connections" ? { providers: [], connections: status ? [{ id: "l", provider: "LINKEDIN", status, displayName: "Oak" }] : [] } : new Promise(() => {})));

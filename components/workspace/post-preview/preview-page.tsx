@@ -234,6 +234,7 @@ function Controls({ data, device, vertical, account, unsaved, onDevice, onAccoun
         <label className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           Account
           <select className={select} value={account ?? ""} onChange={(e) => onAccount(e.target.value)}>
+            {account === null && <option value="" disabled>No Page chosen</option>}
             {data.accounts.map((a) => <option key={a.id} value={a.id}>{a.displayName}</option>)}
           </select>
         </label>
@@ -293,7 +294,7 @@ function PostSummary({ data, view, unsaved, name, reviewHref }: { data: PreviewR
   const { item } = data;
   const entry = PREVIEWS[item.channel as SpecChannel];
   const Channel = channelIcon(item.channel);
-  const blockers = publishBlockers(item.status, view);
+  const blockers = publishBlockers(data, view);
   return (
     <>
       <section aria-labelledby="pv-summary" className={CARD}>
@@ -434,7 +435,7 @@ function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; 
   const label = versionLabel(saved, unsaved, data.versions);
   const r = view?.readiness ?? null;
   const { status } = data.item;
-  const blocked = publishBlockers(status, view).length;
+  const blocked = publishBlockers(data, view).length;
   const publishing = blocked ? `Blocked: ${blocked} reason${blocked === 1 ? "" : "s"}`
     : status === "SCHEDULED" || status === "PUBLISHED" ? STATUS_LABEL[status]
     : r?.ready ? "Ready to publish"

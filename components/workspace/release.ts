@@ -40,6 +40,10 @@ export const copyNote = (c: CopyFor | undefined): string | null =>
  */
 export const plannedGone = (accounts: readonly { id: string }[], planned: string | null | undefined, provider: string | null | undefined): boolean =>
   provider === "LINKEDIN" && !!planned && !accounts.some((a) => a.id === planned);
+export const PAGE_GONE = "The Page this post was planned for needs reconnecting or was disconnected. Choose the Page to post from.";
+/** Every Page of this LinkedIn post's business needs reconnecting (without any it is by hand), so there is no form to schedule it with. */
+export const pagesBroken = (d: { requirements?: { provider: string | null }; readiness?: { blockers: readonly { code: string }[] } }): boolean =>
+  d.requirements?.provider === "LINKEDIN" && !!d.readiness?.blockers.some((b) => b.code === "connect");
 
 /**
  * The account the schedule step starts on: the one a workflow planned the post for while it is listed (active), else
