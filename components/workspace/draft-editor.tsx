@@ -476,7 +476,8 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
     <div className={field}>
       <span className="flex justify-between"><label htmlFor="ed-caption" className={label}>{ch === "PINTEREST_PIN" || ch === "YOUTUBE_VIDEO" ? "Description" : "Caption"}</label>{count(postLength, captionMax, !!premium)}</span>
       <Textarea id="ed-caption" ref={captionRef} value={caption} onChange={(e) => setCaption(e.target.value)} rows={8} aria-describedby={premium ? "ed-premium" : undefined} {...(page ? invalid("caption") : { "aria-invalid": !caption.trim() && Boolean(error) })} />
-      {premium && <p id="ed-premium" className="text-xs text-warning-ink">{premium}</p>}
+      {/* Always there, so a screen reader hears the note once, as the text passes 280. */}
+      <p id="ed-premium" aria-live="polite" className={premium ? "text-xs text-warning-ink" : "sr-only"}>{premium}</p>
       {fieldError("caption")}
     </div>
   );

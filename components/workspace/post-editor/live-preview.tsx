@@ -77,7 +77,7 @@ export function LivePreview({ workspaceId, brandId, item, draft, posted, latest 
       )}
       <div className="flex flex-col gap-1">
         {channel === "PINTEREST_PIN" && <PinTitleOver title={posted.title} />}
-        <PostedCount channel={channel} text={posted.text} />
+        <PostedCount channel={channel} text={posted.text} note={false} />
       </div>
     </section>
   );

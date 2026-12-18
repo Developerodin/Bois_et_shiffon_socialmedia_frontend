@@ -51,6 +51,10 @@ describe("the full-page editor's form, per channel", () => {
     expect(html(280)).not.toContain("X Premium");
     expect(html(281)).toMatch(/text-muted-foreground">281\/280</);
     expect(html(281)).toMatch(/id="ed-premium"[^>]*>Over 280 characters needs X Premium\./);
+    // Linked to the field while it shows, and a live region that is there before it does.
+    expect(html(281)).toMatch(/<textarea[^>]*id="ed-caption"[^>]*aria-describedby="ed-premium"|<textarea[^>]*aria-describedby="ed-premium"[^>]*id="ed-caption"/);
+    expect(html(280)).not.toContain('aria-describedby="ed-premium"');
+    expect(html(280)).toMatch(/<p id="ed-premium" aria-live="polite"[^>]*><\/p>/);
     expect(html(5001)).toMatch(/text-destructive">5001\/5000</);
     expect(html(5001)).not.toContain("X Premium");
   });

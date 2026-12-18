@@ -255,7 +255,8 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                     {count(textLength, textMax, "text-count", !!premium)}
                   </span>
                   <Textarea id="new-post-text" value={text} onChange={(e) => setText(e.target.value)} rows={6} aria-describedby={premium ? "text-count text-premium" : "text-count"} />
-                  {premium && <p id="text-premium" className="text-xs font-normal text-warning-ink">{premium}</p>}
+                  {/* Always there, so a screen reader hears the note once, as the text passes 280. */}
+                  <p id="text-premium" aria-live="polite" className={premium ? "text-xs font-normal text-warning-ink" : "sr-only"}>{premium}</p>
                 </div>
                 {pin && (
                   <div className="flex flex-col gap-1.5 text-sm font-medium">

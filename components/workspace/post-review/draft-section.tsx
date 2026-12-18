@@ -104,8 +104,8 @@ export function PinTitleOver({ title }: { title?: string }) {
   return <p className="text-xs font-medium tabular-nums text-destructive">Title: {title.length} / {CAPTION_LIMITS.pinTitleMax} characters</p>;
 }
 
-/** How long the posted text is against the channel's limit, and that a format is posted by hand: what the post itself doesn't show. */
-export function PostedCount({ channel, text }: { channel: string; text: string }) {
+/** How long the posted text is against the channel's limit, and that a format is posted by hand: what the post itself doesn't show. `note` false: the X Premium note is already beside it (the editor). */
+export function PostedCount({ channel, text, note = true }: { channel: string; text: string; note?: boolean }) {
   const n = postedLength(channel, text);
   const limit = channel in CHANNEL_TEXT_MAX ? counterMaxFor(channel, n) : undefined;
   const premium = premiumNote(channel, n);
@@ -115,7 +115,7 @@ export function PostedCount({ channel, text }: { channel: string; text: string }
         {limit ? `${n} / ${limit} characters` : `${n} characters`}
         {channel === "FACEBOOK_POST" && ` · Facebook gets this message and up to ${CHANNEL_SPEC.FACEBOOK_POST.media.max} pictures`}
       </p>
-      {premium && <p className="text-xs text-warning-ink">{premium}</p>}
+      {note && premium && <p className="text-xs text-warning-ink">{premium}</p>}
       {BY_HAND.includes(channel) && <p className="text-xs text-muted-foreground">Posted by hand: copy this text when you post it.</p>}
     </>
   );

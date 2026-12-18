@@ -73,10 +73,13 @@ describe("New post: several pictures on Facebook", () => {
     const premium = () => screen.queryByText("Over 280 characters needs X Premium.");
     type(`${"a".repeat(256)} https://example.com/${"b".repeat(60)}`);
     expect([screen.getByText("280/280").className.includes("text-destructive"), premium(), off()]).toEqual([false, null, false]);
+    const live = document.getElementById("text-premium")!; // there before the note is, so it is announced
+    expect(live.getAttribute("aria-live")).toBe("polite");
     for (const n of [281, 5000]) {
       type("a".repeat(n));
       expect(screen.getByText(`${n}/280`).className).not.toContain("text-destructive");
-      expect([!!premium(), off()]).toEqual([true, false]);
+      expect([premium(), off()]).toEqual([live, false]);
+      expect(screen.getByLabelText("Text").getAttribute("aria-describedby")).toBe("text-count text-premium");
     }
     type("a".repeat(5001));
     expect(screen.getByText("5001/5000").className).toContain("text-destructive");

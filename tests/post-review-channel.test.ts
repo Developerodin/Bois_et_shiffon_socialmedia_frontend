@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ChannelPostPreview, DraftSection } from "@/components/workspace/post-review/draft-section";
+import { ChannelPostPreview, DraftSection, PostedCount } from "@/components/workspace/post-review/draft-section";
 import type { ContentItem } from "@/components/workspace/content-panels";
 
 const item = { id: "p1", title: "Oak", channel: "INSTAGRAM_CAROUSEL", status: "AWAITING_APPROVAL", latest: { version: 2, packageHash: "h", body: { hook: "Measure first", caption: "Oak table.", hashtags: ["#oak"], slides: ["Slide A"], script: [], pinTitle: "", altText: "" }, photoUrls: [] } } as unknown as ContentItem;
@@ -43,6 +43,10 @@ describe("the channel preview", () => {
       expect(x(n)).toContain("Over 280 characters needs X Premium.");
       expect(x(n)).not.toContain("text-destructive");
     }
+    // The editor's live preview: the count without the note, which is under the field there.
+    const quiet = renderToStaticMarkup(createElement(PostedCount, { channel: "X_POST", text: "x".repeat(281), note: false }));
+    expect(quiet).toContain("281 / 280 characters");
+    expect(quiet).not.toMatch(/X Premium|text-destructive/);
     expect(x(5001)).toMatch(/text-destructive[^>]*>5001 \/ 5000 characters/);
     expect(x(5001)).not.toContain("X Premium");
   });

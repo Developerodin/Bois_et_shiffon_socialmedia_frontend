@@ -78,6 +78,15 @@ describe("Post Preview media errors", () => {
     expect(screen.queryByText(/Publishing blocked/)).toBeNull();
   });
 
+  it("an X post over 280: its details show the count and the X Premium note, not as an error", async () => {
+    const r = response(1);
+    const text = "x".repeat(281);
+    m.request.mockResolvedValueOnce({ ...r, item: { ...r.item, channel: "X_POST" }, version: { ...r.version, text, pictures: [], fields: { platform: "x", text, picture: null, pictures: [] } } });
+    render(<PostPreviewPage workspaceId="w" brandId="b" postId="p1" perms={["brand.read"]} />);
+    expect((await screen.findByText("281 / 280 characters")).className).not.toContain("text-destructive");
+    expect(screen.getByText("Over 280 characters needs X Premium.")).toBeTruthy();
+  });
+
   it("says what blocks publishing beside the post, and reads the brief and checks only when their tab is opened", async () => {
     const r = response(1);
     const readiness = { ready: false, blockers: [{ code: "approval", message: "Only an approved version can be published" }, { code: "account", message: "Connect Instagram first" }] };
