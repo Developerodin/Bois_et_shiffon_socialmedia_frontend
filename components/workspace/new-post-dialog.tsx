@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { channelsFor, composeChoices, INSTAGRAM_AND_FACEBOOK, postedByHand } from "@/lib/new-post";
+import { channelsFor, composeChoices, INSTAGRAM_AND_FACEBOOK } from "@/lib/new-post";
+import { postedByHand, type ChannelSummary } from "@/lib/social-channels";
 import { toast } from "@/components/ui/toast";
 import { MediaManager, picturesProblem } from "@/components/workspace/post-editor/media-manager";
 import { emptyReelDraft, ReelPostFields, reelBody, reelDraftProblem, type ReelDraft } from "@/components/workspace/reel-post-fields";
@@ -19,7 +20,7 @@ import { instantOf, wallIn } from "@/lib/zoned-time";
 import { useBrandZone } from "@/components/shell/brand-zone";
 import { DateTimeField, wallProblem } from "@/components/workspace/post-date-field";
 import { cn } from "@/lib/utils";
-import { CAPTION_LIMITS, CONTENT_GOALS, CONTENT_GOAL_LABELS, counterMaxFor, postedLength, premiumNote, writtenPostProblem, type ContentGoal, type LibraryPhoto } from "@/shared";
+import { CAPTION_LIMITS, CHANNEL_SPEC, CONTENT_GOALS, CONTENT_GOAL_LABELS, counterMaxFor, postedLength, premiumNote, writtenPostProblem, type ContentGoal, type LibraryPhoto, type SpecChannel } from "@/shared";
 
 const DIRECTION_MAX = 2000;
 
@@ -94,6 +95,22 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset reads `at`, `atZone` and `startChannel`, listed; it is remade each render
   }, [controlled, openProp, at, atZone, startChannel]);
 
+  // A channel that is by hand only without an account (LinkedIn): the server says which it is now. Until it has, or when
+  // it can't be read, the form says nothing about it.
+  const asks = canCreate && shown && !!CHANNEL_SPEC[channel as SpecChannel]?.handWhenUnconnected;
+  const [handRead, setHandRead] = useState<{ channel: string; byHand: boolean } | null>(null);
+  useEffect(() => {
+    if (!asks) return;
+    let live = true;
+    request<{ channels: ChannelSummary[] }>(`${base}/content/summary`).then(
+      (r) => live && setHandRead({ channel, byHand: postedByHand(channel, r.channels.find((c) => c.channel === channel)?.byHand) }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [asks, base, channel]);
+
   if (!canCreate || !workspaceId || !brandId) return null;
 
   const choice = choices.find((c) => c.channel === channel) ?? choices[0]!;
@@ -101,6 +118,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const targets = channelsFor(choice.channel, photos.length);
   // Of two, the first is Instagram, the stricter one: the form counts and checks pictures by it.
   const written = targets[0] ?? null;
+  const byHand = !both && (asks ? handRead?.channel === channel && handRead.byHand : postedByHand(choice.channel));
   const pin = choice.channel === "PINTEREST_PIN";
   const photo = photos[0] ?? null;
   const textLength = postedLength(choice.channel, text.trim());
@@ -235,7 +253,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
             {yt && <YouTubePostFields base={base} value={youtube} onChange={setYouTube} reelsOn={reelsOn} onBusy={setUploading} />}
             {written && (
               <>
-                {!both && postedByHand(written) && (
+                {byHand && (
                   <p className="rounded-lg bg-muted px-3 py-2 text-sm">
                     <span className="font-medium">Published by hand.</span> We can&rsquo;t post to {choice.label} for you: plan and approve it here, then post it on {choice.label} yourself and record it on the post.
                   </p>

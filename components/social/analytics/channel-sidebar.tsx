@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import type { Channel, ConnState } from "@/lib/analytics-channels";
+import { byHandNow, type Channel, type ConnState } from "@/lib/analytics-channels";
 import { TONE_DOT, type Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { CHANNEL_ICON } from "./channel-icons";
@@ -10,7 +10,7 @@ export type RailItem = { channel: Channel; conn: { name: string | null; state: C
 
 /** A channel's second line and its dot: the account, "Needs reconnect", "Not connected", or "Published by hand". */
 export function railStatus({ channel, conn }: RailItem): { text: string; tone: Tone | null } {
-  if (channel.kind === "manual") return { text: "Published by hand", tone: "muted" };
+  if (byHandNow(channel, conn.state)) return { text: "Published by hand", tone: "muted" };
   if (conn.state === "on") return { text: conn.name ?? "Connected", tone: "good" };
   if (conn.state === "broken") return { text: "Needs reconnect", tone: "warn" };
   if (conn.state === "off") return { text: "Not connected", tone: "muted" };

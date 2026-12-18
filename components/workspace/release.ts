@@ -35,12 +35,20 @@ export const copyNote = (c: CopyFor | undefined): string | null =>
   !c || c.ready ? null : c.draftOnly ? "This post is draft only: nothing publishes it on its own." : `This post is for ${c.account ?? "an account"}, which needs reconnecting: it won't go out on its own.`;
 
 /**
+ * The post names a LinkedIn Page that can't take it now (it needs reconnecting, or was disconnected). Other networks
+ * still start on their first account then; dropping the provider check does the same for them.
+ */
+export const plannedGone = (accounts: readonly { id: string }[], planned: string | null | undefined, provider: string | null | undefined): boolean =>
+  provider === "LINKEDIN" && !!planned && !accounts.some((a) => a.id === planned);
+
+/**
  * The account the schedule step starts on: the one a workflow planned the post for while it is listed (active), else
  * the first, as before. None for a copy whose own account can't take it while other accounts have their own copies
- * (CopyFor): starting on one of theirs would post it there twice. The server checks whichever is chosen.
+ * (CopyFor): starting on one of theirs would post it there twice. Nor for a LinkedIn post whose Page is broken or gone
+ * (plannedGone): the person picks another. The server checks whichever is chosen.
  */
-export function defaultAccount(accounts: readonly { id: string }[], planned: string | null | undefined, copyFor?: CopyFor): string {
-  if (copyFor && !copyFor.ready) return "";
+export function defaultAccount(accounts: readonly { id: string }[], planned: string | null | undefined, copyFor?: CopyFor, provider?: string | null): string {
+  if ((copyFor && !copyFor.ready) || plannedGone(accounts, planned, provider)) return "";
   return accounts.find((a) => a.id === planned)?.id ?? accounts[0]?.id ?? "";
 }
 
@@ -238,7 +246,7 @@ export function afterShow(
 const STOPS_APPROVAL = ["noVideo", "youtube", "textOver", "hashtagsOver", "pinTitleOver", "altTextOver", "tooManyPictures"];
 /**
  * Why nobody can approve this draft as it is, not even anyway, or null. Readiness says most of it (the server's words).
- * It names no text limit for a channel posted by hand (LinkedIn, X) and never an empty caption: those are judged here.
+ * It names no text limit for a channel posted by hand (X, LinkedIn without a Page) and never an empty caption: those are judged here.
  * A studio reel and a story have their own checks. `caption`, `channel`: undefined when the parent has no draft row.
  */
 export function approvalStop(d: { requirements: { provider: string | null; needsVideo: boolean; studio?: boolean; frames?: unknown }; hasVideo?: boolean; readiness?: { blockers: readonly { code: string; message: string }[] }; posted?: { text: string } | null }, channel: string | undefined, caption: string | undefined): string | null {

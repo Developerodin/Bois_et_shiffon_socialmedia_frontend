@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Connection } from "@/components/settings/api";
 import { CHANNEL_ICON, channelLabel } from "@/lib/post-labels";
-import { accountNames, attentionPosts, channelCounts, channelName, connectionLines, connectionState, landingCounts, providersOf, rowDisconnected, rowSummary, SOCIAL_ROWS, type ChannelSummary } from "@/lib/social-channels";
+import { accountNames, attentionPosts, channelCounts, channelName, connectionLines, connectionState, handNow, landingCounts, postedByHand, providersOf, rowByHand, rowDisconnected, rowSummary, SOCIAL_ROWS, type ChannelSummary } from "@/lib/social-channels";
 
 const next = (id: string, scheduledFor: string) => ({ id, title: id, scheduledFor, status: "SCHEDULED" });
 const summary: ChannelSummary[] = [
@@ -21,9 +21,9 @@ describe("SOCIAL_ROWS", () => {
       expect(CHANNEL_ICON[r.filter]).toBeDefined();
     }
   });
-  it("lists Meta, Instagram, Pinterest, LinkedIn, X and Threads; LinkedIn and X have no connection", () => {
+  it("lists Meta, Instagram, Pinterest, LinkedIn, X and Threads; only X has no connection", () => {
     expect(SOCIAL_ROWS.map((r) => r.label)).toEqual(["Meta", "Instagram", "Pinterest", "LinkedIn", "X", "Threads", "YouTube"]);
-    expect(SOCIAL_ROWS.filter((r) => !providersOf(r.filter).length).map((r) => r.key)).toEqual(["linkedin", "x"]);
+    expect(SOCIAL_ROWS.filter((r) => !providersOf(r.filter).length).map((r) => r.key)).toEqual(["x"]);
   });
 });
 
@@ -76,10 +76,35 @@ describe("providersOf", () => {
     expect(providersOf("INSTAGRAM_REEL")).toEqual(["INSTAGRAM"]);
     expect(providersOf("FACEBOOK_POST")).toEqual(["META"]);
   });
-  it("LinkedIn, X and an unknown value have none", () => {
-    expect(providersOf("LINKEDIN_POST")).toEqual([]);
+  it("LinkedIn is its Pages login; X and an unknown value have none", () => {
+    expect(providersOf("LINKEDIN_POST")).toEqual(["LINKEDIN"]);
     expect(providersOf("X_POST")).toEqual([]);
     expect(providersOf("nope")).toEqual([]);
+  });
+});
+
+describe("posted by hand", () => {
+  it("the server's word decides; from a server that sends none, LinkedIn is by hand as X is", () => {
+    expect([true, false, undefined].map((b) => postedByHand("LINKEDIN_POST", b))).toEqual([true, false, true]);
+    expect(postedByHand("X_POST")).toBe(true);
+    expect(postedByHand("FACEBOOK_POST")).toBe(false);
+    expect(postedByHand("SOMETHING_NEW")).toBe(false);
+  });
+  it("a row reads it from the summary, missing lines as an older server's", () => {
+    const line = (channel: string, byHand?: boolean): ChannelSummary => ({ channel, awaiting: 0, next: null, byHand });
+    expect(rowByHand([line("LINKEDIN_POST", false)], "LINKEDIN_POST")).toBe(false);
+    expect(rowByHand([line("LINKEDIN_POST", true)], "LINKEDIN_POST")).toBe(true);
+    expect(rowByHand([line("LINKEDIN_POST")], "LINKEDIN_POST")).toBe(true);
+    expect(rowByHand([], "X_POST")).toBe(true);
+    expect(rowByHand([], "meta")).toBe(false);
+  });
+  it("from the connections: a Page that works or needs reconnecting isn't by hand", () => {
+    expect(handNow("LINKEDIN_POST", [])).toBe(true);
+    expect(handNow("LINKEDIN_POST", [conn("LINKEDIN", "ACTIVE")])).toBe(false);
+    expect(handNow("LINKEDIN_POST", [conn("LINKEDIN", "ERROR")])).toBe(false);
+    expect(handNow("LINKEDIN_POST", [conn("LINKEDIN", "REVOKED")])).toBe(true);
+    expect(handNow("X_POST", [conn("LINKEDIN", "ACTIVE")])).toBe(true);
+    expect(handNow("meta", [])).toBe(false);
   });
 });
 

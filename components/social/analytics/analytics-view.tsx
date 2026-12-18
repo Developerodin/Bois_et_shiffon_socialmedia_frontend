@@ -10,7 +10,7 @@ import { useBrandTimes } from "@/components/shell/brand-zone";
 import { useChannelConnections, type Conns } from "@/components/social/channel-connection";
 import { Button } from "@/components/ui/button";
 import { useReveal } from "@/components/ui/skeleton";
-import { CHANNELS, channelById, fmt, panelState, previousPeriod, RANGES, seriesOf, type Channel, type ConnState, type PanelState, type Range, type ReadChannel } from "@/lib/analytics-channels";
+import { byHandNow, CHANNELS, channelById, fmt, panelState, previousPeriod, RANGES, seriesOf, type Channel, type ConnState, type PanelState, type Range, type ReadChannel } from "@/lib/analytics-channels";
 import { cn } from "@/lib/utils";
 import type { ChannelAnalyticsDto } from "@/shared";
 import { AnalyticsChartCard } from "./analytics-chart-card";
@@ -36,10 +36,13 @@ export function connected(conns: Conns, provider: Provider | null): { name: stri
   return { name: null, state: mine.length ? "broken" : "off" };
 }
 
+/** The connection a channel's posts go out through; null: none (X). */
+const providerOf = (c: Channel): Provider | null => c.provider ?? null;
+
 /** The header's status pill: manual publishing, or the connection as the read (else Connections) says it is. */
 function headerStatus(channel: Channel, conn: ConnState, s: PanelState): HeaderStatus | null {
-  if (channel.kind === "manual") return BY_HAND.status;
-  if (s.kind === "reconnect") return { label: "Needs reconnect", tone: "warn" };
+  if (byHandNow(channel, conn)) return BY_HAND.status;
+  if (s.kind === "reconnect" || (channel.kind === "manual" && conn === "broken")) return { label: "Needs reconnect", tone: "warn" };
   if (s.kind === "disconnected") return { label: "Not connected", tone: "muted" };
   if (conn === "on" || "data" in s) return { label: "Connected", tone: "good" };
   return null;
@@ -50,7 +53,7 @@ function headerStatus(channel: Channel, conn: ConnState, s: PanelState): HeaderS
  * the same frame (header, period, figures, chart, insights) filled with only what its platform gives. The choice and
  * the range live in the URL (?account=, ?days=) without a page load, so switching is one click, and each read is kept
  * for the page's life. Instagram, the Facebook Page, Pinterest and Threads come live from their platforms (GET
- * insights/channel); LinkedIn and X are posted by hand, so they show their publishing state instead.
+ * insights/channel); LinkedIn's and X's numbers aren't read, so they show their publishing state instead.
  */
 export function AnalyticsView({ base, workspaceId, brandId, canSeeConnections, account, days: startDays }: { base: string; workspaceId: string; brandId: string; canSeeConnections: boolean; account: string; days: number }) {
   const conns = useChannelConnections(workspaceId, brandId, canSeeConnections);
@@ -73,7 +76,7 @@ export function AnalyticsView({ base, workspaceId, brandId, canSeeConnections, a
     // The wrapper is the container: a container query reads an ancestor, never the element itself.
     <Entrance className="@container/an">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 @min-[60rem]/an:grid-cols-[14rem_minmax(0,1fr)]">
-        <ChannelSidebar items={CHANNELS.map((c) => ({ channel: c, conn: connected(conns, c.kind === "read" ? c.provider : null) }))} current={id} onSelect={setId} />
+        <ChannelSidebar items={CHANNELS.map((c) => ({ channel: c, conn: connected(conns, providerOf(c)) }))} current={id} onSelect={setId} />
 
         <ChannelReport base={base} conns={conns} id={id} days={days} onDays={setDays} />
       </div>
@@ -89,8 +92,8 @@ export function AnalyticsView({ base, workspaceId, brandId, canSeeConnections, a
 export function ChannelReport({ base, conns, id, days, onDays, onUnread }: { base: string; conns: Conns; id: string; days: Range; onDays?: (days: Range) => void; onUnread?: (id: string | null) => void }) {
   const times = useBrandTimes(base);
   const channel = channelById(id)!;
-  const provider = channel.kind === "read" ? channel.provider : null;
-  const conn = connected(conns, provider);
+  const conn = connected(conns, providerOf(channel));
+  const hand = byHandNow(channel, conn.state);
   // Not read while the connection is known to be missing: the connect state says so without asking the platform.
   const { load, retry, stale } = useChannelAnalytics(base, id, days, channel.kind === "read" && conn.state !== "off" && conn.state !== "broken");
   const state = panelState(channel, conn.state, load);
@@ -107,7 +110,7 @@ export function ChannelReport({ base, conns, id, days, onDays, onUnread }: { bas
       <ChannelAnalyticsHeader
         icon={Icon}
         label={channel.label}
-        identity={channel.kind === "manual" ? BY_HAND.identity : data?.account?.name ?? conn.name ?? " "}
+        identity={hand ? BY_HAND.identity : data?.account?.name ?? conn.name ?? " "}
         status={headerStatus(channel, conn.state, state)}
         freshness={data && channel.kind === "read" ? `Updated ${times.fmt(data.readAt, "clock")} from ${channel.source}` : null}
         controls={readable && onDays ? <DateRangeSelector value={days} onChange={onDays} /> : null}
@@ -117,7 +120,7 @@ export function ChannelReport({ base, conns, id, days, onDays, onUnread }: { bas
       {/* The container for the panel's own layout (two insight columns once it has room). */}
       <div className="@container/panel min-w-0">
         {channel.kind === "manual" ? (
-          <ManualPublishingState base={base} channel={channel} icon={Icon} />
+          <ManualPublishingState base={base} channel={channel} hand={hand || (conns === null ? null : false)} icon={Icon} />
         ) : (
           <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50")}>
             {/* key: another account starts a fresh panel (its chart choice included). */}

@@ -28,11 +28,11 @@ export function plannedPosts(items: readonly ContentItem[], postChannel: string,
 }
 
 /**
- * A channel published by hand (LinkedIn, X): no platform sends its numbers through this workflow, so instead of an
- * empty dashboard, what happens to its posts, Plan posts (and the ones already out, on the calendar's Published
+ * A channel whose numbers aren't read: published by hand (`hand`: X, and LinkedIn without a Page), or LinkedIn with a
+ * Page or while that isn't known. Instead of an empty dashboard, what happens to its posts, Plan posts (and the ones already out, on the calendar's Published
  * filter), and its next planned posts from the calendar's list (GET content, filtered here). The list is a help, not the point: when it can't be read, it is just left out.
  */
-export function ManualPublishingState({ base, channel, icon, status }: { base: string; channel: ManualChannel; icon: Icon; status?: ReactNode }) {
+export function ManualPublishingState({ base, channel, hand, icon, status }: { base: string; channel: ManualChannel; hand: boolean | null; icon: Icon; status?: ReactNode }) {
   const { fmt } = useBrandTimes(base);
   const [items, setItems] = useState<ContentItem[] | null | "failed">(null);
   useEffect(() => {
@@ -47,17 +47,17 @@ export function ManualPublishingState({ base, channel, icon, status }: { base: s
   }, [base]);
   const planned = Array.isArray(items) ? plannedPosts(items, channel.postChannel, new Date()) : null;
 
-  return <ManualCard channel={channel} icon={icon} status={status} aside={items === "failed" ? undefined : <Planned channel={channel} posts={planned} fmt={fmt} />} />;
+  return <ManualCard channel={channel} hand={hand} icon={icon} status={status} aside={items === "failed" ? undefined : <Planned channel={channel} posts={planned} fmt={fmt} />} />;
 }
 
 /** The card itself: all of it known but `aside`'s posts. */
-export function ManualCard({ channel, icon, status, aside }: { channel: ManualChannel; icon: Icon; status?: ReactNode; aside?: ReactNode }) {
+export function ManualCard({ channel, hand, icon, status, aside }: { channel: ManualChannel; /** null: not known yet (the connections are being read). */ hand: boolean | null; icon: Icon; status?: ReactNode; aside?: ReactNode }) {
   return (
     <AnalyticsEmptyState
       still
       icon={icon}
       status={status}
-      title={`${channel.label} is published by hand`}
+      title={hand === null ? channel.label : hand ? `${channel.label} is published by hand` : `${channel.label}'s numbers aren't here yet`}
       primary={
         <Button asChild size="sm">
           <Link href={channel.calendar}>
@@ -73,7 +73,7 @@ export function ManualCard({ channel, icon, status, aside }: { channel: ManualCh
       }
       aside={aside}
     >
-      {channel.workflow} Because the posts don&apos;t go out through a connection, {channel.label} sends no numbers here: reach, likes and the rest are in {channel.label}&apos;s own analytics.
+      {hand === null ? <Bar className="h-10 w-full max-w-80" /> : <>{hand ? <>{channel.workflow} Because the posts don&apos;t go out through a connection, {channel.label} sends no numbers here:</> : <>{channel.label} posts are planned and approved here, but their numbers aren&apos;t read yet:</>} reach, likes and the rest are in {channel.label}&apos;s own analytics.</>}
     </AnalyticsEmptyState>
   );
 }

@@ -158,7 +158,8 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
     case "POST_DATE":
       return postDateText(n, viewer) ?? `${who} changed an approved post's date`;
     case "PUBLISH_PROBLEM":
-      // The server's refusal (a PublishingError message), shown as text.
+      // The server's words, shown as text: with a `cause` the whole sentence, else its refusal (a PublishingError message).
+      if (n.publishProblem?.cause) return n.publishProblem.message;
       return n.publishProblem?.message ? `Auto-publish couldn't schedule this post: ${n.publishProblem.message.replace(/\.?$/, ".")}` : "Auto-publish couldn't schedule an approved post.";
     case "CHANNEL_DISCONNECTED":
       return disconnectedText(n);

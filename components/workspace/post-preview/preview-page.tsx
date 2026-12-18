@@ -29,6 +29,7 @@ import { QualityCheck } from "@/components/workspace/quality-check";
 import { CHANNEL_LABEL, channelIcon, STATUS_LABEL } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
+import { postedByHand } from "@/lib/social-channels";
 import { CHANNEL_SPEC, counterMaxFor, postedLength, premiumNote, type SpecChannel } from "@/shared";
 
 const DEVICES: { id: Device; label: string }[] = [{ id: "mobile", label: "Mobile" }, { id: "desktop", label: "Desktop" }, { id: "expanded", label: "Expanded" }];
@@ -192,7 +193,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
               <PostCanvas phone={device === "mobile" || vertical} className="border-0 bg-accent sm:px-4 sm:py-4" data={data} view={view} name={name} device={device} failed={failed} onFailed={onFailed} nonce={nonce} />
             </div>
             <div className={cn("min-w-0", expanded ? "@min-[700px]/pv:col-start-2 @min-[700px]/pv:row-start-2" : "@min-[700px]/pv:col-start-2 @min-[700px]/pv:row-start-2 @min-[1000px]/pv:col-start-3 @min-[1000px]/pv:row-start-1")}>
-              <DetailsPanel base={base} data={data} view={view} saved={saved} unsaved={unsaved} byHand={CHANNEL_SPEC[item.channel as SpecChannel]?.provider === null} onMadeMain={() => (v ? set("v", null) : retry())} />
+              <DetailsPanel base={base} data={data} view={view} saved={saved} unsaved={unsaved} byHand={postedByHand(item.channel, data.byHand)} onMadeMain={() => (v ? set("v", null) : retry())} />
             </div>
           </div>
         </div>
@@ -385,14 +386,14 @@ export function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeM
     <aside aria-label="About this preview" className={cn(CARD, "flex min-w-0 flex-col gap-3")}>
       <PillTabs size="sm" tabs={TABS} current={tab} onPick={setTab} idPrefix="pv" label="Post details" />
       <div role="tabpanel" id={`pv-panel-${tab}`} aria-labelledby={`pv-tab-${tab}`} className="min-w-0">
-        {tab === "details" ? <Facts data={data} view={view} saved={saved} unsaved={unsaved} byHand={byHand} /> : tab === "content" ? <Content channel={data.item.channel} view={view} /> : tab === "history" ? <PostHistory base={base} data={data} onMadeMain={unsaved ? undefined : onMadeMain} /> : loadedPost}
+        {tab === "details" ? <Facts data={data} view={view} saved={saved} unsaved={unsaved} byHand={byHand} /> : tab === "content" ? <Content channel={data.item.channel} view={view} byHand={byHand} /> : tab === "history" ? <PostHistory base={base} data={data} onMadeMain={unsaved ? undefined : onMadeMain} /> : loadedPost}
       </div>
     </aside>
   );
 }
 
 /** The version's text as it posts, with its alt text. A story posts its frames only. */
-function Content({ channel, view }: { channel: string; view: PreviewView | null }) {
+function Content({ channel, view, byHand }: { channel: string; view: PreviewView | null; byHand: boolean }) {
   if (!view) return <p className="text-sm text-muted-foreground">No draft yet.</p>;
   const f = view.fields;
   if (f.platform === "instagram" && f.format === "story") return <p className="text-sm text-muted-foreground">A story posts its frames only: it has no text.</p>;
@@ -401,7 +402,7 @@ function Content({ channel, view }: { channel: string; view: PreviewView | null 
   return (
     <div className="flex flex-col gap-3 text-sm">
       {f.platform === "youtube" && <p><span className="block text-xs text-muted-foreground">Title</span>{f.title}</p>}
-      <div className="break-words"><ChannelPostPreview channel={channel} posted={pin ? { text: pin.description, title: pin.title, link: pin.link } : { text: view.text }} /></div>
+      <div className="break-words"><ChannelPostPreview channel={channel} posted={pin ? { text: pin.description, title: pin.title, link: pin.link } : { text: view.text }} byHand={byHand} /></div>
       {alt && <p className="break-words"><span className="block text-xs text-muted-foreground">Alt text</span>{alt}</p>}
     </div>
   );

@@ -29,6 +29,8 @@ export type PreviewResponse = {
   attempts?: { status: string; at: string; version: number | null }[];
   version?: SavedVersion | null;
   unsaved?: PreviewView;
+  /** This brand posts the channel by hand now; older servers omit it (postedByHand). */
+  byHand?: boolean;
 };
 
 export type Device = "mobile" | "desktop" | "expanded";

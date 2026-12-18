@@ -38,6 +38,21 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("choosing LinkedIn Pages", () => {
+  it("lists the company Pages to tick, and says what was connected", async () => {
+    api.connections.mockResolvedValue({ providers: [{ provider: "LINKEDIN", label: "LinkedIn", configured: true, kind: "oauth" }], connections: [] });
+    api.login.mockResolvedValue({ max: 50, others: [], accounts: [{ ...acc("123", "Oak"), detail: "oak" }, { ...acc("456", "Oak Outlet"), detail: "oak-outlet" }] });
+    api.saveLogin.mockResolvedValue({ connected: 1, kept: 0, disconnected: 0, cancelledPosts: 0 });
+    open("/connections?connectLogin=s1&provider=LINKEDIN");
+    expect(await screen.findByRole("dialog", { name: "Choose your LinkedIn Pages" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^Oak\s*123/ }));
+    fireEvent.click(button("Save"));
+    expect(await screen.findByText("Connected 1 LinkedIn Page.")).toBeTruthy();
+    expect(savedText("LINKEDIN", { connected: 0, kept: 0, disconnected: 1, cancelledPosts: 2 })).toMatch(/schedule them again from the calendar, or post them by hand\.$/);
+    expect(savedText("META", { connected: 0, kept: 0, disconnected: 1, cancelledPosts: 2 })).toMatch(/from the calendar\.$/);
+  });
+});
+
 describe("choosing ad accounts", () => {
   it("shows name, id and currency, the connected ones ticked", async () => {
     open();

@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { TrendBars } from "@/components/data/report-bars";
 import { Line } from "@/components/settings/settings-skeletons";
 import { Bar, LoadingArea } from "@/components/ui/skeleton";
-import { CHANNELS, channelById, RANGES, type Channel, type Range, type ReadChannel } from "@/lib/analytics-channels";
+import { byHandNow, CHANNELS, channelById, RANGES, type Channel, type Range, type ReadChannel } from "@/lib/analytics-channels";
 import { cn } from "@/lib/utils";
 import { AnalyticsMetricGridSkeleton } from "./analytics-metric-card";
 import { ChannelAnalyticsHeader, type HeaderStatus } from "./channel-analytics-header";
@@ -56,15 +56,16 @@ const Rows = () => (
 export function ChannelLoading({ channel, days }: { channel: Channel; days?: Range }) {
   const icon = CHANNEL_ICON[channel.id];
   const manual = channel.kind === "manual";
+  const hand = byHandNow(channel, "unknown");
   return (
     <section className="flex min-w-0 flex-col gap-4">
       <div inert>
-        <ChannelAnalyticsHeader icon={icon} label={channel.label} identity={manual ? BY_HAND.identity : " "} status={manual ? BY_HAND.status : null} controls={!manual && days ? <DateRangeSelector value={days} onChange={() => {}} /> : null} calendar={channel.calendar} compact={!days} />
+        <ChannelAnalyticsHeader icon={icon} label={channel.label} identity={hand ? BY_HAND.identity : " "} status={hand ? BY_HAND.status : null} controls={!manual && days ? <DateRangeSelector value={days} onChange={() => {}} /> : null} calendar={channel.calendar} compact={!days} />
       </div>
       <div className="@container/panel min-w-0">
         {manual ? (
           <LoadingArea label="Loading planned posts">
-            <div inert><ManualCard channel={channel} icon={icon} aside={<Planned channel={channel} posts={null} fmt={String} />} /></div>
+            <div inert><ManualCard channel={channel} hand={hand || null} icon={icon} aside={<Planned channel={channel} posts={null} fmt={String} />} /></div>
           </LoadingArea>
         ) : <ChannelSkeleton channel={channel} />}
       </div>

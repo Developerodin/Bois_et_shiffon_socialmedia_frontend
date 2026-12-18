@@ -3,22 +3,26 @@ import { channelsOf, onChannel, type CalendarItem } from "@/lib/calendar-filter"
 import { channelLabel } from "@/lib/post-labels";
 import { connectionBadge, type Tone } from "@/lib/status";
 import { zoneDay } from "@/lib/zoned-time";
-import { OPEN_STATUSES, STATUS_GROUPS } from "@/shared";
+import { CHANNEL_SPEC, OPEN_STATUSES, postsByHand, STATUS_GROUPS, type SpecChannel } from "@/shared";
 
 /** The Settings tab where channels are connected and reconnected. */
 export const CONNECTIONS_PAGE = "/settings?tab=connections";
 
 /** A connection's provider as people name it ("on Facebook", "Instagram needs reconnecting"). */
-export const PROVIDER_NAME: Readonly<Record<string, string>> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", YOUTUBE: "YouTube" };
+export const PROVIDER_NAME: Readonly<Record<string, string>> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube" };
 
 /** The next planned post on a channel, as GET content/summary sends it. */
 export type NextPost = { id: string; title: string; scheduledFor: string; status: string };
 /** One channel's line of GET content/summary. */
-/** `disconnected`: future open posts that can't go out because the channel isn't connected (absent from older servers). */
-export type ChannelSummary = { channel: string; awaiting: number; next: NextPost | null; disconnected?: number };
+/**
+ * `disconnected`: future open posts that can't go out because the channel isn't connected. `byHand`: this brand posts it
+ * by hand now (postedByHand). Both absent from older servers.
+ */
+export type ChannelSummary = { channel: string; awaiting: number; next: NextPost | null; disconnected?: number; byHand?: boolean };
 
 /**
- * The connection each channel publishes through; null: no publishing API, posted by hand. Mirrors the server's
+ * The connection each channel publishes through; null: no publishing API, posted by hand (and LinkedIn
+ * is too while no Page is connected: postedByHand, handNow). Mirrors the server's
  * CHANNEL_PROVIDER (server/services/publishing.ts): Facebook goes through a Facebook Pages login (META) and every
  * Instagram format through its own Instagram login (INSTAGRAM), two separate connections.
  */
@@ -30,12 +34,24 @@ export const CHANNEL_PROVIDER: Readonly<Record<string, Provider | null>> = {
   INSTAGRAM_STORY: "INSTAGRAM",
   PINTEREST_PIN: "PINTEREST",
   THREADS_POST: "THREADS",
-  LINKEDIN_POST: null,
+  LINKEDIN_POST: "LINKEDIN",
   X_POST: null,
   YOUTUBE_VIDEO: "YOUTUBE",
 };
 
-/** The connections a calendar channel filter (a channel or a group) publishes through, each once; none: posted by hand. */
+/**
+ * Whether a brand posts a channel by hand. `byHand`: the server's answer, which decides. A server from before that field
+ * can't post to LinkedIn at all, so without it LinkedIn is by hand, as X always is.
+ */
+export const postedByHand = (channel: string, byHand?: boolean): boolean => byHand ?? (CHANNEL_PROVIDER[channel] === null || !!CHANNEL_SPEC[channel as SpecChannel]?.handWhenUnconnected);
+
+/** The same for a calendar channel filter (a channel or a group), from GET content/summary. */
+export const rowByHand = (summary: readonly ChannelSummary[], filter: string): boolean => channelsOf(filter).every((c) => postedByHand(c, summary.find((s) => s.channel === c)?.byHand));
+
+/** The same where only the brand's connections are at hand (the server's own rule, shared postsByHand). */
+export const handNow = (filter: string, connections: readonly Connection[]): boolean => channelsOf(filter).every((c) => !Object.hasOwn(CHANNEL_SPEC, c) || postsByHand(c as SpecChannel, connections));
+
+/** The connections a calendar channel filter (a channel or a group) publishes through, each once; none: always posted by hand. */
 export function providersOf(filter: string): Provider[] {
   const out: Provider[] = [];
   for (const c of channelsOf(filter)) {
@@ -82,7 +98,7 @@ export type ConnectionLine = { provider: Provider; name: string; tone: Tone; lab
 /**
  * Each of a row's connections as a badge: none → "Not connected"; any account not working → "Needs reconnect" (the worst
  * wins when a provider has several); else "Connected". `names`: the providers' labels from GET connections.
- * "byHand": the row has no publishing connection (LinkedIn, X).
+ * "byHand": the row has no publishing connection (X).
  */
 export function connectionLines(providers: readonly Provider[], connections: readonly Connection[], names: ReadonlyMap<string, string>): ConnectionLine[] | "byHand" {
   if (!providers.length) return "byHand";
@@ -127,7 +143,7 @@ export function accountNames(providers: readonly Provider[], connections: readon
     .join(" · ");
 }
 
-/** Every connection a channel row publishes through (Facebook Pages, Instagram, Pinterest, Threads, YouTube). */
+/** Every connection a channel row publishes through (Facebook Pages, Instagram, Pinterest, LinkedIn, Threads, YouTube). */
 const SOCIAL_PROVIDERS: ReadonlySet<Provider> = new Set(SOCIAL_ROWS.flatMap((r) => providersOf(r.filter)));
 
 /**

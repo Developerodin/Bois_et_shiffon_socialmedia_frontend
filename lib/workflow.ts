@@ -1,8 +1,8 @@
 import type { Connection } from "@/components/settings/api";
 import { PLAN_CHANNELS, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
-import { CHANNEL_PROVIDER } from "@/lib/social-channels";
+import { CHANNEL_PROVIDER, handNow } from "@/lib/social-channels";
 import { addDays, zoneDay } from "@/lib/zoned-time";
-import { MAX_WORKFLOW_START_DAYS, MAX_WORKFLOW_TARGETS, STAGE_WAITING_STATUSES, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStageView, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
+import { autoPublishNeedsAccount, CHANNEL_SPEC, MAX_WORKFLOW_START_DAYS, MAX_WORKFLOW_TARGETS, STAGE_WAITING_STATUSES, type SpecChannel, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStageView, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
  * "Create with agents" (content workflows, server/content/workflow.ts): the pure parts of the wizard and of the
@@ -13,7 +13,7 @@ import { MAX_WORKFLOW_START_DAYS, MAX_WORKFLOW_TARGETS, STAGE_WAITING_STATUSES, 
  * One destination the wizard offers: an account to post from, or a network with no working account (draft only: the
  * posts are written and approved but nothing can publish them until it connects), or a by-hand network.
  * connected: an ACTIVE account. reconnect: an account that needs reconnecting (ERROR), draft only. none: no account,
- * draft only. manual: LinkedIn and X, posted by hand. off: by hand, and the agents don't plan it yet
+ * draft only. manual: X, and LinkedIn without a Page, posted by hand. off: LinkedIn and X while the agents don't plan them yet
  * (PLANNER_HAND_CHANNELS). unknown: the role can't read connections (or they failed to load); the posts are bound to
  * no account, as before workflows.
  */
@@ -43,7 +43,7 @@ export function destinationsFor(conns: readonly Connection[] | null, hand: boole
     const row = (over: Partial<Destination> & Pick<Destination, "key" | "state">): Destination => ({
       group: g.key, label: g.label, account: null, connectionId: null, draftOnly: false, channels: g.channels, ...over,
     });
-    if (g.byHand) {
+    if (g.byHand && (!hand || !conns || handNow(g.filter, conns))) {
       out.push(row({ key: g.key, state: hand ? "manual" : "off" }));
       continue;
     }
@@ -132,7 +132,7 @@ export function presetStartDay(day: string | undefined, zone: string, now = new 
  */
 export const agentsOfferedOn = (day: string, today: string, zone: string, now = new Date()) => day > today && presetStartDay(day, zone, now) === day;
 
-/** Whether the agents plan a channel filter's posts (a /social row): never LinkedIn and X (by hand) nor YouTube. */
+/** Whether the agents plan a channel filter's posts (a /social row): never LinkedIn and X (the hand channels) nor YouTube. */
 export const agentsPlan = (filter: string) => preselectedChannels(filter, false).length > 0;
 
 /**
@@ -312,7 +312,7 @@ export function productsChanged(original: readonly string[], now: readonly strin
  */
 export function accountChoices(conns: readonly Connection[] | null, channel: string, current: string | null, targets: readonly WorkflowTarget[] = [], several = false): { id: string; label: string; usable: boolean }[] | null {
   const provider = CHANNEL_PROVIDER[channel];
-  if (!provider || !conns) return null;
+  if (!provider || !conns || handNow(channel, conns)) return null;
   const only = several || severalAccounts(targets) ? new Set(targets.map((t) => t.connectionId)) : null;
   const out = conns.filter((c) => c.provider === provider && c.status === "ACTIVE" && (!only || only.has(c.id))).map((c) => ({ id: c.id, label: c.displayName, usable: true }));
   if (current && !out.some((c) => c.id === current)) {
@@ -335,11 +335,12 @@ export function planPostChange(post: { productIds: readonly string[]; connection
  * its channel's target was bound to no account (draftOnly false: the wizard couldn't read the connections), which
  * auto-publish reads that way (server: automations.autoPublish). ponytail: draft only is decided per target, not per
  * post, so on such a channel a single post can't be made draft only; that needs a per-post flag on the server.
- * Never on a channel with several targets: auto-publish books no post without an account there.
+ * Never on a channel with several targets, nor on one that needs the account named (LinkedIn): auto-publish books no
+ * post without an account there.
  */
 export const firstAccountPost = (input: Pick<WorkflowView["input"], "targets">, channel: string) => {
   const on = input.targets.filter((t) => t.channel === channel);
-  return on.length === 1 && on[0]!.draftOnly === false;
+  return on.length === 1 && on[0]!.draftOnly === false && !(Object.hasOwn(CHANNEL_SPEC, channel) && autoPublishNeedsAccount(channel as SpecChannel));
 };
 /** The account line of a post with none (see firstAccountPost). */
 export const FIRST_ACCOUNT = "The brand's first active account";

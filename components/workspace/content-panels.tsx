@@ -1972,6 +1972,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
                 void reload();
               }}
               posted={release?.latestVersion === item.latest?.version ? release?.posted : undefined}
+              byHand={release?.requirements && !release.requirements.provider}
             />
           )}
 

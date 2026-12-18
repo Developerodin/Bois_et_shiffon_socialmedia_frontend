@@ -150,6 +150,17 @@ describe("the Track view", () => {
     expect(screen.getByText("No ideas or posts match these filters.")).toBeTruthy();
   });
 
+  it("LinkedIn: by hand as the server says, or from one that doesn't say; else its Page", async () => {
+    const li = (id: string, over: object) => post(id, { channel: "LINKEDIN_POST", ...over });
+    const posts = [li("l1", { account: null, channelByHand: true }), li("l2", { account: null }), li("l3", { account: "Oak Page", channelByHand: false })];
+    await show(answer({ rest: { postCount: 3, steps: { awaiting: 3 }, nextAt: null, posts, matched: 3 } }));
+    fireEvent.click(screen.getByRole("button", { name: /Not from an idea/ }));
+    const said = (id: string) => screen.getByRole("button", { name: new RegExp(`Post ${id}`) }).textContent!;
+    expect([said("l1"), said("l2")].every((t) => t.includes("Posted by hand"))).toBe(true);
+    expect(said("l3")).toContain("Oak Page");
+    expect(said("l3")).not.toContain("by hand");
+  });
+
   it("keeps the posts not from an idea in one group, and reads more of them", async () => {
     const rest = { postCount: 30, steps: { awaiting: 30 }, nextAt: null, posts: [post("r1", { account: null })], matched: 30 };
     await show(answer({ rest }));

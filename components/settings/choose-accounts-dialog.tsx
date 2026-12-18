@@ -15,6 +15,7 @@ const CHOICE = {
   META_ADS: { title: "Choose your ad accounts", hint: TICK, one: "Meta Ads account", list: "Ad accounts" },
   META: { title: "Choose your Facebook Pages", hint: TICK, one: "Facebook Page", list: "Facebook Pages" },
   YOUTUBE: { title: "Choose your YouTube channels", hint: TICK, one: "YouTube channel", list: "YouTube channels" },
+  LINKEDIN: { title: "Choose your LinkedIn Pages", hint: TICK, one: "LinkedIn Page", list: "LinkedIn Pages" },
   GOOGLE_BUSINESS: { title: "Choose your business location", hint: "Pick the one this brand uses. Google reviews and posts go through one location.", one: "Google Business location", list: "Locations" },
 } satisfies Partial<Record<Provider, object>>;
 export type ChoiceProvider = keyof typeof CHOICE;
@@ -34,7 +35,7 @@ export function savedText(provider: ChoiceProvider, { connected, kept, disconnec
     kept ? `${count(kept, one)} kept the system user token.` : null,
     disconnected ? `Disconnected ${count(disconnected, one)}.` : null,
     analytics === false ? "Analytics couldn't be set to show the chosen account. Press Change ad account below to choose it." : null,
-    cancelledPosts ? `${count(cancelledPosts, "scheduled post")} ${cancelledPosts === 1 ? "was" : "were"} cancelled; schedule ${cancelledPosts === 1 ? "it" : "them"} again from the calendar.` : null,
+    cancelledPosts ? `${count(cancelledPosts, "scheduled post")} ${cancelledPosts === 1 ? "was" : "were"} cancelled; schedule ${cancelledPosts === 1 ? "it" : "them"} again from the calendar${provider === "LINKEDIN" ? `, or post ${cancelledPosts === 1 ? "it" : "them"} by hand` : ""}.` : null,
   ].filter(Boolean).join(" ");
 }
 

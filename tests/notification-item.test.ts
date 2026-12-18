@@ -14,6 +14,14 @@ const dto = (over: Partial<NotificationDto> = {}): NotificationDto => {
 };
 const html = (n: NotificationDto) => renderToStaticMarkup(createElement(NotificationItem, { n, now, zones: UTC, action: n.action, onOpen: () => undefined }));
 
+describe("an approved post that won't go out", () => {
+  const said = (publishProblem: object) => itemText(dto({ kind: "PUBLISH_PROBLEM", taskId: null, taskTitle: null, publishProblem: { itemId: "p1", title: "Oak", ...publishProblem } } as never)).title;
+  it("its account was disconnected: the server's sentence as it is; a refusal keeps its lead", () => {
+    expect(said({ message: "Oak Page was disconnected, so this post won't go out.", cause: "disconnected" })).toBe("Oak Page was disconnected, so this post won't go out.");
+    expect(said({ message: "The text is too long" })).toBe("Auto-publish couldn't schedule this post: The text is too long.");
+  });
+});
+
 describe("NotificationItem", () => {
   it("unread: the ink dot, a stronger title, a tinted row and 'Unread' for screen readers", () => {
     const out = html(dto());

@@ -304,12 +304,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
       )}
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       <p role="status" data-testid="post-date-saved" className="mt-2 text-xs font-medium text-success-ink empty:hidden">{!editing && saved}</p>
-      {!editing && warnings.map((w) => (
-        <p key={w.code} role="status" className="mt-2 flex items-start gap-1.5 text-xs text-warning-ink">
-          <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
-          {w.message}
-        </p>
-      ))}
+      {!editing && <WarningLines className="mt-2" warnings={warnings} />}
       {!inDialog && history.length > 0 && (
         <details className="mt-2 text-xs text-muted-foreground">
           <summary className="cursor-pointer">Date changes ({history.length})</summary>
@@ -327,13 +322,23 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   );
 }
 
+/** What the server warned about with an answer it gave (a date set, a post booked). */
+export function WarningLines({ warnings, className }: { warnings: readonly PostDateWarning[]; className?: string }) {
+  return warnings.map((w) => (
+    <p key={w.code} role="status" className={cn("flex items-start gap-1.5 text-xs text-warning-ink", className)}>
+      <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
+      {w.message}
+    </p>
+  ));
+}
+
 /**
  * The approver's line: "You're approving v2 to go out Tue 9 Dec, 10:00 (Paris time) on Instagram @account" (with the
  * viewer's own time when `viewer` is given and differs), or "with no date yet" when undated. Older servers send no channel: the line then names the date only.
  * A copy nothing publishes on its own (copyNote) says so instead of a date and place.
  * `booked` false: an approval that books nothing (a blocked draft approved anyway), so no date is promised.
  */
-export function approvalSummary(version: number, d: { scheduledFor?: string | null; date?: { timeZone?: string | null }; goesOut?: { channel: string; account: string | null }; copyFor?: CopyFor }, viewer?: string, booked = true): string {
+export function approvalSummary(version: number, d: { scheduledFor?: string | null; date?: { timeZone?: string | null }; goesOut?: { channel: string; account: string | null }; copyFor?: CopyFor; requirements?: { provider: string | null } }, viewer?: string, booked = true): string {
   const held = copyNote(d.copyFor);
   if (held) return `You're approving v${version}. ${held}`;
   // UTC when the brand has none, as the server judges it (or when this browser can't format its zone).
@@ -341,7 +346,9 @@ export function approvalSummary(version: number, d: { scheduledFor?: string | nu
   const when = d.scheduledFor ? `to go out ${dateText(d.scheduledFor, zone, viewer)}` : "with no date yet";
   const where = d.goesOut ? ` on ${d.goesOut.channel}${d.goesOut.account ? ` ${d.goesOut.account}` : ""}` : "";
   if (!booked) return `You're approving v${version}${where && ` to go out${where}`}.`;
-  return `You're approving v${version} ${when}${where}.`;
+  // Auto-publish never picks a LinkedIn Page: a post that names none waits for a person.
+  const choose = d.requirements?.provider === "LINKEDIN" && d.goesOut && !d.goesOut.account ? " Someone still has to choose the Page and schedule it." : "";
+  return `You're approving v${version} ${when}${where}.${choose}`;
 }
 
 /**

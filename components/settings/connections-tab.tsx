@@ -47,6 +47,7 @@ const PURPOSE: Record<Provider, string> = {
   REDDIT: "Find relevant conversations and post approved replies.",
   PINTEREST: "Publish approved Pins to your boards and read saves and clicks.",
   SHOPIFY: "Sync your products, prices and stock from your Shopify store.",
+  LINKEDIN: "Publish approved posts to your LinkedIn company Pages. LinkedIn asks you to sign in again about every 60 days.",
   YOUTUBE: "Upload approved Shorts and videos to your YouTube channel. Asks only to upload and to see your channel.",
   META_ADS: "Read ad spend, purchases and ROAS from your Meta ad accounts. Its own login, asking for ad reading only.",
   // Disconnecting doesn't revoke at Google: the grant is shared with the login's other Google connections.
@@ -65,6 +66,7 @@ function usedBy(provider: Provider, { showAds, showSearch }: { showAds: boolean;
     case "THREADS":
       return showSearch ? "Wave and Surge" : "Wave";
     case "PINTEREST":
+    case "LINKEDIN":
     case "YOUTUBE":
       return "Wave";
     case "SHOPIFY":
@@ -97,6 +99,7 @@ const GROUP: Record<Provider, Group> = {
   META: "Social",
   THREADS: "Social",
   PINTEREST: "Social",
+  LINKEDIN: "Social",
   YOUTUBE: "Social",
   REDDIT: "Social",
   SHOPIFY: "Commerce",
@@ -530,7 +533,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
           setError(null);
           setShown({
             kind: "ok",
-            text: `Disconnected ${c.displayName}. Agents will no longer use it.${cancelled ? ` ${cancelled} scheduled post${cancelled === 1 ? " was" : "s were"} cancelled; schedule ${cancelled === 1 ? "it" : "them"} again from the calendar.` : ""}`,
+            text: `Disconnected ${c.displayName}. Agents will no longer use it.${cancelled ? ` ${cancelled} scheduled post${cancelled === 1 ? " was" : "s were"} cancelled; schedule ${cancelled === 1 ? "it" : "them"} again from the calendar${c.provider === "LINKEDIN" ? `, or post ${cancelled === 1 ? "it" : "them"} by hand` : ""}.` : ""}`,
           });
           reload();
         }}

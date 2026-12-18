@@ -22,7 +22,7 @@ import { useWorkflowPeek, WorkflowPeekBody } from "@/components/workspace/workfl
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { calendarHref } from "@/lib/calendar-filter";
 import { channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
-import { attentionPosts, connectionState, landingCounts, providersOf, rowDisconnected, rowSummary, SOCIAL_ROWS, type ChannelSummary, type SocialRow } from "@/lib/social-channels";
+import { attentionPosts, connectionState, landingCounts, providersOf, rowByHand, rowDisconnected, rowSummary, SOCIAL_ROWS, type ChannelSummary, type SocialRow } from "@/lib/social-channels";
 import { agentsPlan } from "@/lib/workflow";
 import { namesItem, navigate, peekKey, viewToSearch, type View, type WorkflowPeekView } from "@/lib/workspace-view";
 import { zonedDayTime } from "@/lib/zoned-time";
@@ -156,7 +156,7 @@ function Figures({ summary, items, itemsFailed, conns }: { summary: ChannelSumma
   );
   return (
     <dl aria-label="Channels at a glance" className={FIGURE_GRID}>
-      {/* Accounts connected for publishing; LinkedIn and X are published by hand and never count here. */}
+      {/* Accounts connected for publishing; X is published by hand and never counts here. */}
       {conns !== "hidden" && figure(FIGURES.accounts, conns === null ? undefined : n.accounts, CONNECTIONS)}
       {figure(FIGURES.scheduled, items ? n.scheduled : itemsFailed ? null : undefined, calendarHref({ status: "scheduled" }))}
       {figure(FIGURES.awaiting, n.awaiting, calendarHref({ status: "awaiting" }))}
@@ -179,13 +179,16 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
   const providers = providersOf(row.filter);
   const state = conns && typeof conns === "object" ? connectionState(providers, conns.list, conns.names) : null;
   // Connect while any of its connections isn't working; Manage once all are. Only for people who manage connections.
-  const action = !canManage || !state || state.kind === "manual" ? null : state.kind === "connected" ? "Manage" : state.kind === "reconnect" ? "Reconnect" : "Connect";
+  // By hand (the server says so): LinkedIn can still be connected, once the server offers it.
+  const hand = rowByHand(summary, row.filter);
+  const offered = !hand || (conns && typeof conns === "object" && providers.some((p) => conns.names.has(p)));
+  const action = !canManage || !state || state.kind === "manual" || !offered ? null : state.kind === "connected" ? "Manage" : state.kind === "reconnect" ? "Reconnect" : "Connect";
   return (
     <li className={`${ROW_SHELL} ${ROW}`}>
       <RowName icon={channelIcon(row.filter)} label={row.label} blurb={row.blurb} href={calendarHref({ channel: row.filter })} />
       <ChevronRight aria-hidden className={ARROW} />
       <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @min-[54rem]/social:col-span-1 @min-[54rem]/social:flex-col @min-[54rem]/social:flex-nowrap @min-[54rem]/social:items-start">
-        {conns === null && providers.length ? (
+        {conns === null && !hand ? (
           <>
             <Bar className="h-[22px] w-28" />
             <span className="sr-only">Checking connection…</span>
@@ -194,6 +197,7 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
           <ChannelConnection
             filter={row.filter}
             conns={conns}
+            byHand={hand}
             action={
               action === "Manage" && (
                 <Link href={CONNECTIONS} aria-label={`Manage ${row.label}`} className={GHOST}>
