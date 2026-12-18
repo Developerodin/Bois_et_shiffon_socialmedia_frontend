@@ -22,7 +22,7 @@ deal.created deal.edited deal.stage google.post.created google.review.replied in
 invitation.accepted invitation.created invitation.resent invitation.revoked member.removed member.role_changed
 opportunity.archived opportunity.bulk_filter opportunity.dismissed opportunity.expired opportunity.needs_refresh opportunity.new opportunity.planned
 opportunity.shortlisted opportunity.snoozed password.reset password.reset_requested plan.set
-platform.admin_created platform.admin_granted platform.admin_revoked platform.currency_rate_set platform.person_viewed platform.workspace_viewed
+platform.admin_created platform.admin_granted platform.admin_revoked platform.currency_rate_set platform.person_viewed platform.workspace_viewed platform.x_allowed_set
 product.created product.deleted product.import product.updated project.member_added project.member_removed project.role_changed
 quote.accepted quote.cancelled quote.created quote.customer quote.deal quote.declined quote.deleted quote.edited quote.expired quote.marked-accepted
 quote.marked-sent quote.revised quote.subtotal-accepted reel.render.failed report.export role.created role.deleted role.updated

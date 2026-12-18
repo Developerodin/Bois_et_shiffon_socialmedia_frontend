@@ -72,6 +72,7 @@ export const ACTION_WORDS: Record<string, string> = {
   "platform.admin_created": "Platform admin created",
   "platform.admin_granted": "Platform admin access given",
   "platform.admin_revoked": "Platform admin access removed",
+  "platform.x_allowed_set": "X posting allowed or stopped",
   "product.import": "Products imported",
   "quote.customer": "Quote linked to a customer",
   "quote.deal": "Quote linked to a deal",

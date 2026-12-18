@@ -11,11 +11,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), us
 import AdminPlansPage from "@/app/(console)/admin/plans/page";
 
 const words = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
-const row = { plan: "professional", status: "ACTIVE" as const, periodStart: "2020-12-05T00:00:00Z", periodEnd: "2021-01-04T00:00:00Z", granted: 200, spent: 36, workspaceId: "w1", workspace: "Lisbon Ceramics", credits: 164, unlimited: false };
+const row = { plan: "professional", status: "ACTIVE" as const, periodStart: "2020-12-05T00:00:00Z", periodEnd: "2021-01-04T00:00:00Z", granted: 200, spent: 36, workspaceId: "w1", workspace: "Lisbon Ceramics", credits: 164, unlimited: false, xAllowed: true };
 const plans: AdminPlans = {
   page: 1, total: 60, pages: 2, next: "2", withoutPlan: 5,
   plans: [{ id: "starter", credits: 60, workspaces: 3 }, { id: "professional", credits: 200, workspaces: 1 }],
-  rows: [row, { ...row, workspaceId: "w2", workspace: "Nordlicht", plan: "starter", status: "CANCELED", granted: 60, spent: 0, credits: 1260 }],
+  rows: [row, { ...row, workspaceId: "w2", workspace: "Nordlicht", plan: "starter", status: "CANCELED", granted: 60, spent: 0, credits: 1260, xAllowed: false }],
 };
 async function page(data: AdminPlans, query: { page?: string } = {}) {
   sf.serverFetch.mockResolvedValue(data);
@@ -36,10 +36,14 @@ describe("Plans & Billing", () => {
   it("lists each plan with its dates and credits, and links to its workspace without opening it ahead", async () => {
     const html = await page(plans);
     const text = words(html);
-    expect(text).toMatch(/Lisbon Ceramics Professional Active Renews 4 Jan 2021 200 36 164/);
-    expect(text).toMatch(/Nordlicht Starter Canceled Started 5 Dec 2020 60 - 1,260/);
+    expect(text).toMatch(/Lisbon Ceramics Professional Active Renews 4 Jan 2021 200 36 164 Allowed Change plan Stop X/);
+    expect(text).toMatch(/Nordlicht Starter Canceled Started 5 Dec 2020 60 - 1,260 Not allowed Change plan Allow X/);
     expect(html).toContain('<a data-prefetch="false" href="/admin/workspaces/w1"');
     expect(html).toContain('aria-label="Change plan of Lisbon Ceramics"');
+  });
+
+  it("says where to allow X for a workspace that isn't listed", async () => {
+    expect(words(await page(plans))).toContain("or to allow X posting for one that isn’t listed here, open it from Workspaces");
   });
 
   it("shows Unlimited for a workspace that needs no plan", async () => {

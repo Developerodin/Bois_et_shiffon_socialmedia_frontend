@@ -55,6 +55,14 @@ describe("Workspaces", () => {
 
 describe("the plan card", () => {
   const sub: AdminSubscription = { plan: "starter", status: "ACTIVE", periodStart: "2020-12-01T10:00:00Z", periodEnd: "2020-12-31T10:00:00Z", granted: 60, spent: 1 };
+  it("says whether it may post to X, and this month's cost only when it may", async () => {
+    const x = async (p: object) => words(await html(<PlanCard subscription={null} credits={5} {...p} />));
+    expect(await x({ x: { allowed: true, spend: { used: 1.215, limit: 10 } } })).toContain("X posting Allowed X cost this month $1.22 of $10");
+    const off = await x({ x: { allowed: false, spend: { used: 1.2, limit: 10 } } });
+    expect(off).toContain("X posting Not allowed");
+    expect(off).not.toContain("X cost");
+    expect(await x({})).not.toContain("X posting");
+  });
   const card = async (s: AdminSubscription | null, credits = 1234) => words(await html(<PlanCard subscription={s} credits={credits} />));
   it("shows an active plan, its renewal and what its credits did", async () => {
     const text = await card(sub);

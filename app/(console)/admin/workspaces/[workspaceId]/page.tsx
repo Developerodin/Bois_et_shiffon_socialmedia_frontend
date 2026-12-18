@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { AdminLogsResponse, AdminSpend, AdminWorkspaceDetail } from "@/shared";
+import { AllowX } from "@/components/admin/allow-x";
 import { ChangePlan } from "@/components/admin/change-plan";
 import { LogTable } from "@/components/admin/log-table";
 import { SECTIONS, STATS } from "@/components/admin/page-words";
@@ -42,8 +43,14 @@ export default async function AdminWorkspaceOverview({ params }: { params: Promi
         subscription={d.subscription}
         credits={d.credits}
         unlimited={d.unlimited}
-        // A server older than this page sends no plans to choose from.
-        actions={d.plans ? <ChangePlan workspace={d.workspace} subscription={d.subscription} unlimited={d.unlimited} plans={d.plans} /> : undefined}
+        x={{ allowed: d.xAllowed, spend: d.xSpend }}
+        actions={
+          <span className="flex flex-wrap gap-2">
+            {/* A server older than this page sends no plans to choose from. */}
+            {d.plans ? <ChangePlan workspace={d.workspace} subscription={d.subscription} unlimited={d.unlimited} plans={d.plans} /> : null}
+            <AllowX workspace={d.workspace} allowed={d.xAllowed} />
+          </span>
+        }
       />
 
       <PageSection {...SECTIONS.workspaceTrend}>

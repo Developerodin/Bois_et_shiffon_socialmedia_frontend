@@ -16,7 +16,7 @@ export const TABLES = tables({
   activity: { wide: true, head: ["Person", "Workspace", "Last active", "Page visits", "Actions", "Agent tasks", "Spend"], numeric: [3, 4, 5, 6] },
   timeline: { wide: true, head: ["When", "What", "Detail", "Workspace", "Project", "Cost"], numeric: [5] },
   workspaces: { wide: true, head: ["Workspace", "Plan", "Projects", "People", "Credits", "AI calls (30 days)", "Spend (30 days)", "Last activity"], numeric: [2, 3, 4, 5, 6, 7] },
-  plans: { wide: true, head: ["Workspace", "Plan", "Status", "Period", "Credits added", "Credits used", "Credits left", { label: "Change", srOnly: true }], numeric: [4, 5, 6, 7] },
+  plans: { wide: true, head: ["Workspace", "Plan", "Status", "Period", "Credits added", "Credits used", "Credits left", "X posting", { label: "Change", srOnly: true }], numeric: [4, 5, 6, 8] },
   members: { head: ["Person", "Workspace role", "Project roles", "Account", "Joined"] },
   projects: { head: ["Project", "Status", "People with a project role", "Created"] },
   roles: { head: ["Role", "Applies to", "People", "Permissions"], numeric: [2] },
@@ -94,7 +94,7 @@ export const SECTIONS = {
   plans: {
     id: "plans",
     title: "Workspaces with a plan",
-    description: <>Every workspace that has or had one. To give a workspace its first plan, open it from <Link href="/admin/workspaces" className="underline underline-offset-4 hover:text-foreground">Workspaces</Link>.</>,
+    description: <>Every workspace that has or had one. To give a workspace its first plan, or to allow X posting for one that isn’t listed here, open it from <Link href="/admin/workspaces" className="underline underline-offset-4 hover:text-foreground">Workspaces</Link>.</>,
   },
   workspaceTrend: { id: "trend", title: "Spend per day, last 30 days", description: "AI calls plus other paid APIs. Hover a day for the split." },
   latest: { id: "activity", title: "Latest activity" },

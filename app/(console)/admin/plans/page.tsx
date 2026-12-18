@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ADMIN_PAGE_SIZE, type AdminPlans } from "@/shared";
+import { AllowX } from "@/components/admin/allow-x";
 import { ChangePlan } from "@/components/admin/change-plan";
 import { OverviewStat } from "@/components/admin/overview-stat";
 import { SECTIONS, TABLES } from "@/components/admin/page-words";
@@ -50,7 +51,11 @@ export default async function AdminPlansPage({ searchParams }: { searchParams: P
               count(r.granted),
               r.spent ? count(r.spent) : <Empty key="u" />,
               count(r.credits),
-              <ChangePlan key={r.workspaceId} workspace={{ id: r.workspaceId, name: r.workspace }} subscription={r} unlimited={r.unlimited} plans={p.plans} />,
+              r.xAllowed ? "Allowed" : <span key="x" className="text-muted-foreground">Not allowed</span>,
+              <span key={r.workspaceId} className="inline-flex flex-wrap justify-end gap-2">
+                <ChangePlan workspace={{ id: r.workspaceId, name: r.workspace }} subscription={r} unlimited={r.unlimited} plans={p.plans} />
+                <AllowX workspace={{ id: r.workspaceId, name: r.workspace }} allowed={r.xAllowed} />
+              </span>,
             ])}
           />
           <Pagination label="Pages of plans" page={page} totalPages={p.pages} total={p.total} pageSize={ADMIN_PAGE_SIZE} shown={p.rows.length} link={PATH} />
