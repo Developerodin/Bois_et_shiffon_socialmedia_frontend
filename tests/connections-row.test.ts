@@ -152,8 +152,17 @@ describe("Connections: LinkedIn", () => {
     offered(false);
     render(tab());
     expect(await screen.findByRole("button", { name: "Disconnect Oak Page" })).toBeTruthy();
-    expect(screen.getByText("Stored words.")).toBeTruthy();
+    expect(screen.getByText("This account's access stopped working.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Reconnect.*(Oak Page|LinkedIn)/ })).toBeNull();
+    expect(screen.getByText(/^Connecting isn't available right now\. Connected Pages keep working/)).toBeTruthy();
+    expect(screen.queryByText(/post them by hand/)).toBeNull();
+  });
+
+  it("isn't counted among the providers that need app keys", async () => {
+    api.connections = vi.fn(async () => ({ ...answer(), providers: [{ provider: "LINKEDIN", label: "LinkedIn", configured: false, kind: "oauth" as const }], connections: [] }));
+    render(tab());
+    await screen.findByText("Not available yet");
+    expect(screen.queryByText(/need app keys on the server/)).toBeNull();
   });
 
   it("says when a Page's access ends, with Reconnect", async () => {

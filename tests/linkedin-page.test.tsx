@@ -126,7 +126,8 @@ it("a dated post whose only Page is broken says to reconnect, not to schedule it
 it("a Page that needs reconnecting says so, not that LinkedIn is by hand", () => {
   show("LINKEDIN", []);
   expect(screen.getByText(/The LinkedIn account needs reconnecting before this can publish/)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Reconnect" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open Connections" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Reconnect" })).toBeNull();
 });
 
 it("without a Page, or from a server that can't post there: by hand, as before", () => {

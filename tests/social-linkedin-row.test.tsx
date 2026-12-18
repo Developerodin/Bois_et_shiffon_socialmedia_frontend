@@ -14,7 +14,7 @@ import { SocialLanding } from "@/components/social/social-landing";
 /** LinkedIn's row on the Social page. Each case is its own brand: answers are kept per address. */
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 let brand = 0;
-const row = async (line: object | null, offered: boolean | "closed", status?: string) => {
+const row = async (line: object | null, offered: boolean | "closed", status?: string, manage = true) => {
   brand++;
   vi.stubGlobal("fetch", vi.fn((url: string) => {
     if (url.endsWith("/content/summary")) return Promise.resolve(json({ channels: line ? [{ channel: "LINKEDIN_POST", awaiting: 0, next: null, ...line }] : [] }));
@@ -25,7 +25,7 @@ const row = async (line: object | null, offered: boolean | "closed", status?: st
       }));
     return new Promise<never>(() => {});
   }));
-  render(<FeaturesProvider features={[]}><SocialLanding workspaceId="w" brandId={`b${brand}`} canSeeConnections canManageConnections blogOn={false} perms={[]} /></FeaturesProvider>);
+  render(<FeaturesProvider features={[]}><SocialLanding workspaceId="w" brandId={`b${brand}`} canSeeConnections canManageConnections={manage} blogOn={false} perms={[]} /></FeaturesProvider>);
   await screen.findAllByText("Manual publishing"); // X's, once the rows are in
   await screen.findAllByText("Not connected"); // and the connections (Pinterest's)
   return within(screen.getByText("Company page updates").closest("li")!);
@@ -54,6 +54,12 @@ it("while it can't be connected, or on a server too old to list it: by hand, say
     expect(r.queryByRole("link", { name: /Connect/ })).toBeNull();
     cleanup();
   }
+});
+
+it("the note is only for people who can connect", async () => {
+  const r = await row({ byHand: true }, "closed", undefined, false);
+  expect(r.getByText("Manual publishing")).toBeTruthy();
+  expect(r.queryByText(/^Connecting isn't available yet/)).toBeNull();
 });
 
 it("with a Page: connected, named, or needing a reconnect", async () => {

@@ -805,10 +805,11 @@ function PublishForm({ base, data, photos = [], photoKeys, counted, addPhotos, v
     // The last try took the account out (Meta refused it for the app): say that, not "connect one". LinkedIn with no
     // account at all is posted by hand, so here it has one that stopped working.
     const reconnect = data.attempts[0]?.code === RECONNECT || req.provider === "LINKEDIN";
+    // LinkedIn can't always be connected: Connections says whether it can, so the link doesn't promise it.
     return (
       <p className="text-sm">
         {reconnect ? `${approving ? "" : "Approved. "}The ${name} account needs reconnecting before this can publish.` : approving ? `Connect an account for ${name} to publish it.` : `Approved. Connect an account for ${name} to publish it.`}{" "}
-        <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">{reconnect ? "Reconnect" : "Open Connections"}</Link>
+        <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">{reconnect && req.provider !== "LINKEDIN" ? "Reconnect" : "Open Connections"}</Link>
       </p>
     );
   }
@@ -1472,7 +1473,7 @@ function History({ url, fmt, data, removals, canPublish, onSettle, onAct, onMake
               {a.error && a.status !== "PUBLISHED" && <span className="text-muted-foreground">{a.error}</span>}
               {/* The latest try only: an older one's account may have been reconnected since. */}
               {a.code === RECONNECT && a.id === data.attempts[0]?.id && (
-                <Link href={CONNECTIONS_PAGE} className="w-fit font-medium underline underline-offset-2">Reconnect</Link>
+                <Link href={CONNECTIONS_PAGE} className="w-fit font-medium underline underline-offset-2">{a.provider === "LINKEDIN" ? "Open Connections" : "Reconnect"}</Link>
               )}
               {overdue && <span className="text-muted-foreground">Overdue: waiting for the job runner to post it.</span>}
               {!canPublish && a.status === "PENDING_VERIFY" && <span className="text-muted-foreground">Waiting for someone who can publish to confirm whether it posted.</span>}

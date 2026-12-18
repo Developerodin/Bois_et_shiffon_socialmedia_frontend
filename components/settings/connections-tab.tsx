@@ -114,6 +114,8 @@ export const groupOf = (provider: string): Group => (GROUP as Record<string, Gro
 
 /** LinkedIn while the server can't connect it: never hidden, its row says so (owner, 2026-12-18). It opens by itself. */
 const notYet = (p: { provider: string; configured: boolean }) => p.provider === "LINKEDIN" && !p.configured;
+/** The same with a Page already there: nobody is told to post by hand what goes out by itself. */
+const LINKEDIN_PAGES_STAY = "Connecting isn't available right now. Connected Pages keep working; one that needs reconnecting has to wait until connecting is available.";
 
 /**
  * A group's providers in the order shown: those with accounts, then those set up on the server but not connected.
@@ -350,7 +352,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                 <div className="min-w-0">
                   <p className="text-card-title">{p.label}</p>
                   <p className="mt-1 text-body text-muted-foreground">
-                    {notYet(p) ? LINKEDIN_NOT_YET : PURPOSE[p.provider]}
+                    {notYet(p) ? (accounts.length ? LINKEDIN_PAGES_STAY : LINKEDIN_NOT_YET) : PURPOSE[p.provider]}
                     {agents && !notYet(p) ? ` Used by ${agents}.` : ""}
                   </p>
                 </div>
@@ -438,7 +440,8 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                   </FixProblem>
                 ) : c.status !== "ACTIVE" && (
                   <p className="basis-full text-xs text-muted-foreground">
-                    {c.lastError ?? "This account's access stopped working."}
+                    {/* The stored words may say to press Reconnect, which isn't there. */}
+                    {(notYet(p) ? null : c.lastError) ?? "This account's access stopped working."}
                     {c.provider === "SHOPIFY" || c.provider === "META_ADS" || c.provider === "GOOGLE_ADS" || notYet(p) ? "" : " Posts to it fail until you press Reconnect."}
                   </p>
                 )}
