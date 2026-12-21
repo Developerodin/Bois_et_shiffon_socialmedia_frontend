@@ -72,6 +72,12 @@ export const presetRange = (days: number, end: string): DateRange => ({ from: ad
 /** The presets a source has every day of; 7 days always stays. `first`: its first day; not known (still loading, or that read failed) keeps them all. */
 export const heldPresets = (first: string | null | undefined, end: string): number[] => PRESETS.filter((n) => n === PRESETS[0] || !first || presetRange(n, end).from >= first);
 
+/** Everything held, offered in place of the presets left out: only when that is more than the longest one kept. */
+export function allHeld(first: string | null | undefined, end: string): DateRange | null {
+  const kept = heldPresets(first, end);
+  return first && kept.length < PRESETS.length && rangeDays({ from: first, to: end }) > kept[kept.length - 1] ? { from: first, to: end } : null;
+}
+
 /**
  * The part of `asked` a source holds: from its first day to `end`, the last one read; the last 7 days when it holds fewer, or nothing yet.
  * As asked when it holds all of it, none of it (the tab then says why there are no numbers), or its first day isn't known.

@@ -20,7 +20,7 @@ import { DateRangeSelector } from "@/components/social/analytics/date-range-sele
 import { ChannelReport, connected } from "@/components/social/analytics/analytics-view";
 import { useChannelConnections } from "@/components/social/channel-connection";
 import { channelById, type Range } from "@/lib/analytics-channels";
-import { brandApi, heldRange, PRESETS, presetEnd, presetRange, rangeDays, readRange, useReloadOnFocus, withRange, zoneToday, type DateRange } from "@/lib/data-api";
+import { allHeld, brandApi, heldRange, PRESETS, presetEnd, presetRange, rangeDays, readRange, useReloadOnFocus, withRange, zoneToday, type DateRange } from "@/lib/data-api";
 import { SEARCH_AI_SINCE, type DataSourcesDto } from "@/shared";
 import { navFor } from "@/lib/nav";
 import { adsThrough } from "@/lib/performance-summary";
@@ -145,9 +145,10 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
       // The choice itself is kept as made: a view that holds more shows all of it again.
       const range = heldRange(typeof picked === "number" ? presetRange(picked, end) : picked ?? readRange(new URLSearchParams({ from: initialRange.from ?? "", to: initialRange.to ?? "" }), end), first, end);
       const changeRange = (r: DateRange) => {
-        const days = rangeDays(r);
-        setPicked(r.to === end && PRESETS.some((n) => n === days) ? days : r);
-        window.history.replaceState(null, "", withRange(window.location.href, r));
+        // Everything held is kept as the longest preset, which each view cuts to its own days (heldRange).
+        const days = r.to !== end ? undefined : r.from === allHeld(first, end)?.from ? PRESETS[PRESETS.length - 1] : PRESETS.find((n) => n === rangeDays(r));
+        setPicked(days ?? r);
+        window.history.replaceState(null, "", withRange(window.location.href, days ? presetRange(days, end) : r));
       };
       rangeLine = rangeLabel(range);
       filter = <DateRangeFilter range={range} end={end} first={first} onChange={changeRange} className="@min-[42rem]:justify-end" />;

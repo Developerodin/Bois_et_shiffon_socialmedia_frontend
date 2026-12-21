@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { Bar } from "@/components/ui/skeleton";
-import { addDays, heldPresets, PRESETS, presetRange, rangeDays, type DateRange } from "@/lib/data-api";
+import { addDays, allHeld, heldPresets, PRESETS, presetRange, rangeDays, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
 import { SEARCH_RANGE_MAX_DAYS } from "@/shared";
 
@@ -26,6 +26,7 @@ function customProblem(from: string, to: string, end: string, first?: string | n
   return "";
 }
 
+const LONGEST = PRESETS[PRESETS.length - 1];
 const CUSTOM = { value: "custom", label: "Custom" };
 const presetChoices = (days: readonly number[]) => days.map((n) => ({ value: String(n), label: n === 365 ? "12 months" : `${n} days` }));
 const CHOICES = [...presetChoices(PRESETS), CUSTOM];
@@ -43,9 +44,9 @@ export function DateRangeBars({ className }: { className?: string }) {
 /** The shared filter: the last 7, 28 or 90 days or 12 months ending on `end` (presetEnd), or Custom: any days up to `end`, at most 366. `first`: the first day the source holds; presets that start before it give way to one for everything held, and Custom starts there. Not known: every preset. `className`: how its rows sit (justify-end). */
 export function DateRangeFilter({ range, end, first, onChange, className }: { range: DateRange; end: string; first?: string | null; onChange: (r: DateRange) => void; className?: string }) {
   const presets = heldPresets(first, end);
-  // Everything held, in place of the presets left out: only when it is more than the longest one kept.
-  const all = first && presets.length < PRESETS.length && rangeDays({ from: first, to: end }) > presets[presets.length - 1] ? { from: first, to: end } : null;
-  const picked = range.to !== end ? null : all && range.from === all.from ? "all" : presets.find((n) => n === rangeDays(range));
+  // It stands in for the longest preset and shares its value, so the choice keeps keyboard focus when one becomes the other.
+  const all = allHeld(first, end);
+  const picked = range.to !== end ? null : all && range.from === all.from ? LONGEST : presets.find((n) => n === rangeDays(range));
   const [editing, setEditing] = useState(false);
   const [from, setFrom] = useState(range.from);
   const [to, setTo] = useState(range.to);
@@ -60,7 +61,7 @@ export function DateRangeFilter({ range, end, first, onChange, className }: { ra
       return;
     }
     setEditing(false);
-    onChange(v === "all" && all ? all : presetRange(Number(v), end));
+    onChange(all && v === String(LONGEST) ? all : presetRange(Number(v), end));
   };
   const apply = (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,7 +80,7 @@ export function DateRangeFilter({ range, end, first, onChange, className }: { ra
           scrollable
           value={custom ? "custom" : String(picked)}
           onChange={choose}
-          options={[...presetChoices(presets), ...(all ? [{ value: "all", label: `Since ${dayText(all.from)}` }] : []), CUSTOM]}
+          options={[...presetChoices(presets), ...(all ? [{ value: String(LONGEST), label: `Since ${dayText(all.from)}` }] : []), CUSTOM]}
         />
         <span className="text-sm text-muted-foreground">{rangeLabel(range)}</span>
       </div>

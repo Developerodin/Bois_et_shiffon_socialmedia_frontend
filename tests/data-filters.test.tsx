@@ -49,6 +49,10 @@ describe("what a source holds", () => {
     expect(heldRange({ from: "2026-12-01", to: "2026-12-20" }, AI_FIRST, END)).toEqual({ from: "2026-12-01", to: END });
   });
 
+  it("falls to 7 days when it holds nothing yet: its first day is after the last one read", () => {
+    expect(heldRange(presetRange(28, END), "2026-12-19", END)).toEqual(presetRange(7, END));
+  });
+
   it("falls to 7 days when it holds less than that", () => {
     expect(heldRange(presetRange(28, END), "2026-12-16", END)).toEqual(presetRange(7, END));
     expect(heldRange(presetRange(7, END), "2026-12-16", END)).toEqual(presetRange(7, END));
@@ -99,10 +103,37 @@ describe("DateRangeFilter with a first day", () => {
     fireEvent.click(screen.getByLabelText("Custom"));
     expect(screen.getByLabelText("From")).toHaveProperty("min", AI_FIRST);
     expect(screen.getByLabelText("To")).toHaveProperty("max", END);
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "" } });
+    expect(screen.getByLabelText("To")).toHaveProperty("min", AI_FIRST);
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-05-01" } });
     expect(screen.getByRole("status").textContent).toMatch(/^The first day can be .*May.* at the earliest\.$/);
     expect(screen.getByRole("button", { name: "Apply" })).toHaveProperty("disabled", true);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps keyboard focus on the choice when 12 months becomes everything held", () => {
+    const filter = (range: DateRange, first?: string) => <DateRangeFilter range={range} end={END} first={first} onChange={() => {}} />;
+    const { rerender } = render(filter(YEAR));
+    screen.getByLabelText("12 months").focus();
+    rerender(filter({ from: AI_FIRST, to: END }, AI_FIRST));
+    expect(document.activeElement).toBe(screen.getByLabelText("Since 18 May 2026"));
+  });
+
+  it("keeps the chosen one in view on a phone, also when a label beside it gets longer", () => {
+    let left = 300;
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const [l, w] = this.tagName === "LABEL" ? [left, 80] : [0, 340];
+      return { left: l, right: l + w, width: w, top: 0, bottom: 0, height: 0, x: l, y: 0, toJSON() {} };
+    });
+    const days = { from: "2026-11-01", to: "2026-11-20" };
+    const { rerender } = render(<DateRangeFilter range={days} end={END} onChange={() => {}} />);
+    const row = screen.getByRole("group", { name: "Date range" });
+    expect(row.scrollLeft).toBe(170);
+    row.scrollLeft = 0;
+    left = 320;
+    rerender(<DateRangeFilter range={days} end={END} first={AI_FIRST} onChange={() => {}} />);
+    expect(row.scrollLeft).toBe(190);
+    rect.mockRestore();
   });
 });
 
@@ -111,7 +142,10 @@ describe("the pages", () => {
   let summary: (from: string, to: string) => Response | Promise<Response>;
   let synced: unknown;
   let siteFirst: string | null;
+  let lastDay: string;
   beforeEach(() => {
+    lastDay = END;
+    window.history.replaceState(null, "", "/performance");
     asked = [];
     siteFirst = "2025-03-27";
     synced = {};
@@ -119,12 +153,12 @@ describe("the pages", () => {
     vi.useFakeTimers({ now: new Date("2026-12-21T10:00:00Z"), toFake: ["Date"] });
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    const source = (kind: string) => ({ id: kind, kind, label: null, status: "ACTIVE", sync: null, syncedThrough: END, reportsInZone: null, lastResult: null });
+    const source = (kind: string) => ({ id: kind, kind, label: null, status: "ACTIVE", sync: null, syncedThrough: lastDay, reportsInZone: null, lastResult: null, ...(kind === "SHOPIFY_ORDERS" && { history: { allOrders: false, visibleSince: "2026-10-22T09:00:00.000Z", through: null, loading: false } }) });
     vi.stubGlobal("fetch", vi.fn(async (path: string) => {
       const url = new URL(path, "http://x");
       const [from, to] = [url.searchParams.get("from")!, url.searchParams.get("to")!];
       if (from) asked.push(`${url.pathname.split("/").slice(-2).join("/")} ${from} ${to}`);
-      if (path.includes("/data-sources")) return json({ sources: ["SEARCH_CONSOLE", "META_ADS", "GOOGLE_ADS"].map(source), timeZone: "UTC" });
+      if (path.includes("/data-sources")) return json({ sources: ["SEARCH_CONSOLE", "META_ADS", "GOOGLE_ADS", "SHOPIFY_ORDERS"].map(source), timeZone: "UTC" });
       if (path.includes("/search/summary")) return summary(from, to);
       if (path.includes("/search/pages")) return json({ pages: [], nextCursor: null });
       if (path.includes("/search/queries")) return json({ queries: [], nextCursor: null, coverage: { clicks: null }, since: null });
@@ -148,7 +182,7 @@ describe("the pages", () => {
   };
   const open = (tab: ReportView, range: Partial<DateRange> = {}) => {
     at.query = `tab=${tab}`;
-    const tabs: ReportView[] = tab.includes("ads") ? ["google-ads", "ads"] : ["reports", "website", "search", "ai"];
+    const tabs: ReportView[] = tab.includes("ads") ? ["google-ads", "ads"] : ["reports", "website", "search", "ai", "sales"];
     const page = () => <PerformanceTabs page={tab.includes("ads") ? "ads" : "growth"} workspaceId="w" brandId="b" brandName={null} tabs={tabs} initialRange={range} canManage={false} canSeeConnections={false} canMakeTasks={false} canWriteArticles={false} />;
     const { rerender } = render(page());
     return (next: ReportView) => { at.query = `tab=${next}`; rerender(page()); };
@@ -172,6 +206,90 @@ describe("the pages", () => {
     expect(chosen()).toBe("Since 18 May 2026");
     go("website");
     expect(chosen()).toBe("12 months");
+  });
+
+  it("everything held, picked on AI, is 12 months where that is held, also after a reload", async () => {
+    const go = open("ai");
+    await filter();
+    fireEvent.click(screen.getByLabelText("Since 18 May 2026"));
+    expect(chosen()).toBe("Since 18 May 2026");
+    go("website");
+    expect(chosen()).toBe("12 months");
+    go("ai");
+    expect(chosen()).toBe("Since 18 May 2026");
+    const q = new URLSearchParams(window.location.search);
+    cleanup();
+    const again = open("ai", { from: q.get("from")!, to: q.get("to")! });
+    await filter();
+    expect(chosen()).toBe("Since 18 May 2026");
+    summary = search("2025-08-01");
+    again("search");
+    expect(chosen()).toBe("12 months");
+  });
+
+  it("everything held stays picked when older days arrive and the last day moves", async () => {
+    let first = "2026-08-27";
+    summary = (from, to) => search(first)(from, to);
+    const go = open("search");
+    fireEvent.click(await screen.findByLabelText("Since 27 Aug 2026"));
+    go("ai");
+    first = "2026-06-01";
+    lastDay = "2026-12-19";
+    window.dispatchEvent(new Event("focus"));
+    vi.setSystemTime(new Date("2026-12-21T10:05:00Z"));
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(document.body.textContent).toContain(rangeLabel({ from: AI_FIRST, to: lastDay })));
+    go("search");
+    await waitFor(() => expect(chosen()).toBe("Since 1 Jun 2026"));
+  });
+
+  const custom = async (from: string, to = END) => {
+    fireEvent.click(screen.getByLabelText("Custom"));
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: to } });
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: from } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  };
+
+  it("custom days that start on the first day stay those days", async () => {
+    const go = open("ai");
+    await filter();
+    await custom(AI_FIRST, "2026-06-30");
+    go("website");
+    expect(chosen()).toBe("Custom");
+    expect(document.body.textContent).toContain(rangeLabel({ from: AI_FIRST, to: "2026-06-30" }));
+  });
+
+  it("so do 366 of them, or fewer than 7, where everything held isn't a choice of its own", async () => {
+    let first = presetRange(366, END).from;
+    summary = (from, to) => search(first)(from, to);
+    open("search");
+    await screen.findByText(/per day$/);
+    await custom(first);
+    expect(document.body.textContent).toContain(rangeLabel({ from: first, to: END }));
+    cleanup();
+    first = "2026-12-16";
+    open("search");
+    await waitFor(() => expect(choices()).toEqual(["7 days", "Custom"]));
+    await custom(first);
+    expect(chosen()).toBe("Custom");
+    expect(document.body.textContent).toContain(rangeLabel({ from: first, to: END }));
+  });
+
+  it("Search's first day doesn't shorten Website", async () => {
+    siteFirst = null; // Website's own never comes to correct it
+    summary = search("2026-08-27");
+    const go = open("search", YEAR);
+    await waitFor(() => expect(chosen()).toBe("Since 27 Aug 2026"));
+    go("website");
+    await screen.findByText("Landing pages", { selector: "h2" });
+    expect(choices()).toEqual(["7 days", "28 days", "90 days", "12 months", "Custom"]);
+  });
+
+  it("Sales starts on the first day Shopify lets us read", async () => {
+    open("sales", presetRange(365, "2026-12-20"));
+    await filter();
+    expect(choices()).toEqual(["7 days", "28 days", "Since 22 Oct 2026", "Custom"]);
+    expect(chosen()).toBe("Since 22 Oct 2026");
   });
 
   it("Search shortens to the days held once it knows them, and the presets come back as history arrives", async () => {
