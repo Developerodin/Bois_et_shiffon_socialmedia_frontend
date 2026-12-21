@@ -1,7 +1,7 @@
 import { rangeQuery } from "@/lib/data-api";
 import { knownProblem } from "@/lib/known-problem";
 import { timeAgo } from "@/lib/time";
-import { AD_SOURCE_KINDS, type AdsSummaryDto, type DataSourceDto, type DataSyncReason, type SalesCurrency, type SalesSummaryDto } from "@/shared";
+import { AD_PLATFORM_OF, AD_PLATFORMS, AD_SOURCE_KINDS, type AdBudgetPlatform, type AdsSummaryDto, type DataSourceDto, type DataSyncReason, type SalesCurrency, type SalesSummaryDto } from "@/shared";
 
 /**
  * The Overview's performance figures, decided without rendering. Each source is in one of four states, and only the
@@ -100,11 +100,28 @@ function stateOf<T>(sources: DataSourceDto[], items: T[] | null, now: number): S
 /** Every ad account the Overview's tile sums (Meta and Google Ads; the server lists Google's only while it is on). */
 export const adSourcesOf = (sources: DataSourceDto[]) => sources.filter((s) => (AD_SOURCE_KINDS as readonly string[]).includes(s.kind));
 
-/**
- * The last day every one of these ad accounts has synced, where their ranges end (null: none has yet). One in its first
- * sync doesn't count.
- */
+/** The last day every one of these ad accounts has synced, where their ranges end (null: none has yet). One without a day read doesn't count. */
 export const adsThrough = (sources: DataSourceDto[]) => sources.flatMap((s) => (s.status !== "OFF" && s.syncedThrough ? [s.syncedThrough] : [])).sort()[0] ?? null;
+
+/**
+ * What the Overview's ad figures count, as Meta and Google Ads are added up there: the days to the last one both have.
+ * An account in its first sync (read oldest first, so months back for a while) is left out beside one read in full, and
+ * `note` says so. A disconnected account's sync has stopped for good: its last day only decides when there is no other.
+ * `platform`: the only one to ask for; null for all.
+ */
+export function adsCounted(sources: DataSourceDto[]): { through: string | null; platform: AdBudgetPlatform | null; note: string | null } {
+  const on = live(sources);
+  const reading = on.filter((s) => s.firstSync || !s.syncedThrough);
+  const full = on.filter((s) => !reading.includes(s));
+  const platforms = (list: DataSourceDto[]) => [...new Set(list.map((s) => AD_PLATFORM_OF[s.kind as keyof typeof AD_PLATFORM_OF]))];
+  const left = platforms(reading).filter((p) => !platforms(full).includes(p)).map((p) => AD_PLATFORMS[p].label);
+  const counted = full.length ? full : reading;
+  return {
+    through: adsThrough(counted.filter((s) => !s.disconnected)) ?? adsThrough(counted),
+    platform: full.length && left.length ? platforms(full)[0] : null,
+    note: left.length ? `${left.join(" and ")} ${left.length > 1 ? "are" : "is"} still being read${full.length ? ", so it isn't counted yet" : ""}` : null,
+  };
+}
 
 /** The report views those figures come from: one per platform with an ad account in use; Meta's, to choose one, with none. */
 export function adLinks(sources: DataSourceDto[]): { label: string; tab: "ads" | "google-ads" }[] {
