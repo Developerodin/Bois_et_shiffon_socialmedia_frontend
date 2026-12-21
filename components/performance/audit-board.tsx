@@ -53,6 +53,14 @@ export function speedNote(metrics: Record<string, unknown>) {
   const ps = metrics.pageSpeed as PageSpeed | null | undefined;
   return ps?.performance == null && ps?.seo == null ? ", doesn't include PageSpeed" : "";
 }
+export const questionsOf = (metrics: Record<string, unknown> | undefined) => (metrics?.questions ?? []) as Question[];
+/** The share of questions that got the brand named unprompted; null when it wasn't measured. */
+export function visibilityOf(metrics: Record<string, unknown> | undefined): number | null {
+  const questions = questionsOf(metrics);
+  // An older report stored 0 when every question named the brand, though nothing was measured.
+  if (questions.length && questions.every((q) => q.branded || q.failed)) return null;
+  return (metrics?.visibility as number | null | undefined) ?? null;
+}
 const SEVERITY_LABEL: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 const TONE: Record<Severity, "bad" | "warn" | "muted"> = { critical: "bad", high: "bad", medium: "warn", low: "muted" };
 const scoreTone = (n: number) => (n >= 80 ? "text-success" : n >= 50 ? "text-warning" : "text-destructive");
@@ -71,6 +79,37 @@ export function Score({ label, value, big, tone }: { label: string; value: numbe
 
 /** The small line under the figures that says why one is missing or bad. */
 const Reason = ({ children }: { children: ReactNode }) => <p className="text-xs text-muted-foreground">{children}</p>;
+
+export function ReportNotes({ metrics }: { metrics: Record<string, unknown> }) {
+  return Object.entries(NOTES).map(([flag, note]) => (metrics[flag] ? <p key={flag} className="text-sm text-muted-foreground">{note}</p> : null));
+}
+
+/** Why PageSpeed, or one of its scores, is missing from an SEO report. */
+export function SpeedReason({ metrics }: { metrics: Record<string, unknown> }) {
+  const ps = metrics.pageSpeed as PageSpeed | null | undefined;
+  if (!ps) {
+    // Only reports from scoring version 2 on store a reason written for people.
+    const error = Number(metrics.scoringVersion) >= 2 && metrics.pageSpeedError;
+    return <Reason>PageSpeed wasn&apos;t measured this time.{error ? ` ${error}` : ""}</Reason>;
+  }
+  const missing = PAGE_SPEED.filter(([key]) => ps[key] == null).map(([, label]) => label);
+  return missing.length ? <Reason>PageSpeed gave no score for: {missing.join(", ")}.</Reason> : null;
+}
+
+export function QuestionList({ questions, className }: { questions: Question[]; className?: string }) {
+  return (
+    <ul className={cn("flex flex-col gap-1.5", className)}>
+      {questions.map((q) => (
+        <li key={q.question} className="flex items-start gap-2">
+          <StatusBadge tone={q.failed || q.branded ? "muted" : q.mentioned ? "good" : "warn"}>
+            {q.failed ? "No answer" : q.branded ? "Names brand" : q.mentioned ? "Mentioned" : "Not yet"}
+          </StatusBadge>
+          <span>{q.question}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /**
  * `action`: beside each finding's row (Make a task); it drops under the row on a narrow screen. Closed rows show the
@@ -252,7 +291,7 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
       {report ? (
         <>
           <p className="text-sm leading-relaxed">{report.summary}</p>
-          {Object.entries(NOTES).map(([flag, note]) => (report.metrics[flag] ? <p key={flag} className="text-sm text-muted-foreground">{note}</p> : null))}
+          <ReportNotes metrics={report.metrics} />
           {children}
           <Findings
             findings={report.findings}
@@ -327,13 +366,9 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
   else {
     const { seo, geo } = state.data;
     const ps = seo?.metrics.pageSpeed as PageSpeed | null | undefined;
-    const noSpeed = ps ? PAGE_SPEED.filter(([key]) => ps[key] == null).map(([, label]) => label) : [];
-    // Only reports from scoring version 2 on store a reason written for people.
-    const psError = Number(seo?.metrics.scoringVersion) >= 2 ? (seo?.metrics.pageSpeedError as string | null | undefined) : null;
-    const questions = (geo?.metrics.questions ?? []) as Question[];
+    const questions = questionsOf(geo?.metrics);
     const answered = questions.filter((q) => !q.failed);
-    // An older report stored 0 when every question named the brand, though nothing was measured.
-    const visibility = questions.length && answered.every((q) => q.branded) ? null : (geo?.metrics.visibility as number | null | undefined);
+    const visibility = visibilityOf(geo?.metrics);
     // Reports before scoring version 2 call these search crawlers too: ClaudeBot only collects training data.
     const allCrawlers = (geo?.metrics.crawlers ?? []) as Crawler[];
     const forPerson = (c: Crawler) => c.purpose === "user" || c.ua === "ChatGPT-User" || c.ua === "Claude-User";
@@ -348,8 +383,7 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
             <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
               {PAGE_SPEED.map(([key, label]) => <Score key={key} label={label} value={ps?.[key]} />)}
             </div>
-            {!ps && <Reason>PageSpeed wasn&apos;t measured this time.{psError ? ` ${psError}` : ""}</Reason>}
-            {noSpeed.length > 0 && <Reason>PageSpeed gave no score for: {noSpeed.join(", ")}.</Reason>}
+            {seo && <SpeedReason metrics={seo.metrics} />}
           </div>
         </Panel>
         <Panel {...REPORTS.geo} report={geo} agent="GEO" exportUrl={`${reportsUrl}/export?kind=GEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} history={canSeeHistory} zones={zones} onStale={reload}>
@@ -371,16 +405,7 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
                     <ChevronRight className="size-4 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
                     Questions asked: {answered.length < questions.length ? `${answered.length} of ${questions.length} answered, ` : ""}mentioned in {answered.filter((q) => q.mentioned).length} of {answered.length}
                   </summary>
-                  <ul className="mt-2 flex flex-col gap-1.5">
-                    {questions.map((q) => (
-                      <li key={q.question} className="flex items-start gap-2">
-                        <StatusBadge tone={q.failed || q.branded ? "muted" : q.mentioned ? "good" : "warn"}>
-                          {q.failed ? "No answer" : q.branded ? "Names brand" : q.mentioned ? "Mentioned" : "Not yet"}
-                        </StatusBadge>
-                        <span>{q.question}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <QuestionList questions={questions} className="mt-2" />
                 </details>
               )}
               {competitors.length > 0 && (
