@@ -9,12 +9,14 @@ import { cn } from "@/lib/utils";
  * keys move and the group is one tab stop. The pill glides to the chosen segment (useIndicator); until it is placed (the
  * server's HTML, a group still hidden) the chosen segment draws it itself.
  */
-export function SegmentedRadios<T extends string>({ label, name, value, onChange, options, size = "default", variant = "accent", scrollable = false, disabled }: {
+export function SegmentedRadios<T extends string>({ label, name, value, onChange, onReselect, options, size = "default", variant = "accent", scrollable = false, disabled }: {
   /** The group's name for screen readers (the pills say the rest). */
   label: string;
   name: string;
   value: T;
   onChange: (v: T) => void;
+  /** The chosen one pressed again, which a radio says nothing about: for a choice that opens something. */
+  onReselect?: (v: T) => void;
   /** `count` shows after the label: "Uploads (3)". `icon` shows before it (a channel's mark). */
   options: readonly { value: T; label: ReactNode; count?: number; icon?: ComponentType<{ className?: string }> }[];
   /** "sm": as tall as a small Button (32 px), for a toolbar beside one; 44 px on touch screens. */
@@ -74,7 +76,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
             size === "sm" ? "whitespace-nowrap px-3 py-1 text-xs" : "px-4 py-1.5 text-sm",
           )}
         >
-          <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="peer sr-only" />
+          <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} onClick={onReselect && value === o.value ? () => onReselect(o.value) : undefined} className="peer sr-only" />
           {o.icon && <o.icon aria-hidden className="mr-1.5 inline size-3.5 shrink-0 align-[-2px]" />}
           {o.label}
           {o.count === undefined ? null : ` (${o.count})`}

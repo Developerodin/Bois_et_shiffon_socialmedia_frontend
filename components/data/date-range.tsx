@@ -80,6 +80,7 @@ export function DateRangeFilter({ range, end, first, sinceFirst = true, onChange
           scrollable
           value={custom ? "custom" : String(picked)}
           onChange={choose}
+          onReselect={(v) => { if (v === "custom" && !editing) choose(v); }}
           options={[...presetChoices(presets), ...(all ? [{ value: String(LONGEST), label: `Since ${dayText(all.from)}` }] : []), CUSTOM]}
         />
         <span className="text-sm text-muted-foreground">{rangeLabel(range)}</span>

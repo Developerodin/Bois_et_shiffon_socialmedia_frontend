@@ -111,6 +111,17 @@ describe("DateRangeFilter with a first day", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("Custom pressed again opens its dates to change them, and doesn't undo what is being typed", () => {
+    const onChange = show({ from: "2026-10-01", to: "2026-10-20" }, AI_FIRST);
+    expect(screen.queryByLabelText("From")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Custom"));
+    expect(screen.getByLabelText("From")).toHaveProperty("value", "2026-10-01");
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-10-05" } });
+    fireEvent.click(screen.getByLabelText("Custom"));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ from: "2026-10-05", to: "2026-10-20" });
+  });
+
   it("keeps keyboard focus on the choice when 12 months becomes everything held", () => {
     const filter = (range: DateRange, first?: string) => <DateRangeFilter range={range} end={END} first={first} onChange={() => {}} />;
     const { rerender } = render(filter(YEAR));
