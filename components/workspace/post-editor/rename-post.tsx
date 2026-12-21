@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { LoaderCircle, Pencil } from "lucide-react";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
@@ -17,30 +17,36 @@ import { renameRefusal } from "@/shared";
  */
 export function RenamePost({ base, item, onRenamed }: { base: string; item: ContentItem; onRenamed: (title: string) => void }) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
+  // As typed; null: the post's own name, also when a save still on its way changes it.
+  const [typed, setTyped] = useState<string | null>(null);
+  const name = typed ?? item.title;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Which opening of the dialog this is: an answer to a save sent from an earlier one leaves this one as it is.
+  const opening = useRef(0);
   const refusal = renameRefusal(item, item.latest?.body);
 
   function toggle(next: boolean) {
+    opening.current++;
     setOpen(next);
-    setName(item.title);
+    setTyped(null);
     setError(null);
   }
 
   async function save(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    const mine = opening.current;
     setBusy(true);
     setError(null);
     try {
       const { title } = await request<{ title: string }>(`${base}/content/${encodeURIComponent(item.id)}`, { method: "POST", body: JSON.stringify({ action: "rename", from: item.title, title: name }) });
       onRenamed(title);
-      setOpen(false);
+      if (opening.current === mine) setOpen(false);
       // Every list of this business may show the name: read again, the ones not on screen when next opened.
       refetchShared(`${base}/`, true);
     } catch (err) {
-      setError(errorMessage(err));
+      if (opening.current === mine) setError(errorMessage(err));
       // Someone else's name is the one to replace now.
       if (err instanceof ApiError && err.code === "name.stale") onRenamed((err.data as { name: string }).name);
     } finally {
@@ -64,7 +70,7 @@ export function RenamePost({ base, item, onRenamed }: { base: string; item: Cont
           <form onSubmit={save} className="flex flex-col gap-4">
             <Field label="Name" error={error && <span role="alert">{error}</span>}>
               {({ id, describedBy, invalid }) => (
-                <Input id={id} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} aria-describedby={describedBy} aria-invalid={invalid} autoComplete="off" className="h-11" />
+                <Input id={id} value={name} onChange={(e) => setTyped(e.target.value)} onFocus={(e) => e.target.select()} aria-describedby={describedBy} aria-invalid={invalid} autoComplete="off" className="h-11" />
               )}
             </Field>
             <div className="flex gap-2">

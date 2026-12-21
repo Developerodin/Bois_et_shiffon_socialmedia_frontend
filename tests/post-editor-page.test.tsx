@@ -190,6 +190,38 @@ describe("the post's name", () => {
     expect(previews).toHaveLength(2);
   });
 
+  it("closed during a slow save and opened again: that save changes the name, and what is typed now stays", async () => {
+    await open();
+    let answer!: (v: unknown) => void;
+    saveAnswer = () => new Promise((ok) => (answer = ok));
+    await rename("Elm table");
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(pencil());
+    fireEvent.change(field(), { target: { value: "Ash table" } });
+    answer({ title: "Elm table" });
+    await flush();
+    expect(field().value).toBe("Ash table");
+    expect(screen.getByText("Edit: Elm table")).toBeTruthy();
+    saveAnswer = async () => ({ title: "Ash table" });
+    fireEvent.submit(field().form!);
+    await flush();
+    expect(saves[1]).toMatchObject({ from: "Elm table", title: "Ash table" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a slow save that fails after its dialog was closed says nothing in the next one", async () => {
+    await open();
+    let refuse!: (e: unknown) => void;
+    saveAnswer = () => new Promise((_, no) => (refuse = no));
+    await rename("Elm table");
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(pencil());
+    refuse(new ApiError(500, "The server had a problem."));
+    await flush();
+    expect(within(dialog()).queryByRole("alert")).toBeNull();
+    expect(field().value).toBe("Oak table");
+  });
+
   it("a pin that goes out with its name as the title: the reason instead of a field", async () => {
     post = item({ channel: "PINTEREST_PIN" }, { hook: "" });
     await open();
