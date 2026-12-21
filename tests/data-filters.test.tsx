@@ -111,15 +111,13 @@ describe("DateRangeFilter with a first day", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("Custom goes back to the first day held, at most 366 days at a time", () => {
+  it("Custom takes every day held at once, more than a year of them", () => {
     const onChange = show(presetRange(28, END), "2025-03-27");
     fireEvent.click(screen.getByLabelText("Custom"));
     expect(screen.getByLabelText("From")).toHaveProperty("min", "2025-03-27");
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2025-03-27" } });
-    expect(screen.getByRole("status").textContent).toMatch(/^Pick at most 366 days: with this first day, the last can be .*Mar.*2026.*\.$/);
-    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-03-27" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    expect(onChange).toHaveBeenCalledWith({ from: "2025-03-27", to: "2026-03-27" });
+    expect(onChange).toHaveBeenCalledWith({ from: "2025-03-27", to: END });
   });
 
   it("Custom pressed again opens its dates to change them, and doesn't undo what is being typed", () => {
@@ -301,6 +299,29 @@ describe("the pages", () => {
     go("website");
     expect(chosen()).toBe("Custom");
     expect(document.body.textContent).toContain(rangeLabel({ from: AI_FIRST, to: "2026-06-30" }));
+  });
+
+  it("21 months of Website in Custom are asked for in one go, and stay after another tab and a reload", async () => {
+    const days = { from: "2025-03-27", to: "2026-12-20" };
+    const go = open("website");
+    await filter();
+    await custom(days.from, days.to);
+    const holds = async () => {
+      expect(chosen()).toBe("Custom");
+      expect(document.body.textContent).toContain(rangeLabel(days));
+      await waitFor(() => expect(asked).toContain(`google/analytics ${days.from} ${days.to}`));
+    };
+    await holds();
+    go("ai");
+    expect(document.body.textContent).toContain(rangeLabel({ from: AI_FIRST, to: END }));
+    go("website");
+    await holds();
+    const q = new URLSearchParams(window.location.search);
+    cleanup();
+    asked = [];
+    open("website", { from: q.get("from")!, to: q.get("to")! });
+    await filter();
+    await holds();
   });
 
   it("so do 366 of them, or fewer than 7, where everything held isn't a choice of its own", async () => {

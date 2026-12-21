@@ -8,7 +8,7 @@ import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { Bar } from "@/components/ui/skeleton";
 import { addDays, allHeld, heldPresets, PRESETS, presetRange, rangeDays, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
-import { SEARCH_RANGE_MAX_DAYS } from "@/shared";
+import { REPORT_MAX_DAYS } from "@/shared";
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 /** "3 – 30 Nov 2026": the range's own days, not shifted into the viewer's zone. */
@@ -22,7 +22,7 @@ function customProblem(from: string, to: string, end: string, first?: string | n
   if (first && from < first) return `The first day can be ${dayText(first)} at the earliest.`;
   if (from > to) return "The first day must come before the last.";
   if (to > end) return `The last day can be ${dayText(end)} at the latest.`;
-  if (rangeDays({ from, to }) > SEARCH_RANGE_MAX_DAYS) return `Pick at most ${SEARCH_RANGE_MAX_DAYS} days: with this first day, the last can be ${dayText(addDays(from, SEARCH_RANGE_MAX_DAYS - 1))}.`;
+  if (rangeDays({ from, to }) > REPORT_MAX_DAYS) return `Pick at most ${REPORT_MAX_DAYS} days: with this first day, the last can be ${dayText(addDays(from, REPORT_MAX_DAYS - 1))}.`;
   return "";
 }
 
@@ -41,7 +41,7 @@ export function DateRangeBars({ className }: { className?: string }) {
   );
 }
 
-/** The shared filter: the last 7, 28 or 90 days or 12 months ending on `end` (presetEnd), or Custom: any days up to `end`, at most 366. `first`: the first day the source holds; presets that start before it give way to one for everything held, and Custom starts there. Not known: every preset. `sinceFirst` false: no choice for everything held, those days are picked in Custom. `className`: how its rows sit (justify-end). */
+/** The shared filter: the last 7, 28 or 90 days or 12 months ending on `end` (presetEnd), or Custom: any days up to `end`, at most REPORT_MAX_DAYS. `first`: the first day the source holds; presets that start before it give way to one for everything held, and Custom starts there. Not known: every preset. `sinceFirst` false: no choice for everything held, those days are picked in Custom. `className`: how its rows sit (justify-end). */
 export function DateRangeFilter({ range, end, first, sinceFirst = true, onChange, className }: { range: DateRange; end: string; first?: string | null; sinceFirst?: boolean; onChange: (r: DateRange) => void; className?: string }) {
   const presets = heldPresets(first, end);
   // It stands in for the longest preset and shares its value, so the choice keeps keyboard focus when one becomes the other.
@@ -89,7 +89,7 @@ export function DateRangeFilter({ range, end, first, sinceFirst = true, onChange
         <form onSubmit={apply} className={cn("flex flex-wrap items-end gap-3", className)} aria-label="Custom date range">
           <label className="flex flex-col gap-1 text-sm">
             From
-            <Input type="date" value={from} min={first || addDays(end, -365)} max={end} onChange={(e) => setFrom(e.target.value)} className="w-auto" />
+            <Input type="date" value={from} min={first || addDays(end, 1 - REPORT_MAX_DAYS)} max={end} onChange={(e) => setFrom(e.target.value)} className="w-auto" />
           </label>
           <label className="flex flex-col gap-1 text-sm">
             To

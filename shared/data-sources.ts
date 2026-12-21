@@ -198,8 +198,8 @@ export type SalesSummaryDto = {
 
 /** Google reports Search Console days in Pacific time; SearchDay keeps them as Google's days. */
 export const SEARCH_CONSOLE_ZONE = "America/Los_Angeles";
-/** The longest from..to a search read accepts, in days. */
-export const SEARCH_RANGE_MAX_DAYS = 366;
+/** The longest from..to the Growth reports and Ads reads accept, in days: ten years, more than any source holds. Only a bound on what a request can ask for. */
+export const REPORT_MAX_DAYS = 3_660;
 
 /** GET google/sites?connectionId: the Google account's verified sites, and the brand's chosen one while a working login reads it (this or another). */
 export type SearchSiteDto = { siteUrl: string; permissionLevel: string };
@@ -272,12 +272,14 @@ export const SEARCH_BRANDED_SINCE = "2026-02-21";
  * GET search/sources?from&to (Google's days): clicks read live from Search Console, kept an hour on the server.
  * `hasSite` false: no site chosen yet. `branded`: web search clicks split by Google itself, from `from` (later than
  * asked when the range starts before SEARCH_BRANDED_SINCE); null when Google doesn't split this site's searches.
- * `sources`: those with clicks, most first.
+ * `sources`: those with clicks, most first. `from`: the first day they are counted on, only when the range starts before
+ * what Google keeps.
  */
 export type SearchSourcesDto = {
   hasSite: boolean;
   branded: { branded: number; nonBranded: number; from: string } | null;
   sources: { type: SearchSourceType; clicks: number }[];
+  from?: string;
 };
 
 /** A page counts as branded (or not) when at least this share of its Google clicks is, out of at least BRANDED_MIN_CLICKS. */

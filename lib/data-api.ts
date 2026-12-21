@@ -1,7 +1,7 @@
 // The Performance data tabs' routes and shared helpers. The DTOs are in @/shared (data-sources.ts).
 
 import { useEffect, useRef } from "react";
-import { SEARCH_RANGE_MAX_DAYS, type DateRange } from "@/shared";
+import { REPORT_MAX_DAYS, type DateRange } from "@/shared";
 import { brandBase } from "@/lib/tasks-api";
 import { addDays } from "@/lib/zoned-time";
 
@@ -32,7 +32,7 @@ export function useReloadOnFocus(reload: () => void, state: { kind: string }, { 
 // ---- Date range: brand-local YYYY-MM-DD days carried in ?from&to ----
 
 export type { DateRange };
-/** 365 = "12 months" (the last 365 days); custom ranges go to SEARCH_RANGE_MAX_DAYS (366, a leap year's 12 months). */
+/** 365 = "12 months" (the last 365 days); custom ranges go to REPORT_MAX_DAYS. */
 export const PRESETS = [7, 28, 90, 365] as const;
 export const DEFAULT_DAYS = 28;
 
@@ -111,11 +111,11 @@ export function useFirstDay(first: string | null | undefined, onFirstDay: ((day:
 export const defaultRange = (timeZone: string | null | undefined, syncedThrough?: string | null, now = new Date()): DateRange =>
   presetRange(DEFAULT_DAYS, presetEnd(zoneToday(timeZone, now), syncedThrough));
 
-/** The range in the URL when it is real, in order and at most SEARCH_RANGE_MAX_DAYS (366) days; else the 28 days ending on `end`. */
+/** The range in the URL when it is real, in order and at most REPORT_MAX_DAYS days; else the 28 days ending on `end`. */
 export function readRange(params: URLSearchParams, end: string): DateRange {
   const from = params.get("from") ?? "";
   const to = params.get("to") ?? "";
-  const ok = DAY.test(from) && DAY.test(to) && !Number.isNaN(ms(from)) && !Number.isNaN(ms(to)) && from <= to && rangeDays({ from, to }) <= SEARCH_RANGE_MAX_DAYS;
+  const ok = DAY.test(from) && DAY.test(to) && !Number.isNaN(ms(from)) && !Number.isNaN(ms(to)) && from <= to && rangeDays({ from, to }) <= REPORT_MAX_DAYS;
   return ok ? { from, to } : presetRange(DEFAULT_DAYS, end);
 }
 
