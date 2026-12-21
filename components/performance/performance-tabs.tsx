@@ -142,16 +142,17 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
       const adKind = active === "ads" ? "META_ADS" : active === "google-ads" ? "GOOGLE_ADS" : null;
       const end = presetEnd(zoneToday(timeZone), adKind ? adsThrough(sources.filter((s) => s.kind === adKind)) : active === "search" || active === "ai" ? search?.reportedThrough ?? search?.syncedThrough : null);
       const first = active === "ai" ? SEARCH_AI_SINCE : active === "sales" ? source("SHOPIFY_ORDERS")?.history?.visibleSince?.slice(0, 10) : firstDays[active];
+      const sinceFirst = active !== "ai"; // the owner's choice (2026-12-21): AI offers up to 90 days until it holds 12 months, the rest is in Custom
       // The choice itself is kept as made: a view that holds more shows all of it again.
-      const range = heldRange(typeof picked === "number" ? presetRange(picked, end) : picked ?? readRange(new URLSearchParams({ from: initialRange.from ?? "", to: initialRange.to ?? "" }), end), first, end);
+      const range = heldRange(typeof picked === "number" ? presetRange(picked, end) : picked ?? readRange(new URLSearchParams({ from: initialRange.from ?? "", to: initialRange.to ?? "" }), end), first, end, sinceFirst);
       const changeRange = (r: DateRange) => {
         // Everything held is kept as the longest preset, which each view cuts to its own days (heldRange).
-        const days = r.to !== end ? undefined : r.from === allHeld(first, end)?.from ? PRESETS[PRESETS.length - 1] : PRESETS.find((n) => n === rangeDays(r));
+        const days = r.to !== end ? undefined : sinceFirst && r.from === allHeld(first, end)?.from ? PRESETS[PRESETS.length - 1] : PRESETS.find((n) => n === rangeDays(r));
         setPicked(days ?? r);
         window.history.replaceState(null, "", withRange(window.location.href, days ? presetRange(days, end) : r));
       };
       rangeLine = rangeLabel(range);
-      filter = <DateRangeFilter range={range} end={end} first={first} onChange={changeRange} className="@min-[42rem]:justify-end" />;
+      filter = <DateRangeFilter range={range} end={end} first={first} sinceFirst={sinceFirst} onChange={changeRange} className="@min-[42rem]:justify-end" />;
       const props = { workspaceId, brandId, canManage, onSourceChanged: reload, range };
       panel =
         active === "search" ? <SearchTab {...props} onFirstDay={onFirstDay} source={search} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />

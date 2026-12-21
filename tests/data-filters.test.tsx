@@ -189,13 +189,40 @@ describe("the pages", () => {
   };
   const filter = () => screen.findByRole("group", { name: "Date range" });
 
-  it("an old 12-month link on AI shows everything since Google's first day: choice, label and numbers", async () => {
+  it("an old 12-month link on AI shows 90 days while it holds less than a year: choice, label and numbers", async () => {
     open("ai", { from: "2025-12-21", to: "2026-12-20" });
     await filter();
-    expect(choices()).toEqual(["7 days", "28 days", "90 days", "Since 18 May 2026", "Custom"]);
-    expect(chosen()).toBe("Since 18 May 2026");
+    expect(choices()).toEqual(["7 days", "28 days", "90 days", "Custom"]);
+    expect(chosen()).toBe("90 days");
+    const days = presetRange(90, END);
+    expect(document.body.textContent).toContain(rangeLabel(days));
+    expect(asked.filter((a) => a.startsWith("search/ai"))).toEqual([`search/ai ${days.from} ${END}`]);
+  });
+
+  it("AI offers 12 months from the day it holds them all", async () => {
+    for (const [day, held] of [["2027-05-16", false], ["2027-05-17", true]] as const) {
+      lastDay = day;
+      vi.setSystemTime(new Date("2027-05-20T10:00:00Z"));
+      open("ai", presetRange(365, day));
+      await filter();
+      expect(choices()).toEqual(["7 days", "28 days", "90 days", ...(held ? ["12 months"] : []), "Custom"]);
+      expect(chosen()).toBe(held ? "12 months" : "90 days");
+      cleanup();
+    }
+  });
+
+  it("everything AI holds, picked in Custom, stays those days, also after a reload", async () => {
+    open("ai");
+    await filter();
+    await custom(AI_FIRST);
+    expect(chosen()).toBe("Custom");
+    expect(asked).toContain(`search/ai ${AI_FIRST} ${END}`);
+    const q = new URLSearchParams(window.location.search);
+    cleanup();
+    open("ai", { from: q.get("from")!, to: q.get("to")! });
+    await filter();
+    expect(chosen()).toBe("Custom");
     expect(document.body.textContent).toContain(rangeLabel({ from: AI_FIRST, to: END }));
-    expect(asked.filter((a) => a.startsWith("search/ai"))).toEqual([`search/ai ${AI_FIRST} ${END}`]);
   });
 
   it("12 months picked on Website is still picked after a look at AI", async () => {
@@ -203,28 +230,23 @@ describe("the pages", () => {
     await filter();
     fireEvent.click(screen.getByLabelText("12 months"));
     go("ai");
-    expect(chosen()).toBe("Since 18 May 2026");
+    expect(chosen()).toBe("90 days");
     go("website");
     expect(chosen()).toBe("12 months");
   });
 
-  it("everything held, picked on AI, is 12 months where that is held, also after a reload", async () => {
-    const go = open("ai");
-    await filter();
-    fireEvent.click(screen.getByLabelText("Since 18 May 2026"));
-    expect(chosen()).toBe("Since 18 May 2026");
+  it("everything held, picked on Search, is 12 months where that is held, also after a reload", async () => {
+    summary = search("2026-08-27");
+    const go = open("search");
+    fireEvent.click(await screen.findByLabelText("Since 27 Aug 2026"));
     go("website");
     expect(chosen()).toBe("12 months");
-    go("ai");
-    expect(chosen()).toBe("Since 18 May 2026");
+    go("search");
+    expect(chosen()).toBe("Since 27 Aug 2026");
     const q = new URLSearchParams(window.location.search);
     cleanup();
-    const again = open("ai", { from: q.get("from")!, to: q.get("to")! });
-    await filter();
-    expect(chosen()).toBe("Since 18 May 2026");
-    summary = search("2025-08-01");
-    again("search");
-    expect(chosen()).toBe("12 months");
+    open("search", { from: q.get("from")!, to: q.get("to")! });
+    await waitFor(() => expect(chosen()).toBe("Since 27 Aug 2026"));
   });
 
   it("everything held stays picked when older days arrive and the last day moves", async () => {
@@ -238,7 +260,7 @@ describe("the pages", () => {
     window.dispatchEvent(new Event("focus"));
     vi.setSystemTime(new Date("2026-12-21T10:05:00Z"));
     window.dispatchEvent(new Event("focus"));
-    await waitFor(() => expect(document.body.textContent).toContain(rangeLabel({ from: AI_FIRST, to: lastDay })));
+    await waitFor(() => expect(document.body.textContent).toContain(rangeLabel(presetRange(90, lastDay))));
     go("search");
     await waitFor(() => expect(chosen()).toBe("Since 1 Jun 2026"));
   });
