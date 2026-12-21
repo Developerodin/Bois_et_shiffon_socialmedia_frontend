@@ -34,7 +34,7 @@ export function LivePreview({ workspaceId, brandId, item, draft, posted, latest 
     const d = latest.current;
     return d && { workspaceId, brandId, postId: item.id, baseVersion: d.baseVersion, channel: d.channel ?? item.channel, body: d.body, savedAt: "" };
   }, [latest, workspaceId, brandId, item.id, item.channel]);
-  const { load, failed, onFailed, nonce, retry } = usePostPreview({ base: brandBase(workspaceId, brandId), postId: item.id, unsaved, revision: JSON.stringify([draft.channel, draft.body]), delayMs: PREVIEW_AFTER_MS });
+  const { load, failed, onFailed, nonce, retry } = usePostPreview({ base: brandBase(workspaceId, brandId), postId: item.id, unsaved, revision: JSON.stringify([draft.channel, draft.body, item.title]), delayMs: PREVIEW_AFTER_MS });
 
   const [good, setGood] = useState<PreviewResponse | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

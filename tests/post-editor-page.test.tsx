@@ -10,6 +10,7 @@ import { ApiError } from "@/components/settings/api";
 import { getUnsaved } from "@/components/context/unsaved";
 import { creativeFields } from "@/components/workspace/draft-editor";
 import { ownApprovalText } from "@/components/workspace/post-editor/editor-access";
+import { PREVIEW_AFTER_MS } from "@/components/workspace/post-editor/live-preview";
 import { PostEditorPage } from "@/components/workspace/post-editor/post-editor-page";
 import { CHANNEL_SPEC } from "@/shared";
 
@@ -178,6 +179,15 @@ describe("the post's name", () => {
     fireEvent.submit(field().form!);
     await flush();
     expect(saves[1]).toMatchObject({ from: "Ash table", title: "Elm table" });
+  });
+
+  it("the preview is read again with the new name, once", async () => {
+    await open();
+    await previews[0].answer();
+    saveAnswer = async () => ({ title: "Elm table" });
+    await rename("Elm table");
+    await flush(PREVIEW_AFTER_MS);
+    expect(previews).toHaveLength(2);
   });
 
   it("a pin that goes out with its name as the title: the reason instead of a field", async () => {
