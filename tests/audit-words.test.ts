@@ -13,7 +13,7 @@ campaign.archived campaign.created campaign.updated catalog.pages company.create
 content.approved content.autopublish.failed content.board content.changes_requested content.create content.date.clear content.date.move content.date.set
 content.delete content.edit content.export content.owner content.package.download content.photo.removed content.products_switched
 content.publish.cancel content.publish.failed content.publish.manual content.publish.not-posted content.publish.partial content.publish.partial-done
-content.version.main content.publish.pending_verify content.publish.post-rest content.publish.posted content.publish.published content.publish.settle-frame content.rejected
+content.version.main content.publish.pending_verify content.publish.post-rest content.publish.posted content.publish.published content.publish.settle-frame content.rejected content.rename
 context_doc.confirmed context_doc.draft_saved
 conversation.created conversation.drafted conversation.message.logged conversation.summarized conversation.updated
 customer.created customer.edited customer.erased customer.exported customer.identity.added customer.identity.removed customer.listed customer.merged

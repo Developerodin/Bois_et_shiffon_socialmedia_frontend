@@ -12,6 +12,7 @@ import type { ContentItem } from "@/components/workspace/content-panels";
 import { editorBack, editorHome, editorRefusal, ownApprovalText, REFUSAL_TEXT } from "@/components/workspace/post-editor/editor-access";
 import { EditorFacts, EditorHeader } from "@/components/workspace/post-editor/editor-header";
 import { LivePreview } from "@/components/workspace/post-editor/live-preview";
+import { RenamePost } from "@/components/workspace/post-editor/rename-post";
 import { WhyEdit } from "@/components/workspace/post-editor/why-edit";
 import { OpenUnsavedPreview } from "@/components/workspace/post-preview/open-unsaved";
 import { brandBase } from "@/lib/tasks-api";
@@ -73,6 +74,7 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
         back={missing ? editorHome(from) : back}
         backLabel={missing ? (editorHome(from) === "/" ? "Overview" : "Content calendar") : EDITOR_WORDS.back}
         title={item ? `Edit: ${item.title}` : state === "loading" ? null : EDITOR_WORDS.title}
+        rename={item && perms.includes("content.create") && <RenamePost base={base} item={item} onRenamed={(title) => setItem((i) => i && { ...i, title })} />}
         facts={item && <EditorFacts base={base} item={item} perms={perms} />}
         views={editing && <SegmentedRadios size="sm" label="Show" name="ed-view" value={view} onChange={show} options={[{ value: "edit", label: "Edit" }, { value: "preview", label: "Preview" }]} />}
         action={editing && <OpenUnsavedPreview workspaceId={workspaceId} brandId={brandId} postId={item.id} channel={item.channel} draft={() => draft.current} />}

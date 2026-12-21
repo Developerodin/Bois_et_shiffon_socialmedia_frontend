@@ -10,6 +10,7 @@ import { ApiError } from "@/components/settings/api";
 import { getUnsaved } from "@/components/context/unsaved";
 import { creativeFields } from "@/components/workspace/draft-editor";
 import { ownApprovalText } from "@/components/workspace/post-editor/editor-access";
+import { PREVIEW_AFTER_MS } from "@/components/workspace/post-editor/live-preview";
 import { PostEditorPage } from "@/components/workspace/post-editor/post-editor-page";
 import { CHANNEL_SPEC } from "@/shared";
 
@@ -134,6 +135,104 @@ describe("the header", () => {
     expect(screen.queryByRole("form", { name: "Edit draft" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Preview as it will look" })).toBeNull();
     expect(screen.getByRole("link", { name: "Back to the post" })).toBeTruthy();
+  });
+});
+
+describe("the post's name", () => {
+  const pencil = () => screen.getByRole("button", { name: "Change the name" });
+  const dialog = () => screen.getByRole("dialog");
+  const field = () => within(dialog()).getByRole("textbox", { name: "Name" }) as HTMLInputElement;
+  const rename = async (title: string) => {
+    fireEvent.click(pencil());
+    fireEvent.change(field(), { target: { value: title } });
+    fireEvent.submit(field().form!);
+    await flush();
+  };
+
+  it("changes in the header, and the typed draft and its unsaved mark stay", async () => {
+    await open();
+    type("Oak, typed.");
+    saveAnswer = async () => ({ title: "Elm table" });
+    fireEvent.click(pencil());
+    expect(field().value).toBe("Oak table");
+    expect(dialog().textContent).toContain("only the post's name inside the app");
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    expect(saves).toEqual([]);
+    await rename(" Elm  table ");
+    expect(saves).toEqual([{ action: "rename", from: "Oak table", title: " Elm  table " }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit: Elm table" })).toBeTruthy();
+    expect(getUnsaved().prompt).toBeNull();
+    expect(caption().value).toBe("Oak, typed.");
+    expect(save().disabled).toBe(false);
+  });
+
+  it("renamed by someone else meanwhile: says so beside the field, shows that name, and saving again replaces it", async () => {
+    await open();
+    saveAnswer = async () => {
+      throw new ApiError(409, "The name was changed to “Ash table” meanwhile. Save again to replace it.", "name.stale", { name: "Ash table" });
+    };
+    await rename("Elm table");
+    expect(within(dialog()).getByRole("alert").textContent).toContain("Save again to replace it.");
+    expect(field().value).toBe("Elm table");
+    saveAnswer = async () => ({ title: "Elm table" });
+    fireEvent.submit(field().form!);
+    await flush();
+    expect(saves[1]).toMatchObject({ from: "Ash table", title: "Elm table" });
+  });
+
+  it("the preview is read again with the new name, once", async () => {
+    await open();
+    await previews[0].answer();
+    saveAnswer = async () => ({ title: "Elm table" });
+    await rename("Elm table");
+    await flush(PREVIEW_AFTER_MS);
+    expect(previews).toHaveLength(2);
+  });
+
+  it("closed during a slow save and opened again: that save changes the name, and what is typed now stays", async () => {
+    await open();
+    let answer!: (v: unknown) => void;
+    saveAnswer = () => new Promise((ok) => (answer = ok));
+    await rename("Elm table");
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(pencil());
+    fireEvent.change(field(), { target: { value: "Ash table" } });
+    answer({ title: "Elm table" });
+    await flush();
+    expect(field().value).toBe("Ash table");
+    expect(screen.getByText("Edit: Elm table")).toBeTruthy();
+    saveAnswer = async () => ({ title: "Ash table" });
+    fireEvent.submit(field().form!);
+    await flush();
+    expect(saves[1]).toMatchObject({ from: "Elm table", title: "Ash table" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a slow save that fails after its dialog was closed says nothing in the next one", async () => {
+    await open();
+    let refuse!: (e: unknown) => void;
+    saveAnswer = () => new Promise((_, no) => (refuse = no));
+    await rename("Elm table");
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(pencil());
+    refuse(new ApiError(500, "The server had a problem."));
+    await flush();
+    expect(within(dialog()).queryByRole("alert")).toBeNull();
+    expect(field().value).toBe("Oak table");
+  });
+
+  it("a pin that goes out with its name as the title: the reason instead of a field", async () => {
+    post = item({ channel: "PINTEREST_PIN" }, { hook: "" });
+    await open();
+    fireEvent.click(pencil());
+    expect(dialog().textContent).toContain("This pin has no title of its own");
+    expect(within(dialog()).queryByRole("textbox")).toBeNull();
+  });
+
+  it("isn't offered to a person who can't edit", async () => {
+    await open(["brand.read", "content.approve"]);
+    expect(screen.queryByRole("button", { name: "Change the name" })).toBeNull();
   });
 });
 
