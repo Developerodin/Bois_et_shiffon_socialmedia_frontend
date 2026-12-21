@@ -15,6 +15,7 @@ import { ChooseInConnections } from "@/components/performance/choose-in-connecti
 import { ReportSkeleton, SITE_CHANNELS, SITE_SALES, SITE_WORDS } from "@/components/performance/performance-skeletons";
 import { SearchSources } from "@/components/performance/search-sources";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
+import { Notice } from "@/components/ui/notice";
 import { PageSection } from "@/components/ui/page-section";
 import { useReveal } from "@/components/ui/skeleton";
 import { brandApi, change, rangeQuery, useReloadOnFocus, zoneToday, type DateRange } from "@/lib/data-api";
@@ -26,6 +27,7 @@ const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(1)}
 const STEP: Record<SiteStep, string> = { view_item: "Looked at a product", add_to_cart: "Added to cart", begin_checkout: "Started checkout", purchase: "Bought" };
 const DEVICE: Record<string, string> = { mobile: "Phone", desktop: "Computer", tablet: "Tablet", "smart tv": "TV" };
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const dayYear = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
 const span = (r: DateRange) => DAY.formatRange(new Date(`${r.from}T00:00:00Z`), new Date(`${r.to}T00:00:00Z`));
 
 /**
@@ -37,7 +39,7 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales =
   const base = brandApi(workspaceId, brandId);
   const { from, to } = range;
   const asked = `${from}:${to}`;
-  const fetcher = useCallback(() => request<SiteAnalyticsDto>(`${base}/google/analytics?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked })), [base, from, to, asked]);
+  const fetcher = useCallback(() => request<SiteAnalyticsDto>(`${base}/google/analytics?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked, to })), [base, from, to, asked]);
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
   const reveal = useReveal(state.kind === "loading");
@@ -65,7 +67,7 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales =
   const stale = state.data.asked !== asked;
   return (
     <div aria-busy={stale || undefined} className={cn("@container/site flex flex-col gap-4 transition-opacity", stale && "opacity-50", reveal)}>
-      <WebsiteReport name={property.name} r={report} search={<SearchSources workspaceId={workspaceId} brandId={brandId} range={range} canManage={canManage} seesSales={seesSales} />} />
+      <WebsiteReport name={property.name} r={report} to={state.data.to} search={<SearchSources workspaceId={workspaceId} brandId={brandId} range={range} canManage={canManage} seesSales={seesSales} />} />
     </div>
   );
 }
@@ -87,14 +89,42 @@ function Shares({ title, nameHead, columns, rows, total }: { title: string; name
   );
 }
 
-/** The report's days (or weeks, when the range is long) as the trend charts draw them. The server fills a day without visits with a real 0; today isn't over. */
+/**
+ * The months of the report with many visits that did nothing on the site, as automated traffic (bots) leaves: at least
+ * BOT_VISITS visits, under BOT_ENGAGED of them engaged, and BOT_JUMP times the visits a day of the report's other
+ * months. All three, so a sale (busy, but engaged as usual), a small site and one that is always little engaged aren't
+ * flagged. The figures stay Google's. Ceilings: a burst of a few days inside a busy month can stay under them, and a
+ * report within one month has no other to compare with, so only the first two count.
+ */
+const BOT_VISITS = 1_000;
+const BOT_ENGAGED = 0.2;
+const BOT_JUMP = 2;
+export function idleMonths(days: SiteAnalytics["days"]): string[] {
+  const by = new Map<string, { days: number; visits: number; engaged: number }>();
+  for (const d of days) {
+    const m = by.get(d.day.slice(0, 7)) ?? { days: 0, visits: 0, engaged: 0 };
+    // An answer without engaged visits gives NaN, which flags nothing.
+    by.set(d.day.slice(0, 7), { days: m.days + 1, visits: m.visits + d.sessions, engaged: m.engaged + (d.engaged ?? NaN) });
+  }
+  return [...by].filter(([month, m]) => {
+    const others = [...by].filter(([other, o]) => other !== month && o.visits).map(([, o]) => o);
+    const usual = others.reduce((n, o) => n + o.visits, 0) / others.reduce((n, o) => n + o.days, 0); // NaN: no other month
+    return m.visits >= BOT_VISITS && m.engaged / m.visits < BOT_ENGAGED && !(m.visits / m.days < BOT_JUMP * usual);
+  }).map(([month]) => month);
+}
+const MONTH = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+const LIST = new Intl.ListFormat(undefined);
+
+/** The report's days (or weeks, when the range is long) as the trend charts draw them. The server fills a day without visits with a real 0; one before the property's first is a gap, and today isn't over. */
 export function siteTrend(r: SiteAnalytics, weeks?: boolean): Trend & { weekly: boolean } {
   const today = zoneToday(r.timeZone, new Date(r.readAt));
   const held = new Map(r.days.map((d) => [d.day, d]));
   type Row = Pick<SiteAnalytics["days"][number], "sessions" | "purchases" | "revenue">;
   const { weekly, days, rows } = trendPoints<Row>(
     r.range,
-    (day) => ({ row: day > today ? null : held.get(day) ?? null, partial: day === today ? "day not over yet" : null, missing: day > today ? "Not yet" : undefined }),
+    (day) => (r.firstDay && day < r.firstDay
+      ? { row: null, missing: "Before Google Analytics had data" }
+      : { row: day > today ? null : held.get(day) ?? null, partial: day === today ? "day not over yet" : null, missing: day > today ? "Not yet" : undefined }),
     (list) => list.reduce((t, d) => ({ sessions: t.sessions + d.sessions, purchases: (t.purchases ?? 0) + (d.purchases ?? 0), revenue: (t.revenue ?? 0) + (d.revenue ?? 0) })),
     weeks,
   );
@@ -114,10 +144,30 @@ export function siteTrend(r: SiteAnalytics, weeks?: boolean): Trend & { weekly: 
 }
 
 /** The report itself: pure given its numbers (exported for tests). Sales figures are null for people who can't see sales. */
-export function WebsiteReport({ name, r, search }: { /** Only for people who manage connections. */ name: string | null; r: SiteAnalytics; /** Search Console's cards, under where the visits came from. */ search?: ReactNode }) {
+export function WebsiteReport({ name, r, to = r.range.to, search }: { /** Only for people who manage connections. */ name: string | null; r: SiteAnalytics; /** The last day asked for: the report ends earlier when that day isn't over in the property's zone. */ to?: string; /** Search Console's cards, under where the visits came from. */ search?: ReactNode }) {
   const { totals: t, currency } = r;
-  // No visits at all before: the property hadn't started counting, so there is nothing to compare with (as the ads tabs).
-  const p = r.previous.sessions ? r.previous : null;
+  const { firstDay } = r;
+  if (firstDay && r.range.to < firstDay) {
+    return (
+      <>
+        <PageSection id="website" title="Website">
+          <p className="text-sm text-muted-foreground">No numbers for these days: Google Analytics has nothing before {dayYear(firstDay)}.</p>
+        </PageSection>
+        {search}
+      </>
+    );
+  }
+  // Compared only with a period the property counted in full, and never while the last day is still running.
+  const short = !!firstDay && r.range.from < firstDay;
+  const early = !!firstDay && r.previousRange.from < firstDay;
+  const running = r.range.to >= zoneToday(r.timeZone, new Date(r.readAt));
+  const p = !early && !running && r.previous.sessions ? r.previous : null;
+  const compared = p ? `compared with ${span(r.previousRange)}`
+    : short ? null // the notice under it says which days there are
+    : early ? `data starts ${dayYear(firstDay!)}, so there's no comparison with ${span(r.previousRange)}`
+    : running ? `${dayYear(r.range.to)} isn't over yet, so there's no comparison`
+    : `no visits were counted in ${span(r.previousRange)}, so there's no comparison`;
+  const idle = idleMonths(r.days.filter((d) => !firstDay || d.day >= firstDay));
   const sales = t.revenue !== null;
   const columns = ["Visits", ...(sales ? ["Purchases", "Revenue"] : [])];
   const rows = (list: SiteRow[], label: (n: string) => string = (n) => n): SplitRow[] =>
@@ -133,8 +183,17 @@ export function WebsiteReport({ name, r, search }: { /** Only for people who man
         quiet
         id="website"
         title="Website"
-        description={`${name ? `${name}, from` : "From"} Google Analytics · ${p ? `compared with ${span(r.previousRange)}` : `no visits were counted in ${span(r.previousRange)}, so there's no comparison`}`}
+        description={[
+          `${name ? `${name}, from` : "From"} Google Analytics`, compared,
+          r.range.to < to ? `numbers end on ${dayYear(r.range.to)}, as the next day isn't over yet in ${r.timeZone} time` : null,
+        ].filter(Boolean).join(" · ")}
       />
+      {short ? <Notice>Totals cover {span({ from: firstDay, to: r.range.to })} only. Google Analytics has nothing older.</Notice> : null}
+      {idle.length ? (
+        <Notice tone="warning">
+          Many visits in {LIST.format(idle.map((m) => MONTH.format(new Date(`${m}-01T00:00:00Z`))))} did nothing on the site and may be automated, so visits are higher and the engaged rate is lower than they really are.
+        </Notice>
+      ) : null}
 
       <AnalyticsMetricGrid count={sales ? 6 : 4} label="Website figures">
         <AnalyticsMetricCard fit label={SITE_WORDS.sessions} value={t.sessions} before={p ? num(p.sessions) : undefined} delta={change(t.sessions, p?.sessions)} />

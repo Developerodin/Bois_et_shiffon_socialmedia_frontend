@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AdsBreakdownReport, placementName } from "@/components/performance/ads-breakdown";
 import { reportNote } from "@/components/performance/ads-tab";
-import { WebsiteReport } from "@/components/performance/website-tab";
+import { idleMonths, WebsiteReport } from "@/components/performance/website-tab";
+import { daysOf } from "@/lib/data-api";
 import type { AdsBreakdown, AdsSlice, SiteAnalytics } from "@/shared";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
@@ -19,7 +20,8 @@ const site = (over: Partial<SiteAnalytics> = {}): SiteAnalytics => ({
   steps: [{ step: "view_item", users: 50 }, { step: "add_to_cart", users: 5 }, { step: "begin_checkout", users: 6 }, { step: "purchase", users: 4 }],
   readAt: "2026-12-03T08:00:00.000Z", ...over,
 });
-const website = (r: SiteAnalytics) => text(renderToStaticMarkup(createElement(WebsiteReport, { name: "Shop", r })));
+const website = (r: SiteAnalytics, to?: string) => text(renderToStaticMarkup(createElement(WebsiteReport, { name: "Shop", r, to })));
+const date = (d: string) => new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(d));
 
 describe("Website", () => {
   it("compares with the period before and explains a large Unassigned share", () => {
@@ -38,6 +40,59 @@ describe("Website", () => {
     }));
     expect(html).toContain("Visits");
     expect(html).not.toMatch(/Purchases|Revenue|Steps to a purchase/);
+  });
+
+  it("no comparison with days before the property's data starts, and says since when", () => {
+    const html = website(site({ firstDay: "2026-11-30" }));
+    expect(html).toContain(`data starts ${date("2026-11-30")}, so there's no comparison with`);
+    expect(html).not.toMatch(/was 50|Totals cover/);
+    expect(website(site({ firstDay: "2026-11-29" }))).toContain("was 50");
+    // Not known (that read failed): as before.
+    expect(website(site({ firstDay: null }))).toContain("was 50");
+  });
+
+  it("a range that starts before the data says which days the totals cover; one all before it has no figures", () => {
+    const html = website(site({ firstDay: "2026-12-02" }));
+    expect(html).toContain("only. Google Analytics has nothing older.");
+    expect(html).not.toContain("was 50");
+    const none = website(site({ firstDay: "2026-12-03" }));
+    expect(none).toContain(`No numbers for these days: Google Analytics has nothing before ${date("2026-12-03")}.`);
+    expect(none).not.toContain("Visits 100");
+  });
+
+  it("a day not over in the property's zone is left out, or not compared when it is the only one", () => {
+    expect(website(site(), "2026-12-03")).toContain(`numbers end on ${date("2026-12-02")}, as the next day isn't over yet in Europe/Paris time`);
+    const html = website(site({ readAt: "2026-12-02T08:00:00.000Z" }));
+    expect(html).toContain("isn't over yet, so there's no comparison");
+    expect(html).not.toContain("was 50");
+  });
+
+  describe("visits that did nothing", () => {
+    // The owner's year: 15,000 to 48,000 visits a month at 47% engaged, and May 2026's burst of 256,535 at 5%.
+    const VISITS: Record<string, [number, number]> = { "2026-03": [15_000, 0.47], "2026-04": [22_000, 0.47], "2026-05": [256_535, 0.05], "2026-06": [30_000, 0.47], "2026-11": [48_000, 0.47] };
+    const daily = (of: Record<string, [number, number]>) => Object.entries(of).flatMap(([month, [visits, rate]]) => {
+      const list = daysOf({ from: `${month}-01`, to: `${month}-28` });
+      return list.map((day) => ({ day, sessions: visits / list.length, engaged: (visits * rate) / list.length, purchases: 0, revenue: 0 }));
+    });
+
+    it("flags the burst, not a sale month", () => {
+      expect(idleMonths(daily(VISITS))).toEqual(["2026-05"]);
+      expect(idleMonths(daily({ "2026-05": VISITS["2026-05"] }))).toEqual(["2026-05"]); // that month alone
+      const { "2026-05": _, ...normal } = VISITS;
+      expect(idleMonths(daily(normal))).toEqual([]);
+    });
+
+    it("not a small site, one always little engaged, nor figures without engaged visits", () => {
+      expect(idleMonths(daily({ "2026-04": [90, 0.5], "2026-05": [800, 0.05] }))).toEqual([]);
+      expect(idleMonths(daily({ "2026-04": [20_000, 0.15], "2026-05": [25_000, 0.15] }))).toEqual([]);
+      expect(idleMonths(daily(VISITS).map(({ engaged: _, ...d }) => d))).toEqual([]);
+    });
+
+    it("is a note beside totals that stay Google's", () => {
+      const html = website(site({ range: { from: "2026-05-01", to: "2026-05-28" }, days: daily({ "2026-05": VISITS["2026-05"] }), totals: { ...site().totals, sessions: 256_535 } }));
+      expect(html).toMatch(/Many visits in May 2026 did nothing on the site and may be automated, so visits are higher and the engaged rate is lower than they really are\./);
+      expect(html).toContain((256_535).toLocaleString());
+    });
   });
 
   it("no visits at all reads as zeros, not as broken figures", () => {
