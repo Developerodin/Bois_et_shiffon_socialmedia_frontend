@@ -21,7 +21,7 @@ import { PageSection } from "@/components/ui/page-section";
 import { LoadingArea, Reveal, useReveal } from "@/components/ui/skeleton";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { cn } from "@/lib/utils";
-import { addDays, brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
+import { addDays, brandApi, change, daysOf, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { urlHistoryHref } from "@/lib/seo-links";
 import { tasksApi } from "@/lib/tasks-api";
 import { WriteBrief } from "@/components/performance/seo-brief";
@@ -208,28 +208,30 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
     const short = !!summary.dataFrom && read.from < summary.dataFrom;
     body = none ? (
       <p className="text-sm text-muted-foreground">
-        {summary.historyRead && summary.dataFrom && read.to < summary.dataFrom
+        {source.reportedThrough && read.from > source.reportedThrough
+          ? "Google hasn't reported these days yet: it is 2 to 3 days late."
+          : summary.historyRead && summary.dataFrom && read.to < summary.dataFrom
           ? `No numbers for these days: Google has nothing before ${dayYear(summary.dataFrom)}.`
           : "No numbers for these days yet. The first sync reads the last 90 days in a few minutes; older days, up to 16 months back, follow in the background."}
       </p>
     ) : !short && !summary.previousCovered && summary.dataFrom ? (
       <p className="text-xs text-muted-foreground">Search Console data from {dayYear(summary.dataFrom)}, so there&apos;s no comparison with the days before.</p>
     ) : null;
-    const late = unreported(summary.days, source.syncedThrough);
-    const reported = summary.days.findLast((d) => !late.has(d.day))?.day;
-    const trend = none ? null : searchTrend(summary, read, source.syncedThrough);
+    const late = unreported(summary.range.to, read.to, source.syncedThrough);
+    const trend = none ? null : searchTrend(summary, read, late);
     report = none ? null : (
       <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50", reveal)}>
-        {short && reported ? (
-          <Notice>Totals cover {rangeLabel({ from: summary.dataFrom!, to: reported })} only. {summary.historyRead ? "Google has nothing older." : "Older data isn't here yet."}</Notice>
+        {short ? (
+          <Notice>Totals cover {rangeLabel({ from: summary.dataFrom!, to: summary.range.to })} only. {summary.historyRead ? "Google has nothing older." : "Older data isn't here yet."}</Notice>
         ) : null}
+        {summary.previousCovered ? <p className="text-xs text-muted-foreground">Compared with {rangeLabel(summary.previousRange)}.</p> : null}
         <Totals now={summary.totals} before={summary.previousCovered ? summary.previous : undefined} />
         <ChartCard label={`Search numbers per ${trend!.weekly ? "week" : "day"}`}>
           <TrendPanel
             id="search"
             heading="h2"
             {...trend!}
-            table={trend!.weekly ? searchTrend(summary, read, source.syncedThrough, false) : trend!}
+            table={trend!.weekly ? searchTrend(summary, read, late, false) : trend!}
             partialKey="Lighter: a week not all in range, or with days missing"
             note={late.size ? `The last ${late.size === 1 ? "day isn't" : `${late.size} days aren't`} reported by Google yet, so ${late.size === 1 ? "it is" : "they are"} left out.` : undefined}
           />
@@ -248,28 +250,18 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
   );
 }
 
-/**
- * The days at the end without an impression, after the last day that has some, that Google may still owe: it is 2 to 3
- * days late, and the server stores zeros for a day Google has no row for yet. `readTo`: the last day asked of Google;
- * only its last LATE_DAYS can be late (the daily sync reads them again), so an older one is a quiet day, a real 0.
- * Not known yet (a first sync): every one of them. Empty when no day has any: then the zeros are all there is to show.
- * Ceiling: a site really not shown on those last days reads as not reported until the next syncs.
- */
-export function unreported(days: SearchSummaryDto["days"], readTo: string | null | undefined): Set<string> {
-  const last = days.findLastIndex((d) => d.impressions > 0);
-  if (last < 0) return new Set();
-  const settled = readTo ? addDays(readTo, -LATE_DAYS) : "";
-  return new Set(days.slice(last + 1).flatMap((d) => (d.day > settled ? [d.day] : [])));
+/** The days synced but not reported by Google yet: past the last one the server counts (`reported`), up to the last asked (`to`) or synced. */
+export function unreported(reported: string, to: string, synced: string | null | undefined): Set<string> {
+  const end = synced && synced < to ? synced : to;
+  return new Set(synced && reported < end ? daysOf({ from: addDays(reported, 1), to: end }) : []);
 }
-const LATE_DAYS = 3;
 
 /**
  * The range's days (or weeks, when it is long) as the trend charts draw them: a day Google's numbers aren't stored for, or
  * aren't in yet, is a gap, never a 0. A week's click rate and position come from its sums, the position weighted by impressions.
  */
-export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range: DateRange, readTo: string | null | undefined, weeks?: boolean): Trend & { weekly: boolean } {
+export function searchTrend(s: Pick<SearchSummaryDto, "days" | "totals">, range: DateRange, late: Set<string>, weeks?: boolean): Trend & { weekly: boolean } {
   const held = new Map(s.days.map((d) => [d.day, d]));
-  const late = unreported(s.days, readTo);
   const { weekly, days, rows } = trendPoints<SearchMetrics>(
     range,
     (day) => ({ row: late.has(day) ? null : held.get(day) ?? null, missing: late.has(day) ? "Not reported by Google yet" : held.has(day) ? "No searches showed the site" : "Not synced" }),

@@ -135,7 +135,7 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
       const { sources, timeZone } = state.data;
       const source = (kind: string) => sources.find((s) => s.kind === kind);
       const search = sources.find((s) => s.kind === "SEARCH_CONSOLE" && s.status !== "OFF"); // a site chosen before stays listed, OFF
-      const end = presetEnd(zoneToday(timeZone), active === "search" || active === "ai" ? search?.syncedThrough : null);
+      const end = presetEnd(zoneToday(timeZone), active === "search" || active === "ai" ? search?.reportedThrough ?? search?.syncedThrough : null);
       const range = typeof picked === "number" ? presetRange(picked, end) : picked ?? readRange(new URLSearchParams({ from: initialRange.from ?? "", to: initialRange.to ?? "" }), end);
       const changeRange = (r: DateRange) => {
         const days = rangeDays(r);

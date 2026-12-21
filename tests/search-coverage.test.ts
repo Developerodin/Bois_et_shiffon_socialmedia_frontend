@@ -4,22 +4,24 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rangeLabel } from "@/components/data/date-range";
 import { SearchTab } from "@/components/performance/search-tab";
-import { daysOf } from "@/lib/data-api";
+import { addDays, daysOf } from "@/lib/data-api";
 import type { DataSourceDto } from "@/shared";
 
 /** The totals say which days they cover when the chosen dates start before the stored ones. */
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const TO = "2026-12-20";
-/** Days from `dataFrom` on, the last `late` of them zeros Google hasn't reported yet. */
+const PREVIOUS = { from: "2025-12-01", to: "2025-12-25" };
+/** Days from `dataFrom` on; the last `late` ones aren't reported by Google yet, so the server ends before them. */
 async function show(from: string, dataFrom: string, over: { historyRead?: boolean; previousCovered?: boolean; late?: number; to?: string; since?: string } = {}) {
   const to = over.to ?? TO;
   const range = { from, to };
   const start = dataFrom > from ? dataFrom : from;
-  const held = start > to ? [] : daysOf({ from: start, to });
-  const days = held.map((day, i) => { const n = i >= held.length - (over.late ?? 0) ? 0 : 10; return { day, clicks: n, impressions: n, ctr: n ? 1 : null, position: n ? 3 : null }; });
+  const end = addDays(to, -(over.late ?? 0));
+  const held = start > end ? [] : daysOf({ from: start, to: end });
+  const days = held.map((day) => ({ day, clicks: 10, impressions: 10, ctr: 1, position: 3 }));
   const m = { clicks: days.length, impressions: days.length, ctr: 1, position: 3 };
-  const summary = { days, totals: m, previous: { ...m, clicks: 4321 }, previousCovered: over.previousCovered ?? false, dataFrom, historyRead: over.historyRead ?? false };
+  const summary = { range: { from, to: end }, previousRange: PREVIOUS, days, totals: m, previous: { ...m, clicks: 4321 }, previousCovered: over.previousCovered ?? false, dataFrom, historyRead: over.historyRead ?? false };
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("/summary") ? summary : url.includes("/pages") ? { pages: [], nextCursor: null } : url.includes("/queries") ? { queries: [], nextCursor: null, coverage: { clicks: null }, since: over.since ?? null } : { alerts: [] }), { status: 200, headers: { "content-type": "application/json" } })));
   const source = { id: "s", kind: "SEARCH_CONSOLE", label: "site", status: "ACTIVE", sync: null, syncedThrough: TO, lastResult: null } as unknown as DataSourceDto;
@@ -47,7 +49,8 @@ describe("Search totals that don't cover the chosen dates", () => {
   });
 
   it("no label when only the newest days are missing; the missing comparison keeps its own line", async () => {
-    expect(await show("2026-11-23", "2026-08-27", { late: 3, previousCovered: true })).toContain("4,321");
+    expect(await show("2026-11-23", "2026-08-27", { late: 3, previousCovered: true })).toMatch(/4,321.*The last 3 days aren't reported by Google yet/);
+    expect(document.body.textContent).toContain(`Compared with ${rangeLabel(PREVIOUS)}.`);
     expect(screen.queryByRole("note")).toBeNull();
     cleanup();
     expect(await show("2026-09-01", "2026-08-27")).toContain("Search Console data from 27 Aug 2026, so there's no comparison with the days before.");
