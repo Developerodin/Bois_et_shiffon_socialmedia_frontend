@@ -18,7 +18,7 @@ import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/an
 import { Notice } from "@/components/ui/notice";
 import { PageSection } from "@/components/ui/page-section";
 import { useReveal } from "@/components/ui/skeleton";
-import { brandApi, change, rangeQuery, useReloadOnFocus, zoneToday, type DateRange } from "@/lib/data-api";
+import { brandApi, change, rangeQuery, useFirstDay, useReloadOnFocus, zoneToday, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
 import type { SiteAnalytics, SiteAnalyticsDto, SiteRow, SiteStep } from "@/shared";
 
@@ -35,13 +35,14 @@ const span = (r: DateRange) => DAY.formatRange(new Date(`${r.from}T00:00:00Z`), 
  * minutes on the server). Nothing is read until someone who manages connections has chosen a property: a Google login
  * often sees other companies' too, so none is suggested as chosen.
  */
-export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales = true }: { workspaceId: string; brandId: string; range: DateRange; canManage: boolean; /** Two figures more to come. */ seesSales?: boolean }) {
+export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales = true, onFirstDay }: { workspaceId: string; brandId: string; range: DateRange; canManage: boolean; /** Two figures more to come. */ seesSales?: boolean; /** Hears the first day the property has. */ onFirstDay?: (day: string) => void }) {
   const base = brandApi(workspaceId, brandId);
   const { from, to } = range;
   const asked = `${from}:${to}`;
   const fetcher = useCallback(() => request<SiteAnalyticsDto>(`${base}/google/analytics?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked, to })), [base, from, to, asked]);
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
+  useFirstDay(state.kind === "ready" ? state.data.report?.firstDay : null, onFirstDay);
   const reveal = useReveal(state.kind === "loading");
 
   if (state.kind === "loading") return <ReportSkeleton view="website" sales={seesSales} />;

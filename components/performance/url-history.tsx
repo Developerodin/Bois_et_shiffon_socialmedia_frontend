@@ -12,7 +12,7 @@ import { searchHead, URL_SECTIONS, UrlActionBars, UrlHistorySkeleton } from "@/c
 import { BackButton } from "@/components/ui/back-button";
 import { PageSection } from "@/components/ui/page-section";
 import { useReveal } from "@/components/ui/skeleton";
-import { brandApi, change, rangeQuery, type DateRange } from "@/lib/data-api";
+import { brandApi, change, heldRange, rangeQuery, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
 import type { SearchMetrics, UrlHistoryDto } from "@/shared";
 
@@ -32,7 +32,11 @@ export function UrlHistory({ workspaceId, brandId, url, canOpenTasks }: { worksp
   const [range, setRange] = useState<DateRange | null>(null);
   const [end, setEnd] = useState<string | null>(null);
   const fetcher = useCallback(async () => {
-    const d = await request<UrlHistoryDto>(`${base}/seo/url?u=${encodeURIComponent(url)}${range ? `&${rangeQuery(range.from, range.to)}` : ""}`);
+    const read = (r: DateRange | null) => request<UrlHistoryDto>(`${base}/seo/url?u=${encodeURIComponent(url)}${r ? `&${rangeQuery(r.from, r.to)}` : ""}`);
+    let d = await read(range);
+    // Its default is 28 days: a site held for fewer opens on the days there are.
+    const held = heldRange(d.range, d.search?.dataFrom, d.range.to);
+    if (!range && held.from !== d.range.from) d = await read(held);
     // The server's default range ends at the last synced day: the presets end there too.
     setEnd((e) => e ?? d.range.to);
     return d;
@@ -52,7 +56,7 @@ export function UrlHistory({ workspaceId, brandId, url, canOpenTasks }: { worksp
       actions={
         <div className="flex flex-wrap items-center gap-3">
           <a href={d.url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium underline underline-offset-2">Open page</a>
-          {end ? <DateRangeFilter range={d.range} end={end} onChange={setRange} /> : null}
+          {end ? <DateRangeFilter range={d.range} end={end} first={d.search?.dataFrom} onChange={setRange} /> : null}
         </div>
       }
     >

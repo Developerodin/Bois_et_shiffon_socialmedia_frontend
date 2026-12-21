@@ -21,7 +21,7 @@ import { PageSection } from "@/components/ui/page-section";
 import { LoadingArea, Reveal, useReveal } from "@/components/ui/skeleton";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { cn } from "@/lib/utils";
-import { addDays, brandApi, change, daysOf, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
+import { addDays, brandApi, change, daysOf, rangeQuery, useFirstDay, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { urlHistoryHref } from "@/lib/seo-links";
 import { tasksApi } from "@/lib/tasks-api";
 import { WriteBrief } from "@/components/performance/seo-brief";
@@ -41,7 +41,7 @@ const dayYear = (d: string) => DAY_YEAR.format(new Date(`${d}T00:00:00Z`));
  * Search Console for the brand's site: totals against the previous equal-length period, every day, and the top pages.
  * `source` undefined = no site chosen yet: `canManage` (integrations.manage) gets the link to choose it in Connections.
  */
-export function SearchTab({ workspaceId, brandId, range, source, canManage, canMakeTasks, canWriteArticles, onSourceChanged }: { workspaceId: string; brandId: string; range: DateRange; source: DataSourceDto | undefined; canManage: boolean; canMakeTasks: boolean; canWriteArticles: boolean; onSourceChanged: () => void }) {
+export function SearchTab({ workspaceId, brandId, range, source, canManage, canMakeTasks, canWriteArticles, onSourceChanged, onFirstDay }: { workspaceId: string; brandId: string; range: DateRange; source: DataSourceDto | undefined; canManage: boolean; canMakeTasks: boolean; canWriteArticles: boolean; onSourceChanged: () => void; /** Hears the first day held. */ onFirstDay?: (day: string) => void }) {
   const base = brandApi(workspaceId, brandId);
   if (!source) {
     return (
@@ -53,7 +53,7 @@ export function SearchTab({ workspaceId, brandId, range, source, canManage, canM
   return (
     <div className="flex flex-col gap-4">
       {source.disconnected ? <ChooseInConnections pick="GOOGLE" canManage={canManage}>The Google login behind these numbers was disconnected, so nothing new arrives.</ChooseInConnections> : null}
-      <SearchNumbers base={base} range={range} source={source} canManage={canManage} onSourceChanged={onSourceChanged} />
+      <SearchNumbers base={base} range={range} source={source} canManage={canManage} onSourceChanged={onSourceChanged} onFirstDay={onFirstDay} />
       <Declines base={base} source={source} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
     </div>
   );
@@ -166,7 +166,7 @@ function DeclineTask({ base, alert }: { base: string; alert: SeoAlertView }) {
   );
 }
 
-function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { base: string; range: DateRange; source: DataSourceDto; canManage: boolean; onSourceChanged: () => void }) {
+function SearchNumbers({ base, range, source, canManage, onSourceChanged, onFirstDay }: { base: string; range: DateRange; source: DataSourceDto; canManage: boolean; onSourceChanged: () => void; onFirstDay?: (day: string) => void }) {
   const { from, to } = range; // the parent makes a new range object each render; refetch on its days only
   const fetcher = useCallback(
     () =>
@@ -180,6 +180,7 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state);
   useReloadWhenSynced([source], reload);
+  useFirstDay(state.kind === "ready" ? state.data.summary.dataFrom : null, onFirstDay);
 
   const reveal = useReveal(state.kind === "loading");
 
