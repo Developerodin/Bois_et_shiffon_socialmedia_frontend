@@ -100,3 +100,15 @@ describe("questions the AI didn't answer", () => {
     expect(page()).toContain("Questions asked: mentioned in 1 of 2");
   });
 });
+
+describe("notes on what a report covers", () => {
+  const notes = ["robots.txt file blocks all crawlers", "robots.txt file blocks product pages", "plain summary of the findings"];
+  it("says when robots.txt or a failed summary limited the report", async () => {
+    await show({ seo: report("SEO", { scoringVersion: 2, pageSpeed: SPEED, robotsBlocked: true, productPagesBlocked: true, summaryFallback: true }) });
+    for (const n of notes) expect(page()).toContain(n);
+  });
+  it("says nothing on an ordinary report", async () => {
+    await show({ seo: report("SEO", { pageSpeed: SPEED }), geo: report("GEO", GEO) });
+    for (const n of notes) expect(page()).not.toContain(n);
+  });
+});

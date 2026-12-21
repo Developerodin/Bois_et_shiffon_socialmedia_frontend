@@ -41,6 +41,12 @@ type Crawler = { ua: string; purpose: string; allowed: boolean };
 type Question = { question: string; mentioned: boolean; branded?: boolean; brands: string[]; failed?: boolean };
 
 const PAGE_SPEED: [keyof PageSpeed, string][] = [["performance", "Performance (mobile)"], ["seo", "SEO"], ["accessibility", "Accessibility"], ["bestPractices", "Best practices"]];
+/** What limited a report, by the metrics flag that says so. */
+const NOTES = {
+  robotsBlocked: "The site's robots.txt file blocks all crawlers, so its pages couldn't be checked.",
+  productPagesBlocked: "The site's robots.txt file blocks product pages, so they weren't checked.",
+  summaryFallback: "The AI summary couldn't be written this time, so this is a plain summary of the findings.",
+};
 const SEVERITY_LABEL: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 const TONE: Record<Severity, "bad" | "warn" | "muted"> = { critical: "bad", high: "bad", medium: "warn", low: "muted" };
 const scoreTone = (n: number) => (n >= 80 ? "text-success" : n >= 50 ? "text-warning" : "text-destructive");
@@ -240,6 +246,7 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
       {report ? (
         <>
           <p className="text-sm leading-relaxed">{report.summary}</p>
+          {Object.entries(NOTES).map(([flag, note]) => (report.metrics[flag] ? <p key={flag} className="text-sm text-muted-foreground">{note}</p> : null))}
           {children}
           <Findings
             findings={report.findings}
