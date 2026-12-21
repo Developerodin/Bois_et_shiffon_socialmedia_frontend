@@ -49,7 +49,7 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales =
   if (state.kind === "forbidden") return <p className="text-sm text-muted-foreground">You can&apos;t see website numbers.</p>;
   if (state.kind === "error") {
     return (
-      <PageSection id="website" title="Website" className="flex flex-col gap-4">
+      <PageSection id="website" title="Analytics" className="flex flex-col gap-4">
         <LoadError message={state.message} onRetry={reload} problem={{ cause: state.cause, canManage, pick: "GOOGLE" }} />
         {/* Also the way on when the login was disconnected or lost the website; a known cause has its own window. */}
         {canManage && !state.cause ? <p className="text-sm text-muted-foreground">The website is chosen in <Link href="/connections?pick=GOOGLE" className="font-medium text-foreground underline underline-offset-2">Connections</Link>.</p> : null}
@@ -59,7 +59,7 @@ export function WebsiteTab({ workspaceId, brandId, range, canManage, seesSales =
   const { property, report } = state.data;
   if (!property || !report) {
     return (
-      <PageSection id="website" title="Website" description="Visits, where they came from, and what they bought, from Google Analytics.">
+      <PageSection id="website" title="Analytics" description="Visits, where they came from, and what they bought, from Google Analytics.">
         <ChooseInConnections pick="GOOGLE" canManage={canManage}>No website chosen yet.</ChooseInConnections>
       </PageSection>
     );
@@ -152,7 +152,7 @@ export function WebsiteReport({ name, r, to = r.range.to, search }: { /** Only f
   if (firstDay && r.range.to < firstDay) {
     return (
       <>
-        <PageSection id="website" title="Website">
+        <PageSection id="website" title="Analytics">
           <p className="text-sm text-muted-foreground">No numbers for these days: Google Analytics has nothing before {dayYear(firstDay)}.</p>
         </PageSection>
         {search}
@@ -187,7 +187,7 @@ export function WebsiteReport({ name, r, to = r.range.to, search }: { /** Only f
       <PageSection
         quiet
         id="website"
-        title="Website"
+        title="Analytics"
         description={[
           `${name ? `${name}, from` : "From"} Google Analytics`, compared,
           r.range.to < to ? `numbers end on ${dayYear(r.range.to)}, as the next day isn't over yet in ${r.timeZone} time` : null,

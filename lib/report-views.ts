@@ -9,7 +9,7 @@ export type ReportView = "reports" | "website" | "search" | "ai" | "google-ads" 
 export type ViewGroup = { key: string; label: string; views: readonly ReportView[] };
 
 export const VIEW_LABEL: Record<ReportView, string> = {
-  reports: "SEO & GEO", website: "Website", search: "Search", ai: "AI", "google-ads": "Google Ads", ads: "Meta Ads", facebook: "Facebook", instagram: "Instagram", threads: "Threads", posts: "Posts", sales: "Sales",
+  reports: "SEO & GEO", website: "Analytics", search: "Search", ai: "AI", "google-ads": "Google Ads", ads: "Meta Ads", facebook: "Facebook", instagram: "Instagram", threads: "Threads", posts: "Posts", sales: "Sales",
 };
 /** Hidden 2026-12-14 by owner; take a view out of this list to show it again (its component and tab key stay). */
 export const HIDDEN_VIEWS: readonly ReportView[] = ["posts", "sales"];
