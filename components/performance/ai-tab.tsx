@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import Link from "next/link";
 import { rangeLabel } from "@/components/data/date-range";
+import { FixProblem } from "@/components/data/fix-problem";
 import { SplitTable, type SplitRow } from "@/components/data/split-table";
 import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
@@ -11,10 +13,12 @@ import { request } from "@/components/settings/api";
 import { LoadError, useLoad } from "@/components/settings/shared";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { PageSection } from "@/components/ui/page-section";
 import { useReveal } from "@/components/ui/skeleton";
 import { countryName } from "@/lib/country-name";
 import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
+import { liveCause } from "@/lib/known-problem";
 import { cn } from "@/lib/utils";
 import { SEARCH_AI_SINCE, type SearchAiDto, type SearchAiRow } from "@/shared";
 
@@ -24,6 +28,13 @@ const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short",
 const dayText = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
 const DEVICE: Record<string, string> = { MOBILE: "Phone", DESKTOP: "Computer", TABLET: "Tablet" };
 const PLACE: Record<string, string> = { web: "Google Search (AI Overviews, AI Mode)", webMultimodal: "Multimodal (Lens, Circle to Search)", discover: "Discover" };
+/** Why the numbers are saved ones (SearchAiDto.stored). */
+const STORED: Record<NonNullable<SearchAiDto["stored"]>["why"], string> = {
+  "no-answer": "Google isn't answering",
+  login: "Google is disconnected",
+  permission: "This Google login can't read the site any more",
+  other: "We can't read this from Google just now",
+};
 /** Countries shown before "Show all". */
 const FEW = 6;
 
@@ -37,12 +48,12 @@ export function pageNames(urls: readonly string[]): (url: string) => string {
   };
 }
 
-/** The brand's site in Google's generative AI results (GET search/ai, read live, kept an hour on the server). */
+/** The brand's site in Google's generative AI results (GET search/ai, read live, kept an hour on the server; our saved days, and a notice, when Google can't be read). */
 export function AiTab({ workspaceId, brandId, range, canManage }: { workspaceId: string; brandId: string; range: DateRange; canManage: boolean }) {
   const { from, to } = range;
   const asked = `${from}:${to}`;
   const base = brandApi(workspaceId, brandId);
-  const fetcher = useCallback(() => request<SearchAiDto>(`${base}/search/ai?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked, to })), [base, from, to, asked]);
+  const fetcher = useCallback(() => request<SearchAiDto>(`${base}/search/ai?${rangeQuery(from, to)}&saved=1`).then((d) => ({ ...d, asked, to })), [base, from, to, asked]);
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
   const reveal = useReveal(state.kind === "loading");
@@ -57,9 +68,18 @@ export function AiTab({ workspaceId, brandId, range, canManage }: { workspaceId:
     );
   }
   const stale = state.data.asked !== asked;
+  const { report, stored } = state.data;
+  const cause = liveCause(stored);
   return (
     <div aria-busy={stale || undefined} className={cn("@container/site flex flex-col gap-4 transition-opacity", stale && "opacity-50", reveal)}>
-      <AiReport r={state.data.report} to={state.data.to} />
+      {stored && report ? (
+        <Notice tone="warning" title={`${STORED[stored.why] ?? STORED.other}, so these are the numbers we saved for ${rangeLabel(report)}.`}>
+          {cause ? <FixProblem live cause={cause} provider="Google" canManage={canManage} pick="GOOGLE" onSync={reload} onGone={() => document.getElementById("content")?.focus()} />
+            : stored.why === "login" || stored.why === "permission" ? (canManage ? <Link href="/connections" className="font-medium text-foreground underline underline-offset-2">Reconnect in Connections</Link> : "Ask someone who manages connections to reconnect it.")
+            : "Open this page again in a few minutes to see the latest numbers."}
+        </Notice>
+      ) : null}
+      <AiReport r={report} to={stored && report ? report.to : state.data.to} />
     </div>
   );
 }
