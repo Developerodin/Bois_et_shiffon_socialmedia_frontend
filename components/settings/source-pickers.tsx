@@ -83,7 +83,7 @@ export function MetaAdAccountPicker({ workspaceId, brandId, accounts, onSaved, o
         <Button size="sm" disabled={busy || !picked} onClick={() => void save()}>{busy ? "Saving…" : "Use this account"}</Button>
       </div>
       {live?.id === picked ? <p className="text-xs text-muted-foreground">{live.text}</p> : null}
-      <p className="text-xs text-muted-foreground">The first sync reads the last 180 days.</p>
+      <p className="text-xs text-muted-foreground">The first sync reads the last 180 days; older days, up to 37 months back, follow in the background.</p>
       <PickerError error={error} adAccount={accounts.find((c) => c.id === picked)?.accountId ?? undefined} onReconnect={onReconnect} />
     </div>
   );
@@ -293,7 +293,7 @@ function LoginSources({ base, connectionId, saved, onSaved, busy, onBusy, onCanc
             </select>
           )}
       </div>
-      <p className="text-xs text-muted-foreground">This login may also see other companies&apos; websites, so check the names. Leave one on None if the brand doesn&apos;t use it. A new search site starts fresh with the last 90 days; the old one&apos;s numbers are kept.</p>
+      <p className="text-xs text-muted-foreground">This login may also see other companies&apos; websites, so check the names. Leave one on None if the brand doesn&apos;t use it. A new search site starts fresh with the last 90 days, then older days follow in the background; the old one&apos;s numbers are kept.</p>
       <p role="alert" className="text-sm text-destructive empty:hidden">{error}</p>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>

@@ -3,6 +3,8 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Table } from "@/components/ui/responsive-table";
+import { rangeLabel } from "@/components/data/date-range";
+import { DAY_YEAR } from "@/components/data/day-axis";
 import { ListBars } from "@/components/data/report-bars";
 import { RowBar } from "@/components/data/split-table";
 import { SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
@@ -14,6 +16,7 @@ import { LoadError, useLoad } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { SEARCH_LISTS, SEARCH_WORDS, searchHead, SearchSkeleton } from "@/components/performance/performance-skeletons";
+import { Notice } from "@/components/ui/notice";
 import { PageSection } from "@/components/ui/page-section";
 import { LoadingArea, Reveal, useReveal } from "@/components/ui/skeleton";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
@@ -32,6 +35,7 @@ const pct = (ctr: number | null) => (ctr == null ? "—" : `${(ctr * 100).toFixe
 const pos = (p: number | null) => (p == null ? "—" : p.toFixed(1));
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 const dayLabel = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
+const dayYear = (d: string) => DAY_YEAR.format(new Date(`${d}T00:00:00Z`));
 
 /**
  * Search Console for the brand's site: totals against the previous equal-length period, every day, and the top pages.
@@ -200,15 +204,26 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
     const none = !summary.days.length && !summary.totals.impressions;
     // Until a new range's numbers land the last ones stay, dimmed and on their own days (as the ads tabs).
     const stale = read.from !== from || read.to !== to;
+    // The days start before the stored ones: said beside the totals, instead of the line about the comparison.
+    const short = !!summary.dataFrom && read.from < summary.dataFrom;
     body = none ? (
-      <p className="text-sm text-muted-foreground">No numbers for these days yet. The first sync reads the last 90 days and takes a few minutes.</p>
-    ) : !summary.previousCovered && summary.dataFrom ? (
-      <p className="text-xs text-muted-foreground">Search Console data from {dayLabel(summary.dataFrom)}, so there&apos;s no comparison with the days before.</p>
+      <p className="text-sm text-muted-foreground">
+        {summary.historyRead && summary.dataFrom && read.to < summary.dataFrom
+          ? `No numbers for these days: Google has nothing before ${dayYear(summary.dataFrom)}.`
+          : summary.dataFrom && read.to < summary.dataFrom ? "No numbers for these days: older data isn't here yet."
+          : "No numbers for these days yet. The first sync reads the last 90 days in a few minutes; older days, up to 16 months back, follow in the background."}
+      </p>
+    ) : !short && !summary.previousCovered && summary.dataFrom ? (
+      <p className="text-xs text-muted-foreground">Search Console data from {dayYear(summary.dataFrom)}, so there&apos;s no comparison with the days before.</p>
     ) : null;
     const late = unreported(summary.days, source.syncedThrough);
+    const reported = summary.days.findLast((d) => !late.has(d.day))?.day;
     const trend = none ? null : searchTrend(summary, read, source.syncedThrough);
     report = none ? null : (
       <div aria-busy={stale || undefined} className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50", reveal)}>
+        {short && reported ? (
+          <Notice>Totals cover {rangeLabel({ from: summary.dataFrom!, to: reported })} only. {summary.historyRead ? "Google has nothing older." : "Older data isn't here yet."}</Notice>
+        ) : null}
         <Totals now={summary.totals} before={summary.previousCovered ? summary.previous : undefined} />
         <ChartCard label={`Search numbers per ${trend!.weekly ? "week" : "day"}`}>
           <TrendPanel
@@ -216,12 +231,11 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
             heading="h2"
             {...trend!}
             table={trend!.weekly ? searchTrend(summary, read, source.syncedThrough, false) : trend!}
-            dataFrom={summary.dataFrom}
             partialKey="Lighter: a week not all in range, or with days missing"
             note={late.size ? `The last ${late.size === 1 ? "day isn't" : `${late.size} days aren't`} reported by Google yet, so ${late.size === 1 ? "it is" : "they are"} left out.` : undefined}
           />
         </ChartCard>
-        <TopQueries base={base} range={read} first={queries} />
+        <TopQueries base={base} range={read} first={queries} dataFrom={summary.dataFrom} />
         <TopPages base={base} range={read} first={pages} />
       </div>
     );
@@ -309,15 +323,16 @@ function TopPages({ base, range, first }: { base: string; range: DateRange; firs
   );
 }
 
-/** The first 50 search queries by clicks, then more on asking, with how much of the site's clicks they cover. */
-function TopQueries({ base, range, first }: { base: string; range: DateRange; first: SearchQueriesDto }) {
+/** The first 50 search queries by clicks, then more on asking, with how much of the site's clicks they cover. `dataFrom`: where the totals start, said beside them. */
+function TopQueries({ base, range, first, dataFrom }: { base: string; range: DateRange; first: SearchQueriesDto; dataFrom: string | null }) {
   const share = first.coverage.clicks;
-  const since = first.since && first.since > range.from ? first.since : null;
+  // Search terms can start later than the totals: said only then, as the totals' own label covers the rest.
+  const since = first.since && first.since > range.from && !(dataFrom && first.since <= dataFrom) ? first.since : null;
   const note = (
     <>
       These are the top 500 searches a day; Google also hides rare searches for privacy.
       {share != null ? ` Together they cover ${Math.round(share * 100)}% of clicks.` : ""}
-      {since ? ` Queries since ${dayLabel(since)}.` : ""}
+      {since ? ` They cover the days from ${dayYear(since)} only.` : ""}
     </>
   );
   return (

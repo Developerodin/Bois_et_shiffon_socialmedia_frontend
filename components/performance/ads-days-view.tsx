@@ -188,7 +188,7 @@ export function AdsDaysSection({ days, base, range, platform }: { days: AdsDaysD
           <CurrencySwitch days={days} value={c.currency} onChange={setWanted} name="ads-days-currency" />
         </div>
       ) : null}
-      <AdsPairCharts c={c} platform={platform} dataFrom={syncedFrom(days.synced)} />
+      <AdsPairCharts c={c} platform={platform} />
       <ChartCard label="Days">
         <section aria-labelledby="ads-days-head" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

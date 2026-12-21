@@ -6,13 +6,14 @@ import { request, settingsApi } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ExportCsvButton } from "@/components/ui/export-csv-button";
+import { Notice } from "@/components/ui/notice";
 import { PageSection } from "@/components/ui/page-section";
 import { cn } from "@/lib/utils";
 import { headlineMoney } from "@/components/data/shared";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { shownCause, SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { AdBudgets } from "@/components/performance/ad-budgets";
-import { campaignDays, firstSyncRunning, notSyncedFor, pct, syncLines, whole } from "@/components/performance/ads-days";
+import { campaignDays, coverNote, firstSyncRunning, noSpendText, pct, syncLines, whole } from "@/components/performance/ads-days";
 import { AdsCampaignTable } from "@/components/performance/ads-campaign-table";
 import { AdsBreakdownSections } from "@/components/performance/ads-breakdown";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
@@ -44,6 +45,7 @@ export function beforeNote(summary: AdsSummaryDto, synced: AdsDaysDto["synced"])
   if (!summary.previousCovered) {
     const froms = Object.values(synced).flatMap((w) => (w ? [w.from] : []));
     const from = froms.length ? froms.reduce((a, b) => (a > b ? a : b)) : null;
+    if (from && from <= summary.previousRange.from) return `No comparison: Meta didn't give its numbers for some days of ${span}.`;
     return from ? `Ad data from ${dayLabel(from)}, so there's no comparison with ${span}.` : `No comparison: ${span} is before the synced ad history.`;
   }
   return `Compared with ${span}.`;
@@ -233,6 +235,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
   const currencies = summary.totals.map((t) => t.currency).join(", ");
   const empty = !summary.totals.length && !campaigns.length;
   const synced = syncLines(daysView.synced, days, sources);
+  const cover = coverNote(daysView.synced[platform], platform, days);
 
   return (
     <div className="flex flex-col gap-4">
@@ -253,7 +256,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
             {synced.map((l) => <p key={l}>{l}</p>)}
             {empty ? null : (
               <p>
-                {currencies ? `${beforeNote(summary, daysView.synced)} ${reportNote(summary) ?? `${ADS_CURRENCY_NOTE}: ${currencies}.`}` : null}
+                {currencies ? `${cover ? "" : `${beforeNote(summary, daysView.synced)} `}${reportNote(summary) ?? `${ADS_CURRENCY_NOTE}: ${currencies}.`}` : null}
               </p>
             )}
           </div>
@@ -261,8 +264,9 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         actions={empty ? undefined : <ExportCsvButton url={`${base}/ads/export?format=xlsx&${range}`} label="Export campaign days to Excel" filename={`${AD_PLATFORMS[platform].slug}-${from}-${to}.xlsx`} />}
       >
         {/* A first sync still running reads as that, not as a period without spend. Live campaigns without spend still list below. */}
-        {!summary.totals.length && !firstSyncRunning(daysView.synced) ? <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[platform], days) ? "Not synced for these dates yet." : "No ad spend in these dates."}</p> : null}
+        {!summary.totals.length && !firstSyncRunning(daysView.synced) ? <p className="text-sm text-muted-foreground">{noSpendText(daysView.synced[platform], platform, days)}</p> : null}
       </PageSection>
+      {cover ? <Notice>{cover}</Notice> : null}
       {empty ? null : (
         <>
             <AdsTiles sets={tileSets(summary, platform)} platform={platform} />
