@@ -91,10 +91,11 @@ function Shares({ title, nameHead, columns, rows, total }: { title: string; name
 
 /**
  * The months of the report with many visits that did nothing on the site, as automated traffic (bots) leaves: at least
- * BOT_VISITS visits, under BOT_ENGAGED of them engaged, and BOT_JUMP times the visits a day of the report's other
- * months. All three, so a sale (busy, but engaged as usual), a small site and one that is always little engaged aren't
+ * BOT_VISITS visits, under BOT_ENGAGED of them engaged, and BOT_JUMP times the visits a day of the middle one of
+ * the report's other months (the middle, so two such months don't hide each other). All three, so a sale (busy, but engaged as usual), a small site and one that is always little engaged aren't
  * flagged. The figures stay Google's. Ceilings: a burst of a few days inside a busy month can stay under them, and a
- * report within one month has no other to compare with, so only the first two count.
+ * report within one month has no other to compare with, so only the first two count; one of two such months alone flags
+ * neither.
  */
 const BOT_VISITS = 1_000;
 const BOT_ENGAGED = 0.2;
@@ -107,8 +108,8 @@ export function idleMonths(days: SiteAnalytics["days"]): string[] {
     by.set(d.day.slice(0, 7), { days: m.days + 1, visits: m.visits + d.sessions, engaged: m.engaged + (d.engaged ?? NaN) });
   }
   return [...by].filter(([month, m]) => {
-    const others = [...by].filter(([other, o]) => other !== month && o.visits).map(([, o]) => o);
-    const usual = others.reduce((n, o) => n + o.visits, 0) / others.reduce((n, o) => n + o.days, 0); // NaN: no other month
+    const others = [...by].filter(([other, o]) => other !== month && o.visits).map(([, o]) => o.visits / o.days).sort((a, b) => a - b);
+    const usual = others.length ? others[Math.floor((others.length - 1) / 2)] : NaN; // NaN: no other month
     return m.visits >= BOT_VISITS && m.engaged / m.visits < BOT_ENGAGED && !(m.visits / m.days < BOT_JUMP * usual);
   }).map(([month]) => month);
 }
@@ -161,12 +162,15 @@ export function WebsiteReport({ name, r, to = r.range.to, search }: { /** Only f
   const short = !!firstDay && r.range.from < firstDay;
   const early = !!firstDay && r.previousRange.from < firstDay;
   const running = r.range.to >= zoneToday(r.timeZone, new Date(r.readAt));
-  const p = !early && !running && r.previous.sessions ? r.previous : null;
+  const p = firstDay && !early && !running && r.previous.sessions ? r.previous : null;
   const compared = p ? `compared with ${span(r.previousRange)}`
     : short ? null // the notice under it says which days there are
     : early ? `data starts ${dayYear(firstDay!)}, so there's no comparison with ${span(r.previousRange)}`
     : running ? `${dayYear(r.range.to)} isn't over yet, so there's no comparison`
+    : r.previous.sessions ? "we couldn't check when the data starts, so there's no comparison"
     : `no visits were counted in ${span(r.previousRange)}, so there's no comparison`;
+  // The period before, by idleMonths' limits: its burst makes this one look like a fall.
+  const idleBefore = !!p && p.sessions >= BOT_VISITS && p.engagementRate !== null && p.engagementRate < BOT_ENGAGED && p.sessions >= BOT_JUMP * t.sessions;
   const idle = idleMonths(r.days.filter((d) => !firstDay || d.day >= firstDay));
   const sales = t.revenue !== null;
   const columns = ["Visits", ...(sales ? ["Purchases", "Revenue"] : [])];
@@ -194,6 +198,7 @@ export function WebsiteReport({ name, r, to = r.range.to, search }: { /** Only f
           Many visits in {LIST.format(idle.map((m) => MONTH.format(new Date(`${m}-01T00:00:00Z`))))} did nothing on the site and may be automated, so visits are higher and the engaged rate is lower than they really are.
         </Notice>
       ) : null}
+      {idleBefore ? <Notice tone="warning">Many visits in the days compared with ({span(r.previousRange)}) did nothing on the site and may be automated. That is why the change looks so big.</Notice> : null}
 
       <AnalyticsMetricGrid count={sales ? 6 : 4} label="Website figures">
         <AnalyticsMetricCard fit label={SITE_WORDS.sessions} value={t.sessions} before={p ? num(p.sessions) : undefined} delta={change(t.sessions, p?.sessions)} />
