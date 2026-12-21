@@ -100,6 +100,12 @@ function stateOf<T>(sources: DataSourceDto[], items: T[] | null, now: number): S
 /** Every ad account the Overview's tile sums (Meta and Google Ads; the server lists Google's only while it is on). */
 export const adSourcesOf = (sources: DataSourceDto[]) => sources.filter((s) => (AD_SOURCE_KINDS as readonly string[]).includes(s.kind));
 
+/**
+ * The last day every one of these ad accounts has synced, where their ranges end (null: none has yet). One in its first
+ * sync doesn't count.
+ */
+export const adsThrough = (sources: DataSourceDto[]) => sources.flatMap((s) => (s.status !== "OFF" && s.syncedThrough ? [s.syncedThrough] : [])).sort()[0] ?? null;
+
 /** The report views those figures come from: one per platform with an ad account in use; Meta's, to choose one, with none. */
 export function adLinks(sources: DataSourceDto[]): { label: string; tab: "ads" | "google-ads" }[] {
   const on = (kind: DataSourceDto["kind"]) => sources.some((s) => s.kind === kind && s.status !== "OFF");

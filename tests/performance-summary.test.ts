@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adLinks, adSourcesOf, adsHref, adsView, salesView } from "@/lib/performance-summary";
+import { adLinks, adSourcesOf, adsHref, adsThrough, adsView, salesView } from "@/lib/performance-summary";
 import { timeAgo } from "@/lib/time";
 import type { AccountProblemId, AdsSummaryDto, AdsTotals, DataSourceDto, SalesCurrency, SalesSummaryDto } from "@/shared";
 
@@ -36,6 +36,14 @@ it("the ad figures link to each platform in use", () => {
   expect(adLinks([source(), google]).map((l) => l.tab)).toEqual(["ads", "google-ads"]);
   expect(adLinks([source({ status: "OFF" }), google]).map((l) => l.tab)).toEqual(["google-ads"]);
   expect(adLinks([]).map((l) => l.tab)).toEqual(["ads"]);
+});
+
+it("ad ranges end on the last day every account has synced; a first sync or a switched-off account doesn't count", () => {
+  const google = (syncedThrough: string | null, over = {}) => source({ kind: "GOOGLE_ADS", syncedThrough, ...over });
+  expect(adsThrough([source(), google("2026-11-24")])).toBe("2026-11-24");
+  expect(adsThrough([source(), google(null)])).toBe("2026-11-26");
+  expect(adsThrough([source(), google("2026-06-01", { status: "OFF" })])).toBe("2026-11-26");
+  expect(adsThrough([google(null)])).toBeNull();
 });
 
 describe("adsView", () => {

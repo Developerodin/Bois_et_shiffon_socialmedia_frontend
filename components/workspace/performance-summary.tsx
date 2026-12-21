@@ -12,14 +12,15 @@ import { NumbersLoading } from "@/components/workspace/overview-skeletons";
 import { SALES_VIEW_SHOWN } from "@/lib/report-views";
 import { cn } from "@/lib/utils";
 import { defaultRange, rangeQuery, type DateRange } from "@/lib/data-api";
-import { ADS_CURRENCY_NOTE, adLinks, adsHref, adSourcesOf, adsView, exVatNotes, isSynced, roas, salesView, type SourceState } from "@/lib/performance-summary";
+import { ADS_CURRENCY_NOTE, adLinks, adsHref, adSourcesOf, adsThrough, adsView, exVatNotes, isSynced, roas, salesView, type SourceState } from "@/lib/performance-summary";
 import type { AdsSummaryDto, DataSourcesDto, SalesSummaryDto } from "@/shared";
 
 const linkClass = "font-medium text-primary-strong underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const tileClass = "-mx-2 block rounded-lg px-2 py-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
- * The Overview's key numbers for the Performance page's default range (28 days to yesterday, defaultRange), each a
+ * The Overview's key numbers for the Performance page's default range (28 days to yesterday, or for ads to the last
+ * synced day, defaultRange), each a
  * link to its tab on the same days (ads on the Performance report; sales unlinked while the Sales view is hidden): ad spend and ROAS (Meta and Google Ads together, per currency) (flag `ads` + ads.read) and Shopify net sales without VAT
  * and orders (flag `sales` + crm.read). A summary is fetched only for a gate that is open and a source that has synced,
  * never to be hidden. Read once (and on Retry); the fetcher is keyed on the brand and gates only, since Home re-renders
@@ -31,13 +32,17 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
     const range = defaultRange(ds.timeZone);
     const q = rangeQuery(range.from, range.to);
     const adSources = adSourcesOf(ds.sources);
+    // Meta and Google Ads are added up here, so both count the same days: to the last one both have. A disconnected
+    // account's sync has stopped for good: it only decides when there is no other.
+    const connected = adSources.filter((s) => !s.disconnected);
+    const adRange = defaultRange(ds.timeZone, adsThrough(connected) ?? adsThrough(adSources));
     const shop = ds.sources.find((s) => s.kind === "SHOPIFY_ORDERS");
     // Settled one by one: a failed summary shows Retry in its own block, the other keeps its figures.
     const [adsSummary, salesSummary] = await Promise.allSettled([
-      ads && adSources.some(isSynced) ? request<AdsSummaryDto>(`${base}/ads/summary?${q}`) : null,
+      ads && adSources.some(isSynced) ? request<AdsSummaryDto>(`${base}/ads/summary?${rangeQuery(adRange.from, adRange.to)}`) : null,
       sales && shop && isSynced(shop) ? request<SalesSummaryDto>(`${base}/sales/summary?${q}`) : null,
     ]);
-    return { range, adSources, shop, adsSummary, salesSummary };
+    return { range, adRange, adSources, shop, adsSummary, salesSummary };
   }, [base, ads, sales]);
   const { state, reload } = useLoad(ads || sales ? fetcher : null);
   if (!ads && !sales) return null;
@@ -55,8 +60,8 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
         {ads && (
           <Block
             title="Ads"
-            note={`${ADS_CURRENCY_NOTE}; ROAS as each platform reports it`}
-            links={adLinks(d.adSources).map((l) => ({ label: l.label, href: adsHref(l.tab, d.range.from, d.range.to) }))}
+            note={`${d.adRange.to < d.range.to ? `${rangeLabel(d.adRange)}, the last days synced · ` : ""}${ADS_CURRENCY_NOTE}; ROAS as each platform reports it`}
+            links={adLinks(d.adSources).map((l) => ({ label: l.label, href: adsHref(l.tab, d.adRange.from, d.adRange.to) }))}
             state={d.adsSummary.status === "rejected" ? "failed" : adsView(d.adSources, d.adsSummary.value)}
             onRetry={reload}
             none="No ad account connected."

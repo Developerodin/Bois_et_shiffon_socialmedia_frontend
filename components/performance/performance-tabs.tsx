@@ -23,6 +23,7 @@ import { channelById, type Range } from "@/lib/analytics-channels";
 import { brandApi, PRESETS, presetEnd, presetRange, rangeDays, readRange, useReloadOnFocus, withRange, zoneToday, type DateRange } from "@/lib/data-api";
 import type { DataSourcesDto } from "@/shared";
 import { navFor } from "@/lib/nav";
+import { adsThrough } from "@/lib/performance-summary";
 import { groupsOf, isChannelView, VIEW_LABEL, viewOf, type ReportView } from "@/lib/report-views";
 
 /** How often the sources are read again while a run is queued or running. */
@@ -135,7 +136,8 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
       const { sources, timeZone } = state.data;
       const source = (kind: string) => sources.find((s) => s.kind === kind);
       const search = sources.find((s) => s.kind === "SEARCH_CONSOLE" && s.status !== "OFF"); // a site chosen before stays listed, OFF
-      const end = presetEnd(zoneToday(timeZone), active === "search" || active === "ai" ? search?.reportedThrough ?? search?.syncedThrough : null);
+      const adKind = active === "ads" ? "META_ADS" : active === "google-ads" ? "GOOGLE_ADS" : null;
+      const end = presetEnd(zoneToday(timeZone), adKind ? adsThrough(sources.filter((s) => s.kind === adKind)) : active === "search" || active === "ai" ? search?.reportedThrough ?? search?.syncedThrough : null);
       const range = typeof picked === "number" ? presetRange(picked, end) : picked ?? readRange(new URLSearchParams({ from: initialRange.from ?? "", to: initialRange.to ?? "" }), end);
       const changeRange = (r: DateRange) => {
         const days = rangeDays(r);
