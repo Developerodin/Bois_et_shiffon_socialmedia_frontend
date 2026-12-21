@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetShown, pacingLine } from "@/components/performance/ad-budgets";
+import { budgetShown, pacingLine, ratesNote } from "@/components/performance/ad-budgets";
 import { googleAccountLabel } from "@/components/settings/source-pickers";
 import type { AdBudgetsDto } from "@/shared";
 
@@ -11,6 +11,13 @@ describe("ad budgets", () => {
     expect(pacingLine({ platform: "META", state: "no_data" })).toBe("No ad data for this month yet.");
     expect(pacingLine({ platform: "META", state: "no_rate" })).toContain("No exchange rate");
     expect(pacingLine({ ...ok, platform: "GOOGLE" })).toBe(pacingLine(ok));
+  });
+
+  it("names its own exchange rates only when the account's money was converted", () => {
+    const ok = { platform: "META", state: "ok", through: "2026-10-10", spent: "500.00", expected: "1000.00", ratio: 0.5, status: "under", currency: "EUR", staleRateFrom: null } as const;
+    expect(ratesNote(ok, ["INR"])).toContain("European Central Bank's daily rates");
+    expect(ratesNote(ok, ["EUR"])).toBe("");
+    expect(ratesNote({ platform: "META", state: "no_data" }, ["INR"])).toBe("");
   });
 
   it("a platform's budget box only while the server shows the platform (Google Ads switched off → none); Meta's always", () => {

@@ -219,7 +219,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
   const range = `${rangeQuery(from, to)}&platform=${platform}`;
   const { summary, campaigns, days: daysView } = data;
   // Budgets can be set before an ad account is connected (pacing then says there is no data yet).
-  const budgets = <AdBudgets base={base} month={to.slice(0, 7)} platform={platform} canEdit={canSetBudgets} />;
+  const budgets = <AdBudgets base={base} month={to.slice(0, 7)} platform={platform} canEdit={canSetBudgets} spentIn={summary.totals.map((t) => t.currency)} />;
   if (!sources.length) {
     return (
       <div className="flex flex-col gap-4">
