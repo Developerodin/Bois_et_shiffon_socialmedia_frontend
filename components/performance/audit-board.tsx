@@ -37,22 +37,27 @@ type Report = {
   openTasks?: Record<string, string>;
 };
 type PageSpeed = { performance: number; seo: number; accessibility: number; bestPractices: number; lcpMs: number | null };
+type Crawler = { ua: string; purpose: string; allowed: boolean };
 type Question = { question: string; mentioned: boolean; branded?: boolean; brands: string[] };
 
 const SEVERITY_LABEL: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 const TONE: Record<Severity, "bad" | "warn" | "muted"> = { critical: "bad", high: "bad", medium: "warn", low: "muted" };
 const scoreTone = (n: number) => (n >= 80 ? "text-success" : n >= 50 ? "text-warning" : "text-destructive");
 
-export function Score({ label, value, big }: { label: string; value: number | null | undefined; big?: boolean }) {
+/** `tone`: the colour of a value that isn't a score out of 100. */
+export function Score({ label, value, big, tone }: { label: string; value: number | string | null | undefined; big?: boolean; tone?: string }) {
   return (
     <div className="flex flex-col">
-      <span className={cn("font-display font-medium tabular-nums", big ? "text-4xl" : "text-xl", value == null ? "text-muted-foreground" : scoreTone(value))}>
+      <span className={cn("font-display font-medium tabular-nums", big ? "text-4xl" : "text-xl", value == null ? "text-muted-foreground" : tone ?? scoreTone(Number(value)))}>
         <RollingNumber className="block" text={String(value ?? "—")} />
       </span>
       <span className="text-xs text-muted-foreground">{label}</span>
     </div>
   );
 }
+
+/** The small line under the figures that says why one is missing or bad. */
+const Reason = ({ children }: { children: ReactNode }) => <p className="text-xs text-muted-foreground">{children}</p>;
 
 /**
  * `action`: beside each finding's row (Make a task); it drops under the row on a narrow screen. Closed rows show the
@@ -309,6 +314,9 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
     const { seo, geo } = state.data;
     const ps = seo?.metrics.pageSpeed as PageSpeed | null | undefined;
     const questions = (geo?.metrics.questions ?? []) as Question[];
+    // Reports before scoring version 2 call ClaudeBot a search crawler; it only collects training data.
+    const crawlers = ((geo?.metrics.crawlers ?? []) as Crawler[]).filter((c) => c.purpose === "search" && c.ua !== "ClaudeBot");
+    const blocked = crawlers.filter((c) => !c.allowed);
     const competitors = (geo?.metrics.competitors ?? []) as { name: string; mentions: number }[];
     body = (
       <div className={cn("grid items-start gap-4 xl:grid-cols-2", reveal)}>
@@ -328,8 +336,10 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
               <div className="grid grid-cols-3 gap-x-6 gap-y-3">
                 <Score label="Recommended unprompted" value={geo.metrics.visibility as number} />
                 <Score label="Citability" value={geo.metrics.citability as number} />
-                <Score label="AI crawler access" value={geo.metrics.technical as number} />
+                <Score label="AI search crawlers allowed" value={crawlers.length ? `${crawlers.length - blocked.length} of ${crawlers.length}` : null} tone={blocked.length ? "text-destructive" : "text-success"} />
               </div>
+              {!crawlers.length && <Reason>AI search crawlers weren&apos;t checked.</Reason>}
+              {blocked.length > 0 && <Reason>Blocked AI search crawlers: {blocked.map((c) => c.ua).join(", ")}.</Reason>}
               {questions.length > 0 && (
                 <details className="group text-sm">
                   <summary className="flex cursor-pointer list-none items-center gap-2 text-muted-foreground">
