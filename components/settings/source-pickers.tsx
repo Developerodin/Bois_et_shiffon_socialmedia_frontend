@@ -293,7 +293,7 @@ function LoginSources({ base, connectionId, saved, onSaved, busy, onBusy, onCanc
             </select>
           )}
       </div>
-      <p className="text-xs text-muted-foreground">This login may also see other companies&apos; websites, so check the names. Leave one on None if the brand doesn&apos;t use it. A new search site starts fresh with the last 90 days; the old one&apos;s numbers are kept.</p>
+      <p className="text-xs text-muted-foreground">This login may also see other companies&apos; websites, so check the names. Leave one on None if the brand doesn&apos;t use it. A new search site starts fresh with the last 90 days, then older days follow in the background; the old one&apos;s numbers are kept.</p>
       <p role="alert" className="text-sm text-destructive empty:hidden">{error}</p>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>
