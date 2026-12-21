@@ -72,18 +72,15 @@ export function DateRangeFilter({ range, end, first, onChange, className }: { ra
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-3">
       <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1.5", className)}>
-        {/* Five choices don't fit a phone: the control keeps its width (labels on one line) and scrolls sideways (relative: with its sr-only radios inside, which would widen the page). */}
-        <div className="relative max-w-full overflow-x-auto overscroll-x-contain">
-          <div className="w-max">
-            <SegmentedRadios
-              label="Date range"
-              name="date-range"
-              value={custom ? "custom" : String(picked)}
-              onChange={choose}
-              options={[...presetChoices(presets), ...(all ? [{ value: "all", label: `Since ${dayText(all.from)}` }] : []), CUSTOM]}
-            />
-          </div>
-        </div>
+        {/* Five choices don't fit a phone: they scroll sideways, the chosen one in view. */}
+        <SegmentedRadios
+          label="Date range"
+          name="date-range"
+          scrollable
+          value={custom ? "custom" : String(picked)}
+          onChange={choose}
+          options={[...presetChoices(presets), ...(all ? [{ value: "all", label: `Since ${dayText(all.from)}` }] : []), CUSTOM]}
+        />
         <span className="text-sm text-muted-foreground">{rangeLabel(range)}</span>
       </div>
       {editing && (

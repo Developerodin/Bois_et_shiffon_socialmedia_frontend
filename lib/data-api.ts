@@ -73,11 +73,14 @@ export const presetRange = (days: number, end: string): DateRange => ({ from: ad
 export const heldPresets = (first: string | null | undefined, end: string): number[] => PRESETS.filter((n) => n === PRESETS[0] || !first || presetRange(n, end).from >= first);
 
 /**
- * The part of `r` a source holds: from its first day to `end`, the last one read; the last 7 days when it holds fewer.
+ * The part of `asked` a source holds: from its first day to `end`, the last one read; the last 7 days when it holds fewer.
  * As asked when it holds all of it, none of it (the tab then says why there are no numbers), or its first day isn't known.
  */
-export function heldRange(r: DateRange, first: string | null | undefined, end: string): DateRange {
-  if (!first || r.to < first || r.from > end) return r;
+export function heldRange(asked: DateRange, first: string | null | undefined, end: string): DateRange {
+  if (asked.from > end) return asked;
+  // A preset from a view with later days (or a link to it) is the same preset here.
+  const r = asked.to > end && PRESETS.some((n) => n === rangeDays(asked)) ? presetRange(rangeDays(asked), end) : asked;
+  if (!first || r.to < first) return r;
   const to = r.to > end ? end : r.to;
   if (r.from >= first) return { from: r.from, to };
   const week = presetRange(PRESETS[0], end);

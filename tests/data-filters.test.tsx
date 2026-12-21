@@ -43,6 +43,12 @@ describe("what a source holds", () => {
     expect(heldRange(YEAR, null, END)).toEqual(YEAR);
   });
 
+  it("ends a preset from a view with later days on this one's last day, also before the first day is known", () => {
+    const link = { from: "2025-12-21", to: "2026-12-20" };
+    for (const first of ["2025-08-01", null]) expect(heldRange(link, first, END)).toEqual(YEAR);
+    expect(heldRange({ from: "2026-12-01", to: "2026-12-20" }, AI_FIRST, END)).toEqual({ from: "2026-12-01", to: END });
+  });
+
   it("falls to 7 days when it holds less than that", () => {
     expect(heldRange(presetRange(28, END), "2026-12-16", END)).toEqual(presetRange(7, END));
     expect(heldRange(presetRange(7, END), "2026-12-16", END)).toEqual(presetRange(7, END));
