@@ -21,10 +21,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * The editor's one bar, at the top while the page scrolls: the way back, the title on one line (a press shows it whole),
- * the post's facts and the page's action. Its height is published as --ed-head-h, which the preview beside the form
- * stays under. `title` null: the post is still read.
+ * the button that renames it, the post's facts and the page's action. Its height is published as --ed-head-h, which
+ * the preview beside the form stays under. `title` null: the post is still read.
  */
-export function EditorHeader({ back, backLabel, title, facts, views, action }: { back: string; backLabel: string; title: string | null; facts?: ReactNode; /** The switch between the fields and the preview, where the page is too narrow for both. */ views?: ReactNode; action?: ReactNode }) {
+export function EditorHeader({ back, backLabel, title, rename, facts, views, action }: { back: string; backLabel: string; title: string | null; rename?: ReactNode; facts?: ReactNode; /** The switch between the fields and the preview, where the page is too narrow for both. */ views?: ReactNode; action?: ReactNode }) {
   const [whole, setWhole] = useState(false);
   const ref = useRef<HTMLElement>(null);
   useBarHeightVar("--ed-head-h", ref, true);
@@ -32,13 +32,16 @@ export function EditorHeader({ back, backLabel, title, facts, views, action }: {
     <header ref={ref} className={EDITOR_HEAD}>
       <div className={EDITOR_HEAD_ROW}>
         <BackButton href={back} label={backLabel} className={EDITOR_BACK_SHORT} />
-        <h1 className={cn(EDITOR_TITLE, "min-w-0")}>
-          {title === null ? EDITOR_WORDS.title : (
-            <button type="button" aria-expanded={whole} title={title} onClick={() => setWhole((w) => !w)} className={cn("block max-w-full rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 @min-[724px]/ed:pointer-coarse:min-h-0", whole ? "break-words" : "truncate")}>
-              {title}
-            </button>
-          )}
-        </h1>
+        <div className="flex min-w-0 items-center gap-1">
+          <h1 className={cn(EDITOR_TITLE, "min-w-0")}>
+            {title === null ? EDITOR_WORDS.title : (
+              <button type="button" aria-expanded={whole} title={title} onClick={() => setWhole((w) => !w)} className={cn("block max-w-full rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 @min-[724px]/ed:pointer-coarse:min-h-0", whole ? "break-words" : "truncate")}>
+                {title}
+              </button>
+            )}
+          </h1>
+          {rename}
+        </div>
         {action && <div className="col-start-3 row-start-1 @min-[724px]/ed:row-span-2">{action}</div>}
         {(title === null || facts) && <div className={EDITOR_HEAD_FACTS}>{title === null ? <EditorFactsBar /> : facts}{views && <div className="shrink-0 @min-[724px]/ed:hidden">{views}</div>}</div>}
       </div>

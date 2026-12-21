@@ -43,6 +43,7 @@ export const ACTION_WORDS: Record<string, string> = {
   "content.export": "Posts exported",
   "content.owner": "Post owner changed",
   "content.package.download": "Post files downloaded",
+  "content.rename": "Post renamed",
   "content.publish.cancel": "Scheduled post cancelled",
   "content.publish.failed": "Post failed to publish",
   "content.publish.manual": "Post marked as posted by hand",

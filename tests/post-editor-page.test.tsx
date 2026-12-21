@@ -137,6 +137,63 @@ describe("the header", () => {
   });
 });
 
+describe("the post's name", () => {
+  const pencil = () => screen.getByRole("button", { name: "Change the name" });
+  const dialog = () => screen.getByRole("dialog");
+  const field = () => within(dialog()).getByRole("textbox", { name: "Name" }) as HTMLInputElement;
+  const rename = async (title: string) => {
+    fireEvent.click(pencil());
+    fireEvent.change(field(), { target: { value: title } });
+    fireEvent.submit(field().form!);
+    await flush();
+  };
+
+  it("changes in the header, and the typed draft and its unsaved mark stay", async () => {
+    await open();
+    type("Oak, typed.");
+    saveAnswer = async () => ({ title: "Elm table" });
+    fireEvent.click(pencil());
+    expect(field().value).toBe("Oak table");
+    expect(dialog().textContent).toContain("only the post's name inside the app");
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    expect(saves).toEqual([]);
+    await rename(" Elm  table ");
+    expect(saves).toEqual([{ action: "rename", from: "Oak table", title: " Elm  table " }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit: Elm table" })).toBeTruthy();
+    expect(getUnsaved().prompt).toBeNull();
+    expect(caption().value).toBe("Oak, typed.");
+    expect(save().disabled).toBe(false);
+  });
+
+  it("renamed by someone else meanwhile: says so beside the field, shows that name, and saving again replaces it", async () => {
+    await open();
+    saveAnswer = async () => {
+      throw new ApiError(409, "The name was changed to “Ash table” meanwhile. Save again to replace it.", "name.stale", { name: "Ash table" });
+    };
+    await rename("Elm table");
+    expect(within(dialog()).getByRole("alert").textContent).toContain("Save again to replace it.");
+    expect(field().value).toBe("Elm table");
+    saveAnswer = async () => ({ title: "Elm table" });
+    fireEvent.submit(field().form!);
+    await flush();
+    expect(saves[1]).toMatchObject({ from: "Ash table", title: "Elm table" });
+  });
+
+  it("a pin that goes out with its name as the title: the reason instead of a field", async () => {
+    post = item({ channel: "PINTEREST_PIN" }, { hook: "" });
+    await open();
+    fireEvent.click(pencil());
+    expect(dialog().textContent).toContain("This pin has no title of its own");
+    expect(within(dialog()).queryByRole("textbox")).toBeNull();
+  });
+
+  it("isn't offered to a person who can't edit", async () => {
+    await open(["brand.read", "content.approve"]);
+    expect(screen.queryByRole("button", { name: "Change the name" })).toBeNull();
+  });
+});
+
 describe("the live preview", () => {
   it("reads at once, then once after typing stops, not per key", async () => {
     await open();
