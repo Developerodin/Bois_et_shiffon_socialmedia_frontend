@@ -141,19 +141,42 @@ describe("notes on what a report covers", () => {
 });
 
 describe("the task for robots.txt blocking the site", () => {
-  const blocked = finding({ id: "robots-blocks-all" });
+  const blocked = finding({ id: "robots-blocks-all", title: "robots.txt blocks search engines" });
+  const auditOnly = finding({ id: "robots-blocks-audit", title: "robots.txt blocks this audit" });
+  const stored = finding({ id: "robots-blocks-all", title: "robots.txt blocks this audit" });
+  const seoWith = (...findings: object[]) => report("SEO", { pageSpeed: SPEED }, findings);
+  const onSeo = () => page().includes("Its task is on the SEO report.");
   const metrics = { ...GEO, robotsBlocked: true, questions: [], visibility: null };
-  it("is made on the SEO report only", async () => {
-    await show({ geo: report("GEO", metrics, [blocked]) }, true);
-    expect(page()).toContain("Its task is on the SEO report.");
-    expect(screen.queryByRole("button", { name: /Make a task|Make all tasks/ })).toBeNull();
-    cleanup();
+  it.each([
+    ["the same finding", blocked, blocked],
+    ["both only this audit", auditOnly, auditOnly],
+    ["search engines on SEO, only this audit on GEO", blocked, auditOnly],
+    ["a GEO report stored before the ids were split", auditOnly, stored],
+  ])("is on the SEO report when that lists it: %s", async (_, seo, geo) => {
+    await show({ seo: seoWith(seo), geo: report("GEO", metrics, [geo]) }, true);
+    expect(onSeo()).toBe(true);
+    expect(screen.getAllByRole("button", { name: "Make a task" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Make all tasks" })).toHaveLength(1);
+  });
+  it.each<[string, object | undefined]>([
+    ["there is no SEO report", undefined],
+    ["the SEO report doesn't list it", seoWith()],
+    ["the SEO report only says this audit is blocked", seoWith(auditOnly)],
+    ["the SEO report says so under the old id", seoWith(stored)],
+  ])("is made on the GEO report when %s", async (_, seo) => {
+    await show({ ...(seo && { seo }), geo: report("GEO", metrics, [blocked]) }, true);
+    expect(onSeo()).toBe(false);
+    const other = seo && (seo as { findings: object[] }).findings.length ? 1 : 0;
+    expect(screen.getAllByRole("button", { name: "Make a task" })).toHaveLength(1 + other);
+    expect(screen.getAllByRole("button", { name: "Make all tasks" })).toHaveLength(1 + other);
+  });
+  it("can be made on the SEO report", async () => {
     await show({ seo: report("SEO", { pageSpeed: SPEED, robotsBlocked: true }, [blocked]) }, true);
     expect(screen.getByRole("button", { name: "Make a task" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Make all tasks" })).toBeTruthy();
   });
   it("still opens an older GEO task that is open", async () => {
-    await show({ geo: { ...report("GEO", metrics, [blocked]), openTasks: { "robots-blocks-all": "t1" } } }, true);
+    await show({ seo: seoWith(), geo: { ...report("GEO", metrics, [blocked]), openTasks: { "robots-blocks-all": "t1" } } }, true);
     expect(screen.getByRole("link", { name: "Open task" }).getAttribute("href")).toBe("/tasks?task=t1");
   });
 });

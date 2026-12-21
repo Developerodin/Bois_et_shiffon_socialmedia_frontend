@@ -268,10 +268,17 @@ function MakeAllTasks({ url, kind, onStale, onMade }: { url: string; kind: "SEO"
   );
 }
 
-/** Both audits find this one problem; the SEO report has its task (the server refuses it on the GEO one). */
-const taskOnSeo = (report: Report, f: Finding) => report.kind === "GEO" && f.id === "robots-blocks-all" && !report.openTasks?.[f.id];
+const isRobotsBlock = (f: Finding) => f.id === "robots-blocks-all" || f.id === "robots-blocks-audit";
+/** By title too: it was stored as robots-blocks-all before it had its own id. */
+const blocksAuditOnly = (f: Finding) => f.id === "robots-blocks-audit" || f.title === "robots.txt blocks this audit";
+/**
+ * robots.txt blocking the site, on the GEO report: its task is on the SEO report when that lists it too (the server
+ * refuses it here then, leftToSeo in finding-tasks.ts). "blocks this audit" there doesn't cover "blocks search engines".
+ */
+const taskOnSeo = (report: Report, f: Finding, seo: Report | null) =>
+  report.kind === "GEO" && isRobotsBlock(f) && !report.openTasks?.[f.id] && !!seo?.findings.some((s) => isRobotsBlock(s) && (blocksAuditOnly(f) || !blocksAuditOnly(s)));
 
-function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl, brief, history, zones, onStale, children }: { id: string; exportUrl: string; title: string; report: Report | null; agent: string; reportsUrl: string; findingTaskUrl?: (reportId: string, findingId: string) => string; brief?: { base: string; canWriteArticles: boolean }; history: boolean; zones: Zones; onStale: () => void; children?: React.ReactNode }) {
+function Panel({ id, title, report, seo = null, agent, exportUrl, reportsUrl, findingTaskUrl, brief, history, zones, onStale, children }: { id: string; exportUrl: string; title: string; report: Report | null; seo?: Report | null; agent: string; reportsUrl: string; findingTaskUrl?: (reportId: string, findingId: string) => string; brief?: { base: string; canWriteArticles: boolean }; history: boolean; zones: Zones; onStale: () => void; children?: React.ReactNode }) {
   const score = report && scoreOf(report);
   return (
     <PageSection
@@ -289,7 +296,7 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
       actions={
         report ? (
           <>
-            {findingTaskUrl && report.findings.some((f) => !taskOnSeo(report, f)) ? <MakeAllTasks key={report.id} url={`${reportsUrl}/${encodeURIComponent(report.id)}/tasks`} kind={report.kind} onStale={onStale} onMade={onStale} /> : null}
+            {findingTaskUrl && report.findings.some((f) => !taskOnSeo(report, f, seo)) ? <MakeAllTasks key={report.id} url={`${reportsUrl}/${encodeURIComponent(report.id)}/tasks`} kind={report.kind} onStale={onStale} onMade={onStale} /> : null}
             <ExportCsvButton url={exportUrl} label="Export to Excel" filename={`${id}-findings-${zoneDay(new Date(), zones.brand)}.xlsx`} />
           </>
         ) : undefined
@@ -305,7 +312,7 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
             history={history}
             action={findingTaskUrl || brief ? (f) => (
               <div className="flex flex-col items-start gap-2 sm:items-end">
-                {findingTaskUrl && taskOnSeo(report, f) ? <p className="text-xs text-muted-foreground">Its task is on the SEO report.</p> : findingTaskUrl ? <FindingTask key={`${report.id}:${f.id}:${report.openTasks?.[f.id] ?? ""}`} url={findingTaskUrl(report.id, f.id)} taskId={report.openTasks?.[f.id]} /> : null}
+                {findingTaskUrl && taskOnSeo(report, f, seo) ? <p className="text-xs text-muted-foreground">Its task is on the SEO report.</p> : findingTaskUrl ? <FindingTask key={`${report.id}:${f.id}:${report.openTasks?.[f.id] ?? ""}`} url={findingTaskUrl(report.id, f.id)} taskId={report.openTasks?.[f.id]} /> : null}
                 {brief && (f.urls?.length ?? 0) >= 2 ? <WriteBrief key={`${report.id}:${f.id}`} base={brief.base} body={{ from: "finding", reportId: report.id, findingId: f.id }} canWriteArticles={brief.canWriteArticles} /> : null}
               </div>
             ) : undefined}
@@ -393,7 +400,7 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
             {seo && <SpeedReason metrics={seo.metrics} />}
           </div>
         </Panel>
-        <Panel {...REPORTS.geo} report={geo} agent="GEO" exportUrl={`${reportsUrl}/export?kind=GEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} history={canSeeHistory} zones={zones} onStale={reload}>
+        <Panel {...REPORTS.geo} report={geo} seo={seo} agent="GEO" exportUrl={`${reportsUrl}/export?kind=GEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} history={canSeeHistory} zones={zones} onStale={reload}>
           {geo && (
             <div className="flex flex-col gap-3 rounded-xl bg-muted/40 px-4 py-3">
               <div className="grid grid-cols-3 gap-x-6 gap-y-3">
