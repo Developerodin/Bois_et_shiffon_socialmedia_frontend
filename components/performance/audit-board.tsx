@@ -47,6 +47,12 @@ const NOTES = {
   productPagesBlocked: "The site's robots.txt file blocks product pages, so they weren't checked.",
   summaryFallback: "The AI summary couldn't be written this time, so this is a plain summary of the findings.",
 };
+export const SCORING_CHANGED = "Scoring changed, so don't compare with earlier scores.";
+/** After "/ 100" on an SEO report: the score uses PageSpeed's performance and SEO numbers, or the one there is. */
+export function speedNote(metrics: Record<string, unknown>) {
+  const ps = metrics.pageSpeed as PageSpeed | null | undefined;
+  return ps?.performance == null && ps?.seo == null ? ", doesn't include PageSpeed" : "";
+}
 const SEVERITY_LABEL: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 const TONE: Record<Severity, "bad" | "warn" | "muted"> = { critical: "bad", high: "bad", medium: "warn", low: "muted" };
 const scoreTone = (n: number) => (n >= 80 ? "text-success" : n >= 50 ? "text-warning" : "text-destructive");
@@ -220,7 +226,7 @@ function MakeAllTasks({ url, kind, onStale, onMade }: { url: string; kind: "SEO"
   );
 }
 
-function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl, brief, history, zones, onStale, scoreNote = "", children }: { id: string; exportUrl: string; title: string; report: Report | null; agent: string; reportsUrl: string; findingTaskUrl?: (reportId: string, findingId: string) => string; brief?: { base: string; canWriteArticles: boolean }; history: boolean; zones: Zones; onStale: () => void; /** Follows "/ 100": what the score leaves out. */ scoreNote?: string; children?: React.ReactNode }) {
+function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl, brief, history, zones, onStale, children }: { id: string; exportUrl: string; title: string; report: Report | null; agent: string; reportsUrl: string; findingTaskUrl?: (reportId: string, findingId: string) => string; brief?: { base: string; canWriteArticles: boolean }; history: boolean; zones: Zones; onStale: () => void; children?: React.ReactNode }) {
   return (
     <PageSection
       id={id}
@@ -230,7 +236,7 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
         report ? (
           <span className="flex items-baseline gap-2">
             <span className={cn("font-display text-2xl font-medium tabular-nums", scoreTone(report.score))}><RollingNumber text={String(report.score)} /></span>
-            <span>/ 100{scoreNote} · Last run {formatDate(report.createdAt, zones)}</span>
+            <span>/ 100{report.kind === "SEO" ? speedNote(report.metrics) : ""} · Last run {formatDate(report.createdAt, zones)}{report.metrics.scoringChanged ? ` · ${SCORING_CHANGED}` : ""}</span>
           </span>
         ) : undefined
       }
@@ -337,7 +343,7 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
     const competitors = (geo?.metrics.competitors ?? []) as { name: string; mentions: number }[];
     body = (
       <div className={cn("grid items-start gap-4 xl:grid-cols-2", reveal)}>
-        <Panel {...REPORTS.seo} report={seo} agent="SEO" exportUrl={`${reportsUrl}/export?kind=SEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} brief={brief} history={canSeeHistory} zones={zones} onStale={reload} scoreNote={ps ? "" : ", doesn't include PageSpeed"}>
+        <Panel {...REPORTS.seo} report={seo} agent="SEO" exportUrl={`${reportsUrl}/export?kind=SEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} brief={brief} history={canSeeHistory} zones={zones} onStale={reload}>
           <div className="flex flex-col gap-3 rounded-xl bg-muted/40 px-4 py-3">
             <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
               {PAGE_SPEED.map(([key, label]) => <Score key={key} label={label} value={ps?.[key]} />)}

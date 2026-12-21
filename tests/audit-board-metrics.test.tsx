@@ -77,6 +77,13 @@ describe("values that weren't measured", () => {
     expect(page()).toContain("PageSpeed gave no score for: Accessibility.");
     expect(page()).not.toContain("doesn't include PageSpeed");
   });
+  it("says the score leaves PageSpeed out only when both numbers it uses are missing", async () => {
+    await show({ seo: report("SEO", { scoringVersion: 2, pageSpeed: { ...SPEED, performance: null } }) });
+    expect(page()).not.toContain("doesn't include PageSpeed");
+    cleanup();
+    await show({ seo: report("SEO", { scoringVersion: 2, pageSpeed: { ...SPEED, performance: null, seo: null } }) });
+    expect(page()).toContain("/ 100, doesn't include PageSpeed");
+  });
   it("shows dashes and reasons for visibility and citability", async () => {
     await show({ geo: report("GEO", { ...GEO, visibility: null, citability: null }) });
     expect(tile("Recommended unprompted").textContent).toBe("—");
@@ -114,9 +121,13 @@ describe("notes on what a report covers", () => {
     await show({ seo: report("SEO", { scoringVersion: 2, pageSpeed: SPEED, robotsBlocked: true, productPagesBlocked: true, summaryFallback: true }) });
     for (const n of notes) expect(page()).toContain(n);
   });
+  it("says beside the score when scoring changed since the report before", async () => {
+    await show({ geo: report("GEO", { ...GEO, scoringChanged: true }) });
+    expect(screen.getByText(/^\/ 100/).textContent).toContain("Scoring changed, so don't compare with earlier scores.");
+  });
   it("says nothing on an ordinary report", async () => {
     await show({ seo: report("SEO", { pageSpeed: SPEED }), geo: report("GEO", GEO) });
-    for (const n of notes) expect(page()).not.toContain(n);
+    for (const n of [...notes, "Scoring changed"]) expect(page()).not.toContain(n);
   });
 });
 
