@@ -112,12 +112,16 @@ export function notSyncedFor(w: AdsDaysDto["synced"][AdBudgetPlatform], range: D
 /**
  * The label beside the totals when the range starts before the platform's history (Search's words): the days they cover,
  * and whether older ones are still coming. Google Ads' older days aren't read, so nothing is promised there.
+ * And the days in between that Meta never gave (`skipped`).
  */
 export function coverNote(w: AdsDaysDto["synced"][AdBudgetPlatform], platform: AdBudgetPlatform, range: DateRange): string | null {
-  if (!w || w.from <= range.from || notSyncedFor(w, range)) return null;
+  if (!w || notSyncedFor(w, range)) return null;
   const to = w.through < range.to ? w.through : range.to;
+  const gaps = (w.skipped ?? []).filter((s) => s.from <= to && s.to >= range.from).map((s) => rangeLabel({ from: s.from > range.from ? s.from : range.from, to: s.to < to ? s.to : to }));
+  const gone = gaps.length ? `Meta didn't give its numbers for ${gaps.join(", ")}, so the totals leave them out.` : null;
+  if (w.from <= range.from) return gone;
   const older = platform !== "META" ? "" : w.historyRead ? " Meta has nothing older." : " Older data isn't here yet.";
-  return `Totals cover ${rangeLabel({ from: w.from, to })} only.${older}`;
+  return `Totals cover ${rangeLabel({ from: w.from, to })} only.${older}${gone ? ` ${gone}` : ""}`;
 }
 
 /** No spend to show: the range was never read (still to come, or nothing there), was read in part (coverNote says which days), or had none. */

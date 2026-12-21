@@ -212,6 +212,7 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged }: { ba
           ? "Google hasn't reported these days yet: it is 2 to 3 days late."
           : summary.historyRead && summary.dataFrom && read.to < summary.dataFrom
           ? `No numbers for these days: Google has nothing before ${dayYear(summary.dataFrom)}.`
+          : summary.dataFrom && read.to < summary.dataFrom ? "No numbers for these days: older data isn't here yet."
           : "No numbers for these days yet. The first sync reads the last 90 days in a few minutes; older days, up to 16 months back, follow in the background."}
       </p>
     ) : !short && !summary.previousCovered && summary.dataFrom ? (

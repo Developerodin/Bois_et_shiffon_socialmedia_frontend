@@ -45,6 +45,7 @@ export function beforeNote(summary: AdsSummaryDto, synced: AdsDaysDto["synced"])
   if (!summary.previousCovered) {
     const froms = Object.values(synced).flatMap((w) => (w ? [w.from] : []));
     const from = froms.length ? froms.reduce((a, b) => (a > b ? a : b)) : null;
+    if (from && from <= summary.previousRange.from) return `No comparison: Meta didn't give its numbers for some days of ${span}.`;
     return from ? `Ad data from ${dayLabel(from)}, so there's no comparison with ${span}.` : `No comparison: ${span} is before the synced ad history.`;
   }
   return `Compared with ${span}.`;
