@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { Bar } from "@/components/ui/skeleton";
-import { addDays, allHeld, heldPresets, PRESETS, presetRange, rangeDays, type DateRange } from "@/lib/data-api";
+import { addDays, heldPresets, PRESETS, presetRange, rangeDays, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
 import { REPORT_MAX_DAYS } from "@/shared";
 
@@ -26,7 +26,6 @@ function customProblem(from: string, to: string, end: string, first?: string | n
   return "";
 }
 
-const LONGEST = PRESETS[PRESETS.length - 1];
 const CUSTOM = { value: "custom", label: "Custom" };
 const presetChoices = (days: readonly number[]) => days.map((n) => ({ value: String(n), label: n === 365 ? "12 months" : `${n} days` }));
 const CHOICES = [...presetChoices(PRESETS), CUSTOM];
@@ -41,12 +40,10 @@ export function DateRangeBars({ className }: { className?: string }) {
   );
 }
 
-/** The shared filter: the last 7, 28 or 90 days or 12 months ending on `end` (presetEnd), or Custom: any days up to `end`, at most REPORT_MAX_DAYS. `first`: the first day the source holds; presets that start before it give way to one for everything held, and Custom starts there. Not known: every preset. `sinceFirst` false: no choice for everything held, those days are picked in Custom. `className`: how its rows sit (justify-end). */
-export function DateRangeFilter({ range, end, first, sinceFirst = true, onChange, className }: { range: DateRange; end: string; first?: string | null; sinceFirst?: boolean; onChange: (r: DateRange) => void; className?: string }) {
+/** The shared filter: the last 7, 28 or 90 days or 12 months ending on `end` (presetEnd), or Custom: any days up to `end`, at most REPORT_MAX_DAYS. `first`: the first day the source holds; presets that start before it are left out (their days are picked in Custom), and Custom starts there. Not known: every preset. `className`: how its rows sit (justify-end). */
+export function DateRangeFilter({ range, end, first, onChange, className }: { range: DateRange; end: string; first?: string | null; onChange: (r: DateRange) => void; className?: string }) {
   const presets = heldPresets(first, end);
-  // It stands in for the longest preset and shares its value, so the choice keeps keyboard focus when one becomes the other.
-  const all = sinceFirst ? allHeld(first, end) : null;
-  const picked = range.to !== end ? null : all && range.from === all.from ? LONGEST : presets.find((n) => n === rangeDays(range));
+  const picked = range.to !== end ? null : presets.find((n) => n === rangeDays(range));
   const [editing, setEditing] = useState(false);
   const [from, setFrom] = useState(range.from);
   const [to, setTo] = useState(range.to);
@@ -61,7 +58,7 @@ export function DateRangeFilter({ range, end, first, sinceFirst = true, onChange
       return;
     }
     setEditing(false);
-    onChange(all && v === String(LONGEST) ? all : presetRange(Number(v), end));
+    onChange(presetRange(Number(v), end));
   };
   const apply = (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,7 +78,7 @@ export function DateRangeFilter({ range, end, first, sinceFirst = true, onChange
           value={custom ? "custom" : String(picked)}
           onChange={choose}
           onReselect={(v) => { if (v === "custom" && !editing) choose(v); }}
-          options={[...presetChoices(presets), ...(all ? [{ value: String(LONGEST), label: `Since ${dayText(all.from)}` }] : []), CUSTOM]}
+          options={[...presetChoices(presets), CUSTOM]}
         />
         <span className="text-sm text-muted-foreground">{rangeLabel(range)}</span>
       </div>

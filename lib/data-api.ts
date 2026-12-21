@@ -72,24 +72,18 @@ export const presetRange = (days: number, end: string): DateRange => ({ from: ad
 /** The presets a source has every day of; 7 days always stays. `first`: its first day; not known (still loading, or that read failed) keeps them all. */
 export const heldPresets = (first: string | null | undefined, end: string): number[] => PRESETS.filter((n) => n === PRESETS[0] || !first || presetRange(n, end).from >= first);
 
-/** Everything held, offered in place of the presets left out: only when that is more than the longest one kept. */
-export function allHeld(first: string | null | undefined, end: string): DateRange | null {
-  const kept = heldPresets(first, end);
-  return first && kept.length < PRESETS.length && rangeDays({ from: first, to: end }) > kept[kept.length - 1] ? { from: first, to: end } : null;
-}
-
 /**
  * The part of `asked` a source holds: from its first day to `end`, the last one read; the last 7 days when it holds fewer, or nothing yet.
  * As asked when it holds all of it, none of it (the tab then says why there are no numbers), or its first day isn't known.
- * `sinceFirst` false: a view without the choice of everything held (allHeld) shows its longest preset for one it doesn't hold all of.
+ * A preset it doesn't hold all of becomes the longest one it does.
  */
-export function heldRange(asked: DateRange, first: string | null | undefined, end: string, sinceFirst = true): DateRange {
+export function heldRange(asked: DateRange, first: string | null | undefined, end: string): DateRange {
   if (first && first > end) return presetRange(PRESETS[0], end);
   if (asked.from > end) return asked;
   // A preset from a view with later days (or a link to it) is the same preset here.
   const r = asked.to > end && PRESETS.some((n) => n === rangeDays(asked)) ? presetRange(rangeDays(asked), end) : asked;
   if (!first || r.to < first) return r;
-  if (!sinceFirst && r.to === end && r.from < first && PRESETS.some((n) => n === rangeDays(r))) return presetRange(heldPresets(first, end).at(-1)!, end);
+  if (r.to === end && r.from < first && PRESETS.some((n) => n === rangeDays(r))) return presetRange(heldPresets(first, end).at(-1)!, end);
   const to = r.to > end ? end : r.to;
   if (r.from >= first) return { from: r.from, to };
   const week = presetRange(PRESETS[0], end);

@@ -32,9 +32,13 @@ describe("what a source holds", () => {
     for (const none of [null, undefined]) expect(heldPresets(none, END)).toEqual([7, 28, 90, 365]);
   });
 
-  it("starts a longer range on the first day and ends it on the last day read", () => {
-    expect(heldRange(YEAR, AI_FIRST, END)).toEqual({ from: AI_FIRST, to: END });
-    expect(heldRange({ from: "2025-12-21", to: "2026-12-20" }, AI_FIRST, END)).toEqual({ from: AI_FIRST, to: END });
+  it("shows its longest preset for one it doesn't hold all of", () => {
+    expect(heldRange(YEAR, AI_FIRST, END)).toEqual(presetRange(90, END));
+    expect(heldRange({ from: "2025-12-21", to: "2026-12-20" }, AI_FIRST, END)).toEqual(presetRange(90, END));
+  });
+
+  it("starts custom days on the first day and ends them on the last day read", () => {
+    expect(heldRange({ from: "2025-03-27", to: "2026-12-20" }, AI_FIRST, END)).toEqual({ from: AI_FIRST, to: END });
     expect(heldRange({ from: "2026-04-01", to: "2026-06-30" }, AI_FIRST, END)).toEqual({ from: AI_FIRST, to: "2026-06-30" });
   });
 
@@ -67,19 +71,13 @@ describe("DateRangeFilter with a first day", () => {
     return onChange;
   };
 
-  it("offers everything held in place of the longer presets, and picks it", () => {
-    const onChange = show(presetRange(28, END), AI_FIRST);
-    expect(choices()).toEqual(["7 days", "28 days", "90 days", "Since 18 May 2026", "Custom"]);
-    fireEvent.click(screen.getByLabelText("Since 18 May 2026"));
-    expect(onChange).toHaveBeenCalledWith({ from: AI_FIRST, to: END });
-  });
-
-  it("highlights it for exactly those days", () => {
+  it("offers only the presets held in full, and Custom, which the first day is", () => {
     show({ from: AI_FIRST, to: END }, AI_FIRST);
-    expect(chosen()).toBe("Since 18 May 2026");
+    expect(choices()).toEqual(["7 days", "28 days", "90 days", "Custom"]);
+    expect(chosen()).toBe("Custom");
   });
 
-  it("doesn't offer the same days twice, nor fewer than 7", () => {
+  it("keeps a preset held to the day, and 7 days always", () => {
     show(presetRange(28, END), presetRange(28, END).from);
     expect(choices()).toEqual(["7 days", "28 days", "Custom"]);
     expect(chosen()).toBe("28 days");
@@ -129,14 +127,6 @@ describe("DateRangeFilter with a first day", () => {
     fireEvent.click(screen.getByLabelText("Custom"));
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ from: "2026-10-05", to: "2026-10-20" });
-  });
-
-  it("keeps keyboard focus on the choice when 12 months becomes everything held", () => {
-    const filter = (range: DateRange, first?: string) => <DateRangeFilter range={range} end={END} first={first} onChange={() => {}} />;
-    const { rerender } = render(filter(YEAR));
-    screen.getByLabelText("12 months").focus();
-    rerender(filter({ from: AI_FIRST, to: END }, AI_FIRST));
-    expect(document.activeElement).toBe(screen.getByLabelText("Since 18 May 2026"));
   });
 
   it("keeps the chosen one in view on a phone, also when a label beside it gets longer", () => {
@@ -255,34 +245,32 @@ describe("the pages", () => {
     expect(chosen()).toBe("12 months");
   });
 
-  it("everything held, picked on Search, is 12 months where that is held, also after a reload", async () => {
+  it("everything Search holds, picked in Custom, stays Custom, also after a reload", async () => {
     summary = search("2026-08-27");
-    const go = open("search");
-    fireEvent.click(await screen.findByLabelText("Since 27 Aug 2026"));
-    go("website");
-    expect(chosen()).toBe("12 months");
-    go("search");
-    expect(chosen()).toBe("Since 27 Aug 2026");
+    open("search");
+    await screen.findByText(/per day$/);
+    await custom("2026-08-27");
+    expect(chosen()).toBe("Custom");
     const q = new URLSearchParams(window.location.search);
     cleanup();
     open("search", { from: q.get("from")!, to: q.get("to")! });
-    await waitFor(() => expect(chosen()).toBe("Since 27 Aug 2026"));
+    await waitFor(() => expect(asked.at(-1)).toContain(`2026-08-27 ${END}`));
+    expect(chosen()).toBe("Custom");
+    expect(document.body.textContent).toContain(rangeLabel({ from: "2026-08-27", to: END }));
   });
 
-  it("everything held stays picked when older days arrive and the last day moves", async () => {
-    let first = "2026-08-27";
-    summary = (from, to) => search(first)(from, to);
+  it("a preset stays picked when the last day moves", async () => {
+    summary = search("2026-08-27");
     const go = open("search");
-    fireEvent.click(await screen.findByLabelText("Since 27 Aug 2026"));
+    await screen.findByText(/per day$/);
+    fireEvent.click(screen.getByLabelText("90 days"));
     go("ai");
-    first = "2026-06-01";
     lastDay = "2026-12-19";
-    window.dispatchEvent(new Event("focus"));
     vi.setSystemTime(new Date("2026-12-21T10:05:00Z"));
     window.dispatchEvent(new Event("focus"));
     await waitFor(() => expect(document.body.textContent).toContain(rangeLabel(presetRange(90, lastDay))));
     go("search");
-    await waitFor(() => expect(chosen()).toBe("Since 1 Jun 2026"));
+    await waitFor(() => expect(chosen()).toBe("90 days"));
   });
 
   const custom = async (from: string, to = END) => {
@@ -324,7 +312,7 @@ describe("the pages", () => {
     await holds();
   });
 
-  it("so do 366 of them, or fewer than 7, where everything held isn't a choice of its own", async () => {
+  it("so do 366 of them, or fewer than 7", async () => {
     let first = presetRange(366, END).from;
     summary = (from, to) => search(first)(from, to);
     open("search");
@@ -344,7 +332,7 @@ describe("the pages", () => {
     siteFirst = null; // Website's own never comes to correct it
     summary = search("2026-08-27");
     const go = open("search", YEAR);
-    await waitFor(() => expect(chosen()).toBe("Since 27 Aug 2026"));
+    await waitFor(() => expect(chosen()).toBe("90 days"));
     go("website");
     await screen.findByText("Landing pages", { selector: "h2" });
     expect(choices()).toEqual(["7 days", "28 days", "90 days", "12 months", "Custom"]);
@@ -353,17 +341,17 @@ describe("the pages", () => {
   it("Sales starts on the first day Shopify lets us read", async () => {
     open("sales", presetRange(365, "2026-12-20"));
     await filter();
-    expect(choices()).toEqual(["7 days", "28 days", "Since 22 Oct 2026", "Custom"]);
-    expect(chosen()).toBe("Since 22 Oct 2026");
+    expect(choices()).toEqual(["7 days", "28 days", "Custom"]);
+    expect(chosen()).toBe("28 days");
   });
 
   it("Search shortens to the days held once it knows them, and the presets come back as history arrives", async () => {
     let first = "2026-08-27";
     summary = (from, to) => search(first)(from, to);
     const go = open("search", YEAR);
-    await waitFor(() => expect(chosen()).toBe("Since 27 Aug 2026"));
-    expect(choices()).toEqual(["7 days", "28 days", "90 days", "Since 27 Aug 2026", "Custom"]);
-    await waitFor(() => expect(asked).toContain(`search/summary 2026-08-27 ${END}`));
+    await waitFor(() => expect(chosen()).toBe("90 days"));
+    expect(choices()).toEqual(["7 days", "28 days", "90 days", "Custom"]);
+    await waitFor(() => expect(asked).toContain(`search/summary ${presetRange(90, END).from} ${END}`));
     go("website");
     first = "2025-08-01";
     go("search");
@@ -379,11 +367,11 @@ describe("the pages", () => {
   });
 
   it("the ads tabs each follow their own platform's first day", async () => {
-    synced = { META: { from: "2026-06-14", through: END }, GOOGLE: { from: "2026-06-22", through: END } };
+    synced = { META: { from: "2026-06-14", through: END }, GOOGLE: { from: "2026-10-22", through: END } };
     const go = open("ads", YEAR);
-    await waitFor(() => expect(chosen()).toBe("Since 14 Jun 2026"));
+    await waitFor(() => expect(chosen()).toBe("90 days"));
     go("google-ads");
-    await waitFor(() => expect(chosen()).toBe("Since 22 Jun 2026"));
+    await waitFor(() => expect(chosen()).toBe("28 days"));
   });
 
   it("Website shortens for a young property, and not while its first day isn't known", async () => {
@@ -394,7 +382,7 @@ describe("the pages", () => {
     siteFirst = "2026-10-01";
     go("ai");
     go("website");
-    await waitFor(() => expect(chosen()).toBe("Since 1 Oct 2026"));
+    await waitFor(() => expect(chosen()).toBe("28 days"));
   });
 
   it("page history follows Search's first day, its opening range included", async () => {
@@ -408,8 +396,8 @@ describe("the pages", () => {
     }));
     render(<UrlHistory workspaceId="w" brandId="b" url="https://a.test/p" canOpenTasks={false} />);
     await filter();
-    expect(choices()).toEqual(["7 days", "Since 1 Dec 2026", "Custom"]);
-    expect(chosen()).toBe("Since 1 Dec 2026");
-    expect(ranges.at(-1)).toEqual({ from: "2026-12-01", to: END });
+    expect(choices()).toEqual(["7 days", "Custom"]);
+    expect(chosen()).toBe("7 days");
+    expect(ranges.at(-1)).toEqual(presetRange(7, END));
   });
 });
