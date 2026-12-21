@@ -28,10 +28,10 @@ describe("the paired charts (R1)", () => {
     expect(keys(google[3])).toEqual([["purchases:column"], ["cpc:line"]]);
     expect(keys(meta[0])).toEqual([["addsToCart:column"], ["paymentInfo:line", "purchases:line"]]); // payment info and orders on one axis
     expect(keys(meta[1])).toEqual([["impressions:line"], ["purchaseValue:line"]]);
-    const html = renderToStaticMarkup(h(AdsPairCharts, { c, platform: "GOOGLE", dataFrom: null }));
+    const html = renderToStaticMarkup(h(AdsPairCharts, { c, platform: "GOOGLE" }));
     expect(html.match(/<figure/g)?.length).toBe(4);
     expect(html).toContain("@min-[48rem]:grid-cols-2");
-    expect(renderToStaticMarkup(h(AdsPairCharts, { c, platform: "META", dataFrom: null })).match(/<figure/g)?.length).toBe(3);
+    expect(renderToStaticMarkup(h(AdsPairCharts, { c, platform: "META" })).match(/<figure/g)?.length).toBe(3);
   });
 
   it("figures are picked by key from adsTrend, never by position", () => {
@@ -85,7 +85,7 @@ describe("the paired charts (R1)", () => {
       "Add to carts and payment info: not available for 2 campaign days, so a day with one of them has no mark.",
       "Add to carts count every place Meta counts one (website, app and Meta shops); payment info counts the website only (Meta pixel).",
     ]);
-    const html = renderToStaticMarkup(h(AdsPairCharts, { c, platform: "META", dataFrom: null }));
+    const html = renderToStaticMarkup(h(AdsPairCharts, { c, platform: "META" }));
     expect(html).toContain("not available for 2 campaign days");
     expect(html).toContain("payment info counts the website only");
     // Everything read: the footnote alone; Google has no funnel chart.

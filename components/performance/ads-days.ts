@@ -1,3 +1,4 @@
+import { rangeLabel } from "@/components/data/date-range";
 import { headlineMoney } from "@/components/data/shared";
 import { averageMoney, COUNT, moneyFormat, percentFormat, PURCHASES, TIMES, type TrendDay, type TrendFigure } from "@/components/data/trend-chart";
 import type { LiveFix } from "@/components/settings/shared";
@@ -106,6 +107,17 @@ export function closeHow(pushedBase: string | null, href: string): "back" | "rep
 /** A platform with no synced day in the range: its first sync runs, or its history ends before the range or starts after it. */
 export function notSyncedFor(w: AdsDaysDto["synced"][AdBudgetPlatform], range: DateRange): boolean {
   return w === null || (w !== undefined && (w.through < range.from || range.to < w.from));
+}
+
+/**
+ * The label beside the totals when the range starts before the platform's history (Search's words): the days they cover,
+ * and whether older ones are still coming. Google Ads' older days aren't read, so nothing is promised there.
+ */
+export function coverNote(w: AdsDaysDto["synced"][AdBudgetPlatform], platform: AdBudgetPlatform, range: DateRange): string | null {
+  if (!w || w.from <= range.from || notSyncedFor(w, range)) return null;
+  const to = w.through < range.to ? w.through : range.to;
+  const older = platform !== "META" ? "" : w.historyRead ? " Meta has nothing older." : " Older data isn't here yet.";
+  return `Totals cover ${rangeLabel({ from: w.from, to })} only.${older}`;
 }
 
 /** The first day any connected platform's synced history holds (the chart's "Data from"); null when none has one. */

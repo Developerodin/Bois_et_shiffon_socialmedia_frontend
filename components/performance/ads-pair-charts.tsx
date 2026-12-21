@@ -55,7 +55,7 @@ export function pairCharts(c: AdsDaysCurrency, platform: AdBudgetPlatform): Pair
 }
 
 /** Two columns once the tab is wide enough (a container query: 48rem, so also beside the open chat at 1440). */
-export function AdsPairCharts({ c, platform, dataFrom }: { c: AdsDaysCurrency; platform: AdBudgetPlatform; dataFrom: string | null }) {
+export function AdsPairCharts({ c, platform }: { c: AdsDaysCurrency; platform: AdBudgetPlatform }) {
   return (
     <div className="@container">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @min-[48rem]:grid-cols-2">
@@ -63,7 +63,7 @@ export function AdsPairCharts({ c, platform, dataFrom }: { c: AdsDaysCurrency; p
         {pairCharts(c, platform).map((x) => (
           <div key={x.id} className={x.id === "f" ? "grid min-w-0 @min-[48rem]:col-span-2" : "grid min-w-0"}>
             <ChartCard label={x.title}>
-              <DayStack days={x.days} weekly={x.weekly} title={x.title} plots={x.plots} shortReason={x.shortReason} partialKey={partialKey(x.weekly)} dataFrom={dataFrom} />
+              <DayStack days={x.days} weekly={x.weekly} title={x.title} plots={x.plots} shortReason={x.shortReason} partialKey={partialKey(x.weekly)} />
               {x.notes?.map((n) => <p key={n} className="-mt-2 text-xs text-muted-foreground">{n}</p>)}
             </ChartCard>
           </div>
