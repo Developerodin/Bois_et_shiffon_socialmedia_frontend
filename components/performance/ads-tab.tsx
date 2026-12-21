@@ -13,7 +13,7 @@ import { headlineMoney } from "@/components/data/shared";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { shownCause, SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
 import { AdBudgets } from "@/components/performance/ad-budgets";
-import { campaignDays, coverNote, firstSyncRunning, notSyncedFor, pct, syncLines, whole } from "@/components/performance/ads-days";
+import { campaignDays, coverNote, firstSyncRunning, noSpendText, pct, syncLines, whole } from "@/components/performance/ads-days";
 import { AdsCampaignTable } from "@/components/performance/ads-campaign-table";
 import { AdsBreakdownSections } from "@/components/performance/ads-breakdown";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
@@ -263,11 +263,11 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         actions={empty ? undefined : <ExportCsvButton url={`${base}/ads/export?format=xlsx&${range}`} label="Export campaign days to Excel" filename={`${AD_PLATFORMS[platform].slug}-${from}-${to}.xlsx`} />}
       >
         {/* A first sync still running reads as that, not as a period without spend. Live campaigns without spend still list below. */}
-        {!summary.totals.length && !firstSyncRunning(daysView.synced) ? <p className="text-sm text-muted-foreground">{notSyncedFor(daysView.synced[platform], days) ? "Not synced for these dates yet." : "No ad spend in these dates."}</p> : null}
+        {!summary.totals.length && !firstSyncRunning(daysView.synced) ? <p className="text-sm text-muted-foreground">{noSpendText(daysView.synced[platform], platform, days)}</p> : null}
       </PageSection>
+      {cover ? <Notice>{cover}</Notice> : null}
       {empty ? null : (
         <>
-            {cover ? <Notice>{cover}</Notice> : null}
             <AdsTiles sets={tileSets(summary, platform)} platform={platform} />
             <AdsDaysSection days={daysView} base={base} range={days} platform={platform} />
             <AdsCampaignTable base={base} platform={platform} range={days} syncedThrough={sources.map((s) => s.syncedThrough).filter((d): d is string => !!d).sort().at(-1) ?? null} campaigns={campaigns} filter={filter} onFilter={onFilter} onOpenCampaign={onOpenCampaign} />

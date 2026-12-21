@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const source: DataSourceDto = { id: "s1", kind: "GOOGLE_ADS", status: "ACTIVE", lastResult: null, sync: null, syncedThrough: "2026-11-30", reportsInZone: "Europe/Paris" } as DataSourceDto;
 const t = (spend: string, currency = "INR"): AdsTotals => ({ currency, spend, purchases: 4, purchaseValue: "400.00", roas: 4, costPerPurchase: "25.00" });
 const f = (clicks: number, spend = "100.00"): AdsFigures => ({ ...t(spend, "EUR"), clicks, impressions: 1000, ctr: clicks / 1000, cpc: "1.00", cpm: "5.00" });
-const answer = (noRate: string[] = [], over: { synced?: AdsDaysDto["synced"]; previousCovered?: boolean } = {}) => {
+const answer = (noRate: string[] = [], over: { synced?: AdsDaysDto["synced"]; previousCovered?: boolean; empty?: boolean } = {}) => {
   const asked: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     asked.push(String(url));
@@ -22,7 +22,7 @@ const answer = (noRate: string[] = [], over: { synced?: AdsDaysDto["synced"]; pr
     const u = new URL(String(url), "http://x");
     if (u.pathname.endsWith("/ads/summary")) {
       return json({
-        totals: [t("10000.00")], previous: [t("8000.00")], previousRange: { from: "2026-10-04", to: "2026-10-31" },
+        totals: over.empty ? [] : [t("10000.00")], previous: [t("8000.00")], previousRange: { from: "2026-10-04", to: "2026-10-31" },
         byPlatform: [{ platform: "GOOGLE", totals: [], previous: [], previousCovered: true }], previousCovered: over.previousCovered ?? true,
         report: { now: [f(50)], previous: [f(40, "80.00")], counts: { now: { campaigns: 3, active: 2 }, previous: { campaigns: 4, active: 2 } }, noRate: { now: noRate, previous: [] } },
       });
@@ -65,6 +65,32 @@ it("totals that start after the chosen dates say which days they cover, once", a
     render(tab(platform));
     expect((await screen.findByRole("note")).textContent).toBe(text);
     expect(document.body.textContent).not.toMatch(/data from|no comparison/i);
+    cleanup();
+  }
+});
+
+it("no spend in the days read doesn't read as no spend in the chosen dates", async () => {
+  answer([], { synced: { META: { from: "2026-11-10", through: "2026-11-30" } }, previousCovered: false, empty: true });
+  render(tab("META"));
+  expect(await screen.findByText("No ad spend in the days covered.")).toBeTruthy();
+  expect(screen.getByRole("note").textContent).toBe(`Totals cover ${rangeLabel({ from: "2026-11-10", to: "2026-11-28" })} only. Older data isn't here yet.`);
+  cleanup();
+  answer([], { empty: true });
+  render(tab());
+  expect(await screen.findByText("No ad spend in these dates.")).toBeTruthy();
+  expect(screen.queryByRole("note")).toBeNull();
+});
+
+it("dates before everything read: still to come, or nothing there", async () => {
+  const w = { from: "2026-12-01", through: "2026-12-20" };
+  for (const [platform, synced, text] of [
+    ["META", { META: w }, "Not synced for these dates yet."],
+    ["META", { META: { ...w, historyRead: true } }, "No numbers for these dates: Meta has nothing before 1 Dec 2026."],
+    ["GOOGLE", { GOOGLE: w }, "No numbers for these dates: Google Ads data starts on 1 Dec 2026."],
+  ] as const) {
+    answer([], { synced, empty: true });
+    render(tab(platform));
+    expect(await screen.findByText(text)).toBeTruthy();
     cleanup();
   }
 });

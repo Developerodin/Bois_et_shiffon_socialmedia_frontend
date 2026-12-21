@@ -120,6 +120,16 @@ export function coverNote(w: AdsDaysDto["synced"][AdBudgetPlatform], platform: A
   return `Totals cover ${rangeLabel({ from: w.from, to })} only.${older}`;
 }
 
+/** No spend to show: the range was never read (still to come, or nothing there), was read in part (coverNote says which days), or had none. */
+export function noSpendText(w: AdsDaysDto["synced"][AdBudgetPlatform], platform: AdBudgetPlatform, range: DateRange): string {
+  if (coverNote(w, platform, range)) return "No ad spend in the days covered.";
+  if (!notSyncedFor(w, range)) return "No ad spend in these dates.";
+  if (w && range.to < w.from && (w.historyRead || platform === "GOOGLE")) {
+    return `No numbers for these dates: ${platform === "GOOGLE" ? "Google Ads data starts on" : "Meta has nothing before"} ${rangeLabel({ from: w.from, to: w.from })}.`;
+  }
+  return "Not synced for these dates yet.";
+}
+
 /** The first day any connected platform's synced history holds (the chart's "Data from"); null when none has one. */
 export function syncedFrom(synced: AdsDaysDto["synced"]): string | null {
   const froms = Object.values(synced).flatMap((w) => (w ? [w.from] : []));
