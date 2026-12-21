@@ -112,3 +112,19 @@ describe("notes on what a report covers", () => {
     for (const n of notes) expect(page()).not.toContain(n);
   });
 });
+
+describe("findings", () => {
+  it("keeps the line breaks of a link finding's detail", async () => {
+    await show({ seo: report("SEO", { pageSpeed: SPEED }, [finding()]) });
+    expect(screen.getByText(/a → b/).className).toContain("whitespace-pre-line");
+  });
+  it("offers Make a task on an AI-written finding without one, only to people who may", async () => {
+    const geo = report("GEO", GEO, [finding({ id: "content-1", category: "Content (AI review)" })]);
+    await show({ geo }, true);
+    expect(screen.getByRole("button", { name: "Make a task" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Make all tasks" })).toBeTruthy();
+    cleanup();
+    await show({ geo });
+    expect(screen.queryByRole("button", { name: "Make a task" })).toBeNull();
+  });
+});
