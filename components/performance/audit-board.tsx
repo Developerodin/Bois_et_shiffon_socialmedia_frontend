@@ -139,7 +139,7 @@ export function Findings({ findings, action, history = false }: { findings: Find
               </div>
             </summary>
             <div className="ml-7 mt-2 flex flex-col gap-2 text-sm">
-              <p className="whitespace-pre-line">{f.detail}</p>
+              <p className="whitespace-pre-line [overflow-wrap:anywhere]">{f.detail}</p>
               <p><span className="font-medium">Fix: </span>{f.fix}</p>
               {f.urls?.length ? (
                 <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
