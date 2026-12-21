@@ -384,7 +384,7 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
     const blockedForPerson = allCrawlers.filter((c) => forPerson(c) && !c.allowed);
     const competitors = (geo?.metrics.competitors ?? []) as { name: string; mentions: number }[];
     body = (
-      <div className={cn("grid items-start gap-4 xl:grid-cols-2", reveal)}>
+      <div className={cn("grid grid-cols-1 items-start gap-4 xl:grid-cols-2", reveal)}>
         <Panel {...REPORTS.seo} report={seo} agent="SEO" exportUrl={`${reportsUrl}/export?kind=SEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} brief={brief} history={canSeeHistory} zones={zones} onStale={reload}>
           <div className="flex flex-col gap-3 rounded-xl bg-muted/40 px-4 py-3">
             <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
