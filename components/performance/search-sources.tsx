@@ -66,6 +66,7 @@ export function SearchSourceCards({ d, from, revenue }: { d: SearchSourcesDto; f
       </PageSection>
       <PageSection {...SOURCES}>
         <SplitTable hideTitle title="Additional traffic sources" nameHead="Source" columns={["Clicks"]} rows={d.sources.map((s) => ({ key: s.type, name: NAME[s.type], value: s.clicks, cells: [s.clicks.toLocaleString()] }))} empty="No clicks from other sources in these days." />
+        {d.from ? <p className="mt-3 text-xs text-muted-foreground">Counted from {DAY.format(new Date(`${d.from}T00:00:00Z`))}. Google has nothing older.</p> : null}
       </PageSection>
     </div>
   );

@@ -15,6 +15,10 @@ describe("the Search Console cards", () => {
     expect(t).toContain("Multimodal (Lens, Circle to Search) 361");
     expect(t).not.toContain("the first day Google splits them");
   });
+  it("says from which day the other sources are counted when Google has nothing older", () => {
+    expect(text({ from: "2025-08-21" }, "2025-03-27")).toMatch(/Counted from .*2025.*\. Google has nothing older\./);
+    expect(text({})).not.toContain("nothing older");
+  });
   it("says when the split starts later than the range, and when there is none", () => {
     expect(text({ branded: { branded: 1, nonBranded: 1, from: "2026-02-21" } }, "2026-01-01")).toContain("the first day Google splits them");
     expect(text({ branded: null, sources: [] })).toMatch(/doesn.+t split.+No clicks from other sources/);
