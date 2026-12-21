@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/performance", useSearchParams: () => new URLSearchParams("") }));
 
-import { AiReport, pageNames } from "@/components/performance/ai-tab";
+const api = vi.hoisted(() => ({ asked: [] as string[], answer: null as unknown }));
+vi.mock("@/components/settings/api", async (orig) => ({ ...(await orig<object>()), request: vi.fn(async (url: string) => { api.asked.push(url); return api.answer; }) }));
+
+import { AiReport, AiTab, pageNames } from "@/components/performance/ai-tab";
 import { rangeLabel } from "@/components/data/date-range";
 import type { SearchAiDto } from "@/shared";
 
@@ -41,6 +44,27 @@ describe("the AI tab's report", () => {
     expect(queryByText("India")).toBeNull();
     fireEvent.click(getByRole("button", { name: "Show all 7" }));
     expect(queryByText("India")).not.toBeNull();
+  });
+  it("says that saved numbers are saved ones, why, and nothing untrue about Google's late days", async () => {
+    const tab = async (stored: SearchAiDto["stored"], canManage = true) => {
+      cleanup();
+      api.answer = { hasSite: true, report: { ...report, previous: null }, stored } satisfies SearchAiDto;
+      const view = render(<AiTab workspaceId="w" brandId="b" range={{ from: "2026-12-01", to: "2026-12-05" }} canManage={canManage} />);
+      await view.findAllByText("Countries");
+      return view.container.textContent ?? "";
+    };
+    const saved = `these are the numbers we saved for ${rangeLabel({ from: report.from, to: report.to })}.`;
+    const down = await tab({ why: "no-answer" });
+    expect(api.asked[0]).toContain("saved=1");
+    expect(down).toContain(`Google isn't answering, so ${saved}`);
+    expect(down).not.toContain("hasn't reported");
+    expect(down).not.toContain("Compared with");
+    expect(await tab({ why: "login" })).toContain(`Google is disconnected, so ${saved}Reconnect in Connections`);
+    expect(await tab({ why: "login" }, false)).toContain("Ask someone who manages connections");
+    expect(await tab({ why: "login", cause: "google-access-ended" })).toContain("How to fix it");
+    expect(await tab({ why: "permission" })).toContain(`This Google login can't read the site any more, so ${saved}`);
+    expect(await tab({ why: "other" })).toContain(`We can't read this from Google just now, so ${saved}`);
+    expect(await tab(undefined)).not.toContain("saved");
   });
   it("names pages by path, with the host only when there are several", () => {
     expect(pageNames(["https://x.fr/a"])("https://x.fr/a?b=1")).toBe("/a?b=1");
