@@ -65,6 +65,10 @@ describe("values that weren't measured", () => {
     expect(page()).toContain("PageSpeed wasn't measured this time. Google didn't answer in time.");
     expect(page()).toContain("/ 100, doesn't include PageSpeed");
   });
+  it.each(["Google PageSpeed couldn't score the page", "Google PageSpeed couldn't score the page."])("ends the PageSpeed reason with one full stop: %s", async (pageSpeedError) => {
+    await show({ seo: report("SEO", { scoringVersion: 2, pageSpeed: null, pageSpeedError }) });
+    expect(screen.getByText(/PageSpeed wasn't measured/).textContent).toBe("PageSpeed wasn't measured this time. Google PageSpeed couldn't score the page.");
+  });
   it("keeps an older report's technical PageSpeed error to itself", async () => {
     await show({ seo: report("SEO", { pageSpeed: null, pageSpeedError: "GOOGLE_PAGESPEED_API_KEY not set" }) });
     expect(page()).toContain("PageSpeed wasn't measured this time.");

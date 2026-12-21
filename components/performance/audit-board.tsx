@@ -93,7 +93,7 @@ export function SpeedReason({ metrics }: { metrics: Record<string, unknown> }) {
   if (!ps) {
     // Only reports from scoring version 2 on store a reason written for people.
     const error = Number(metrics.scoringVersion) >= 2 && metrics.pageSpeedError;
-    return <Reason>PageSpeed wasn&apos;t measured this time.{error ? ` ${error}` : ""}</Reason>;
+    return <Reason>PageSpeed wasn&apos;t measured this time.{error ? ` ${String(error).replace(/\.?$/, ".")}` : ""}</Reason>;
   }
   const missing = PAGE_SPEED.filter(([key]) => ps[key] == null).map(([, label]) => label);
   return missing.length ? <Reason>PageSpeed gave no score for: {missing.join(", ")}.</Reason> : null;
