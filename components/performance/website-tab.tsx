@@ -91,31 +91,13 @@ function Shares({ title, nameHead, columns, rows, total }: { title: string; name
 }
 
 /**
- * The months of the report with many visits that did nothing on the site, as automated traffic (bots) leaves: at least
- * BOT_VISITS visits, under BOT_ENGAGED of them engaged, and BOT_JUMP times the visits a day of the middle one of
- * the report's other months (the middle, so two such months don't hide each other). All three, so a sale (busy, but engaged as usual), a small site and one that is always little engaged aren't
- * flagged. The figures stay Google's. Ceilings: a burst of a few days inside a busy month can stay under them, and a
- * report within one month has no other to compare with, so only the first two count; one of two such months alone flags
- * neither.
+ * A period with many visits that did nothing on the site, as automated traffic (bots) leaves: at least BOT_VISITS visits,
+ * under BOT_ENGAGED of them engaged, and BOT_JUMP times the visits of the period compared with it. All three, so a sale
+ * (busy, but engaged as usual), a small site and one that is always little engaged aren't flagged. The figures stay Google's.
  */
 const BOT_VISITS = 1_000;
 const BOT_ENGAGED = 0.2;
 const BOT_JUMP = 2;
-export function idleMonths(days: SiteAnalytics["days"]): string[] {
-  const by = new Map<string, { days: number; visits: number; engaged: number }>();
-  for (const d of days) {
-    const m = by.get(d.day.slice(0, 7)) ?? { days: 0, visits: 0, engaged: 0 };
-    // An answer without engaged visits gives NaN, which flags nothing.
-    by.set(d.day.slice(0, 7), { days: m.days + 1, visits: m.visits + d.sessions, engaged: m.engaged + (d.engaged ?? NaN) });
-  }
-  return [...by].filter(([month, m]) => {
-    const others = [...by].filter(([other, o]) => other !== month && o.visits).map(([, o]) => o.visits / o.days).sort((a, b) => a - b);
-    const usual = others.length ? others[Math.floor((others.length - 1) / 2)] : NaN; // NaN: no other month
-    return m.visits >= BOT_VISITS && m.engaged / m.visits < BOT_ENGAGED && !(m.visits / m.days < BOT_JUMP * usual);
-  }).map(([month]) => month);
-}
-const MONTH = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
-const LIST = new Intl.ListFormat(undefined);
 
 /** The report's days (or weeks, when the range is long) as the trend charts draw them. The server fills a day without visits with a real 0; one before the property's first is a gap, and today isn't over. */
 export function siteTrend(r: SiteAnalytics, weeks?: boolean): Trend & { weekly: boolean } {
@@ -165,14 +147,13 @@ export function WebsiteReport({ name, r, to = r.range.to, search }: { /** Only f
   const running = r.range.to >= zoneToday(r.timeZone, new Date(r.readAt));
   const p = firstDay && !early && !running && r.previous.sessions ? r.previous : null;
   const compared = p ? `compared with ${span(r.previousRange)}`
-    : short ? null // the notice under it says which days there are
-    : early ? `data starts ${dayYear(firstDay!)}, so there's no comparison with ${span(r.previousRange)}`
+    : early ? null // nothing to compare with: the figures say so by showing no change
     : running ? `${dayYear(r.range.to)} isn't over yet, so there's no comparison`
     : r.previous.sessions ? "we couldn't check when the data starts, so there's no comparison"
     : `no visits were counted in ${span(r.previousRange)}, so there's no comparison`;
-  // The period before, by idleMonths' limits: its burst makes this one look like a fall.
+  // A burst in the period before makes this one look like a fall.
   const idleBefore = !!p && p.sessions >= BOT_VISITS && p.engagementRate !== null && p.engagementRate < BOT_ENGAGED && p.sessions >= BOT_JUMP * t.sessions;
-  const idle = idleMonths(r.days.filter((d) => !firstDay || d.day >= firstDay));
+  const notes = [compared, r.range.to < to ? `numbers end on ${dayYear(r.range.to)}, as the next day isn't over yet in ${r.timeZone} time` : null].filter(Boolean);
   const sales = t.revenue !== null;
   const columns = ["Visits", ...(sales ? ["Purchases", "Revenue"] : [])];
   const rows = (list: SiteRow[], label: (n: string) => string = (n) => n): SplitRow[] =>
@@ -184,21 +165,8 @@ export function WebsiteReport({ name, r, to = r.range.to, search }: { /** Only f
 
   return (
     <>
-      <PageSection
-        quiet
-        id="website"
-        title="Analytics"
-        description={[
-          `${name ? `${name}, from` : "From"} Google Analytics`, compared,
-          r.range.to < to ? `numbers end on ${dayYear(r.range.to)}, as the next day isn't over yet in ${r.timeZone} time` : null,
-        ].filter(Boolean).join(" · ")}
-      />
+      {notes.length ? <PageSection quiet id="website" title="Analytics" description={[`${name ? `${name}, from` : "From"} Google Analytics`, ...notes].join(" · ")} /> : <h2 className="sr-only">Analytics</h2>}
       {short ? <Notice>Totals cover {span({ from: firstDay, to: r.range.to })} only. Google Analytics has nothing older.</Notice> : null}
-      {idle.length ? (
-        <Notice tone="warning">
-          Many visits in {LIST.format(idle.map((m) => MONTH.format(new Date(`${m}-01T00:00:00Z`))))} did nothing on the site and may be automated, so visits are higher and the engaged rate is lower than they really are.
-        </Notice>
-      ) : null}
       {idleBefore ? <Notice tone="warning">Many visits in the days compared with ({span(r.previousRange)}) did nothing on the site and may be automated. That is why the change looks so big.</Notice> : null}
 
       <AnalyticsMetricGrid count={sales ? 6 : 4} label="Website figures">

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AdsBreakdownReport, placementName } from "@/components/performance/ads-breakdown";
 import { reportNote } from "@/components/performance/ads-tab";
-import { idleMonths, WebsiteReport } from "@/components/performance/website-tab";
+import { WebsiteReport } from "@/components/performance/website-tab";
 import { daysOf } from "@/lib/data-api";
 import type { AdsBreakdown, AdsSlice, SiteAnalytics } from "@/shared";
 
@@ -42,10 +42,10 @@ describe("Website", () => {
     expect(html).not.toMatch(/Purchases|Revenue|Steps to a purchase/);
   });
 
-  it("no comparison with days before the property's data starts, and says since when", () => {
+  it("no comparison with days before the property's data starts, and no line about it", () => {
     const html = website(site({ firstDay: "2026-11-30" }));
-    expect(html).toContain(`data starts ${date("2026-11-30")}, so there's no comparison with`);
-    expect(html).not.toMatch(/was 50|Totals cover/);
+    expect(html).toContain("Visits 100");
+    expect(html).not.toMatch(/was 50|Totals cover|no comparison|from Google Analytics/);
     expect(website(site({ firstDay: "2026-11-29" }))).toContain("was 50");
     // Not known (that read failed): the period before may start before the data.
     const unknown = website(site({ firstDay: null }));
@@ -71,22 +71,9 @@ describe("Website", () => {
   });
 
   describe("visits that did nothing", () => {
-    // The owner's year: 15,000 to 48,000 visits a month at 47% engaged, and May 2026's burst of 256,535 at 5%.
-    const VISITS: Record<string, [number, number]> = { "2026-03": [15_000, 0.47], "2026-04": [22_000, 0.47], "2026-05": [256_535, 0.05], "2026-06": [30_000, 0.47], "2026-11": [48_000, 0.47] };
     const daily = (of: Record<string, [number, number]>) => Object.entries(of).flatMap(([month, [visits, rate]]) => {
       const list = daysOf({ from: `${month}-01`, to: `${month}-28` });
       return list.map((day) => ({ day, sessions: visits / list.length, engaged: (visits * rate) / list.length, purchases: 0, revenue: 0 }));
-    });
-
-    it("flags the burst, not a sale month", () => {
-      expect(idleMonths(daily(VISITS))).toEqual(["2026-05"]);
-      expect(idleMonths(daily({ "2026-05": VISITS["2026-05"] }))).toEqual(["2026-05"]); // that month alone
-      const { "2026-05": _, ...normal } = VISITS;
-      expect(idleMonths(daily(normal))).toEqual([]);
-    });
-
-    it("two such months side by side don't hide each other beside a normal one", () => {
-      expect(idleMonths(daily({ "2026-04": VISITS["2026-04"], "2026-05": VISITS["2026-05"], "2026-06": [250_000, 0.09] }))).toEqual(["2026-05", "2026-06"]);
     });
 
     it("says when the period before had them, as the change then looks bigger than it was", () => {
@@ -100,15 +87,9 @@ describe("Website", () => {
       expect(june({ sessions: 40_000 })).not.toContain("Many visits"); // no big change
     });
 
-    it("not a small site, one always little engaged, nor figures without engaged visits", () => {
-      expect(idleMonths(daily({ "2026-04": [90, 0.5], "2026-05": [800, 0.05] }))).toEqual([]);
-      expect(idleMonths(daily({ "2026-04": [20_000, 0.15], "2026-05": [25_000, 0.15] }))).toEqual([]);
-      expect(idleMonths(daily(VISITS).map(({ engaged: _, ...d }) => d))).toEqual([]);
-    });
-
-    it("is a note beside totals that stay Google's", () => {
-      const html = website(site({ range: { from: "2026-05-01", to: "2026-05-28" }, days: daily({ "2026-05": VISITS["2026-05"] }), totals: { ...site().totals, sessions: 256_535 } }));
-      expect(html).toMatch(/Many visits in May 2026 did nothing on the site and may be automated, so visits are higher and the engaged rate is lower than they really are\./);
+    it("the period's own burst gets no banner; its figures stay Google's", () => {
+      const html = website(site({ range: { from: "2026-05-01", to: "2026-05-28" }, days: daily({ "2026-05": [256_535, 0.05] }), totals: { ...site().totals, sessions: 256_535, engagementRate: 0.05 } }));
+      expect(html).not.toMatch(/Many visits|automated/);
       expect(html).toContain((256_535).toLocaleString());
     });
   });
