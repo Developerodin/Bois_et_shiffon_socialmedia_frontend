@@ -20,8 +20,8 @@ import { DateRangeSelector } from "@/components/social/analytics/date-range-sele
 import { ChannelReport, connected } from "@/components/social/analytics/analytics-view";
 import { useChannelConnections } from "@/components/social/channel-connection";
 import { channelById, type Range } from "@/lib/analytics-channels";
-import { brandApi, PRESETS, presetEnd, presetRange, rangeDays, readRange, useReloadOnFocus, withRange, zoneToday, type DateRange } from "@/lib/data-api";
-import type { DataSourcesDto } from "@/shared";
+import { allHeld, brandApi, heldRange, PRESETS, presetEnd, presetRange, rangeDays, readRange, useReloadOnFocus, withRange, zoneToday, type DateRange } from "@/lib/data-api";
+import { SEARCH_AI_SINCE, type DataSourcesDto } from "@/shared";
 import { navFor } from "@/lib/nav";
 import { adsThrough } from "@/lib/performance-summary";
 import { groupsOf, isChannelView, VIEW_LABEL, viewOf, type ReportView } from "@/lib/report-views";
@@ -78,6 +78,9 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
   const active = tabs.find((t) => t === urlTab) ?? tabs[0];
   /** A preset's length once one is pressed (each tab ends it on its own presetEnd), or the custom days as chosen. */
   const [picked, setPicked] = useState<number | DateRange | null>(null);
+  /** The first day each view's source holds, as its own numbers say (onFirstDay): the periods offered start there. */
+  const [firstDays, setFirstDays] = useState<Partial<Record<ReportView, string>>>({});
+  const onFirstDay = useCallback((day: string) => setFirstDays((f) => (f[active] === day ? f : { ...f, [active]: day })), [active]);
   const isReports = active === "reports";
   // The channel views read their platform directly, over their own period: no stored source, no page date range.
   const isData = !isReports && !isChannelView(active);
@@ -138,23 +141,26 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
       const search = sources.find((s) => s.kind === "SEARCH_CONSOLE" && s.status !== "OFF"); // a site chosen before stays listed, OFF
       const adKind = active === "ads" ? "META_ADS" : active === "google-ads" ? "GOOGLE_ADS" : null;
       const end = presetEnd(zoneToday(timeZone), adKind ? adsThrough(sources.filter((s) => s.kind === adKind)) : active === "search" || active === "ai" ? search?.reportedThrough ?? search?.syncedThrough : null);
-      const range = typeof picked === "number" ? presetRange(picked, end) : picked ?? readRange(new URLSearchParams({ from: initialRange.from ?? "", to: initialRange.to ?? "" }), end);
+      const first = active === "ai" ? SEARCH_AI_SINCE : active === "sales" ? source("SHOPIFY_ORDERS")?.history?.visibleSince?.slice(0, 10) : firstDays[active];
+      // The choice itself is kept as made: a view that holds more shows all of it again.
+      const range = heldRange(typeof picked === "number" ? presetRange(picked, end) : picked ?? readRange(new URLSearchParams({ from: initialRange.from ?? "", to: initialRange.to ?? "" }), end), first, end);
       const changeRange = (r: DateRange) => {
-        const days = rangeDays(r);
-        setPicked(r.to === end && PRESETS.some((n) => n === days) ? days : r);
-        window.history.replaceState(null, "", withRange(window.location.href, r));
+        // Everything held is kept as the longest preset, which each view cuts to its own days (heldRange).
+        const days = r.to !== end ? undefined : r.from === allHeld(first, end)?.from ? PRESETS[PRESETS.length - 1] : PRESETS.find((n) => n === rangeDays(r));
+        setPicked(days ?? r);
+        window.history.replaceState(null, "", withRange(window.location.href, days ? presetRange(days, end) : r));
       };
       rangeLine = rangeLabel(range);
-      filter = <DateRangeFilter range={range} end={end} onChange={changeRange} className="@min-[42rem]:justify-end" />;
+      filter = <DateRangeFilter range={range} end={end} first={first} onChange={changeRange} className="@min-[42rem]:justify-end" />;
       const props = { workspaceId, brandId, canManage, onSourceChanged: reload, range };
       panel =
-        active === "search" ? <SearchTab {...props} source={search} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
+        active === "search" ? <SearchTab {...props} onFirstDay={onFirstDay} source={search} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
         : active === "ai" ? <AiTab {...props} />
         : active === "sales" ? <SalesTab {...props} source={source("SHOPIFY_ORDERS")} />
         : active === "posts" ? <PostsTab {...props} source={source("POST_METRICS")} />
-        : active === "website" ? <WebsiteTab {...props} seesSales={seesSales} />
+        : active === "website" ? <WebsiteTab {...props} onFirstDay={onFirstDay} seesSales={seesSales} />
         // key: the two platforms never show each other's figures while the new ones load.
-        : <AdsTab key={active} {...props} platform={active === "google-ads" ? "GOOGLE" : "META"} canSetBudgets={canSetBudgets} sources={sources} />;
+        : <AdsTab key={active} {...props} onFirstDay={onFirstDay} platform={active === "google-ads" ? "GOOGLE" : "META"} canSetBudgets={canSetBudgets} sources={sources} />;
     }
   }
 

@@ -27,6 +27,8 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
 }) {
   const { ref: row, style: glide } = useIndicator<HTMLFieldSetElement>(value, "box");
   const pillPlaced = glide.opacity === 1;
+  // Labels that change under the same choice move it too. Counts are left out: they tick while someone reads the row.
+  const labels = options.map((o) => o.label).join("|");
   // A chosen pill outside a scrolled row (a link that sets the filter) is brought to its middle. The row's own scrollLeft,
   // not scrollIntoView, which would move the page too.
   useEffect(() => {
@@ -36,7 +38,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
     const r = el.getBoundingClientRect();
     const p = pill.getBoundingClientRect();
     if (p.left < r.left || p.right > r.right) el.scrollLeft += p.left + p.width / 2 - (r.left + r.width / 2);
-  }, [row, scrollable, value]);
+  }, [row, scrollable, value, labels]);
   return (
     <fieldset
       ref={row}

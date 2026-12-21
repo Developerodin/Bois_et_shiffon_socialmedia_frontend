@@ -22,7 +22,7 @@ import { useReveal } from "@/components/ui/skeleton";
 import { AdsDaysSection, CampaignPeek, useCampaignParam } from "@/components/performance/ads-days-view";
 import { AD_WORDS } from "@/shared";
 import { ADS_AVERAGES_NOTE, COUNT_WORDS, TILE_ORDER, tileDelta, tileSets, tileValue, type TileKey, type TileSet } from "@/components/performance/ads-tiles";
-import { brandApi, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
+import { brandApi, rangeQuery, useFirstDay, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { ADS_CURRENCY_NOTE, roas } from "@/lib/performance-summary";
 import {
   AD_PLATFORMS, REPORT_CURRENCY, purchasesShown, type AdBudgetPlatform, type AdCampaignFilter, type AdsCampaignsDto, type AdsDaysDto, type AdsSummaryDto,
@@ -142,7 +142,7 @@ export function AdsTiles({ sets, platform }: { sets: TileSet[]; platform: AdBudg
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const dayLabel = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
 
-export function AdsTab({ workspaceId, brandId, platform, range: days, sources: all, canManage, canSetBudgets, onSourceChanged }: { workspaceId: string; brandId: string; platform: AdBudgetPlatform; range: DateRange; sources: DataSourceDto[]; canManage: boolean; canSetBudgets: boolean; onSourceChanged: () => void }) {
+export function AdsTab({ workspaceId, brandId, platform, range: days, sources: all, canManage, canSetBudgets, onSourceChanged, onFirstDay }: { workspaceId: string; brandId: string; platform: AdBudgetPlatform; range: DateRange; sources: DataSourceDto[]; canManage: boolean; canSetBudgets: boolean; onSourceChanged: () => void; /** Hears the first day of the platform's synced history. */ onFirstDay?: (day: string) => void }) {
   const base = brandApi(workspaceId, brandId);
   const { from, to } = days;
   // An account switched off for another one (saveAdSource) no longer counts here.
@@ -171,6 +171,7 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   }, [reloadFigures, reloadList]);
   useReloadWhenSynced(sources, reload);
   useReloadOnFocus(reloadFigures, figures);
+  useFirstDay(figures.kind === "ready" ? figures.data.days.synced[platform]?.from : null, onFirstDay);
   useReloadOnFocus(reloadList, list);
   const campaignParam = useCampaignParam();
   // A ?campaign= link to a campaign Ongoing leaves out (paused, ended): switch to All once, so the panel gets its name

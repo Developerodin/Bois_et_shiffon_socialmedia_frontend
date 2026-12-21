@@ -69,6 +69,38 @@ export function presetEnd(today: string, syncedThrough?: string | null): string 
 /** The `days` days ending on `end`, both counted; the server compares with the same number of days before. */
 export const presetRange = (days: number, end: string): DateRange => ({ from: addDays(end, -(days - 1)), to: end });
 
+/** The presets a source has every day of; 7 days always stays. `first`: its first day; not known (still loading, or that read failed) keeps them all. */
+export const heldPresets = (first: string | null | undefined, end: string): number[] => PRESETS.filter((n) => n === PRESETS[0] || !first || presetRange(n, end).from >= first);
+
+/** Everything held, offered in place of the presets left out: only when that is more than the longest one kept. */
+export function allHeld(first: string | null | undefined, end: string): DateRange | null {
+  const kept = heldPresets(first, end);
+  return first && kept.length < PRESETS.length && rangeDays({ from: first, to: end }) > kept[kept.length - 1] ? { from: first, to: end } : null;
+}
+
+/**
+ * The part of `asked` a source holds: from its first day to `end`, the last one read; the last 7 days when it holds fewer, or nothing yet.
+ * As asked when it holds all of it, none of it (the tab then says why there are no numbers), or its first day isn't known.
+ */
+export function heldRange(asked: DateRange, first: string | null | undefined, end: string): DateRange {
+  if (first && first > end) return presetRange(PRESETS[0], end);
+  if (asked.from > end) return asked;
+  // A preset from a view with later days (or a link to it) is the same preset here.
+  const r = asked.to > end && PRESETS.some((n) => n === rangeDays(asked)) ? presetRange(rangeDays(asked), end) : asked;
+  if (!first || r.to < first) return r;
+  const to = r.to > end ? end : r.to;
+  if (r.from >= first) return { from: r.from, to };
+  const week = presetRange(PRESETS[0], end);
+  return to === end && first > week.from ? week : { from: first, to };
+}
+
+/** Tells the page the first day a tab's source holds, once an answer has it. A later answer without one (that read failed) changes nothing. */
+export function useFirstDay(first: string | null | undefined, onFirstDay: ((day: string) => void) | undefined) {
+  useEffect(() => {
+    if (first) onFirstDay?.(first);
+  }, [first, onFirstDay]);
+}
+
 /**
  * The range the Performance page opens on with no ?from&to (performance-tabs: readRange's fallback on presetEnd), for
  * callers that link to it without the tab's state: the DEFAULT_DAYS days ending yesterday in the brand's zone, or on
