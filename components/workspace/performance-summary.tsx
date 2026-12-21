@@ -12,7 +12,7 @@ import { NumbersLoading } from "@/components/workspace/overview-skeletons";
 import { SALES_VIEW_SHOWN } from "@/lib/report-views";
 import { cn } from "@/lib/utils";
 import { defaultRange, rangeQuery, type DateRange } from "@/lib/data-api";
-import { ADS_CURRENCY_NOTE, adLinks, adsHref, adSourcesOf, adsThrough, adsView, exVatNotes, isSynced, roas, salesView, type SourceState } from "@/lib/performance-summary";
+import { ADS_CURRENCY_NOTE, adLinks, adsCounted, adsHref, adSourcesOf, adsView, exVatNotes, isSynced, roas, salesView, type SourceState } from "@/lib/performance-summary";
 import type { AdsSummaryDto, DataSourcesDto, SalesSummaryDto } from "@/shared";
 
 const linkClass = "font-medium text-primary-strong underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -32,17 +32,15 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
     const range = defaultRange(ds.timeZone);
     const q = rangeQuery(range.from, range.to);
     const adSources = adSourcesOf(ds.sources);
-    // Meta and Google Ads are added up here, so both count the same days: to the last one both have. A disconnected
-    // account's sync has stopped for good: it only decides when there is no other.
-    const connected = adSources.filter((s) => !s.disconnected);
-    const adRange = defaultRange(ds.timeZone, adsThrough(connected) ?? adsThrough(adSources));
+    const counted = adsCounted(adSources);
+    const adRange = defaultRange(ds.timeZone, counted.through);
     const shop = ds.sources.find((s) => s.kind === "SHOPIFY_ORDERS");
     // Settled one by one: a failed summary shows Retry in its own block, the other keeps its figures.
     const [adsSummary, salesSummary] = await Promise.allSettled([
-      ads && adSources.some(isSynced) ? request<AdsSummaryDto>(`${base}/ads/summary?${rangeQuery(adRange.from, adRange.to)}`) : null,
+      ads && adSources.some(isSynced) ? request<AdsSummaryDto>(`${base}/ads/summary?${rangeQuery(adRange.from, adRange.to)}${counted.platform ? `&platform=${counted.platform}` : ""}`) : null,
       sales && shop && isSynced(shop) ? request<SalesSummaryDto>(`${base}/sales/summary?${q}`) : null,
     ]);
-    return { range, adRange, adSources, shop, adsSummary, salesSummary };
+    return { range, adRange, adsNote: counted.note, adSources, shop, adsSummary, salesSummary };
   }, [base, ads, sales]);
   const { state, reload } = useLoad(ads || sales ? fetcher : null);
   if (!ads && !sales) return null;
@@ -60,7 +58,7 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
         {ads && (
           <Block
             title="Ads"
-            note={`${d.adRange.to < d.range.to ? `${rangeLabel(d.adRange)}, the last days synced · ` : ""}${ADS_CURRENCY_NOTE}; ROAS as each platform reports it`}
+            note={`${d.adRange.to < d.range.to ? `${rangeLabel(d.adRange)}, the last days synced · ` : ""}${d.adsNote ? `${d.adsNote} · ` : ""}${ADS_CURRENCY_NOTE}; ROAS as each platform reports it`}
             links={adLinks(d.adSources).map((l) => ({ label: l.label, href: adsHref(l.tab, d.adRange.from, d.adRange.to) }))}
             state={d.adsSummary.status === "rejected" ? "failed" : adsView(d.adSources, d.adsSummary.value)}
             onRetry={reload}

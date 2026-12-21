@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adLinks, adSourcesOf, adsHref, adsThrough, adsView, salesView } from "@/lib/performance-summary";
+import { adLinks, adSourcesOf, adsCounted, adsHref, adsThrough, adsView, salesView } from "@/lib/performance-summary";
 import { timeAgo } from "@/lib/time";
 import type { AccountProblemId, AdsSummaryDto, AdsTotals, DataSourceDto, SalesCurrency, SalesSummaryDto } from "@/shared";
 
@@ -36,6 +36,16 @@ it("the ad figures link to each platform in use", () => {
   expect(adLinks([source(), google]).map((l) => l.tab)).toEqual(["ads", "google-ads"]);
   expect(adLinks([source({ status: "OFF" }), google]).map((l) => l.tab)).toEqual(["google-ads"]);
   expect(adLinks([]).map((l) => l.tab)).toEqual(["ads"]);
+});
+
+it("an account in its first sync is left out of the ad figures while another is read in full", () => {
+  const google = (syncedThrough: string | null, over = {}) => source({ kind: "GOOGLE_ADS", syncedThrough, ...over });
+  const part = google("2026-07-20", { firstSync: true });
+  expect(adsCounted([source(), part])).toEqual({ through: "2026-11-26", platform: "META", note: "Google Ads is still being read, so it isn't counted yet" });
+  expect(adsCounted([source(), google(null)])).toMatchObject({ through: "2026-11-26", platform: "META" });
+  expect(adsCounted([part])).toEqual({ through: "2026-07-20", platform: null, note: "Google Ads is still being read" });
+  // Refilling a later gap isn't a first sync: both to the last day both have.
+  expect(adsCounted([source(), google("2026-11-20")])).toEqual({ through: "2026-11-20", platform: null, note: null });
 });
 
 it("ad ranges end on the last day every account has synced; a first sync or a switched-off account doesn't count", () => {

@@ -27,8 +27,9 @@ function Figures({ items }: { items: ([string, string] | [string, string, string
 }
 
 const DAY_YEAR = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-/** The one line saying why the week before isn't compared (owner 2026-12-08). */
-const noComparison = (why: string) => <p className="mt-1 text-xs text-muted-foreground">No comparison with the week before: {why}.</p>;
+/** The one line saying why the week before (`before`: the days before, for part of a week) isn't compared (owner 2026-12-08). */
+const daysBefore = (days: number) => (days === 1 ? "day before" : `${days} days before`);
+const noComparison = (why: string, before = "week before") => <p className="mt-1 text-xs text-muted-foreground">No comparison with the {before}: {why}.</p>;
 
 /** One section's figures. Money stays per currency; a source never synced says "No data yet", never 0. */
 function SectionBody({ s }: { s: DigestSection }) {
@@ -97,11 +98,11 @@ function SectionBody({ s }: { s: DigestSection }) {
       return (
         <>
           {s.google === undefined ? (
-            <AdsBlock rows={s.data} through={s.through?.META} was={s.was?.META} />
+            <AdsBlock rows={s.data} through={s.through?.META} was={s.was?.META} days={s.previousDays?.META} />
           ) : (
             <>
-              {s.hasMeta === false ? null : <AdsBlock label={AD_PLATFORMS.META.label} rows={s.data} through={s.through?.META} was={s.was?.META} />}
-              <AdsBlock label={AD_PLATFORMS.GOOGLE.label} rows={s.google} through={s.through?.GOOGLE} was={s.was?.GOOGLE} />
+              {s.hasMeta === false ? null : <AdsBlock label={AD_PLATFORMS.META.label} rows={s.data} through={s.through?.META} was={s.was?.META} days={s.previousDays?.META} />}
+              <AdsBlock label={AD_PLATFORMS.GOOGLE.label} rows={s.google} through={s.through?.GOOGLE} was={s.was?.GOOGLE} days={s.previousDays?.GOOGLE} />
             </>
           )}
           <AdAlerts alerts={s.alerts ?? []} more={s.moreAlerts ?? 0} />
@@ -114,9 +115,9 @@ const THROUGH = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "sho
 
 /**
  * One platform's week, per currency (never added across platforms or currencies). `through`: the platform is synced
- * only to that day of the week, said under its figures (owner N5).
+ * only to that day of the week, said under its figures (owner N5), with the `days` before it they are compared with.
  */
-function AdsBlock({ label, rows, through, was }: { label?: string; rows: DigestAds[] | null; through?: string; was?: DigestAds[] | null }) {
+function AdsBlock({ label, rows, through, was, days }: { label?: string; rows: DigestAds[] | null; through?: string; was?: DigestAds[] | null; days?: number }) {
   // No rows with a `through` day: the platform's sync stopped before the week (review D1), never "No spend".
   if (!rows && through) {
     const stalled = <p className="text-sm text-muted-foreground">No data for this week yet (synced through {THROUGH.format(new Date(`${through}T00:00:00Z`))})</p>;
@@ -130,11 +131,11 @@ function AdsBlock({ label, rows, through, was }: { label?: string; rows: DigestA
   // `was`: the week before in the same currency ("none" when it had no spend in it); null: not covered, said in a line.
   const before = (currency: string) => (was ? [was.find((w) => w.currency === currency)?.spend ?? "none"] : []);
   const shown = !rows ? NO_DATA : rows.length ? <Figures items={rows.map((c) => [`${c.currency} spent (${n(purchasesShown(c.purchases))} purchases)`, c.spend, ...before(c.currency)] as [string, string, string])} /> : <p className="text-sm text-muted-foreground">No spend this week</p>;
-  const figures = rows && was === null ? <>{shown}{noComparison("it is before the synced ad history")}</> : shown;
+  const figures = rows && was === null ? <>{shown}{noComparison(days && days > 1 ? "they are before the synced ad history" : "it is before the synced ad history", days ? daysBefore(days) : undefined)}</> : shown;
   const body = rows && through ? (
     <>
       {figures}
-      <p className="text-xs text-muted-foreground">Synced through {THROUGH.format(new Date(`${through}T00:00:00Z`))}.</p>
+      <p className="text-xs text-muted-foreground">Synced through {THROUGH.format(new Date(`${through}T00:00:00Z`))}{was && days ? `, so compared with the ${daysBefore(days)}` : ""}.</p>
     </>
   ) : figures;
   if (!label) return body;

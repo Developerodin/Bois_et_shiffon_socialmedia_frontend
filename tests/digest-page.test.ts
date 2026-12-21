@@ -65,6 +65,10 @@ describe("digest page", () => {
     expect(html).toMatch(/>50<span[^>]*>was 40<\/span>/);
     expect(html.match(/No comparison with the week before/g)).toHaveLength(1); // Google's
     expect(html).toContain("No comparison with the week before: it is before the synced ad history.");
+    // Synced for part of the week only: compared with as many days, not a week.
+    const part = render([{ ...ads, through: { META: "2026-11-20", GOOGLE: "2026-11-20" }, previousDays: { META: 5, GOOGLE: 5 } }]);
+    expect(part).toContain("Synced through 20 Nov, so compared with the 5 days before.");
+    expect(part).toContain("No comparison with the 5 days before: they are before the synced ad history.");
     const uncovered = render([{ ...covered, data: { range, totals: m(50), previousCovered: false, dataFrom: "2026-11-01" } }]);
     expect(uncovered).toContain("No comparison with the week before: Search Console data starts 1 Nov 2026.");
     expect(uncovered).not.toContain("was ");

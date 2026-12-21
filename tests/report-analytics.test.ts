@@ -18,7 +18,7 @@ const site = (over: Partial<SiteAnalytics> = {}): SiteAnalytics => ({
   channels: [{ name: "Unassigned", sessions: 55, purchases: 1, revenue: 100 }, { name: "Direct", sessions: 45, purchases: 3, revenue: 700 }],
   pages: [], countries: [], devices: [{ name: "mobile", sessions: 100, purchases: 4, revenue: 800 }],
   steps: [{ step: "view_item", users: 50 }, { step: "add_to_cart", users: 5 }, { step: "begin_checkout", users: 6 }, { step: "purchase", users: 4 }],
-  readAt: "2026-12-03T08:00:00.000Z", ...over,
+  readAt: "2026-12-03T08:00:00.000Z", firstDay: "2025-01-01", ...over,
 });
 const website = (r: SiteAnalytics, to?: string) => text(renderToStaticMarkup(createElement(WebsiteReport, { name: "Shop", r, to })));
 const date = (d: string) => new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(d));
@@ -47,8 +47,11 @@ describe("Website", () => {
     expect(html).toContain(`data starts ${date("2026-11-30")}, so there's no comparison with`);
     expect(html).not.toMatch(/was 50|Totals cover/);
     expect(website(site({ firstDay: "2026-11-29" }))).toContain("was 50");
-    // Not known (that read failed): as before.
-    expect(website(site({ firstDay: null }))).toContain("was 50");
+    // Not known (that read failed): the period before may start before the data.
+    const unknown = website(site({ firstDay: null }));
+    expect(unknown).toContain("we couldn't check when the data starts, so there's no comparison");
+    expect(unknown).toContain("Visits 100");
+    expect(unknown).not.toMatch(/was 50|nothing older/);
   });
 
   it("a range that starts before the data says which days the totals cover; one all before it has no figures", () => {
@@ -80,6 +83,21 @@ describe("Website", () => {
       expect(idleMonths(daily({ "2026-05": VISITS["2026-05"] }))).toEqual(["2026-05"]); // that month alone
       const { "2026-05": _, ...normal } = VISITS;
       expect(idleMonths(daily(normal))).toEqual([]);
+    });
+
+    it("two such months side by side don't hide each other beside a normal one", () => {
+      expect(idleMonths(daily({ "2026-04": VISITS["2026-04"], "2026-05": VISITS["2026-05"], "2026-06": [250_000, 0.09] }))).toEqual(["2026-05", "2026-06"]);
+    });
+
+    it("says when the period before had them, as the change then looks bigger than it was", () => {
+      const june = (over: Partial<SiteAnalytics["previous"]> = {}) => website(site({
+        range: { from: "2026-06-01", to: "2026-06-30" }, previousRange: { from: "2026-05-02", to: "2026-05-31" }, days: daily({ "2026-06": [29_790, 0.47] }),
+        totals: { ...site().totals, sessions: 29_790, engagementRate: 0.47 }, previous: { ...site().previous, sessions: 248_250, engagementRate: 0.088, ...over },
+      }));
+      expect(june()).toMatch(/Many visits in the days compared with \(.*2026\) did nothing on the site and may be automated\. That is why the change looks so big\./);
+      expect(june()).toContain("was 248,250");
+      expect(june({ engagementRate: 0.47 })).not.toContain("Many visits"); // a sale before it
+      expect(june({ sessions: 40_000 })).not.toContain("Many visits"); // no big change
     });
 
     it("not a small site, one always little engaged, nor figures without engaged visits", () => {
