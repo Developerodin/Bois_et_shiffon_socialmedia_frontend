@@ -28,7 +28,7 @@ type Finding = { id: string; category: string; severity: Severity; title: string
 type Report = {
   id: string;
   kind: "SEO" | "GEO";
-  score: number;
+  score: number | null;
   summary: string;
   findings: Finding[];
   metrics: Record<string, unknown>;
@@ -43,10 +43,13 @@ type Question = { question: string; mentioned: boolean; branded?: boolean; brand
 const PAGE_SPEED: [keyof PageSpeed, string][] = [["performance", "Performance (mobile)"], ["seo", "SEO"], ["accessibility", "Accessibility"], ["bestPractices", "Best practices"]];
 /** What limited a report, by the metrics flag that says so. */
 const NOTES = {
-  robotsBlocked: "The site's robots.txt file blocks all crawlers, so its pages couldn't be checked.",
+  robotsBlocked: "The site's robots.txt file keeps this audit off the site, so its pages couldn't be checked.",
   productPagesBlocked: "The site's robots.txt file blocks product pages, so they weren't checked.",
   summaryFallback: "The AI summary couldn't be written this time, so this is a plain summary of the findings.",
 };
+/** A report's score; null when robots.txt kept the audit off the site, whatever number came with it. */
+export const scoreOf = (r: { score: number | null; metrics: Record<string, unknown> }) => (r.metrics.robotsBlocked ? null : r.score);
+export const NO_SCORE = "robots.txt keeps this audit off the site";
 export const SCORING_CHANGED = "Scoring changed, so don't compare with earlier scores.";
 /** After "/ 100" on an SEO report: the score uses PageSpeed's performance and SEO numbers, or the one there is. */
 export function speedNote(metrics: Record<string, unknown>) {
@@ -63,7 +66,7 @@ export function visibilityOf(metrics: Record<string, unknown> | undefined): numb
 }
 const SEVERITY_LABEL: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 const TONE: Record<Severity, "bad" | "warn" | "muted"> = { critical: "bad", high: "bad", medium: "warn", low: "muted" };
-const scoreTone = (n: number) => (n >= 80 ? "text-success" : n >= 50 ? "text-warning" : "text-destructive");
+const scoreTone = (n: number | null) => (n === null ? "text-muted-foreground" : n >= 80 ? "text-success" : n >= 50 ? "text-warning" : "text-destructive");
 
 /** `tone`: the colour of a value that isn't a score out of 100. */
 export function Score({ label, value, big, tone }: { label: string; value: number | string | null | undefined; big?: boolean; tone?: string }) {
@@ -265,7 +268,11 @@ function MakeAllTasks({ url, kind, onStale, onMade }: { url: string; kind: "SEO"
   );
 }
 
+/** Both audits find this one problem; the SEO report has its task (the server refuses it on the GEO one). */
+const taskOnSeo = (report: Report, f: Finding) => report.kind === "GEO" && f.id === "robots-blocks-all" && !report.openTasks?.[f.id];
+
 function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl, brief, history, zones, onStale, children }: { id: string; exportUrl: string; title: string; report: Report | null; agent: string; reportsUrl: string; findingTaskUrl?: (reportId: string, findingId: string) => string; brief?: { base: string; canWriteArticles: boolean }; history: boolean; zones: Zones; onStale: () => void; children?: React.ReactNode }) {
+  const score = report && scoreOf(report);
   return (
     <PageSection
       id={id}
@@ -274,15 +281,15 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
       description={
         report ? (
           <span className="flex items-baseline gap-2">
-            <span className={cn("font-display text-2xl font-medium tabular-nums", scoreTone(report.score))}><RollingNumber text={String(report.score)} /></span>
-            <span>/ 100{report.kind === "SEO" ? speedNote(report.metrics) : ""} · Last run {formatDate(report.createdAt, zones)}{report.metrics.scoringChanged ? ` · ${SCORING_CHANGED}` : ""}</span>
+            <span className={cn("font-display text-2xl font-medium tabular-nums", scoreTone(score))}><RollingNumber text={String(score ?? "—")} /></span>
+            <span>{score === null ? "No score" : `/ 100${report.kind === "SEO" ? speedNote(report.metrics) : ""}`} · Last run {formatDate(report.createdAt, zones)}{report.metrics.scoringChanged && score !== null ? ` · ${SCORING_CHANGED}` : ""}</span>
           </span>
         ) : undefined
       }
       actions={
         report ? (
           <>
-            {findingTaskUrl && report.findings.length ? <MakeAllTasks key={report.id} url={`${reportsUrl}/${encodeURIComponent(report.id)}/tasks`} kind={report.kind} onStale={onStale} onMade={onStale} /> : null}
+            {findingTaskUrl && report.findings.some((f) => !taskOnSeo(report, f)) ? <MakeAllTasks key={report.id} url={`${reportsUrl}/${encodeURIComponent(report.id)}/tasks`} kind={report.kind} onStale={onStale} onMade={onStale} /> : null}
             <ExportCsvButton url={exportUrl} label="Export to Excel" filename={`${id}-findings-${zoneDay(new Date(), zones.brand)}.xlsx`} />
           </>
         ) : undefined
@@ -298,7 +305,7 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
             history={history}
             action={findingTaskUrl || brief ? (f) => (
               <div className="flex flex-col items-start gap-2 sm:items-end">
-                {findingTaskUrl ? <FindingTask key={`${report.id}:${f.id}:${report.openTasks?.[f.id] ?? ""}`} url={findingTaskUrl(report.id, f.id)} taskId={report.openTasks?.[f.id]} /> : null}
+                {findingTaskUrl && taskOnSeo(report, f) ? <p className="text-xs text-muted-foreground">Its task is on the SEO report.</p> : findingTaskUrl ? <FindingTask key={`${report.id}:${f.id}:${report.openTasks?.[f.id] ?? ""}`} url={findingTaskUrl(report.id, f.id)} taskId={report.openTasks?.[f.id]} /> : null}
                 {brief && (f.urls?.length ?? 0) >= 2 ? <WriteBrief key={`${report.id}:${f.id}`} base={brief.base} body={{ from: "finding", reportId: report.id, findingId: f.id }} canWriteArticles={brief.canWriteArticles} /> : null}
               </div>
             ) : undefined}

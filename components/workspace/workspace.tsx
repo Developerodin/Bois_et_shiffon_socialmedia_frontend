@@ -39,7 +39,7 @@ import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { Bar, useReveal } from "@/components/ui/skeleton";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
-import { Findings, QuestionList, questionsOf, ReportNotes, Score, SCORING_CHANGED, speedNote, SpeedReason, visibilityOf } from "@/components/performance/audit-board";
+import { Findings, NO_SCORE, QuestionList, questionsOf, ReportNotes, Score, scoreOf, SCORING_CHANGED, speedNote, SpeedReason, visibilityOf } from "@/components/performance/audit-board";
 import { CompetitorView } from "@/components/workspace/competitors-panel";
 import { isNewRecommended, PLAN_IDEAS_PATHS } from "@/lib/ideas-filter";
 import { ActivityStrip } from "@/components/workspace/activity-strip";
@@ -84,7 +84,7 @@ import { plainSummary } from "@/lib/plain-summary";
 import { isRunCancelled } from "@/components/languages/languages";
 
 type Finding = { id: string; severity: string; title: string; why?: string };
-type Report = { score: number; summary: string; findings: Finding[]; metrics: Record<string, unknown>; createdAt: string } | null;
+type Report = { score: number | null; summary: string; findings: Finding[]; metrics: Record<string, unknown>; createdAt: string } | null;
 
 /** Agents shown as tiles. Built ones come from the API; planned ones are locked (Okara shows locked tiles too). */
 export const AGENT_META: Record<string, { icon: LucideIcon; tint: string }> = {
@@ -1195,7 +1195,9 @@ function Home({
             const state = running ? "running" : a.lastRun?.status === "FAILED" && !nothingToDo(a) ? "failed" : "ready";
             // SEO and GEO show their latest score on the tile (no need to open them); running or failed still says so.
             const report = a.key === "seo" ? reports?.seo : a.key === "geo" ? reports?.geo : null;
-            const score = state === "ready" && report ? `${report.score}/100` : null;
+            const points = state === "ready" && report ? scoreOf(report) : null;
+            const noScore = state === "ready" && report && points === null;
+            const score = noScore ? "—" : points === null ? null : `${points}/100`;
             return (
               <li key={a.key}>
                 <AgentFolder
@@ -1204,7 +1206,7 @@ function Home({
                   name={a.name}
                   status={score ?? agentStatus(a)}
                   strong={!!score}
-                  title={score ? `${a.name} score ${score} · ${agentStatus(a)}` : agentStatus(a)}
+                  title={noScore ? `${a.name} has no score: ${NO_SCORE}` : score ? `${a.name} score ${score} · ${agentStatus(a)}` : agentStatus(a)}
                   state={state}
                   onClick={() => onOpen({ kind: "agent", key: a.key })}
                 />
@@ -1477,13 +1479,14 @@ export function AgentView({
           <section aria-labelledby="report-h" className="flex flex-col gap-4">
             <div className="flex items-end justify-between gap-4">
               <h2 id="report-h" className="text-base font-semibold">
-                Latest report · <span className="tabular-nums">{report.score}/100</span>
+                Latest report · <span className="tabular-nums">{scoreOf(report) === null ? "— (no score)" : `${scoreOf(report)}/100`}</span>
               </h2>
               <Link href="/performance" className="text-sm text-muted-foreground hover:text-foreground">
                 Full report
               </Link>
             </div>
             <p className="max-w-[70ch] text-sm leading-relaxed">{report.summary}</p>
+            {scoreOf(report) === null && <p className="text-sm text-muted-foreground">No score: {NO_SCORE}.</p>}
             <ol className="divide-y divide-border rounded-xl border border-border">
               {report.findings.slice(0, 5).map((f, i) => (
                 <li key={f.id} className="flex gap-3 px-4 py-3 text-sm">
@@ -1561,10 +1564,10 @@ export function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { repo
       ) : (
         <>
           <div className="flex items-end justify-between gap-3">
-            <Score label={`out of 100${tab === "seo" ? speedNote(report.metrics) : ""}`} value={report.score} big />
+            <Score label={scoreOf(report) === null ? "No score" : `out of 100${tab === "seo" ? speedNote(report.metrics) : ""}`} value={scoreOf(report)} big />
             <span className="text-meta text-muted-foreground">Last run {timeAgo(report.createdAt)}</span>
           </div>
-          {report.metrics.scoringChanged ? <p className="text-meta text-muted-foreground">{SCORING_CHANGED}</p> : null}
+          {report.metrics.scoringChanged && scoreOf(report) !== null ? <p className="text-meta text-muted-foreground">{SCORING_CHANGED}</p> : null}
           {tab === "seo" && (
             <div className="rounded-xl border border-border p-4">
               <p className="text-section text-muted-foreground">PageSpeed on mobile</p>
@@ -1601,6 +1604,8 @@ export function feedLine(key: string, a: AgentSummary | undefined, reports: { se
   if (a?.lastRun?.status === "QUEUED" && a.lastRun.startedAt) return "Hit a problem, retrying soon: open Logs for the reason";
   if (a?.lastRun?.status === "RUNNING" || a?.lastRun?.status === "QUEUED") return "Working…";
   if (a?.lastRun?.status === "FAILED") return a.lastRun.error ? `Last run: ${readable(a.lastRun.error)}` : "Last run failed: open Logs for details";
+  const report = key === "seo" ? reports?.seo : key === "geo" ? reports?.geo : null;
+  if (report && scoreOf(report) === null) return `— · ${NO_SCORE}`;
   if (key === "seo" && reports?.seo) return `${reports.seo.score}/100 · ${reports.seo.findings.length} fixes ready`;
   if (key === "geo" && reports?.geo) {
     const competitors = reports.geo.metrics.competitors as unknown[] | undefined;

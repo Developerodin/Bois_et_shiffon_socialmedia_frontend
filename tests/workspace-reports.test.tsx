@@ -21,7 +21,16 @@ afterEach(() => {
 describe("the workspace's Analytics panel", () => {
   it("states missing PageSpeed, a scoring change and what limited the report", () => {
     show({ scoringVersion: 2, pageSpeed: null, pageSpeedError: "Google didn't answer.", scoringChanged: true, robotsBlocked: true, productPagesBlocked: true, summaryFallback: true });
-    for (const s of ["out of 100, doesn't include PageSpeed", "PageSpeed wasn't measured this time. Google didn't answer.", "Scoring changed, so don't compare", "blocks all crawlers", "blocks product pages", "plain summary of the findings"]) expect(page()).toContain(s);
+    for (const s of ["No score", "PageSpeed wasn't measured this time. Google didn't answer.", "robots.txt file keeps this audit off the site", "blocks product pages", "plain summary of the findings"]) expect(page()).toContain(s);
+  });
+  it("shows no score for a report robots.txt blocked, nor a scoring change beside it", () => {
+    show({ scoringVersion: 2, robotsBlocked: true, scoringChanged: true, pageSpeed: SPEED });
+    expect(screen.getByText("No score").previousElementSibling!.textContent).toBe("—");
+    for (const s of ["85", "out of 100", "Scoring changed"]) expect(page()).not.toContain(s);
+  });
+  it("says when PageSpeed is out of the score or the scoring changed", () => {
+    show({ scoringVersion: 2, pageSpeed: null, scoringChanged: true });
+    for (const s of ["out of 100, doesn't include PageSpeed", "Scoring changed, so don't compare"]) expect(page()).toContain(s);
   });
   it("adds nothing to an ordinary report", () => {
     show({ pageSpeed: SPEED });
@@ -43,5 +52,13 @@ describe("the agents feed's GEO line", () => {
     expect(line({ visibility: null, competitors: [{}] })).toBe("Recommended unprompted not measured · 1 competitors named");
     expect(line({ visibility: 0, questions: [question("Q?", { branded: true })] })).toContain("not measured");
     expect(line({ visibility: 0, questions: [question("Q?")] })).toContain("unprompted 0%");
+  });
+});
+
+describe("the agents feed on a report robots.txt blocked", () => {
+  it("shows a dash and the reason, never the stored number", () => {
+    const blocked = report({ robotsBlocked: true, visibility: null });
+    for (const key of ["seo", "geo"]) expect(feedLine(key, undefined, { seo: blocked, geo: blocked }, null)).toBe("— · robots.txt keeps this audit off the site");
+    expect(feedLine("seo", undefined, { seo: report({}), geo: null }, null)).toBe("85/100 · 0 fixes ready");
   });
 });

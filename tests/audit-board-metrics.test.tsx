@@ -116,7 +116,7 @@ describe("questions the AI didn't answer", () => {
 });
 
 describe("notes on what a report covers", () => {
-  const notes = ["robots.txt file blocks all crawlers", "robots.txt file blocks product pages", "plain summary of the findings"];
+  const notes = ["robots.txt file keeps this audit off the site", "robots.txt file blocks product pages", "plain summary of the findings"];
   it("says when robots.txt or a failed summary limited the report", async () => {
     await show({ seo: report("SEO", { scoringVersion: 2, pageSpeed: SPEED, robotsBlocked: true, productPagesBlocked: true, summaryFallback: true }) });
     for (const n of notes) expect(page()).toContain(n);
@@ -125,9 +125,39 @@ describe("notes on what a report covers", () => {
     await show({ geo: report("GEO", { ...GEO, scoringChanged: true }) });
     expect(screen.getByText(/^\/ 100/).textContent).toContain("Scoring changed, so don't compare with earlier scores.");
   });
+  it("shows no score for a report robots.txt blocked", async () => {
+    await show({ seo: report("SEO", { scoringVersion: 2, pageSpeed: null, robotsBlocked: true, scoringChanged: true }) });
+    expect(screen.getByText(/^No score · Last run/).previousElementSibling!.textContent).toBe("—");
+    for (const s of ["85", "/ 100", "Scoring changed", "doesn't include PageSpeed"]) expect(page()).not.toContain(s);
+  });
   it("says nothing on an ordinary report", async () => {
     await show({ seo: report("SEO", { pageSpeed: SPEED }), geo: report("GEO", GEO) });
     for (const n of [...notes, "Scoring changed"]) expect(page()).not.toContain(n);
+  });
+});
+
+describe("the task for robots.txt blocking the site", () => {
+  const blocked = finding({ id: "robots-blocks-all" });
+  const metrics = { ...GEO, robotsBlocked: true, questions: [], visibility: null };
+  it("is made on the SEO report only", async () => {
+    await show({ geo: report("GEO", metrics, [blocked]) }, true);
+    expect(page()).toContain("Its task is on the SEO report.");
+    expect(screen.queryByRole("button", { name: /Make a task|Make all tasks/ })).toBeNull();
+    cleanup();
+    await show({ seo: report("SEO", { pageSpeed: SPEED, robotsBlocked: true }, [blocked]) }, true);
+    expect(screen.getByRole("button", { name: "Make a task" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Make all tasks" })).toBeTruthy();
+  });
+  it("still opens an older GEO task that is open", async () => {
+    await show({ geo: { ...report("GEO", metrics, [blocked]), openTasks: { "robots-blocks-all": "t1" } } }, true);
+    expect(screen.getByRole("link", { name: "Open task" }).getAttribute("href")).toBe("/tasks?task=t1");
+  });
+});
+
+describe("a report with fewer than five questions", () => {
+  it("counts the ones it has", async () => {
+    await show({ geo: report("GEO", { ...GEO, questions: [question(1, { mentioned: true }), question(2), question(3, { failed: true })], answered: 2 }) });
+    expect(page()).toContain("Questions asked: 2 of 3 answered, mentioned in 1 of 2");
   });
 });
 
