@@ -111,6 +111,17 @@ describe("DateRangeFilter with a first day", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("Custom goes back to the first day held, at most 366 days at a time", () => {
+    const onChange = show(presetRange(28, END), "2025-03-27");
+    fireEvent.click(screen.getByLabelText("Custom"));
+    expect(screen.getByLabelText("From")).toHaveProperty("min", "2025-03-27");
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2025-03-27" } });
+    expect(screen.getByRole("status").textContent).toMatch(/^Pick at most 366 days: with this first day, the last can be .*Mar.*2026.*\.$/);
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-03-27" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(onChange).toHaveBeenCalledWith({ from: "2025-03-27", to: "2026-03-27" });
+  });
+
   it("Custom pressed again opens its dates to change them, and doesn't undo what is being typed", () => {
     const onChange = show({ from: "2026-10-01", to: "2026-10-20" }, AI_FIRST);
     expect(screen.queryByLabelText("From")).toBeNull();

@@ -22,7 +22,7 @@ function customProblem(from: string, to: string, end: string, first?: string | n
   if (first && from < first) return `The first day can be ${dayText(first)} at the earliest.`;
   if (from > to) return "The first day must come before the last.";
   if (to > end) return `The last day can be ${dayText(end)} at the latest.`;
-  if (rangeDays({ from, to }) > SEARCH_RANGE_MAX_DAYS) return `Pick at most ${SEARCH_RANGE_MAX_DAYS} days.`;
+  if (rangeDays({ from, to }) > SEARCH_RANGE_MAX_DAYS) return `Pick at most ${SEARCH_RANGE_MAX_DAYS} days: with this first day, the last can be ${dayText(addDays(from, SEARCH_RANGE_MAX_DAYS - 1))}.`;
   return "";
 }
 
@@ -89,7 +89,7 @@ export function DateRangeFilter({ range, end, first, sinceFirst = true, onChange
         <form onSubmit={apply} className={cn("flex flex-wrap items-end gap-3", className)} aria-label="Custom date range">
           <label className="flex flex-col gap-1 text-sm">
             From
-            <Input type="date" value={from} min={first && first > addDays(end, -365) ? first : addDays(end, -365)} max={end} onChange={(e) => setFrom(e.target.value)} className="w-auto" />
+            <Input type="date" value={from} min={first || addDays(end, -365)} max={end} onChange={(e) => setFrom(e.target.value)} className="w-auto" />
           </label>
           <label className="flex flex-col gap-1 text-sm">
             To
