@@ -12,11 +12,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const TO = "2026-12-20";
 /** Days from `dataFrom` on, the last `late` of them zeros Google hasn't reported yet. */
-async function show(from: string, dataFrom: string, over: { historyRead?: boolean; previousCovered?: boolean; late?: number; to?: string; since?: string } = {}) {
+async function show(from: string, dataFrom: string | null, over: { historyRead?: boolean; previousCovered?: boolean; late?: number; to?: string; since?: string } = {}) {
   const to = over.to ?? TO;
   const range = { from, to };
-  const start = dataFrom > from ? dataFrom : from;
-  const held = start > to ? [] : daysOf({ from: start, to });
+  const start = dataFrom && dataFrom > from ? dataFrom : from;
+  const held = !dataFrom || start > to ? [] : daysOf({ from: start, to });
   const days = held.map((day, i) => { const n = i >= held.length - (over.late ?? 0) ? 0 : 10; return { day, clicks: n, impressions: n, ctr: n ? 1 : null, position: n ? 3 : null }; });
   const m = { clicks: days.length, impressions: days.length, ctr: 1, position: 3 };
   const summary = { days, totals: m, previous: { ...m, clicks: 4321 }, previousCovered: over.previousCovered ?? false, dataFrom, historyRead: over.historyRead ?? false };
@@ -64,7 +64,12 @@ describe("Search totals that don't cover the chosen dates", () => {
 
   it("no days at all: what the first sync reads, or that Google has nothing that old", async () => {
     const old = { to: "2026-03-31" };
-    expect(await show("2026-03-01", "2026-08-27", old)).toContain("No numbers for these days yet. The first sync reads the last 90 days in a few minutes; older days, up to 16 months back, follow in the background.");
+    expect(await show("2026-03-01", null, old)).toContain("No numbers for these days yet. The first sync reads the last 90 days in a few minutes; older days, up to 16 months back, follow in the background.");
+    cleanup();
+    // The first days are in: the first sync isn't what these wait for.
+    const waiting = await show("2026-03-01", "2026-08-27", old);
+    expect(waiting).toContain("No numbers for these days: older data isn't here yet.");
+    expect(waiting).not.toContain("The first sync");
     cleanup();
     expect(await show("2026-03-01", "2026-08-27", { ...old, historyRead: true })).toContain("No numbers for these days: Google has nothing before 27 Aug 2026.");
   });
