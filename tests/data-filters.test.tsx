@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const at = { query: "" };
@@ -96,23 +96,136 @@ describe("DateRangeFilter with a first day", () => {
     expect(chosen()).toBe("12 months");
   });
 
-  it("the calendar starts on the first day and says so for an earlier one typed in", () => {
-    const onChange = show(presetRange(28, END), AI_FIRST);
+  const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const openCustom = (range: DateRange, first?: string | null) => {
+    const onChange = show(range, first);
     fireEvent.click(screen.getByLabelText("Custom"));
-    expect(screen.getByLabelText("From")).toHaveProperty("min", AI_FIRST);
-    expect(screen.getByLabelText("To")).toHaveProperty("max", END);
-    fireEvent.change(screen.getByLabelText("From"), { target: { value: "" } });
-    expect(screen.getByLabelText("To")).toHaveProperty("min", AI_FIRST);
-    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-05-01" } });
-    expect(screen.getByRole("status").textContent).toMatch(/^The first day can be .*May.* at the earliest\.$/);
-    expect(screen.getByRole("button", { name: "Apply" })).toHaveProperty("disabled", true);
+    return onChange;
+  };
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const names = (label: string) => [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((o) => o.text);
+  const FIRST = "2025-03-27";
+
+  it("says under the field why a day typed has no data, and never applies it", () => {
+    const onChange = openCustom(presetRange(28, END), FIRST);
+    const starts = `Our data starts on ${day(FIRST)}. Please pick that day or later.`;
+    const february = new Date("2025-02-01T00:00:00Z").toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+    for (const [label, value, text] of [
+      ["From", "2023-05-01", `We don't have data for 2023. ${starts}`],
+      ["From", "2025-02-10", `We don't have data for ${february}. ${starts}`],
+      ["From", "2025-03-10", `We don't have data for ${day("2025-03-10")}. ${starts}`],
+      ["From", "2026-12-18", null], // applied: the card opens again on the range given
+      ["To", "2026-12-19", `We don't have data after ${day(END)}. Please pick that day or earlier.`],
+      ["To", "2026-11-01", `To must be ${day(presetRange(28, END).from)} or later, the day in From.`],
+      ["From", "2026-11-05", `From must be ${day("2026-11-01")} or earlier, the day in To.`],
+    ] as const) {
+      type(label, value);
+      press("Apply");
+      if (text === null) {
+        expect(screen.queryByRole("alert")).toBeNull();
+        fireEvent.click(screen.getByLabelText("Custom"));
+        continue;
+      }
+      expect(screen.getByRole("alert").textContent).toBe(text);
+      const field = screen.getByLabelText(label);
+      expect(field.getAttribute("aria-invalid")).toBe("true");
+      expect(field.getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
+      expect(document.activeElement).toBe(field);
+      expect(document.querySelectorAll("[aria-invalid]")).toHaveLength(1);
+    }
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ from: "2026-12-18", to: END });
+  });
+
+  it("says nothing while the year is half typed, only on leaving the field or Apply", () => {
+    const onChange = openCustom(presetRange(28, END), FIRST);
+    for (const half of ["0002-12-01", "0020-12-01", "0202-12-01", ""]) {
+      type("From", half);
+      expect(screen.queryByRole("alert")).toBeNull();
+    }
+    fireEvent.blur(screen.getByLabelText("From"));
+    expect(screen.getByRole("alert").textContent).toMatch(/whole date/);
+    type("From", "0202-12-01");
+    expect(screen.queryByRole("alert")).toBeNull();
+    press("Apply");
+    expect(screen.getByRole("alert").textContent).toMatch(/whole date/);
+    expect(onChange).not.toHaveBeenCalled();
+    type("From", "2026-12-01");
+    expect(screen.queryByRole("alert")).toBeNull();
+    press("Apply");
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ from: "2026-12-01", to: END });
+  });
+
+  it("doesn't say when the data starts where that isn't known", () => {
+    const onChange = openCustom(presetRange(28, END));
+    type("From", "2010-01-01");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Please pick 3.?660 days or fewer\.$/);
+    type("From", "2023-05-01");
+    expect(screen.queryByRole("alert")).toBeNull();
+    press("Apply");
+    expect(onChange).toHaveBeenCalledWith({ from: "2023-05-01", to: END });
+  });
+
+  it("the calendar lists only the years and months with data", () => {
+    const onChange = openCustom(presetRange(28, END), FIRST);
+    press("From: open calendar");
+    expect(names("Year")).toEqual(["2025", "2026"]);
+    expect(names("Month")).toHaveLength(12);
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "2025" } });
+    fireEvent.change(screen.getByLabelText("Month"), { target: { value: "3" } });
+    const months = Array.from({ length: 10 }, (_, i) => new Date(2025, i + 2, 1).toLocaleDateString(undefined, { month: "long" }));
+    expect(names("Month")).toEqual(months);
+    expect(screen.getByRole("button", { name: "Previous month" }).getAttribute("aria-disabled")).toBe("true");
+    const pick = (d: string) => document.querySelector<HTMLButtonElement>(`[data-day="${d}"]`)!;
+    expect(pick("2025-03-26").disabled).toBe(true);
+    fireEvent.click(pick(FIRST));
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "From: open calendar" }));
+    press("To: open calendar");
+    expect(document.activeElement).toBe(pick(END));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(pick(END));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(pick("2026-12-11"));
+    fireEvent.click(pick("2026-12-11"));
+    press("Apply");
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ from: FIRST, to: "2026-12-11" });
+  });
+
+  it("opens over the page, not in it: the row keeps what it holds", () => {
+    const onChange = vi.fn();
+    const { container } = render(<DateRangeFilter range={{ from: "2026-10-01", to: "2026-10-20" }} end={END} first={FIRST} onChange={onChange} />);
+    const before = container.innerHTML;
+    fireEvent.click(screen.getByLabelText("Custom"));
+    press("From: open calendar");
+    type("To", "2027-01-01");
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(container.innerHTML).toBe(before);
+    expect(screen.getByRole("dialog").className).toContain("fixed");
+  });
+
+  it("Escape closes the calendar, then the card; a click outside closes it; neither applies", async () => {
+    const onChange = openCustom(presetRange(28, END), FIRST);
+    press("From: open calendar");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "From: open calendar" }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText("Custom"));
+    expect(chosen()).toBe("28 days");
+    fireEvent.click(screen.getByLabelText("Custom"));
+    type("From", "2026-10-01");
+    fireEvent.pointerDown(screen.getByLabelText("From"));
+    expect(screen.getByLabelText("From")).toHaveProperty("value", "2026-10-01");
+    act(() => { fireEvent.pointerDown(document.body); });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it("Custom takes every day held at once, more than a year of them", () => {
     const onChange = show(presetRange(28, END), "2025-03-27");
     fireEvent.click(screen.getByLabelText("Custom"));
-    expect(screen.getByLabelText("From")).toHaveProperty("min", "2025-03-27");
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2025-03-27" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(onChange).toHaveBeenCalledWith({ from: "2025-03-27", to: END });
@@ -399,5 +512,9 @@ describe("the pages", () => {
     expect(choices()).toEqual(["7 days", "Custom"]);
     expect(chosen()).toBe("7 days");
     expect(ranges.at(-1)).toEqual(presetRange(7, END));
+    await custom("2026-11-05");
+    expect(screen.getByRole("alert").textContent).toMatch(/^We don't have data for .*Nov.*Our data starts on .*Dec/);
+    await custom("2026-12-01");
+    await waitFor(() => expect(ranges.at(-1)).toEqual({ from: "2026-12-01", to: END }));
   });
 });

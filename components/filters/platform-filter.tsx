@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { focusAfterRemove, nextActive, platformLabel, popoverPlacement, searchOptions, toggleValue, triggerLabel, type PlatformOption } from "@/lib/platform-filter";
-import { menuOrigin, useMenuState } from "@/lib/menu-motion";
+import { focusAfterRemove, nextActive, platformLabel, searchOptions, toggleValue, triggerLabel, type PlatformOption } from "@/lib/platform-filter";
+import { useMenuState } from "@/lib/menu-motion";
+import { useMenuPlace } from "@/lib/use-menu-place";
 import { cn } from "@/lib/utils";
 
 /**
@@ -45,30 +46,7 @@ export function PlatformFilter({
   const shown = searchOptions(options, query);
   const on = selected.length > 0;
 
-  // Placed before paint and again on any scroll (capture: the panel's own scroller too) or resize.
-  const [place, setPlace] = useState<CSSProperties | null>(null);
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const r = btn.current?.getBoundingClientRect();
-      if (!r) return;
-      const at = popoverPlacement(r, window.innerWidth, window.innerHeight);
-      setPlace({ ...at, transformOrigin: menuOrigin(at, r.right) });
-    };
-    // Scroll and resize fire many times a frame: place once per frame.
-    let frame = 0;
-    const update = () => {
-      if (!frame) frame = requestAnimationFrame(() => ((frame = 0), place()));
-    };
-    place();
-    window.addEventListener("scroll", update, true);
-    window.addEventListener("resize", update);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", update, true);
-      window.removeEventListener("resize", update);
-    };
-  }, [open]);
+  const place = useMenuPlace(open, btn);
 
   // Focus moves into the search box once the popover is placed and drawn (the frame after it opens).
   const placed = open && place !== null;

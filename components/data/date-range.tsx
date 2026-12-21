@@ -1,30 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { CustomRange } from "@/components/data/custom-range";
 import { Strip } from "@/components/data/report-bars";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { Bar } from "@/components/ui/skeleton";
-import { addDays, heldPresets, PRESETS, presetRange, rangeDays, type DateRange } from "@/lib/data-api";
+import { heldPresets, PRESETS, presetRange, rangeDays, type DateRange } from "@/lib/data-api";
+import { useMenuState } from "@/lib/menu-motion";
+import { useMenuPlace } from "@/lib/use-menu-place";
 import { cn } from "@/lib/utils";
-import { REPORT_MAX_DAYS } from "@/shared";
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 /** "3 – 30 Nov 2026": the range's own days, not shifted into the viewer's zone. */
 export const rangeLabel = (r: DateRange) => DAY.formatRange(new Date(`${r.from}T00:00:00Z`), new Date(`${r.to}T00:00:00Z`));
-
-const dayText = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
-
-/** Why a custom range can't be applied, or "" when it can. Same rules as readRange, so an applied range survives a reload. */
-function customProblem(from: string, to: string, end: string, first?: string | null): string {
-  if (!from || !to) return "Pick both days.";
-  if (first && from < first) return `The first day can be ${dayText(first)} at the earliest.`;
-  if (from > to) return "The first day must come before the last.";
-  if (to > end) return `The last day can be ${dayText(end)} at the latest.`;
-  if (rangeDays({ from, to }) > REPORT_MAX_DAYS) return `Pick at most ${REPORT_MAX_DAYS} days: with this first day, the last can be ${dayText(addDays(from, REPORT_MAX_DAYS - 1))}.`;
-  return "";
-}
 
 const CUSTOM = { value: "custom", label: "Custom" };
 const presetChoices = (days: readonly number[]) => days.map((n) => ({ value: String(n), label: n === 365 ? "12 months" : `${n} days` }));
@@ -40,36 +29,47 @@ export function DateRangeBars({ className }: { className?: string }) {
   );
 }
 
-/** The shared filter: the last 7, 28 or 90 days or 12 months ending on `end` (presetEnd), or Custom: any days up to `end`, at most REPORT_MAX_DAYS. `first`: the first day the source holds; presets that start before it are left out (their days are picked in Custom), and Custom starts there. Not known: every preset. `className`: how its rows sit (justify-end). */
-export function DateRangeFilter({ range, end, first, onChange, className }: { range: DateRange; end: string; first?: string | null; onChange: (r: DateRange) => void; className?: string }) {
+/** The shared filter: the last 7, 28 or 90 days or 12 months ending on `end` (presetEnd), or Custom: any days up to `end`, at most REPORT_MAX_DAYS. `first`: the first day the source holds; presets that start before it are left out (their days are picked in Custom), and Custom starts there. Not known: every preset. `today`: the brand's day, marked in Custom's calendar. `className`: how its rows sit (justify-end). */
+export function DateRangeFilter({ range, end, first, today, onChange, className }: { range: DateRange; end: string; first?: string | null; today?: string; onChange: (r: DateRange) => void; className?: string }) {
   const presets = heldPresets(first, end);
   const picked = range.to !== end ? null : presets.find((n) => n === rangeDays(range));
-  const [editing, setEditing] = useState(false);
-  const [from, setFrom] = useState(range.from);
-  const [to, setTo] = useState(range.to);
+  const [state, setState] = useMenuState();
+  const editing = state === "open";
+  const row = useRef<HTMLDivElement>(null);
+  // Seven 44 px days and the card's padding: fits a 375 px phone.
+  const place = useMenuPlace(editing, row, 344);
   const custom = editing || !picked;
-  const problem = customProblem(from, to, end, first);
 
   const choose = (v: string) => {
-    if (v === "custom") {
-      setFrom(range.from);
-      setTo(range.to);
-      setEditing(true);
-      return;
-    }
-    setEditing(false);
+    if (v === "custom") return setState("open");
+    if (editing) setState("closing");
     onChange(presetRange(Number(v), end));
   };
-  const apply = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (problem) return;
-    setEditing(false);
-    onChange({ from, to });
+  const close = () => {
+    setState("closed");
+    row.current?.querySelector<HTMLElement>("input[value=custom]")?.focus();
   };
+  useEffect(() => {
+    if (!editing) return;
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element;
+      // The choices see to themselves: another one closes the card, Custom leaves what is being typed.
+      if (!t.closest("[data-custom-range]") && !(row.current?.contains(t) && t.closest("fieldset"))) setState("closing");
+    };
+    document.addEventListener("pointerdown", down);
+    return () => document.removeEventListener("pointerdown", down);
+  }, [editing, setState]);
 
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-3">
-      <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1.5", className)}>
+    <div
+      className="flex min-w-0 max-w-full flex-col"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !editing) return;
+        e.preventDefault();
+        close();
+      }}
+    >
+      <div ref={row} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1.5", className)}>
         {/* Five choices don't fit a phone: they scroll sideways, the chosen one in view. */}
         <SegmentedRadios
           label="Date range"
@@ -82,20 +82,11 @@ export function DateRangeFilter({ range, end, first, onChange, className }: { ra
         />
         <span className="text-sm text-muted-foreground">{rangeLabel(range)}</span>
       </div>
-      {editing && (
-        <form onSubmit={apply} className={cn("flex flex-wrap items-end gap-3", className)} aria-label="Custom date range">
-          <label className="flex flex-col gap-1 text-sm">
-            From
-            <Input type="date" value={from} min={first || addDays(end, 1 - REPORT_MAX_DAYS)} max={end} onChange={(e) => setFrom(e.target.value)} className="w-auto" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            To
-            <Input type="date" value={to} min={from || first || undefined} max={end} onChange={(e) => setTo(e.target.value)} className="w-auto" />
-          </label>
-          <Button type="submit" disabled={!!problem}>Apply</Button>
-          <Button type="button" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
-          {problem && <p className="w-full text-sm text-muted-foreground" role="status">{problem}</p>}
-        </form>
+      {state !== "closed" && place && createPortal(
+        <div data-custom-range>
+          <CustomRange range={range} end={end} first={first} today={today} open={editing} place={place} onClose={close} onApply={(r) => { close(); onChange(r); }} />
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -150,7 +150,7 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
         window.history.replaceState(null, "", withRange(window.location.href, days ? presetRange(days, end) : r));
       };
       rangeLine = rangeLabel(range);
-      filter = <DateRangeFilter range={range} end={end} first={first} onChange={changeRange} className="@min-[42rem]:justify-end" />;
+      filter = <DateRangeFilter range={range} end={end} first={first} today={zoneToday(timeZone)} onChange={changeRange} className="@min-[42rem]:justify-end" />;
       const props = { workspaceId, brandId, canManage, onSourceChanged: reload, range };
       panel =
         active === "search" ? <SearchTab {...props} onFirstDay={onFirstDay} source={search} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
