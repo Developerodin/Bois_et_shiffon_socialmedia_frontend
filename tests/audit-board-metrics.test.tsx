@@ -44,6 +44,13 @@ describe("AI search crawlers on the GEO report", () => {
     await show({ geo: report("GEO", { ...GEO, scoringVersion: undefined, crawlers: [crawler("OAI-SearchBot", "search"), crawler("ClaudeBot", "search", false)] }) });
     expect(tile("AI search crawlers allowed").textContent).toBe("1 of 1");
   });
+  it("leaves bots that open pages for a person out of the count, in older reports too, and names a blocked one apart", async () => {
+    await show({ geo: report("GEO", { ...GEO, scoringVersion: undefined, crawlers: [crawler("OAI-SearchBot", "search"), crawler("ChatGPT-User", "search", false), crawler("Claude-User", "user", false)] }) });
+    expect(tile("AI search crawlers allowed").textContent).toBe("1 of 1");
+    expect(tile("AI search crawlers allowed").className).toContain("text-success");
+    expect(page()).toContain("Blocked, but not counted here (opens pages only when a person asks): ChatGPT-User, Claude-User.");
+    expect(page()).not.toContain("Blocked AI search crawlers");
+  });
   it("shows a dash when the report has no crawler list", async () => {
     await show({ geo: report("GEO", { ...GEO, crawlers: undefined }) });
     expect(tile("AI search crawlers allowed").textContent).toBe("—");

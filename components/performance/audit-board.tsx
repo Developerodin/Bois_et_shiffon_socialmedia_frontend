@@ -328,9 +328,12 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
     const answered = questions.filter((q) => !q.failed);
     // An older report stored 0 when every question named the brand, though nothing was measured.
     const visibility = questions.length && answered.every((q) => q.branded) ? null : (geo?.metrics.visibility as number | null | undefined);
-    // Reports before scoring version 2 call ClaudeBot a search crawler; it only collects training data.
-    const crawlers = ((geo?.metrics.crawlers ?? []) as Crawler[]).filter((c) => c.purpose === "search" && c.ua !== "ClaudeBot");
+    // Reports before scoring version 2 call these search crawlers too: ClaudeBot only collects training data.
+    const allCrawlers = (geo?.metrics.crawlers ?? []) as Crawler[];
+    const forPerson = (c: Crawler) => c.purpose === "user" || c.ua === "ChatGPT-User" || c.ua === "Claude-User";
+    const crawlers = allCrawlers.filter((c) => c.purpose === "search" && c.ua !== "ClaudeBot" && !forPerson(c));
     const blocked = crawlers.filter((c) => !c.allowed);
+    const blockedForPerson = allCrawlers.filter((c) => forPerson(c) && !c.allowed);
     const competitors = (geo?.metrics.competitors ?? []) as { name: string; mentions: number }[];
     body = (
       <div className={cn("grid items-start gap-4 xl:grid-cols-2", reveal)}>
@@ -355,6 +358,7 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
               {geo.metrics.citability == null && <Reason>Citability wasn&apos;t measured this time.</Reason>}
               {!crawlers.length && <Reason>AI search crawlers weren&apos;t checked.</Reason>}
               {blocked.length > 0 && <Reason>Blocked AI search crawlers: {blocked.map((c) => c.ua).join(", ")}.</Reason>}
+              {blockedForPerson.length > 0 && <Reason>Blocked, but not counted here (opens pages only when a person asks): {blockedForPerson.map((c) => c.ua).join(", ")}.</Reason>}
               {questions.length > 0 && (
                 <details className="group text-sm">
                   <summary className="flex cursor-pointer list-none items-center gap-2 text-muted-foreground">
