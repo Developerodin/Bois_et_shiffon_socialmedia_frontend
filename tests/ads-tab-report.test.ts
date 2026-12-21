@@ -71,7 +71,7 @@ it("totals that start after the chosen dates say which days they cover, once", a
 
 it("days Meta never gave are said beside the totals, only those in the chosen dates", async () => {
   const skipped = [{ from: "2025-03-03", to: "2025-03-09" }, { from: "2026-10-30", to: "2026-11-05" }];
-  const gone = `Meta didn't give its numbers for ${rangeLabel({ from: "2026-11-01", to: "2026-11-05" })}, so the totals leave them out.`;
+  const gone = `Meta didn't give its numbers for ${rangeLabel({ from: "2026-11-01", to: "2026-11-05" })}, so the totals leave them out. Reach, steps, placements, ages and countries are read live and may include them.`;
   for (const [w, text] of [
     [{ from: "2025-01-01", through: "2026-11-30", skipped }, gone],
     [{ from: "2025-01-01", through: "2026-11-30", skipped: skipped.slice(0, 1) }, null],

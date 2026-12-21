@@ -32,6 +32,13 @@ export function pacingLine(p: PacingDto | undefined): string {
 }
 
 /**
+ * Budgets, and the alerts on them, convert at the European Central Bank's daily rates; the tiles above at the rates an
+ * admin set. So the same spend can read a little differently: said when the account's money has to be converted.
+ */
+export const ratesNote = (p: PacingDto | undefined, spentIn: string[]) =>
+  p?.state === "ok" && spentIn.some((c) => c !== p.currency) ? " Spend is converted here at the European Central Bank's daily rates, so it can differ a little from the cost above." : "";
+
+/**
  * What is spent of the month's budget, as a bar with a mark where the spending should be by the same day. Over the
  * budget the bar is full and the words say by how much. Nothing without figures to compare (pacingLine says why).
  */
@@ -71,7 +78,7 @@ export const budgetShown = (d: AdBudgetsDto, platform: AdBudgetPlatform) => d.pl
  * (commercial.manage; the server also needs ads.read) shows the form: an amount of 0 removes a budget. Nothing once
  * the server says the platform is switched off (budgetShown): it shows "Loading budgets" until then.
  */
-export function AdBudgets({ base, month, platform, canEdit }: { base: string; month: string; platform: AdBudgetPlatform; canEdit: boolean }) {
+export function AdBudgets({ base, month, platform, canEdit, spentIn = [] }: { base: string; month: string; platform: AdBudgetPlatform; canEdit: boolean; /** The ad accounts' own currencies. */ spentIn?: string[] }) {
   const fetcher = useCallback(() => request<AdBudgetsDto>(`${base}/ads/budgets?month=${month}`), [base, month]);
   const { state, reload } = useLoad(fetcher);
 
@@ -89,7 +96,7 @@ export function AdBudgets({ base, month, platform, canEdit }: { base: string; mo
           <div data-draw className="flex flex-col gap-2 text-sm">
             <p className="font-medium"><RollingNumber text={money(b.amount, b.currency)} /></p>
             <BudgetBar amount={Number(b.amount)} pacing={d.pacing.find((p) => p.platform === platform)} />
-            <p className="text-xs text-muted-foreground">{pacingLine(d.pacing.find((p) => p.platform === platform))}</p>
+            <p className="text-xs text-muted-foreground">{pacingLine(d.pacing.find((p) => p.platform === platform))}{ratesNote(d.pacing.find((p) => p.platform === platform), spentIn)}</p>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">No budget set for {monthLabel(month)}.</p>

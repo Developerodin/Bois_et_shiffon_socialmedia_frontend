@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { rangeLabel } from "@/components/data/date-range";
 import { SplitTable, type SplitRow } from "@/components/data/split-table";
 import { ChartCard, TrendPanel } from "@/components/data/trend-panel";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { AI, AI_COLUMNS, AI_PAGES, AI_WORDS, ReportSkeleton } from "@/components/performance/performance-skeletons";
-import { searchTrend, unreported } from "@/components/performance/search-tab";
+import { searchTrend } from "@/components/performance/search-tab";
 import { request } from "@/components/settings/api";
 import { LoadError, useLoad } from "@/components/settings/shared";
 import { AnalyticsMetricCard, AnalyticsMetricGrid } from "@/components/social/analytics/analytics-metric-card";
@@ -13,9 +14,9 @@ import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-section";
 import { useReveal } from "@/components/ui/skeleton";
 import { countryName } from "@/lib/country-name";
-import { addDays, brandApi, change, rangeQuery, useReloadOnFocus, zoneToday, type DateRange } from "@/lib/data-api";
+import { brandApi, change, rangeQuery, useReloadOnFocus, type DateRange } from "@/lib/data-api";
 import { cn } from "@/lib/utils";
-import { SEARCH_AI_SINCE, SEARCH_CONSOLE_ZONE, type SearchAiDto, type SearchAiRow } from "@/shared";
+import { SEARCH_AI_SINCE, type SearchAiDto, type SearchAiRow } from "@/shared";
 
 const num = (n: number) => n.toLocaleString();
 const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(1)}%`);
@@ -41,7 +42,7 @@ export function AiTab({ workspaceId, brandId, range, canManage }: { workspaceId:
   const { from, to } = range;
   const asked = `${from}:${to}`;
   const base = brandApi(workspaceId, brandId);
-  const fetcher = useCallback(() => request<SearchAiDto>(`${base}/search/ai?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked })), [base, from, to, asked]);
+  const fetcher = useCallback(() => request<SearchAiDto>(`${base}/search/ai?${rangeQuery(from, to)}`).then((d) => ({ ...d, asked, to })), [base, from, to, asked]);
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
   const reveal = useReveal(state.kind === "loading");
@@ -58,13 +59,13 @@ export function AiTab({ workspaceId, brandId, range, canManage }: { workspaceId:
   const stale = state.data.asked !== asked;
   return (
     <div aria-busy={stale || undefined} className={cn("@container/site flex flex-col gap-4 transition-opacity", stale && "opacity-50", reveal)}>
-      <AiReport r={state.data.report} />
+      <AiReport r={state.data.report} to={state.data.to} />
     </div>
   );
 }
 
-/** The report itself: pure given its numbers (exported for tests). Null: the days are before Google counted AI results. */
-export function AiReport({ r }: { r: SearchAiDto["report"] }) {
+/** The report itself: pure given its numbers (exported for tests). Null: the days are before Google counted AI results. `to`: the last day asked for. */
+export function AiReport({ r, to }: { r: SearchAiDto["report"]; to: string }) {
   const [all, setAll] = useState(false);
   const shown = !!r && (r.totals.impressions > 0 || r.places.length > 0);
   if (!r || !shown) {
@@ -80,10 +81,8 @@ export function AiReport({ r }: { r: SearchAiDto["report"] }) {
   // Nothing at all before: no comparison rather than a rise from zero (as the other tabs).
   const p = previous?.impressions ? previous : null;
   const days = r.days.map((d) => ({ ...d, position: null }));
-  const readTo = addDays(zoneToday(SEARCH_CONSOLE_ZONE), -1); // read live, so up to Google's yesterday
-  const late = unreported(days, readTo);
   const trendOf = (weeks?: boolean) => {
-    const x = searchTrend({ days, totals: { ...t, position: null } }, r, readTo, weeks);
+    const x = searchTrend({ days, totals: { ...t, position: null } }, r, new Set(), weeks);
     return { ...x, figures: x.figures.filter((f) => f.key !== "position") }; // Google gives none for AI results
   };
   const trend = trendOf();
@@ -94,7 +93,7 @@ export function AiReport({ r }: { r: SearchAiDto["report"] }) {
 
   return (
     <>
-      <PageSection quiet {...AI} />
+      <PageSection quiet {...AI}>{p ? <p className="text-xs text-muted-foreground">Compared with {rangeLabel(r.previousRange)}.</p> : null}</PageSection>
       <AnalyticsMetricGrid count={4} label="AI result figures">
         <AnalyticsMetricCard fit label={AI_WORDS.clicks} value={t.clicks} before={p ? num(p.clicks) : undefined} delta={p ? change(t.clicks, p.clicks) : undefined} />
         <AnalyticsMetricCard fit label={AI_WORDS.impressions} value={t.impressions} before={p ? num(p.impressions) : undefined} delta={p ? change(t.impressions, p.impressions) : undefined} />
@@ -106,7 +105,7 @@ export function AiReport({ r }: { r: SearchAiDto["report"] }) {
         <TrendPanel
           id="ai" heading="h2" table={trendOf(false)} {...trend}
           partialKey="Lighter: a week not all in range, or with days missing"
-          note={`${starts}${late.size ? `The last ${late.size === 1 ? "day isn't" : `${late.size} days aren't`} reported by Google yet. ` : ""}AI clicks are part of the Search tab's clicks, so don't add them up.`}
+          note={`${starts}${r.to < to ? `Google hasn't reported the days after ${dayText(r.to)} yet, so they are left out. ` : ""}AI clicks are part of the Search tab's clicks, so don't add them up.`}
         />
       </ChartCard>
 

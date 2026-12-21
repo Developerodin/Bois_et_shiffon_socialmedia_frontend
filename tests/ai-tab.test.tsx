@@ -1,38 +1,34 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/performance", useSearchParams: () => new URLSearchParams("") }));
 
 import { AiReport, pageNames } from "@/components/performance/ai-tab";
+import { rangeLabel } from "@/components/data/date-range";
 import type { SearchAiDto } from "@/shared";
 
 const f = (clicks: number, impressions: number) => ({ clicks, impressions, ctr: impressions ? clicks / impressions : null });
 const report: NonNullable<SearchAiDto["report"]> = {
-  from: "2026-12-01", to: "2026-12-03", totals: f(10, 500), previous: f(5, 250), allClicks: 100,
+  from: "2026-12-01", to: "2026-12-03", totals: f(10, 500), previous: f(5, 250), previousRange: { from: "2026-11-28", to: "2026-11-30" }, allClicks: 100,
   days: [{ day: "2026-12-01", ...f(4, 200) }, { day: "2026-12-02", ...f(6, 300) }, { day: "2026-12-03", ...f(0, 0) }],
   pages: [{ name: "https://x.fr/b", ...f(0, 400) }], countries: [{ name: "FR", ...f(9, 450) }, { name: "ZZZ", ...f(1, 50) }],
   devices: [{ name: "MOBILE", ...f(10, 500) }], places: [{ name: "web", ...f(10, 500) }],
 };
-const text = (r: SearchAiDto["report"]) => render(<AiReport r={r} />).container.textContent ?? "";
+const text = (r: SearchAiDto["report"]) => render(<AiReport r={r} to="2026-12-05" />).container.textContent ?? "";
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-04T20:00:00Z") })); // Google's yesterday: 3 Dec
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
+afterEach(cleanup);
 
 describe("the AI tab's report", () => {
   it("shows totals with the period before, the share of search clicks, and each split by name", () => {
     const t = text(report);
-    for (const s of ["+100%", "was 5", "10.0%", "/b", "France", "Unknown", "Phone", "AI Overviews, AI Mode", "The last day isn't reported by Google yet"]) expect(t).toContain(s);
+    for (const s of ["+100%", "was 5", "10.0%", "/b", "France", "Unknown", "Phone", "AI Overviews, AI Mode", `Google hasn't reported the days after ${rangeLabel({ from: report.to, to: report.to })} yet`, `Compared with ${rangeLabel(report.previousRange)}.`]) expect(t).toContain(s);
     expect(t).not.toContain("Average position");
     expect(t).not.toContain("Counted from");
   });
-  it("a past range's quiet last day is a quiet day, not a late one", () => {
-    vi.setSystemTime(new Date("2026-12-10T20:00:00Z"));
-    expect(text(report)).not.toContain("reported by Google yet");
+  it("a range Google has reported to its end says nothing about late days", () => {
+    expect(render(<AiReport r={report} to={report.to} />).container.textContent).not.toContain("hasn't reported");
   });
   it("says why there is nothing to show", () => {
     expect(text(null)).toContain("Pick later days");
@@ -41,7 +37,7 @@ describe("the AI tab's report", () => {
   });
   it("shows six countries, and the rest on asking", () => {
     const many = ["FR", "CA", "BE", "US", "CH", "MA", "IN"].map((name) => ({ name, ...f(1, 10) }));
-    const { getByRole, queryByText } = render(<AiReport r={{ ...report, countries: many }} />);
+    const { getByRole, queryByText } = render(<AiReport r={{ ...report, countries: many }} to={report.to} />);
     expect(queryByText("India")).toBeNull();
     fireEvent.click(getByRole("button", { name: "Show all 7" }));
     expect(queryByText("India")).not.toBeNull();

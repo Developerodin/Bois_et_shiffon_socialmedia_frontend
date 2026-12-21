@@ -268,9 +268,9 @@ describe("the By day table", () => {
 
   it("search: days under weekly charts, newest first, and dashes for the days Google hasn't reported", async () => {
     const range = { from: "2026-08-13", to: "2026-11-13" };
-    const day = (d: string) => { const n = d > "2026-11-11" ? 0 : 10; return { day: d, clicks: n / 5, impressions: n, ctr: n ? 0.2 : null, position: n ? 9 : null }; };
     const m = { clicks: 2, impressions: 10, ctr: 0.2, position: 9 };
-    const summary = { days: daysOf(range).map(day), totals: m, previous: m, previousCovered: true, dataFrom: null };
+    const read = { from: range.from, to: "2026-11-11" };
+    const summary = { range: read, previousRange: read, days: daysOf(read).map((day) => ({ day, ...m })), totals: m, previous: m, previousCovered: true, dataFrom: null };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("/summary") ? summary : url.includes("/pages") ? { pages: [], nextCursor: null } : url.includes("/queries") ? { queries: [], nextCursor: null, coverage: { clicks: null }, since: null } : { alerts: [] }), { status: 200, headers: { "content-type": "application/json" } })));
     const source = { id: "s", kind: "SEARCH_CONSOLE", label: "site", status: "ACTIVE", sync: null, syncedThrough: "2026-11-13", lastResult: null } as unknown as DataSourceDto;
     const { container } = render(h(SearchTab, { workspaceId: "w", brandId: "b", range, source, canManage: false, canMakeTasks: false, canWriteArticles: false, onSourceChanged: () => {} }));
@@ -364,26 +364,20 @@ describe("the pages' days", () => {
 
   it("search: a day Google sent nothing for is a gap", () => {
     const m = { clicks: 4, impressions: 80, ctr: 0.05, position: 9 };
-    const { days, figures } = searchTrend({ days: [{ day: "2026-12-01", ...m }, { day: "2026-12-03", ...m }], totals: m }, { from: "2026-12-01", to: "2026-12-03" }, "2026-12-03");
+    const { days, figures } = searchTrend({ days: [{ day: "2026-12-01", ...m }, { day: "2026-12-03", ...m }], totals: m }, { from: "2026-12-01", to: "2026-12-03" }, new Set());
     expect(days).toHaveLength(3);
     expect(figures.map((f) => f.values[1])).toEqual([null, null, null, null]);
   });
 
-  it("search: the last days without impressions aren't in at Google yet; a quiet day before them, or a quiet range, is a real 0", () => {
+  it("search: the synced days past the last one the server counts aren't in at Google yet; a quiet day before them is a real 0", () => {
     const d = (day: string, impressions: number) => ({ day, clicks: impressions ? 2 : 0, impressions, ctr: impressions ? 2 / impressions : null, position: impressions ? 9 : null });
-    const list = [d("2026-12-01", 10), d("2026-12-02", 0), d("2026-12-03", 10), d("2026-12-04", 0), d("2026-12-05", 0)];
-    const range = { from: "2026-12-01", to: "2026-12-05" };
-    const { days, figures } = searchTrend({ days: list, totals: list[0] }, range, "2026-12-05");
-    expect(figures[0].values).toEqual([2, 0, 2, null, null]);
-    expect(days[4].missing).toBe("Not reported by Google yet");
-    // Read again days later (or a past range): Google has had its time, so they are quiet days.
-    const later = searchTrend({ days: list, totals: list[0] }, range, "2026-12-07");
-    expect(later.figures[0].values).toEqual([2, 0, 2, 0, null]);
-    expect([...unreported(list, "2026-12-08")]).toEqual([]);
-    expect([...unreported(list, null)]).toEqual(["2026-12-04", "2026-12-05"]); // a first sync still running
-    const quiet = list.map((x) => d(x.day, 0));
-    expect(unreported(quiet, "2026-12-05").size).toBe(0);
-    expect(searchTrend({ days: quiet, totals: quiet[0] }, range, "2026-12-05").figures[0].values).toEqual([0, 0, 0, 0, 0]);
+    const list = [d("2026-12-01", 10), d("2026-12-02", 0), d("2026-12-03", 10)];
+    const late = unreported("2026-12-03", "2026-12-06", "2026-12-05");
+    const { days, figures } = searchTrend({ days: list, totals: list[0] }, { from: "2026-12-01", to: "2026-12-06" }, late);
+    expect(figures[0].values).toEqual([2, 0, 2, null, null, null]);
+    expect(days.slice(3).map((x) => x.missing)).toEqual(["Not reported by Google yet", "Not reported by Google yet", "Not synced"]);
+    expect(unreported("2026-12-03", "2026-12-03", "2026-12-05").size).toBe(0);
+    expect(unreported("2026-12-03", "2026-12-06", null).size).toBe(0);
   });
 
   describe("past 92 days: Monday weeks", () => {
@@ -391,10 +385,10 @@ describe("the pages' days", () => {
     const range = { from: "2026-08-13", to: "2026-11-13" };
     const each = daysOf(range);
     const search = (days: string[], of: (day: string) => [number, number, number]) =>
-      searchTrend({ days: days.map((day) => { const [clicks, impressions, position] = of(day); return { day, clicks, impressions, ctr: clicks / impressions, position }; }), totals: { clicks: 0, impressions: 0, ctr: null, position: null } }, range, range.to);
+      searchTrend({ days: days.map((day) => { const [clicks, impressions, position] = of(day); return { day, clicks, impressions, ctr: clicks / impressions, position }; }), totals: { clicks: 0, impressions: 0, ctr: null, position: null } }, range, new Set());
 
     it("92 days are days, 93 are weeks; counts are summed and rates come from the sums", () => {
-      expect(searchTrend({ days: [], totals: { clicks: 0, impressions: 0, ctr: null, position: null } }, { from: "2026-08-14", to: range.to }, range.to).weekly).toBe(false);
+      expect(searchTrend({ days: [], totals: { clicks: 0, impressions: 0, ctr: null, position: null } }, { from: "2026-08-14", to: range.to }, new Set()).weekly).toBe(false);
       // In the week of 17 Aug, Monday has nearly all the impressions.
       const { weekly, days, figures } = search(each, (day) => (day === "2026-08-17" ? [10, 1000, 2] : [1, 10, 20]));
       expect(weekly).toBe(true);

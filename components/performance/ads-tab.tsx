@@ -45,7 +45,7 @@ export function beforeNote(summary: AdsSummaryDto, synced: AdsDaysDto["synced"])
   if (!summary.previousCovered) {
     const froms = Object.values(synced).flatMap((w) => (w ? [w.from] : []));
     const from = froms.length ? froms.reduce((a, b) => (a > b ? a : b)) : null;
-    if (from && from <= summary.previousRange.from) return `No comparison: Meta didn't give its numbers for some days of ${span}.`;
+    if (from && from <= summary.previousRange.from) return `No comparison: Meta didn't give its numbers for some of these days or of ${span}.`;
     return from ? `Ad data from ${dayLabel(from)}, so there's no comparison with ${span}.` : `No comparison: ${span} is before the synced ad history.`;
   }
   return `Compared with ${span}.`;
@@ -220,7 +220,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
   const range = `${rangeQuery(from, to)}&platform=${platform}`;
   const { summary, campaigns, days: daysView } = data;
   // Budgets can be set before an ad account is connected (pacing then says there is no data yet).
-  const budgets = <AdBudgets base={base} month={to.slice(0, 7)} platform={platform} canEdit={canSetBudgets} />;
+  const budgets = <AdBudgets base={base} month={to.slice(0, 7)} platform={platform} canEdit={canSetBudgets} spentIn={summary.totals.map((t) => t.currency)} />;
   if (!sources.length) {
     return (
       <div className="flex flex-col gap-4">

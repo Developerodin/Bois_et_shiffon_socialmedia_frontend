@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -66,4 +66,20 @@ it("the /ads page is a 404 without the ads flag, like other flagged pages, after
   const src = fs.readFileSync(path.join(process.cwd(), "app/(shell)/ads/page.tsx"), "utf8");
   expect(src).toContain('requireFeature("ads", w)');
   expect(src.indexOf('requireFeature("ads", w)')).toBeGreaterThan(src.indexOf("!shell.activeBrandId"));
+});
+
+it("an ad tab's preset ends on that account's last synced day, the search tab's on the last day Google has reported", async () => {
+  stub();
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  const s = (kind: string, syncedThrough: string, over = {}) => ({ id: kind, kind, label: kind, status: "ACTIVE", sync: null, syncedThrough, reportsInZone: null, lastResult: null, ...over });
+  const sources = [s("META_ADS", "2026-12-05"), s("GOOGLE_ADS", "2026-12-03"), s("SEARCH_CONSOLE", "2026-12-08", { reportedThrough: "2026-12-06" })];
+  vi.mocked(fetch).mockImplementation(async (url, init) => (String(url).endsWith("/data-sources") ? new Response(JSON.stringify({ sources, timeZone: "UTC" }), { headers: { "content-type": "application/json" } }) : String(url).includes("/search/") ? new Promise<Response>(() => {}) : answer(url, init)));
+  const asked = (part: string) => vi.mocked(fetch).mock.calls.map((c) => String(c[0])).find((u) => u.includes(part));
+  render(page({ initialRange: {} }));
+  await waitFor(() => expect(asked("/ads/summary")).toContain("from=2026-11-06&to=2026-12-03&platform=GOOGLE"));
+  cleanup();
+  vi.mocked(fetch).mockClear();
+  search.value = "tab=search";
+  render(page({ page: "growth", tabs: ["search"], reports: null, initialRange: {} }));
+  await waitFor(() => expect(asked("/search/summary")).toContain("from=2026-11-09&to=2026-12-06"));
 });

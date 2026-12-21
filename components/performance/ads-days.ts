@@ -118,7 +118,7 @@ export function coverNote(w: AdsDaysDto["synced"][AdBudgetPlatform], platform: A
   if (!w || notSyncedFor(w, range)) return null;
   const to = w.through < range.to ? w.through : range.to;
   const gaps = (w.skipped ?? []).filter((s) => s.from <= to && s.to >= range.from).map((s) => rangeLabel({ from: s.from > range.from ? s.from : range.from, to: s.to < to ? s.to : to }));
-  const gone = gaps.length ? `Meta didn't give its numbers for ${gaps.join(", ")}, so the totals leave them out.` : null;
+  const gone = gaps.length ? `Meta didn't give its numbers for ${gaps.join(", ")}, so the totals leave them out. Reach, steps, placements, ages and countries are read live and may include them.` : null;
   if (w.from <= range.from) return gone;
   const older = platform !== "META" ? "" : w.historyRead ? " Meta has nothing older." : " Older data isn't here yet.";
   return `Totals cover ${rangeLabel({ from: w.from, to })} only.${older}${gone ? ` ${gone}` : ""}`;

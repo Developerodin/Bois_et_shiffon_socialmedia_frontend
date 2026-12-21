@@ -34,7 +34,7 @@ describe("Ads tab: no comparison before the synced history (owner)", () => {
     expect(beforeNote({ ...base, byPlatform: [meta(false)], previousCovered: false }, { META: null })).toBe(`No comparison: ${span} is before the synced ad history.`);
     // The history reaches back past it, with days missing in it.
     const gap = { META: { from: "2025-01-01", through: "2026-11-30", skipped: [base.previousRange] } };
-    expect(beforeNote({ ...base, byPlatform: [meta(false)], previousCovered: false }, gap)).toBe(`No comparison: Meta didn't give its numbers for some days of ${span}.`);
+    expect(beforeNote({ ...base, byPlatform: [meta(false)], previousCovered: false }, gap)).toBe(`No comparison: Meta didn't give its numbers for some of these days or of ${span}.`);
   });
 });
 

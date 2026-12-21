@@ -92,6 +92,8 @@ function SalesNumbers({ base, range, source, canManage, onSourceChanged }: { bas
   );
 }
 
+/** Net sales with the discounts added back: refunds are already out, so not Shopify's "gross sales" (lower once orders are refunded). */
+const GROSS = "Sales before discounts";
 const SUMS = ["orders", "gross", "discounts", "netSales", "refunded"] as const;
 type SalesRow = Record<(typeof SUMS)[number], number>;
 const salesRow = (v: (key: (typeof SUMS)[number]) => number) => Object.fromEntries(SUMS.map((k) => [k, v(k)])) as SalesRow;
@@ -119,7 +121,7 @@ export function salesTrend(c: SalesCurrency, range: DateRange, unread: string[])
     figures: [
       { key: "orders", label: "Orders", values: of("orders"), total: total(c.totals.orders.toLocaleString()), ...COUNT },
       { key: "netSales", label: "Net sales", values: of("netSales"), total: all(c.totals.netSales), ...cash },
-      { key: "gross", label: "Gross sales", values: of("gross"), total: all(c.totals.gross), ...cash },
+      { key: "gross", label: GROSS, values: of("gross"), total: all(c.totals.gross), ...cash },
       { key: "discounts", label: "Discounts", values: of("discounts"), total: all(c.totals.discounts), ...cash },
       { key: "refunded", label: "Refunded", values: of("refunded"), total: all(c.totals.refunded), ...cash },
     ],
@@ -138,7 +140,7 @@ export function CurrencyBlock({ c, range, unread, compare, several }: { c: Sales
   const sure = (v: number) => (unsure ? null : v);
   const missing = "Not all read yet";
   const tile = (label: string, key: "netSales" | "gross" | "refunded") => (
-    <AnalyticsMetricCard fit label={label} missing={missing} value={sure(Number(now[key]))} format={head} {...was(head(before[key]), key === "refunded" ? null : change(Number(now[key]), Number(before[key])))} />
+    <AnalyticsMetricCard fit label={label} missing={missing} value={sure(Number(now[key]))} format={head} hint={key === "gross" ? "After refunds" : undefined} {...was(head(before[key]), key === "refunded" ? null : change(Number(now[key]), Number(before[key])))} />
   );
   const trend = salesTrend(c, range, unread);
   const sold = new Set(c.days.map((d) => d.day));
@@ -149,7 +151,7 @@ export function CurrencyBlock({ c, range, unread, compare, several }: { c: Sales
       <AnalyticsMetricGrid count={6} label={`Sales figures in ${c.currency}`}>
         <AnalyticsMetricCard fit label="Net sales (excl. VAT)" value={c.netExVat === null ? null : sure(Number(c.netExVat))} format={head} missing={unsure ? missing : "Not known for these days"} hint={exVatNotes(c).join(" · ")} />
         {tile("Net sales", "netSales")}
-        {tile("Gross sales", "gross")}
+        {tile(GROSS, "gross")}
         <AnalyticsMetricCard fit label="Orders" missing={missing} value={sure(now.orders)} {...was(before.orders.toLocaleString(), change(now.orders, before.orders))} />
         <AnalyticsMetricCard fit label="Average order (net)" missing={missing} value={sure(aov(now))} format={head} {...was(head(aov(before)), change(aov(now), aov(before)))} />
         {tile("Refunded", "refunded")}
@@ -165,7 +167,7 @@ export function CurrencyBlock({ c, range, unread, compare, several }: { c: Sales
         <ByDay>
           {() => (
             <Table
-              head={["Day", "Orders", "Net sales", "Gross sales", "Discounts", "Refunded"]}
+              head={["Day", "Orders", "Net sales", GROSS, "Discounts", "Refunded"]}
               numeric={[1, 2, 3, 4, 5]}
               empty="No orders in this range."
               rows={c.days.map((d) => [when(d, false, spansYears(c.days)), d.orders.toLocaleString(), m(d.netSales), m(d.gross), m(d.discounts), m(d.refunded)]).reverse()}
