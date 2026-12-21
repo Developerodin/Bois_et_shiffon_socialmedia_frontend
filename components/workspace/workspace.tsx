@@ -39,7 +39,7 @@ import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { Bar, useReveal } from "@/components/ui/skeleton";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
-import { Findings, Score } from "@/components/performance/audit-board";
+import { Findings, NO_SCORE, QuestionList, questionsOf, ReportNotes, Score, scoreOf, SCORING_CHANGED, speedNote, SpeedReason, visibilityOf } from "@/components/performance/audit-board";
 import { CompetitorView } from "@/components/workspace/competitors-panel";
 import { isNewRecommended, PLAN_IDEAS_PATHS } from "@/lib/ideas-filter";
 import { ActivityStrip } from "@/components/workspace/activity-strip";
@@ -84,7 +84,7 @@ import { plainSummary } from "@/lib/plain-summary";
 import { isRunCancelled } from "@/components/languages/languages";
 
 type Finding = { id: string; severity: string; title: string; why?: string };
-type Report = { score: number; summary: string; findings: Finding[]; metrics: Record<string, unknown>; createdAt: string } | null;
+type Report = { score: number | null; summary: string; findings: Finding[]; metrics: Record<string, unknown>; createdAt: string } | null;
 
 /** Agents shown as tiles. Built ones come from the API; planned ones are locked (Okara shows locked tiles too). */
 export const AGENT_META: Record<string, { icon: LucideIcon; tint: string }> = {
@@ -1195,7 +1195,9 @@ function Home({
             const state = running ? "running" : a.lastRun?.status === "FAILED" && !nothingToDo(a) ? "failed" : "ready";
             // SEO and GEO show their latest score on the tile (no need to open them); running or failed still says so.
             const report = a.key === "seo" ? reports?.seo : a.key === "geo" ? reports?.geo : null;
-            const score = state === "ready" && report ? `${report.score}/100` : null;
+            const points = state === "ready" && report ? scoreOf(report) : null;
+            const noScore = state === "ready" && report && points === null;
+            const score = noScore ? "—" : points === null ? null : `${points}/100`;
             return (
               <li key={a.key}>
                 <AgentFolder
@@ -1204,7 +1206,7 @@ function Home({
                   name={a.name}
                   status={score ?? agentStatus(a)}
                   strong={!!score}
-                  title={score ? `${a.name} score ${score} · ${agentStatus(a)}` : agentStatus(a)}
+                  title={noScore ? `${a.name} has no score: ${NO_SCORE}` : score ? `${a.name} score ${score} · ${agentStatus(a)}` : agentStatus(a)}
                   state={state}
                   onClick={() => onOpen({ kind: "agent", key: a.key })}
                 />
@@ -1477,13 +1479,14 @@ export function AgentView({
           <section aria-labelledby="report-h" className="flex flex-col gap-4">
             <div className="flex items-end justify-between gap-4">
               <h2 id="report-h" className="text-base font-semibold">
-                Latest report · <span className="tabular-nums">{report.score}/100</span>
+                Latest report · <span className="tabular-nums">{scoreOf(report) === null ? "— (no score)" : `${scoreOf(report)}/100`}</span>
               </h2>
               <Link href="/performance" className="text-sm text-muted-foreground hover:text-foreground">
                 Full report
               </Link>
             </div>
             <p className="max-w-[70ch] text-sm leading-relaxed">{report.summary}</p>
+            {scoreOf(report) === null && <p className="text-sm text-muted-foreground">No score: {NO_SCORE}.</p>}
             <ol className="divide-y divide-border rounded-xl border border-border">
               {report.findings.slice(0, 5).map((f, i) => (
                 <li key={f.id} className="flex gap-3 px-4 py-3 text-sm">
@@ -1532,14 +1535,14 @@ export function AgentView({
 
 /* ───────────── Analytics panel (SEO / GEO tabs, Okara "Analytics") ───────────── */
 
-type PageSpeed = { performance: number; seo: number; accessibility: number; bestPractices: number; lcpMs: number | null; cls: number | null };
+type PageSpeed = { performance: number | null; seo: number | null; accessibility: number | null; bestPractices: number | null; lcpMs: number | null; cls: number | null };
 
-function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { seo: Report; geo: Report } | null; failed: boolean; onRetry: () => void; onOpenAgent: (key: string) => void }) {
+export function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { seo: Report; geo: Report } | null; failed: boolean; onRetry: () => void; onOpenAgent: (key: string) => void }) {
   const [tab, setTab] = useState<"seo" | "geo">("seo");
   const report = reports?.[tab] ?? null;
   const ps = tab === "seo" ? ((report?.metrics.pageSpeed as PageSpeed | null) ?? null) : null;
   const reveal = useReveal(!reports);
-  const questions = tab === "geo" ? ((report?.metrics.questions ?? []) as { question: string; mentioned: boolean; branded?: boolean }[]) : [];
+  const questions = tab === "geo" ? questionsOf(report?.metrics) : [];
   return (
     <div className="flex flex-col gap-4 p-5">
       <SegmentedRadios label="Report" name="analytics-report" variant="solid" value={tab} onChange={setTab} options={[{ value: "seo", label: "SEO" }, { value: "geo", label: "AI visibility (GEO)" }]} />
@@ -1561,19 +1564,21 @@ function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { 
       ) : (
         <>
           <div className="flex items-end justify-between gap-3">
-            <Score label="out of 100" value={report.score} big />
+            <Score label={scoreOf(report) === null ? "No score" : `out of 100${tab === "seo" ? speedNote(report.metrics) : ""}`} value={scoreOf(report)} big />
             <span className="text-meta text-muted-foreground">Last run {timeAgo(report.createdAt)}</span>
           </div>
-          {ps && (
+          {report.metrics.scoringChanged && scoreOf(report) !== null ? <p className="text-meta text-muted-foreground">{SCORING_CHANGED}</p> : null}
+          {tab === "seo" && (
             <div className="rounded-xl border border-border p-4">
               <p className="text-section text-muted-foreground">PageSpeed on mobile</p>
-              <div className="mt-3 grid grid-cols-4 gap-2">
-                <Score label="Performance" value={ps.performance} />
-                <Score label="Accessibility" value={ps.accessibility} />
-                <Score label="Best practices" value={ps.bestPractices} />
-                <Score label="SEO" value={ps.seo} />
+              <div className="mt-3 mb-1 grid grid-cols-4 gap-2">
+                <Score label="Performance" value={ps?.performance} />
+                <Score label="Accessibility" value={ps?.accessibility} />
+                <Score label="Best practices" value={ps?.bestPractices} />
+                <Score label="SEO" value={ps?.seo} />
               </div>
-              {ps.lcpMs != null && (
+              <SpeedReason metrics={report.metrics} />
+              {ps?.lcpMs != null && (
                 <p className="mt-3 text-meta text-muted-foreground">
                   Main image appears after {(ps.lcpMs / 1000).toFixed(1)} s (target under 2.5 s)
                   {ps.cls != null ? `, layout shift ${ps.cls.toFixed(2)} (target under 0.1)` : ""}.
@@ -1581,21 +1586,9 @@ function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { 
               )}
             </div>
           )}
-          {questions.length > 0 && (
-            <ul className="flex flex-col gap-2 rounded-xl border border-border p-4 text-sm">
-              {questions.map((q) => (
-                <li key={q.question} className="flex items-start gap-2">
-                  <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", q.branded ? "bg-muted-foreground/40" : q.mentioned ? "bg-success" : "bg-warning")} aria-hidden="true" />
-                  <span>
-                    {q.question}
-                    <span className="sr-only">{q.branded ? " (names the brand)" : q.mentioned ? " (mentioned)" : " (not mentioned)"}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {questions.length > 0 && <p className="text-meta text-muted-foreground">Green: mentioned · Amber: not mentioned · Grey: names the brand</p>}
+          {questions.length > 0 && <QuestionList questions={questions} className="rounded-xl border border-border p-4 text-sm" />}
           <p className="text-body">{report.summary}</p>
+          <ReportNotes metrics={report.metrics} />
           <Findings findings={report.findings as Parameters<typeof Findings>[0]["findings"]} />
         </>
       )}
@@ -1607,14 +1600,17 @@ function AnalyticsPanel({ reports, failed, onRetry, onOpenAgent }: { reports: { 
 
 /* ───────────── Agents feed panel (Okara "Agents Feed") ───────────── */
 
-function feedLine(key: string, a: AgentSummary | undefined, reports: { seo: Report; geo: Report } | null, docs: ContextDocsResponse | null) {
+export function feedLine(key: string, a: AgentSummary | undefined, reports: { seo: Report; geo: Report } | null, docs: ContextDocsResponse | null) {
   if (a?.lastRun?.status === "QUEUED" && a.lastRun.startedAt) return "Hit a problem, retrying soon: open Logs for the reason";
   if (a?.lastRun?.status === "RUNNING" || a?.lastRun?.status === "QUEUED") return "Working…";
   if (a?.lastRun?.status === "FAILED") return a.lastRun.error ? `Last run: ${readable(a.lastRun.error)}` : "Last run failed: open Logs for details";
+  const report = key === "seo" ? reports?.seo : key === "geo" ? reports?.geo : null;
+  if (report && scoreOf(report) === null) return `— · ${NO_SCORE}`;
   if (key === "seo" && reports?.seo) return `${reports.seo.score}/100 · ${reports.seo.findings.length} fixes ready`;
   if (key === "geo" && reports?.geo) {
-    const m = reports.geo.metrics as { visibility?: number; competitors?: unknown[] };
-    return `Recommended unprompted ${m.visibility ?? 0}% · ${m.competitors?.length ?? 0} competitors named`;
+    const competitors = reports.geo.metrics.competitors as unknown[] | undefined;
+    const visibility = visibilityOf(reports.geo.metrics);
+    return `Recommended unprompted ${visibility == null ? "not measured" : `${visibility}%`} · ${competitors?.length ?? 0} competitors named`;
   }
   if (key === "research" && docs) {
     const drafted = docs.docs.filter((d) => d.latest).length;
