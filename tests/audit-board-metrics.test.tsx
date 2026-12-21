@@ -50,3 +50,53 @@ describe("AI search crawlers on the GEO report", () => {
     expect(page()).toContain("AI search crawlers weren't checked.");
   });
 });
+
+describe("values that weren't measured", () => {
+  it("shows dashes and the reason when PageSpeed is missing, and says the score leaves it out", async () => {
+    await show({ seo: report("SEO", { scoringVersion: 2, pageSpeed: null, pageSpeedError: "Google didn't answer in time." }) });
+    for (const label of ["Performance (mobile)", "SEO", "Accessibility", "Best practices"]) expect(tile(label).textContent).toBe("—");
+    expect(page()).toContain("PageSpeed wasn't measured this time. Google didn't answer in time.");
+    expect(page()).toContain("/ 100, doesn't include PageSpeed");
+  });
+  it("keeps an older report's technical PageSpeed error to itself", async () => {
+    await show({ seo: report("SEO", { pageSpeed: null, pageSpeedError: "GOOGLE_PAGESPEED_API_KEY not set" }) });
+    expect(page()).toContain("PageSpeed wasn't measured this time.");
+    expect(page()).not.toContain("API_KEY");
+  });
+  it("names a single PageSpeed score that is missing", async () => {
+    await show({ seo: report("SEO", { scoringVersion: 2, pageSpeed: { ...SPEED, accessibility: null }, pageSpeedError: null }) });
+    expect(tile("Accessibility").textContent).toBe("—");
+    expect(tile("Performance (mobile)").textContent).toBe("60");
+    expect(page()).toContain("PageSpeed gave no score for: Accessibility.");
+    expect(page()).not.toContain("doesn't include PageSpeed");
+  });
+  it("shows dashes and reasons for visibility and citability", async () => {
+    await show({ geo: report("GEO", { ...GEO, visibility: null, citability: null }) });
+    expect(tile("Recommended unprompted").textContent).toBe("—");
+    expect(tile("Recommended unprompted").className).not.toContain("text-destructive");
+    expect(tile("Citability").textContent).toBe("—");
+    expect(page()).toContain("Recommended unprompted wasn't measured: no question without the brand's name was answered.");
+    expect(page()).toContain("Citability wasn't measured this time.");
+  });
+  it("reads an older report's 0 as not measured when every question named the brand", async () => {
+    await show({ geo: report("GEO", { ...GEO, visibility: 0, questions: [question(1, { branded: true })] }) });
+    expect(tile("Recommended unprompted").textContent).toBe("—");
+  });
+  it("keeps a measured 0", async () => {
+    await show({ geo: report("GEO", { ...GEO, visibility: 0, questions: [question(1)] }) });
+    expect(tile("Recommended unprompted").textContent).toBe("0");
+  });
+});
+
+describe("questions the AI didn't answer", () => {
+  it("says how many were answered and leaves the failed one out of the total", async () => {
+    await show({ geo: report("GEO", { ...GEO, answered: 4, questions: [question(1, { mentioned: true }), question(2, { mentioned: true }), question(3), question(4), question(5, { failed: true })] }) });
+    expect(page()).toContain("Questions asked: 4 of 5 answered, mentioned in 2 of 4");
+    expect(screen.getByText("Question 5?").parentElement!.textContent).toBe("No answerQuestion 5?");
+    expect(screen.getAllByText("Not yet")).toHaveLength(2);
+  });
+  it("keeps the short line when all were answered", async () => {
+    await show({ geo: report("GEO", GEO) });
+    expect(page()).toContain("Questions asked: mentioned in 1 of 2");
+  });
+});

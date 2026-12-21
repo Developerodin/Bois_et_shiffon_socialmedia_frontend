@@ -36,10 +36,11 @@ type Report = {
   /** Finding id → its open task's id (staff with tasks.read only). */
   openTasks?: Record<string, string>;
 };
-type PageSpeed = { performance: number; seo: number; accessibility: number; bestPractices: number; lcpMs: number | null };
+type PageSpeed = { performance: number | null; seo: number | null; accessibility: number | null; bestPractices: number | null };
 type Crawler = { ua: string; purpose: string; allowed: boolean };
-type Question = { question: string; mentioned: boolean; branded?: boolean; brands: string[] };
+type Question = { question: string; mentioned: boolean; branded?: boolean; brands: string[]; failed?: boolean };
 
+const PAGE_SPEED: [keyof PageSpeed, string][] = [["performance", "Performance (mobile)"], ["seo", "SEO"], ["accessibility", "Accessibility"], ["bestPractices", "Best practices"]];
 const SEVERITY_LABEL: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 const TONE: Record<Severity, "bad" | "warn" | "muted"> = { critical: "bad", high: "bad", medium: "warn", low: "muted" };
 const scoreTone = (n: number) => (n >= 80 ? "text-success" : n >= 50 ? "text-warning" : "text-destructive");
@@ -213,7 +214,7 @@ function MakeAllTasks({ url, kind, onStale, onMade }: { url: string; kind: "SEO"
   );
 }
 
-function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl, brief, history, zones, onStale, children }: { id: string; exportUrl: string; title: string; report: Report | null; agent: string; reportsUrl: string; findingTaskUrl?: (reportId: string, findingId: string) => string; brief?: { base: string; canWriteArticles: boolean }; history: boolean; zones: Zones; onStale: () => void; children?: React.ReactNode }) {
+function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl, brief, history, zones, onStale, scoreNote = "", children }: { id: string; exportUrl: string; title: string; report: Report | null; agent: string; reportsUrl: string; findingTaskUrl?: (reportId: string, findingId: string) => string; brief?: { base: string; canWriteArticles: boolean }; history: boolean; zones: Zones; onStale: () => void; /** Follows "/ 100": what the score leaves out. */ scoreNote?: string; children?: React.ReactNode }) {
   return (
     <PageSection
       id={id}
@@ -223,7 +224,7 @@ function Panel({ id, title, report, agent, exportUrl, reportsUrl, findingTaskUrl
         report ? (
           <span className="flex items-baseline gap-2">
             <span className={cn("font-display text-2xl font-medium tabular-nums", scoreTone(report.score))}><RollingNumber text={String(report.score)} /></span>
-            <span>/ 100 · Last run {formatDate(report.createdAt, zones)}</span>
+            <span>/ 100{scoreNote} · Last run {formatDate(report.createdAt, zones)}</span>
           </span>
         ) : undefined
       }
@@ -313,44 +314,51 @@ export function AuditBoard({ workspaceId, brandId, canReadAgents, canMakeTasks =
   else {
     const { seo, geo } = state.data;
     const ps = seo?.metrics.pageSpeed as PageSpeed | null | undefined;
+    const noSpeed = ps ? PAGE_SPEED.filter(([key]) => ps[key] == null).map(([, label]) => label) : [];
+    // Only reports from scoring version 2 on store a reason written for people.
+    const psError = Number(seo?.metrics.scoringVersion) >= 2 ? (seo?.metrics.pageSpeedError as string | null | undefined) : null;
     const questions = (geo?.metrics.questions ?? []) as Question[];
+    const answered = questions.filter((q) => !q.failed);
+    // An older report stored 0 when every question named the brand, though nothing was measured.
+    const visibility = questions.length && answered.every((q) => q.branded) ? null : (geo?.metrics.visibility as number | null | undefined);
     // Reports before scoring version 2 call ClaudeBot a search crawler; it only collects training data.
     const crawlers = ((geo?.metrics.crawlers ?? []) as Crawler[]).filter((c) => c.purpose === "search" && c.ua !== "ClaudeBot");
     const blocked = crawlers.filter((c) => !c.allowed);
     const competitors = (geo?.metrics.competitors ?? []) as { name: string; mentions: number }[];
     body = (
       <div className={cn("grid items-start gap-4 xl:grid-cols-2", reveal)}>
-        <Panel {...REPORTS.seo} report={seo} agent="SEO" exportUrl={`${reportsUrl}/export?kind=SEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} brief={brief} history={canSeeHistory} zones={zones} onStale={reload}>
-          {ps && (
-            <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl bg-muted/40 px-4 py-3 sm:grid-cols-4">
-              <Score label="Performance (mobile)" value={ps.performance} />
-              <Score label="SEO" value={ps.seo} />
-              <Score label="Accessibility" value={ps.accessibility} />
-              <Score label="Best practices" value={ps.bestPractices} />
+        <Panel {...REPORTS.seo} report={seo} agent="SEO" exportUrl={`${reportsUrl}/export?kind=SEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} brief={brief} history={canSeeHistory} zones={zones} onStale={reload} scoreNote={ps ? "" : ", doesn't include PageSpeed"}>
+          <div className="flex flex-col gap-3 rounded-xl bg-muted/40 px-4 py-3">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+              {PAGE_SPEED.map(([key, label]) => <Score key={key} label={label} value={ps?.[key]} />)}
             </div>
-          )}
+            {!ps && <Reason>PageSpeed wasn&apos;t measured this time.{psError ? ` ${psError}` : ""}</Reason>}
+            {noSpeed.length > 0 && <Reason>PageSpeed gave no score for: {noSpeed.join(", ")}.</Reason>}
+          </div>
         </Panel>
         <Panel {...REPORTS.geo} report={geo} agent="GEO" exportUrl={`${reportsUrl}/export?kind=GEO`} reportsUrl={reportsUrl} findingTaskUrl={findingTaskUrl} history={canSeeHistory} zones={zones} onStale={reload}>
           {geo && (
             <div className="flex flex-col gap-3 rounded-xl bg-muted/40 px-4 py-3">
               <div className="grid grid-cols-3 gap-x-6 gap-y-3">
-                <Score label="Recommended unprompted" value={geo.metrics.visibility as number} />
-                <Score label="Citability" value={geo.metrics.citability as number} />
+                <Score label="Recommended unprompted" value={visibility} />
+                <Score label="Citability" value={geo.metrics.citability as number | null} />
                 <Score label="AI search crawlers allowed" value={crawlers.length ? `${crawlers.length - blocked.length} of ${crawlers.length}` : null} tone={blocked.length ? "text-destructive" : "text-success"} />
               </div>
+              {visibility == null && <Reason>Recommended unprompted wasn&apos;t measured{questions.length ? ": no question without the brand's name was answered." : " this time."}</Reason>}
+              {geo.metrics.citability == null && <Reason>Citability wasn&apos;t measured this time.</Reason>}
               {!crawlers.length && <Reason>AI search crawlers weren&apos;t checked.</Reason>}
               {blocked.length > 0 && <Reason>Blocked AI search crawlers: {blocked.map((c) => c.ua).join(", ")}.</Reason>}
               {questions.length > 0 && (
                 <details className="group text-sm">
                   <summary className="flex cursor-pointer list-none items-center gap-2 text-muted-foreground">
                     <ChevronRight className="size-4 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
-                    Questions asked: mentioned in {questions.filter((q) => q.mentioned).length} of {questions.length}
+                    Questions asked: {answered.length < questions.length ? `${answered.length} of ${questions.length} answered, ` : ""}mentioned in {answered.filter((q) => q.mentioned).length} of {answered.length}
                   </summary>
                   <ul className="mt-2 flex flex-col gap-1.5">
                     {questions.map((q) => (
                       <li key={q.question} className="flex items-start gap-2">
-                        <StatusBadge tone={q.branded ? "muted" : q.mentioned ? "good" : "warn"}>
-                          {q.branded ? "Names brand" : q.mentioned ? "Mentioned" : "Not yet"}
+                        <StatusBadge tone={q.failed || q.branded ? "muted" : q.mentioned ? "good" : "warn"}>
+                          {q.failed ? "No answer" : q.branded ? "Names brand" : q.mentioned ? "Mentioned" : "Not yet"}
                         </StatusBadge>
                         <span>{q.question}</span>
                       </li>
