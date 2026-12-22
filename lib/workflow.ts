@@ -71,11 +71,12 @@ export const selectable = (d: Destination) => d.state !== "off";
  * Ticks or unticks a destination. One per network: ticking a second Facebook Page replaces the first. With `several`
  * (flag `multi-account`) every account stays, up to MAX_WORKFLOW_TARGETS destinations: past it nothing changes and
  * `picked` itself comes back. Rows with no account still replace each other: two broken Pages are one draft-only
- * target to the server, which refuses the same one twice.
+ * target to the server, which refuses the same one twice. A row with no account and an account row of one network also
+ * replace each other: the server refuses draft only beside an account (the draft-only copy could later go out on it).
  */
 export function toggleDestination(picked: string[], d: Destination, all: readonly Destination[], several = false): string[] {
   if (picked.includes(d.key)) return picked.filter((k) => k !== d.key);
-  const replaced = new Set(all.filter((x) => x.group === d.group && (!several || (!x.connectionId && !d.connectionId))).map((x) => x.key));
+  const replaced = new Set(all.filter((x) => x.group === d.group && (!several || !x.connectionId || !d.connectionId)).map((x) => x.key));
   const next = [...picked.filter((k) => !replaced.has(k)), d.key];
   return several && next.length > MAX_WORKFLOW_TARGETS ? picked : next;
 }

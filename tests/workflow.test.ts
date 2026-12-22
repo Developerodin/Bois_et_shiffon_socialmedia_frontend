@@ -375,13 +375,14 @@ describe("several accounts of one network", () => {
   const row = (k: string) => rows.find((d) => d.key === k)!;
   const tick = (keys: string[]) => keys.reduce<string[]>((p, k) => toggleDestination(p, row(k), rows, true), []);
 
-  it("keeps every ticked account, with one draft-only row beside them", () => {
-    expect(tick(["facebook:p1", "facebook:p2", "facebook:p3"])).toEqual(["facebook:p1", "facebook:p2", "facebook:p3"]);
-    expect(targetsFor(tick(["facebook:p1", "facebook:p2", "facebook:p3"]), rows)).toEqual([
-      { channel: "FACEBOOK_POST", connectionId: "p1" }, { channel: "FACEBOOK_POST", connectionId: "p2" }, { channel: "FACEBOOK_POST", connectionId: null, draftOnly: true },
-    ]);
+  it("keeps every ticked account; a draft-only row replaces them, and an account replaces it", () => {
+    expect(tick(["facebook:p1", "facebook:p2"])).toEqual(["facebook:p1", "facebook:p2"]);
+    expect(targetsFor(tick(["facebook:p1", "facebook:p2"]), rows)).toEqual([{ channel: "FACEBOOK_POST", connectionId: "p1" }, { channel: "FACEBOOK_POST", connectionId: "p2" }]);
+    // Draft only and an account on one network: the server refuses the pair, so the last ticked wins.
+    expect(tick(["instagram:ig1", "facebook:p1", "facebook:p2", "facebook:p3"])).toEqual(["instagram:ig1", "facebook:p3"]);
+    expect(tick(["facebook:p3", "facebook:p1"])).toEqual(["facebook:p1"]);
     // Two broken Pages are one draft-only target: the second replaces the first.
-    expect(tick(["facebook:p1", "facebook:p3", "facebook:p4"])).toEqual(["facebook:p1", "facebook:p4"]);
+    expect(tick(["facebook:p3", "facebook:p4"])).toEqual(["facebook:p4"]);
     expect(toggleDestination(tick(["facebook:p1", "facebook:p2"]), row("facebook:p1"), rows, true)).toEqual(["facebook:p2"]);
   });
 
@@ -398,7 +399,8 @@ describe("several accounts of one network", () => {
   });
 
   it("counts the post limit per account, draft only as one", () => {
-    expect(postLimit({ targets: targetsFor(tick(["facebook:p1", "facebook:p2", "facebook:p3", "instagram:ig1"]), rows), schedule: { from: "2026-12-20", postsPerDestination: 2 } })).toEqual({ perDestination: 2, destinations: 4, total: 8 });
+    expect(postLimit({ targets: targetsFor(tick(["facebook:p1", "facebook:p2", "instagram:ig1"]), rows), schedule: { from: "2026-12-20", postsPerDestination: 2 } })).toEqual({ perDestination: 2, destinations: 3, total: 6 });
+    expect(postLimit({ targets: targetsFor(tick(["facebook:p3", "instagram:ig1", "instagram:ig2"]), rows), schedule: { from: "2026-12-20", postsPerDestination: 2 } })).toEqual({ perDestination: 2, destinations: 3, total: 6 });
   });
 
   it("at the plan's review a post moves only to the workflow's accounts", () => {
