@@ -13,6 +13,8 @@ import { ConnectionsTab } from "@/components/settings/connections-tab";
 import { InvitationsTab } from "@/components/settings/invitations-tab";
 import { LanguagesTab } from "@/components/settings/languages-tab";
 import { MembersTab } from "@/components/settings/members-tab";
+import { ProductsBoard } from "@/components/products/products-board";
+import { ProductsLoading } from "@/components/products/products-skeletons";
 import { ProjectAccessTab } from "@/components/settings/project-access-tab";
 import { RolesTab } from "@/components/settings/roles-tab";
 import { SettingsSkeleton, type TabKey } from "@/components/settings/settings-skeletons";
@@ -21,12 +23,14 @@ import { LoadCacheContext, LoadError, useLoad } from "@/components/settings/shar
 import { CONNECTIONS_READ } from "@/shared";
 
 /** `needs`: one key, or any one of several; none: everyone has it (last, so the others open first). */
-const TABS: { key: TabKey; label: string; needs?: string | readonly string[] }[] = [
+const TABS: { key: TabKey | "products"; label: string; needs?: string | readonly string[] }[] = [
   { key: "project", label: "Project access", needs: "brand.read" },
   { key: "members", label: "Members", needs: "members.read" },
   { key: "roles", label: "Roles", needs: "roles.read" },
   { key: "invitations", label: "Invitations", needs: "invitations.manage" },
   { key: "connections", label: "Connections", needs: CONNECTIONS_READ },
+  // Off the sidebar since 2026-12-14; reached from here (owner, 2026-12-22). /products itself still works.
+  { key: "products", label: "Products", needs: "brand.read" },
   { key: "languages", label: "Languages", needs: "brand.read" },
   { key: "timezone", label: "Time & scheduling", needs: "brand.read" },
   { key: "account", label: "My account" },
@@ -63,7 +67,7 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
   const roleList = roles.state.kind === "ready" ? roles.state.data.filter((r) => r.scope === "WORKSPACE") : [];
 
   // Project access, Connections, Languages and Time zone are per brand, so they only show with a brand selected.
-  const offered = TABS.filter((t) => !["connections", "project", "languages", "timezone"].includes(t.key) || brandId);
+  const offered = TABS.filter((t) => !["connections", "project", "products", "languages", "timezone"].includes(t.key) || brandId);
   const visible = can ? offered.filter((t) => !t.needs || (typeof t.needs === "string" ? can.has(t.needs) : t.needs.some((k) => can.has(k)))) : [];
   // The tab lives in the URL (replace, not push) so a reload or a shared link lands on the same one, and a link to
   // another ?tab= (the sidebar's agents) switches it on this page too. Next syncs useSearchParams from native history.
@@ -108,7 +112,8 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
   );
 
   let body: React.ReactNode;
-  if (perms.state.kind === "loading") body = <SettingsSkeleton tab={(offered.find((t) => t.key === shownTab) ?? offered[0]).key} />;
+  const loadingTab = (offered.find((t) => t.key === shownTab) ?? offered[0]).key;
+  if (perms.state.kind === "loading") body = loadingTab === "products" ? <ProductsLoading /> : <SettingsSkeleton tab={loadingTab} />;
   else if (perms.state.kind === "forbidden") body = forbidden;
   else if (perms.state.kind === "error")
     body = <LoadError message={perms.state.message} onRetry={perms.reload} />;
@@ -142,6 +147,16 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
               <RolesTab workspaceId={workspaceId} can={can!} roles={roles} />
             ) : current.key === "invitations" ? (
               <InvitationsTab workspaceId={workspaceId} can={can!} roles={roleList} />
+            ) : current.key === "products" ? (
+              <ProductsBoard
+                key={brandId}
+                workspaceId={workspaceId}
+                brandId={brandId!}
+                canEdit={can!.has("context.edit")}
+                canVouch={can!.has("rules.approve")}
+                canManageCommercial={can!.has("commercial.manage")}
+                canManage={can!.has("integrations.manage")}
+              />
             ) : current.key === "languages" ? (
               <LanguagesTab key={brandId} workspaceId={workspaceId} brandId={brandId!} canEdit={can!.has("context.edit")} />
             ) : current.key === "timezone" ? (
@@ -167,7 +182,9 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Settings">
+      <PageHeader
+        title="Settings"
+      >
         Who works on this project and the workspace, what each role can do, who is waiting to join, which accounts this project has connected, which languages its agents write in, its time zone and posting schedule, and your own notifications.
       </PageHeader>
       {body}
