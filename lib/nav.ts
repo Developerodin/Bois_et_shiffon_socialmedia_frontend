@@ -56,6 +56,7 @@ export const NAV: readonly NavEntry[] = [
   { id: "studio", label: "Studio", href: "/studio", group: "create", feature: "stories" },
 
   { id: "inbox", label: "Inbox", href: "/inbox", group: "customers", feature: "inbox", perm: ["inbox.read"] },
+  { id: "reviews", label: "Reviews", href: "/reviews", group: "customers", feature: "reviews", perm: ["inbox.read"] },
   // Its link is Spark's slot (agentEntries). Either key opens it: Follow-ups need inbox.read, the other tabs crm.manage.
   { id: "crm", label: "Sales & CRM", href: "/crm", group: "page", feature: "crm", perm: CRM_KEYS },
   // Its link is Drift's slot; this entry gives the page its title (the page wins the tie with Drift's href). The page

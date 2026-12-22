@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useStoredChoice } from "@/components/shell/use-stored-choice";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Camera, Clapperboard, Images, Inbox, Newspaper, PenSquare, Workflow, type LucideIcon } from "lucide-react";
+import { Camera, Clapperboard, Images, Inbox, Newspaper, PenSquare, Star, Workflow, type LucideIcon } from "lucide-react";
 import { finishNavigation, usePendingHref } from "@/components/nav/nav-progress";
 import { navRow, navRowOff, navRowOn, SHELL_STROKE } from "@/components/shell/icon";
 import { NavSheet, RailCollapseButton, RailFrame, RailLogo, useRailTip, useSidebarCollapsed } from "@/components/shell/rail";
@@ -26,6 +26,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   reels: Clapperboard,
   studio: PenSquare,
   inbox: Inbox,
+  reviews: Star,
 };
 
 type Props = {

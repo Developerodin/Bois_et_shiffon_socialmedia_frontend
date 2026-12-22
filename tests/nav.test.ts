@@ -113,6 +113,13 @@ describe("sidebarGroups", () => {
     expect(ids(sidebarGroups(["inbox"], ["brand.read", "inbox.read"])[1])).toEqual(["inbox"]);
   });
 
+  it("lists Reviews under Customers with the reviews flag and inbox.read", () => {
+    expect(ids(sidebarGroups(["reviews"], ["brand.read", "inbox.read"])[1])).toEqual(["reviews"]);
+    expect(sidebarGroups(["reviews"], ["brand.read", "analytics.read"]).map((x) => x.id)).toEqual(["main"]);
+    expect(sidebarGroups([], ["brand.read", "inbox.read"]).map((x) => x.id)).toEqual(["main"]);
+    expect(navFor("/reviews").title).toBe("Reviews");
+  });
+
   it("gates Studio on stories", () => {
     expect(ids(sidebarGroups(["stories"])[1])).toEqual(["studio"]);
   });
