@@ -96,6 +96,15 @@ describe("the reply queue", () => {
     await waitFor(() => expect(api.calls.filter((c) => c.url === `${Q}?status=queue`)).toHaveLength(2));
   });
 
+  it("shows the 'replies are off' 409 without a Refresh button, which can't help", async () => {
+    api.answers[`POST ${Q}/a/approve`] = () => { throw new ApiError(409, "Review replies are off. Turn them on in Reply settings first."); };
+    const view = queue();
+    fireEvent.click(await view.findByRole("button", { name: "Approve and post" }));
+    const alert = await view.findByRole("alert");
+    expect(alert.textContent).toContain("Review replies are off. Turn them on in Reply settings first.");
+    expect(within(alert).queryByRole("button", { name: "Refresh" })).toBeNull();
+  });
+
   it("edits the draft: saves the trimmed text with the attempt", async () => {
     api.answers[`PATCH ${Q}/a`] = () => undefined;
     const view = queue();
