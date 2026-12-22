@@ -34,15 +34,15 @@ export type BusinessSummaryDto =
       newReviews: { days: { day: string; count: number }[]; total: number; zone: string; copySyncedAt: string | null };
     };
 
-/** Google's moderation of a reply (v4 `reviewReplyState`). Absent from servers before R1b. */
+/** Google's moderation of a reply (v4 `reviewReplyState`). */
 export type ReplyState = "PENDING" | "APPROVED" | "REJECTED";
 
 export type GoogleReply = {
   comment: string;
   updatedAt: string;
-  /** Assumed field name (R1b contract): Google's reviewReplyState. */
+  /** Google's reviewReplyState; null when Google sends none. */
   state?: ReplyState | null;
-  /** Assumed field name (R1b contract): Google's policyViolation when REJECTED, e.g. "REPETITIVE". */
+  /** Google's policyViolation, only when REJECTED (e.g. "REPETITIVE"); Google adds new values. */
   policyViolation?: string | null;
 };
 
@@ -58,20 +58,28 @@ export type GoogleReview = {
 };
 
 /**
- * GET google/reviews (inbox.read; live, never stored). `?cursor=` reads the next page; `nextCursor` is sent only while
- * the server's sync switch is on (null: no more). `reviewUrl`, `average` and `total` are page 1's. A cursor page whose
- * token Google no longer takes is a 409 ("Reload to see the newest reviews").
+ * GET google/reviews (inbox.read; live, never stored): page 1, with Google's totals and the profile card's name and
+ * address. `nextCursor` is sent only while the server's sync switch is on (null: no more).
  */
 export type GoogleReviewsDto =
   | { connected: false; reviews: [] }
-  | { connected: true; average: number | null; total: number; reviewUrl: string | null; reviews: GoogleReview[]; nextCursor?: string | null };
+  | {
+      connected: true;
+      average: number | null;
+      total: number;
+      reviewUrl: string | null;
+      name: string;
+      address: string | null;
+      verified: boolean;
+      reviews: GoogleReview[];
+      nextCursor?: string | null;
+    };
 
-/** GET google (inbox.read): the location's public details. `posts` is read too and ignored here. */
-export type BusinessProfileDto = {
-  profile:
-    | { connected: false }
-    | { connected: true; name: string; address: string | null; website: string | null; hasHours: boolean; reviewUrl: string | null; verified: boolean };
-};
+/**
+ * GET google/reviews?cursor=: a later page. It has no totals or profile details (page 1's stay). A page whose token
+ * Google no longer takes is a 409 ("Reload to see the newest reviews").
+ */
+export type GoogleReviewsPageDto = { connected: false; reviews: [] } | { connected: true; reviews: GoogleReview[]; nextCursor?: string | null };
 
 /** Google's reply limit: 4,096 bytes of UTF-8 (the server checks it again, and 4,000 characters). */
 export const REPLY_MAX_BYTES = 4096;
@@ -82,9 +90,8 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 
 export const businessApi = {
   summary: (w: string, b: string, r: DateRange) => request<BusinessSummaryDto>(`${brandApi(w, b)}/google/business/summary?${rangeQuery(r.from, r.to)}`),
-  profile: (w: string, b: string) => request<BusinessProfileDto>(`${brandApi(w, b)}/google`),
-  reviews: (w: string, b: string, cursor?: string | null) =>
-    request<GoogleReviewsDto>(`${brandApi(w, b)}/google/reviews${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+  reviews: (w: string, b: string) => request<GoogleReviewsDto>(`${brandApi(w, b)}/google/reviews`),
+  moreReviews: (w: string, b: string, cursor: string) => request<GoogleReviewsPageDto>(`${brandApi(w, b)}/google/reviews?cursor=${encodeURIComponent(cursor)}`),
   reply: (w: string, b: string, reviewId: string, comment: string) =>
     request<{ reply: GoogleReply }>(`${brandApi(w, b)}/google/reviews/${encodeURIComponent(reviewId)}/reply`, json("PUT", { comment })),
   /** The AI suggestion only (content.create); nothing is sent to Google. */

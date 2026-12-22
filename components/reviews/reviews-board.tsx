@@ -69,7 +69,7 @@ export function ReviewsBoard({ w, b, canReply, canDraft, canManage, highlight }:
     if (!cursor) return;
     setMore({ busy: true, error: null, changed: false });
     try {
-      const next = await businessApi.reviews(w, b, cursor);
+      const next = await businessApi.moreReviews(w, b, cursor);
       const got = next.connected ? next.reviews : [];
       setOlder((o) => ({ reviews: [...(o?.reviews ?? []), ...got], cursor: next.connected ? (next.nextCursor ?? null) : null }));
       setMore({ busy: false, error: null, changed: false });
@@ -86,7 +86,7 @@ export function ReviewsBoard({ w, b, canReply, canDraft, canManage, highlight }:
 
   return (
     <div className="flex flex-col gap-4">
-      <ProfileCard w={w} b={b} average={data.average} total={data.total} reviewUrl={data.reviewUrl} />
+      <ProfileCard page={data} />
       <PageSection id="reviews" title="Google reviews" description="Newest first, read from Google each time you open this page.">
         {highlight && !found ? <div className="mb-3"><Notice>The review you followed a link to isn&apos;t in the reviews shown{cursor ? ". Load more to look further back" : ""}.</Notice></div> : null}
         {list.length ? (
@@ -118,21 +118,15 @@ export function ReviewsBoard({ w, b, canReply, canDraft, canManage, highlight }:
   );
 }
 
-/**
- * The profile's name and address (GET google, read live) with the rating Google gives for all its reviews and the
- * link customers use to write one. A failed read leaves the rating line alone: the list under it still works.
- */
-export function ProfileCard({ w, b, average, total, reviewUrl }: { w: string; b: string; average: number | null; total: number; reviewUrl: string | null }) {
-  const fetcher = useCallback(() => businessApi.profile(w, b), [w, b]);
-  const { state } = useLoad(fetcher);
-  const profile = state.kind === "ready" && state.data.profile.connected ? state.data.profile : null;
-  const link = safeUrl(reviewUrl ?? profile?.reviewUrl);
+/** The profile's name and address with the rating Google gives for all its reviews, all from page 1, and the link customers use to write one. */
+export function ProfileCard({ page }: { page: Extract<GoogleReviewsDto, { connected: true }> }) {
+  const { name, address, average, total, verified } = page;
+  const link = safeUrl(page.reviewUrl);
   return (
     <section aria-label="Business Profile" className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border p-4">
       <div className="flex min-w-0 flex-col gap-1">
-        <h2 className="text-base font-medium">{profile?.name ?? "Google Business Profile"}</h2>
-        {profile?.address ? <p className="text-sm text-muted-foreground">{profile.address}</p> : null}
-        {state.kind === "error" ? <p className="text-xs text-muted-foreground">{state.message}</p> : null}
+        <h2 className="text-base font-medium">{name}</h2>
+        {address ? <p className="text-sm text-muted-foreground">{address}</p> : null}
         <p className="text-sm">
           {average !== null ? <><span className="font-medium tabular-nums">{average.toFixed(1)}</span> out of 5 · </> : null}
           {total.toLocaleString()} {total === 1 ? "review" : "reviews"} on Google
@@ -142,7 +136,7 @@ export function ProfileCard({ w, b, average, total, reviewUrl }: { w: string; b:
         <a href={link} target="_blank" rel="noopener noreferrer" className="text-sm font-medium underline underline-offset-2">
           Link for customers to write a review<span className="sr-only"> (opens Google in a new tab)</span>
         </a>
-      ) : profile && !profile.verified ? (
+      ) : !verified ? (
         <p className="text-xs text-muted-foreground">Google gives a review link once the profile is verified.</p>
       ) : null}
     </section>

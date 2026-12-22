@@ -26,13 +26,14 @@ import type { GoogleReview } from "@/lib/google-business";
 
 const B = "/api/v1/workspaces/w/brands/b";
 const review = (id: string, over: Partial<GoogleReview> = {}): GoogleReview => ({ id, author: `Person ${id}`, rating: 5, comment: `Words of ${id}`, createdAt: "2026-12-20T10:00:00Z", reply: null, ...over });
-const page1 = (over: object = {}) => ({ connected: true, average: 4.6, total: 120, reviewUrl: "https://g.page/r/abc/review", reviews: [review("r1"), review("r2")], nextCursor: "tok 1", ...over });
-const profile = { profile: { connected: true, name: "Bois & Chiffons Paris", address: "1 rue de Rivoli, Paris", website: null, hasHours: true, reviewUrl: null, verified: true } };
+const page1 = (over: object = {}) => ({ connected: true, average: 4.6, total: 120, reviewUrl: "https://g.page/r/abc/review", name: "Bois & Chiffons Paris", address: "1 rue de Rivoli, Paris", verified: true, reviews: [review("r1"), review("r2")], nextCursor: "tok 1", ...over });
+/** A later page: no totals or profile details. */
+const olderPage = (reviews: GoogleReview[], nextCursor: string | null = null) => ({ connected: true, reviews, nextCursor });
 
 const board = (p: Partial<Parameters<typeof ReviewsBoard>[0]> = {}) => render(<ReviewsBoard w="w" b="b" canReply canDraft canManage highlight={null} {...p} />);
 beforeEach(() => {
   api.calls = [];
-  api.answers = { [`GET ${B}/google/reviews`]: page1(), [`GET ${B}/google`]: profile };
+  api.answers = { [`GET ${B}/google/reviews`]: page1() };
 });
 afterEach(cleanup);
 // jsdom has no scrolling.
@@ -73,6 +74,22 @@ describe("the Reviews page", () => {
     for (const s of ["1 rue de Rivoli, Paris", "4.6 out of 5", "120 reviews on Google", "A Google user"]) expect(t).toContain(s);
     expect(view.getByRole("link", { name: /Link for customers to write a review/ }).getAttribute("href")).toBe("https://g.page/r/abc/review");
     expect(view.getByRole("img", { name: "5 out of 5 stars" })).toBeTruthy();
+    // The card comes from page 1: no second read of the profile.
+    expect(api.calls.map((c) => c.url)).toEqual([`${B}/google/reviews`]);
+  });
+
+  it("keeps page 1's totals after a later page loads", async () => {
+    api.answers[`GET ${B}/google/reviews?cursor=tok%201`] = olderPage([review("r3")]);
+    const view = board();
+    fireEvent.click(await view.findByRole("button", { name: "Load more" }));
+    await view.findByText("Words of r3");
+    expect(view.container.textContent).toContain("120 reviews on Google");
+    expect(view.container.textContent).toContain("4.6 out of 5");
+  });
+
+  it("says a review link comes once the profile is verified", async () => {
+    api.answers[`GET ${B}/google/reviews`] = page1({ reviewUrl: null, verified: false });
+    expect(await board().findByText(/Google gives a review link once the profile is verified/)).toBeTruthy();
   });
 
   it("says when no profile is connected", async () => {
@@ -81,7 +98,7 @@ describe("the Reviews page", () => {
   });
 
   it("loads older reviews with the cursor, and keeps them after page 1 is read again", async () => {
-    api.answers[`GET ${B}/google/reviews?cursor=tok%201`] = { ...page1({ reviews: [review("r2"), review("r3")], nextCursor: null }) };
+    api.answers[`GET ${B}/google/reviews?cursor=tok%201`] = olderPage([review("r2"), review("r3")]);
     const view = board();
     fireEvent.click(await view.findByRole("button", { name: "Load more" }));
     await view.findByText("Words of r3");
@@ -111,7 +128,7 @@ describe("the Reviews page", () => {
   });
 
   it("keeps a reply posted on an older page after page 1 is read again", async () => {
-    api.answers[`GET ${B}/google/reviews?cursor=tok%201`] = page1({ reviews: [review("r3")], nextCursor: null });
+    api.answers[`GET ${B}/google/reviews?cursor=tok%201`] = olderPage([review("r3")]);
     api.answers[`PUT ${B}/google/reviews/r3/reply`] = { reply: { comment: "Thanks r3", updatedAt: "2026-12-21T10:00:00Z" } };
     const view = board();
     fireEvent.click(await view.findByRole("button", { name: "Load more" }));
