@@ -60,6 +60,8 @@ const FAILED_WHY: Record<string, string> = {
 export function replyStatusLine(r: ReplyRow, zones: Zones, now = Date.now()): { tone: "muted" | "warning" | "error"; text: string } {
   switch (r.status) {
     case "DRAFTED":
+      // The final AI check before an automatic send didn't clear it (server reason final_check:<code>).
+      if (r.reason?.startsWith("final_check")) return { tone: "warning", text: "The app's last check before posting stopped this automatic reply. Read it before you approve it." };
       return { tone: "muted", text: r.mode === "AUTO" ? "Drafted for an automatic reply, now waiting for a person to approve it." : "Waiting for approval." };
     case "APPROVED":
       if (r.mode === "AUTO" && r.dueAt && Date.parse(r.dueAt) > now) return { tone: "muted", text: `Posts automatically at ${bothTimes(r.dueAt, zones, "dayTime")} unless you skip or edit it.` };
@@ -233,6 +235,8 @@ export function ReplyRowCard({ w, b, row, zones, canAct, onDone }: { w: string; 
         description="The app won't reply to this review, and the draft is deleted. You can still reply by hand."
         confirmLabel="Skip reply"
         onConfirm={skip}
+        // The card is gone after a skip: focus goes to the queue's heading, not the page body.
+        returnFocus={{ fallbackId: "reply-queue-h", removed: "reply-queue-h" }}
       />
     </article>
   );

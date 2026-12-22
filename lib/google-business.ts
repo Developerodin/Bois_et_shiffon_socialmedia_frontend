@@ -120,7 +120,7 @@ export type ReplyRow = {
   /** Our reply text (the AI's draft or a person's edit). Plain text. Null: no draft (AI failed, skipped). */
   draft: string | null;
   status: ReplyRowStatus;
-  /** Fixed words: ai, gone, answered, edited, refused, reconnect, busy, unknown, not_started, rejected[:WORD], person. */
+  /** Fixed words: ai, gone, answered, edited, refused, reconnect, busy, unknown, not_started, rejected[:WORD], person, final_check:CODE. */
   reason: string | null;
   /** AUTO (the app posts after the hold), APPROVAL (a person approves), MANUAL (the reply box). */
   mode: string;
