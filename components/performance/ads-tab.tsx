@@ -163,8 +163,10 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
       .then((c) => ({ range: { from, to }, filter, campaigns: [...c.campaigns].sort((a, b) => Number(b.spend) - Number(a.spend)) })),
     [base, range, from, to, filter, platform],
   );
-  const { state: figures, reload: reloadFigures } = useLoad(figuresFetcher);
-  const { state: list, reload: reloadList } = useLoad(campaignsFetcher);
+  // No ad account on this platform: nothing to ask the server for, so the "choose an account" view shows at once.
+  const none = !sources.length;
+  const { state: figures, reload: reloadFigures } = useLoad(none ? null : figuresFetcher);
+  const { state: list, reload: reloadList } = useLoad(none ? null : campaignsFetcher);
   const reload = useCallback(() => {
     reloadFigures();
     reloadList();
@@ -190,7 +192,15 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
 
   let body: ReactNode;
   const failed = [figures, list].find((s) => s.kind === "error");
-  if (figures.kind === "forbidden" || list.kind === "forbidden") body = <EmptyState icon={Megaphone} title="You can't see ad results" description="Ask a workspace owner for access." />;
+  if (none) {
+    // As AdsTabBody's own no-account view; budgets can still be set before an account is connected.
+    body = (
+      <div className="flex flex-col gap-4">
+        <NoAdAccount workspaceId={workspaceId} brandId={brandId} platform={platform} canManage={canManage} />
+        <AdBudgets base={base} month={to.slice(0, 7)} platform={platform} canEdit={canSetBudgets} spentIn={[]} />
+      </div>
+    );
+  } else if (figures.kind === "forbidden" || list.kind === "forbidden") body = <EmptyState icon={Megaphone} title="You can't see ad results" description="Ask a workspace owner for access." />;
   else if (failed?.kind === "error") body = <LoadError message={failed.message} onRetry={reload} />;
   else if (figures.kind !== "ready" || list.kind !== "ready") body = <ReportSkeleton view={platform === "GOOGLE" ? "google-ads" : "ads"} />;
   else {
