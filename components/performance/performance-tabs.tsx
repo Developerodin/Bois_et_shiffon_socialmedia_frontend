@@ -6,6 +6,7 @@ import { Entrance } from "@/components/data/entrance";
 import { DateRangeBars, DateRangeFilter, rangeLabel } from "@/components/data/date-range";
 import { AdsTab } from "@/components/performance/ads-tab";
 import { AiTab } from "@/components/performance/ai-tab";
+import { BusinessProfileTab } from "@/components/performance/business-profile-tab";
 import { ReportSkeleton, SIDES } from "@/components/performance/performance-skeletons";
 import { PostsTab } from "@/components/performance/posts-tab";
 import { SalesTab } from "@/components/performance/sales-tab";
@@ -155,6 +156,7 @@ export function PerformanceTabs({ page, workspaceId, brandId, brandName, tabs, i
       panel =
         active === "search" ? <SearchTab {...props} onFirstDay={onFirstDay} source={search} canMakeTasks={canMakeTasks} canWriteArticles={canWriteArticles} />
         : active === "ai" ? <AiTab {...props} />
+        : active === "business-profile" ? <BusinessProfileTab {...props} onFirstDay={onFirstDay} />
         : active === "sales" ? <SalesTab {...props} source={source("SHOPIFY_ORDERS")} />
         : active === "posts" ? <PostsTab {...props} source={source("POST_METRICS")} />
         : active === "website" ? <WebsiteTab {...props} onFirstDay={onFirstDay} seesSales={seesSales} />

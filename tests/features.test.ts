@@ -39,6 +39,14 @@ describe("featureOn", () => {
     expect(featureOn("multi-account", null)).toBe(true);
     expect(featuresOn("w1")).toEqual(["multi-account"]);
   });
+
+  it("keeps reviews off by default, on only when named", () => {
+    vi.stubEnv("WEB_FEATURES_OFF", "");
+    expect(featureOn("reviews", "w1")).toBe(false);
+    expect(featureOn("reviews", null)).toBe(false);
+    vi.stubEnv("WEB_FEATURE_WORKSPACES", "reviews:w1");
+    expect(featureOn("reviews", "w1")).toBe(true);
+  });
 });
 
 describe("featuresOn", () => {

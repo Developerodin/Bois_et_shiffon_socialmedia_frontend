@@ -9,6 +9,13 @@ describe("report views", () => {
     expect(viewsFor({ data: false, sales: true })).toEqual(["reports"]);
   });
 
+  it("adds Business Profile after AI under Google only with the data and reviews flags", () => {
+    const all = viewsFor({ data: true, sales: false, reviews: true });
+    expect(groupsOf(all)[0].views).toEqual(["website", "search", "ai", "business-profile"]);
+    expect(viewsFor({ data: true, sales: false, reviews: false })).not.toContain("business-profile");
+    expect(viewsFor({ data: false, sales: false, reviews: true })).toEqual(["reports"]);
+  });
+
   it("never lists Google Ads, Meta Ads, Posts or Sales on Growth reports", () => {
     for (const has of [{ data: true, sales: true }, { data: false, sales: false }]) {
       for (const v of ["google-ads", "ads", "posts", "sales"]) expect(viewsFor(has)).not.toContain(v);

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 // ponytail: delete with the flag: "scout-ideas" (the Scout idea list's switch), once it is on everywhere; and "multi-account" (several accounts of one network in Create
 // with agents, on by default since 2026-12-22), with its WEB_FEATURES_OFF path, once the default has held on EC2.
-export const WEB_FEATURE_LIST = ["library", "photoshoot", "reels", "stories", "inbox", "automations", "onboarding", "plans", "tasks", "data", "sales", "ads", "crm", "blog", "digest", "posteditor", "scout-ideas", "multi-account"] as const;
+export const WEB_FEATURE_LIST = ["library", "photoshoot", "reels", "stories", "inbox", "automations", "onboarding", "plans", "tasks", "data", "sales", "ads", "crm", "blog", "digest", "posteditor", "scout-ideas", "multi-account", "reviews"] as const;
 export type WebFeature = (typeof WEB_FEATURE_LIST)[number];
 
 const list = (name: string) =>

@@ -49,7 +49,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
   );
   // Each data tab needs its flag and its read permission (the server checks the permission again on every route).
   const seesSales = featureOn("sales", w) && can("crm.read");
-  const tabs = viewsFor({ data: featureOn("data", w) && can("analytics.read"), sales: seesSales });
+  const tabs = viewsFor({ data: featureOn("data", w) && can("analytics.read"), sales: seesSales, reviews: featureOn("reviews", w) });
   if (tabs.length === 1) return reports(false);
 
   return (

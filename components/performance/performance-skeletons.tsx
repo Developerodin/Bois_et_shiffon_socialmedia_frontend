@@ -33,6 +33,9 @@ export const AI = { id: "ai", title: "Generative AI in Google", description: "Ho
 export const AI_WORDS = { clicks: "Clicks from AI results", impressions: "Times shown in AI results", ctr: "Click-through rate", share: "Share of all Google Search clicks" };
 export const AI_PAGES = { id: "ai-pages", title: "Pages shown in AI results", description: "Most shown first, up to 25. Google doesn't say which searches led to them." };
 export const AI_COLUMNS = ["Impressions", "Clicks", "CTR"];
+export const BUSINESS = { id: "business-profile", title: "Business Profile", description: "Calls, directions, website clicks and views of the Google Business Profile, from Google." };
+export const BUSINESS_WORDS = { calls: "Calls", directions: "Direction requests", websiteClicks: "Website clicks", searchViews: "Views on Search", mapsViews: "Views on Maps" };
+export const NEW_REVIEWS = { id: "business-new-reviews", title: "New reviews per day, last 28 days" };
 export const SITE_WORDS = { sessions: "Visits", users: "Visitors", newUsers: "New visitors", engagementRate: "Engaged visits" };
 export const SITE_SALES = { purchases: "Purchases", revenue: "Revenue" };
 export const SITE_CHANNELS = { id: "website-channels", title: "Where visits came from" };
@@ -102,6 +105,17 @@ function AiSkeleton() {
       <AnalyticsMetricGridSkeleton fit figures={named(AI_WORDS)} />
       <div className={CARD}><TrendBars figures={[SEARCH_WORDS.clicks, SEARCH_WORDS.impressions, SEARCH_WORDS.ctr]} byDay /></div>
       <PageSection {...AI_PAGES}><TableBars head={["Page", ...AI_COLUMNS]} share /></PageSection>
+    </LoadingArea>
+  );
+}
+
+function BusinessSkeleton() {
+  return (
+    <LoadingArea label="Loading Business Profile numbers" className="@container flex flex-col gap-4">
+      <PageSection quiet {...BUSINESS} />
+      <AnalyticsMetricGridSkeleton fit figures={named(BUSINESS_WORDS)} />
+      <div className={CARD}><TrendBars figures={Object.values(BUSINESS_WORDS)} byDay /></div>
+      <PageSection {...NEW_REVIEWS}><PlotBars className="h-48" /></PageSection>
     </LoadingArea>
   );
 }
@@ -180,6 +194,7 @@ export function ReportSkeleton({ view, sales = true }: { view: ReportView; sales
     case "website": return <WebsiteSkeleton sales={sales} />;
     case "search": return <SearchSkeleton above />;
     case "ai": return <AiSkeleton />;
+    case "business-profile": return <BusinessSkeleton />;
     case "google-ads":
     case "ads": return <AdsSkeleton view={view} />;
     // Posts and Sales are hidden (HIDDEN_VIEWS): no shape of their own until they are shown again.
@@ -228,7 +243,7 @@ export function UrlHistoryLoading() {
  * views there are.
  */
 export function ReportLoading({ page }: { page: "growth" | "ads" }) {
-  const has = { data: useFeatureOn("data"), sales: useFeatureOn("sales") };
+  const has = { data: useFeatureOn("data"), sales: useFeatureOn("sales"), reviews: useFeatureOn("reviews") };
   const asked = viewOf(useSearchParams());
   const views = page === "ads" ? adsViewsFor({ ads: true }) : viewsFor(has);
   const active = views.find((v) => v === asked) ?? views[0];
