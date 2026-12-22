@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { LegalPage, legalContact } from "@/components/legal/legal-page";
+import { featureOn } from "@/lib/features";
 
 export const metadata: Metadata = { title: "Privacy policy · Bois & Chiffons" };
 // Read LEGAL_CONTACT_EMAIL at request time, not at build.
 export const dynamic = "force-dynamic";
 
 export default function PrivacyPage() {
+  // The Business Profile lines describe the reviews copy and daily numbers: said once the `reviews` flag is on for everyone.
+  const business = featureOn("reviews", null);
   return (
     <LegalPage title="Privacy policy">
       <p>
@@ -24,6 +27,15 @@ export default function PrivacyPage() {
           what the posts we publish there cost.
         </li>
         <li>Ad accounts: when you connect Meta ad accounts, read-only spend and results for those accounts.</li>
+        {business ? (
+          <li>
+            Google Business Profile: the reviews and daily numbers (calls, direction requests, website clicks and views) of
+            the location you connect. We read reviews from Google when you open the page and keep them only in a short
+            cache. To alert you to low ratings and count new reviews, we keep each recent review&rsquo;s Google id, star
+            rating, dates and whether it has a reply, without the reviewer&rsquo;s name or words, and the daily numbers of
+            the last 28 days.
+          </li>
+        ) : null}
         <li>
           Connected stores and sites: products, catalogue and order data from Shopify or AskCart, and site data from the
           Google Analytics and Search Console properties you connect.
@@ -139,6 +151,14 @@ export default function PrivacyPage() {
           rule doesn&rsquo;t cover customers imported from Shopify; they are deleted on request (see data deletion).
         </li>
         <li>Deals and companies no longer linked to a customer are deleted 24 months after their last change.</li>
+        {business ? (
+          <li>
+            Our copy of your Google reviews is deleted within 30 days of the review&rsquo;s last change on Google, and the
+            daily Business Profile numbers after 28 days; both at once if you disconnect the location. A reply you post
+            through the app is kept in your activity record with the review&rsquo;s id for up to 30 days; after that only
+            who replied and when are kept.
+          </li>
+        ) : null}
         <li>
           Expired, declined and cancelled quotes have their personal details removed 24 months after their last change.
           Accepted quotes are kept as a record of the sale, unless the person asks us to delete their data.
