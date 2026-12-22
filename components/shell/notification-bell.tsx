@@ -54,9 +54,9 @@ export function notificationTarget(n: NotificationDto, opts: { data?: boolean; r
   return actionOf(n)?.href ?? null;
 }
 
-/** False when the notice's page is behind a web flag that is off: a SEO alert (`data`), a low review (`reviews`). */
+/** False when the notice's page is behind a web flag that is off: a SEO alert (`data`), a low review or review replies (`reviews`). */
 const flagged = (n: Pick<NotificationDto, "kind">, opts: { data?: boolean; reviews?: boolean }) =>
-  !((n.kind === "SEO_ALERT" && !opts.data) || (n.kind === "REVIEW_ALERT" && !opts.reviews));
+  !((n.kind === "SEO_ALERT" && !opts.data) || ((n.kind === "REVIEW_ALERT" || n.kind === "REVIEW_REPLY") && !opts.reviews));
 
 /** The server's action, or the same mapping here when a server deployed before it sends none (deploy skew). */
 export const actionOf = (n: NotificationDto) => (n.action !== undefined ? n.action : notificationMeta(n).action);
