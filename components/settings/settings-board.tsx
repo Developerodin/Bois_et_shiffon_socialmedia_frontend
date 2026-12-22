@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ShieldOff } from "lucide-react";
 import { okToDiscard } from "@/components/context/unsaved";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { PillTabs } from "@/components/ui/pill-tabs";
@@ -167,7 +169,11 @@ export function SettingsBoard({ workspaceId, brandId, notice, showAds = false, s
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Settings">
+      <PageHeader
+        title="Settings"
+        // Products is off the sidebar (owner, 2026-12-14); its way in from here (owner, 2026-12-22). /products checks brand.read itself.
+        actions={brandId && can?.has("brand.read") ? <Button asChild size="sm" variant="outline"><Link href="/products">Products</Link></Button> : undefined}
+      >
         Who works on this project and the workspace, what each role can do, who is waiting to join, which accounts this project has connected, which languages its agents write in, its time zone and posting schedule, and your own notifications.
       </PageHeader>
       {body}
