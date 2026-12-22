@@ -88,6 +88,40 @@ export default function PrivacyPage() {
         , including the Limited Use requirements. We don&rsquo;t use Google user data to train AI models.
       </p>
 
+      <h2>LinkedIn data</h2>
+      <p>
+        The app uses LinkedIn&rsquo;s APIs to publish posts you approve to the LinkedIn Pages you manage. LinkedIn&rsquo;s
+        handling of your data is described in the{" "}
+        <a className="underline underline-offset-2" href="https://www.linkedin.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">
+          LinkedIn Privacy Policy
+        </a>
+        .
+      </p>
+      <ul>
+        <li>
+          What we access: the list of LinkedIn Pages you manage and your role on each, so you can choose which Pages to
+          connect, and permission to publish posts and images to those Pages. We don&rsquo;t read your connections,
+          messages, comments or followers.
+        </li>
+        <li>
+          What we store: the ID and name of each Page you connect, the access tokens LinkedIn grants (encrypted), and the
+          ID and link of each post the app publishes. We don&rsquo;t store your LinkedIn profile.
+        </li>
+        <li>
+          How we use it: only to publish the posts and images a person in your workspace approved, at the time they chose.
+          We don&rsquo;t share LinkedIn data with anyone else, and we don&rsquo;t use it for advertising or to train AI
+          models.
+        </li>
+        <li>
+          Removing access: choose Disconnect on the Connections page and we delete the tokens at once. You can also remove
+          the app at any time in LinkedIn under Settings, Data privacy,{" "}
+          <a className="underline underline-offset-2" href="https://www.linkedin.com/mypreferences/d/permitted-services" target="_blank" rel="noopener noreferrer">
+            Permitted services
+          </a>
+          .
+        </li>
+      </ul>
+
       <h2>Sharing</h2>
       <p>
         We share information only with service providers that run the app for us (hosting, storage, email and AI
