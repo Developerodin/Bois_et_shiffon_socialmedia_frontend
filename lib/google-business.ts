@@ -92,8 +92,9 @@ export const businessApi = {
   summary: (w: string, b: string, r: DateRange) => request<BusinessSummaryDto>(`${brandApi(w, b)}/google/business/summary?${rangeQuery(r.from, r.to)}`),
   reviews: (w: string, b: string) => request<GoogleReviewsDto>(`${brandApi(w, b)}/google/reviews`),
   moreReviews: (w: string, b: string, cursor: string) => request<GoogleReviewsPageDto>(`${brandApi(w, b)}/google/reviews?cursor=${encodeURIComponent(cursor)}`),
+  /** 200 `{ reply }`; 202 `{ reply: null, pending }`: sent, Google didn't confirm yet (the server checks it later). */
   reply: (w: string, b: string, reviewId: string, comment: string) =>
-    request<{ reply: GoogleReply }>(`${brandApi(w, b)}/google/reviews/${encodeURIComponent(reviewId)}/reply`, json("PUT", { comment })),
+    request<{ reply: GoogleReply } | { reply: null; pending: true; detail?: string }>(`${brandApi(w, b)}/google/reviews/${encodeURIComponent(reviewId)}/reply`, json("PUT", { comment })),
   /** The AI suggestion only (content.create); nothing is sent to Google. */
   draft: (w: string, b: string, review: Pick<GoogleReview, "comment" | "rating" | "author">) => {
     // Cut to the draft route's limits (6,000 and 200 characters) so a long review still gets a draft. The AI gets the
@@ -101,4 +102,79 @@ export const businessApi = {
     const first = review.author?.trim().split(/\s+/)[0].slice(0, 200);
     return request<{ draft: string }>(`${brandApi(w, b)}/customers/draft`, json("POST", { kind: "review", text: review.comment.slice(0, 6000), ...(review.rating ? { rating: review.rating } : {}), ...(first ? { author: first } : {}) }));
   },
+};
+
+// Review replies (R5): the web's copy of the server's queue and settings answers (server/google/review-reply-queue.ts,
+// review-reply-settings.ts on gbp-r4b / main 0dc2a997). ponytail: the server keeps these DTOs outside shared/; move
+// them to @/shared with the others above when it does.
+
+export type ReplyRowStatus = "DRAFTING" | "DRAFTED" | "APPROVED" | "POSTING" | "UNKNOWN" | "POSTED" | "FAILED" | "SKIPPED";
+export type ReplyGroup = "queue" | "sent" | "problems";
+
+/** One reply row. `attempt` goes back with every action: a row that moved on since answers 409. */
+export type ReplyRow = {
+  id: string;
+  reviewId: string;
+  rating: number | null;
+  language: string | null;
+  /** Our reply text (the AI's draft or a person's edit). Plain text. Null: no draft (AI failed, skipped). */
+  draft: string | null;
+  status: ReplyRowStatus;
+  /** Fixed words: ai, gone, answered, edited, refused, reconnect, busy, unknown, not_started, rejected[:WORD], person, final_check:CODE. */
+  reason: string | null;
+  /** AUTO (the app posts after the hold), APPROVAL (a person approves), MANUAL (the reply box). */
+  mode: string;
+  attempt: number;
+  dueAt: string | null;
+  postedAt: string | null;
+  /** Google's moderation after posting. */
+  googleState: ReplyState | null;
+  /** POSTING or UNKNOWN for over 15 minutes: a person may approve again or skip. */
+  stuck: boolean;
+  createdAt: string;
+  /** The review live from Google (its newest 50); null when it isn't there or Google didn't answer. */
+  review: Pick<GoogleReview, "author" | "rating" | "comment" | "createdAt" | "reply"> | null;
+};
+
+/** GET review-replies?status= (inbox.read). `liveRead` false: Google didn't answer, so no review texts this time. */
+export type ReplyListDto = { replies: ReplyRow[]; liveRead: boolean };
+
+export type ReplyMode = "OFF" | "APPROVAL" | "AUTO";
+
+export type ReplySettings = {
+  mode: ReplyMode;
+  /** What the app does now: AUTO without valid consent runs as APPROVAL ("consent needed again"). */
+  effectiveMode: ReplyMode;
+  /** Only 4 and 5 may post automatically. */
+  autoStars: number[];
+  ratingOnly: boolean;
+  signature: string | null;
+  holdMinutes: number;
+  dailyCap: number;
+  since: string | null;
+  /** Sent back with every change; 0 before the first save. */
+  version: number;
+  consent: { valid: boolean; at: string | null; version: number | null; by: { id: string; name: string | null } | null };
+  consentText: { version: number; text: string };
+};
+
+/** PUT review-replies/settings (workspace.manage): only the fields that changed, plus `version`. */
+export type ReplySettingsChange = Partial<Pick<ReplySettings, "mode" | "autoStars" | "ratingOnly" | "signature" | "holdMinutes" | "dailyCap">> & {
+  version: number;
+  consent?: boolean;
+  consentVersion?: number;
+};
+
+/** The server's limits for the settings (its Zod schema). */
+export const SETTINGS_LIMITS = { signature: 80, hold: [0, 1440], cap: [1, 50] } as const;
+
+const replies = (w: string, b: string) => `${brandApi(w, b)}/google/review-replies`;
+
+export const replyApi = {
+  list: (w: string, b: string, group: ReplyGroup) => request<ReplyListDto>(`${replies(w, b)}?status=${group}`),
+  edit: (w: string, b: string, id: string, draft: string, attempt: number) => request<void>(`${replies(w, b)}/${encodeURIComponent(id)}`, json("PATCH", { draft, attempt })),
+  approve: (w: string, b: string, id: string, attempt: number) => request<void>(`${replies(w, b)}/${encodeURIComponent(id)}/approve`, json("POST", { attempt })),
+  skip: (w: string, b: string, id: string, attempt: number) => request<void>(`${replies(w, b)}/${encodeURIComponent(id)}/skip`, json("POST", { attempt })),
+  settings: (w: string, b: string) => request<{ settings: ReplySettings }>(`${replies(w, b)}/settings`),
+  saveSettings: (w: string, b: string, change: ReplySettingsChange) => request<{ settings: ReplySettings }>(`${replies(w, b)}/settings`, json("PUT", change)),
 };

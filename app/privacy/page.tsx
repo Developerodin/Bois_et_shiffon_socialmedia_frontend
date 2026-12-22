@@ -52,6 +52,14 @@ export default function PrivacyPage() {
         <li>To provide the app: drafting, scheduling and publishing posts you approve to the accounts you connected.</li>
         <li>To show performance of your published content.</li>
         <li>To generate drafts with AI providers that process your content on our behalf.</li>
+        {business ? (
+          // Plan 2026-12-22 §12: wording for the owner to confirm (choice 18), and the AI account's retention terms.
+          <li>
+            If you turn on review replies, the review&rsquo;s text and the reviewer&rsquo;s first name are sent to our AI
+            provider to draft a reply. We ask the provider not to store it; it may keep it for a short time for abuse
+            checks. Drafts and replies are kept with the review&rsquo;s id for up to 30 days.
+          </li>
+        ) : null}
         <li>To secure the service, prevent abuse and fix problems.</li>
       </ul>
       <p>We do not sell your information and do not use data from Meta platforms for advertising or profiling.</p>

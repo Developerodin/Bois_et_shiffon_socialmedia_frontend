@@ -30,7 +30,7 @@ export function replyStateLine(reply: Pick<GoogleReply, "state" | "policyViolati
 /** Whether a reply text can be posted: not empty, within Google's bytes and the server's characters. */
 export const replyFits = (text: string) => text.trim().length > 0 && replyBytes(text) <= REPLY_MAX_BYTES && text.trim().length <= REPLY_MAX_CHARS;
 
-function Stars({ rating }: { rating: number | null }) {
+export function Stars({ rating }: { rating: number | null }) {
   if (rating === null) return <span className="text-xs text-muted-foreground">No rating</span>;
   return (
     <span role="img" aria-label={`${rating} out of 5 stars`} className="inline-flex items-center gap-0.5">
@@ -99,6 +99,7 @@ export function ReplyBox({ w, b, review, canDraft, onCancel, onPosted }: { w: st
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<"replace" | "draft" | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const boxId = useId();
   const countId = useId();
   const bytes = replyBytes(text);
@@ -118,6 +119,8 @@ export function ReplyBox({ w, b, review, canDraft, onCancel, onPosted }: { w: st
   // Throws for ConfirmDialog, which then shows the error itself.
   const send = async () => {
     const { reply } = await businessApi.reply(w, b, review.id, text.trim());
+    // 202: sent, but Google didn't confirm. The box stays with the text and says so; the server checks it later.
+    if (!reply) return setUnconfirmed(true);
     onPosted(reply);
   };
   const post = async () => {
@@ -141,7 +144,7 @@ export function ReplyBox({ w, b, review, canDraft, onCancel, onPosted }: { w: st
         {bytes.toLocaleString()} of {REPLY_MAX_BYTES.toLocaleString()} bytes{over ? ": too long for Google" : ""} (accented letters and emoji take more than one)
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={posting || drafting || !replyFits(text)} onClick={() => void post()}>{posting ? "Posting…" : "Post reply"}</Button>
+        <Button size="sm" disabled={posting || drafting || unconfirmed || !replyFits(text)} onClick={() => void post()}>{posting ? "Posting…" : "Post reply"}</Button>
         {canDraft ? (
           <Button size="sm" variant="outline" disabled={posting || drafting} onClick={() => (text.trim() ? setConfirm("draft") : void draft())}>
             {drafting ? "Drafting…" : "Draft with AI"}
@@ -151,6 +154,9 @@ export function ReplyBox({ w, b, review, canDraft, onCancel, onPosted }: { w: st
       </div>
       {canDraft ? <p className="text-xs text-muted-foreground">A draft only fills the box. Nothing goes to Google until you press Post reply.</p> : null}
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      <p role="status" className={unconfirmed ? "text-sm text-muted-foreground" : "sr-only"}>
+        {unconfirmed ? "Sent. Google didn't confirm yet; we'll check in a few minutes. Reload the page later to see it." : ""}
+      </p>
       <ConfirmDialog
         open={confirm === "replace"}
         onOpenChange={(o) => !o && setConfirm(null)}
