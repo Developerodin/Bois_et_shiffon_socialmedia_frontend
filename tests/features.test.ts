@@ -9,6 +9,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("WEB_FEATURES", "");
   vi.stubEnv("WEB_FEATURE_WORKSPACES", "");
+  // multi-account is on by default; off here so the other tests see only what they set.
+  vi.stubEnv("WEB_FEATURES_OFF", "multi-account");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -29,6 +31,13 @@ describe("featureOn", () => {
     expect(featureOn("inbox", "w1")).toBe(true);
     expect(featureOn("inbox", "w2")).toBe(false);
     expect(featureOn("inbox", null)).toBe(false);
+  });
+
+  it("multi-account is on by default, off only through WEB_FEATURES_OFF", () => {
+    expect(featureOn("multi-account", "w1")).toBe(false);
+    vi.stubEnv("WEB_FEATURES_OFF", "");
+    expect(featureOn("multi-account", null)).toBe(true);
+    expect(featuresOn("w1")).toEqual(["multi-account"]);
   });
 });
 
