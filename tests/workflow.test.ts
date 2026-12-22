@@ -5,7 +5,8 @@ import { agentsPlan, brandDayFromNow, defaultKept, destinationsFor, plannableIde
 import type { WorkflowStageView, WorkflowView } from "@/shared";
 // Apart from the list above, so branches adding to that list merge cleanly.
 import { presetIdeaIds } from "@/lib/workflow";
-import { accountChoices, firstAccountPost, noProductNote, planPostChange } from "@/lib/workflow";
+import { accountChoices, draftOnlyBlocked, firstAccountPost, noProductNote, planPostChange } from "@/lib/workflow";
+import type { WorkflowPostView } from "@/shared";
 
 const conn = (id: string, provider: Connection["provider"], status: Connection["status"] = "ACTIVE", displayName = id): Connection =>
   ({ id, provider, status, displayName, lastError: null, tokenExpiresAt: null, connectedAt: "2026-11-01T00:00:00Z" }) as Connection;
@@ -315,6 +316,23 @@ describe("editing a planned post", () => {
     expect(firstAccountPost(input, "INSTAGRAM_REEL")).toBe(false);
     expect(firstAccountPost({ targets: [{ channel: "LINKEDIN_POST", connectionId: null, draftOnly: false }] }, "LINKEDIN_POST")).toBe(false);
     expect(firstAccountPost({ targets: [{ channel: "INSTAGRAM_POST", connectionId: null }] }, "INSTAGRAM_POST")).toBe(false);
+  });
+
+  it("keeps a post on its account while another account has its idea's post on that network", () => {
+    const at = (id: string, connectionId: string | null, over: Partial<WorkflowPostView> = {}): WorkflowPostView =>
+      ({ id, title: "Care for oak", channel: "FACEBOOK_POST", status: "PLANNED", scheduledFor: null, connectionId, ideaTitle: "Oak care", productIds: [], brief: null, ...over });
+    const a = at("a", "p1");
+    expect(draftOnlyBlocked(a, [a, at("b", "p2")])).toBe(true);
+    expect(draftOnlyBlocked(a, [a])).toBe(false);
+    expect(draftOnlyBlocked(a, [a, at("b", null)])).toBe(false);
+    expect(draftOnlyBlocked(a, [a, at("b", "p2", { ideaTitle: "Walnut" })])).toBe(false);
+    expect(draftOnlyBlocked(a, [a, at("b", "p2", { channel: "INSTAGRAM_POST" })])).toBe(false);
+    // Already draft only: nothing to keep it from.
+    expect(draftOnlyBlocked(at("a", null), [at("b", "p2")])).toBe(false);
+    // No idea: a campaign post's copies share its title.
+    const c = at("c", "p1", { ideaTitle: null, title: "One" });
+    expect(draftOnlyBlocked(c, [at("d", "p2", { ideaTitle: null, title: "One" })])).toBe(true);
+    expect(draftOnlyBlocked(c, [at("d", "p2", { ideaTitle: null, title: "Two" })])).toBe(false);
   });
 
   it("says what a post with no product becomes", () => {

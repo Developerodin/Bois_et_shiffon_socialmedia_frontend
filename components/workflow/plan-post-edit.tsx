@@ -9,7 +9,7 @@ import { useFeatureOn } from "@/components/shell/features";
 import { Button } from "@/components/ui/button";
 import { editPlannedPost } from "@/components/workflow/api";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
-import { accountChoices, FIRST_ACCOUNT, firstAccountPost, noProductNote, planPostChange } from "@/lib/workflow";
+import { accountChoices, draftOnlyBlocked, FIRST_ACCOUNT, firstAccountPost, noProductNote, planPostChange } from "@/lib/workflow";
 import { MAX_IDEA_PRODUCTS, type WorkflowPostView, type WorkflowProductView, type WorkflowView } from "@/shared";
 
 /**
@@ -112,6 +112,7 @@ function PlanPostEditor({ post, edit, busy, onSave, onClose }: {
   const [picked, setPicked] = useState<PickedProduct[]>(() => post.productIds.flatMap((id) => { const p = edit.products.get(id); return p ? [asPicked(p)] : []; }));
   const choices = accountChoices(edit.conns ?? null, post.channel, post.connectionId, edit.w.input.targets, useFeatureOn("multi-account"));
   const [account, setAccount] = useState<string>(post.connectionId ?? "");
+  const keepAccount = draftOnlyBlocked(post, edit.w.review?.posts ?? []);
   // The account goes only when it could be chosen here (the role reads connections and the channel has accounts).
   const change = planPostChange(post, picked.map((p) => p.id), choices ? account || null : undefined);
   const chosen = (edit.w.input.productIds ?? []).flatMap((id) => { const p = edit.products.get(id); return p ? [p] : []; });
@@ -152,8 +153,9 @@ function PlanPostEditor({ post, edit, busy, onSave, onClose }: {
           <select value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 rounded-control border border-control bg-background px-2 text-sm pointer-coarse:h-11">
             {choices.map((c) => <option key={c.id} value={c.id} disabled={!c.usable}>{c.label}</option>)}
             {/* With no account the post stays a draft, unless its channel's target goes out from the first active account
-                (firstAccountPost: draft only is per target, so this post can't be made draft only on its own there). */}
-            <option value="">{firstAccountPost(edit.w.input, post.channel) ? FIRST_ACCOUNT : "Draft only: nothing publishes it on its own"}</option>
+                (firstAccountPost: draft only is per target, so this post can't be made draft only on its own there). Off while
+                another account has this idea's post on this network (draftOnlyBlocked): the server refuses that pair. */}
+            <option value="" disabled={keepAccount}>{firstAccountPost(edit.w.input, post.channel) ? FIRST_ACCOUNT : keepAccount ? "Draft only: not while another account has this idea's post" : "Draft only: nothing publishes it on its own"}</option>
           </select>
         ) : (
           <span className="text-xs text-muted-foreground">

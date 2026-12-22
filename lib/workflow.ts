@@ -2,7 +2,7 @@ import type { Connection } from "@/components/settings/api";
 import { PLAN_CHANNELS, preselectedChannels, type PlanChannelKey } from "@/lib/agent-workflow";
 import { CHANNEL_PROVIDER, handNow } from "@/lib/social-channels";
 import { addDays, zoneDay } from "@/lib/zoned-time";
-import { autoPublishNeedsAccount, CHANNEL_SPEC, MAX_WORKFLOW_START_DAYS, MAX_WORKFLOW_TARGETS, STAGE_WAITING_STATUSES, type SpecChannel, type WorkflowGate, type WorkflowSource, type WorkflowStage, type WorkflowStageView, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
+import { autoPublishNeedsAccount, CHANNEL_SPEC, MAX_WORKFLOW_START_DAYS, MAX_WORKFLOW_TARGETS, STAGE_WAITING_STATUSES, type SpecChannel, type WorkflowGate, type WorkflowPostView, type WorkflowSource, type WorkflowStage, type WorkflowStageView, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
  * "Create with agents" (content workflows, server/content/workflow.ts): the pure parts of the wizard and of the
@@ -330,6 +330,15 @@ export function planPostChange(post: { productIds: readonly string[]; connection
   if (connectionId !== undefined && connectionId !== post.connectionId) out.connectionId = connectionId;
   return Object.keys(out).length ? out : null;
 }
+
+/**
+ * Whether a planned post on an account is kept from draft only: another post of its idea (with no idea, of its title) on
+ * its channel is on an account, and the server refuses draft only beside it (editPlannedPost). ponytail: matched by the
+ * names the review shows, so two ideas with one title count as one and the choice is off where the server would allow
+ * it; the review has no idea id.
+ */
+export const draftOnlyBlocked = (post: WorkflowPostView, posts: readonly WorkflowPostView[]) =>
+  !!post.connectionId && posts.some((p) => p.id !== post.id && p.channel === post.channel && !!p.connectionId && (post.ideaTitle ? p.ideaTitle === post.ideaTitle : !p.ideaTitle && p.title === post.title));
 
 /**
  * Whether a workflow post with no account goes out from the brand's first active account rather than staying a draft:
