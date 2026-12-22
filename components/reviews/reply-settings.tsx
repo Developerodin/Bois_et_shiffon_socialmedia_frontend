@@ -13,24 +13,6 @@ import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { brandApi } from "@/lib/data-api";
 import { replyApi, SETTINGS_LIMITS, type ReplyMode, type ReplySettings, type ReplySettingsChange } from "@/lib/google-business";
 
-/**
- * DRAFT consent wording for the owner to approve (plan choice 18), English and French. Not approved yet: the panel says
- * so. The server records consent against its own CONSENT_TEXT version (server/google/review-reply-settings.ts); once the
- * owner approves this wording it goes into CONSENT_TEXT there, and CONSENT_APPROVED here turns true.
- */
-export const CONSENT_DRAFT = {
-  en:
-    "We agree that the app may post replies to our Google reviews without a person approving each one. The replies are " +
-    "written by AI, only for reviews with the star ratings chosen above, and only after the hold time, during which " +
-    "anyone on our team can stop them. We can turn this off at any time.",
-  fr:
-    "Nous acceptons que l'application publie des réponses à nos avis Google sans qu'une personne valide chacune d'elles. " +
-    "Les réponses sont rédigées par une IA, uniquement pour les avis ayant le nombre d'étoiles choisi ci-dessus, et " +
-    "seulement après le délai d'attente, pendant lequel toute personne de notre équipe peut les arrêter. Nous pouvons " +
-    "désactiver cette option à tout moment.",
-} as const;
-export const CONSENT_APPROVED = false;
-
 const MODES: readonly { value: ReplyMode; label: string }[] = [
   { value: "OFF", label: "Off" },
   { value: "APPROVAL", label: "Approve each reply" },
@@ -175,9 +157,9 @@ function SettingsForm({ w, b, settings: s, canEdit, zones, onSaved, onReload }: 
         {f.mode === "AUTO" || s.consent.at ? (
           <section aria-labelledby={consentId} className="flex flex-col gap-2 rounded-lg bg-muted/50 px-4 py-3 text-sm">
             <h3 id={consentId} className="font-medium">Consent for automatic replies</h3>
-            {!CONSENT_APPROVED ? <p className="text-xs font-medium text-warning-ink">Draft wording: not yet approved by the owner.</p> : null}
-            <p lang="en" className="whitespace-pre-wrap">{CONSENT_DRAFT.en}</p>
-            <p lang="fr" className="whitespace-pre-wrap text-muted-foreground">{CONSENT_DRAFT.fr}</p>
+            {!s.consentText.approved ? <p className="text-xs font-medium text-warning-ink">Draft wording: not yet approved by the owner.</p> : null}
+            {/* The server's text, in the brand's language: the one its consent record names (consentText.version). */}
+            <p lang={s.consentText.language} className="whitespace-pre-wrap">{s.consentText.text}</p>
             {s.consent.valid && s.consent.at ? (
               <p className="text-xs text-muted-foreground">Given by {s.consent.by?.name ?? "a former member"} on {formatDate(s.consent.at, zones)}.</p>
             ) : consentAgain ? (

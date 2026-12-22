@@ -89,6 +89,25 @@ export function reviewAlertText(n: NotificationDto): string {
   return r.changed ? `A Google review is now ${r.rating === 1 ? "1 star" : `${r.rating} stars`}` : `New ${r.rating}-star Google review`;
 }
 
+/**
+ * Review replies in words, counts only (the day's count the server stored): "3 review replies waiting for approval",
+ * "1 review reply has a problem", "2 review replies couldn't be drafted". No review or reply text is sent.
+ */
+export function reviewReplyText(n: NotificationDto): string {
+  const r = n.reviewReply;
+  if (!r) return "Review replies need attention";
+  switch (r.event) {
+    case "drafts":
+      return `${plural(r.count, "review reply", "review replies")} waiting for approval`;
+    case "problems":
+      return plural(r.count, "review reply has a problem", "review replies have problems");
+    case "ai_failed":
+      return `${plural(r.count, "review reply", "review replies")} couldn't be drafted`;
+    default:
+      return "Review replies need attention";
+  }
+}
+
 /** The providers whose accounts can fail, as Connections names them. */
 const ACCOUNT_NAME: Readonly<Record<string, string>> = {
   ...PROVIDER_NAME, META_ADS: "Meta Ads", GOOGLE: "Google", GOOGLE_ADS: "Google Ads", GOOGLE_BUSINESS: "Google Business Profile", SHOPIFY: "Shopify", REDDIT: "Reddit",
@@ -144,6 +163,8 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
         return `${c} channels need connecting for planned posts`;
       case "REVIEW_ALERT":
         return `${c} low-rated Google reviews`;
+      case "REVIEW_REPLY":
+        return `${c} review reply updates`;
       default:
         return `${c} task updates`;
     }
@@ -177,6 +198,8 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
       return disconnectedText(n);
     case "REVIEW_ALERT":
       return reviewAlertText(n);
+    case "REVIEW_REPLY":
+      return reviewReplyText(n);
     case "ACCOUNT_PROBLEM":
       return accountProblemText(n).title;
     default:
@@ -289,7 +312,7 @@ export function NotificationItem({ n, now, zones, action, onOpen, pile }: Notifi
 
 /** What a notice is about: one pile each within a day. A kind not named here goes under Tasks. */
 const PILE: Readonly<Record<string, string>> = {
-  AD_ALERT: "Ads alerts", SEO_ALERT: "Search traffic alerts", WORKFLOW: "Workflows", POST_DATE: "Posts", PUBLISH_PROBLEM: "Posts", CHANNEL_DISCONNECTED: "Channels", REVIEW_ALERT: "Reviews", ACCOUNT_PROBLEM: "Connections",
+  AD_ALERT: "Ads alerts", SEO_ALERT: "Search traffic alerts", WORKFLOW: "Workflows", POST_DATE: "Posts", PUBLISH_PROBLEM: "Posts", CHANNEL_DISCONNECTED: "Channels", REVIEW_ALERT: "Reviews", REVIEW_REPLY: "Reviews", ACCOUNT_PROBLEM: "Connections",
 };
 export const pileOf = (n: Pick<NotificationDto, "kind">) => PILE[n.kind] ?? "Tasks";
 

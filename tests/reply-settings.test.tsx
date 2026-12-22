@@ -19,14 +19,14 @@ vi.mock("@/components/settings/api", async (orig) => {
 });
 vi.mock("@/components/shell/brand-zone", () => ({ useBrandTimes: () => ({ zones: { brand: "UTC", viewer: "UTC" } }) }));
 
-import { CONSENT_DRAFT, ReplySettingsPanel, settingsChange } from "@/components/reviews/reply-settings";
+import { ReplySettingsPanel, settingsChange } from "@/components/reviews/reply-settings";
 import { ApiError } from "@/components/settings/api";
 import type { ReplySettings } from "@/lib/google-business";
 
 const S = "/api/v1/workspaces/w/brands/b/google/review-replies/settings";
 const settings = (over: Partial<ReplySettings> = {}): ReplySettings => ({
   mode: "OFF", effectiveMode: "OFF", autoStars: [4, 5], ratingOnly: true, signature: null, holdMinutes: 60, dailyCap: 10, since: null, version: 0,
-  consent: { valid: false, at: null, version: null, by: null }, consentText: { version: 1, text: "server text" }, ...over,
+  consent: { valid: false, at: null, version: null, by: null }, consentText: { version: 1, text: "server text", language: "en", approved: false }, ...over,
 });
 const form = { mode: "OFF" as const, stars: [4, 5], ratingOnly: true, signature: "", hold: "60", cap: "10", agree: false };
 
@@ -69,8 +69,7 @@ describe("the Reply settings panel", () => {
     api.answers[`PUT ${S}`] = () => ({ settings: settings({ mode: "AUTO", effectiveMode: "AUTO", version: 1, consent: { valid: true, at: "2026-12-22T10:00:00Z", version: 1, by: { id: "u", name: "Prakhar" } } }) });
     const view = panel();
     fireEvent.click(await view.findByLabelText("Automatic"));
-    expect(view.getByText(CONSENT_DRAFT.en)).toBeTruthy();
-    expect(view.getByText(CONSENT_DRAFT.fr)).toBeTruthy();
+    expect(view.getByText("server text")).toBeTruthy();
     expect(view.getByText(/Draft wording: not yet approved/)).toBeTruthy();
     const save = view.getByRole("button", { name: "Save reply settings" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
@@ -106,6 +105,16 @@ describe("the Reply settings panel", () => {
     expect(alert.textContent).toContain("These settings changed. Refresh and try again.");
     fireEvent.click(within(alert).getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(api.calls.filter((c) => c.method === "GET")).toHaveLength(2));
+  });
+
+  it("shows only the server's approved text, in the brand's language, with no draft line", async () => {
+    const fr = "Nous acceptons que l'application publie des réponses à nos avis Google.";
+    api.answers[`GET ${S}`] = { settings: settings({ mode: "AUTO", effectiveMode: "APPROVAL", consentText: { version: 2, text: fr, language: "fr", approved: true } }) };
+    const view = panel();
+    const text = await view.findByText(fr);
+    expect(text.getAttribute("lang")).toBe("fr");
+    expect(view.queryByText(/Draft wording/)).toBeNull();
+    expect(view.queryByText(/We agree that the app may post replies/)).toBeNull();
   });
 
   it("is read-only without workspace.manage", async () => {

@@ -29,6 +29,8 @@ const EMPTY: Record<ReplyGroup, string> = {
 
 /** The line saying the 409: the row moved on (another person, or a job) since this list was read. */
 export const CHANGED = "This reply changed. Refresh.";
+/** The server's 409 while replies are off (review-reply-queue.ts): a fresh read can't help, so no Refresh. */
+export const REPLIES_OFF = "Review replies are off. Turn them on in Reply settings first.";
 
 const isRejected = (r: Pick<ReplyRow, "reason">) => r.reason === "rejected" || !!r.reason?.startsWith("rejected:");
 
@@ -152,8 +154,11 @@ export function ReplyRowCard({ w, b, row, zones, canAct, onDone }: { w: string; 
   const bytes = replyBytes(text);
   const over = bytes > REPLY_MAX_BYTES;
 
-  // The server's 409 says which: "This reply changed. Refresh." or "Google rejected this reply. Edit it…".
-  const fail = (e: unknown) => setError({ text: errorMessage(e, CHANGED), changed: e instanceof ApiError && e.status === 409 });
+  // The server's 409 says which: "This reply changed. Refresh.", "Google rejected this reply. Edit it…" or replies are off.
+  const fail = (e: unknown) => {
+    const text = errorMessage(e, CHANGED);
+    setError({ text, changed: e instanceof ApiError && e.status === 409 && text !== REPLIES_OFF });
+  };
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     setError(null);

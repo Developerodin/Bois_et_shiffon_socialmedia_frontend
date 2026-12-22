@@ -155,7 +155,8 @@ export type ReplySettings = {
   /** Sent back with every change; 0 before the first save. */
   version: number;
   consent: { valid: boolean; at: string | null; version: number | null; by: { id: string; name: string | null } | null };
-  consentText: { version: number; text: string };
+  /** The text consent is given to, from the server in the brand's language (French or English). */
+  consentText: { version: number; text: string; language: "en" | "fr"; approved: boolean };
 };
 
 /** PUT review-replies/settings (workspace.manage): only the fields that changed, plus `version`. */
