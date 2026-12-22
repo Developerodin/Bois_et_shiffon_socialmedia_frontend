@@ -79,6 +79,16 @@ export function disconnectedText(n: NotificationDto): string {
   return `${d.count === 1 ? "1 planned post" : `${d.count} planned posts`} on ${name} can't go out: ${name} isn't connected`;
 }
 
+/**
+ * A low Google review in words, true whether an edit or a reply moved it: "New 1-star Google review", "A Google review
+ * is now 2 stars". Google's id and stars only; no name or text is sent.
+ */
+export function reviewAlertText(n: NotificationDto): string {
+  const r = n.review;
+  if (!r) return "A low-rated Google review";
+  return r.changed ? `A Google review is now ${r.rating === 1 ? "1 star" : `${r.rating} stars`}` : `New ${r.rating}-star Google review`;
+}
+
 /** The providers whose accounts can fail, as Connections names them. */
 const ACCOUNT_NAME: Readonly<Record<string, string>> = {
   ...PROVIDER_NAME, META_ADS: "Meta Ads", GOOGLE: "Google", GOOGLE_ADS: "Google Ads", GOOGLE_BUSINESS: "Google Business Profile", SHOPIFY: "Shopify", REDDIT: "Reddit",
@@ -132,6 +142,8 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
         return `${c} approved posts couldn't be scheduled automatically`;
       case "CHANNEL_DISCONNECTED":
         return `${c} channels need connecting for planned posts`;
+      case "REVIEW_ALERT":
+        return `${c} low-rated Google reviews`;
       default:
         return `${c} task updates`;
     }
@@ -163,6 +175,8 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
       return n.publishProblem?.message ? `Auto-publish couldn't schedule this post: ${n.publishProblem.message.replace(/\.?$/, ".")}` : "Auto-publish couldn't schedule an approved post.";
     case "CHANNEL_DISCONNECTED":
       return disconnectedText(n);
+    case "REVIEW_ALERT":
+      return reviewAlertText(n);
     case "ACCOUNT_PROBLEM":
       return accountProblemText(n).title;
     default:
@@ -275,7 +289,7 @@ export function NotificationItem({ n, now, zones, action, onOpen, pile }: Notifi
 
 /** What a notice is about: one pile each within a day. A kind not named here goes under Tasks. */
 const PILE: Readonly<Record<string, string>> = {
-  AD_ALERT: "Ads alerts", SEO_ALERT: "Search traffic alerts", WORKFLOW: "Workflows", POST_DATE: "Posts", PUBLISH_PROBLEM: "Posts", CHANNEL_DISCONNECTED: "Channels", ACCOUNT_PROBLEM: "Connections",
+  AD_ALERT: "Ads alerts", SEO_ALERT: "Search traffic alerts", WORKFLOW: "Workflows", POST_DATE: "Posts", PUBLISH_PROBLEM: "Posts", CHANNEL_DISCONNECTED: "Channels", REVIEW_ALERT: "Reviews", ACCOUNT_PROBLEM: "Connections",
 };
 export const pileOf = (n: Pick<NotificationDto, "kind">) => PILE[n.kind] ?? "Tasks";
 

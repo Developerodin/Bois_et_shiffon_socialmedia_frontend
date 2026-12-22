@@ -45,5 +45,5 @@ it("one notice is no pile", () => {
 });
 
 it("piles by what a notice is about", () => {
-  expect(["TASK_OVERDUE", "REVIEW_REQUESTED", "AD_ALERT", "PUBLISH_PROBLEM", "POST_DATE", "SOMETHING_NEW"].map((kind) => pileOf({ kind } as never))).toEqual(["Tasks", "Tasks", "Ads alerts", "Posts", "Posts", "Tasks"]);
+  expect(["TASK_OVERDUE", "REVIEW_REQUESTED", "AD_ALERT", "PUBLISH_PROBLEM", "POST_DATE", "REVIEW_ALERT", "SOMETHING_NEW"].map((kind) => pileOf({ kind } as never))).toEqual(["Tasks", "Tasks", "Ads alerts", "Posts", "Posts", "Reviews", "Tasks"]);
 });

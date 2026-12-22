@@ -44,14 +44,19 @@ export function BellBadge({ count }: { count: number }) {
 /**
  * Where a notice opens, or null when it has nowhere to go: an ads alert (one or a group) opens the Ads tab; a search
  * traffic alert opens its page's URL history (the server-built `seoUrl`), or the Search tab for a group or the whole
- * site, only with the `data` flag (`opts.data`; else nowhere); a task group the list it is about; a single task notice
- * its task (the caller places it in this page's peek when it can).
+ * site, only with the `data` flag (`opts.data`; else nowhere); a low Google review its review on /reviews, only with
+ * the `reviews` flag (`opts.reviews`); a task group the list it is about; a single task notice its task (the caller
+ * places it in this page's peek when it can).
  */
-export function notificationTarget(n: NotificationDto, opts: { data?: boolean } = {}): string | null {
+export function notificationTarget(n: NotificationDto, opts: { data?: boolean; reviews?: boolean } = {}): string | null {
   // The server's action (notificationMeta): a workflow opens on the calendar, an ads alert the Ads tab, a task or list.
-  if (n.kind === "SEO_ALERT" && !opts.data) return null;
+  if (!flagged(n, opts)) return null;
   return actionOf(n)?.href ?? null;
 }
+
+/** False when the notice's page is behind a web flag that is off: a SEO alert (`data`), a low review (`reviews`). */
+const flagged = (n: Pick<NotificationDto, "kind">, opts: { data?: boolean; reviews?: boolean }) =>
+  !((n.kind === "SEO_ALERT" && !opts.data) || (n.kind === "REVIEW_ALERT" && !opts.reviews));
 
 /** The server's action, or the same mapping here when a server deployed before it sends none (deploy skew). */
 export const actionOf = (n: NotificationDto) => (n.action !== undefined ? n.action : notificationMeta(n).action);
@@ -100,7 +105,7 @@ function moveFocus(e: KeyboardEvent<HTMLElement>) {
  * work) when it belongs to another one.
  * ponytail: a page is 20 read notices plus the unread groups; "Show older" pages on, nothing stays past a close.
  */
-export function NotificationBell({ workspaceId, brandId, dataOn = false }: { workspaceId: string; brandId: string | null; dataOn?: boolean }) {
+export function NotificationBell({ workspaceId, brandId, dataOn = false, reviewsOn = false }: { workspaceId: string; brandId: string | null; dataOn?: boolean; reviewsOn?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const narrow = useMediaQuery(NARROW);
@@ -248,7 +253,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
       }, () => undefined);
       setList((l) => l?.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)) ?? l);
     }
-    const target = notificationTarget(n, { data: dataOn });
+    const target = notificationTarget(n, { data: dataOn, reviews: reviewsOn });
     if (!target) return;
     if (n.brandId !== brandId) {
       // Another business: the same guard the business switcher uses, then its /tasks page opens the task or list.
@@ -424,7 +429,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false }: { wor
                               unread={items.reduce((sum, n) => sum + (n.readAt ? 0 : noticesIn(n)), 0)}
                               now={now}
                               zones={zones}
-                              actionFor={(n) => (n.kind === "SEO_ALERT" && !dataOn ? null : actionOf(n))}
+                              actionFor={(n) => (flagged(n, { data: dataOn, reviews: reviewsOn }) ? actionOf(n) : null)}
                               onOpen={(x) => void openOne(x)}
                             />
                           </li>

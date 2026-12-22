@@ -50,6 +50,19 @@ describe("notification bell", () => {
     expect(dto(n).action).toEqual({ label: "Open channels", href: "/social" });
   });
 
+  it("a low Google review: new or changed, stars only; opens its review on /reviews, only with the reviews flag", () => {
+    const n = { id: "n4", kind: "REVIEW_ALERT", count: 1, brandId: "b1", taskId: null, taskTitle: null, actor: null, alert: null, workflow: null, readAt: null, createdAt: "2026-12-22T10:00:00.000Z", review: { reviewId: "AbC/1", rating: 1, changed: false } };
+    expect(notificationText(dto(n))).toBe("New 1-star Google review");
+    expect(notificationText(dto({ ...n, review: { reviewId: "r", rating: 2, changed: true } }))).toBe("A Google review is now 2 stars");
+    expect(notificationText(dto({ ...n, review: { reviewId: "r", rating: 1, changed: true } }))).toBe("A Google review is now 1 star");
+    expect(notificationText(dto({ ...n, review: null }))).toBe("A low-rated Google review");
+    expect(notificationText(dto({ ...n, count: 3 }))).toBe("3 low-rated Google reviews");
+    expect(dto(n)).toMatchObject({ category: "action", action: { label: "Open review", href: "/reviews?review=AbC%2F1" } });
+    expect(notificationTarget(dto(n))).toBeNull();
+    expect(notificationTarget(dto(n), { reviews: true })).toBe("/reviews?review=AbC%2F1");
+    expect(notificationTarget(dto({ ...n, count: 2 }), { reviews: true })).toBe("/reviews");
+  });
+
   const alert = { id: "n2", kind: "AD_ALERT", count: 1, brandId: "b2", taskId: null, taskTitle: null, actor: null, workflow: null, readAt: null, createdAt: "2026-11-23T10:00:00.000Z" };
 
   it("an ads alert reads as its server text, as text: markup stays literal", () => {
