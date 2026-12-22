@@ -88,7 +88,10 @@ export const businessApi = {
   reply: (w: string, b: string, reviewId: string, comment: string) =>
     request<{ reply: GoogleReply }>(`${brandApi(w, b)}/google/reviews/${encodeURIComponent(reviewId)}/reply`, json("PUT", { comment })),
   /** The AI suggestion only (content.create); nothing is sent to Google. */
-  draft: (w: string, b: string, review: Pick<GoogleReview, "comment" | "rating" | "author">) =>
-    // Cut to the draft route's limits (6,000 and 200 characters) so a long review still gets a draft.
-    request<{ draft: string }>(`${brandApi(w, b)}/customers/draft`, json("POST", { kind: "review", text: review.comment.slice(0, 6000), ...(review.rating ? { rating: review.rating } : {}), ...(review.author ? { author: review.author.slice(0, 200) } : {}) })),
+  draft: (w: string, b: string, review: Pick<GoogleReview, "comment" | "rating" | "author">) => {
+    // Cut to the draft route's limits (6,000 and 200 characters) so a long review still gets a draft. The AI gets the
+    // reviewer's first name only (plan §10).
+    const first = review.author?.trim().split(/\s+/)[0].slice(0, 200);
+    return request<{ draft: string }>(`${brandApi(w, b)}/customers/draft`, json("POST", { kind: "review", text: review.comment.slice(0, 6000), ...(review.rating ? { rating: review.rating } : {}), ...(first ? { author: first } : {}) }));
+  },
 };

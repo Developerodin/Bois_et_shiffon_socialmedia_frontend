@@ -96,6 +96,38 @@ describe("the Reviews page", () => {
     later.mockRestore();
   });
 
+  it("keeps the list and a reply being written when a focus read fails", async () => {
+    const view = board();
+    fireEvent.click((await view.findAllByRole("button", { name: "Reply" }))[0]);
+    fireEvent.change(view.getByLabelText(/Your reply/), { target: { value: "half written" } });
+    api.answers[`GET ${B}/google/reviews`] = () => { throw new ApiError(502, "Google didn't answer."); };
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 120_000);
+    fireEvent.focus(window);
+    await waitFor(() => expect(api.calls.filter((c) => c.url === `${B}/google/reviews`)).toHaveLength(2));
+    later.mockRestore();
+    await new Promise((r) => setTimeout(r, 0));
+    expect((view.getByLabelText(/Your reply/) as HTMLTextAreaElement).value).toBe("half written");
+    expect(view.queryByText("Google didn't answer.")).toBeNull();
+  });
+
+  it("keeps a reply posted on an older page after page 1 is read again", async () => {
+    api.answers[`GET ${B}/google/reviews?cursor=tok%201`] = page1({ reviews: [review("r3")], nextCursor: null });
+    api.answers[`PUT ${B}/google/reviews/r3/reply`] = { reply: { comment: "Thanks r3", updatedAt: "2026-12-21T10:00:00Z" } };
+    const view = board();
+    fireEvent.click(await view.findByRole("button", { name: "Load more" }));
+    const card = within((await view.findByText("Words of r3")).closest("article")!);
+    fireEvent.click(card.getByRole("button", { name: "Reply" }));
+    fireEvent.change(card.getByLabelText(/Your reply/), { target: { value: "Thanks r3" } });
+    fireEvent.click(card.getByRole("button", { name: "Post reply" }));
+    await card.findByText("Thanks r3");
+    api.answers[`GET ${B}/google/reviews`] = page1({ reviews: [review("r0"), review("r1")] });
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 120_000);
+    fireEvent.focus(window);
+    await view.findByText("Words of r0");
+    later.mockRestore();
+    expect(card.getByText("Thanks r3")).toBeTruthy();
+  });
+
   it("offers a reload when Google no longer takes the page's token", async () => {
     api.answers[`GET ${B}/google/reviews?cursor=tok%201`] = () => { throw new ApiError(409, "The list changed or Google didn't answer. Reload to see the newest reviews."); };
     const view = board();
@@ -121,7 +153,7 @@ describe("the Reviews page", () => {
     fireEvent.click(card.getByRole("button", { name: "Reply" }));
     fireEvent.click(card.getByRole("button", { name: "Draft with AI" }));
     await waitFor(() => expect((card.getByLabelText(/Your reply/) as HTMLTextAreaElement).value).toBe("Merci beaucoup !"));
-    expect(api.calls.find((c) => c.method === "POST")?.body).toEqual({ kind: "review", text: "Words of r1", rating: 5, author: "Person r1" });
+    expect(api.calls.find((c) => c.method === "POST")?.body).toEqual({ kind: "review", text: "Words of r1", rating: 5, author: "Person" });
     expect(api.calls.some((c) => c.method === "PUT")).toBe(false);
     fireEvent.click(card.getByRole("button", { name: "Post reply" }));
     await card.findByText(/^Waiting for Google/);

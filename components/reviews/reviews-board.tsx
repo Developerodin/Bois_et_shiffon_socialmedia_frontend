@@ -28,8 +28,9 @@ export function mergeReviews(first: readonly GoogleReview[], older: readonly Goo
  */
 export function ReviewsBoard({ w, b, canReply, canDraft, canManage, highlight }: { w: string; b: string; canReply: boolean; canDraft: boolean; canManage: boolean; highlight: string | null }) {
   const fetcher = useCallback(() => businessApi.reviews(w, b), [w, b]);
-  const { state, reload } = useLoad(fetcher);
-  useReloadOnFocus(reload, state, { failures: true });
+  const { state, reload, poll } = useLoad(fetcher);
+  // A quiet read: a failed focus read keeps the list (and any reply being written) on screen instead of the error.
+  useReloadOnFocus(poll, state, { failures: true });
   const { zones } = useBrandTimes(brandApi(w, b));
   const [older, setOlder] = useState<{ reviews: GoogleReview[]; cursor: string | null } | null>(null);
   const [more, setMore] = useState<{ busy: boolean; error: string | null; changed: boolean }>({ busy: false, error: null, changed: false });
@@ -91,7 +92,11 @@ export function ReviewsBoard({ w, b, canReply, canDraft, canManage, highlight }:
         {list.length ? (
           <div className="flex flex-col gap-3">
             {list.map((r) => (
-              <ReviewCard key={r.id} w={w} b={b} review={r} zones={zones} canReply={canReply} canDraft={canDraft} highlighted={r.id === highlight} onReplied={(reply) => setPosted((p) => ({ ...p, [r.id]: reply }))} />
+              <ReviewCard key={r.id} w={w} b={b} review={r} zones={zones} canReply={canReply} canDraft={canDraft} highlighted={r.id === highlight} onReplied={(reply) => {
+                setPosted((p) => ({ ...p, [r.id]: reply }));
+                // Older pages aren't read again on focus: keep the posted reply on them past the next page-1 read.
+                setOlder((o) => o && { ...o, reviews: o.reviews.map((x) => (x.id === r.id ? { ...x, reply } : x)) });
+              }} />
             ))}
           </div>
         ) : (
