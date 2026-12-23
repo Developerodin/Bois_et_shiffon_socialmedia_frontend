@@ -36,18 +36,20 @@ it("keeps saying why while the failed sync waits to be tried again", async () =>
   expect(screen.getByText(/^This Shopify store is frozen/)).toBeTruthy();
 });
 
-it("a good sync takes the failure away at once, before the whole list is read again", async () => {
+it("a good sync takes the failure away at once, before the status is read again", async () => {
   const good: CatalogSync = { at: new Date().toISOString(), source: "SHOPIFY", count: 3, reason: null, error: null };
-  let lists = 0;
+  let statuses = 0;
   board(failed, { running: true });
   const first = fetch;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.endsWith("?status=1")) return new Response(JSON.stringify({ source: "SHOPIFY", catalogSync: good, running: false }), { status: 200, headers: { "content-type": "application/json" } });
-    if (url.endsWith("/products")) { lists++; return new Promise<Response>(() => {}); } // the list, still on its way
+    if (url.endsWith("?status=1")) {
+      if (++statuses > 1) return new Promise<Response>(() => {}); // the board's own read after the sync, still on its way
+      return new Response(JSON.stringify({ source: "SHOPIFY", catalogSync: good, running: false }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     return first(url, init);
   }));
   fireEvent.click(await screen.findByRole("button", { name: "How to fix it" }));
-  await waitFor(() => expect(lists).toBe(1), { timeout: 8000 });
+  await waitFor(() => expect(statuses).toBe(2), { timeout: 8000 });
   expect(screen.queryByText(/^This Shopify store is frozen/)).toBeNull();
   expect(screen.getByText("Synced just now")).toBeTruthy();
   // The window went with it: the focus stays on the page.

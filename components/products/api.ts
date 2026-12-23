@@ -30,8 +30,11 @@ export type Product = {
   updatedAt: string;
 };
 export type FullProduct = Product & { description: string | null };
-/** `running`: a sync is queued or running for the brand. */
-export type CatalogStatus = { source: "WEBSITE" | "SHOPIFY" | "SITE" | null; catalogSync: CatalogSync | null; running: boolean };
+/**
+ * `running`: a sync is queued or running for the brand. `total`: its active products, whatever the table filters; an
+ * older server leaves it out, which says nothing about the catalogue (never read it as 0).
+ */
+export type CatalogStatus = { total?: number; source: "WEBSITE" | "SHOPIFY" | "SITE" | null; catalogSync: CatalogSync | null; running: boolean };
 export type Catalogue = CatalogStatus & { products: Product[] };
 /** The page sizes the server accepts (PRODUCT_PAGE_SIZES). */
 export const PAGE_SIZES = [20, 50, 100] as const;
@@ -51,11 +54,11 @@ export function importForm(file: File, mapping?: (ImportField | null)[]) {
 }
 
 export const productsApi = {
-  /** The whole list: Campaigns' picker needs every product. The table reads `page`. */
+  /** The whole list, for the campaign dialog's picker only. The table reads `page`. */
   list: (w: string, b: string) => request<Catalogue>(base(w, b)),
   page: (w: string, b: string, { page, limit, q, stock }: PageQuery) =>
     request<ProductPage>(`${base(w, b)}?${new URLSearchParams({ page: String(page), limit: String(limit), ...(q ? { q } : {}), ...(stock ? { stock } : {}) })}`),
-  /** The sync status alone: what the board polls while a sync runs. */
+  /** The sync status and the count, without the products: what the board opens with, and polls while a sync runs. */
   status: (w: string, b: string) => request<CatalogStatus>(`${base(w, b)}?status=1`),
   get: (w: string, b: string, id: string) => request<{ product: FullProduct }>(one(w, b, id)),
   create: (w: string, b: string, body: Record<string, unknown>) => request<{ product: FullProduct }>(base(w, b), json("POST", body)),

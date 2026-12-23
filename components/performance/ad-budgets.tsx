@@ -73,22 +73,29 @@ export function BudgetBar({ amount, pacing: p }: { amount: number; pacing: Pacin
  */
 export const budgetShown = (d: AdBudgetsDto, platform: AdBudgetPlatform) => d.platforms?.includes(platform) ?? true;
 
+/** The month's budgets, kept with the month they are for: a new month keeps the last one's until its own arrive (useLoad). */
+export function useAdBudgets(base: string, month: string) {
+  const fetcher = useCallback(() => request<AdBudgetsDto>(`${base}/ads/budgets?month=${month}`).then((budgets) => ({ month, budgets })), [base, month]);
+  return { month, ...useLoad(fetcher) };
+}
+
 /**
- * The month's ad budget of one platform (each has its own tab), with its pacing (GET ads/budgets; ads.read). `canEdit`
+ * The month's ad budget of one platform (each has its own tab), with its pacing (GET ads/budgets; ads.read). `load` is
+ * the tab's own (useAdBudgets), so it starts with the figures instead of after them. `canEdit`
  * (commercial.manage; the server also needs ads.read) shows the form: an amount of 0 removes a budget. Nothing once
  * the server says the platform is switched off (budgetShown): it shows "Loading budgets" until then.
  */
-export function AdBudgets({ base, month, platform, canEdit, spentIn = [] }: { base: string; month: string; platform: AdBudgetPlatform; canEdit: boolean; /** The ad accounts' own currencies. */ spentIn?: string[] }) {
-  const fetcher = useCallback(() => request<AdBudgetsDto>(`${base}/ads/budgets?month=${month}`), [base, month]);
-  const { state, reload } = useLoad(fetcher);
+export function AdBudgets({ base, load, platform, canEdit, spentIn = [] }: { base: string; load: ReturnType<typeof useAdBudgets>; platform: AdBudgetPlatform; canEdit: boolean; /** The ad accounts' own currencies. */ spentIn?: string[] }) {
+  const { state, reload } = load;
+  const month = state.kind === "ready" ? state.data.month : load.month;
 
-  if (state.kind === "ready" && !budgetShown(state.data, platform)) return null;
+  if (state.kind === "ready" && !budgetShown(state.data.budgets, platform)) return null;
   let body: React.ReactNode;
   if (state.kind === "loading") body = <ListSkeleton label="Loading budgets" rows={1} />;
   else if (state.kind === "forbidden") body = <p className="text-sm text-muted-foreground">You can&apos;t see ad budgets.</p>;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
   else {
-    const d = state.data;
+    const d = state.data.budgets;
     const b = d.budgets.find((x) => x.platform === platform);
     body = (
       <div className="flex flex-col gap-3">

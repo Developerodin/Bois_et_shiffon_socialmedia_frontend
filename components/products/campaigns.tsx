@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,9 +9,9 @@ import { PageSection } from "@/components/ui/page-section";
 import { useReveal } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { CAMPAIGNS, CampaignsSkeleton } from "@/components/products/products-skeletons";
-import { campaignsApi, thumbUrl, type Campaign, type CampaignBody, type CampaignKind, type Product } from "@/components/products/api";
+import { campaignsApi, productsApi, thumbUrl, type Campaign, type CampaignBody, type CampaignKind, type Product } from "@/components/products/api";
 import { errorMessage } from "@/components/settings/api";
-import { ConfirmDialog, LoadError, selectClass, useLoad } from "@/components/settings/shared";
+import { ConfirmDialog, ListSkeleton, LoadError, selectClass, useLoad } from "@/components/settings/shared";
 import { saveBrandZone } from "@/components/shell/brand-zone";
 import { ZoneSelect } from "@/components/shell/zone-picker";
 import { TIME_INPUT_PROPS, TIME_PATTERN } from "@/lib/time-input";
@@ -28,8 +28,10 @@ const terms = (c: Pick<Campaign, "discountPercent" | "code">) => [c.discountPerc
  * "Campaigns and offers" on the products page (docs/superpowers/specs/2026-11-05-offers-campaigns-design.md, Web
  * screen): standing priorities, then live and upcoming, then ended in the last 30 days (the route leaves archived and
  * older ones out). Times are wall-clock in the brand timezone. Editing needs commercial.manage (`canManage`).
+ * Always mounted, so its request starts with the page's own; `show` says what the board knows of the catalogue.
+ * `version` moves when the products changed: an open dialog reads its list again.
  */
-export function CampaignsSection({ workspaceId, brandId, products, canManage }: { workspaceId: string; brandId: string; products: Product[]; canManage: boolean }) {
+export function CampaignsSection({ workspaceId, brandId, show, version, canManage }: { workspaceId: string; brandId: string; show: "loading" | "shown" | "hidden"; version: number; canManage: boolean }) {
   const fetcher = useCallback(() => campaignsApi.list(workspaceId, brandId), [workspaceId, brandId]);
   const { state, reload } = useLoad(fetcher);
   const [editing, setEditing] = useState<Campaign | "new" | null>(null);
@@ -37,20 +39,13 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
   const [zoneOpen, setZoneOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // One row per variant group, the representative (first by externalId) being the id posts store.
-  const groups = useMemo(() => {
-    const byKey = new Map<string, Product[]>();
-    for (const p of products) byKey.set(groupKey(p), [...(byKey.get(groupKey(p)) ?? []), p]);
-    return [...byKey.values()].map((g) => [...g].sort(byExternalId)[0]!).map((rep) => ({ id: rep.id, name: productName(rep.title), imageUrl: rep.imageUrl })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [products]);
-  const categories = useMemo(() => [...new Set(products.flatMap((p) => (p.category ? [p.category] : [])))].sort(), [products]);
-
   const held = (c: Campaign, verb: string) =>
     setNotice(c.affectedPosts.length ? `${c.name} ${verb}. ${plural(c.affectedPosts.length, "post")} use it; if their offer changed, they're held until rewritten.` : `${c.name} ${verb}.`);
 
-  const reveal = useReveal(state.kind === "loading");
-  if (state.kind === "loading") return <CampaignsSkeleton canManage={canManage} />;
-  if (state.kind === "forbidden") return null;
+  const loading = show === "loading" || state.kind === "loading";
+  const reveal = useReveal(loading);
+  if (show === "hidden" || state.kind === "forbidden") return null;
+  if (loading) return <CampaignsSkeleton canManage={canManage} />;
   if (state.kind === "error") return <LoadError message={state.message} onRetry={reload} />;
   // null until the brand sets a zone (the first save asks for it); the server reads unset as UTC (brandZoneOf).
   const zoneRead = brandZoneOf(state.data);
@@ -112,8 +107,9 @@ export function CampaignsSection({ workspaceId, brandId, products, canManage }: 
         <CampaignDialog
           campaign={editing === "new" ? null : editing}
           timeZone={timeZone}
-          groups={groups}
-          categories={categories}
+          workspaceId={workspaceId}
+          brandId={brandId}
+          version={version}
           onClose={() => setEditing(null)}
           onSave={async (body, zone) => {
             if (zone) await saveBrandZone(base, zone);
@@ -163,19 +159,38 @@ const split = (wall: string | null | undefined, time: string) => (wall ? [wall.s
 function CampaignDialog({
   campaign,
   timeZone,
-  groups,
-  categories,
+  workspaceId,
+  brandId,
+  version,
   onClose,
   onSave,
 }: {
   campaign: Campaign | null;
   timeZone: string | null;
-  groups: { id: string; name: string; imageUrl?: string | null }[];
-  categories: string[];
+  workspaceId: string;
+  brandId: string;
+  version: number;
   onClose: () => void;
   /** `zone`: set the brand timezone first (the first save). */
   onSave: (body: CampaignBody, zone: string | null) => Promise<void>;
 }) {
+  // Every product, read as the dialog opens: nothing else on the page needs the whole list.
+  const fetcher = useCallback(() => productsApi.list(workspaceId, brandId), [workspaceId, brandId]);
+  const { state: list, reload, poll } = useLoad(fetcher);
+  const seenVersion = useRef(version);
+  useEffect(() => {
+    if (seenVersion.current === version) return;
+    seenVersion.current = version;
+    poll();
+  }, [version, poll]);
+  const products = list.kind === "ready" ? list.data.products : null;
+  // One row per variant group, the representative (first by externalId) being the id posts store.
+  const groups = useMemo(() => {
+    const byKey = new Map<string, Product[]>();
+    for (const p of products ?? []) byKey.set(groupKey(p), [...(byKey.get(groupKey(p)) ?? []), p]);
+    return [...byKey.values()].map((g) => [...g].sort(byExternalId)[0]!).map((rep) => ({ id: rep.id, name: productName(rep.title), imageUrl: rep.imageUrl })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [products]);
+  const categories = useMemo(() => [...new Set((products ?? []).flatMap((p) => (p.category ? [p.category] : [])))].sort(), [products]);
   const [kind, setKind] = useState<CampaignKind>(campaign?.kind ?? "offer");
   const [name, setName] = useState(campaign?.name ?? "");
   const [[startDate, startTime], setStart] = useState(() => split(campaign?.starts, "00:00"));
@@ -312,11 +327,19 @@ function CampaignDialog({
                 ))}
               </div>
             ) : null}
-            {rows.length > 8 ? (
+            {products && rows.length > 8 ? (
               <Input type="search" aria-label="Search products" placeholder="Search products" value={search} onChange={(e) => setSearch(e.target.value)} />
             ) : null}
             <div className="max-h-48 overflow-y-auto rounded-lg border border-border p-2">
-              {shown.length ? (
+              {list.kind === "loading" ? (
+                <ListSkeleton label="Loading products" rowClass="h-9 rounded-md" />
+              ) : !products ? (
+                // Not LoadError: its button has no type, so in this form it would save the campaign.
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <p>{list.kind === "error" ? list.message : "You can't see this business's products."}</p>
+                  <Button type="button" variant="outline" size="sm" onClick={reload}>Try again</Button>
+                </div>
+              ) : shown.length ? (
                 shown.map((p) => (
                   <label key={p.id} className="flex min-h-9 items-center gap-2 text-sm">
                     <input type="checkbox" checked={productIds.includes(p.id)} onChange={() => setProductIds((l) => toggle(l, p.id))} className="size-4 shrink-0 accent-primary" />
@@ -338,7 +361,8 @@ function CampaignDialog({
           <p aria-live="polite" className="text-sm text-destructive empty:hidden">{error}</p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
+            {/* A new campaign with nothing ticked covers the whole catalogue: not before the products to tick are shown. */}
+            <Button type="submit" disabled={busy || (!campaign && !products)}>{busy ? "Saving…" : "Save"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
