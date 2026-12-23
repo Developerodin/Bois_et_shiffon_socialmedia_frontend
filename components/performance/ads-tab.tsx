@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Megaphone } from "lucide-react";
 import { request, settingsApi } from "@/components/settings/api";
 import { ListSkeleton, LoadError, useLoad } from "@/components/settings/shared";
@@ -142,6 +142,48 @@ export function AdsTiles({ sets, platform }: { sets: TileSet[]; platform: AdBudg
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const dayLabel = (d: string) => DAY.format(new Date(`${d}T00:00:00Z`));
 
+/** The accounts a live read is for: another account, or the same one reconnected, changes it. */
+const accountsOf = (sources: DataSourceDto[]) => sources.map((s) => `${s.id}${s.disconnected ? "-" : ""}`).join();
+/** The accounts' last synced day. */
+const lastSynced = (sources: DataSourceDto[]) => sources.map((s) => s.syncedThrough).filter((d): d is string => !!d).sort().at(-1) ?? null;
+
+/** An early answer older than this isn't used: the figures failed or took too long, so the section asks for itself. */
+const EARLY_FRESH_MS = 60_000;
+
+/**
+ * Meta's two live reads (reach, breakdown), started with the figures instead of after them. The sections that show
+ * them mount once the figures are in and stay the owners of their loads: each asks through the returned `read`, which
+ * hands over the answer already on its way for that address, once, and otherwise requests it. So the figures never wait
+ * for Meta, and a refusal shows in its section only. `shown`: the range of the figures on screen, whose sections have
+ * asked already. `about`: what an answer depends on besides its address; when it changes, unused answers are dropped.
+ * Ceiling: a range left before its figures arrive has spent its two reads (the server keeps them 15 minutes).
+ */
+function useEarlyReads(base: string, { from, to }: DateRange, on: boolean, shown: DateRange | null, about: string) {
+  const started = useRef(new Map<string, { at: number; answer: Promise<unknown> }>());
+  const latest = useRef(shown);
+  // A layout effect: before the sections' own effects, which would otherwise pick up the old account's answer.
+  useLayoutEffect(() => started.current.clear(), [about]);
+  useEffect(() => {
+    latest.current = shown;
+  });
+  useEffect(() => {
+    if (!on || (latest.current?.from === from && latest.current.to === to)) return;
+    for (const part of ["reach", "breakdown"]) {
+      const url = `${base}/ads/${part}?${rangeQuery(from, to)}`;
+      const held = started.current.get(url);
+      if (held && Date.now() - held.at < EARLY_FRESH_MS) continue;
+      const answer = request<unknown>(url);
+      answer.catch(() => undefined); // its section says so, if it is shown
+      started.current.set(url, { at: Date.now(), answer });
+    }
+  }, [base, from, to, on]);
+  return useCallback(<T,>(url: string): Promise<T> => {
+    const held = started.current.get(url);
+    started.current.delete(url);
+    return held && Date.now() - held.at < EARLY_FRESH_MS ? (held.answer as Promise<T>) : request<T>(url);
+  }, []);
+}
+
 export function AdsTab({ workspaceId, brandId, platform, range: days, sources: all, canManage, canSetBudgets, onSourceChanged, onFirstDay }: { workspaceId: string; brandId: string; platform: AdBudgetPlatform; range: DateRange; sources: DataSourceDto[]; canManage: boolean; canSetBudgets: boolean; onSourceChanged: () => void; /** Hears the first day of the platform's synced history. */ onFirstDay?: (day: string) => void }) {
   const base = brandApi(workspaceId, brandId);
   const { from, to } = days;
@@ -168,6 +210,9 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   const { state: figures, reload: reloadFigures } = useLoad(none ? null : figuresFetcher);
   const { state: list, reload: reloadList } = useLoad(none ? null : campaignsFetcher);
   const budgetLoad = useAdBudgets(base, to.slice(0, 7));
+  // After the loads above, so the figures' requests leave first. Figures that failed drop the early answers: they most likely failed
+  // with them, and the sections shown after a retry would repeat that failure.
+  const read = useEarlyReads(base, days, platform === "META" && !none, figures.kind === "ready" ? figures.data.range : null, `${accountsOf(sources)}|${lastSynced(sources)}|${figures.kind === "error" || list.kind === "error"}`);
   const reload = useCallback(() => {
     reloadFigures();
     reloadList();
@@ -208,7 +253,7 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
     // A range change keeps the last figures until the new ones land: dimmed and marked busy, never the new range's
     // label over the old figures at full ink (M6). Read against the figures' own range.
     const stale = [figures.data.range, list.data.range].some((r) => r.from !== from || r.to !== to) || list.data.filter !== filter;
-    const tab = <AdsTabBody {...{ workspaceId, brandId, platform, sources, canManage, canSetBudgets, budgetLoad, onSourceChanged, filter }} onFilter={setFilter} days={figures.data.range} data={{ ...figures.data, campaigns: list.data.campaigns }} onOpenCampaign={campaignParam.show} />;
+    const tab = <AdsTabBody {...{ workspaceId, brandId, platform, sources, canManage, canSetBudgets, budgetLoad, onSourceChanged, filter, read }} onFilter={setFilter} days={figures.data.range} data={{ ...figures.data, campaigns: list.data.campaigns }} onOpenCampaign={campaignParam.show} />;
     // Always the same wrapper: adding and removing it would mount the tab again, and its live Meta read with it.
     body = <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50", reveal)}>{tab}</div>;
   }
@@ -221,11 +266,12 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   );
 }
 
-function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, canSetBudgets, budgetLoad, onSourceChanged, data, onOpenCampaign, filter, onFilter }: {
+function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, canSetBudgets, budgetLoad, onSourceChanged, data, onOpenCampaign, filter, onFilter, read }: {
   workspaceId: string; brandId: string; platform: AdBudgetPlatform; days: DateRange; sources: DataSourceDto[]; canManage: boolean; canSetBudgets: boolean; budgetLoad: ReturnType<typeof useAdBudgets>; onSourceChanged: () => void;
   filter: AdCampaignFilter; onFilter: (f: AdCampaignFilter) => void;
   data: { summary: AdsSummaryDto; campaigns: AdsCampaignsDto["campaigns"]; days: AdsDaysDto };
   onOpenCampaign: (c: { platform: AdBudgetPlatform; accountId: string; campaignId: string }) => void;
+  read: <T>(url: string) => Promise<T>;
 }) {
   const base = brandApi(workspaceId, brandId);
   const { from, to } = days;
@@ -283,11 +329,11 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
         <>
             <AdsTiles sets={tileSets(summary, platform)} platform={platform} />
             <AdsDaysSection days={daysView} base={base} range={days} platform={platform} />
-            <AdsCampaignTable base={base} platform={platform} range={days} syncedThrough={sources.map((s) => s.syncedThrough).filter((d): d is string => !!d).sort().at(-1) ?? null} campaigns={campaigns} filter={filter} onFilter={onFilter} onOpenCampaign={onOpenCampaign} />
+            <AdsCampaignTable base={base} platform={platform} range={days} syncedThrough={lastSynced(sources)} read={read} campaigns={campaigns} filter={filter} onFilter={onFilter} onOpenCampaign={onOpenCampaign} />
         </>
       )}
       {/* key: another account, or the same one reconnected, asks again instead of keeping the last one's answer or error. */}
-      {platform === "META" ? <AdsBreakdownSections key={sources.map((s) => `${s.id}${s.disconnected ? "-" : ""}`).join()} base={base} range={days} canManage={canManage} said={sources.map(shownCause).find(Boolean)} /> : null}
+      {platform === "META" ? <AdsBreakdownSections key={accountsOf(sources)} base={base} read={read} range={days} canManage={canManage} said={sources.map(shownCause).find(Boolean)} /> : null}
       {budgets}
     </div>
   );

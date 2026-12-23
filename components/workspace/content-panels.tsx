@@ -62,6 +62,7 @@ import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS,
 import { activeFilterCount, filterItems, filterToSearch, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { PostTimeline } from "@/components/workflow/post-timeline";
+import { preloadCurrentWorkflow } from "@/components/workflow/api";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime, zoneMonth } from "@/lib/calendar-month";
 import { shortDay, yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { useBrandTimes, useBrandZone } from "@/components/shell/brand-zone";
@@ -609,11 +610,13 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // Track reads its own list.
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[], view !== "track");
   // Every view ends with the workflow card, which mounts only once the posts are read. Its count of ideas to review
-  // starts here, with them: the card joins this request, or finds its answer.
+  // and its current workflow start here, with them: the card joins these requests, or finds their answers.
   const canReadAgents = perms.includes("agents.read");
   useEffect(() => {
+    if (!canReadAgents) return;
     const url = ideasFacetsUrl(base, "review");
-    if (canReadAgents && sharedResponse(url) === undefined) void fetchShared(url).catch(() => undefined);
+    if (sharedResponse(url) === undefined) void fetchShared(url).catch(() => undefined);
+    void preloadCurrentWorkflow(base);
   }, [base, canReadAgents]);
   const canExport = perms.includes("content.download");
   // The brand's connections when this role reads them: cards name a Facebook Post's Page from them.
