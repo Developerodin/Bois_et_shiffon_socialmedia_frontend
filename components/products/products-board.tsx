@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PAGE_SIZES, productsApi, stockLabel, thumbUrl, type CatalogSync, type FullProduct, type PageQuery, type Product, type ProductPage } from "@/components/products/api";
 import { FixProblem } from "@/components/data/fix-problem";
 import { CampaignsSection } from "@/components/products/campaigns";
-import { CampaignsSkeleton, CATALOGUE, CatalogueHead, CatalogueRows, CatalogueSkeleton, SyncBars } from "@/components/products/products-skeletons";
+import { CATALOGUE, CatalogueHead, CatalogueRows, CatalogueSkeleton, SyncBars } from "@/components/products/products-skeletons";
 import { ImportDialog } from "@/components/products/import-dialog";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage } from "@/components/settings/api";
@@ -92,18 +92,18 @@ function readQuery(sp: URLSearchParams): PageQuery {
 
 export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canManageCommercial, canManage }: Props) {
   const { fmt } = useBrandTimes(brandApi(workspaceId, brandId));
-  const fetcher = useCallback(() => productsApi.list(workspaceId, brandId), [workspaceId, brandId]);
+  const fetcher = useCallback(() => productsApi.status(workspaceId, brandId), [workspaceId, brandId]);
   const { state, reload } = useLoad(fetcher);
   const [editing, setEditing] = useState<FullProduct | "new" | null>(null);
   const [removing, setRemoving] = useState<Product | null>(null);
   const [importing, setImporting] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  // The status the last poll returned (fresher than the list's until it's read again), and whether polling gave up.
+  // The status the last poll returned (fresher than the board's own until it's read again), and whether polling gave up.
   const [live, setLive] = useState<CatalogSync | null>(null);
   const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // The table pages on the server (?page=); the full list above still feeds Campaigns and the empty state.
+  // The table pages on the server (?page=); the status above has the count of the whole catalogue.
   const pathname = usePathname();
   const { page, limit, q, stock } = readQuery(useSearchParams());
   const key = `${page}|${limit}|${q}|${stock}`;
@@ -189,7 +189,7 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
   };
 
   const data = state.kind === "ready" ? state.data : null;
-  // The later of the two: a sync that just ended shows before the full list has been read again.
+  // The later of the two: a sync that just ended shows before the status has been read again.
   const listed = data?.catalogSync ?? null;
   const lastSync = live && (!listed || live.at >= listed.at) ? live : listed;
   // The site reader's chain is reading pages: the banner says how far; the button doesn't claim a sync.
@@ -200,8 +200,8 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
     if (data?.running) setSyncing(true);
   }, [data?.running]);
 
-  // While a sync is queued or running, poll the light status (pollDelay), showing each answer's progress; read the
-  // full list once it's done. Past the poll limit the last known progress stays, with Refresh.
+  // While a sync is queued or running, poll the light status (pollDelay), showing each answer's progress; read
+  // everything again once it's done. Past the poll limit the last known progress stays, with Refresh.
   useEffect(() => {
     if (!syncing) return;
     const started = Date.now();
@@ -255,9 +255,16 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
     [workspaceId, brandId],
   );
 
+  const shown = table?.key === key ? table.data : null;
+  // The catalogue's size: the status says it, else (an older server) the table's page while nothing filters it.
+  const inTable = q || stock ? undefined : shown?.pagination.total;
+  const all = data?.total ?? inTable;
+  const empty = all === 0 || inTable === 0;
+  // Campaigns pick products, so they show only once there are some.
+  const campaignsShow = state.kind === "loading" || (data && all === undefined && !table && !tableError) ? "loading" : data && !empty ? "shown" : "hidden";
   // Empty and error states are boxes of their own, so only the skeleton and the table go in the card.
-  const inCard = state.kind === "loading" || (state.kind === "ready" && state.data.products.length > 0);
-  // The list and the table's page are two reads: each shows in its own place as it comes.
+  const inCard = state.kind === "loading" || (state.kind === "ready" && !empty);
+  // The status and the table's page are two reads: each shows in its own place as it comes.
   const revealTools = useReveal(!data);
   const revealRows = useReveal(!table);
   let body: React.ReactNode;
@@ -265,7 +272,7 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
   else if (state.kind === "forbidden")
     body = <EmptyState icon={Package} title="You can't see this business's products" description="Your role doesn't include access to this business." />;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
-  else if (state.data.products.length === 0)
+  else if (empty)
     body = (
       <EmptyState
         icon={Package}
@@ -274,8 +281,6 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
       />
     );
   else {
-    const all = state.data.products.length;
-    const shown = table?.key === key ? table.data : null;
     const failed = tableError?.key === key ? tableError.message : null;
     // While the next page loads, the last one stays in place, dimmed, so the table doesn't jump.
     const rows = shown ?? table?.data ?? null;
@@ -302,7 +307,7 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
           <option value="out">Out of stock or unknown</option>
         </select>
         <p className="ml-auto text-sm text-muted-foreground" aria-live="polite">
-          {(q || stock) && shown ? `${count(shown.pagination.total)} of ${count(all)} products` : `${count(all)} products`}
+          {(q || stock) && shown ? `${count(shown.pagination.total)}${all === undefined ? "" : ` of ${count(all)}`} products` : all === undefined ? null : `${count(all)} products`}
         </p>
       </div>
       {failed ? (
@@ -421,8 +426,7 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
         </p>
       ) : null}
       <p aria-live="polite" className="text-sm text-destructive empty:hidden">{error}</p>
-      {/* Campaigns pick products, so they wait until there are some. */}
-      {data?.products.length ? <CampaignsSection workspaceId={workspaceId} brandId={brandId} products={data.products} canManage={canManageCommercial} /> : state.kind === "loading" ? <CampaignsSkeleton canManage={canManageCommercial} /> : null}
+      <CampaignsSection workspaceId={workspaceId} brandId={brandId} show={campaignsShow} version={tableNonce} canManage={canManageCommercial} />
       {inCard ? (
         <PageSection {...CATALOGUE}>
           {body}
