@@ -142,3 +142,20 @@ it("the report note: euros at the day's set rate; days without a rate named, a f
   expect(reportNote(report(seven))).toMatch(/7 days \(1 Nov 2026, 2 Nov 2026, 3 Nov 2026, 4 Nov 2026, 5 Nov 2026, and 2 more\)/);
   expect(reportNote(report([], ["2026-10-30"]))).toMatch(/period before have no euro rate, so the changes are hidden\.$/);
 });
+
+describe("Website: left out visits and shop orders", () => {
+  it("says how many automated visits are left out, and the shop's own orders by Google's purchases", () => {
+    const html = website(site({ leftOut: 231559, webOrders: 12 }));
+    expect(html).toMatch(/231.559 visits that look automated are left out here/);
+    expect(html).toContain("The shop has 12 web orders");
+    const one = website(site({ leftOut: 1, webOrders: 1 }));
+    expect(one).toContain("1 visit that looks automated is left out here");
+    expect(one).toMatch(/The shop has 1 web order(?!s)/);
+  });
+
+  it("says nothing when none were left out or the orders aren't known; a real 0 is said", () => {
+    expect(website(site({ leftOut: 0, webOrders: null }))).not.toMatch(/left out|web order/);
+    expect(website(site())).not.toMatch(/left out|web order/);
+    expect(website(site({ webOrders: 0 }))).toContain("The shop has 0 web orders");
+  });
+});

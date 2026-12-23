@@ -93,7 +93,7 @@ function Shares({ title, nameHead, columns, rows, total }: { title: string; name
 /**
  * A period with many visits that did nothing on the site, as automated traffic (bots) leaves: at least BOT_VISITS visits,
  * under BOT_ENGAGED of them engaged, and BOT_JUMP times the visits of the period compared with it. All three, so a sale
- * (busy, but engaged as usual), a small site and one that is always little engaged aren't flagged. The figures stay Google's.
+ * (busy, but engaged as usual), a small site and one that is always little engaged aren't flagged.
  */
 const BOT_VISITS = 1_000;
 const BOT_ENGAGED = 0.2;
@@ -176,7 +176,7 @@ export function WebsiteReport({ name, r, to = r.range.to, search }: { /** Only f
         <AnalyticsMetricCard fit label={SITE_WORDS.engagementRate} value={t.engagementRate} format={pct} missing="No visits" before={p ? pct(p.engagementRate) : undefined} />
         {sales ? (
           <>
-            <AnalyticsMetricCard fit label={SITE_SALES.purchases} value={t.purchases} before={p ? num(p.purchases) : undefined} delta={change(t.purchases, p?.purchases)} />
+            <AnalyticsMetricCard fit label={SITE_SALES.purchases} value={t.purchases} hint={r.webOrders == null ? undefined : `The shop has ${num(r.webOrders)} web ${r.webOrders === 1 ? "order" : "orders"}`} before={p ? num(p.purchases) : undefined} delta={change(t.purchases, p?.purchases)} />
             <AnalyticsMetricCard fit label={SITE_SALES.revenue} value={t.revenue} format={euros} before={p ? headlineMoney(p.revenue, currency) : undefined} delta={change(t.revenue, p?.revenue)} />
           </>
         ) : null}
@@ -188,6 +188,7 @@ export function WebsiteReport({ name, r, to = r.range.to, search }: { /** Only f
           {r.timeZone ? `Days are in ${r.timeZone} time, and yesterday's numbers can still grow. ` : ""}An engaged visit lasted over 10 seconds, saw two pages or more, or ended in a key action.
           {sales ? " Google Analytics and Meta each claim the same sales in their own way, so never add their purchases together. The shop's own total is under Sales." : ""}
         </p>
+        {r.leftOut ? <p className="text-xs text-muted-foreground">{num(r.leftOut)} {r.leftOut === 1 ? "visit that looks" : "visits that look"} automated {r.leftOut === 1 ? "is" : "are"} left out here, so Google&apos;s own total is higher.</p> : null}
       </ChartCard>
 
       <PageSection {...SITE_CHANNELS} className="flex flex-col gap-4">
