@@ -15,6 +15,7 @@ import { filterIdeas, ideaCounts, ideaNoun, planLabel, type IdeaFilter } from "@
 import { plannableNow } from "@/components/agents/drawer/idea-actions";
 import { STAGE_LABEL, stageState } from "@/lib/agent-workflow";
 import { MAX_WORKFLOW_IDEAS, type IdeaFacets } from "@/shared";
+import { useInstant } from "@/components/workspace/use-instant";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { ideasFacetsUrl } from "@/lib/ideas-filter";
 
@@ -164,7 +165,10 @@ export function ScoutOutputs(props: DrawerOutputsProps) {
  * ponytail: delete with the flag, with LegacyIdeaCard, postByIdea here and pickIdeas.
  */
 function LegacyScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
-  const { data, failed, reload } = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
+  const { data: read, failed, reload } = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
+  // With each idea's status as just changed here, at once. Plan (it starts an agent) goes by what the server has: `read`.
+  const { shown: instant, run: instantly } = useInstant<Opportunity["status"]>();
+  const data = useMemo(() => (read && instant.size ? read.map((o) => (instant.has(o.id) ? { ...o, status: instant.get(o.id)!.value } : o)) : read), [read, instant]);
   const postByIdea = useBrandData(base, "content", pickPostByIdea as (d: never) => Map<string, string>).data;
   const canDecide = perms.includes("content.create");
   const canPlan = perms.includes("agents.run");
@@ -173,7 +177,6 @@ function LegacyScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const canSelect = canPlan;
   const [filter, setFilter] = useState<IdeaFilter>("review");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [deciding, setDeciding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [translations, setTranslations] = useState<Map<string, TranslatedIdea>>(new Map());
   const [shownTranslated, setShownTranslated] = useState<Set<string>>(new Set());
@@ -182,9 +185,9 @@ function LegacyScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
   // A picked idea that was planned or dismissed since (another tab, a run) drops out of the selection.
   const selected = useMemo(() => new Set((data ?? []).filter((o) => plannableNow(o, Date.now()) && picked.has(o.id)).map((o) => o.id)), [data, picked]);
   const counts = useMemo(() => (data ? ideaCounts(data) : null), [data]);
-  const planText = data ? planLabel(data, selected, MAX_WORKFLOW_IDEAS) : null;
+  const planText = read ? planLabel(read, selected, MAX_WORKFLOW_IDEAS) : null;
   // What Plan takes with nothing selected: the shortlisted ideas no workflow holds (as planLabel counts them).
-  const shortlistedFree = (data ?? []).filter((o) => o.status === "SHORTLISTED" && !o.inWorkflow).length;
+  const shortlistedFree = (read ?? []).filter((o) => o.status === "SHORTLISTED" && !o.inWorkflow).length;
 
   function toggle(id: string) {
     setPicked((s) => {
@@ -197,14 +200,12 @@ function LegacyScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
 
   async function set(id: string, status: "NEW" | "SHORTLISTED" | "DISMISSED") {
     setError(null);
-    setDeciding(`${id}:${status}`);
     try {
-      await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
-      await reload();
-    } catch {
-      setError("Couldn't update that idea. Your role may not allow it.");
-    } finally {
-      setDeciding(null);
+      await instantly(id, status, () => request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) }), reload);
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't update that idea. Your role may not allow it."));
+      // Refused because it changed meanwhile: show what it is now.
+      void reload();
     }
   }
 
@@ -258,7 +259,7 @@ function LegacyScoutOutputs({ base, perms, onOpenPost }: DrawerOutputsProps) {
                   onToggle={() => toggle(o.id)}
                   canDecide={canDecide}
                   canRead={canRead}
-                  deciding={deciding}
+                  saving={!!instant.get(o.id)?.saving}
                   onSet={(status) => void set(o.id, status)}
                   translating={translating === o.id}
                   onTranslate={() => void translate(o.id)}

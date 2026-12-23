@@ -4,14 +4,15 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import type { TaskDto, TaskPersonDto } from "@/shared";
-import { errorMessage } from "@/components/settings/api";
+import { ApiError, errorMessage } from "@/components/settings/api";
 import { selectClass } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
+import { useInstant } from "@/components/workspace/use-instant";
+import { fetchShared, JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { tasksApi, type TaskActionBody, type TaskPage } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { FindingTag, useTaskHref, useTasksChanged } from "@/components/tasks/task-list";
@@ -22,6 +23,7 @@ import {
   BOARD_COLUMNS,
   boardMove,
   dueLabel,
+  instantTask,
   ownerLabel,
   STATUS_LABEL,
   tasksQuery,
@@ -38,13 +40,17 @@ const pickPage = (d: TaskPage) => d;
  * ponytail: the first 50 of each (open, done); a note says so and the list view pages through the rest.
  */
 export function TaskBoard({ base, area, source }: { base: string; area: AreaParam; source?: SourceParam }) {
-  const open = useJob(`${base}/${tasksQuery({ view: "open", area, source })}`, { pick: pickPage, intervals: JOB_INTERVALS.tasks });
-  const done = useJob(`${base}/${tasksQuery({ view: "done", area, source })}`, { pick: pickPage, intervals: JOB_INTERVALS.tasks });
+  const openUrl = `${base}/${tasksQuery({ view: "open", area, source })}`;
+  const doneUrl = `${base}/${tasksQuery({ view: "done", area, source })}`;
+  const open = useJob(openUrl, { pick: pickPage, intervals: JOB_INTERVALS.tasks });
+  const done = useJob(doneUrl, { pick: pickPage, intervals: JOB_INTERVALS.tasks });
   const reveal = useReveal(!open.data || !done.data);
   const { reload: reloadOpen } = open;
   const { reload: reloadDone } = done;
   const [message, setMessage] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Cards ticked off or reopened here, in their new column at once.
+  const { shown: instant, run: instantly } = useInstant<TaskDto>();
   const [asking, setAsking] = useState<TaskDto | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const reloadBoth = useCallback(() => {
@@ -61,18 +67,24 @@ export function TaskBoard({ base, area, source }: { base: string; area: AreaPara
     );
   }
 
-  const tasks = [...open.data.tasks, ...done.data.tasks];
+  // A moved card stays where it was put while the two lists are read again: they don't answer together.
+  const tasks = [...[...instant.values()].map((i) => i.value), ...[...open.data.tasks, ...done.data.tasks].filter((t) => !instant.has(t.id))];
   const truncated = !!open.data.nextCursor || !!done.data.nextCursor;
 
   async function run(task: TaskDto, body: TaskActionBody) {
-    setBusyId(task.id);
+    const early = instantTask(task, body.action);
+    if (!early) setBusyId(task.id);
     setMessage("");
+    const save = () => tasksApi.act(base, task.id, body);
     try {
-      await tasksApi.act(base, task.id, body);
+      // The saved change is announced and both lists are being read again: these join those reads.
+      await (early ? instantly(task.id, early, save, () => Promise.all([fetchShared(openUrl), fetchShared(doneUrl)])) : save());
     } catch (e) {
       setMessage(`“${task.title}”: ${errorMessage(e, "Couldn't move it. Try again.")}`);
+      // Refused because it changed meanwhile: show where it is now.
+      if (e instanceof ApiError && e.status === 409) reloadBoth();
     } finally {
-      setBusyId(null);
+      if (!early) setBusyId(null);
     }
   }
 
@@ -120,7 +132,7 @@ export function TaskBoard({ base, area, source }: { base: string; area: AreaPara
                 {STATUS_LABEL[col]} <span className="text-muted-foreground">({inCol.length})</span>
               </h2>
               {inCol.map((t) => (
-                <Card key={t.id} task={t} busy={busyId === t.id} dragging={dragId === t.id} onDrag={setDragId} onMove={(to) => moveTo(t, to)} />
+                <Card key={t.id} task={t} busy={busyId === t.id} locked={instant.has(t.id)} dragging={dragId === t.id} onDrag={setDragId} onMove={(to) => moveTo(t, to)} />
               ))}
             </section>
           );
@@ -131,13 +143,14 @@ export function TaskBoard({ base, area, source }: { base: string; area: AreaPara
   );
 }
 
-function Card({ task, busy, dragging, onDrag, onMove }: { task: TaskDto; busy: boolean; dragging: boolean; onDrag: (id: string | null) => void; onMove: (to: BoardStatus) => void }) {
+/** `locked`: moved already, still being saved. */
+function Card({ task, busy, locked, dragging, onDrag, onMove }: { task: TaskDto; busy: boolean; locked: boolean; dragging: boolean; onDrag: (id: string | null) => void; onMove: (to: BoardStatus) => void }) {
   const taskHref = useTaskHref();
   const pathname = usePathname();
   const moveId = useId();
   return (
     <article
-      draggable={!busy}
+      draggable={!busy && !locked}
       onDragStart={(e) => {
         onDrag(task.id);
         e.dataTransfer.effectAllowed = "move";
@@ -167,7 +180,7 @@ function Card({ task, busy, dragging, onDrag, onMove }: { task: TaskDto; busy: b
       <select
         id={moveId}
         value=""
-        disabled={busy}
+        disabled={busy || locked}
         onChange={(e) => e.target.value && onMove(e.target.value as BoardStatus)}
         className={cn(selectClass, "h-8 text-xs pointer-coarse:h-11")}
       >

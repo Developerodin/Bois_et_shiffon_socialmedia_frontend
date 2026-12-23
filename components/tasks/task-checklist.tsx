@@ -6,6 +6,7 @@ import type { TaskChecklistItemDto, TaskDetailDto } from "@/shared";
 import { errorMessage } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useInstant } from "@/components/workspace/use-instant";
 import { tasksApi } from "@/lib/tasks-api";
 
 /** Lines in order; positions can tie (two quick adds), so the id breaks the tie the same way every time. */
@@ -16,14 +17,16 @@ const iconButton = "flex size-8 shrink-0 items-center justify-center rounded-md 
 /**
  * The task's checklist: tick, add, move up or down, remove. `canEdit` only hides the controls from people the server
  * would refuse (it allows the owner and tasks.manage); the server still decides. tasksApi announces each saved write
- * (`tasks:changed`) and the peek reads the task again, so the list shows what was saved.
+ * (`tasks:changed`) and the peek reads the task again, so the list shows what was saved; a tick shows at once, before
+ * that. `settled`: resolves when the peek has read the task after the last write; `onStale`: a tick was refused.
  */
-export function TaskChecklist({ base, task, canEdit }: { base: string; task: TaskDetailDto; canEdit: boolean }) {
+export function TaskChecklist({ base, task, canEdit, settled, onStale }: { base: string; task: TaskDetailDto; canEdit: boolean; settled: () => Promise<unknown>; onStale: () => void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const inputId = useId();
-  const items = ordered(task.checklistItems);
+  const { shown: ticks, run: instantly } = useInstant<boolean>();
+  const items = ordered(task.checklistItems).map((i) => ({ ...i, done: ticks.get(i.id)?.value ?? !!i.doneAt }));
   if (!canEdit && !items.length) return null;
 
   async function write(op: () => Promise<unknown>) {
@@ -39,6 +42,16 @@ export function TaskChecklist({ base, task, canEdit }: { base: string; task: Tas
       setBusy(false);
     }
   }
+
+  const tick = async (itemId: string, done: boolean) => {
+    setError("");
+    try {
+      await instantly(itemId, done, () => tasksApi.patchItem(base, task.id, itemId, { done }), settled);
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't change the checklist. Try again."));
+      onStale();
+    }
+  };
 
   const add = async () => {
     const t = text.trim();
@@ -58,7 +71,7 @@ export function TaskChecklist({ base, task, canEdit }: { base: string; task: Tas
   return (
     <section aria-labelledby={`${inputId}-h`} className="flex flex-col gap-2">
       <h3 id={`${inputId}-h`} className="text-sm font-medium">
-        Checklist{items.length ? ` (${task.checklist.done} of ${task.checklist.total})` : ""}
+        Checklist{items.length ? ` (${items.filter((i) => i.done).length} of ${items.length})` : ""}
       </h3>
       {items.length ? (
         <ul className="flex flex-col">
@@ -68,11 +81,11 @@ export function TaskChecklist({ base, task, canEdit }: { base: string; task: Tas
                 <input
                   type="checkbox"
                   className="size-4 shrink-0 accent-primary"
-                  checked={!!item.doneAt}
-                  disabled={!canEdit || busy}
-                  onChange={(e) => void write(() => tasksApi.patchItem(base, task.id, item.id, { done: e.target.checked }))}
+                  checked={item.done}
+                  disabled={!canEdit || busy || ticks.get(item.id)?.saving}
+                  onChange={(e) => void tick(item.id, e.target.checked)}
                 />
-                <span className={item.doneAt ? "break-words text-muted-foreground line-through" : "break-words"}>{item.text}</span>
+                <span className={item.done ? "break-words text-muted-foreground line-through" : "break-words"}>{item.text}</span>
               </label>
               {canEdit ? (
                 <>
@@ -84,7 +97,7 @@ export function TaskChecklist({ base, task, canEdit }: { base: string; task: Tas
                     <ArrowDown className="size-4" aria-hidden="true" />
                     <span className="sr-only">Move “{item.text}” down</span>
                   </button>
-                  <button type="button" className={iconButton} disabled={busy} onClick={() => void write(() => tasksApi.removeItem(base, task.id, item.id))}>
+                  <button type="button" className={iconButton} disabled={busy || ticks.get(item.id)?.saving} onClick={() => void write(() => tasksApi.removeItem(base, task.id, item.id))}>
                     <X className="size-4" aria-hidden="true" />
                     <span className="sr-only">Remove “{item.text}”</span>
                   </button>

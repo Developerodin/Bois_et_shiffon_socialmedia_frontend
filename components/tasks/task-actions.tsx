@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { TASK_ACTIONS, type TaskAction, type TaskDetailDto, type TaskPersonDto } from "@/shared";
-import { errorMessage } from "@/components/settings/api";
+import { ApiError, errorMessage } from "@/components/settings/api";
 import { selectClass } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,7 +10,7 @@ import { tasksApi, type TaskActionBody } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { shareToggleShown } from "@/components/tasks/task-comments";
-import { recheckDay, roleValue } from "@/components/tasks/task-views";
+import { instantTask, recheckDay, roleValue } from "@/components/tasks/task-views";
 
 export const ACTION_LABEL: Record<TaskAction, string> = {
   start: "Start",
@@ -130,8 +130,12 @@ export function TaskActions(props: {
   noPeople?: boolean;
   canManage?: boolean;
   draftReviewerId?: string;
+  /** Shows `task` at once while `save` runs (useInstant's run), for the actions instantTask allows. */
+  instantly?: (id: string, task: TaskDetailDto, save: () => Promise<TaskDetailDto>) => Promise<TaskDetailDto>;
+  /** The action was refused because the task changed meanwhile (409). */
+  onStale?: () => void;
 }) {
-  const { base, task, people, onChanged, hide = [], noPeople = false, canManage = false, draftReviewerId } = props;
+  const { base, task, people, onChanged, hide = [], noPeople = false, canManage = false, draftReviewerId, instantly, onStale } = props;
   const [form, setForm] = useState<TaskAction | null>(null);
   const [text, setText] = useState("");
   const [personId, setPersonId] = useState("");
@@ -150,7 +154,9 @@ export function TaskActions(props: {
     setBusy(true);
     setError("");
     try {
-      let next = await tasksApi.act(base, task.id, body);
+      const save = () => tasksApi.act(base, task.id, body);
+      const early = instantly ? instantTask(task, body.action) : null;
+      let next = await (instantly && early ? instantly(task.id, early, save) : save());
       setForm(null);
       setText("");
       if (body.action === "markDone" && offerRecheck && recheck) {
@@ -163,6 +169,7 @@ export function TaskActions(props: {
       onChanged(next);
     } catch (e) {
       setError(errorMessage(e, "Couldn't do that. Try again."));
+      if (e instanceof ApiError && e.status === 409) onStale?.();
     } finally {
       setBusy(false);
     }

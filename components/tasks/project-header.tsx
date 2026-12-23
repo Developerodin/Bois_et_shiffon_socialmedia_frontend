@@ -7,6 +7,7 @@ import { errorMessage, request } from "@/components/settings/api";
 import { selectClass } from "@/components/settings/shared";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useInstant } from "@/components/workspace/use-instant";
 import { projectsApi, tasksApi } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { PersonSelect } from "@/components/tasks/task-actions";
@@ -35,7 +36,9 @@ const campaignHref = (id: string) => `/calendar?cf_campaignId=${encodeURICompone
  * the owner, dates and status are edited in place (each change saves that one field), and "Visible to client" shares the
  * project with the business's client reviewers; unsharing is refused while a client reviews one of its tasks, and the
  * server's reason shows here. Changing the owner, sharing and archiving need tasks.all (`canAdmin`): without it the owner
- * and sharing show as text and Archived isn't offered. `perms` only hides controls; the server decides.
+ * and sharing show as text and Archived isn't offered. `perms` only hides controls; the server decides. The owner, the
+ * dates and Active or Done show at once, before the save answers; archiving, sharing and the campaign (it may have a
+ * project already) wait for it.
  */
 export function ProjectHeader({
   base,
@@ -73,11 +76,14 @@ export function ProjectHeader({
     };
   }, [base, canManage]);
 
-  const save = async (fields: Record<string, unknown>) => {
+  const { shown: instant, run: instantly } = useInstant<Record<string, unknown>>();
+  const now = { ...project, ownerId: project.owner?.id ?? null, ...(instant.get(project.id)?.value as { ownerId?: string | null; status?: typeof project.status; startsOn?: string | null; dueOn?: string | null } | undefined) };
+  const save = async (fields: Record<string, unknown>, early = false) => {
     setBusy(true);
     setError("");
     try {
-      onSaved(await projectsApi.patch(base, project.id, fields));
+      const send = () => projectsApi.patch(base, project.id, fields).then(onSaved);
+      await (early ? instantly(project.id, fields, send) : send());
     } catch (e) {
       setError(errorMessage(e, "Couldn't save the project. Try again."));
     } finally {
@@ -99,14 +105,14 @@ export function ProjectHeader({
         {canManage && canAdmin
           ? row(
               "Owner",
-              <PersonSelect id={ids.owner} value={project.owner?.id ?? ""} people={people} current={project.owner} empty="No owner" disabled={busy} onChange={(v) => void save({ ownerId: v || null })} />,
+              <PersonSelect id={ids.owner} value={now.ownerId ?? ""} people={people} current={project.owner} empty="No owner" disabled={busy} onChange={(v) => void save({ ownerId: v || null }, true)} />,
               ids.owner,
             )
           : row("Owner", project.owner ? ownerLabel(project.owner) : "No owner")}
         {canManage
           ? row(
               "Status",
-              <select id={ids.status} value={project.status} disabled={busy} onChange={(e) => void save({ status: e.target.value })} className={cn(selectClass, "pointer-coarse:h-11")}>
+              <select id={ids.status} value={now.status} disabled={busy} onChange={(e) => void save({ status: e.target.value }, e.target.value !== "ARCHIVED" && project.status !== "ARCHIVED")} className={cn(selectClass, "pointer-coarse:h-11")}>
                 {WORK_PROJECT_STATUSES.filter((s) => canAdmin || s !== "ARCHIVED" || project.status === s).map((s) => (
                   <option key={s} value={s}>
                     {PROJECT_STATUS_LABEL[s] ?? s}
@@ -117,9 +123,9 @@ export function ProjectHeader({
             )
           : row("Status", <StatusBadge status={project.status}>{PROJECT_STATUS_LABEL[project.status] ?? project.status}</StatusBadge>)}
         {canManage
-          ? row("Starts", <DateField id={ids.starts} value={project.startsOn} disabled={busy} onSave={(v) => void save({ startsOn: v })} />, ids.starts)
+          ? row("Starts", <DateField id={ids.starts} value={now.startsOn} disabled={busy} onSave={(v) => void save({ startsOn: v }, true)} />, ids.starts)
           : row("Starts", dueLabel(project.startsOn))}
-        {canManage ? row("Due", <DateField id={ids.due} value={project.dueOn} disabled={busy} onSave={(v) => void save({ dueOn: v })} />, ids.due) : row("Due", dueLabel(project.dueOn))}
+        {canManage ? row("Due", <DateField id={ids.due} value={now.dueOn} disabled={busy} onSave={(v) => void save({ dueOn: v }, true)} />, ids.due) : row("Due", dueLabel(project.dueOn))}
         <div className="flex flex-col gap-1">
           <dt className="text-xs text-muted-foreground">{canManage && campaigns ? <label htmlFor={ids.campaign}>Campaign</label> : "Campaign"}</dt>
           <dd className="flex min-w-0 flex-col gap-1 text-sm">
