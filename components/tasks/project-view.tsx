@@ -83,7 +83,7 @@ export function ProjectView({ workspaceId, brandId, projectId, perms, userId }: 
           <TaskList base={base} view={view} area="" workProjectId={project.id} empty={view === "open" ? "No open tasks in this project." : "Nothing finished in the last 30 days."} />
         </section>
         <div className={cn("min-w-0", reveal)}>
-          <Milestones base={base} projectId={project.id} milestones={project.milestones} canEdit={canManage} onChanged={refresh} />
+          <Milestones base={base} projectId={project.id} milestones={project.milestones} canEdit={canManage} onChanged={reload} />
         </div>
       </div>
       {project.campaign ? <CampaignPosts name={project.campaign.name} posts={project.posts} zone={zones.brand} /> : null}

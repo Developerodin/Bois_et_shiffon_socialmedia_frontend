@@ -22,8 +22,8 @@ export type LegacyIdeaCardProps = {
   onToggle: () => void;
   canDecide: boolean;
   canRead: boolean;
-  /** `${id}:${status}` of the change in flight, any idea's. */
-  deciding: string | null;
+  /** This idea's change is still being saved. */
+  saving: boolean;
   onSet: (status: "NEW" | "SHORTLISTED" | "DISMISSED") => void;
   translating: boolean;
   onTranslate: () => void;
@@ -37,13 +37,12 @@ export type LegacyIdeaCardProps = {
  * The idea card before the Scout ideas redesign, shown while the flag `scout-ideas` is off (IdeaCard when it is on).
  * ponytail: delete with the flag.
  */
-export function LegacyIdeaCard({ o, t, canSelect, selected, onToggle, canDecide, canRead, deciding, onSet, translating, onTranslate, onShowOriginal, postId, onOpenPost }: LegacyIdeaCardProps) {
+export function LegacyIdeaCard({ o, t, canSelect, selected, onToggle, canDecide, canRead, saving, onSet, translating, onTranslate, onShowOriginal, postId, onOpenPost }: LegacyIdeaCardProps) {
   const title = t?.title ?? o.title;
   const sources = o.sources.flatMap((s) => {
     const u = safeHttpUrl(s.url);
     return u ? [{ ...s, u }] : [];
   });
-  const busy = (s: string) => deciding === `${o.id}:${s}`;
   return (
     <li className="flex gap-3 px-4 py-3">
       {canSelect && plannableNow(o, Date.now()) ? (
@@ -115,21 +114,21 @@ export function LegacyIdeaCard({ o, t, canSelect, selected, onToggle, canDecide,
               {o.inWorkflow ? (
                 <span className="text-xs text-muted-foreground">Waiting in a workflow</span>
               ) : (
-                <Button size="sm" onClick={() => onSet("SHORTLISTED")} disabled={!!deciding}>
-                  {busy("SHORTLISTED") ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden />}
-                  {busy("SHORTLISTED") ? "Shortlisting…" : "Shortlist"}
+                <Button size="sm" onClick={() => onSet("SHORTLISTED")} disabled={saving}>
+                  <Check aria-hidden />
+                  Shortlist
                 </Button>
               )}
-              <Button size="sm" variant="ghost" onClick={() => onSet("DISMISSED")} disabled={!!deciding}>
-                {busy("DISMISSED") ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <X aria-hidden />}
-                {busy("DISMISSED") ? "Dismissing…" : "Dismiss"}
+              <Button size="sm" variant="ghost" onClick={() => onSet("DISMISSED")} disabled={saving}>
+                <X aria-hidden />
+                Dismiss
               </Button>
             </>
           ) : canDecide ? (
             <>
               {o.inWorkflow && <span className="text-xs text-muted-foreground">Waiting in a workflow</span>}
-              <Button size="sm" variant={o.status === "SHORTLISTED" ? "secondary" : "ghost"} onClick={() => onSet("NEW")} disabled={!!deciding}>
-                <Undo2 aria-hidden /> {busy("NEW") ? "Moving…" : "Back to review"}
+              <Button size="sm" variant={o.status === "SHORTLISTED" ? "secondary" : "ghost"} onClick={() => onSet("NEW")} disabled={saving}>
+                <Undo2 aria-hidden /> Back to review
               </Button>
             </>
           ) : o.inWorkflow ? (

@@ -219,9 +219,10 @@ export const AUTO_LOAD_MAX = 200;
  * Whether scrolling may load the next page now: more remain, no page is loading and none failed (after a failure the
  * button and its error take over until a click succeeds), no new filter's page 1 is on its way (`updating`), no
  * action's refetch of the loaded pages is pending (`settling`: a Load more now would cancel it and fetch them all
- * again), page 1 itself didn't fail, and fewer than AUTO_LOAD_MAX are loaded (hidden ones included).
+ * again), page 1 itself didn't fail, and fewer than AUTO_LOAD_MAX are loaded (hidden ones included). Lists that don't
+ * refetch by themselves (customers, follow-ups) leave out what they don't have.
  */
-export function autoLoadOn(s: { hasMore: boolean; more: "idle" | "loading" | "failed"; updating: boolean; settling: boolean; loaded: number; failed: boolean }): boolean {
+export function autoLoadOn(s: { hasMore: boolean; more: "idle" | "loading" | "busy" | "failed"; updating?: boolean; settling?: boolean; loaded: number; failed?: boolean }): boolean {
   return s.hasMore && s.more === "idle" && !s.updating && !s.settling && !s.failed && s.loaded < AUTO_LOAD_MAX;
 }
 

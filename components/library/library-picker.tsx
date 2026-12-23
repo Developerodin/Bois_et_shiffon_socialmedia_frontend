@@ -69,6 +69,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
   const [selected, setSelected] = useState<string | null>(selectedKey);
   const [ticked, setTicked] = useState<string[]>([]);
   const [status, setStatus] = useState("");
+  const [percent, setPercent] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   // The uploads' own answers, so the photos can be used even if the library can't be read back (it won't refetch for 50 min).
@@ -101,7 +102,10 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
       // One by one, as the library page does.
       for (const [i, file] of files.entries()) {
         setStatus(several ? `Uploading ${i + 1} of ${files.length}…` : "Uploading…");
-        const { key, previewUrl } = await libraryApi.upload(workspaceId, brandId, file);
+        const { key, previewUrl } = await libraryApi.upload(workspaceId, brandId, file, (p) => {
+          setPercent(p < 100 ? p : null);
+          if (p >= 100) setStatus("Processing…");
+        });
         added += 1;
         setUploaded((list) => [...list, { key, url: previewUrl, title: "Photo", kind: null }]);
         setPicked("uploads");
@@ -116,6 +120,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
       // The first refusal stops the rest: they would be refused the same way.
       errors.push(several ? `Not uploaded: ${files.slice(added).map((f) => f.name).join(", ")}. ${errorMessage(err)}` : errorMessage(err));
     }
+    setPercent(null);
     if (reason) errors.push(`${reason}: ${refused.join(", ")} ${refused.length === 1 ? "is" : "are"} in your uploads but not selected.`);
     setError(errors.join(" "));
     if (added > 0) await reload();
@@ -143,7 +148,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
           ) : null}
         </div>
         {several ? <p className="text-sm font-medium">{several.taken.length} in this post · {several.room} more fit</p> : null}
-        <StatusLines status={status} error={error} />
+        <StatusLines status={status} percent={percent} error={error} />
       </DialogHeader>
 
       {!view ? (

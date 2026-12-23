@@ -6,6 +6,8 @@ import { CalendarClock, Check, CircleAlert, Download, ExternalLink, ImageUp, Inf
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { CONNECTIONS_PAGE, PROVIDER_NAME } from "@/lib/social-channels";
 import { useUnsavedGuard } from "@/components/context/unsaved";
+import { pictureCount } from "@/components/library/api";
+import { UploadText } from "@/components/library/upload-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -1098,12 +1100,14 @@ function ReelVideo({ base, checkOptional, version, hasVideo, carried, editing, o
 }
 
 /** Uploads files to the brand's private storage one by one, handing each stored picture on as it lands. */
-async function uploadMedia(base: string, files: readonly File[], onOne: (u: { key: string; previewUrl: string }) => void, provider?: string | null) {
+async function uploadMedia(base: string, files: readonly File[], onOne: (u: { key: string; previewUrl: string }) => void, provider: string | null | undefined, onStep: (text: string, percent: number | null) => void) {
   if (nonJpeg(provider, files)) throw new Error("Instagram only accepts JPEG photos. Choose .jpg files.");
-  for (const file of files) {
+  for (const [i, file] of files.entries()) {
+    const text = files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : "Uploading…";
+    onStep(text, null);
     const body = new FormData();
     body.append("file", file);
-    onOne(await request<{ key: string; previewUrl: string }>(`${base}/media`, { method: "POST", body, headers: {} }));
+    onOne(await request<{ key: string; previewUrl: string }>(`${base}/media`, { method: "POST", body, headers: {}, onUpload: (p) => (p < 100 ? onStep(text, p) : onStep("Processing…", null)) }));
   }
 }
 
@@ -1116,6 +1120,7 @@ export function AddPictures({ base, checkOptional, requirements: req, counted, v
   const many = req.maxImages > 1;
   const [added, setAdded] = useState<{ key: string; previewUrl: string }[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [step, setStep] = useState<{ text: string; percent: number | null }>({ text: "", percent: null });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -1132,9 +1137,12 @@ export function AddPictures({ base, checkOptional, requirements: req, counted, v
       // rest isn't uploaded.
       const room = Math.max(0, req.maxImages - counted.usable - added.length);
       const picked = Array.from(files);
-      await uploadMedia(base, picked.slice(0, room), (u) => setAdded((prev) => [...prev, u]), req.provider);
+      const taken = picked.slice(0, room);
+      await uploadMedia(base, taken, (u) => setAdded((prev) => [...prev, u]), req.provider, (text, percent) => setStep({ text, percent }));
+      setStep({ text: taken.length ? `Uploaded ${pictureCount(taken.length)}.` : "", percent: null });
       if (picked.length > room) setError(`This channel takes at most ${req.maxImages} pictures; only ${room} more fit.`);
     } catch (e) {
+      setStep({ text: "", percent: null });
       setError(errorMessage(e));
     } finally {
       setUploading(false);
@@ -1180,8 +1188,10 @@ export function AddPictures({ base, checkOptional, requirements: req, counted, v
           <input ref={fileInput} type="file" accept={req.provider === "INSTAGRAM" ? "image/jpeg" : "image/jpeg,image/png"} multiple={many} className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void upload(e.target.files)} />
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" disabled={uploading || saving || counted.usable + added.length >= req.maxImages} onClick={() => fileInput.current?.click()}>
-              <ImageUp aria-hidden /> {uploading ? "Uploading…" : "Add pictures"}
+              <ImageUp aria-hidden /> {uploading ? <UploadText text={step.text} percent={step.percent} /> : "Add pictures"}
             </Button>
+            {/* The button's own words aren't read out as they change. */}
+            <span role="status" className="sr-only">{step.text.replace(/…$/, "")}</span>
             {added.length > 0 && (
               <Button type="button" disabled={uploading || saving} onClick={() => void save()}>
                 {saving ? "Saving…" : `Save as draft v${version + 1}`}

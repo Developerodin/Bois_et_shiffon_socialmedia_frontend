@@ -158,6 +158,17 @@ export function boardMove(task: TaskDto, to: BoardStatus): { action: TaskAction 
 }
 
 /**
+ * The task as it shows at once for an action, or null for one that waits for the server's answer. Only ticking off and
+ * reopening: a reviewed task is finished by an approval (never claimed early, nor undone at a click), and reopening a
+ * report's task can be refused (another open task may cover the same finding).
+ */
+export function instantTask<T extends Pick<TaskDto, "status" | "actions" | "reviewer" | "findingKind" | "blockedReason">>(t: T, action: TaskAction): T | null {
+  if (t.reviewer || !t.actions.includes(action)) return null;
+  if (action === "markDone") return { ...t, status: "DONE", blockedReason: null };
+  return action === "reopen" && !t.findingKind ? { ...t, status: "TODO" } : null;
+}
+
+/**
  * What an open task peek does about a change: show the task the write returned (no second read), read it again, or
  * nothing (a comment, which its comment list handles, or another task).
  */

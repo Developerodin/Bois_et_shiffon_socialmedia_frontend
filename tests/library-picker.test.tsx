@@ -11,6 +11,15 @@ import type { ContentItem } from "@/components/workspace/content-panels";
 import { DraftEditor } from "@/components/workspace/draft-editor";
 import { MediaManager } from "@/components/workspace/post-editor/media-manager";
 import { CHANNEL_SPEC } from "@/shared";
+import { StubXhr } from "./stubs/xhr";
+
+/** Uploads go by XMLHttpRequest; this passes them to the `fetch` stub below, which answers for the whole server. */
+class UploadViaFetch extends StubXhr {
+  send(body: unknown) {
+    super.send(body);
+    void fetch(this.url, { method: this.method, body: body as FormData }).then(async (r) => this.answer(r.status, await r.text()));
+  }
+}
 
 const file = (name: string) => new File(["x"], name, { type: name.endsWith(".png") ? "image/png" : "image/jpeg" });
 // Reads are shared by address, so each test has its own brand.
@@ -23,6 +32,7 @@ beforeEach(() => {
   brandId = `b${++brand}`;
   uploads = [];
   sent = [];
+  vi.stubGlobal("XMLHttpRequest", UploadViaFetch);
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
     const url = String(input);
     const json = (b: object, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
