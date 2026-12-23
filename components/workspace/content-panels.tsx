@@ -46,7 +46,7 @@ import { decisionWaits, pictureState, readinessPill } from "@/components/workspa
 import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
 import { blockingFindings, decideText, GoToApproval, NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { IdeasLoading } from "@/components/workspace/overview-skeletons";
-import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
+import { fetchShared, JOB_INTERVALS, sharedResponse, useBrandData, useJob } from "@/components/workspace/use-job";
 import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { agentDoing, agentsAtWork, isBlockedDraft, isHandReel, POST_STAGE_LABEL, POST_STAGE_SHORT, POST_STAGE_TINY, POST_STAGES, postStage, stageHint, stageQueue } from "@/lib/agent-workflow";
@@ -76,7 +76,7 @@ import { PlatformChips, PlatformFilter } from "@/components/filters/platform-fil
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { platformOptions } from "@/lib/platform-filter";
 import { useMenuState } from "@/lib/menu-motion";
-import { ideasAnnouncement, type IdeasFilter } from "@/lib/ideas-filter";
+import { ideasAnnouncement, ideasFacetsUrl, type IdeasFilter } from "@/lib/ideas-filter";
 import { leavesList, shortlistedText, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 import { usePlanPost } from "@/components/agents/drawer/plan-post-dialog";
 import { toast } from "@/components/ui/toast";
@@ -608,6 +608,13 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const view = offeredView(trackLink ? "track" : day ? "preview" : filtered ? "list" : storedView, previewOn, trackOn);
   // Track reads its own list.
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[], view !== "track");
+  // Every view ends with the workflow card, which mounts only once the posts are read. Its count of ideas to review
+  // starts here, with them: the card joins this request, or finds its answer.
+  const canReadAgents = perms.includes("agents.read");
+  useEffect(() => {
+    const url = ideasFacetsUrl(base, "review");
+    if (canReadAgents && sharedResponse(url) === undefined) void fetchShared(url).catch(() => undefined);
+  }, [base, canReadAgents]);
   const canExport = perms.includes("content.download");
   // The brand's connections when this role reads them: cards name a Facebook Post's Page from them.
   const accounts = connections && typeof connections === "object" ? connections.list : null;
