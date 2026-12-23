@@ -361,7 +361,8 @@ function CampaignDialog({
           <p aria-live="polite" className="text-sm text-destructive empty:hidden">{error}</p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
+            {/* A new campaign with nothing ticked covers the whole catalogue: not before the products to tick are shown. */}
+            <Button type="submit" disabled={busy || (!campaign && !products)}>{busy ? "Saving…" : "Save"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

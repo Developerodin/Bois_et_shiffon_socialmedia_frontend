@@ -14,7 +14,7 @@ const campaign = { id: "c1", kind: "campaign", name: "Winter", startsAt: "2026-1
 const NONE = "No products yet";
 
 function open({ products = [product("p1", "Oak lamp")], total = true, held = [] as string[] } = {}) {
-  const s = { products, total, listStatus: 200, held: new Set(held), waiting: [] as { kind: string; go: () => void }[], asked: [] as string[] };
+  const s = { products, total, listStatus: 200, pageStatus: 200, held: new Set(held), waiting: [] as { kind: string; go: () => void }[], asked: [] as string[] };
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
     const url = String(input);
     const kind = (init?.method ?? "GET") !== "GET" ? init!.method! : url.includes("/campaigns") ? "campaigns" : url.includes("status=1") ? "status" : url.includes("page=") ? "page" : "list";
@@ -26,7 +26,7 @@ function open({ products = [product("p1", "Oak lamp")], total = true, held = [] 
       : kind === "status" ? status
       : kind === "page" ? { products: s.products, pagination: { page: 1, limit: 50, total: s.products.length, totalPages: 1 } }
       : s.listStatus === 200 ? { ...status, products: s.products } : { detail: "Boom." };
-    return new Response(JSON.stringify(body), { status: kind === "list" ? s.listStatus : 200, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify(body), { status: kind === "list" ? s.listStatus : kind === "page" ? s.pageStatus : 200, headers: { "content-type": "application/json" } });
   }));
   render(<ProductsBoard workspaceId="w" brandId="b" canEdit canVouch canManageCommercial canManage />);
   return { ...s, set: (p: Partial<typeof s>) => Object.assign(s, p), count: (k: string) => s.asked.filter((x) => x === k).length, release: (k: string) => { s.held.delete(k); s.waiting.filter((w) => w.kind === k).forEach((w) => w.go()); } };
@@ -138,4 +138,49 @@ it("products that change while a campaign is open reach its picker", async () =>
   expect(statuses).toBe(3);
   expect(screen.queryByText(/Shopify refused the sync/)).toBeNull();
   expect(screen.getByText("Synced just now")).toBeTruthy();
+}, 10_000);
+
+it("a new campaign can't be saved for the whole catalogue before its products are shown", async () => {
+  const s = open({ held: ["list"] });
+  s.set({ listStatus: 500 });
+  fireEvent.click(await screen.findByRole("button", { name: "New campaign" }));
+  const w = within(await screen.findByRole("dialog"));
+  const save = () => w.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  await settle();
+  expect(save().disabled).toBe(true);
+  s.release("list");
+  const again = await w.findByRole("button", { name: "Try again" });
+  expect(save().disabled).toBe(true);
+  s.set({ listStatus: 200 });
+  fireEvent.click(again);
+  expect(await w.findByLabelText("Oak lamp")).toBeTruthy();
+  expect(save().disabled).toBe(false);
+});
+
+it("editing a saved campaign doesn't wait for the products: its picks are kept", async () => {
+  open({ held: ["list"] });
+  const w = await edit();
+  expect((w.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("first products whose table page fails: the error shows, not the empty state, and Try again brings the rows", async () => {
+  const s = open({ products: [] });
+  const first = fetch;
+  cleanup();
+  const good = { at: new Date().toISOString(), source: "SHOPIFY", count: 1, reason: null, error: null };
+  let statuses = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (!url.includes("status=1")) return first(url, init);
+    statuses++;
+    if (statuses === 2) s.set({ products: [product("p1", "Oak lamp")], pageStatus: 500 });
+    return new Response(JSON.stringify({ source: "SHOPIFY", catalogSync: statuses === 1 ? null : good, running: statuses === 1, total: statuses === 1 ? 0 : 1 }), { status: 200, headers: { "content-type": "application/json" } });
+  }));
+  render(<ProductsBoard workspaceId="w" brandId="b" canEdit canVouch canManageCommercial canManage />);
+  expect(await screen.findByText(NONE)).toBeTruthy();
+  const again = await screen.findByRole("button", { name: "Try again" }, { timeout: 8000 });
+  expect(screen.queryByText(NONE)).toBeNull();
+  s.set({ pageStatus: 200 });
+  fireEvent.click(again);
+  expect(await screen.findByText("Oak lamp")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 }, 10_000);

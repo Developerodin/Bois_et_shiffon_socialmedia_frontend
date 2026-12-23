@@ -154,6 +154,7 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
       (data) => {
         if (cancelled) return;
         setTable({ key, data });
+        setTableError(null);
         // Past the end (a shared link, or the last row on the last page deleted): show the last page there is.
         if (data.pagination.page !== page) return go({ page: data.pagination.page }, "replace");
         // The pages either side load in the background, so Next and Previous show at once.
@@ -259,7 +260,8 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
   // The catalogue's size: the status says it, else (an older server) the table's page while nothing filters it.
   const inTable = q || stock ? undefined : shown?.pagination.total;
   const all = data?.total ?? inTable;
-  const empty = all === 0 || inTable === 0;
+  // An empty page kept from before the first products came says nothing once reading it again failed.
+  const empty = all === 0 || (inTable === 0 && tableError?.key !== key);
   // Campaigns pick products, so they show only once there are some.
   const campaignsShow = state.kind === "loading" || (data && all === undefined && !table && !tableError) ? "loading" : data && !empty ? "shown" : "hidden";
   // Empty and error states are boxes of their own, so only the skeleton and the table go in the card.
