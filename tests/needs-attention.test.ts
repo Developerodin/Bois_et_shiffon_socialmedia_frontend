@@ -83,7 +83,7 @@ describe("QualityCheck shows a problem's suggested fix", () => {
 describe("the post's status says it needs attention", () => {
   const src = fs.readFileSync(path.join(process.cwd(), "components/workspace/content-panels.tsx"), "utf8");
   it("labels a capped post Needs attention and shows the panel instead of the usual next step", () => {
-    expect(src).toContain('i.needsAttention ? "Needs attention" : "Needs fixes"');
+    expect(fs.readFileSync(path.join(process.cwd(), "lib/post-status.ts"), "utf8")).toContain('i.needsAttention ? "Needs attention" : "Needs fixes"');
     expect(src).toMatch(/item\.needsAttention && item\.status === "DRAFT_REVIEW"[\s\S]{0,80}<NeedsAttention/);
     expect(src).toContain('canRewrite={perms.includes("content.create")}');
   });

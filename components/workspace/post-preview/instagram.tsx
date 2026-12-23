@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Bookmark, Heart, MessageCircle, MoreHorizontal, Send } from "lucide-react";
 import { PictureStage } from "@/components/workspace/picture-stage";
-import { StoryFrameStrip, type StoryFrameView } from "@/components/workspace/content-panels";
+import { StoryFrameStrip, type StoryFrameView } from "@/components/workspace/story-frame-strip";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Avatar, Expandable, Linked, PLATFORM_FONT, PostVideo } from "@/components/workspace/post-preview/platform-bits";
 import type { MockProps } from "@/components/workspace/post-preview/types";

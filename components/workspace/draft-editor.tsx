@@ -222,7 +222,6 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const [ytTags, setYtTags] = useState((yt?.tags ?? []).join(", "));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [discarding, setDiscarding] = useState(false);
   const captionRef = useRef<HTMLTextAreaElement>(null);
 
   // The channel's hashtag limit (CHANNEL_SPEC): Instagram refuses past it, elsewhere the counter only turns red.
@@ -283,6 +282,12 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const leavesText = [staysOn((["video", "script", "slides"] as const).filter((k) => leaves[k]), baseVersion), lost.length ? `The ${lost.join(" and the ")} you added here won’t be saved with this type.` : null].filter(Boolean).join(" ");
   const dirty = !saved && (typeDirty || !!newVideo || ytDirty || picturesDirty || productsDirty || JSON.stringify(body) !== JSON.stringify(startBody));
 
+  // The first Cancel arms "Discard changes" for the edits as they are then: any later edit disarms it, so it asks again.
+  const edits = JSON.stringify([ch, hook, caption, hashtags, slides, script, pinTitle, altText, pinLink, photoKeys, clip?.key, products.map((p) => p.id), ytTitle, ytPrivacy, ytKids, ytTags]);
+  const [armedFor, setArmedFor] = useState<string | null>(null);
+  if (armedFor !== null && armedFor !== edits) setArmedFor(null);
+  const discarding = armedFor === edits;
+
   // Leaving the page with unsaved text asks first; the unsaved-changes bar can save it or close the editor. The full page
   // says so in its own save bar, so the shell's stays away there.
   useUnsavedGuard(dirty, { label: "this draft", save: submit, discard: onCancel, bar: !page });
@@ -322,6 +327,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
 
   /** Checks and saves the form; false when it didn't save (the form shows why). The bar's Save calls this too. */
   async function submit(): Promise<boolean> {
+    setArmedFor(null);
     if (problem) {
       if (page) {
         setTried(true);
@@ -522,7 +528,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
       <Textarea id="ed-alt" value={altText} onChange={(e) => setAltText(e.target.value)} rows={2} />
     </div>
   );
-  const cancel = () => (dirty && !discarding ? setDiscarding(true) : onCancel());
+  const cancel = () => (dirty && !discarding ? setArmedFor(edits) : onCancel());
 
   if (!page) {
     const has = (f: CreativeField) => (postedFields.includes(f) || notes.includes(f)) && creative[f];
