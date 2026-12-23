@@ -92,23 +92,23 @@ export function shownTotals(rows: AdsCampaignDto[]): RowFigures[] {
 
 /**
  * Reach and frequency for the range (GET ads/reach, a live Meta read kept 15 minutes on the server): their own load,
- * keyed on the range only, so the Ongoing/All switch never asks again (P-F6), and started once the table is on screen,
+ * keyed on the range only, so the Ongoing/All switch never asks again (P-F6), and started beside the figures (`read`),
  * never inside the tab's own requests; asked again when the Meta account's synced day moves (the held days may have
  * grown). `show` false: Google, or no permission (403 hides the columns). `cells` gives "…" while loading (or while
  * the answer is for another range), "—" on an error or where Meta sent no number. `problem`: the fixed line to show
  * (409 asks to reconnect, or says the cause when reconnecting wouldn't help). `held`: the days the numbers cover when they stop before the range asked, else null.
  */
-function useReach(base: string, platform: AdBudgetPlatform, range: DateRange, syncedThrough: string | null) {
+function useReach(base: string, platform: AdBudgetPlatform, range: DateRange, syncedThrough: string | null, read: <T>(url: string) => Promise<T>) {
   const { from, to } = range;
   const fetcher = useCallback(
-    () => request<AdsReachDto>(`${base}/ads/reach?${rangeQuery(from, to)}`).then(
+    () => read<AdsReachDto>(`${base}/ads/reach?${rangeQuery(from, to)}`).then(
       (dto) => ({ from, to, dto, reconnect: null }),
       // A login to reconnect is its own answer, with its own words: trying again won't help.
       (e: unknown) => { if (e instanceof ApiError && e.status === 409) return { from, to, dto: { reach: null } as AdsReachDto, reconnect: reconnectLine(liveCause(e.data)) }; throw e; },
     ),
     // syncedThrough: not in the URL, but a newer synced day can widen the held days.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [base, from, to, syncedThrough],
+    [base, from, to, syncedThrough, read],
   );
   const { state } = useLoad(platform === "META" ? fetcher : null);
   const show = platform === "META" && state.kind !== "forbidden";
@@ -157,15 +157,16 @@ function FigureCells({ f, purchases }: { f: RowFigures; purchases: (n: number) =
  * Grand total sums the shown campaign rows (shownTotals); its reach and frequency are the whole account's.
  * Ceiling: every ad set row is rendered (hidden until opened), a few hundred per account; past that, render on open.
  */
-export function AdsCampaignTable({ base, platform, range, syncedThrough = null, campaigns, filter, onFilter, onOpenCampaign }: {
+export function AdsCampaignTable({ base, platform, range, syncedThrough = null, read = request, campaigns, filter, onFilter, onOpenCampaign }: {
   base: string; platform: AdBudgetPlatform; range: DateRange;
   /** The Meta account's last synced day: a newer one asks for reach again. */ syncedThrough?: string | null;
+  /** Asks for reach: the Ads tab's hands over the answer it started with the figures. */ read?: <T>(url: string) => Promise<T>;
   campaigns: AdsCampaignDto[];
   filter: AdCampaignFilter; onFilter: (f: AdCampaignFilter) => void;
   onOpenCampaign: (c: { platform: AdBudgetPlatform; accountId: string; campaignId: string }) => void;
 }) {
   const campaignPurchases = purchasesFormat(campaigns.map((c) => c.purchases));
-  const reach = useReach(base, platform, range, syncedThrough);
+  const reach = useReach(base, platform, range, syncedThrough, read);
   const uid = useId();
   const { ref: filterRef, style: pill } = useIndicator<HTMLDivElement>(filter, "box");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());

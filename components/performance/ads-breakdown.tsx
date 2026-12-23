@@ -40,10 +40,11 @@ function cells(s: AdsSlice, currency: string): string[] {
  * Why the Meta ads did what they did: steps to a purchase, placement, age and gender, country. Read live from Meta
  * (GET ads/breakdown, kept 15 minutes on the server) apart from the stored daily figures above, so a Meta outage or an
  * expired login only empties these sections. `said`: the cause the account's sync line above says.
+ * `read` asks for it: the Ads tab's hands over the answer it started with the figures.
  */
-export function AdsBreakdownSections({ base, range, canManage, said }: { base: string; range: DateRange; canManage: boolean; said?: AccountProblemId }) {
+export function AdsBreakdownSections({ base, range, canManage, said, read = request }: { base: string; range: DateRange; canManage: boolean; said?: AccountProblemId; read?: <T>(url: string) => Promise<T> }) {
   const { from, to } = range;
-  const fetcher = useCallback(() => request<AdsBreakdownDto>(`${base}/ads/breakdown?${rangeQuery(from, to)}`), [base, from, to]);
+  const fetcher = useCallback(() => read<AdsBreakdownDto>(`${base}/ads/breakdown?${rangeQuery(from, to)}`), [base, from, to, read]);
   const { state, reload } = useLoad(fetcher);
   useReloadOnFocus(reload, state, { failures: true });
   const reveal = useReveal(state.kind === "loading");
