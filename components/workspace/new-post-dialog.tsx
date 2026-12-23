@@ -231,7 +231,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
       </span>
       <div className="flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- a signed library preview */}
-        {photo && <img src={photo.url} alt={photo.title} className="size-14 rounded-md border border-border object-cover" />}
+        {photo && <img src={photo.smallUrl ?? photo.url} alt={photo.title} className="size-14 rounded-md border border-border object-cover" />}
         <Button type="button" size="sm" variant="secondary" onClick={() => setPicking(true)}>
           {photo ? "Change" : "Choose"} photo
         </Button>

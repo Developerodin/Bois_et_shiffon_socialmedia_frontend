@@ -44,20 +44,26 @@ type Props = { photos: LibraryPhoto[]; label: string; empty: { title: string; bo
     }
 );
 
-/** One tile's picture. With a preview (`blur`), that shows blurred behind it and the picture fades in once loaded. */
+/** One tile's picture: its small copy, or the full one when it has none or that fails. With a preview (`blur`), that shows blurred behind it and the picture fades in once loaded. */
 function Photo({ photo, dim = false }: { photo: LibraryPhoto; dim?: boolean }) {
   // The first read's: a photo just uploaded is on screen without one, and must not go back to a blur when the library is read again.
   const [blur] = useState(photo.blur);
   const [state, setState] = useState<"loading" | "loaded" | "faded" | "failed">("loading");
+  const [noSmall, setNoSmall] = useState(!photo.smallUrl);
+  const src = (!noSmall && photo.smallUrl) || photo.url;
+  const fail = () => (noSmall ? setState("failed") : setNoSmall(true));
   const img = useRef<HTMLImageElement>(null);
   // Already in the browser's cache (or already failed): settled before the first paint, so nothing flashes.
   useLayoutEffect(() => {
-    if (img.current?.complete) setState(img.current.naturalWidth > 0 ? "loaded" : "failed");
+    if (!img.current?.complete) return;
+    if (img.current.naturalWidth > 0) setState("loaded");
+    else fail();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the tile is put on the page
   }, []);
   const plain = "size-full rounded-xl bg-muted object-cover";
   if (!blur) {
     // eslint-disable-next-line @next/next/no-img-element -- signed storage links; next/image needs each host allowed
-    return <img src={photo.url} alt="" loading="lazy" className={cn(plain, dim && "opacity-50")} />;
+    return <img ref={img} src={src} alt="" loading="lazy" onError={fail} className={cn(plain, dim && "opacity-50")} />;
   }
   return (
     <span className={cn("relative block size-full", state !== "failed" && "overflow-hidden rounded-xl", dim && "opacity-50")}>
@@ -67,11 +73,11 @@ function Photo({ photo, dim = false }: { photo: LibraryPhoto; dim?: boolean }) {
       {/* eslint-disable-next-line @next/next/no-img-element -- signed storage links; next/image needs each host allowed */}
       <img
         ref={img}
-        src={photo.url}
+        src={src}
         alt=""
         loading="lazy"
         onLoad={() => setState((s) => (s === "loaded" ? s : "faded"))}
-        onError={() => setState("failed")}
+        onError={fail}
         className={cn(plain, state !== "failed" && "relative", state === "loading" && "opacity-0", state === "faded" && "skeleton-reveal")}
       />
     </span>

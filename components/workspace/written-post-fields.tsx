@@ -155,7 +155,7 @@ export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, 
 
   const fields = (t: PostTick) => (
     <ChannelFields
-      key={t} base={base} tick={t} mode={several ? "tab" : "alone"} id={several ? `new-post-text-${t}` : "new-post-text"} draft={draft} onDraft={onDraft} photos={photos} byHand={byHand(t)} pins={pins} onBusy={onBusy}
+      key={t} base={base} tick={t} mode={several ? "tab" : "alone"} id={several ? `new-post-text-${t}` : "new-post-text"} draft={draft} onDraft={onDraft} photos={photos.map((p) => ({ key: p.key, url: p.smallUrl ?? p.url }))} byHand={byHand(t)} pins={pins} onBusy={onBusy}
     />
   );
 
@@ -173,7 +173,7 @@ export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, 
   const pictures = (
     <MediaManager
       channel={only ? channelForTick(only, 0) : "FACEBOOK_POST"} most={only === "instagram" ? CHANNEL_SPEC.INSTAGRAM_CAROUSEL.media.max : undefined} quiet
-      keys={photos.map((p) => p.key)} previews={Object.fromEntries(photos.map((p) => [p.key, p.url]))} workspaceId={workspaceId} brandId={brandId}
+      keys={photos.map((p) => p.key)} previews={Object.fromEntries(photos.map((p) => [p.key, p.smallUrl ?? p.url]))} workspaceId={workspaceId} brandId={brandId}
       note={ticks.includes("instagram") ? <p className="text-xs text-muted-foreground">1 to 10 pictures, in the order shown here. With 2 or more, Instagram gets a carousel.</p> : photos.length || only === "pinterest" ? null : <p className="text-xs text-muted-foreground">Optional. Pictures are posted in the order shown here.</p>}
       locked={disabled} onChange={(keys, op) => onPhotos(keys.map((key) => [...photos, ...((op.kind === "add" && op.photos) || [])].find((p) => p.key === key) ?? { key, url: "", title: "", kind: null }))}
     />
