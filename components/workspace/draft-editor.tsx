@@ -24,7 +24,8 @@ import { AlsoOnChannel } from "@/components/workspace/post-editor/also-on-channe
 import { MediaManager, picturesProblem, pictureSpec, notesAfter, type PictureOp } from "@/components/workspace/post-editor/media-manager";
 
 type Body = NonNullable<ContentItem["latest"]>["body"];
-const pickPremium = (d: { x?: { premium: boolean | null } }) => d.x?.premium ?? null;
+// false, not null, where nothing is known: null reads as "no answer yet" and useJob would ask again every few seconds.
+const pickPremium = (d: { x?: { premium: boolean | null } }) => d.x?.premium ?? false;
 const EMPTY: Body = { hook: "", caption: "", hashtags: [], slides: [], script: [], pinTitle: "", altText: "" };
 const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
 /**
