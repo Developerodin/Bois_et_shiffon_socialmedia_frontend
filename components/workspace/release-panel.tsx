@@ -226,8 +226,11 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
 
   // The post whose "Made with AI" label is being saved: Approve and Publish wait, or it could go out with the old one.
   const [labelSaving, setLabelSaving] = useState<string | null>(null);
-  // A shorter text typed for an X post (ShortenToPost) and not saved yet: kept when its box goes.
-  const [shorter, setShorter] = useState<{ id: string; version: number; text: string } | null>(null);
+  // Shorter texts typed for X posts (ShortenToPost) and not saved yet, one for each post and draft: kept when the box
+  // goes, and never replaced by one typed for another draft.
+  const [shorter, setShorter] = useState<{ id: string; version: number; text: string }[]>([]);
+  const keepShorter = (of: number, text: string | null) =>
+    setShorter((all) => [...all.filter((s) => s.id !== id || s.version !== of), ...(text === null ? [] : [{ id, version: of, text }])]);
   async function setLabel(value: boolean) {
     setLabelSaving(id);
     try {
@@ -298,7 +301,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   // approved text and pictures (content package).
   const manual = (!data.requirements.provider || namesAccount(data.requirements.provider)) && perms.includes("content.download");
   // A text too long for an X account without Premium, shortened here: a new draft, as any edit.
-  const typed = shorter?.id === id ? shorter : null;
+  const typed = shorter.filter((s) => s.id === id);
   const canShortenIt = perms.includes("content.create") && draftBody && version !== null && data.latestVersion === version && data.x?.needsPremium && data.posted;
   const shorten = canShortenIt ? (
     <ShortenToPost
@@ -306,11 +309,11 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       base={base}
       version={version}
       posted={data.posted!.text}
-      typed={typed?.version === version ? typed.text : null}
-      onType={(text) => setShorter(text === null ? null : { id, version, text })}
+      typed={typed.find((s) => s.version === version)?.text ?? null}
+      onType={(text) => keepShorter(version, text)}
       onSave={async (text) => {
         await post(postedTextEdit(version, draftBody, text));
-        setShorter(null);
+        keepShorter(version, null);
         await reload();
         onChanged();
         focusPanel();
@@ -402,7 +405,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       {approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
         // A blocking check: the page says why above, and there is no form.
         qualityBlocked ? null : (status === "APPROVED" || canApprove) && canPublish ? (
-          <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} packageHash={packageHash} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
+          <PublishForm onReload={reload} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} packageHash={packageHash} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {canPublish ? "Your role can't approve reels, so it can't publish this one." : "Your role can't publish reels. Someone who can publish will post it."}
@@ -431,7 +434,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "APPROVED" && data.approvalValid && data.requirements.frames ? (
         canPublish ? (
           <>
-            <PublishForm base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
+            <PublishForm onReload={reload} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
             <StoryByHand base={base} id={id} data={data} canDownload={perms.includes("content.download")} onAct={act} />
           </>
         ) : (
@@ -445,7 +448,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "APPROVED" && data.approvalValid ? (
         canPublish ? (
           <>
-            <PublishForm waiting={labelSaving === id} shorten={shorten} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
+            <PublishForm onReload={reload} waiting={labelSaving === id} shorten={shorten} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
             {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
             {data.x?.madeWithAi?.value && <TickOnX />}
             <PostedByHand studio={!!data.requirements.studio} onAct={act} />
@@ -472,7 +475,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         <p className="text-sm text-muted-foreground">Rejected. Editing the draft sends it back through review.</p>
       ) : null}
       </div>
-      {typed && !(typed.version === version && shorten && status === "APPROVED" && data.approvalValid && !refused) && <UnsavedShorter text={typed.text} onRemove={() => { setShorter(null); focusPanel(); }} />}
+      {typed.filter((s) => !(s.version === version && shorten && status === "APPROVED" && data.approvalValid && !refused)).map((s) => <UnsavedShorter key={s.version} text={s.text} onRemove={() => { keepShorter(s.version, null); focusPanel(); }} />)}
       {warned?.id === id && warned.runAt && warned.runAt === booked(data) && <WarningLines warnings={warned.list} />}
       {status === "PUBLISHED" && safeHttpUrl(data.postUrl) && (
         <a href={safeHttpUrl(data.postUrl)!.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium underline-offset-2 hover:underline">
@@ -791,9 +794,36 @@ function PlannedBoard({ data, canEdit, onSet }: { data: Release; canEdit: boolea
   );
 }
 
+/** Boards that couldn't be read, and reading them again. The button goes when they are there: focus moves to the board, or to the panel. */
+function BoardsAgain({ onReload, children }: { onReload: () => Promise<void>; children: ReactNode }) {
+  const [reading, setReading] = useState(false);
+  const pressed = useRef(false);
+  useEffect(() => () => {
+    // Only when nothing else took the focus meanwhile.
+    if (!pressed.current || document.activeElement !== document.body) return;
+    const board = document.getElementById("pub-board");
+    if (board) board.focus();
+    else focusPanel();
+  }, []);
+  async function again() {
+    // Not disabled while it reads: the button would lose the keyboard's focus.
+    if (reading) return;
+    pressed.current = true;
+    setReading(true);
+    await onReload();
+    setReading(false);
+  }
+  return (
+    <div className="flex flex-col items-start gap-2 text-sm">
+      <p role="alert" className="text-destructive">{children}</p>
+      <Button type="button" size="sm" variant="outline" className="pointer-coarse:min-h-11" aria-busy={reading} onClick={() => void again()}>{reading ? "Loading…" : "Load again"}</Button>
+    </div>
+  );
+}
+
 /** approving: the press approves draft v`version` first (approveFirst). */
 /** addPhotos: saves pictures added to a draft too short of them as a new draft (absent: this person can't edit the post). */
-function PublishForm({ waiting = false, shorten, base, data, photos = [], photoKeys, counted, addPhotos, version, packageHash, approving, onPublish, previewOwnsMedia = false }: { /** The AI label is being saved: nothing is booked until it is. */ waiting?: boolean; /** ShortenToPost, for a text too long for the account (absent: it fits, or this person can't edit the post). */ shorten?: ReactNode; /** The approved draft's picture keys, in order: what is sent (the previews only show them). */ photoKeys?: readonly string[]; /** The drawer's Preview shows and fixes the pictures; this form only points there. */ previewOwnsMedia?: boolean; base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
+function PublishForm({ waiting = false, shorten, base, data, photos = [], photoKeys, counted, addPhotos, version, packageHash, approving, onPublish, onReload, previewOwnsMedia = false }: { /** Reads the post again, its boards included. */ onReload: () => Promise<void>; /** The AI label is being saved: nothing is booked until it is. */ waiting?: boolean; /** ShortenToPost, for a text too long for the account (absent: it fits, or this person can't edit the post). */ shorten?: ReactNode; /** The approved draft's picture keys, in order: what is sent (the previews only show them). */ photoKeys?: readonly string[]; /** The drawer's Preview shows and fixes the pictures; this form only points there. */ previewOwnsMedia?: boolean; base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
   // Approve-first (the reel page): the draft this one press approves is the one shown when the form opened. A newer one
   // arriving meanwhile is announced, and Publish stays off until the person shows it. Plain publishing needs no pin:
   // the server publishes only the approved draft.
@@ -902,7 +932,8 @@ function PublishForm({ waiting = false, shorten, base, data, photos = [], photoK
   const trial = req.provider === "PINTEREST" && data.attempts[0]?.code === PINTEREST_TRIAL ? data.attempts[0].error : null;
 
   const held = copyNote(data.copyFor);
-  const gone = !held && plannedGone(accounts, data.plannedConnectionId, req.provider);
+  // `own`: a pin keeps to its board, whose account can be another one than the post names.
+  const gone = !held && plannedGone(accounts, own, req.provider);
   // A PNG on Instagram first (it comes off as a new draft), then the zone and a typed time that isn't one (or one
   // already past): publishBlocker would only say "Pick a date and time."
   const tooLong = !!data.x?.needsPremium;
@@ -912,6 +943,9 @@ function PublishForm({ waiting = false, shorten, base, data, photos = [], photoK
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
     allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt: runAtAt ? runAtAt.toISOString() : "", now: new Date(), photosAdded, shortBy: short,
   });
+
+  // Its account wasn't found by the planned board: perhaps because these couldn't be read.
+  const unread = req.needsBoard && !accountId ? accounts.filter((a) => data.boards?.[a.id] === null) : [];
 
   async function go() {
     if (!confirming) return setConfirming(true);
@@ -953,13 +987,14 @@ function PublishForm({ waiting = false, shorten, base, data, photos = [], photoK
         <p className="text-sm">Posting as <span className="font-medium">{accounts[0].displayName}</span> on {name}</p>
       )}
 
+      {unread.length > 0 && <BoardsAgain onReload={onReload}>Couldn&rsquo;t load the boards of {unread.map((a) => a.displayName).join(", ")}.</BoardsAgain>}
       {req.needsBoard && accountId && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor="pub-board" className="text-sm font-medium">Board</label>
           {boards === undefined ? (
             <ListSkeleton label="Loading boards" rows={2} />
           ) : boards === null ? (
-            <p className="text-sm text-destructive">Couldn&rsquo;t load boards from Pinterest. Reconnect the account and try again.</p>
+            <BoardsAgain onReload={onReload}>Couldn&rsquo;t load boards from Pinterest. If it keeps failing, reconnect the account.</BoardsAgain>
           ) : boards.length === 0 ? (
             <p className="text-sm text-muted-foreground">This account has no boards yet. Create one below.</p>
           ) : (

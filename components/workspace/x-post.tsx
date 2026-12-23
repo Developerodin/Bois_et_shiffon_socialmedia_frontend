@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Info } from "lucide-react";
 import { errorMessage } from "@/components/settings/api";
 import { useUnsavedGuard } from "@/components/context/unsaved";
@@ -140,11 +140,12 @@ export function ShortenToPost({ base, version, posted, typed, onType, onSave }: 
  */
 export function UnsavedShorter({ text, onRemove }: { text: string; onRemove: () => void }) {
   useUnsavedGuard(true);
+  const id = useId(); // there can be several, one for each draft
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3">
-      <label htmlFor="x-unsaved" className="text-sm font-medium">Your shorter text, not saved</label>
-      <Textarea id="x-unsaved" readOnly rows={4} value={text} onFocus={(e) => e.target.select()} aria-describedby="x-unsaved-help" />
-      <p id="x-unsaved-help" className="text-xs text-muted-foreground">The post has changed since you typed it. Copy what you need before you remove it.</p>
+      <label htmlFor={id} className="text-sm font-medium">Your shorter text, not saved</label>
+      <Textarea id={id} readOnly rows={4} value={text} onFocus={(e) => e.target.select()} aria-describedby={`${id}-help`} />
+      <p id={`${id}-help`} className="text-xs text-muted-foreground">The post has changed since you typed it. Copy what you need before you remove it.</p>
       <Button type="button" variant="outline" className="w-fit pointer-coarse:min-h-11" onClick={onRemove}>Remove</Button>
     </div>
   );

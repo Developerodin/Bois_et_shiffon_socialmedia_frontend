@@ -40,13 +40,10 @@ export const copyNote = (c: CopyFor | undefined): string | null =>
 /** LinkedIn and X: their posts go out only from the account they name, and by hand while none is connected. */
 export const namesAccount = (provider: string | null | undefined): provider is string => !!provider && provider in NOT_YET;
 
-/**
- * The post names a LinkedIn Page or X account that can't take it now (it needs reconnecting, or was disconnected). Other
- * networks still start on their first account then; dropping the provider check does the same for them.
- */
+/** The post names an account that can't take it now (it needs reconnecting, or was disconnected). `provider`: none, nothing publishes it. */
 export const plannedGone = (accounts: readonly { id: string }[], planned: string | null | undefined, provider: string | null | undefined): boolean =>
-  namesAccount(provider) && !!planned && !accounts.some((a) => a.id === planned);
-/** What LinkedIn and X call it. */
+  !!provider && !!planned && !accounts.some((a) => a.id === planned);
+/** What the network calls it. */
 export const accountWord = (provider: string | null | undefined) => (provider === "LINKEDIN" ? "Page" : "account");
 export const accountGone = (provider: string | null | undefined) => `The ${accountWord(provider)} this post was planned for needs reconnecting or was disconnected. Choose the ${accountWord(provider)} to post from.`;
 /** Every account of this LinkedIn or X post's business needs reconnecting (without any it is by hand), so there is no form to schedule it with. */
@@ -56,8 +53,8 @@ export const accountsBroken = (d: { requirements?: { provider: string | null }; 
 /**
  * The account the schedule step starts on: the one a workflow planned the post for while it is listed (active), else
  * the first, as before. None for a copy whose own account can't take it while other accounts have their own copies
- * (CopyFor): starting on one of theirs would post it there twice. Nor for a LinkedIn or X post whose account is broken or gone
- * (plannedGone): the person picks another. Nor for one that names none while there are several (owner, 2026-12-18).
+ * (CopyFor): starting on one of theirs would post it there twice. Nor for a post whose account is broken or gone
+ * (plannedGone): the person picks another. Nor for a LinkedIn or X post that names none while there are several (owner, 2026-12-18).
  * The server checks whichever is chosen.
  */
 export function defaultAccount(accounts: readonly { id: string }[], planned: string | null | undefined, copyFor?: CopyFor, provider?: string | null): string {
