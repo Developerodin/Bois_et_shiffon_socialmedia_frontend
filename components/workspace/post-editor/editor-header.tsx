@@ -10,13 +10,14 @@ import { BackButton } from "@/components/ui/back-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { statusText, type ContentItem } from "@/components/workspace/content-panels";
+import type { ContentItem } from "@/components/workspace/content-panels";
 import { ChangeDateButton } from "@/components/workspace/post-date-field";
 import { PostHistory } from "@/components/workspace/post-preview/preview-page";
 import { usePostPreview } from "@/components/workspace/post-preview/use-post-preview";
 import { approvalPill, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { badgeStatus, CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
+import { statusText } from "@/lib/post-status";
 import { cn } from "@/lib/utils";
 
 /**

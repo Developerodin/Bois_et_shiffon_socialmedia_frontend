@@ -104,9 +104,16 @@ export const adSourcesOf = (sources: DataSourceDto[]) => sources.filter((s) => (
 export const adsThrough = (sources: DataSourceDto[]) => sources.flatMap((s) => (s.status !== "OFF" && s.syncedThrough ? [s.syncedThrough] : [])).sort()[0] ?? null;
 
 /**
+ * Its last run failed, or its login is gone, and none is running: nothing is being read. A run that stopped partway
+ * (partial, rate limited) goes on by itself, so it still counts as being read.
+ */
+const stopped = ({ sync, disconnected, lastResult }: DataSourceDto) =>
+  sync?.state !== "running" && (!!disconnected || ["reconnect", "permission", "failed"].includes(lastResult?.reason ?? ""));
+
+/**
  * What the Overview's ad figures count, as Meta and Google Ads are added up there: the days to the last one both have.
  * An account in its first sync (read oldest first, so months back for a while) is left out beside one read in full, and
- * `note` says so. A disconnected account's sync has stopped for good: its last day only decides when there is no other.
+ * `note` says so: still being read, or not read in full when that sync has stopped. A disconnected account's sync has stopped for good: its last day only decides when there is no other.
  * `platform`: the only one to ask for; null for all.
  */
 export function adsCounted(sources: DataSourceDto[]): { through: string | null; platform: AdBudgetPlatform | null; note: string | null } {
@@ -114,12 +121,19 @@ export function adsCounted(sources: DataSourceDto[]): { through: string | null; 
   const reading = on.filter((s) => s.firstSync || !s.syncedThrough);
   const full = on.filter((s) => !reading.includes(s));
   const platforms = (list: DataSourceDto[]) => [...new Set(list.map((s) => AD_PLATFORM_OF[s.kind as keyof typeof AD_PLATFORM_OF]))];
-  const left = platforms(reading).filter((p) => !platforms(full).includes(p)).map((p) => AD_PLATFORMS[p].label);
+  const left = platforms(reading).filter((p) => !platforms(full).includes(p));
+  const going = platforms(reading.filter((s) => !stopped(s)));
+  const uncounted = full.length ? ", so it isn't counted yet" : "";
+  const say = (list: AdBudgetPlatform[], one: string, many: string) =>
+    list.length ? [`${list.map((p) => AD_PLATFORMS[p].label).join(" and ")} ${list.length > 1 ? many : one}${uncounted}`] : [];
   const counted = full.length ? full : reading;
   return {
     through: adsThrough(counted.filter((s) => !s.disconnected)) ?? adsThrough(counted),
     platform: full.length && left.length ? platforms(full)[0] : null,
-    note: left.length ? `${left.join(" and ")} ${left.length > 1 ? "are" : "is"} still being read${full.length ? ", so it isn't counted yet" : ""}` : null,
+    note: [
+      ...say(left.filter((p) => going.includes(p)), "is still being read", "are still being read"),
+      ...say(left.filter((p) => !going.includes(p)), "hasn't been read in full", "haven't been read in full"),
+    ].join(" · ") || null,
   };
 }
 
