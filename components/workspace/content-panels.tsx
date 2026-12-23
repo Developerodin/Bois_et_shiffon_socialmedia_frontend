@@ -29,6 +29,7 @@ import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
 import { AddDateButton, ChangeDateButton, deletable, DeletePostButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { FromIdea } from "@/components/workspace/from-idea";
 import { PostStepLine } from "@/components/workspace/post-step-line";
+import { StoryFrameStrip, type StoryFrameView } from "@/components/workspace/story-frame-strip";
 import { TrackIdeaLink } from "@/components/calendar/track-idea-link";
 import { withTrack } from "@/lib/idea-track";
 import { alsoOnPosts, monthOfDay, parseDay, parseShow, withPreviewLink, type PreviewLink } from "@/lib/calendar-preview";
@@ -74,6 +75,7 @@ import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-gri
 import { CalendarSkeleton, FramesLoading, ListFilterBars, MonthLegend, MonthLoading, offeredView, parseCalendarView, PostDrawerSkeleton, PreviewLoading, stripClass, ToolbarRowBars, TrackViewLoading, ViewLoading, VIEW_KEY, VIEW_LABEL, VIEW_SWITCH, viewsOffered, viewTab, type CalendarView } from "@/components/calendar/calendar-skeletons";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
 import { badgeStatus, CHANNEL_LABEL, channelIcon, channelLabel, channelText, STATUS_LABEL, statusLabel, WONT_GO_OUT } from "@/lib/post-labels";
+import { PUBLISH_ISSUE, statusText } from "@/lib/post-status";
 import { postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
 import { PostThumb, useStableSignedUrl } from "@/components/workspace/post-thumb";
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
@@ -221,7 +223,7 @@ export function LoadGate({
 }
 
 export { CHANNEL_LABEL, STATUS_LABEL };
-const PUBLISH_ISSUE = { FAILED: "Not posted", CHECK: "Check needed" };
+export { statusText };
 /** Beside a post's step (Track, the opened post): what went wrong with its last publish, else what it waits for. */
 export const stepNote = (p: Parameters<typeof stageHint>[0] & { wontGoOut?: string | null }, writing = false): string | null => (p.publishIssue ? PUBLISH_ISSUE[p.publishIssue] : p.wontGoOut ? WONT_GO_OUT : writing ? null : stageHint(p));
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommend", HOLD: "Hold", REJECT: "Reject" };
@@ -547,14 +549,6 @@ const TrackView = dynamic(() => import("@/components/calendar/track-view").then(
 type FilteredAnswer = { items: ContentItem[]; filterProducts?: FilterProduct[] };
 // Module-level: useJob restarts its polling when `pick` changes.
 const pickFiltered = (d: FilteredAnswer) => d;
-
-/** A post's status as its badge and chip say it. */
-export const statusText = (i: ContentItem) =>
-  i.publishIssue
-    ? PUBLISH_ISSUE[i.publishIssue]
-    : isBlockedDraft(i)
-      ? i.needsAttention ? "Needs attention" : "Needs fixes"
-      : statusLabel(i);
 
 /**
  * `selectedId`: the post open in the side peek, which the month marks. `connections`: the brand's connections, for a
@@ -1553,40 +1547,10 @@ function RunWatch({ base, runId, onFailed, onDone }: { base: string; runId: stri
   return null;
 }
 
-export type StoryFrameView = { n: number; url: string | null; kind: "photo" | "video" | null; headline: string };
 type StoryView = { rendering: boolean; renderError: string | null; frames: StoryFrameView[] };
 
 const pickStoryView = (d: Partial<StoryView>): StoryView => ({ rendering: d.rendering ?? false, renderError: d.renderError ?? null, frames: d.frames ?? [] });
 const storyDone = (v: StoryView) => !v.rendering;
-
-/**
- * A story's frames in order, 9:16, as rendered: a clip plays in place, a picture opens full size (`onZoom`), a frame not
- * rendered yet says so in its place. Shared by the drawer (StoryFrames, the latest version) and the Post Preview (the
- * chosen version's own frames, never the latest's).
- */
-export function StoryFrameStrip({ frames, onZoom, className }: { frames: readonly StoryFrameView[]; onZoom: (f: StoryFrameView) => void; className?: string }) {
-  return (
-    <ol className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5", className)}>
-      {frames.map((f) => (
-        <li key={f.n} className="flex flex-col gap-1.5">
-          {f.url && f.kind === "video" ? (
-            <video controls preload="metadata" src={f.url} aria-label={`Frame ${f.n}`} className="aspect-[9/16] w-full rounded-lg bg-muted object-cover" />
-          ) : f.url ? (
-            <button type="button" onClick={() => onZoom(f)} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Frame ${f.n}, full size`}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a signed storage link */}
-              <img src={f.url} alt={`Frame ${f.n}${f.headline ? `: ${f.headline}` : ""}`} className="aspect-[9/16] w-full rounded-lg bg-muted object-cover" />
-            </button>
-          ) : (
-            <div className="flex aspect-[9/16] w-full items-center justify-center rounded-lg bg-muted p-2 text-center text-xs text-muted-foreground">Frame {f.n}: no picture yet</div>
-          )}
-          <p className="text-xs text-muted-foreground">
-            {f.n}. {f.headline || "No headline"}
-          </p>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 /** A story's rendered frames, read-only: 9:16 thumbnails (click for full size), clips play in place. Stories are edited on the phone. */
 function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
