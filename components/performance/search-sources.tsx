@@ -48,6 +48,9 @@ export function SearchSources({ workspaceId, brandId, range, canManage, seesSale
 export function SearchSourceCards({ d, from, revenue }: { d: SearchSourcesDto; from: string | null; revenue?: ReactNode }) {
   const b = d.branded;
   const all = b ? b.branded + b.nonBranded : 0;
+  // `to` before the first day asked: Google has finished none of them.
+  const waiting = !!d.to && from !== null && d.to < from ? "Google hasn't finished counting these days yet: it is 2 to 3 days late." : null;
+  const until = d.to && !waiting ? `Counted up to ${DAY.format(new Date(`${d.to}T00:00:00Z`))}. Google takes 2 to 3 days to finish counting a day. ` : "";
   const row = (key: string, name: string, clicks: number) => ({ key, name, value: clicks, cells: [clicks.toLocaleString(), `${Math.round((clicks / all) * 100)}%`] });
   return (
     <div className={SOURCES_GRID}>
@@ -55,18 +58,18 @@ export function SearchSourceCards({ d, from, revenue }: { d: SearchSourcesDto; f
         <SplitTable
           hideTitle title="Branded traffic" nameHead="Traffic type" columns={["Clicks", "Share"]}
           rows={b ? [row("branded", "Branded", b.branded), row("non-branded", "Non-branded", b.nonBranded)] : []}
-          empty="Google doesn't split the searches for these days. It does so from 21 Feb 2026, for sites with enough searches."
+          empty={waiting ?? "Google doesn't split the searches for these days. It does so from 21 Feb 2026, for sites with enough searches."}
         />
         {b ? (
           <p className="mt-3 text-xs text-muted-foreground">
-            {from !== null && b.from > from ? `Counted from ${DAY.format(new Date(`${b.from}T00:00:00Z`))}, the first day Google splits them. ` : ""}Google sorts the searches itself and can get a few wrong.
+            {from !== null && b.from > from ? `Counted from ${DAY.format(new Date(`${b.from}T00:00:00Z`))}, the first day Google splits them. ` : ""}{until}Google sorts the searches itself and can get a few wrong.
           </p>
         ) : null}
         {revenue}
       </PageSection>
       <PageSection {...SOURCES}>
-        <SplitTable hideTitle title="Additional traffic sources" nameHead="Source" columns={["Clicks"]} rows={d.sources.map((s) => ({ key: s.type, name: NAME[s.type], value: s.clicks, cells: [s.clicks.toLocaleString()] }))} empty="No clicks from other sources in these days." />
-        {d.from ? <p className="mt-3 text-xs text-muted-foreground">Counted from {DAY.format(new Date(`${d.from}T00:00:00Z`))}. Google has nothing older.</p> : null}
+        <SplitTable hideTitle title="Additional traffic sources" nameHead="Source" columns={["Clicks"]} rows={d.sources.map((s) => ({ key: s.type, name: NAME[s.type], value: s.clicks, cells: [s.clicks.toLocaleString()] }))} empty={waiting ?? "No clicks from other sources in these days."} />
+        {d.from || until ? <p className="mt-3 text-xs text-muted-foreground">{d.from ? `Counted from ${DAY.format(new Date(`${d.from}T00:00:00Z`))}. Google has nothing older. ` : ""}{until}</p> : null}
       </PageSection>
     </div>
   );
