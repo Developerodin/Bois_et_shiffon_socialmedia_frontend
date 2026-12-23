@@ -93,7 +93,7 @@ function Shares({ title, nameHead, columns, rows, total }: { title: string; name
 /**
  * A period with many visits that did nothing on the site, as automated traffic (bots) leaves: at least BOT_VISITS visits,
  * under BOT_ENGAGED of them engaged, and BOT_JUMP times the visits of the period compared with it. All three, so a sale
- * (busy, but engaged as usual), a small site and one that is always little engaged aren't flagged. The figures stay Google's.
+ * (busy, but engaged as usual), a small site and one that is always little engaged aren't flagged.
  */
 const BOT_VISITS = 1_000;
 const BOT_ENGAGED = 0.2;
