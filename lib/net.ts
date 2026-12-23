@@ -1,6 +1,6 @@
 /**
  * Every browser request to our API goes through `send` (components/settings/api.ts and components/context/api.ts
- * build on it). It turns the ways a network fails into errors people can act on, and gives reads one more try once
+ * build on it), except checkConnection. It turns the ways a network fails into errors people can act on, and gives reads one more try once
  * the connection is back:
  * - offline (the browser says so): a read (GET) waits for the connection, up to a minute, then retries once;
  *   a write fails at once, so nothing is sent twice.
@@ -32,8 +32,26 @@ export const CLIENT_TAG = `web/${process.env.WEB_VERSION ?? "dev"}`;
 export const requestId = (): string => crypto.randomUUID();
 export type SendInit = RequestInit & { timeoutMs?: number };
 const WAIT_ONLINE_MS = 60_000;
+const CHECK_TIMEOUT_MS = 10_000;
 
-export const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+// A check got through although the browser still says offline (it can be slow to notice, or wrong): the check counts,
+// until the browser next reports a loss.
+let reached = false;
+if (typeof window !== "undefined") window.addEventListener("offline", () => void (reached = false));
+
+export const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false && !reached;
+
+/**
+ * Whether our server answers again after a lost connection. If so, everything waiting for the browser's `online` event
+ * (untilOnline, useLoad, the banner) gets it now. False when it doesn't, or once `signal` has aborted.
+ */
+export async function checkConnection(signal: AbortSignal): Promise<boolean> {
+  const res = await fetch("/api/v1/health", { cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]) }).catch(() => null);
+  if (!res?.ok || signal.aborted) return false;
+  reached = true;
+  window.dispatchEvent(new Event("online"));
+  return true;
+}
 
 /** Resolves when the browser is back online, or false after `ms`. */
 export function untilOnline(ms = WAIT_ONLINE_MS): Promise<boolean> {
