@@ -2,19 +2,21 @@
 
 import { cn } from "@/lib/utils";
 
-type Step = "@md" | "@2xl" | "@3xl" | "@4xl";
+export type ResponsiveTableStep = "@md" | "@2xl" | "@3xl" | "@4xl" | "@5xl";
 // Literal class names, so Tailwind sees them: [table shown, cards hidden] from the step up.
-const ROOM: Record<Step, [string, string]> = {
+const ROOM: Record<ResponsiveTableStep, [string, string]> = {
   "@md": ["@md:block", "@md:hidden"],
   "@2xl": ["@2xl:block", "@2xl:hidden"],
   "@3xl": ["@3xl:block", "@3xl:hidden"],
   "@4xl": ["@4xl:block", "@4xl:hidden"],
+  "@5xl": ["@5xl:block", "@5xl:hidden"],
 };
-const SETTINGS_ROOM: Record<Step, [string, string]> = {
+const SETTINGS_ROOM: Record<ResponsiveTableStep, [string, string]> = {
   "@md": ["@md/settings:block", "@md/settings:hidden"],
   "@2xl": ["@2xl/settings:block", "@2xl/settings:hidden"],
   "@3xl": ["@3xl/settings:block", "@3xl/settings:hidden"],
   "@4xl": ["@4xl/settings:block", "@4xl/settings:hidden"],
+  "@5xl": ["@5xl/settings:block", "@5xl/settings:hidden"],
 };
 
 export type ResponsiveTableHead = string | { label: string; srOnly?: boolean };
@@ -40,7 +42,7 @@ type Props = {
   /** The card's accessible name. */
   rowLabel?: (i: number) => string;
 } & (
-  | { /** The width from which the table shows instead of cards (default: from the column count). */ at?: Step; wide?: never }
+  | { /** The width from which the table shows instead of cards (default: from the column count). */ at?: ResponsiveTableStep; wide?: never }
   | { at?: never; /** = at="@4xl" (the admin pages). */ wide?: boolean }
 );
 
@@ -55,7 +57,7 @@ type Props = {
  * Ceiling: both forms are in the DOM, so about 500 rows per table; past that, pages.
  */
 export function ResponsiveTable({ head, rows, empty, numeric = [], wide = false, at, container, bare = false, columnClass, rowKey, rowLabel }: Props) {
-  const step: Step = at ?? (wide ? "@4xl" : head.length <= 3 ? "@md" : "@3xl");
+  const step: ResponsiveTableStep = at ?? (wide ? "@4xl" : head.length <= 3 ? "@md" : "@3xl");
   const room = (container === "settings" ? SETTINGS_ROOM : ROOM)[step];
   if (!rows.length) return empty === undefined ? null : <p className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">{empty}</p>;
   const label = (h: ResponsiveTableHead) => (typeof h === "string" ? h : h.label);
