@@ -37,7 +37,6 @@ import { pollDelay } from "@/lib/sync-poll";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { NOT_YET } from "@/lib/social-channels";
-import { X_PREMIUM_RECONNECT } from "@/shared";
 import { formatter } from "@/lib/zoned-time";
 
 const PURPOSE: Record<Provider, string> = {
@@ -118,8 +117,10 @@ export const groupOf = (provider: string): Group => (GROUP as Record<string, Gro
 
 /** LinkedIn or X while the server can't connect it: never hidden, its row says so (owner, 2026-12-18). It opens by itself. */
 const notYet = (p: { provider: string; configured: boolean }) => p.provider in NOT_YET && !p.configured;
-/** LinkedIn with a Page already there: nobody is told to post by hand what goes out by itself. (X's account isn't listed then.) */
+/** LinkedIn with a Page already there: nobody is told to post by hand what goes out by itself. (X's: X_STOPPED.) */
 const LINKEDIN_PAGES_STAY = "Connecting isn't available right now. Connected Pages keep working; one that needs reconnecting has to wait until connecting is available.";
+/** X stopped for this workspace by a platform admin: its account can only be disconnected. */
+const X_STOPPED = "X is stopped for this workspace: nothing is posted to it. You can still disconnect the account.";
 
 /**
  * A group's providers in the order shown: those with accounts, then those set up on the server but not connected.
@@ -169,7 +170,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
   const reading = useRef(0);
   const fetcher = useCallback(() => {
     reading.current += 1;
-    return settingsApi.connections(workspaceId, brandId).finally(() => {
+    return settingsApi.connections(workspaceId, brandId).then((d) => (d.stopped ? { ...d, connections: [...d.connections, ...d.stopped] } : d)).finally(() => {
       reading.current -= 1;
     });
   }, [workspaceId, brandId]);
@@ -356,7 +357,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                 <div className="min-w-0">
                   <p className="text-card-title">{p.label}</p>
                   <p className="mt-1 text-body text-muted-foreground">
-                    {notYet(p) ? (accounts.length ? LINKEDIN_PAGES_STAY : NOT_YET[p.provider]) : PURPOSE[p.provider]}
+                    {notYet(p) ? (accounts.length ? (p.provider === "X" ? X_STOPPED : LINKEDIN_PAGES_STAY) : NOT_YET[p.provider]) : PURPOSE[p.provider]}
                     {agents && !notYet(p) ? ` Used by ${agents}.` : ""}
                   </p>
                 </div>
@@ -364,7 +365,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
               <div className="flex flex-wrap items-center gap-3">
               {/* With accounts, each account's own badge below says how it is. */}
               {!p.configured ? (
-                <StatusBadge tone="muted">{notYet(p) ? "Not available yet" : "Not set up"}</StatusBadge>
+                <StatusBadge tone="muted">{p.provider === "X" && accounts.length ? "Stopped" : notYet(p) ? "Not available yet" : "Not set up"}</StatusBadge>
               ) : !accounts.length ? (
                 <StatusBadge tone="muted">Not connected</StatusBadge>
               ) : null}
@@ -428,7 +429,7 @@ export function ConnectionsTab({ workspaceId, brandId, canManage, notice, showAd
                     </span>
                   ) : null}
                 </div>
-                {c.premium === false && c.status === "ACTIVE" ? <p className="basis-full text-xs text-muted-foreground">Posts over 280 characters need X Premium. {X_PREMIUM_RECONNECT}</p> : null}
+                {c.premium === false && c.status === "ACTIVE" && p.configured ? <p className="basis-full text-xs text-muted-foreground">Posts over 280 characters need X Premium. Just upgraded? Reconnect X here.</p> : null}
                 {/* Also on a working account, when its access ends soon. */}
                 {c.problem && p.configured && knownProblem(c.problem.cause) ? (
                   <FixProblem
