@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Check, Images, Loader2, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
@@ -44,6 +44,40 @@ type Props = { photos: LibraryPhoto[]; label: string; empty: { title: string; bo
     }
 );
 
+/** One tile's picture. With a preview (`blur`), that shows blurred behind it and the picture fades in once loaded. */
+function Photo({ photo, dim = false }: { photo: LibraryPhoto; dim?: boolean }) {
+  // The first read's: a photo just uploaded is on screen without one, and must not go back to a blur when the library is read again.
+  const [blur] = useState(photo.blur);
+  const [state, setState] = useState<"loading" | "loaded" | "faded" | "failed">("loading");
+  const img = useRef<HTMLImageElement>(null);
+  // Already in the browser's cache (or already failed): settled before the first paint, so nothing flashes.
+  useLayoutEffect(() => {
+    if (img.current?.complete) setState(img.current.naturalWidth > 0 ? "loaded" : "failed");
+  }, []);
+  const plain = "size-full rounded-xl bg-muted object-cover";
+  if (!blur) {
+    // eslint-disable-next-line @next/next/no-img-element -- signed storage links; next/image needs each host allowed
+    return <img src={photo.url} alt="" loading="lazy" className={cn(plain, dim && "opacity-50")} />;
+  }
+  return (
+    <span className={cn("relative block size-full", state !== "failed" && "overflow-hidden rounded-xl", dim && "opacity-50")}>
+      {/* A little larger than the box, so the blur's soft edge falls outside it. */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a data: link */}
+      {state === "failed" ? null : <img src={blur} alt="" aria-hidden="true" className="absolute inset-0 size-full scale-110 bg-muted object-cover blur-md" />}
+      {/* eslint-disable-next-line @next/next/no-img-element -- signed storage links; next/image needs each host allowed */}
+      <img
+        ref={img}
+        src={photo.url}
+        alt=""
+        loading="lazy"
+        onLoad={() => setState((s) => (s === "loaded" ? s : "faded"))}
+        onError={() => setState("failed")}
+        className={cn(plain, state !== "failed" && "relative", state === "loading" && "opacity-0", state === "faded" && "skeleton-reveal")}
+      />
+    </span>
+  );
+}
+
 /** The library's photos as 4:5 tiles: to look at (and remove uploads), or to choose one with radios or several with checkboxes. Memoized so a confirm dialog opening above it doesn't re-render every tile. */
 export const PhotoGrid = memo(function PhotoGrid(props: Props) {
   const { photos, label, empty } = props;
@@ -80,8 +114,7 @@ export const PhotoGrid = memo(function PhotoGrid(props: Props) {
                   className="peer sr-only"
                 />
                 <span className="relative block aspect-[4/5]">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- signed storage links; next/image needs each host allowed */}
-                  <img src={p.url} alt="" loading="lazy" className={cn("size-full rounded-xl bg-muted object-cover", off && "opacity-50")} />
+                  <Photo photo={p} dim={off} />
                   {checked ? (
                     <span className={cn("absolute right-2 top-2 inline-flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground", many && "w-auto gap-0.5 px-1.5 text-xs font-medium tabular-nums")} aria-hidden="true">
                       <Check className={many ? "size-3.5" : "size-4"} />
@@ -107,8 +140,7 @@ export const PhotoGrid = memo(function PhotoGrid(props: Props) {
         <li key={p.key}>
           <figure>
             <div className="relative aspect-[4/5]">
-              {/* eslint-disable-next-line @next/next/no-img-element -- signed storage links; next/image needs each host allowed */}
-              <img src={p.url} alt="" loading="lazy" className="size-full rounded-xl bg-muted object-cover" />
+              <Photo photo={p} />
               {p.kind ? <span className="absolute bottom-2 right-2 rounded-badge bg-foreground/80 px-2 text-xs text-background">{p.kind}</span> : null}
               {onRemove ? (
                 <button
