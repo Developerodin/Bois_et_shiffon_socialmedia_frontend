@@ -291,7 +291,7 @@ export const settingsApi = {
     request<InvitationSent>(`${brand(w, b)}/invitations/${encodeURIComponent(id)}/resend`, { method: "POST" }),
 
   connections: (w: string, b: string) =>
-    request<{ providers: ProviderInfo[]; connections: Connection[] }>(connectionsUrl(w, b)),
+    request<{ providers: ProviderInfo[]; connections: Connection[]; /** The X account of a workspace X was stopped for: only to see and disconnect. */ stopped?: Connection[] }>(connectionsUrl(w, b)),
   startConnect: (w: string, b: string, provider: Provider) =>
     request<{ url: string }>(`${brand(w, b)}/connections/start`, json("POST", { provider })),
   disconnect: (w: string, b: string, id: string) =>

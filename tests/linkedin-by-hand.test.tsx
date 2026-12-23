@@ -86,7 +86,7 @@ describe("the Post Preview of a post planned for a Page that can't take it", () 
     await screen.findByText("Version", { selector: "dt" });
     return { named: screen.queryAllByText(/Oak Page/, { ignore: "option" }).length > 0, ready: !!screen.queryByText("Ready to publish"), gone: !!screen.queryByText(/^The Page this post was planned for/), picked: (screen.getByRole("combobox", { name: "Account" }) as HTMLSelectElement).value };
   };
-  it("never names another Page nor says it is ready; LinkedIn only", async () => {
+  it("never names another Page nor says it is ready", async () => {
     expect(await open("LINKEDIN_POST", "gone")).toEqual({ named: false, ready: false, gone: true, picked: "" });
     cleanup();
     expect(await open("LINKEDIN_POST", "a")).toEqual({ named: true, ready: true, gone: false, picked: "a" });
@@ -95,7 +95,7 @@ describe("the Post Preview of a post planned for a Page that can't take it", () 
     cleanup();
     expect(await open("LINKEDIN_POST", "gone", [{ status: "PUBLISHED", at: "2026-12-01T09:00:00Z", version: 1 }])).toMatchObject({ named: false, gone: false });
     cleanup();
-    expect(await open("THREADS_POST", "gone")).toEqual({ named: true, ready: true, gone: false, picked: "a" });
+    expect(await open("THREADS_POST", "gone")).toEqual({ named: false, ready: false, gone: false, picked: "" });
   });
 });
 

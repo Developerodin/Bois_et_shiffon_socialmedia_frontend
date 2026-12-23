@@ -240,7 +240,7 @@ describe("Connections: why an account doesn't work", () => {
 describe("Connections: X", () => {
   const offered = (configured = true) => void (api.connections = vi.fn(async () => ({ ...answer(), providers: [...PROVIDERS, { provider: "X", label: "X", configured, kind: "oauth" }] })));
   const account = (over: object = {}) => void (api.extra = [{ id: "x1", provider: "X", displayName: "@oak", ...base, xTier: "None", premium: false, ...over }]);
-  const advice = /Just upgraded\? Reconnect X in Connections\./;
+  const advice = /Just upgraded\? Reconnect X here\./;
 
   it("off: its row stays, says it isn't available yet, and has nothing to press", async () => {
     offered(false);

@@ -22,7 +22,7 @@ import { usePeek } from "@/components/workspace/use-peek";
 import { useWorkflowPeek, WorkflowPeekBody } from "@/components/workspace/workflow-peek";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { calendarHref } from "@/lib/calendar-filter";
-import { channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
+import { badgeStatus, channelIcon, channelLabel, statusLabel } from "@/lib/post-labels";
 import { attentionPosts, connectionState, landingCounts, NOT_YET, providersOf, rowByHand, rowDisconnected, rowSummary, SOCIAL_ROWS, type ChannelSummary, type SocialRow } from "@/lib/social-channels";
 import { agentsPlan } from "@/lib/workflow";
 import { namesItem, navigate, peekKey, viewToSearch, type View, type WorkflowPeekView } from "@/lib/workspace-view";
@@ -230,10 +230,10 @@ function ChannelRow({ row, summary, conns, times, canManage, onCreate }: { row: 
       <div className="col-span-2 flex min-w-0 items-center gap-2 text-sm @min-[54rem]/social:col-span-1">
         {next ? (
           // Above the row's link (relative z-10), so it opens this post rather than the channel.
-          <Link href={calendarHref({ channel: row.filter }, next.id)} title={next.title} aria-label={`${row.label}, next: ${next.title}, ${times.fmt(next.scheduledFor)}, ${STATUS_LABEL[next.status] ?? next.status}`} className={`${ROW_LINK} flex min-w-0 items-center gap-2 hover:underline @min-[54rem]/social:flex-col @min-[54rem]/social:items-start @min-[54rem]/social:gap-1`}>
+          <Link href={calendarHref({ channel: row.filter }, next.id)} title={next.title} aria-label={`${row.label}, next: ${next.title}, ${times.fmt(next.scheduledFor)}, ${statusLabel(next)}`} className={`${ROW_LINK} flex min-w-0 items-center gap-2 hover:underline @min-[54rem]/social:flex-col @min-[54rem]/social:items-start @min-[54rem]/social:gap-1`}>
             <span className="max-w-full truncate @min-[54rem]/social:line-clamp-2 @min-[54rem]/social:whitespace-normal">{next.title}</span>
-            <StatusBadge quiet status={next.status}>
-              {STATUS_LABEL[next.status] ?? next.status}
+            <StatusBadge quiet status={badgeStatus(next)}>
+              {statusLabel(next)}
             </StatusBadge>
           </Link>
         ) : (
@@ -315,8 +315,8 @@ function PostList({ id, title, times, posts, more, empty }: { id: string; title:
                 <span title={p.scheduledFor ? (times.yours(p.scheduledFor) ?? undefined) : undefined} className="shrink-0 text-xs tabular-nums text-muted-foreground">
                   {p.scheduledFor ? zonedDayTime(p.scheduledFor, times.zones.brand) : "No date"}
                 </span>
-                <StatusBadge quiet status={p.status}>
-                  {STATUS_LABEL[p.status] ?? p.status}
+                <StatusBadge quiet status={badgeStatus(p)}>
+                  {statusLabel(p)}
                 </StatusBadge>
               </Link>
             </li>

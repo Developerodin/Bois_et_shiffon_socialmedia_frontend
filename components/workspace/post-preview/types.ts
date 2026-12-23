@@ -16,6 +16,8 @@ export type PreviewView = {
   frames: PreviewFrame[];
   story: { cta: string | null; link: string | null } | null;
   readiness: { ready: boolean; blockers: Blocker[] } | null;
+  /** The connected X account has X Premium; null: none, or not an X post. Older servers omit it. */
+  premium?: boolean | null;
   timeZone: string | null;
 };
 export type SavedVersion = PreviewView & { version: number; state: PreviewState; latest: boolean; quality: "PASS" | "WARN" | "BLOCKER" | null; /** A person wrote it: the check is optional. Older servers omit it. */ checkOptional?: boolean };
@@ -31,6 +33,8 @@ export type PreviewResponse = {
   attempts?: { status: string; at: string; version: number | null }[];
   version?: SavedVersion | null;
   unsaved?: PreviewView;
+  /** Booked, and its channel was switched off since: why it won't go out (null: it will); older servers omit it. */
+  wontGoOut?: string | null;
   /** This brand posts the channel by hand now; older servers omit it (postedByHand). */
   byHand?: boolean;
 };
@@ -95,6 +99,8 @@ export function publishBlockers({ item, accounts, byHand, attempts }: Pick<Previ
   if (item.status === "SCHEDULED" || item.status === "PUBLISHED" || !view?.readiness) return [];
   const said = view.readiness.blockers.filter((b) => b.code !== "approval" && b.code !== "manual");
   // The server judges whether any account can take it; the publish form also waits for a choice when its own can't (not once it is on its way or out).
-  const gone = !byHand && !attempts?.length && plannedGone(accounts, item.connectionId, CHANNEL_PROVIDER[item.channel]) && !said.some((b) => b.code === "connect");
+  // Of several Pinterest accounts it takes the one that has the planned board, which isn't known here (plannedAccount).
+  const byBoard = item.channel === "PINTEREST_PIN" && !!item.plannedBoardName && accounts.length > 1;
+  const gone = !byHand && !byBoard && !attempts?.length && plannedGone(accounts, item.connectionId, CHANNEL_PROVIDER[item.channel]) && !said.some((b) => b.code === "connect" || b.code === "account");
   return gone ? [...said, { code: "connect", message: accountGone(CHANNEL_PROVIDER[item.channel]) }] : said;
 }

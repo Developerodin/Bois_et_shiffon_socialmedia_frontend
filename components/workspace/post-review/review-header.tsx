@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { PeekSlot } from "@/components/workspace/peek";
-import { channelText } from "@/lib/post-labels";
+import { badgeStatus, channelText } from "@/lib/post-labels";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { approvalPill, goesOutAccount, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
@@ -24,7 +24,7 @@ import { SectionStrip, type ReviewSection } from "@/components/workspace/post-re
 export function ReviewHeader({ item, when, statusLabel, dateAction, release, sections = [], extra }: { item: ContentItem; when: string | null; statusLabel: string; dateAction: ReactNode; release?: ReleaseSummary; sections?: readonly ReviewSection[]; extra?: ReactNode }) {
   const account = goesOutAccount(release, item.status);
   const approval = approvalPill(item.status, release);
-  const status = <StatusBadge status={item.publishIssue ?? item.status} className="px-2">{statusLabel}</StatusBadge>;
+  const status = <StatusBadge status={badgeStatus(item)} className="px-2">{statusLabel}</StatusBadge>;
   return (
     <>
       <PeekSlot to="status">

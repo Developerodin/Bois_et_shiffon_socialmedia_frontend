@@ -44,7 +44,7 @@ export function PostCanvas({ data, view, name, device, className, phone = false,
     <entry.mock key={data.unsaved ? "unsaved" : data.version?.version} view={view} item={data.item} name={name} device={device} {...media} />
   ) : (
     // A channel newer than this page (every ContentChannel has a mock today): its posted text.
-    <ChannelPostPreview channel={data.item.channel} posted={{ text: view.text }} />
+    <ChannelPostPreview channel={data.item.channel} posted={{ text: view.text }} premium={view.premium} />
   );
   return (
     <div className={cn("flex min-w-0 justify-center rounded-card border border-card-line bg-surface-canvas px-2 py-3 sm:px-6 sm:py-8", className)}>

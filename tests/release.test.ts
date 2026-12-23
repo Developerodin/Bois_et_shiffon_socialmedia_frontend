@@ -91,7 +91,7 @@ describe("defaultAccount", () => {
     expect(defaultAccount(accounts, null, undefined, "LINKEDIN")).toBe("");
     expect(defaultAccount(accounts.slice(0, 1), null, undefined, "LINKEDIN")).toBe("a1");
     expect(defaultAccount(accounts, null, undefined, "META")).toBe("a1");
-    expect(defaultAccount(accounts, "gone", undefined, "META")).toBe("a1");
+    expect(defaultAccount(accounts, "gone", undefined, "META")).toBe("");
   });
   it("none for one of several accounts' copies whose own account can't take it: the others have theirs", () => {
     expect(defaultAccount(accounts, "gone", { account: "Page C", draftOnly: false, ready: false })).toBe("");

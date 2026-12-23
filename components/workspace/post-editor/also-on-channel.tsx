@@ -95,7 +95,7 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
         {free.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" className="min-h-11" disabled={waits || !!notReady} aria-describedby="ed-channels-help"><Plus aria-hidden /> Add channel</Button>
+              <Button id="ed-channels-add" type="button" variant="outline" className="min-h-11" disabled={waits || !!notReady} aria-describedby="ed-channels-help"><Plus aria-hidden /> Add channel</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               {free.map((t) => {
@@ -116,7 +116,7 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
         {last && !adding && (
           <>
             {last.differs ? `This post already had one on ${PLATFORM_LABEL[last.tick]}. That one wasn’t changed, so the text you just wrote may not be in it.` : `${PLATFORM_LABEL[last.tick]} post made. It waits for approval.`}{" "}
-            <Link href={calendarHref({}, last.id)} className="font-medium underline underline-offset-4">Open it</Link>
+            <Link id="ed-channels-made" href={calendarHref({}, last.id)} className="font-medium underline underline-offset-4">Open it</Link>
           </>
         )}
       </p>
@@ -155,7 +155,7 @@ function AddChannelDialog({ base, item, from, tick, onClose, onMade }: { base: s
     refocus.current = false;
     document.getElementById(there ? "add-channel-close" : "add-channel-go")?.focus();
   });
-  const byHand = useByHand(base, [tick]);
+  const { byHand, premium } = useByHand(base, [tick]);
   const pins = usePinBoards(base, [tick], NONE, true);
   const label = PLATFORM_LABEL[tick];
   const problem = tickProblem(draft, tick);
@@ -180,13 +180,19 @@ function AddChannelDialog({ base, item, from, tick, onClose, onMade }: { base: s
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(e) => {
+          // It was opened from a menu that is gone: back to Add channel, or without a channel left to the post just made.
+          e.preventDefault();
+          (document.getElementById("ed-channels-add") ?? document.getElementById("ed-channels-made"))?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Add {label}</DialogTitle>
           <DialogDescription>Makes a post of its own on {label}, with this post&rsquo;s date. It is approved on its own.</DialogDescription>
         </DialogHeader>
         <fieldset disabled={busy || shortening} className="flex min-w-0 flex-col gap-4">
-          <ChannelFields base={base} tick={tick} mode="add" id="add-channel-text" draft={draft} onDraft={setDraft} photos={photos} byHand={byHand(tick)} pins={pins} onBusy={setShortening} />
+          <ChannelFields base={base} tick={tick} mode="add" id="add-channel-text" draft={draft} onDraft={setDraft} photos={photos} byHand={byHand(tick)} premium={premium} pins={pins} onBusy={setShortening} />
         </fieldset>
         {problem && <p id="add-channel-problem" className="text-xs text-muted-foreground">{problem}{tick === "instagram" && !photos.some((p) => /\.jpe?g$/i.test(p.key)) ? " Add one to this post first, and save it." : ""}</p>}
         {bare && <p role="status" className="text-xs text-warning-ink">{bare}</p>}

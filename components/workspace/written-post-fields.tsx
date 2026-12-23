@@ -39,8 +39,8 @@ export const usePinBoards = (base: string, ticks: readonly PostTick[], start: re
   return { asked, ...usePinAccounts(base, asked) };
 };
 
-/** Which of these channels the brand posts by hand: LinkedIn and X as the server says (until it has, nothing is said). */
-export function useByHand(base: string, ticks: readonly PostTick[]): (t: PostTick) => boolean {
+/** Which of these channels the brand posts by hand, and whether its X account has X Premium: as the server says (until it has, nothing is said). */
+export function useByHand(base: string, ticks: readonly PostTick[]): { byHand: (t: PostTick) => boolean; premium: boolean } {
   const unsure = (t: PostTick) => !!CHANNEL_SPEC[channelForTick(t, 0)].handWhenUnconnected;
   const asks = ticks.some(unsure);
   const [read, setRead] = useState<ChannelSummary[] | null>(null);
@@ -52,9 +52,12 @@ export function useByHand(base: string, ticks: readonly PostTick[]): (t: PostTic
       live = false;
     };
   }, [asks, base]);
-  return (t) => {
-    const channel = channelForTick(t, 0);
-    return unsure(t) ? !!read && postedByHand(channel, read.find((c) => c.channel === channel)?.byHand) : postedByHand(channel);
+  return {
+    byHand: (t) => {
+      const channel = channelForTick(t, 0);
+      return unsure(t) ? !!read && postedByHand(channel, read.find((c) => c.channel === channel)?.byHand) : postedByHand(channel);
+    },
+    premium: !!read?.some((c) => c.premium),
   };
 }
 
@@ -63,8 +66,8 @@ export function useByHand(base: string, ticks: readonly PostTick[]): (t: PostTic
  * only channel of a new post, whose text is the post's; "tab", one of several, following the shared text until it is
  * changed here; "add", a channel added to a post that exists.
  */
-export function ChannelFields({ base, tick: t, mode, id, draft, onDraft, photos, byHand, pins, onBusy }: {
-  base: string; tick: PostTick; mode: "alone" | "tab" | "add"; id: string; draft: WrittenDraft; onDraft: (d: WrittenDraft) => void; photos: readonly { key: string; url: string }[]; byHand: boolean; pins: Pins; onBusy: (busy: boolean) => void;
+export function ChannelFields({ base, tick: t, mode, id, draft, onDraft, photos, byHand, premium, pins, onBusy }: {
+  base: string; tick: PostTick; mode: "alone" | "tab" | "add"; id: string; draft: WrittenDraft; onDraft: (d: WrittenDraft) => void; photos: readonly { key: string; url: string }[]; byHand: boolean; premium: boolean; pins: Pins; onBusy: (busy: boolean) => void;
 }) {
   const own = draft.own[t];
   const text = textFor(draft, t);
@@ -80,7 +83,7 @@ export function ChannelFields({ base, tick: t, mode, id, draft, onDraft, photos,
       )}
       {t === "pinterest" && <PinFields id={`${id}-pin`} value={draft.pin} onChange={(pin) => onDraft({ ...draft, pin })} asked={pins.asked} accounts={pins.accounts} onRetry={pins.retry} />}
       <ChannelText
-        base={base} channel={channelFor(draft, t)} id={id} label={mode === "tab" ? `${name} on ${label}` : name} value={text} onBusy={onBusy}
+        base={base} channel={channelFor(draft, t)} id={id} label={mode === "tab" ? `${name} on ${label}` : name} value={text} onBusy={onBusy} premium={premium}
         // Outside a tab there is no shared text to part from: this is the text, until Shorten makes one of its own.
         onChange={(v) => onDraft(mode === "tab" || own?.text !== undefined ? editOwn(draft, t, v) : { ...draft, text: v })}
         onShortened={(v) => onDraft(takeShortened(draft, t, v))}
@@ -142,7 +145,7 @@ export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, 
   pins: Pins;
   disabled: boolean; onBusy: (busy: boolean) => void;
 }) {
-  const byHand = useByHand(base, ticks);
+  const { byHand, premium } = useByHand(base, ticks);
   const several = ticks.length > 1;
   const only = several ? null : (ticks[0] ?? null);
   const current = several ? (ticks.find((t) => t === tab) ?? ticks[0]!) : only;
@@ -155,7 +158,7 @@ export function WrittenPostFields({ base, workspaceId, brandId, ticks, onTicks, 
 
   const fields = (t: PostTick) => (
     <ChannelFields
-      key={t} base={base} tick={t} mode={several ? "tab" : "alone"} id={several ? `new-post-text-${t}` : "new-post-text"} draft={draft} onDraft={onDraft} photos={photos.map((p) => ({ key: p.key, url: p.smallUrl ?? p.url }))} byHand={byHand(t)} pins={pins} onBusy={onBusy}
+      key={t} base={base} tick={t} mode={several ? "tab" : "alone"} id={several ? `new-post-text-${t}` : "new-post-text"} draft={draft} onDraft={onDraft} photos={photos.map((p) => ({ key: p.key, url: p.smallUrl ?? p.url }))} byHand={byHand(t)} premium={premium} pins={pins} onBusy={onBusy}
     />
   );
 
