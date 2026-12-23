@@ -190,7 +190,7 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged, onFirs
       <p className="text-xs text-muted-foreground">
         {source.label ? `${source.label} · ` : ""}
         {source.reportsInZone ? "Google's days (Pacific time). " : ""}
-        The last 2–3 days are still settling at Google.
+        {source.reportedThrough ? `Numbers up to ${dayYear(source.reportedThrough)}. Google takes 2 to 3 days to finish counting a day.` : ""}
       </p>
     </div>
   );
@@ -210,7 +210,7 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged, onFirs
     body = none ? (
       <p className="text-sm text-muted-foreground">
         {source.reportedThrough && read.from > source.reportedThrough
-          ? "Google hasn't reported these days yet: it is 2 to 3 days late."
+          ? "Google hasn't finished counting these days yet: it is 2 to 3 days late."
           : summary.historyRead && summary.dataFrom && read.to < summary.dataFrom
           ? `No numbers for these days: Google has nothing before ${dayYear(summary.dataFrom)}.`
           : summary.dataFrom && read.to < summary.dataFrom ? "No numbers for these days: older data isn't here yet."
@@ -235,7 +235,7 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged, onFirs
             {...trend!}
             table={trend!.weekly ? searchTrend(summary, read, late, false) : trend!}
             partialKey="Lighter: a week not all in range, or with days missing"
-            note={late.size ? `The last ${late.size === 1 ? "day isn't" : `${late.size} days aren't`} reported by Google yet, so ${late.size === 1 ? "it is" : "they are"} left out.` : undefined}
+            note={late.size ? `The last ${late.size === 1 ? "day isn't" : `${late.size} days aren't`} reported by Google yet in full, so ${late.size === 1 ? "it is" : "they are"} left out.` : undefined}
           />
         </ChartCard>
         <TopQueries base={base} range={read} first={queries} dataFrom={summary.dataFrom} />
@@ -252,7 +252,7 @@ function SearchNumbers({ base, range, source, canManage, onSourceChanged, onFirs
   );
 }
 
-/** The days synced but not reported by Google yet: past the last one the server counts (`reported`), up to the last asked (`to`) or synced. */
+/** The days synced but not finished by Google yet: past the last one the server counts (`reported`), up to the last asked (`to`) or synced. */
 export function unreported(reported: string, to: string, synced: string | null | undefined): Set<string> {
   const end = synced && synced < to ? synced : to;
   return new Set(synced && reported < end ? daysOf({ from: addDays(reported, 1), to: end }) : []);

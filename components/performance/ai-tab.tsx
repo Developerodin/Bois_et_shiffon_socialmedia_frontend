@@ -92,7 +92,7 @@ export function AiReport({ r, to }: { r: SearchAiDto["report"]; to: string }) {
     return (
       <PageSection {...AI}>
         <p className="text-sm text-muted-foreground">
-          {r ? "Google has no AI results for this site in these days. It leaves them out while a site is rarely shown in them." : `Google counts AI results from ${dayText(SEARCH_AI_SINCE)}. Pick later days.`}
+          {r && !r.days.length ? "Google hasn't finished counting these days yet: it is 2 to 3 days late." : r ? "Google has no AI results for this site in these days. It leaves them out while a site is rarely shown in them." : `Google counts AI results from ${dayText(SEARCH_AI_SINCE)}. Pick later days.`}
         </p>
       </PageSection>
     );
@@ -125,7 +125,7 @@ export function AiReport({ r, to }: { r: SearchAiDto["report"]; to: string }) {
         <TrendPanel
           id="ai" heading="h2" table={trendOf(false)} {...trend}
           partialKey="Lighter: a week not all in range, or with days missing"
-          note={`${starts}${r.to < to ? `Google hasn't reported the days after ${dayText(r.to)} yet, so they are left out. ` : ""}AI clicks are part of the Search tab's clicks, so don't add them up.`}
+          note={`${starts}${r.to < to ? `Google hasn't reported the days after ${dayText(r.to)} yet in full, so they are left out. ` : ""}AI clicks are part of the Search tab's clicks, so don't add them up.`}
         />
       </ChartCard>
 
