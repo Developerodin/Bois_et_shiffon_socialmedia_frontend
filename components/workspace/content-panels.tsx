@@ -46,6 +46,7 @@ import { decisionWaits, pictureState, readinessPill } from "@/components/workspa
 import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
 import { blockingFindings, decideText, GoToApproval, NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { IdeasLoading } from "@/components/workspace/overview-skeletons";
+import { useReadAhead } from "@/components/workspace/use-read-ahead";
 import { fetchShared, JOB_INTERVALS, sharedResponse, useBrandData, useJob } from "@/components/workspace/use-job";
 import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
@@ -618,6 +619,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     if (sharedResponse(url) === undefined) void fetchShared(url).catch(() => undefined);
     void preloadCurrentWorkflow(base);
   }, [base, canReadAgents]);
+  const readAhead = useReadAhead(base, perms);
   const canExport = perms.includes("content.download");
   // The brand's connections when this role reads them: cards name a Facebook Post's Page from them.
   const accounts = connections && typeof connections === "object" ? connections.list : null;
@@ -813,7 +815,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // Wave opens this calendar; the channels (each one's connection, next post and approvals) are one press away, also while it's empty.
   const channelsLink = (labelClassName?: string) => (
     <Button asChild size="sm" variant="outline">
-      <Link href="/social" title={labelClassName && "Channels"}>
+      <Link href="/social" title={labelClassName && "Channels"} {...readAhead("/social")}>
         <LayoutList aria-hidden />
         <span className={labelClassName}>Channels</span>
       </Link>

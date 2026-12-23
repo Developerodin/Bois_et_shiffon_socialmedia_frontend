@@ -74,6 +74,7 @@ import { timeAgo } from "@/lib/time";
 import { RunEvents } from "@/components/agents/run-events";
 import { useRunAgent } from "@/components/agents/use-run-agent";
 import { nothingToDo } from "@/lib/agent-runs";
+import { todayTasksUrl } from "@/components/workspace/page-reads";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { cachedPost, knownName } from "@/components/workspace/known-name";
 import { offersFullEditor, postEditorHref } from "@/components/workspace/post-editor/editor-access";
@@ -369,7 +370,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
   // Today shows in one go, its task groups included, instead of row by row: until each source has answered or failed.
   // Once only: Try again and the polls keep the rows that show.
   const readsTasks = tasksOn && perms.includes("tasks.read");
-  const tasksQ = useJob(`${base}/tasks?view=today`, { pick: pickAnswered, intervals: JOB_INTERVALS.tasks, off: !readsTasks });
+  const tasksQ = useJob(todayTasksUrl(base), { pick: pickAnswered, intervals: JOB_INTERVALS.tasks, off: !readsTasks });
   if (!todaySettled && !today.loading && (!readsTasks || tasksQ.data || tasksQ.failed)) setTodaySettled(true);
   const reloadIdeas = ideas.reload, reloadContent = awaitingQ.reload;
   const retry = useCallback(() => {

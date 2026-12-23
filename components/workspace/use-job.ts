@@ -78,6 +78,27 @@ export function fetchShared(url: string, fresh = false): Promise<unknown> {
   return p;
 }
 
+/** How long an answer read ahead waits for a page to show it. */
+const AHEAD_MS = 10_000;
+
+/**
+ * Read `url` ahead for a page that may open next (page-reads.ts). Nothing is asked when an answer is held or on its way.
+ * An answer no panel shows within AHEAD_MS is dropped: a panel that reads only once would show it however old it is.
+ */
+export async function fetchAhead(url: string): Promise<unknown> {
+  if (lastResponse.has(url)) return lastResponse.get(url);
+  const pending = inFlight.get(url);
+  if (pending) return pending;
+  const d = await fetchShared(url);
+  const at = fetchedAt.get(url);
+  setTimeout(() => {
+    if (listeners.get(url)?.size || fetchedAt.get(url) !== at) return;
+    lastResponse.delete(url);
+    fetchedAt.delete(url);
+  }, AHEAD_MS);
+  return d;
+}
+
 export function sharedResponse(url: string): unknown | undefined {
   return lastResponse.get(url);
 }
