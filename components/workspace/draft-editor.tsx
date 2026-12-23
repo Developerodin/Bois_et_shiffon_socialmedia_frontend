@@ -193,7 +193,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const focusType = () => requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[name="ed-type"]:checked')?.focus());
   const changePictures = (keys: string[], op: PictureOp) => {
     setPhotoKeys(keys);
-    if (op.kind === "add" && op.photos) setAddedLinks((links) => ({ ...links, ...Object.fromEntries(op.photos!.map((p) => [p.key, p.url])) }));
+    if (op.kind === "add" && op.photos) setAddedLinks((links) => ({ ...links, ...Object.fromEntries(op.photos!.map((p) => [p.key, p.smallUrl ?? p.url])) }));
     if (beforeCover) {
       // The pictures were cut to the cover and are changed again: the others' notes go with them.
       setBeforeCover(null);

@@ -63,7 +63,7 @@ export const PhotosStep = memo(function PhotosStep({ workspaceId, brandId, detai
 
   function use(photo: LibraryPhoto) {
     if (pickFor === null) return;
-    picked.current.set(photo.key, photo.url);
+    picked.current.set(photo.key, photo.smallUrl ?? photo.url);
     change(keys.map((k, i) => (i === pickFor ? photo.key : k)));
     setPickFor(null);
   }

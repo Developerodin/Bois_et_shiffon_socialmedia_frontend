@@ -67,7 +67,7 @@ export function SourceRow({ workspaceId, brandId, canUpload, label, required = f
           selectedKey={value.sourceKey}
           canUpload={canUpload}
           title="Choose source asset"
-          onUse={(p) => onChange({ sourceKey: p.key, sourceTitle: p.title, sourceUrl: p.url })}
+          onUse={(p) => onChange({ sourceKey: p.key, sourceTitle: p.title, sourceUrl: p.smallUrl ?? p.url })}
         >
           {note}
         </LibraryPicker>
