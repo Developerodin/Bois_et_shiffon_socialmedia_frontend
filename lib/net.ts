@@ -81,6 +81,8 @@ export async function send(url: string, init: SendInit = {}, retried = false): P
   } catch (error) {
     if (init.signal?.aborted) throw error; // the caller cancelled: not a network problem
     if (timeout.aborted) throw new NetworkError("timeout");
+    // The browser said offline all along and a check had got through: this failure is a new loss, which it won't report.
+    if (reached && navigator.onLine === false) window.dispatchEvent(new Event("offline"));
     // fetch rejects with a TypeError for any network failure. Went offline mid-request: same as offline above.
     if (isOffline() && read && !retried && (await untilOnline())) return send(url, init, true);
     throw new NetworkError(isOffline() ? "offline" : "unreachable");

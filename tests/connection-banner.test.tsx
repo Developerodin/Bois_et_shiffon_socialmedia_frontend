@@ -163,3 +163,23 @@ it("is announced once: the countdown and the button are outside the live region"
   expect(screen.getByText(/^Trying again in/).closest("[aria-live], [role=status]")).toBeNull();
   expect(screen.getByRole("button").closest("[aria-live], [role=status]")).toBeNull();
 });
+
+it("lost again while the browser kept saying offline: the banner is back, and reads wait again", async () => {
+  render(<ConnectionBanner />);
+  await lose();
+  const down = answer;
+  answer = async () => new Response("{}", { status: 200 });
+  await wait(3000);
+  expect(isOffline()).toBe(false);
+  answer = down;
+  let got = "";
+  const read = send("/x").then(() => (got = "answer"), () => (got = "error"));
+  await wait(0);
+  expect(isOffline()).toBe(true);
+  screen.getByRole("button", { name: "Try now" });
+  expect(got).toBe("");
+  answer = async () => new Response("{}", { status: 200 });
+  await wait(3000);
+  await read;
+  expect(got).toBe("answer");
+});

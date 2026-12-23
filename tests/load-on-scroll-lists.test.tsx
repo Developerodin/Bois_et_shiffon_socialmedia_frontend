@@ -34,6 +34,7 @@ beforeEach(() => {
   clearIdeasFilters();
   StubIntersectionObserver.reset();
   vi.stubGlobal("IntersectionObserver", StubIntersectionObserver);
+  HTMLElement.prototype.scrollIntoView = () => {}; // jsdom has none
   // The scroller is 600 px tall; the Load more row is far below it, or right under it when `near`.
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     const top = this.tagName === "MAIN" ? 0 : near ? 1100 : 9000;
@@ -118,6 +119,31 @@ describe("lists that load the next page while scrolling", () => {
     await settle();
     near = true;
     act(() => StubIntersectionObserver.instances.forEach((io) => io.trigger([{ isIntersecting: true }])));
+    await settle();
+    expect(asked).toHaveLength(0);
+  });
+
+  // On a phone the open item is below the list: a page loading by itself would push it off the screen.
+  for (const l of lists.slice(0, 2)) {
+    it(`${l.name}: nothing loads by itself while one is open below the list; the button still does`, async () => {
+      await show(l.el());
+      fireEvent.click(screen.getByRole("button", { name: /r0-3(?!\d)/ }));
+      await settle();
+      near = true;
+      act(() => StubIntersectionObserver.last().trigger([{ isIntersecting: true }]));
+      await settle();
+      expect(asked).toHaveLength(0);
+      fireEvent.click(screen.getByRole("button", { name: l.button }));
+      await settle();
+      expect(asked).toHaveLength(1);
+    });
+  }
+
+  it("customers: nothing loads by itself while the New customer form is open", async () => {
+    await show(lists[0].el());
+    fireEvent.click(screen.getByRole("button", { name: "New customer" }));
+    near = true;
+    act(() => StubIntersectionObserver.last().trigger([{ isIntersecting: true }]));
     await settle();
     expect(asked).toHaveLength(0);
   });

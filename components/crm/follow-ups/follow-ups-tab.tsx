@@ -78,7 +78,8 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
       if (generation.current === asked) setMore("failed");
     }
   };
-  const loadRef = useLoadOnScroll(rows !== null && autoLoadOn({ hasMore: !!next, more, loaded: rows.length }), loadMore);
+  // Not while one is open: on a phone it sits below the list, and a page loading by itself would push it off the screen.
+  const loadRef = useLoadOnScroll(!selected && rows !== null && autoLoadOn({ hasMore: !!next, more, loaded: rows.length }), loadMore);
   // A change keeps the row where it is (until the next load), so the list doesn't jump under the reader.
   const changed = (c: ConversationDto) => {
     setRows((list) => (list ?? []).map((x) => (x.id === c.id ? c : x)));

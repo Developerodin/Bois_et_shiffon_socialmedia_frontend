@@ -135,6 +135,19 @@ describe("useInstant", () => {
     expect(result.current.shown.size).toBe(0);
   });
 
+  it("takes no second change to an item while its first is being saved", async () => {
+    const { result } = renderHook(() => useInstant<string>());
+    let saved = () => {};
+    let first!: Promise<unknown>;
+    act(() => void (first = result.current.run("a", "one", () => new Promise<void>((r) => (saved = r)))));
+    const second = vi.fn(async () => {});
+    await act(async () => void (await expect(result.current.run("a", "two", second)).rejects.toThrow()));
+    expect(second).not.toHaveBeenCalled();
+    expect(result.current.shown.get("a")).toMatchObject({ value: "one", saving: true });
+    await act(async () => (saved(), void (await first)));
+    expect(result.current.shown.size).toBe(0);
+  });
+
   it("says a failure in a toast when the person has left the view", async () => {
     const save = defer();
     const { result, unmount } = renderHook(() => useInstant<string>());

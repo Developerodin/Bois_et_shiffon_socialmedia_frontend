@@ -114,7 +114,7 @@ export function TasksPage({ workspaceId, brandId, userId, perms, crm, blog, seoH
       {!loaded ? (
         <div className={LIST_CARD}><TaskListLoading assign={canAssign} /></div>
       ) : layout === "board" ? (
-        <TaskBoard base={base} area={area} source={source} />
+        <TaskBoard key={`${area}|${source ?? ""}`} base={base} area={area} source={source} />
       ) : layout === "calendar" ? (
         <TaskCalendar base={base} view={view} area={area} source={source} />
       ) : (

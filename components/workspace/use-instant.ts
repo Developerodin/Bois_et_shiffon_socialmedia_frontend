@@ -36,6 +36,8 @@ export function useInstant<V>() {
       setShown(m);
     };
     const before = all.current.get(id);
+    // Callers lock the item meanwhile; a second change here could be answered before the first.
+    if (before?.saving) throw new Error("Your last change is still being saved. Try again in a moment.");
     const out: Instant<V> = { value, saving: true };
     put(before, out);
     try {
