@@ -10,12 +10,12 @@ export const mediaUrl = (w: string, b: string) => `${base(w, b)}/media`;
 export const libraryApi = {
   edit: (w: string, b: string, edit: BrandDetailsEdit) =>
     request<BrandAssetsView>(brandLookUrl(w, b), { method: "PATCH", body: JSON.stringify(edit) }),
-  upload: (w: string, b: string, file: File) => {
+  upload: (w: string, b: string, file: File, onUpload?: (percent: number) => void) => {
     const body = new FormData();
     body.append("file", file);
     body.append("library", "1");
     body.append("title", "Photo");
-    return request<{ key: string; previewUrl: string }>(mediaUrl(w, b), { method: "POST", body, headers: {}, timeoutMs: 60_000 });
+    return request<{ key: string; previewUrl: string }>(mediaUrl(w, b), { method: "POST", body, headers: {}, timeoutMs: 60_000, onUpload });
   },
 };
 

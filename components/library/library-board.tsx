@@ -33,6 +33,7 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
   // Null until the owner picks a tab: until then it follows what the library holds.
   const [picked, setPicked] = useState<Source | null>(null);
   const [status, setStatus] = useState("");
+  const [percent, setPercent] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -64,13 +65,17 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
     try {
       for (const [i, file] of files.entries()) {
         setStatus(`Uploading ${i + 1} of ${files.length}…`);
-        await libraryApi.upload(workspaceId, brandId, file);
+        await libraryApi.upload(workspaceId, brandId, file, (p) => {
+          setPercent(p < 100 ? p : null);
+          if (p >= 100) setStatus("Processing…");
+        });
         added += 1;
       }
     } catch (err) {
       // The first refusal (library full, too large) stops the rest: they would be refused the same way.
       setError((prev) => [prev, errorMessage(err)].filter(Boolean).join(" "));
     } finally {
+      setPercent(null);
       await reload();
       setStatus(added > 0 ? `Added ${photoCount(added)}.` : "");
       input.value = "";
@@ -137,7 +142,7 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
               <PhotoFileInput ref={fileRef} multiple onChange={addFiles} />
             ) : null}
             <SourceSwitch name="library-source" value={source} counts={{ website: lib.website.length, uploads: lib.uploads.length }} onChange={setPicked} />
-            <StatusLines status={status} error={error} />
+            <StatusLines status={status} percent={percent} error={error} />
             <RemovableGrid
               photos={shown}
               label={source === "website" ? "Website photos" : "Uploads"}
