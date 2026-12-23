@@ -15,6 +15,8 @@ import { ListCard, ListDetail, ListRow, useListSelection } from "@/components/ui
 import { LoadFailed } from "@/components/ui/load-failed";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useLoadOnScroll } from "@/components/workspace/use-load-on-scroll";
+import { autoLoadOn } from "@/lib/ideas-filter";
 import { brandBase } from "@/lib/tasks-api";
 import { zonedDayTime } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
@@ -76,6 +78,7 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
       if (generation.current === asked) setMore("failed");
     }
   };
+  const loadRef = useLoadOnScroll(rows !== null && autoLoadOn({ hasMore: !!next, more, loaded: rows.length }), loadMore);
   // A change keeps the row where it is (until the next load), so the list doesn't jump under the reader.
   const changed = (c: ConversationDto) => {
     setRows((list) => (list ?? []).map((x) => (x.id === c.id ? c : x)));
@@ -141,7 +144,7 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
           </li>
         ) : null}
         {next ? (
-          <li className="px-5 pt-2">
+          <li ref={loadRef} className="px-5 pt-2">
             <Button size="sm" variant="outline" disabled={more === "busy"} onClick={() => void loadMore()}>
               {more === "busy" ? "Loading…" : "Load more"}
             </Button>

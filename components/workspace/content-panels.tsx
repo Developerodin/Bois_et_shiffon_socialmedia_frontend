@@ -47,6 +47,7 @@ import { PreviewSection, previewKind } from "@/components/workspace/post-review/
 import { blockingFindings, decideText, GoToApproval, NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { IdeasLoading } from "@/components/workspace/overview-skeletons";
 import { useInstant } from "@/components/workspace/use-instant";
+import { useLoadOnScroll } from "@/components/workspace/use-load-on-scroll";
 import { fetchShared, JOB_INTERVALS, sharedResponse, useBrandData, useJob } from "@/components/workspace/use-job";
 import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
@@ -78,7 +79,7 @@ import { PlatformChips, PlatformFilter } from "@/components/filters/platform-fil
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { platformOptions } from "@/lib/platform-filter";
 import { useMenuState } from "@/lib/menu-motion";
-import { ideasAnnouncement, ideasFacetsUrl, type IdeasFilter } from "@/lib/ideas-filter";
+import { autoLoadOn, ideasAnnouncement, ideasFacetsUrl, type IdeasFilter } from "@/lib/ideas-filter";
 import { leavesList, shortlistedText, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 import { usePlanPost } from "@/components/agents/drawer/plan-post-dialog";
 import { toast } from "@/components/ui/toast";
@@ -318,6 +319,8 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   }, [listed.status, hide, refreshIdeas]);
   const { plan: planPost, dialog: planDialog } = usePlanPost({ base, perms, onOpenPost: openPost, onPlanned, onMoved: refreshIdeas, focusId: "ideas-panel" });
 
+  // Not while Translate is on: every page loaded would send the ideas shown to the translator again.
+  const loadRef = useLoadOnScroll(!translateOn && autoLoadOn(ideas), ideas.loadMore);
   const reveal = useReveal(!data);
   if (!data) return ideas.failed ? <LoadFailed what="ideas" onRetry={ideas.reload} className="p-4" /> : <IdeasLoading />;
   const shown = data;
@@ -504,7 +507,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
           </ul>
           )}
           {ideas.hasMore && (
-            <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+            <div ref={loadRef} className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
               <span className="tabular-nums">Showing {shown.length} of {total}</span>
               <Button size="sm" variant="secondary" onClick={() => void ideas.loadMore()} disabled={ideas.more === "loading" || ideas.updating}>
                 {ideas.more === "loading" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : null}
