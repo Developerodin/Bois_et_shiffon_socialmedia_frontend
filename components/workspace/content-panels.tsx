@@ -46,6 +46,9 @@ import { decisionWaits, pictureState, readinessPill } from "@/components/workspa
 import { PreviewSection, previewKind } from "@/components/workspace/post-review/preview-section";
 import { blockingFindings, decideText, GoToApproval, NeedsAttention, personOnly } from "@/components/workspace/needs-attention";
 import { IdeasLoading } from "@/components/workspace/overview-skeletons";
+import { useInstant } from "@/components/workspace/use-instant";
+import { useLoadOnScroll } from "@/components/workspace/use-load-on-scroll";
+import { useReadAhead } from "@/components/workspace/use-read-ahead";
 import { fetchShared, JOB_INTERVALS, sharedResponse, useBrandData, useJob } from "@/components/workspace/use-job";
 import { useMonthPosts, type FilterProduct } from "@/components/workspace/use-month-posts";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
@@ -58,7 +61,7 @@ import { agentsOfferedOn } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, toneOf } from "@/lib/status";
-import { channelSlug, CONNECTIONS_READ, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaActionKey, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
+import { channelSlug, CONNECTIONS_READ, IDEA_ACTION_TARGET, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaActionKey, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
 import { activeFilterCount, filterItems, filterToSearch, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { PostTimeline } from "@/components/workflow/post-timeline";
@@ -77,7 +80,7 @@ import { PlatformChips, PlatformFilter } from "@/components/filters/platform-fil
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { platformOptions } from "@/lib/platform-filter";
 import { useMenuState } from "@/lib/menu-motion";
-import { ideasAnnouncement, ideasFacetsUrl, type IdeasFilter } from "@/lib/ideas-filter";
+import { autoLoadOn, ideasAnnouncement, ideasFacetsUrl, type IdeasFilter } from "@/lib/ideas-filter";
 import { leavesList, shortlistedText, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 import { usePlanPost } from "@/components/agents/drawer/plan-post-dialog";
 import { toast } from "@/components/ui/toast";
@@ -240,7 +243,10 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   // With it, To decide is the drawer's To review, exactly what Scout's card counts; the shortlisted ones have their own choice.
   const listed = useMemo<IdeasFilter>(() => (compact && filter.status === "open" ? { ...filter, status: "review" } : filter), [compact, filter]);
   const ideas = useIdeasPages<Opportunity>(base, listed, perms.includes("agents.read"));
-  const data = ideas.items;
+  // An idea's status as just changed here, over the list's rows until the list has read it again.
+  const { shown: instant, run: instantly } = useInstant<IdeaStatus>();
+  const items = ideas.items;
+  const data = useMemo(() => (items && instant.size ? items.map((o) => (instant.has(o.id) ? { ...o, status: instant.get(o.id)!.value } : o)) : items), [items, instant]);
   const setPlatforms = (platforms: string[]) => setFilter({ ...filter, platforms });
   const filterBox = useRef<HTMLDivElement>(null);
   const focusTrigger = useCallback(() => filterBox.current?.querySelector<HTMLElement>("button[aria-haspopup]") ?? null, []);
@@ -272,38 +278,26 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   }, [translateOn, shownIds, base]);
   const translated = translateOn ? translations : null;
   const canDecide = perms.includes("content.create");
-  // The idea being updated and the status it is moving to, so its button can say so.
-  const [deciding, setDeciding] = useState<{ id: string; status: Opportunity["status"] } | null>(null);
   const scoutPrice = useRunPrice(workspaceIdOf(base), "scout");
 
-  async function set(id: string, status: Opportunity["status"]) {
-    setError(null);
-    setDeciding({ id, status });
-    try {
-      await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
-      // At once, as before the burst debounce: these buttons wait for the read. ponytail: delete with the flag.
-      await ideas.refresh(true);
-    } catch {
-      setError("Couldn't update that idea. Your role may not allow it.");
-    } finally {
-      setDeciding(null);
-    }
-  }
-
-  // Flag on: the lifecycle's action body (PATCH { action }); a card its action takes out of this list is hidden at once.
+  // The lifecycle's action body (PATCH { action }); a card its action takes out of this list is hidden at once, one that
+  // stays shows its new status at once.
   const hide = ideas.hide;
   const unhide = ideas.unhide;
   const refreshIdeas = ideas.refresh;
+  const settled = ideas.settled;
   // Each card's action in flight; a card is free again when its PATCH answers (the list reads again after the burst).
   const [acting, setActing] = useState<ReadonlyMap<string, IdeaActionKey>>(new Map());
   const openAgent = useOpenAgent();
-  const act = useCallback(async (id: string, body: IdeaActionBody) => {
+  /** `sent`: the flag-off cards' body. ponytail: delete with the flag. */
+  const act = useCallback(async (id: string, body: IdeaActionBody, sent: object = body) => {
     setError(null);
     setActing((m) => new Map(m).set(id, body.action));
     const leaves = leavesList(listed.status, body.action);
     if (leaves) hide([id]);
+    const save = () => request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(sent) });
     try {
-      await request(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
+      await (leaves ? save() : instantly(id, IDEA_ACTION_TARGET[body.action], save, settled));
       if (body.action === "shortlist" && compact) toast({ tone: "success", title: shortlistedText(1), action: { label: "Open Planner", onAction: () => openAgent("planner") } });
     } catch (e) {
       if (leaves) unhide([id]);
@@ -312,7 +306,8 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
       setActing((m) => { const n = new Map(m); n.delete(id); return n; });
       void refreshIdeas();
     }
-  }, [base, listed.status, compact, hide, unhide, refreshIdeas, openAgent]);
+  }, [base, listed.status, compact, hide, unhide, refreshIdeas, settled, instantly, openAgent]);
+  const set = (id: string, status: "NEW" | "SHORTLISTED" | "DISMISSED") => void act(id, { action: status === "NEW" ? "restore" : status === "SHORTLISTED" ? "shortlist" : "dismiss" }, { status });
   const noop = useCallback(() => {}, []);
   // The parent's handlers, read through a ref, so the memoised cards get the same functions on every render.
   const opens = useRef({ onOpenPost, onOpenPosts });
@@ -325,6 +320,8 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   }, [listed.status, hide, refreshIdeas]);
   const { plan: planPost, dialog: planDialog } = usePlanPost({ base, perms, onOpenPost: openPost, onPlanned, onMoved: refreshIdeas, focusId: "ideas-panel" });
 
+  // Not while Translate is on: every page loaded would send the ideas shown to the translator again.
+  const loadRef = useLoadOnScroll(!translateOn && autoLoadOn(ideas), ideas.loadMore);
   const reveal = useReveal(!data);
   if (!data) return ideas.failed ? <LoadFailed what="ideas" onRetry={ideas.reload} className="p-4" /> : <IdeasLoading />;
   const shown = data;
@@ -334,7 +331,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
   const free = ideas.facets?.shortlistedFree ?? shortlisted;
   const held = shortlisted - free;
   const filtered = filter.platforms.length > 0;
-  const total = ideas.total ?? shown.length;
+  const total = Math.max((ideas.total ?? shown.length) - ideas.hiddenCount, shown.length);
   return (
     <div id="ideas-panel" className={cn("flex flex-col outline-none", reveal)}>
       {planDialog}
@@ -484,23 +481,23 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
                     {o.status === "SHORTLISTED" ? (
                       <>
                         {/* The pinned bar above is the one place to plan: the Planner plans every shortlisted idea in one run. */}
-                        <Button size="sm" variant="secondary" onClick={() => set(o.id, "NEW")} disabled={!!deciding}>
-                          {deciding?.id === o.id ? "Removing…" : "Remove from shortlist"}
+                        <Button size="sm" variant="secondary" onClick={() => set(o.id, "NEW")} disabled={acting.has(o.id)}>
+                          Remove from shortlist
                         </Button>
                       </>
                     ) : o.status === "DISMISSED" ? (
-                      <Button size="sm" variant="ghost" onClick={() => set(o.id, "NEW")} disabled={!!deciding}>
-                        {deciding?.id === o.id ? "Restoring…" : "Undo dismiss"}
+                      <Button size="sm" variant="ghost" onClick={() => set(o.id, "NEW")} disabled={acting.has(o.id)}>
+                        Undo dismiss
                       </Button>
                     ) : (
                       <>
-                        <Button size="sm" onClick={() => set(o.id, "SHORTLISTED")} disabled={!!deciding}>
-                          {deciding?.id === o.id && deciding.status === "SHORTLISTED" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden="true" />}
-                          {deciding?.id === o.id && deciding.status === "SHORTLISTED" ? "Shortlisting…" : "Shortlist"}
+                        <Button size="sm" onClick={() => set(o.id, "SHORTLISTED")} disabled={acting.has(o.id)}>
+                          <Check aria-hidden="true" />
+                          Shortlist
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => set(o.id, "DISMISSED")} disabled={!!deciding}>
-                          {deciding?.id === o.id && deciding.status === "DISMISSED" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <X aria-hidden="true" />}
-                          {deciding?.id === o.id && deciding.status === "DISMISSED" ? "Dismissing…" : "Dismiss"}
+                        <Button size="sm" variant="ghost" onClick={() => set(o.id, "DISMISSED")} disabled={acting.has(o.id)}>
+                          <X aria-hidden="true" />
+                          Dismiss
                         </Button>
                       </>
                     )}
@@ -511,7 +508,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
           </ul>
           )}
           {ideas.hasMore && (
-            <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+            <div ref={loadRef} className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
               <span className="tabular-nums">Showing {shown.length} of {total}</span>
               <Button size="sm" variant="secondary" onClick={() => void ideas.loadMore()} disabled={ideas.more === "loading" || ideas.updating}>
                 {ideas.more === "loading" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : null}
@@ -618,6 +615,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     if (sharedResponse(url) === undefined) void fetchShared(url).catch(() => undefined);
     void preloadCurrentWorkflow(base);
   }, [base, canReadAgents]);
+  const readAhead = useReadAhead(base, perms);
   const canExport = perms.includes("content.download");
   // The brand's connections when this role reads them: cards name a Facebook Post's Page from them.
   const accounts = connections && typeof connections === "object" ? connections.list : null;
@@ -813,7 +811,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // Wave opens this calendar; the channels (each one's connection, next post and approvals) are one press away, also while it's empty.
   const channelsLink = (labelClassName?: string) => (
     <Button asChild size="sm" variant="outline">
-      <Link href="/social" title={labelClassName && "Channels"}>
+      <Link href="/social" title={labelClassName && "Channels"} {...readAhead("/social")}>
         <LayoutList aria-hidden />
         <span className={labelClassName}>Channels</span>
       </Link>

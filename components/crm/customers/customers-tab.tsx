@@ -22,6 +22,8 @@ import { ListCard, ListDetail, ListRow, useListSelection } from "@/components/ui
 import { LoadFailed } from "@/components/ui/load-failed";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { focusSectionHeading, PageSection } from "@/components/ui/page-section";
+import { useLoadOnScroll } from "@/components/workspace/use-load-on-scroll";
+import { autoLoadOn } from "@/lib/ideas-filter";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 
@@ -79,11 +81,16 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once; the tab remounts on a brand switch
   useEffect(load, []);
-  const loadMore = async () => {
+  // Nothing loads by itself while one is open, and a page then on its way is dropped (asked for again later): on a phone
+  // it sits below the list, and new rows would push it off the screen.
+  const itemOpen = useRef(false);
+  itemOpen.current = !!selected || creating;
+  const loadMore = async (byItself = false) => {
     if (!next) return;
     setMore("busy");
     try {
       const r = await crmApi.customers(w, b, next);
+      if (byItself && itemOpen.current) return setMore("idle");
       setRows((list) => [...(list ?? []), ...r.customers.filter((c) => !(list ?? []).some((x) => x.id === c.id))]);
       setNext(r.nextCursor);
       setMore("idle");
@@ -91,6 +98,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
       setMore("failed");
     }
   };
+  const loadRef = useLoadOnScroll(!selected && !creating && rows !== null && autoLoadOn({ hasMore: !!next, more, loaded: rows.length }), () => loadMore(true));
   /** A saved customer moves to the top: its activity is the newest. */
   const put = (c: CustomerDto) => setRows((list) => [rowOf(c), ...(list ?? []).filter((x) => x.id !== c.id)]);
   /** A company erased (here or from a customer's page): gone from the list at once, and from the customer rows (they stay, without it). */
@@ -239,7 +247,7 @@ export function CustomersTab({ w, b, access }: { w: string; b: string; access: C
             ))}
             {search.kind === "ready" && !search.customers.length ? <li className="px-5 py-3 text-sm text-muted-foreground">No customer matches that.</li> : null}
             {search.kind === "idle" && next ? (
-              <li className="px-5 pt-2">
+              <li ref={loadRef} className="px-5 pt-2">
                 <Button size="sm" variant="outline" disabled={more === "busy"} onClick={() => void loadMore()}>
                   {more === "busy" ? "Loading…" : "Load more"}
                 </Button>

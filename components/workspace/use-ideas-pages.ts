@@ -213,6 +213,14 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
   }, [url]);
   const unhide = useCallback((ids: readonly string[]) => setHidden((h) => (ids.some((id) => h.ids.has(id)) ? { url: h.url, ids: new Set([...h.ids].filter((id) => !ids.includes(id))) } : h)), []);
 
+  const settling = !!tail?.stale || refetchBusy || pendingReads > 0 || awaitingRead === url;
+  // Rows changed in place (useInstant) wait here for the whole list, Load more pages too, to be read after the change.
+  const waiting = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    if (!settling) waiting.current.splice(0).forEach((done) => done());
+  }, [settling]);
+  const settled = useCallback(() => new Promise<void>((done) => void waiting.current.push(done)), []);
+
   const reloadAll = useCallback(async () => {
     void reloadFacets();
     await reload();
@@ -238,7 +246,9 @@ export function useIdeasPages<T extends { id: string }>(base: string, filter: Id
      * stale pages fails, they stay stale, so this stays true until a later page 1 answer refetches them (the drawer's
      * next poll, 20 s); the Load more button still works meanwhile.
      */
-    settling: !!tail?.stale || refetchBusy || pendingReads > 0 || awaitingRead === url,
+    settling,
+    /** Resolves when the change just made has settled (above). Call it right before that change's `refresh()`. */
+    settled,
     hide,
     unhide,
     total: first?.total ?? null,

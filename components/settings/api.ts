@@ -3,6 +3,7 @@
 import { NetworkError, send, SLOW_MS, type SendInit } from "@/lib/net";
 import { openPaywall, refusalOf } from "@/lib/paywall";
 import { clearAllRecent } from "@/lib/recent";
+import { sendUpload } from "@/lib/upload";
 import type { AdminCurrencyRates, AdminPersonAction, AdminPersonActionResult, AdminPlanRequest, AdminPlanResult, AdminXRequest, AdminXResult, ConnectionProblem, SetCurrencyRateBody, SupportRequestBody } from "@/shared";
 
 export class ApiError extends Error {
@@ -121,6 +122,8 @@ export type RequestOptions = SendInit & {
    * as "The answer stopped partway".
    */
   onLine?: (line: unknown) => void;
+  /** An upload's whole percent of bytes sent (lib/upload.ts): 100 while the server still has to answer. */
+  onUpload?: (percent: number) => void;
 };
 
 /** A 402 carrying a paywall refusal opens the paywall; the caller still gets its error. */
@@ -162,7 +165,7 @@ async function readLines<T>(body: ReadableStream<Uint8Array>, onLine?: (line: un
 
 // Errors are problem+json {type,title,status,detail?}; surface detail/title when present.
 export async function request<T>(url: string, init: RequestOptions = {}): Promise<T> {
-  const { onLine, headers: callerHeaders, ...rest } = init;
+  const { onLine, onUpload, headers: callerHeaders, ...rest } = init;
   const headers = new Headers();
   // Only a string body is JSON; FormData needs the browser to set its own multipart boundary.
   if (typeof rest.body === "string") headers.set("Content-Type", "application/json");
@@ -170,7 +173,7 @@ export async function request<T>(url: string, init: RequestOptions = {}): Promis
   new Headers(callerHeaders).forEach((v, k) => headers.set(k, v));
   let res: Response;
   try {
-    res = await send(url, { cache: "no-store", ...rest, headers });
+    res = await (onUpload ? sendUpload(url, { ...rest, headers }, onUpload) : send(url, { cache: "no-store", ...rest, headers }));
   } catch (error) {
     // Offline, timed out, server unreachable: status 0, with a message that says which (lib/net.ts).
     if (error instanceof NetworkError) throw new ApiError(0, error.message);

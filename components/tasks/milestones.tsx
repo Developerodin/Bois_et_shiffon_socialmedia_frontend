@@ -6,6 +6,7 @@ import type { WorkProjectMilestoneDto } from "@/shared";
 import { errorMessage } from "@/components/settings/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useInstant } from "@/components/workspace/use-instant";
 import { projectsApi } from "@/lib/tasks-api";
 import { dueLabel } from "@/components/tasks/task-views";
 
@@ -16,15 +17,17 @@ const iconButton = "flex size-8 shrink-0 items-center justify-center rounded-md 
 
 /**
  * The project's milestones: tick, add (title and day), move up or down, remove. `canEdit` (tasks.manage) only hides the
- * controls; the server decides. After every write `onChanged` reads the project again, so the list shows what was saved.
+ * controls; the server decides. After every write `onChanged` reads the project again, so the list shows what was saved;
+ * a tick shows at once, before that.
  */
-export function Milestones({ base, projectId, milestones, canEdit, onChanged }: { base: string; projectId: string; milestones: WorkProjectMilestoneDto[]; canEdit: boolean; onChanged: () => void }) {
+export function Milestones({ base, projectId, milestones, canEdit, onChanged }: { base: string; projectId: string; milestones: WorkProjectMilestoneDto[]; canEdit: boolean; onChanged: () => Promise<unknown> }) {
   const [title, setTitle] = useState("");
   const [dueOn, setDueOn] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const ids = { h: useId(), title: useId(), due: useId() };
-  const items = ordered(milestones);
+  const { shown: ticks, run: instantly } = useInstant<boolean>();
+  const items = ordered(milestones).map((m) => ({ ...m, done: ticks.get(m.id)?.value ?? !!m.doneAt }));
 
   async function write(op: () => Promise<unknown>) {
     setBusy(true);
@@ -37,9 +40,18 @@ export function Milestones({ base, projectId, milestones, canEdit, onChanged }: 
       return false;
     } finally {
       setBusy(false);
-      onChanged();
+      void onChanged();
     }
   }
+  const tick = async (id: string, done: boolean) => {
+    setError("");
+    try {
+      await instantly(id, done, () => projectsApi.patchMilestone(base, projectId, id, { done }), onChanged);
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't change the milestones. Try again."));
+      void onChanged();
+    }
+  };
 
   const missing = !title.trim() ? "Give the milestone a title." : !dueOn ? "Pick the day it's due." : "";
   const add = async () => {
@@ -71,11 +83,11 @@ export function Milestones({ base, projectId, milestones, canEdit, onChanged }: 
                 <input
                   type="checkbox"
                   className="size-4 shrink-0 accent-primary"
-                  checked={!!m.doneAt}
-                  disabled={!canEdit || busy}
-                  onChange={(e) => void write(() => projectsApi.patchMilestone(base, projectId, m.id, { done: e.target.checked }))}
+                  checked={m.done}
+                  disabled={!canEdit || busy || ticks.get(m.id)?.saving}
+                  onChange={(e) => void tick(m.id, e.target.checked)}
                 />
-                <span className={m.doneAt ? "min-w-0 flex-1 break-words text-muted-foreground line-through" : "min-w-0 flex-1 break-words"}>{m.title}</span>
+                <span className={m.done ? "min-w-0 flex-1 break-words text-muted-foreground line-through" : "min-w-0 flex-1 break-words"}>{m.title}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{dueLabel(m.dueOn)}</span>
               </label>
               {canEdit ? (
@@ -88,7 +100,7 @@ export function Milestones({ base, projectId, milestones, canEdit, onChanged }: 
                     <ArrowDown className="size-4" aria-hidden="true" />
                     <span className="sr-only">Move “{m.title}” down</span>
                   </button>
-                  <button type="button" className={iconButton} disabled={busy} onClick={() => void write(() => projectsApi.removeMilestone(base, projectId, m.id))}>
+                  <button type="button" className={iconButton} disabled={busy || ticks.get(m.id)?.saving} onClick={() => void write(() => projectsApi.removeMilestone(base, projectId, m.id))}>
                     <X className="size-4" aria-hidden="true" />
                     <span className="sr-only">Remove “{m.title}”</span>
                   </button>

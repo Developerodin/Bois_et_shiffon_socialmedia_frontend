@@ -18,7 +18,8 @@ export function sentinelInView(sentinel: Box, root: Box, margin: number): boolea
 
 /**
  * Load on scroll (plan 2026-12-07-scout-ideas-ux.md, Phase 1): calls `load` when the sentinel comes within about a page
- * of the bottom of the drawer's scroller (`[data-peek-body]`, as section-strip.tsx), while `on` holds. Returns the
+ * of the bottom of its scroller (the drawer's `[data-peek-body]`, as section-strip.tsx, else the page's `<main>`: the
+ * window itself never scrolls), while `on` holds. Returns the
  * sentinel's callback ref: a sentinel that unmounts and mounts again (the list going empty and back) is followed.
  * - One page at a time: nothing more is started until `load`'s promise settles.
  * - The observer fires on crossing only, so after each page the sentinel is checked again from its rect (a short page
@@ -37,7 +38,7 @@ export function useLoadOnScroll(on: boolean, load: () => unknown): (el: HTMLElem
 
   useEffect(() => {
     if (!on || !el || typeof IntersectionObserver === "undefined") return;
-    const root = el.closest<HTMLElement>("[data-peek-body]");
+    const root = el.closest<HTMLElement>("[data-peek-body], main");
     const check = () => {
       if (inFlight.current || recheck.current !== check) return;
       const box: Box = root?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight, width: window.innerWidth, height: window.innerHeight };

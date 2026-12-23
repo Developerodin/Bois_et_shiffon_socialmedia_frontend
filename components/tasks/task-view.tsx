@@ -20,6 +20,7 @@ import { DraftCard } from "@/components/workspace/draft-card";
 import { Peek } from "@/components/workspace/peek";
 import { useGuardedPeekParam } from "@/components/workspace/use-guarded-peek-param";
 import { usePeek, type PeekItem } from "@/components/workspace/use-peek";
+import { useInstant } from "@/components/workspace/use-instant";
 import { putShared } from "@/components/workspace/use-job";
 import { onTasksChanged, searchBrand, tasksApi, type TaskTeam } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
@@ -130,17 +131,26 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
     },
     [base],
   );
-  const load = useCallback(() => {
-    tasksApi.get(base, id).then(show, (e) => setLoadError(e instanceof ApiError && e.status === 404 ? "gone" : "failed"));
+  // The newest read. An older one that answers after it is dropped, and settles only once the newest has.
+  const latest = useRef<Promise<void>>(Promise.resolve());
+  const load = useCallback((): Promise<void> => {
+    const p: Promise<void> = tasksApi
+      .get(base, id)
+      .then((t) => void (latest.current === p && show(t)), (e) => void (latest.current === p && setLoadError(e instanceof ApiError && e.status === 404 ? "gone" : "failed")))
+      .then(() => (latest.current === p ? undefined : latest.current));
+    return (latest.current = p);
   }, [base, id, show]);
-  useEffect(load, [load]);
+  useEffect(() => void load(), [load]);
+  const settled = useCallback(() => latest.current, []);
+  // Marked done or reopened here: its new status at once, while it is being saved.
+  const { shown: instant, run: instantly } = useInstant<TaskDetailDto>();
   // A move on the board behind, or a write here: show the task the write returned, else read it again.
   useEffect(
     () =>
       onTasksChanged((d) => {
         const r = peekReaction(d, id);
         if (r === "show" && d.task) show(d.task);
-        else if (r === "reload") load();
+        else if (r === "reload") void load();
       }),
     [id, load, show],
   );
@@ -177,6 +187,7 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
     );
   }
 
+  const early = instant.get(task.id)?.value ?? task;
   const website = task.areas.includes(WEBSITE);
   const mine = canManage || (!!userId && task.owner?.id === userId);
   const canEditPhotos = canManage || (!!userId && task.owner?.id === userId && perms.includes("content.create"));
@@ -196,8 +207,8 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
         }
         aside={
           <div className="flex flex-wrap items-center gap-1">
-            <StatusBadge status={task.status}>{STATUS_LABEL[task.status] ?? task.status}</StatusBadge>
-            {task.blockedReason ? <StatusBadge status="BLOCKED">Blocked</StatusBadge> : null}
+            <StatusBadge status={early.status}>{STATUS_LABEL[early.status] ?? early.status}</StatusBadge>
+            {early.blockedReason ? <StatusBadge status="BLOCKED">Blocked</StatusBadge> : null}
             <FindingTag kind={task.findingKind} />
             {task.findingClearedAt ? <span className="text-xs text-muted-foreground">A later audit no longer finds this.</span> : null}
             {blog && task.areas.includes("SEO") ? (
@@ -214,18 +225,18 @@ export function TaskView({ base, id, perms, userId, onLoaded, blog, seoHistory }
         }
       >
         <div className="flex flex-col gap-5">
-          {task.blockedReason ? (
+          {early.blockedReason ? (
             <p className="rounded-xl border border-border bg-muted/50 px-3 py-2 text-sm">
               <span className="font-medium">Waiting on{task.blockedOn ? ` ${ownerLabel(task.blockedOn)}` : ""}:</span> {task.blockedReason}
             </p>
           ) : null}
-          <TaskActions base={base} task={task} people={people} noPeople={noPeople} canManage={canManage} draftReviewerId={draftReviewerId} onChanged={show} hide={website ? ["checkedLive"] : []} />
+          <TaskActions base={base} task={task} people={people} noPeople={noPeople} canManage={canManage} draftReviewerId={draftReviewerId} instantly={instantly} onStale={load} onChanged={show} hide={website ? ["checkedLive"] : []} />
           {peopleFailed ? <p className="text-xs text-muted-foreground">Couldn&rsquo;t load the people on this business. Close and open the task to try again.</p> : null}
           {canManage ? <TaskFields key={task.id} base={base} task={task} people={people} roles={roles} canAssign={perms.includes("tasks.all")} onSaved={show} onDraftReviewer={setDraftReviewerId} /> : <TaskFacts task={task} />}
         </div>
       </DraftCard>
       {website ? <WebsiteChecks base={base} task={task} people={people} canEditPhotos={canEditPhotos} onChanged={show} /> : null}
-      <TaskChecklist base={base} task={task} canEdit={mine} />
+      <TaskChecklist base={base} task={task} canEdit={mine} settled={settled} onStale={load} />
       <TaskAttachments base={base} task={task} roles={website ? ["OTHER"] : ["BEFORE", "AFTER", "OTHER"]} canEdit={canEditPhotos} />
       <TaskFiles base={base} task={task} canEdit={mine && !task.viewerIsClient} />
       {/* Both flags come from the server: whether some client can see the task, and whether the reader is one. */}

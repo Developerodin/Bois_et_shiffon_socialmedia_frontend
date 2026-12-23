@@ -12,6 +12,7 @@ import { NavSheet, RailCollapseButton, RailFrame, RailLogo, useRailTip, useSideb
 import { BrandSwitcher, type BrandOption } from "@/components/shell/brand-switcher";
 import type { WorkspaceOption } from "@/components/shell/workspace-switcher";
 import { AccountMenu } from "@/components/workspace/account-menu";
+import { useReadAhead } from "@/components/workspace/use-read-ahead";
 import type { WebFeature } from "@/lib/features";
 import { AGENT_ORDER_KEY, applyOrder, move, parseOrder } from "@/lib/agent-order";
 import { activeIdFor, agentEntries, sidebarGroups, type NavEntry } from "@/lib/nav";
@@ -54,6 +55,8 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
   const { tipFor, hideTip, tipNode } = useRailTip(collapsed);
   const pathname = usePathname();
   const search = useSearchParams();
+  // Resting on a link, or focusing it, starts its page's first reads (page-reads.ts lists the pages).
+  const readAhead = useReadAhead(activeWorkspaceId && activeBrandId ? `/api/v1/workspaces/${encodeURIComponent(activeWorkspaceId)}/brands/${encodeURIComponent(activeBrandId)}` : null, perms, features);
   const agentList = agentEntries(features, perms, workspacePerms);
   const liveAgents = new Set(agentList.filter((e) => !e.soon).map((e) => e.id));
   const activeId = activeIdFor(pathname, search, liveAgents);
@@ -140,6 +143,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
             <li {...tipFor(overview.label)}>
               <Link
                 href={overview.href}
+                {...readAhead(overview.href)}
                 aria-current={isActive(overview) ? "page" : undefined}
                 className={cn(navRow, iconRow, isShown(overview) ? navRowOn : navRowOff)}
               >
@@ -175,6 +179,7 @@ function SidebarBody({ brands, workspaces, activeWorkspaceId, activeBrandId, can
               >
                 <Link
                   href={e.href}
+                  {...readAhead(e.href)}
                   ref={(el) => void (el ? links.current.set(e.id, el) : links.current.delete(e.id))}
                   draggable={false}
                   aria-current={isActive(e) ? "page" : undefined}

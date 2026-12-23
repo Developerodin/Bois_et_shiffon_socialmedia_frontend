@@ -31,13 +31,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { useLoadOnScroll } from "@/components/workspace/use-load-on-scroll";
+import { useInstant } from "@/components/workspace/use-instant";
 import { JOB_INTERVALS } from "@/components/workspace/use-job";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { useOpenAgent } from "@/components/workspace/use-open-agent";
 import { AUTO_LOAD_MAX, autoLoadOn, countText, ideasAnnouncement, jumpLabel, narrowCount, type IdeasFilter } from "@/lib/ideas-filter";
 import { platformOptions } from "@/lib/platform-filter";
 import { cn } from "@/lib/utils";
-import { IDEA_BULK_MAX, IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFilterResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaStatus, type IdeaTab } from "@/shared";
+import { IDEA_ACTION_TARGET, IDEA_BULK_MAX, IDEA_FORMATS, IDEA_REASON_MAX, MAX_WORKFLOW_IDEAS, MAX_WORKFLOW_POSTS, type IdeaActionKey, type IdeaBulkResult, type IdeaFilterResult, type IdeaFormat, type IdeaFreshness, type IdeaSort, type IdeaStatus, type IdeaTab } from "@/shared";
 
 const TABS: readonly { value: IdeaTab; label: string }[] = (["review", "shortlisted", "snoozed", "planned", "history"] as const).map((value) => ({ value, label: TAB_LABEL[value] }));
 const EMPTY: Record<IdeaTab, string> = {
@@ -167,11 +168,14 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
   const canSelect = canDecide || canPlan;
   const ideas = useIdeasPages<Opportunity>(base, filter, canRead, DRAWER_POLL);
   const { fmt, zones } = useBrandTimes(base);
-  const items = ideas.items;
+  // An idea whose action leaves it in this tab (Keep as is, dismissing an archived one): its new status at once.
+  const { shown: instant, run: instantly } = useInstant<IdeaStatus>();
+  const rows = ideas.items;
+  const items = useMemo(() => (rows && instant.size ? rows.map((o) => (instant.has(o.id) ? { ...o, status: instant.get(o.id)!.value } : o)) : rows), [rows, instant]);
   // Read through a ref, so the callbacks the memoised cards get stay the same across polls and renders.
   const itemsNow = useRef(items);
   itemsNow.current = items;
-  const { hide, unhide, refresh } = ideas;
+  const { hide, unhide, refresh, settled } = ideas;
 
   const [picked, setPicked] = useState<Picked>(new Map());
   const pickedNow = useRef(picked);
@@ -325,7 +329,9 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
     if (leaves) hide([id]);
     try {
       // Undo only what the server says it moved, from the status it had there (none: nothing to undo).
-      const r = await request<IdeaBulkResult>(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(opts.expect ? { ...body, expect: opts.expect } : body) });
+      const save = () => request<IdeaBulkResult>(`${base}/opportunities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(opts.expect ? { ...body, expect: opts.expect } : body) });
+      // Snoozing again waits for the server, which works out the day the card shows.
+      const r = await (leaves || quiet || body.action === "snooze" ? save() : instantly(id, IDEA_ACTION_TARGET[body.action], save, settled));
       if (!quiet) offerUndo(body.action, r.changed ?? [], new Map([[id, o]]));
       setPicked((p) => (p.has(id) ? new Map([...p].filter(([k]) => k !== id)) : p));
       return { ok: true, changed: r.changed ?? [] };
@@ -338,7 +344,7 @@ export function ScoutIdeaList({ base, perms, onOpenPost }: DrawerOutputsProps) {
       setActing((m) => { const n = new Map(m); n.delete(id); return n; });
       if (!quiet) void refresh();
     }
-  }, [tab, base, hide, unhide, refresh, offerUndo]);
+  }, [tab, base, hide, unhide, refresh, settled, instantly, offerUndo]);
 
   /*
    * Review mode: in place of the toolbar and the list, which stay mounted and hidden (their pages, the poll and the
