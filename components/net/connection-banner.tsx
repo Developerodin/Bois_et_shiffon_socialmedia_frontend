@@ -71,7 +71,7 @@ export function ConnectionBanner() {
   }, []);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+var(--unsaved-bar-h,0px))] z-[100] flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+var(--unsaved-bar-h,0px))] max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom)+var(--unsaved-bar-h,0px))] z-[100] flex justify-center px-4">
       <div className={cn(state !== "online" && "pointer-events-auto flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border bg-card px-4 py-2 text-sm text-foreground shadow-lg", state === "offline" ? "border-warning/40" : "border-success/40")}>
         {/* Only this line is announced: the countdown beside it changes every second. */}
         <p role="status" aria-live="polite" className="flex items-center gap-2">
