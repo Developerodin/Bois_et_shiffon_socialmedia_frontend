@@ -335,10 +335,14 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
     };
   }, [loadAll, loadDocsAndAgents]);
 
-  // A finished SEO/GEO run means a new report: refresh it.
+  // A finished SEO/GEO run means a new report: refresh it. Not on the list's first answer: loadAll has just asked for the
+  // reports. A run that finishes between those two first answers shows its report on the next run or visit.
   const reportRuns = agents?.filter((a) => a.key === "seo" || a.key === "geo").map((a) => `${a.lastRun?.id}:${a.lastRun?.status}`).join();
+  const seenRuns = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (reportRuns) void loadReports();
+    const before = seenRuns.current;
+    seenRuns.current = reportRuns;
+    if (before && reportRuns && before !== reportRuns) void loadReports();
   }, [reportRuns, loadReports]);
 
   const pickOpps = useCallback((d: { opportunities: Opportunity[] }) => d.opportunities.filter(isNewRecommended).length, []);
