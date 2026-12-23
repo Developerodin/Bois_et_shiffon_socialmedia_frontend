@@ -24,7 +24,7 @@ async function show(...ads: object[]) {
 
 it("Google Ads two days behind Meta: both to Google's last day, said beside the figures and in their links", async () => {
   const { text, html, asked } = await show(source("META_ADS", "2026-12-20"), source("GOOGLE_ADS", "2026-12-18"));
-  expect(asked).toContain("/b/ads/summary?from=2026-11-21&to=2026-12-18");
+  expect(asked).toContain("/b/ads/summary?from=2026-11-21&to=2026-12-18&ratio=0");
   expect(asked).toContain("/b/sales/summary?from=2026-11-23&to=2026-12-20");
   expect(text).toContain(`${rangeLabel({ from: "2026-11-21", to: "2026-12-18" })}, the last days synced`);
   expect(html).toContain("from=2026-11-21&amp;to=2026-12-18");
@@ -32,13 +32,13 @@ it("Google Ads two days behind Meta: both to Google's last day, said beside the 
 
 it("Google Ads part-way its first sync: Meta alone to its own last day, and said so", async () => {
   const { text, asked } = await show(source("META_ADS", "2026-12-20"), source("GOOGLE_ADS", "2026-07-20", { firstSync: true }));
-  expect(asked).toContain("/b/ads/summary?from=2026-11-23&to=2026-12-20&platform=META");
+  expect(asked).toContain("/b/ads/summary?from=2026-11-23&to=2026-12-20&platform=META&ratio=0");
   expect(text).toContain("Google Ads is still being read, so it isn't counted yet");
   expect(text).not.toContain("the last days synced");
 });
 
 it("synced to yesterday: no dates of its own; a disconnected account doesn't hold the others back", async () => {
   const { text, asked } = await show(source("META_ADS", "2026-12-20"), source("GOOGLE_ADS", "2026-07-01", { disconnected: true }));
-  expect(asked).toContain("/b/ads/summary?from=2026-11-23&to=2026-12-20");
+  expect(asked).toContain("/b/ads/summary?from=2026-11-23&to=2026-12-20&ratio=0");
   expect(text).not.toContain("the last days synced");
 });

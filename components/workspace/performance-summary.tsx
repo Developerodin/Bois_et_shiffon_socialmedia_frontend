@@ -35,9 +35,10 @@ export function PerformanceSummary({ base, ads, sales }: { base: string; ads: bo
     const counted = adsCounted(adSources);
     const adRange = defaultRange(ds.timeZone, counted.through);
     const shop = ds.sources.find((s) => s.kind === "SHOPIFY_ORDERS");
+    // ratio=0: shop revenue per ad spend isn't shown here, so the server needn't work it out (an older one ignores it).
     // Settled one by one: a failed summary shows Retry in its own block, the other keeps its figures.
     const [adsSummary, salesSummary] = await Promise.allSettled([
-      ads && adSources.some(isSynced) ? request<AdsSummaryDto>(`${base}/ads/summary?${rangeQuery(adRange.from, adRange.to)}${counted.platform ? `&platform=${counted.platform}` : ""}`) : null,
+      ads && adSources.some(isSynced) ? request<AdsSummaryDto>(`${base}/ads/summary?${rangeQuery(adRange.from, adRange.to)}${counted.platform ? `&platform=${counted.platform}` : ""}&ratio=0`) : null,
       sales && shop && isSynced(shop) ? request<SalesSummaryDto>(`${base}/sales/summary?${q}`) : null,
     ]);
     return { range, adRange, adsNote: counted.note, adSources, shop, adsSummary, salesSummary };
