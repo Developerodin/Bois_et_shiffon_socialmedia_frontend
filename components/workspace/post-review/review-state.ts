@@ -80,14 +80,16 @@ export type Readiness = { ready: boolean; blockers: { code: string; message: str
  * approval stops it (approval has its own pill). None once scheduled or published (the status says so), or from an
  * older server that sends no readiness.
  */
-export function readinessPill(status: string, r: Readiness | undefined): { text: string; tone: Tone } | null {
+export function readinessPill(status: string, r: Readiness | undefined, copyFor?: CopyFor): { text: string; tone: Tone } | null {
   if (!r || status === "SCHEDULED" || status === "PUBLISHED") return null;
   if (r.ready) return { text: "Ready to publish", tone: "good" };
   // LinkedIn and X without an account: posted by hand, which isn't a fault.
   if (r.blockers.some((b) => b.code === "manual")) return { text: "Post by hand", tone: "muted" };
   const stops = r.blockers.filter((b) => b.code !== "approval");
-  // Nothing is wrong with the post: the publish form asks which account.
-  if (stops.length && stops.every((b) => b.code === "account")) return { text: "Account to choose", tone: "warn" };
+  // Nothing is wrong with the post: the publish form asks which account. Not for one of several accounts' copies, whose
+  // own account needs reconnecting (choosing another would post it there twice) or which is draft only.
+  if (stops.length && stops.every((b) => b.code === "account") && (!copyFor || copyFor.ready)) return { text: "Account to choose", tone: "warn" };
+  if (copyFor?.draftOnly && stops.every((b) => b.code === "account")) return null;
   return stops.length ? { text: "Publishing blocked", tone: "bad" } : null;
 }
 

@@ -1847,7 +1847,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
   // The post view the release panel polls (it stays the one poller, mounted while editing too): the header reads it.
   const { data: release } = useJob(`${base}/content/${encodeURIComponent(id)}`, { pick: asRelease, intervals: JOB_INTERVALS.publishing, off: true });
   const decides = item?.status === "DRAFT_REVIEW" && decisionWaits(item.status, release ?? undefined, perms.includes("content.approve"));
-  const readyPill = item ? readinessPill(item.status, release?.readiness) : null;
+  const readyPill = item ? readinessPill(item.status, release?.readiness, release?.copyFor) : null;
   const sections: ReviewSection[] = item
     ? [
         ...(previewKind(item) !== "none" ? [{ id: "preview-h", label: "Preview" }] : []),

@@ -139,3 +139,19 @@ it("a post that only waits for a choice of account isn't ready, and isn't a faul
   expect(readinessPill("AWAITING_APPROVAL", r("approval"))).toBeNull();
   expect(readinessPill("APPROVED", r())?.text).toBe("Ready to publish");
 });
+
+describe("one of several accounts' copies whose own account can't take it", () => {
+  const says = { code: "account", message: "This post is for One, which needs reconnecting: it won't go out on its own.", action: null };
+  const r: Readiness = { ready: false, blockers: [says] };
+  it("its pill never asks to choose another account", () => {
+    expect(readinessPill("APPROVED", r, { account: "One", draftOnly: false, ready: false })).toEqual({ text: "Publishing blocked", tone: "bad" });
+    expect(readinessPill("APPROVED", r, { account: null, draftOnly: true, ready: false })).toBeNull(); // "Draft only" is said beside it
+    expect(readinessPill("APPROVED", r, { account: "One", draftOnly: false, ready: true })?.text).toBe("Account to choose");
+  });
+  it("the preview says the server's words alone", async () => {
+    const item = { id: "p1", title: "Oak", channel: "THREADS_POST", status: "APPROVED", studio: false, scheduledFor: null, plannedBoardName: null, connectionId: "one" };
+    await preview({ item, accounts: [{ id: "two", displayName: "Two" }] }, { readiness: r });
+    expect(screen.getByText(says.message)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Choose the account/);
+  });
+});

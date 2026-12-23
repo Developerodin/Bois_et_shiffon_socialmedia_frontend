@@ -16,7 +16,9 @@ export const TABLES = tables({
   activity: { wide: true, head: ["Person", "Workspace", "Last active", "Page visits", "Actions", "Agent tasks", "Spend"], numeric: [3, 4, 5, 6] },
   timeline: { wide: true, head: ["When", "What", "Detail", "Workspace", "Project", "Cost"], numeric: [5] },
   workspaces: { wide: true, head: ["Workspace", "Plan", "Projects", "People", "Credits", "AI calls (30 days)", "Spend (30 days)", "Last activity"], numeric: [2, 3, 4, 5, 6, 7] },
-  // Its row needs about 66 rem: on a 1280 px laptop (about 62) the buttons at its end were cut off, so cards there.
+  // Its row needs about 64 rem with its two buttons on two lines (measured): on a 1280 px laptop (about 59) they were
+  // cut off, so cards there. A workspace name with a 12-letter word needs up to 1 rem more, which
+  // the last cell's padding takes; a much longer word would cut the buttons again just above 64 rem.
   plans: { at: "@5xl", head: ["Workspace", "Plan", "Status", "Period", "Credits added", "Credits used", "Credits left", "X posting", { label: "Change", srOnly: true }], numeric: [4, 5, 6, 8] },
   members: { head: ["Person", "Workspace role", "Project roles", "Account", "Joined"] },
   projects: { head: ["Project", "Status", "People with a project role", "Created"] },
