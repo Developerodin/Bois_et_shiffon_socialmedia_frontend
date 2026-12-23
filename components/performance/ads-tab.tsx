@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { headlineMoney } from "@/components/data/shared";
 import { ChooseInConnections } from "@/components/performance/choose-in-connections";
 import { shownCause, SyncedAt, useReloadWhenSynced } from "@/components/data/synced-at";
-import { AdBudgets } from "@/components/performance/ad-budgets";
+import { AdBudgets, useAdBudgets } from "@/components/performance/ad-budgets";
 import { campaignDays, coverNote, firstSyncRunning, noSpendText, pct, syncLines, whole } from "@/components/performance/ads-days";
 import { AdsCampaignTable } from "@/components/performance/ads-campaign-table";
 import { AdsBreakdownSections } from "@/components/performance/ads-breakdown";
@@ -167,6 +167,7 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   const none = !sources.length;
   const { state: figures, reload: reloadFigures } = useLoad(none ? null : figuresFetcher);
   const { state: list, reload: reloadList } = useLoad(none ? null : campaignsFetcher);
+  const budgetLoad = useAdBudgets(base, to.slice(0, 7));
   const reload = useCallback(() => {
     reloadFigures();
     reloadList();
@@ -197,7 +198,7 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
     body = (
       <div className="flex flex-col gap-4">
         <NoAdAccount workspaceId={workspaceId} brandId={brandId} platform={platform} canManage={canManage} />
-        <AdBudgets base={base} month={to.slice(0, 7)} platform={platform} canEdit={canSetBudgets} spentIn={[]} />
+        <AdBudgets base={base} load={budgetLoad} platform={platform} canEdit={canSetBudgets} spentIn={[]} />
       </div>
     );
   } else if (figures.kind === "forbidden" || list.kind === "forbidden") body = <EmptyState icon={Megaphone} title="You can't see ad results" description="Ask a workspace owner for access." />;
@@ -207,7 +208,7 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
     // A range change keeps the last figures until the new ones land: dimmed and marked busy, never the new range's
     // label over the old figures at full ink (M6). Read against the figures' own range.
     const stale = [figures.data.range, list.data.range].some((r) => r.from !== from || r.to !== to) || list.data.filter !== filter;
-    const tab = <AdsTabBody {...{ workspaceId, brandId, platform, sources, canManage, canSetBudgets, onSourceChanged, filter }} onFilter={setFilter} days={figures.data.range} data={{ ...figures.data, campaigns: list.data.campaigns }} onOpenCampaign={campaignParam.show} />;
+    const tab = <AdsTabBody {...{ workspaceId, brandId, platform, sources, canManage, canSetBudgets, budgetLoad, onSourceChanged, filter }} onFilter={setFilter} days={figures.data.range} data={{ ...figures.data, campaigns: list.data.campaigns }} onOpenCampaign={campaignParam.show} />;
     // Always the same wrapper: adding and removing it would mount the tab again, and its live Meta read with it.
     body = <div aria-busy={stale || undefined} className={cn("transition-opacity", stale && "opacity-50", reveal)}>{tab}</div>;
   }
@@ -220,8 +221,8 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   );
 }
 
-function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, canSetBudgets, onSourceChanged, data, onOpenCampaign, filter, onFilter }: {
-  workspaceId: string; brandId: string; platform: AdBudgetPlatform; days: DateRange; sources: DataSourceDto[]; canManage: boolean; canSetBudgets: boolean; onSourceChanged: () => void;
+function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, canSetBudgets, budgetLoad, onSourceChanged, data, onOpenCampaign, filter, onFilter }: {
+  workspaceId: string; brandId: string; platform: AdBudgetPlatform; days: DateRange; sources: DataSourceDto[]; canManage: boolean; canSetBudgets: boolean; budgetLoad: ReturnType<typeof useAdBudgets>; onSourceChanged: () => void;
   filter: AdCampaignFilter; onFilter: (f: AdCampaignFilter) => void;
   data: { summary: AdsSummaryDto; campaigns: AdsCampaignsDto["campaigns"]; days: AdsDaysDto };
   onOpenCampaign: (c: { platform: AdBudgetPlatform; accountId: string; campaignId: string }) => void;
@@ -231,7 +232,7 @@ function AdsTabBody({ workspaceId, brandId, platform, days, sources, canManage, 
   const range = `${rangeQuery(from, to)}&platform=${platform}`;
   const { summary, campaigns, days: daysView } = data;
   // Budgets can be set before an ad account is connected (pacing then says there is no data yet).
-  const budgets = <AdBudgets base={base} month={to.slice(0, 7)} platform={platform} canEdit={canSetBudgets} spentIn={summary.totals.map((t) => t.currency)} />;
+  const budgets = <AdBudgets base={base} load={budgetLoad} platform={platform} canEdit={canSetBudgets} spentIn={summary.totals.map((t) => t.currency)} />;
   if (!sources.length) {
     return (
       <div className="flex flex-col gap-4">
