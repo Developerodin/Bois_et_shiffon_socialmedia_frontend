@@ -210,8 +210,9 @@ export function AdsTab({ workspaceId, brandId, platform, range: days, sources: a
   const { state: figures, reload: reloadFigures } = useLoad(none ? null : figuresFetcher);
   const { state: list, reload: reloadList } = useLoad(none ? null : campaignsFetcher);
   const budgetLoad = useAdBudgets(base, to.slice(0, 7));
-  // After the loads above, so the figures' requests leave first.
-  const read = useEarlyReads(base, days, platform === "META" && !none, figures.kind === "ready" ? figures.data.range : null, `${accountsOf(sources)}|${lastSynced(sources)}`);
+  // After the loads above, so the figures' requests leave first. Figures that failed drop the early answers: they most likely failed
+  // with them, and the sections shown after a retry would repeat that failure.
+  const read = useEarlyReads(base, days, platform === "META" && !none, figures.kind === "ready" ? figures.data.range : null, `${accountsOf(sources)}|${lastSynced(sources)}|${figures.kind === "error" || list.kind === "error"}`);
   const reload = useCallback(() => {
     reloadFigures();
     reloadList();

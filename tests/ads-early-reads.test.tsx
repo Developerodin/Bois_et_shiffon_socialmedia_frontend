@@ -170,3 +170,17 @@ it("coming back to the window after a minute reads the breakdown again, not the 
   expect(s.live("/ads/breakdown")).toHaveLength(2);
   expect(s.live("/ads/reach")).toHaveLength(1);
 });
+
+it("a first load that failed outright: Try again brings the reach and the breakdown too, not their old failure", async () => {
+  const refuse = [...FIGURES, ...LIVE];
+  const s = server({ refuse });
+  render(tab());
+  const again = await screen.findByRole("button", { name: /try again|retry/i });
+  await settle();
+  refuse.length = 0;
+  fireEvent.click(again);
+  await screen.findByRole("button", { name: "Sale from 2026-12-01" });
+  await waitFor(() => expect(reachShown()).toEqual(["111"]));
+  expect(screen.queryByText("Meta is busy.")).toBeNull();
+  for (const part of LIVE) expect(s.live(part)).toHaveLength(2);
+});
