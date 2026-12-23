@@ -96,11 +96,12 @@ function currentId(list: WorkflowListRow[]): string | null {
 /**
  * Reads the current workflow as soon as the list names it, for a page whose card mounts later: the card joins the
  * request or finds its answer. What is already held isn't asked for again; a failure is left to the card's own read.
+ * `read`: fetchAhead when the page itself isn't open yet.
  */
-export async function preloadCurrentWorkflow(base: string): Promise<void> {
+export async function preloadCurrentWorkflow(base: string, read: (url: string) => Promise<unknown> = fetchShared): Promise<void> {
   try {
-    const id = currentId(pickList((sharedResponse(listUrl(base)) ?? (await fetchShared(listUrl(base)))) as { workflows: WorkflowListRow[] }));
-    if (id && sharedResponse(workflowUrl(base, id)) === undefined) await fetchShared(workflowUrl(base, id));
+    const id = currentId(pickList((sharedResponse(listUrl(base)) ?? (await read(listUrl(base)))) as { workflows: WorkflowListRow[] }));
+    if (id && sharedResponse(workflowUrl(base, id)) === undefined) await read(workflowUrl(base, id));
   } catch {
     // the card asks again
   }

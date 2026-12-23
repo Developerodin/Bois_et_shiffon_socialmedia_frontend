@@ -16,6 +16,7 @@ import { PageSection } from "@/components/ui/page-section";
 import { Bar, Reveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Peek } from "@/components/workspace/peek";
+import { summaryUrl } from "@/components/workspace/page-reads";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { usePeek } from "@/components/workspace/use-peek";
 import { useWorkflowPeek, WorkflowPeekBody } from "@/components/workspace/workflow-peek";
@@ -43,7 +44,7 @@ const CONNECTIONS = "/connections";
  */
 export function SocialLanding({ workspaceId, brandId, canSeeConnections, canManageConnections, blogOn, actions, canSeeAnalytics = false, perms = [] }: { workspaceId: string; brandId: string; canSeeConnections: boolean; canManageConnections: boolean; blogOn: boolean; /** The page's buttons, at the right end of the figures' row. */ actions?: ReactNode; /** analytics.read: the Facebook Page and Instagram numbers. */ canSeeAnalytics?: boolean; /** The brand permissions: agents.run offers Create with agents, agents.read the workflow strip. */ perms?: string[] }) {
   const base = `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/brands/${encodeURIComponent(brandId)}`;
-  const { data, failed, reload } = useJob(`${base}/content/summary`, { pick: pickSummary as (d: never) => ChannelSummary[], intervals: JOB_INTERVALS.socialLanding });
+  const { data, failed, reload } = useJob(summaryUrl(base), { pick: pickSummary as (d: never) => ChannelSummary[], intervals: JOB_INTERVALS.socialLanding });
   // ponytail: the calendar's list (open posts + 30 days, 200 rows) feeds the Scheduled figure and the short lists; a brand
   // past 200 open posts (undated ones sort first) undercounts them. A scheduled count in content/summary is the upgrade.
   const posts = useJob(`${base}/content`, { pick: pickItems as (d: never) => ContentItem[], intervals: JOB_INTERVALS.socialLanding });

@@ -35,7 +35,7 @@ export type BrandZone = {
   retry: () => void;
 };
 
-const zoneUrl = (base: string) => `${base}/time-zone`;
+export const zoneUrl = (base: string) => `${base}/time-zone`;
 // An object, never the bare zone: useJob's done() sees a cached answer even for an unset (null) zone, so it stops.
 const pick = (d: BrandZoneAnswer): BrandZoneAnswer => ({ timeZone: d.timeZone ?? null, timeZoneSet: d.timeZoneSet });
 /** useJob's `done` for a read that needs no polling once it has answered (the post-date row uses it too). */

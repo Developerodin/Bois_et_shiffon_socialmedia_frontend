@@ -6,6 +6,7 @@ import { ListRow } from "@/components/ui/list-row";
 import type { ContentItem, Opportunity } from "@/components/workspace/content-panels";
 import { useReveal } from "@/components/ui/skeleton";
 import { DecisionsLoading } from "@/components/workspace/overview-skeletons";
+import { todayTasksUrl } from "@/components/workspace/page-reads";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
 import { isAwaiting, isBlocked, isOverdue } from "@/lib/calendar-filter";
 import { isNewRecommended } from "@/lib/ideas-filter";
@@ -54,7 +55,7 @@ type Open = { onOpen: (v: View) => void; onShowPanel: (id: PanelId) => void };
 export function DecisionsBox({ base, perms, tasksOn, isAside, ...open }: { base: string; perms: readonly string[]; tasksOn: boolean; isAside: (todayId: string) => boolean } & Open) {
   const posts = useBrandData(base, "content", pickPosts as (d: never) => ContentItem[]);
   const ideas = useBrandData(base, "opportunities", pickIdeas as (d: never) => Opportunity[]);
-  const tasks = useJob(`${base}/tasks?view=today`, { pick: pickApprovals as (d: never) => TaskDto[], intervals: JOB_INTERVALS.tasks, off: !tasksOn });
+  const tasks = useJob(todayTasksUrl(base), { pick: pickApprovals as (d: never) => TaskDto[], intervals: JOB_INTERVALS.tasks, off: !tasksOn });
   const loading = [posts, ideas, ...(tasksOn ? [tasks] : [])].some((q) => q.data == null && !q.failed);
   // Once only: a list read again after it failed leaves the decisions that show.
   const [settled, setSettled] = useState(!loading);
