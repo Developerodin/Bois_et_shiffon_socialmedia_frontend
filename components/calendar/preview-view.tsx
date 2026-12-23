@@ -24,7 +24,7 @@ import { itemCount, shortTime } from "@/lib/calendar-month";
 import { afterTab, alsoOnPosts, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOrder, nextWaiting, NO_DATE, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { postCardDetails } from "@/lib/post-card";
-import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
+import { badgeStatus, CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
 import { bothTimes, formatter, shortDay, yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
 import type { SpecChannel } from "@/shared";
@@ -33,7 +33,7 @@ import type { SpecChannel } from "@/shared";
 const READ_AFTER_MS = 150;
 
 /** What changes when the post does: the month's poll brings it, and the preview is then read again. */
-const revisionOf = (i: ContentItem) => [i.latest?.version, i.latest?.packageHash, i.latest?.check?.overall, i.latest?.review?.verdict, i.status, i.scheduledFor, i.publishIssue, i.publishConnectionId, i.plannedBoardId].join("|");
+const revisionOf = (i: ContentItem) => [i.latest?.version, i.latest?.packageHash, i.latest?.check?.overall, i.latest?.review?.verdict, i.status, i.scheduledFor, i.publishIssue, i.wontGoOut, i.publishConnectionId, i.plannedBoardId].join("|");
 
 /** A YYYY-MM-DD day in words ("Wed 16 Dec"), whatever the viewer's zone. */
 const dayText = (day: string) => (day === NO_DATE ? "No date" : shortDay(`${day}T12:00:00Z`, "UTC"));
@@ -434,7 +434,7 @@ function QueueRow({ item, n, zones }: { item: ContentItem; n: number; zones: Zon
             {time ?? (item.scheduledFor ? "No time" : "No date")}
           </span>
           {yours && <span className="tabular-nums">{yours}</span>}
-          <StatusBadge quiet status={item.publishIssue ?? item.status}>{statusText(item)}</StatusBadge>
+          <StatusBadge quiet status={badgeStatus(item)}>{statusText(item)}</StatusBadge>
         </span>
       </span>
     </>
@@ -526,7 +526,7 @@ function PostDetails({ item, data, zones, actions, also, onJump }: { item: Conte
         )}
         {account && <Detail term="Account">{account.displayName}</Detail>}
         <Detail term="Channel">{entry ? `${entry.platform} · ${formatOf(entry, view)}` : CHANNEL_LABEL[item.channel] ?? item.channel}</Detail>
-        <Detail term="Status"><StatusBadge quiet status={item.publishIssue ?? item.status}>{statusText(item)}</StatusBadge></Detail>
+        <Detail term="Status"><StatusBadge quiet status={badgeStatus(item)}>{statusText(item)}</StatusBadge></Detail>
         {data && <Detail term="Approval">{versionLabel(view, false, data.versions).text}</Detail>}
         {item.scheduledFor && <Detail term="Planned for">{bothTimes(item.scheduledFor, zones, "full")} ({zones.brand})</Detail>}
         {/* A story posts its frames only: no text. */}

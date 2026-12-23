@@ -26,7 +26,7 @@ import { BriefSection, type Brief } from "@/components/workspace/post-review/bri
 import { makeMainCall, VersionList, type MadeMain } from "@/components/workspace/make-main";
 import { ChannelPostPreview } from "@/components/workspace/post-review/draft-section";
 import { QualityCheck } from "@/components/workspace/quality-check";
-import { CHANNEL_LABEL, channelIcon, STATUS_LABEL } from "@/lib/post-labels";
+import { badgeStatus, CHANNEL_LABEL, channelIcon, statusLabel } from "@/lib/post-labels";
 import { brandBase } from "@/lib/tasks-api";
 import { cn } from "@/lib/utils";
 import { postedByHand } from "@/lib/social-channels";
@@ -116,7 +116,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
                 <Channel aria-hidden className="size-4 shrink-0" />
                 <span>{[entry ? `${entry.platform} · ${formatOf(entry, view)}` : CHANNEL_LABEL[item.channel] ?? item.channel, name, view ? (unsaved ? "unsaved edit" : `draft v${saved?.version}`) : ""].filter(Boolean).join(" · ")}</span>
                 <StatusBadge tone={label.tone} className="px-2">{label.text}</StatusBadge>
-                <StatusBadge status={item.status} quiet className="px-2">{STATUS_LABEL[item.status] ?? item.status}</StatusBadge>
+                <StatusBadge status={badgeStatus(stands(data!))} quiet className="px-2">{statusLabel(stands(data!))}</StatusBadge>
               </div>
             )}
           </div>
@@ -264,11 +264,11 @@ const COUNTED: readonly string[] = ["X_POST"];
  * The posted text's length against the channel's limit (counterMaxFor), as the drawer counts it, on the channels in
  * COUNTED; null elsewhere (readiness already says when text is over a limit). `note`: over X's 280, which isn't an error.
  */
-export function textCount(channel: string, text: string): { n: number; max: number; over: boolean; note: string | null } | null {
+export function textCount(channel: string, text: string, premium?: boolean | null): { n: number; max: number; over: boolean; note: string | null } | null {
   if (!COUNTED.includes(channel)) return null;
   const n = postedLength(channel, text);
-  const max = counterMaxFor(channel, n);
-  const note = premiumNote(channel, n);
+  const max = counterMaxFor(channel, n, premium);
+  const note = premiumNote(channel, n, premium);
   return { n, max, over: n > max && !note, note };
 }
 
@@ -283,6 +283,9 @@ function Row({ icon: Icon, term, children }: { icon: Icon; term: string; childre
     </div>
   );
 }
+
+/** Where the post stands, for its badge (statusLabel, badgeStatus). */
+const stands = (d: PreviewResponse) => ({ status: d.item.status, wontGoOut: d.wontGoOut });
 
 const CARD = "rounded-card border border-card-line bg-card p-4";
 /** An instant in the version's own zone (the brand's, sent with it), else UTC. */
@@ -314,9 +317,10 @@ function PostSummary({ data, view, unsaved, name, reviewHref }: { data: PreviewR
           </li>
           <li className="flex gap-2.5">
             <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <span className="flex flex-col items-start gap-1"><span className="text-xs text-muted-foreground">Status</span><StatusBadge status={item.status} className="px-2">{STATUS_LABEL[item.status] ?? item.status}</StatusBadge></span>
+            <span className="flex flex-col items-start gap-1"><span className="text-xs text-muted-foreground">Status</span><StatusBadge status={badgeStatus(stands(data))} className="px-2">{statusLabel(stands(data))}</StatusBadge></span>
           </li>
         </ul>
+        {data.wontGoOut && <p role="status" className="mt-3 text-sm text-warning-ink">{data.wontGoOut}</p>}
       </section>
       {blockers.length > 0 && (
         <section role="status" aria-label="Publishing blocked" className="rounded-card border border-warning/30 bg-warning/10 p-4 text-sm">
@@ -403,7 +407,7 @@ function Content({ channel, view, byHand }: { channel: string; view: PreviewView
   return (
     <div className="flex flex-col gap-3 text-sm">
       {f.platform === "youtube" && <p><span className="block text-xs text-muted-foreground">Title</span>{f.title}</p>}
-      <div className="break-words"><ChannelPostPreview channel={channel} posted={pin ? { text: pin.description, title: pin.title, link: pin.link } : { text: view.text }} byHand={byHand} /></div>
+      <div className="break-words"><ChannelPostPreview channel={channel} posted={pin ? { text: pin.description, title: pin.title, link: pin.link } : { text: view.text }} byHand={byHand} premium={view.premium} /></div>
       {alt && <p className="break-words"><span className="block text-xs text-muted-foreground">Alt text</span>{alt}</p>}
     </div>
   );
@@ -437,10 +441,10 @@ function Facts({ data, view, saved, unsaved, byHand }: { data: PreviewResponse; 
   const { status } = data.item;
   const blocked = publishBlockers(data, view).length;
   const publishing = blocked ? `Blocked: ${blocked} reason${blocked === 1 ? "" : "s"}`
-    : status === "SCHEDULED" || status === "PUBLISHED" ? STATUS_LABEL[status]
+    : status === "SCHEDULED" || status === "PUBLISHED" ? statusLabel(stands(data))
     : r?.ready ? "Ready to publish"
     : r?.blockers.some((b) => b.code === "manual") ? "By hand" : status === "AWAITING_APPROVAL" ? "Waiting for approval" : "Not approved";
-  const count = view ? textCount(data.item.channel, view.text) : null;
+  const count = view ? textCount(data.item.channel, view.text, view.premium) : null;
   const zone = view?.timeZone ?? "UTC";
   return (
     <>

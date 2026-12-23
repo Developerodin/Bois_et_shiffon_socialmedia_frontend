@@ -16,7 +16,7 @@ import { PostHistory } from "@/components/workspace/post-preview/preview-page";
 import { usePostPreview } from "@/components/workspace/post-preview/use-post-preview";
 import { approvalPill, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
-import { CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
+import { badgeStatus, CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
 import { cn } from "@/lib/utils";
 
 /**
@@ -67,7 +67,7 @@ export function EditorFacts({ base, item, perms }: { base: string; item: Content
   const Channel = channelIcon(item.channel);
   return (
     <div className="flex flex-1 basis-44 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      {approval ? <StatusBadge tone={approval.tone}>{approval.text}</StatusBadge> : <StatusBadge status={item.publishIssue ?? item.status}>{statusText(item)}</StatusBadge>}
+      {approval ? <StatusBadge tone={approval.tone}>{approval.text}</StatusBadge> : <StatusBadge status={badgeStatus(item)}>{statusText(item)}</StatusBadge>}
       <span className="inline-flex items-center gap-1.5">
         <Channel aria-hidden className="size-4 shrink-0" />
         <span className="max-sm:sr-only">{CHANNEL_LABEL[item.channel] ?? item.channel}</span>

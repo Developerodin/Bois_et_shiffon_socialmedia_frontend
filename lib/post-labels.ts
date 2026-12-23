@@ -37,6 +37,12 @@ export const STATUS_LABEL: Record<string, string> = {
   REJECTED: "Rejected",
   BLOCKED: "Blocked",
 };
+export const WONT_GO_OUT = "Won’t go out";
+type Stands = { status: string; /** Booked, and its channel was switched off since. */ wontGoOut?: string | null };
+/** A post's status in words. Its stored status stays Scheduled when it won't go out. */
+export const statusLabel = (i: Stands): string => (i.wontGoOut ? WONT_GO_OUT : STATUS_LABEL[i.status] ?? i.status);
+/** The status its badge is coloured by: one that went wrong, or won't go out, stands out. */
+export const badgeStatus = (i: Stands & { publishIssue?: string | null }): string => i.publishIssue ?? (i.wontGoOut ? "HOLD" : i.status);
 
 /** Any icon a channel list can show: a network's own mark or a Lucide icon. */
 export type ChannelIcon = ComponentType<{ className?: string }>;

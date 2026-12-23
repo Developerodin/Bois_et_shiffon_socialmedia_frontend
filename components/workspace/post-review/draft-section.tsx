@@ -18,7 +18,7 @@ export type Posted = { text: string; title?: string; link?: string | null };
  * The draft under review: its text as written, or the in-drawer editor. `canEdit`: this person may edit it now (the
  * Edit button); `onEdit`/`onCancel`/`onSaved` move the drawer in and out of editing.
  */
-export function DraftSection({ base, item, editing, canEdit, onEdit, onCancel, onSaved, posted, byHand }: { base: string; item: ContentItem; editing: boolean; canEdit: boolean; onEdit: () => void; onCancel: () => void; onSaved: () => void; /** The text as the publisher sends it (the post view); until it arrives, the draft's fields as written. */ posted?: Posted | null; /** This brand posts it by hand (the post view). */ byHand?: boolean }) {
+export function DraftSection({ base, item, editing, canEdit, onEdit, onCancel, onSaved, posted, byHand, premium }: { base: string; item: ContentItem; editing: boolean; canEdit: boolean; onEdit: () => void; onCancel: () => void; onSaved: () => void; /** The text as the publisher sends it (the post view); until it arrives, the draft's fields as written. */ posted?: Posted | null; /** This brand posts it by hand (the post view). */ byHand?: boolean; /** Its X account has X Premium (the post view). */ premium?: boolean | null }) {
   const b = item.latest?.body;
   return (
     <DraftCard
@@ -46,7 +46,7 @@ export function DraftSection({ base, item, editing, canEdit, onEdit, onCancel, o
       ) : posted ? (
         <div className="flex flex-col gap-3 text-body">
           {b.youtube && <YouTubeSummary settings={b.youtube} />}
-          <ChannelPostPreview channel={item.channel} posted={posted} byHand={byHand} />
+          <ChannelPostPreview channel={item.channel} posted={posted} byHand={byHand} premium={premium} />
           <CreativeNotes hook={b.hook && !b.caption.startsWith(b.hook) && item.channel !== "PINTEREST_PIN" ? b.hook : ""} slides={b.slides} script={b.script} />
         </div>
       ) : (
@@ -82,7 +82,7 @@ export function DraftSection({ base, item, editing, canEdit, onEdit, onCancel, o
  * again here), with the channel's character count. A Pin: its title, description and link. Facebook takes no link field.
  * `byHand`: what the server says (absent: postedByHand's answer for the channel).
  */
-export function ChannelPostPreview({ channel, posted, byHand }: { channel: string; posted: Posted; byHand?: boolean }) {
+export function ChannelPostPreview({ channel, posted, byHand, premium }: { channel: string; posted: Posted; byHand?: boolean; premium?: boolean | null }) {
   const pin = channel === "PINTEREST_PIN";
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
@@ -92,7 +92,7 @@ export function ChannelPostPreview({ channel, posted, byHand }: { channel: strin
       {pin && <PinTitleOver title={posted.title} />}
       {posted.text ? <p className="whitespace-pre-wrap">{posted.text}</p> : <p className="text-muted-foreground">No text.</p>}
       {pin && (posted.link ? <p className="break-all text-xs text-muted-foreground">Leads to {posted.link}</p> : <p className="text-xs text-muted-foreground">No destination link.</p>)}
-      <PostedCount channel={channel} text={posted.text} byHand={byHand} />
+      <PostedCount channel={channel} text={posted.text} byHand={byHand} premium={premium} />
     </div>
   );
 }
@@ -103,11 +103,11 @@ export function PinTitleOver({ title }: { title?: string }) {
   return <p className="text-xs font-medium tabular-nums text-destructive">Title: {title.length} / {CAPTION_LIMITS.pinTitleMax} characters</p>;
 }
 
-/** How long the posted text is against the channel's limit, and that a format is posted by hand: what the post itself doesn't show. `note` false: the X Premium note is already beside it (the editor). */
-export function PostedCount({ channel, text, byHand, note = true }: { channel: string; text: string; byHand?: boolean; note?: boolean }) {
+/** How long the posted text is against the channel's limit, and that a format is posted by hand: what the post itself doesn't show. `note` false: the X Premium note is already beside it (the editor). `premium`: the X account has it, so nothing asks for it. */
+export function PostedCount({ channel, text, byHand, note = true, premium: has }: { channel: string; text: string; byHand?: boolean; note?: boolean; premium?: boolean | null }) {
   const n = postedLength(channel, text);
-  const limit = channel in CHANNEL_TEXT_MAX ? counterMaxFor(channel, n) : undefined;
-  const premium = premiumNote(channel, n);
+  const limit = channel in CHANNEL_TEXT_MAX ? counterMaxFor(channel, n, has) : undefined;
+  const premium = premiumNote(channel, n, has);
   return (
     <>
       <p className={cn("text-xs tabular-nums", limit && n > limit && !premium ? "font-medium text-destructive" : "text-muted-foreground")}>

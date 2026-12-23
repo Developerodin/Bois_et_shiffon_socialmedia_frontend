@@ -131,8 +131,8 @@ export function ChecksSection({ base, item, release, canEdit, canApprove, canSee
             <ul aria-label="What stops it going out" className="flex flex-col gap-2 text-sm">
               {readiness.blockers.map((b) => (
                 <li key={b.code + b.message} className="flex flex-wrap items-center gap-2">
-                  {/* A format posted by hand isn't a fault: said plainly, not in red. */}
-                  {b.code === "manual" ? <Info aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />}
+                  {/* A format posted by hand, or an account still to choose, isn't a fault: said plainly, not in red. */}
+                  {b.code === "manual" || b.code === "account" ? <Info aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />}
                   <span className="min-w-0 flex-1">{b.message}</span>
                   <BlockerAction action={b.action} canEdit={canEdit} canDecide={decisionWaits(item.status, release, canApprove)} canSeeConnections={canSeeConnections} onEdit={onEdit} />
                 </li>

@@ -11,7 +11,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import type { ManualChannel } from "@/lib/analytics-channels";
 import { calendarHref } from "@/lib/calendar-filter";
-import { STATUS_LABEL } from "@/lib/post-labels";
+import { badgeStatus, statusLabel } from "@/lib/post-labels";
 import { attentionPosts } from "@/lib/social-channels";
 import { AnalyticsEmptyState } from "./analytics-states";
 import type { Icon } from "./channel-icons";
@@ -106,8 +106,8 @@ export function Planned({ channel, posts, fmt }: { channel: ManualChannel; posts
               <Link href={calendarHref({ channel: channel.postChannel }, p.id)} title={p.title} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                 <span className="min-w-[8rem] flex-1 truncate text-sm">{p.title || "Untitled"}</span>
                 <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{p.scheduledFor ? fmt(p.scheduledFor) : "No date"}</span>
-                <StatusBadge quiet status={p.status}>
-                  {STATUS_LABEL[p.status] ?? p.status}
+                <StatusBadge quiet status={badgeStatus(p)}>
+                  {statusLabel(p)}
                 </StatusBadge>
               </Link>
             </li>

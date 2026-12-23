@@ -18,10 +18,13 @@ import type { ContentItem } from "@/components/workspace/content-panels";
 import type { Posted } from "@/components/workspace/post-review/draft-section";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { brandBase } from "@/lib/tasks-api";
+import { READ_ONCE, STOP_GONE } from "@/components/shell/brand-zone";
+import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { AlsoOnChannel } from "@/components/workspace/post-editor/also-on-channel";
 import { MediaManager, picturesProblem, pictureSpec, notesAfter, type PictureOp } from "@/components/workspace/post-editor/media-manager";
 
 type Body = NonNullable<ContentItem["latest"]>["body"];
+const pickPremium = (d: { x?: { premium: boolean | null } }) => d.x?.premium ?? null;
 const EMPTY: Body = { hook: "", caption: "", hashtags: [], slides: [], script: [], pinTitle: "", altText: "" };
 const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
 /**
@@ -240,8 +243,10 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const tagText = body.hashtags.map((h) => `#${h.replace(/^#*/, "")}`).join(" ");
   const postLength = postedLength(ch, tagText ? `${caption.trim()}\n\n${tagText}` : caption.trim());
   // Limits shared with server/content/rules.ts, New post and the publish check (Pinterest's is checked in rules only).
-  const captionMax = counterMaxFor(ch, postLength);
-  const premium = premiumNote(ch, postLength);
+  // The post view the drawer reads too: only an X post asks whether its account has X Premium.
+  const { data: hasPremium } = useJob(url, { pick: pickPremium, intervals: JOB_INTERVALS.publishing, done: READ_ONCE, stopOn: STOP_GONE, off: ch !== "X_POST" });
+  const captionMax = counterMaxFor(ch, postLength, hasPremium);
+  const premium = premiumNote(ch, postLength, hasPremium);
   const tagCount = countedHashtags(ch, body);
   const ytDirty = !!youtube && JSON.stringify(youtube) !== JSON.stringify({ title: yt?.title ?? "", privacy: yt?.privacy ?? "public", ...(yt?.madeForKids === undefined ? {} : { madeForKids: yt.madeForKids }), tags: yt?.tags ?? [] });
   // Only the fields this form edits, read back the way the form reads them: the saved draft also holds pictures,

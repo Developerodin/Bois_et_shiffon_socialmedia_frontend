@@ -79,7 +79,7 @@ export function LivePreview({ workspaceId, brandId, item, draft, posted, latest 
       <div className="flex flex-col gap-1">
         {channel === "PINTEREST_PIN" && <PinTitleOver title={posted.title} />}
         {/* Until the preview has answered for this channel, nothing is said about by hand. */}
-        <PostedCount channel={channel} text={posted.text} note={false} byHand={good?.item.channel === channel && postedByHand(channel, good.byHand)} />
+        <PostedCount channel={channel} text={posted.text} note={false} premium={good?.unsaved?.premium} byHand={good?.item.channel === channel && postedByHand(channel, good.byHand)} />
       </div>
     </section>
   );

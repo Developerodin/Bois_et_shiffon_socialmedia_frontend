@@ -73,7 +73,7 @@ import { BrandZoneNotice } from "@/components/shell/brand-zone-notice";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
 import { CalendarSkeleton, FramesLoading, ListFilterBars, MonthLegend, MonthLoading, offeredView, parseCalendarView, PostDrawerSkeleton, PreviewLoading, stripClass, ToolbarRowBars, TrackViewLoading, ViewLoading, VIEW_KEY, VIEW_LABEL, VIEW_SWITCH, viewsOffered, viewTab, type CalendarView } from "@/components/calendar/calendar-skeletons";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
-import { CHANNEL_LABEL, channelText, channelIcon, channelLabel, STATUS_LABEL } from "@/lib/post-labels";
+import { badgeStatus, CHANNEL_LABEL, channelIcon, channelLabel, channelText, STATUS_LABEL, statusLabel, WONT_GO_OUT } from "@/lib/post-labels";
 import { postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
 import { PostThumb, useStableSignedUrl } from "@/components/workspace/post-thumb";
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
@@ -131,6 +131,8 @@ export type ContentItem = {
   /** The last publish went wrong: FAILED = not posted (reason in publishError), CHECK = may have posted. */
   publishIssue: "FAILED" | "CHECK" | null;
   publishError: string | null;
+  /** Booked, and its channel was switched off since: why it won't go out at its time. Its status stays SCHEDULED; older servers omit it. */
+  wontGoOut?: string | null;
   /** A Creator run is writing it now (told to people who read the agents); older servers omit it. */
   writing?: boolean;
   /** Stories: planned to be posted by hand at `scheduledFor`, and the first rendered frame (signed link). */
@@ -221,7 +223,7 @@ export function LoadGate({
 export { CHANNEL_LABEL, STATUS_LABEL };
 const PUBLISH_ISSUE = { FAILED: "Not posted", CHECK: "Check needed" };
 /** Beside a post's step (Track, the opened post): what went wrong with its last publish, else what it waits for. */
-export const stepNote = (p: Parameters<typeof stageHint>[0], writing = false): string | null => (p.publishIssue ? PUBLISH_ISSUE[p.publishIssue] : writing ? null : stageHint(p));
+export const stepNote = (p: Parameters<typeof stageHint>[0] & { wontGoOut?: string | null }, writing = false): string | null => (p.publishIssue ? PUBLISH_ISSUE[p.publishIssue] : p.wontGoOut ? WONT_GO_OUT : writing ? null : stageHint(p));
 const DECISION: Record<Opportunity["decision"], string> = { RECOMMEND: "Recommend", HOLD: "Hold", REJECT: "Reject" };
 
 /* ───────────── Ideas panel ───────────── */
@@ -552,7 +554,7 @@ export const statusText = (i: ContentItem) =>
     ? PUBLISH_ISSUE[i.publishIssue]
     : isBlockedDraft(i)
       ? i.needsAttention ? "Needs attention" : "Needs fixes"
-      : (STATUS_LABEL[i.status] ?? i.status);
+      : statusLabel(i);
 
 /**
  * `selectedId`: the post open in the side peek, which the month marks. `connections`: the brand's connections, for a
@@ -1196,12 +1198,14 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
   const hint = stageHint(item);
   const stage = postStage(item);
   const doing = agentDoing(item, useContext(AtWork));
+  // Booked and not going out: "Scheduled" would say otherwise.
+  const held = item.wontGoOut ? WONT_GO_OUT : null;
   const spinner = doing && <LoaderCircle className="mr-0.5 inline size-3 animate-spin motion-reduce:animate-none" />;
   const thumb = useStableSignedUrl(d.thumb);
   return (
     <CalendarCard
       form={form}
-      tone={toneOf(item.publishIssue ?? item.status)}
+      tone={toneOf(badgeStatus(item))}
       selected={selected}
       about={[`${time ? `${time}${yours ? ` (${yours})` : ""} · ` : ""}${item.title}`, channel, extra, product, status, doing ?? hint].filter(Boolean).join(" · ")}
       onClick={() => onOpen(item.id)}
@@ -1213,8 +1217,8 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
           <Icon className="size-3 shrink-0" />
           {stage && (
             <span data-card-stage className="max-w-full shrink-0 truncate">
-              <span className="hidden @min-[120px]/top:inline">{spinner}{doing ?? POST_STAGE_SHORT[stage]}</span>
-              <span className="@min-[120px]/top:hidden">{spinner}{doing ? "Working" : POST_STAGE_TINY[stage]}</span>
+              <span className="hidden @min-[120px]/top:inline">{spinner}{doing ?? held ?? POST_STAGE_SHORT[stage]}</span>
+              <span className="@min-[120px]/top:hidden">{spinner}{doing ? "Working" : held ?? POST_STAGE_TINY[stage]}</span>
             </span>
           )}
           {time && <span className="shrink-0 tabular-nums">{stage && <>&middot; </>}{time}</span>}
@@ -1228,7 +1232,7 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
       lead={
         <span aria-hidden className="flex max-w-full shrink-0 items-center gap-1 text-muted-foreground">
           <Icon className={cn("size-3 shrink-0", stage && "@max-[139px]/cell:hidden")} />
-          {stage && <span data-card-stage className="truncate">{spinner}{doing ? "Working" : POST_STAGE_TINY[stage]}</span>}
+          {stage && <span data-card-stage className="truncate">{spinner}{doing ? "Working" : held ?? POST_STAGE_TINY[stage]}</span>}
         </span>
       }
       title={item.title}
@@ -1240,7 +1244,7 @@ function PostCard({ item, accounts, onOpen, form = "compact", selected = false, 
 function PostStatus({ item }: { item: ContentItem }) {
   const doing = agentDoing(item, useContext(AtWork));
   return (
-    <StatusBadge quiet status={item.publishIssue ?? item.status}>
+    <StatusBadge quiet status={badgeStatus(item)}>
       {doing && <LoaderCircle aria-hidden className="mr-1 inline size-3 animate-spin motion-reduce:animate-none" />}
       {doing ?? statusText(item)}
     </StatusBadge>
@@ -1396,7 +1400,7 @@ function UndatedPosts({ posts, accounts, onOpen, selectedId, zones }: { posts: C
 }
 
 const postId = (i: ContentItem) => i.id;
-const postTone = (i: ContentItem) => toneOf(i.publishIssue ?? i.status);
+const postTone = (i: ContentItem) => toneOf(badgeStatus(i));
 const postSummary = (i: ContentItem, zones: Zones) => ({ title: i.title, time: cellTime(i.scheduledFor, zones), status: statusText(i) });
 /** A post's time on a day row: the brand's ("14:30"), the viewer's own beside it when it differs; null at midnight or undated. */
 const cellTime = (iso: string | null, zones: Zones) => {
@@ -1926,6 +1930,12 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
             ) : (
               <p className="mt-1 text-sm text-muted-foreground">Owner: {ownerLabel(item.owner)}</p>
             )}
+            {item.wontGoOut && (
+              <p role="status" className={cn("mt-2 flex items-start gap-2 rounded-lg px-3 py-2 text-sm", TONE_CLASS.warn)}>
+                <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                {item.wontGoOut}
+              </p>
+            )}
             {item.publishIssue && (
               <p role="status" className={cn("mt-2 flex items-start gap-2 rounded-lg px-3 py-2 text-sm", TONE_CLASS[toneOf(item.publishIssue)])}>
                 <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -1986,6 +1996,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
               }}
               posted={release?.latestVersion === item.latest?.version ? release?.posted : undefined}
               byHand={release?.requirements && !release.requirements.provider}
+              premium={release?.x?.premium}
             />
           )}
 

@@ -21,9 +21,9 @@ export const Count = ({ n, max, id, noted = false }: { n: number; max: number; i
  * (the server's AI, POST content/shorten; nothing is saved). The shortened text shows in the field; `onUndo`, given once it
  * was, brings the earlier one back. `onBusy`: while it is asked, the form around it must hold still. `children`: lines under the field.
  */
-export function ChannelText({ base, channel, id, label, value, onChange, onShortened, onUndo, onBusy, children }: {
+export function ChannelText({ base, channel, id, label, value, onChange, onShortened, onUndo, onBusy, premium: has, children }: {
   base: string; channel: string; id: string; label: string; value: string;
-  onChange: (text: string) => void; onShortened: (text: string) => void; onUndo?: () => void; onBusy: (busy: boolean) => void; children?: ReactNode;
+  onChange: (text: string) => void; onShortened: (text: string) => void; onUndo?: () => void; onBusy: (busy: boolean) => void; /** The X account has X Premium: over 280 is fine. */ premium?: boolean; children?: ReactNode;
 }) {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
@@ -44,7 +44,7 @@ export function ChannelText({ base, channel, id, label, value, onChange, onShort
     field.current?.focus();
   });
   const length = postedLength(channel, value.trim());
-  const premium = premiumNote(channel, length);
+  const premium = premiumNote(channel, length, has);
 
   async function shorten() {
     setAsking(true);
@@ -72,7 +72,7 @@ export function ChannelText({ base, channel, id, label, value, onChange, onShort
     <div className="flex flex-col gap-1.5 text-sm font-medium">
       <span className="flex justify-between gap-2">
         <label htmlFor={id}>{label}</label>
-        <Count n={length} max={counterMaxFor(channel, length)} id={`${id}-count`} noted={!!premium} />
+        <Count n={length} max={counterMaxFor(channel, length, has)} id={`${id}-count`} noted={!!premium} />
       </span>
       <Textarea ref={field} id={id} value={value} rows={6} aria-describedby={premium ? `${id}-count ${id}-premium` : `${id}-count`}
         onChange={(e) => {

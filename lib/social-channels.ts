@@ -21,13 +21,13 @@ export const NOT_YET: Readonly<Record<string, string>> = {
 };
 
 /** The next planned post on a channel, as GET content/summary sends it. */
-export type NextPost = { id: string; title: string; scheduledFor: string; status: string };
+export type NextPost = { id: string; title: string; scheduledFor: string; status: string; /** See ContentItem. */ wontGoOut?: string };
 /** One channel's line of GET content/summary. */
 /**
  * `disconnected`: future open posts that can't go out because the channel isn't connected. `byHand`: this brand posts it
  * by hand now (postedByHand). Both absent from older servers.
  */
-export type ChannelSummary = { channel: string; awaiting: number; next: NextPost | null; disconnected?: number; byHand?: boolean };
+export type ChannelSummary = { channel: string; awaiting: number; next: NextPost | null; disconnected?: number; byHand?: boolean; /** Only on X: its account has X Premium. */ premium?: boolean };
 
 /**
  * The connection each channel publishes through; null: no publishing API, posted by hand (and LinkedIn
