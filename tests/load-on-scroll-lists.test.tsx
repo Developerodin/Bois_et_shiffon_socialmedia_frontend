@@ -139,6 +139,28 @@ describe("lists that load the next page while scrolling", () => {
     });
   }
 
+  for (const l of lists.slice(0, 2)) {
+    it(`${l.name}: a page already on its way adds nothing once one is open below the list; asked for by the button it does`, async () => {
+      await show(l.el());
+      const answer = m.request.getMockImplementation()!;
+      let go = () => {};
+      m.request.mockImplementation(async (url: string) => {
+        if (url.includes("cursor=")) await new Promise<void>((r) => (go = r));
+        return answer(url);
+      });
+      const second = () => screen.queryByRole("button", { name: /r1-3(?!\d)/ });
+      await scrollDown();
+      fireEvent.click(screen.getByRole("button", { name: /r0-3(?!\d)/ }));
+      await act(async () => go());
+      await settle();
+      expect(second()).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: l.button }));
+      await act(async () => go());
+      await settle();
+      expect(second()).not.toBeNull();
+    });
+  }
+
   it("customers: nothing loads by itself while the New customer form is open", async () => {
     await show(lists[0].el());
     fireEvent.click(screen.getByRole("button", { name: "New customer" }));

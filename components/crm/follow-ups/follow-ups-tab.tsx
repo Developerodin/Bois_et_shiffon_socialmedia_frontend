@@ -64,13 +64,18 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
     };
   }, [w, b, filter, nonce]);
   useEffect(loadCounts, [loadCounts]);
-  const loadMore = async () => {
+  // Nothing loads by itself while one is open, and a page then on its way is dropped (asked for again later): on a phone
+  // it sits below the list, and new rows would push it off the screen.
+  const itemOpen = useRef(false);
+  itemOpen.current = !!selected;
+  const loadMore = async (byItself = false) => {
     if (!next) return;
     setMore("busy");
     const asked = generation.current;
     try {
       const r = await crmApi.followUps(w, b, filter, next);
       if (generation.current !== asked) return;
+      if (byItself && itemOpen.current) return setMore("idle");
       setRows((list) => [...(list ?? []), ...r.conversations.filter((c) => !(list ?? []).some((x) => x.id === c.id))]);
       setNext(r.nextCursor);
       setMore("idle");
@@ -78,8 +83,7 @@ export function FollowUpsTab({ w, b, canManage, canDraft }: { w: string; b: stri
       if (generation.current === asked) setMore("failed");
     }
   };
-  // Not while one is open: on a phone it sits below the list, and a page loading by itself would push it off the screen.
-  const loadRef = useLoadOnScroll(!selected && rows !== null && autoLoadOn({ hasMore: !!next, more, loaded: rows.length }), loadMore);
+  const loadRef = useLoadOnScroll(!selected && rows !== null && autoLoadOn({ hasMore: !!next, more, loaded: rows.length }), () => loadMore(true));
   // A change keeps the row where it is (until the next load), so the list doesn't jump under the reader.
   const changed = (c: ConversationDto) => {
     setRows((list) => (list ?? []).map((x) => (x.id === c.id ? c : x)));
