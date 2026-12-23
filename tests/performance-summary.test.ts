@@ -48,6 +48,22 @@ it("an account in its first sync is left out of the ad figures while another is 
   expect(adsCounted([source(), google("2026-11-20")])).toEqual({ through: "2026-11-20", platform: null, note: null });
 });
 
+it("a first sync that has stopped isn't said to be still being read", () => {
+  const google = (over: Partial<DataSourceDto> = {}) => source({ kind: "GOOGLE_ADS", syncedThrough: "2026-07-20", firstSync: true, ...over });
+  const last = (reason: "failed" | "reconnect" | "permission" | "partial" | "rate_limited") => ({ at: hoursAgo(1), okAt: hoursAgo(26), reason, count: 0, error: "x" });
+  const run = (state: "queued" | "running") => ({ state, since: null, backfill: true });
+  const note = (...s: DataSourceDto[]) => adsCounted(s).note;
+  for (const reason of ["failed", "reconnect", "permission"] as const) expect(note(source(), google({ lastResult: last(reason) }))).toBe("Google Ads hasn't been read in full, so it isn't counted yet");
+  expect(note(source(), google({ lastResult: last("failed"), sync: run("queued") }))).toContain("hasn't been read in full");
+  expect(note(source(), google({ disconnected: true }))).toContain("hasn't been read in full");
+  // Tried again now, or going on by itself after a pause: it is being read.
+  expect(note(source(), google({ lastResult: last("failed"), sync: run("running") }))).toContain("still being read");
+  for (const reason of ["partial", "rate_limited"] as const) expect(note(source(), google({ lastResult: last(reason) }))).toContain("still being read");
+  // Two accounts of a platform, one of them going on; and two platforms, each in its own words.
+  expect(note(source(), google({ lastResult: last("failed") }), google())).toContain("still being read");
+  expect(note(google(), source({ syncedThrough: null, lastResult: last("failed") }))).toBe("Google Ads is still being read · Meta Ads hasn't been read in full");
+});
+
 it("ad ranges end on the last day every account has synced; a first sync or a switched-off account doesn't count", () => {
   const google = (syncedThrough: string | null, over = {}) => source({ kind: "GOOGLE_ADS", syncedThrough, ...over });
   expect(adsThrough([source(), google("2026-11-24")])).toBe("2026-11-24");
