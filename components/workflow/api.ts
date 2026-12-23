@@ -1,7 +1,7 @@
 "use client";
 
 import { ApiError, request } from "@/components/settings/api";
-import { fetchShared, JOB_INTERVALS, putShared, useJob } from "@/components/workspace/use-job";
+import { fetchShared, JOB_INTERVALS, putShared, sharedResponse, useJob } from "@/components/workspace/use-job";
 import { isWorking } from "@/lib/workflow";
 import type { ApprovedIdea, PatchWorkflowRequest, PlanPostEdit, StartWorkflowRequest, WorkflowStage, WorkflowView } from "@/shared";
 
@@ -84,9 +84,24 @@ const RECENT_MS = 30 * 86_400_000;
  */
 export function useCurrentWorkflowId(base: string, off = false): string | null | undefined {
   const list = useWorkflowList(base, off);
-  if (!list) return undefined;
+  return list && currentId(list);
+}
+function currentId(list: WorkflowListRow[]): string | null {
   const now = Date.now();
   const recent = list.filter((w) => w.status !== "CANCELLED" && now - new Date(w.createdAt).getTime() < RECENT_MS);
   // One waiting for a person first, so a second workflow started meanwhile never hides its review.
   return (recent.find((w) => w.status.startsWith("REVIEW_")) ?? recent[0])?.id ?? null;
+}
+
+/**
+ * Reads the current workflow as soon as the list names it, for a page whose card mounts later: the card joins the
+ * request or finds its answer. What is already held isn't asked for again; a failure is left to the card's own read.
+ */
+export async function preloadCurrentWorkflow(base: string): Promise<void> {
+  try {
+    const id = currentId(pickList((sharedResponse(listUrl(base)) ?? (await fetchShared(listUrl(base)))) as { workflows: WorkflowListRow[] }));
+    if (id && sharedResponse(workflowUrl(base, id)) === undefined) await fetchShared(workflowUrl(base, id));
+  } catch {
+    // the card asks again
+  }
 }
