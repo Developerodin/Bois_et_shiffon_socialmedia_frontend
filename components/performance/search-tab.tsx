@@ -343,8 +343,11 @@ function TopQueries({ base, range, first, dataFrom }: { base: string; range: Dat
   );
 }
 
-/** A table of search rows (pages or queries), 50 at a time from search/<list>, with "Show more". */
-function MoreRows<R extends SearchMetrics>({ base, range, list, first, rowsOf, title, note, empty, label }: {
+/** Search rows shown before "Show more". */
+const FEW = 5;
+
+/** A table of search rows (pages or queries): the top few, then on asking the rest, 50 at a time from search/<list>. */
+export function MoreRows<R extends SearchMetrics>({ base, range, list, first, rowsOf, title, note, empty, label }: {
   base: string;
   range: DateRange;
   list: "pages" | "queries";
@@ -356,6 +359,7 @@ function MoreRows<R extends SearchMetrics>({ base, range, list, first, rowsOf, t
   label: (r: R) => React.ReactNode;
 }) {
   const [more, setMore] = useState<{ for: R[]; rows: R[]; next: string | null } | null>(null);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // A new first page (new range, a reload) drops what was added under the old one.
@@ -388,15 +392,21 @@ function MoreRows<R extends SearchMetrics>({ base, range, list, first, rowsOf, t
           empty={empty}
           // The name's column takes what room is left, so the bars (clicks) share one scale.
           columnClass={["w-full"]}
-          rows={rows.map((r) => [<div key="n" className="[overflow-wrap:anywhere]">{label(r)}<RowBar value={r.clicks} top={top} /></div>, num(r.clicks), num(r.impressions), pct(r.ctr), pos(r.position)])}
+          rows={(open ? rows : rows.slice(0, FEW)).map((r) => [<div key="n" className="[overflow-wrap:anywhere]">{label(r)}<RowBar value={r.clicks} top={top} /></div>, num(r.clicks), num(r.impressions), pct(r.ctr), pos(r.position)])}
         />
       </div>
-      {next ? (
-        <Button size="sm" variant="outline" className="self-start print:hidden" disabled={busy} onClick={() => void loadMore()}>
-          {busy ? "Loading…" : `Show more ${list}`}
-        </Button>
+      {rows.length > FEW ? (
+        <div className="flex flex-wrap gap-2 print:hidden">
+          {open && next ? (
+            <Button key="more" size="sm" variant="outline" disabled={busy} onClick={() => void loadMore()}>
+              {busy ? "Loading…" : `Show more ${list}`}
+            </Button>
+          ) : null}
+          {/* One button both ways, so keyboard focus stays on it. */}
+          <Button key="open" size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Show fewer" : `Show more ${list}`}</Button>
+        </div>
       ) : null}
-      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+      {open && error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     </PageSection>
   );
 }
