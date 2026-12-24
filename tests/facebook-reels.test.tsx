@@ -7,9 +7,11 @@ vi.mock("@/components/workflow/product-picker", () => ({ ProductPicker: () => nu
 
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { creativeFields, DraftEditor, type UnsavedDraft } from "@/components/workspace/draft-editor";
+import { handMade, planRequest, startRows } from "@/lib/idea-plan";
 import { postCardDetails } from "@/lib/post-card";
 import { typeChangeText } from "@/lib/post-timeline";
 import { previewKind } from "@/components/workspace/post-review/preview-section";
+import type { IdeaPlanStart } from "@/shared";
 
 /** Facebook Reels, release 1, on the edit page and in the review drawer. */
 const item = (channel: string, body: object = {}, over: object = {}) =>
@@ -101,5 +103,15 @@ describe("a Facebook post's type", () => {
     expect(change("FACEBOOK_POST", "FACEBOOK_REEL")).toBe("Asha changed it from a post to a reel (v4)");
     expect(change("FACEBOOK_REEL", "FACEBOOK_POST")).toBe("Asha changed it from a reel to a post (v4)");
     expect(postCardDetails(item("FACEBOOK_POST")).format).toBeNull();
+  });
+});
+
+describe("Plan post", () => {
+  it("a Facebook Reel is the person's to make: its row starts unticked, and is sent once ticked", () => {
+    const channel = (c: string) => ({ channel: c, suggested: true, accounts: [{ connectionId: "fb", name: "Oak" }], next: "2026-12-28T09:00:00.000Z" });
+    const rows = startRows({ idea: { id: "i", title: "Oak", angle: "" }, timeZone: "UTC", channels: [channel("FACEBOOK_POST"), channel("FACEBOOK_REEL")], posts: [] } as IdeaPlanStart, "UTC");
+    expect(rows.map((r) => [r.channel, r.on])).toEqual([["FACEBOOK_POST", true], ["FACEBOOK_REEL", false]]);
+    expect([handMade("FACEBOOK_REEL"), handMade("INSTAGRAM_REEL"), handMade("FACEBOOK_POST")]).toEqual([true, true, false]);
+    expect(planRequest("r-12345678", rows.map((r) => ({ ...r, on: r.channel === "FACEBOOK_REEL" }))).posts).toEqual([{ channel: "FACEBOOK_REEL", connectionId: "fb", scheduledFor: "2026-12-28T09:00:00.000Z" }]);
   });
 });

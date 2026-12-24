@@ -1,5 +1,5 @@
 import { instantOf, wallIn } from "@/lib/zoned-time";
-import { autoPublishNeedsAccount, type IdeaPlanRefusal, type IdeaPlanRequest, type IdeaPlanStart, type IdeaPost, type PostChannel } from "@/shared";
+import { autoPublishNeedsAccount, isReelChannel, type IdeaPlanRefusal, type IdeaPlanRequest, type IdeaPlanStart, type IdeaPost, type PostChannel } from "@/shared";
 
 /* Pure helpers for "Plan post" (an idea onto the calendar by hand) and for naming a post's idea; no React or DOM. */
 
@@ -10,7 +10,7 @@ export function fromIdeaTitle(p: { title: string; opportunity?: { title: string 
 }
 
 /** Made by a person, not the agents: the post waits on the calendar for the video they add. */
-export const handMade = (channel: string): boolean => channel === "INSTAGRAM_REEL";
+export const handMade = (channel: string): boolean => isReelChannel(channel);
 
 /**
  * One channel of the window. `at` is the instant that is sent; `wall` is how the fields show it, in the zone chosen.
