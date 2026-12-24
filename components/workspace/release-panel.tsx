@@ -367,7 +367,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         )
       )}
       {carried && data.videoUrl && <p className="text-sm">The rewrite kept the earlier draft&rsquo;s video. Keep it when you approve, or choose a new video.</p>}
-      {chooseVideo && <ReelVideo base={base} limits={reelUploadText(channel, data.facebookReels)} checkOptional={data.checkOptional} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
+      {chooseVideo && <ReelVideo base={base} limits={reelUploadText(channel)} checkOptional={data.checkOptional} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && EDITABLE.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
       {data.x?.madeWithAi && <MadeWithAi key={`ai-${id}`} label={data.x.madeWithAi} hint={status === "SCHEDULED" && canApprove ? "Cancel the schedule first to change this." : status === "APPROVED" && canPublish && !canApprove ? "Only someone who approves posts can change this now." : null} byHand={!data.requirements.provider} onSet={setLabel} />}
       {quality && <p className="text-sm">The quality check found problems in v{version}. Nothing goes out until someone decides.</p>}
@@ -1019,7 +1019,7 @@ function PublishForm({ waiting = false, shorten, base, data, photos = [], photoK
       )}
 
       {req.needsVideo && !req.studio && data.hasVideo !== false && (
-        <p className="text-xs text-muted-foreground">{req.provider === "META" && data.facebookReels ? "The video is the one on the approved draft." : "Instagram gets the video on the approved draft."} To use another video, choose it above: that makes a new draft to approve.</p>
+        <p className="text-xs text-muted-foreground">{req.provider === "META" ? "The video is the one on the approved draft." : "Instagram gets the video on the approved draft."} To use another video, choose it above: that makes a new draft to approve.</p>
       )}
       {req.provider === "YOUTUBE" && (
         <p className="text-xs text-muted-foreground">YouTube gets the approved video with its title, description, tags and privacy. Large clips take a few minutes to upload.</p>

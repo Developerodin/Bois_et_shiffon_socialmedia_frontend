@@ -49,16 +49,18 @@ describe("approving and publishing", () => {
     panel({ readiness }, "AWAITING_APPROVAL");
     expect((await screen.findByRole("button", { name: "Approve v1" }) as HTMLButtonElement).disabled).toBe(true);
   });
-  it("shows Facebook's limits and never names Instagram; without the server's word, today's texts", async () => {
+  it("shows Facebook's limits and never names Instagram, also where Reels were switched off again", async () => {
     panel({ approvalValid: true }, "APPROVED");
-    expect(await screen.findByText(/3 to 90 seconds, upright \(9:16\)/)).toBeTruthy();
-    expect(screen.getByText("The video is the one on the approved draft. To use another video, choose it above: that makes a new draft to approve.")).toBeTruthy();
-    expect(document.body.textContent).not.toContain("Instagram");
+    const facebooks = async () => {
+      expect(await screen.findByText(/3 to 90 seconds, upright \(9:16\)/)).toBeTruthy();
+      expect(screen.getByText("The video is the one on the approved draft. To use another video, choose it above: that makes a new draft to approve.")).toBeTruthy();
+      expect(document.body.textContent).not.toContain("Instagram");
+    };
+    await facebooks();
     cleanup();
     base = `${base}2`;
     panel({ approvalValid: true, facebookReels: undefined }, "APPROVED");
-    expect(await screen.findByText(/^Instagram gets the video/)).toBeTruthy();
-    expect(screen.getByText(/3 seconds to 15 minutes/)).toBeTruthy();
+    await facebooks();
   });
 });
 
@@ -67,13 +69,12 @@ describe("the edit page", () => {
     view = { facebookReels };
     return render(<DraftEditor page library={{ workspaceId: "w", brandId: "b" }} url={`${base}/content/p1`} item={reel()} onSaved={() => {}} onCancel={() => {}} preview={() => null} />);
   };
-  it("asks for a clip by Facebook's limits; without the server's word, today's text", async () => {
+  it("asks for a clip by Facebook's limits, also where Reels were switched off again", async () => {
     edit(true);
     expect(await screen.findByText(/3 to 90 seconds, upright \(9:16\)/)).toBeTruthy();
     cleanup();
     base = `${base}2`;
     edit();
-    await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(1));
-    expect(screen.getByText(/3 seconds to 15 minutes/)).toBeTruthy();
+    expect(await screen.findByText(/3 to 90 seconds, upright \(9:16\)/)).toBeTruthy();
   });
 });

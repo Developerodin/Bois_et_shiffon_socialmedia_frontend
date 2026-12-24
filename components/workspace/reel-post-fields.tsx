@@ -45,7 +45,7 @@ export function ReelPostFields({ base, channel, facebookReels, value, onChange, 
           <ClipPreview url={value.video.previewUrl} title={value.video.title} onChange={() => set({ video: null })} />
         ) : (
           <>
-            <ClipUpload base={base} kind="reel" help={`${reelUploadText(channel, facebookReels)}.`} onClip={(c) => set({ video: { key: c.key!, previewUrl: c.previewUrl, title: c.title } })} onBusy={onBusy} />
+            <ClipUpload base={base} kind="reel" help={`${reelUploadText(channel)}.`} onClip={(c) => set({ video: { key: c.key!, previewUrl: c.previewUrl, title: c.title } })} onBusy={onBusy} />
             <p className="text-xs text-muted-foreground">You can add the video later, on the post. The reel can’t be approved or published without it.</p>
           </>
         )}

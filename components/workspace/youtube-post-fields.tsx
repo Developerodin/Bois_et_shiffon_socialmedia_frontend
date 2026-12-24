@@ -45,8 +45,8 @@ export const UPLOAD_LIMITS_TEXT = `MP4 or MOV, up to ${YOUTUBE_LIMITS.uploadByte
 export const REEL_UPLOAD_TEXT = `MP4 or MOV, up to ${REEL_LIMITS.uploadBytesMax / 1_000_000} MB, ${REEL_LIMITS.secondsMin} seconds to ${REEL_LIMITS.secondsMax / 60} minutes, at most ${REEL_LIMITS.widthMax} pixels wide (1080 × 1920 is best)`;
 /** What Facebook takes as a Reel (shared facebookReelProblem); the size, the type and the width are the upload's own limits. */
 const FACEBOOK_REEL_UPLOAD_TEXT = `MP4 or MOV, up to ${REEL_LIMITS.uploadBytesMax / 1_000_000} MB, 3 to 90 seconds, upright (9:16), at least 540 × 960 and at most ${REEL_LIMITS.widthMax} pixels wide (1080 × 1920 is best)`;
-/** The channel's own limits. `facebookReels`: the server says Facebook Reels are on here; without it the text stays as it was. */
-export const reelUploadText = (channel: string | undefined, facebookReels: boolean | undefined) => (channel === "FACEBOOK_REEL" && facebookReels ? FACEBOOK_REEL_UPLOAD_TEXT : REEL_UPLOAD_TEXT);
+/** The channel's own limits, also where Facebook Reels were switched off again: the server still checks by them. */
+export const reelUploadText = (channel: string | undefined) => (channel === "FACEBOOK_REEL" ? FACEBOOK_REEL_UPLOAD_TEXT : REEL_UPLOAD_TEXT);
 const KIND = {
   youtube: { path: "youtube/uploads", bytesMax: YOUTUBE_LIMITS.uploadBytesMax, tooLarge: "That video is too large (up to 2 GB)." },
   reel: { path: "reels/uploads", bytesMax: REEL_LIMITS.uploadBytesMax, tooLarge: "That video is too large for a reel (up to 300 MB)." },

@@ -10,16 +10,17 @@ import { PLAN_CHANNELS, preselectedChannels } from "@/lib/agent-workflow";
 import { channelById } from "@/lib/analytics-channels";
 import { channelFamily, contextLabel } from "@/lib/assistant-context";
 import { calendarHref, channelOptions, filterFromSearch, filterItems, type CalendarItem } from "@/lib/calendar-filter";
+import { startRows } from "@/lib/idea-plan";
 import { COMPOSE_CHOICES, composeChoices, startTicks } from "@/lib/new-post";
 import { FORMAT, postCardDetails } from "@/lib/post-card";
 import { CHANNEL_ICON, channelLabel, channelText } from "@/lib/post-labels";
 import { CHANNEL_PROVIDER, channelName, providersOf } from "@/lib/social-channels";
 import { friendlyLine } from "@/lib/workflow-events";
-import { CHANNEL_SPEC, IDEA_PLAN_CHANNELS, platformFields, publishContent, type PostInsightDto, type SpecChannel } from "@/shared";
+import { CHANNEL_SPEC, IDEA_PLAN_CHANNELS, platformFields, publishContent, type IdeaPlanStart, type PostInsightDto, type SpecChannel } from "@/shared";
 
 afterEach(cleanup);
 
-/** Facebook Reels and stories display wherever a post does, Facebook's filter covers them, and nothing offers to make one. */
+/** Facebook Reels and stories display wherever a post does, Facebook's filter covers them, and only a Reel, where the server says so, can be made. */
 const NEW = ["FACEBOOK_REEL", "FACEBOOK_STORY"] as const;
 
 describe("both names display", () => {
@@ -108,13 +109,16 @@ describe("Facebook's filter", () => {
   });
 });
 
-describe("nothing offers to make one", () => {
+describe("a Reel is offered only where the server says so, a story never", () => {
   it("New post, with and without Facebook's filter, and Plan post", () => {
-    const offered = [...COMPOSE_CHOICES, ...composeChoices("facebook"), ...composeChoices("FACEBOOK_REEL")].map((c) => c.channel);
-    for (const c of NEW) {
-      expect(offered).not.toContain(c);
-      expect(IDEA_PLAN_CHANNELS as readonly string[]).not.toContain(c);
-    }
+    const offered = (on?: boolean) => [undefined, "facebook", "FACEBOOK_REEL"].flatMap((f) => composeChoices(f, on)).map((c) => c.channel);
+    for (const c of NEW) expect(offered()).not.toContain(c);
+    expect(offered(true)).toContain("FACEBOOK_REEL");
+    for (const list of [offered(true), COMPOSE_CHOICES.map((c) => c.channel), IDEA_PLAN_CHANNELS as readonly string[]]) expect(list).not.toContain("FACEBOOK_STORY");
+    // Plan post shows the channels of the server's answer, which leaves a Reel out where they are off.
+    const start = (...channels: string[]) => ({ idea: { id: "i", title: "Oak", angle: "" }, timeZone: "UTC", channels: channels.map((channel) => ({ channel, suggested: true, accounts: [], next: null })), posts: [] }) as unknown as IdeaPlanStart;
+    expect(startRows(start("FACEBOOK_POST"), "UTC").map((r) => r.channel)).toEqual(["FACEBOOK_POST"]);
+    expect(startRows(start("FACEBOOK_POST", "FACEBOOK_REEL"), "UTC").map((r) => r.channel)).toEqual(["FACEBOOK_POST", "FACEBOOK_REEL"]);
     expect(startTicks("facebook")).toEqual(["facebook"]);
     expect(composeChoices("facebook")).toEqual(composeChoices("FACEBOOK_POST"));
   });

@@ -1417,13 +1417,13 @@ const cellTime = (iso: string | null, zones: Zones) => {
  * saved draft has none), as the picker only shows on a saved draft. The check waits for the video, which makes a new draft.
  */
 type Step = { text: string; agent?: { key: string; label: string }; edit?: string; video?: boolean };
-/** A Facebook Reel without its video, where they are on. The whole rule: its clip may have been left out for its length, its shape or its size. */
+/** A Facebook Reel without its video. The whole rule: its clip may have been left out for its length, its shape or its size. */
 const FACEBOOK_REEL_WAITS = "Draft: needs an upright (9:16) clip of 3 to 90 seconds";
-function nextStep(i: ContentItem, noVideo: boolean, facebookReels: boolean): Step | null {
+function nextStep(i: ContentItem, noVideo: boolean): Step | null {
   const step = agentStep(i);
   if (isHandReel(i) && (i.status === "PLANNED" || i.status === "BRIEF_READY")) return { text: "Write the caption, then add your video. The agents don't make reels.", edit: "Write the caption" };
   if (isHandReel(i) && noVideo && i.latest && EDITABLE.includes(i.status))
-    return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : facebookReels && i.channel === "FACEBOOK_REEL" ? { text: i.latest.checkOptional ? FACEBOOK_REEL_WAITS : `${FACEBOOK_REEL_WAITS}. It is checked again with the video, then goes to approval.`, video: true } : { text: i.latest.checkOptional ? "Next: add your video. Then it can be approved." : "Next: add your video. It is checked again with the video, then goes to approval.", video: true };
+    return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : i.channel === "FACEBOOK_REEL" ? { text: i.latest.checkOptional ? FACEBOOK_REEL_WAITS : `${FACEBOOK_REEL_WAITS}. It is checked again with the video, then goes to approval.`, video: true } : { text: i.latest.checkOptional ? "Next: add your video. Then it can be approved." : "Next: add your video. It is checked again with the video, then goes to approval.", video: true };
   if (isHandReel(i) && step?.agent?.key === "creator") return { text: step.text, edit: step.edit };
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
@@ -1450,8 +1450,8 @@ function agentStep(i: ContentItem): Step | null {
   return null;
 }
 
-export function NextStep({ base, item, noVideo, facebookReels = false, perms, onEdit, editPaused = false, decides = false }: { /** Facebook Reels are on here. */ facebookReels?: boolean; /** A decision on this blocked draft waits for this person in the approval section. */ decides?: boolean; base: string; item: ContentItem; /** The post view says the draft has no video. */ noVideo: boolean; perms: string[]; onEdit: () => void; /** Another editor (the draft editor or the alt text) is open: no Edit until it closes. */ editPaused?: boolean }) {
-  const step = nextStep(item, noVideo, facebookReels);
+export function NextStep({ base, item, noVideo, perms, onEdit, editPaused = false, decides = false }: { /** A decision on this blocked draft waits for this person in the approval section. */ decides?: boolean; base: string; item: ContentItem; /** The post view says the draft has no video. */ noVideo: boolean; perms: string[]; onEdit: () => void; /** Another editor (the draft editor or the alt text) is open: no Edit until it closes. */ editPaused?: boolean }) {
+  const step = nextStep(item, noVideo);
   // The agent we started, until the post moves on (status, version or check changes).
   const at = `${item.status}:${item.latest?.version ?? 0}:${item.latest?.check ? 1 : 0}`;
   const [started, setStarted] = useState<{ key: string; runId: string } | null>(null);
@@ -1949,7 +1949,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
               onChanged={reload}
             />
           ) : (
-            <NextStep base={base} item={item} noVideo={release?.hasVideo === false} facebookReels={release?.facebookReels} perms={perms} onEdit={() => setEditing(true)} editPaused={editPaused} decides={decides} />
+            <NextStep base={base} item={item} noVideo={release?.hasVideo === false} perms={perms} onEdit={() => setEditing(true)} editPaused={editPaused} decides={decides} />
           )}
 
           {/* The review in order: what goes out (preview, then its text), the brief, the checks, then approval and publishing. */}

@@ -26,7 +26,6 @@ import { MediaManager, picturesProblem, pictureSpec, notesAfter, type PictureOp 
 type Body = NonNullable<ContentItem["latest"]>["body"];
 // false, not null, where nothing is known: null reads as "no answer yet" and useJob would ask again every few seconds.
 const pickPremium = (d: { x?: { premium: boolean | null } }) => d.x?.premium ?? false;
-const pickFacebookReels = (d: { facebookReels?: boolean }) => d.facebookReels === true;
 const EMPTY: Body = { hook: "", caption: "", hashtags: [], slides: [], script: [], pinTitle: "", altText: "" };
 const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
 /**
@@ -246,8 +245,6 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   // Limits shared with server/content/rules.ts, New post and the publish check (Pinterest's is checked in rules only).
   // The post view the drawer reads too: only an X post asks whether its account has X Premium.
   const { data: hasPremium } = useJob(url, { pick: pickPremium, intervals: JOB_INTERVALS.publishing, done: READ_ONCE, stopOn: STOP_GONE, off: ch !== "X_POST" });
-  // The same answer says whether Facebook Reels are on: a Facebook Reel's video limits are Facebook's then.
-  const { data: facebookReels } = useJob(url, { pick: pickFacebookReels, intervals: JOB_INTERVALS.publishing, done: READ_ONCE, stopOn: STOP_GONE, off: ch !== "FACEBOOK_REEL" });
   const captionMax = counterMaxFor(ch, postLength, hasPremium);
   const premium = premiumNote(ch, postLength, hasPremium);
   const tagCount = countedHashtags(ch, body);
@@ -418,7 +415,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
           ) : (
             <p className="text-xs text-muted-foreground">You can save the reel and add its video later. It can&rsquo;t be approved without one.</p>
           )}
-          <ClipUpload base={brandBase(library!.workspaceId, library!.brandId)} kind="reel" help={`${reelUploadText(ch, facebookReels === true)}.`} onClip={(c) => setClip({ key: c.key!, previewUrl: c.previewUrl, title: c.title })} onBusy={setUploading} />
+          <ClipUpload base={brandBase(library!.workspaceId, library!.brandId)} kind="reel" help={`${reelUploadText(ch)}.`} onClip={(c) => setClip({ key: c.key!, previewUrl: c.previewUrl, title: c.title })} onBusy={setUploading} />
         </>
       )}
       {photoKeys.length > 0 && <p className="text-xs text-muted-foreground">Your pictures aren&rsquo;t posted with a reel. The first one is its cover in the calendar.</p>}

@@ -13,6 +13,7 @@ import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { AlsoOnChannel, MakeFacebookReel } from "@/components/workspace/post-editor/also-on-channel";
 import { BriefSection } from "@/components/workspace/post-review/brief-section";
 import { useFacebookReels } from "@/components/workspace/use-facebook-reels";
+import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { composeChoices, facebookReelWaits, WRITTEN } from "@/lib/new-post";
 
 /** Making a Facebook Reel on the web: offered only where the server says facebookReels, and as today everywhere else. */
@@ -65,14 +66,18 @@ describe("New post's choices", () => {
   });
 });
 
-describe("useFacebookReels: the content list's word", () => {
-  it("is off until the list says so; read here only when asked, else taken from the page's own read", async () => {
+describe("useFacebookReels: the server's word", () => {
+  it("is off until the server says so; asked for by itself only when needed, else taken from the page's own read of the list", async () => {
     const heard = renderHook(() => useFacebookReels(base));
     expect(heard.result.current).toBe(false);
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
     const asked = renderHook(() => useFacebookReels(base, true));
     await waitFor(() => expect(asked.result.current).toBe(true));
-    expect(heard.result.current).toBe(true);
+    // One small request, never the whole list; so the list's own word is still to come.
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual([`${base}/content?only=features`]);
+    expect(heard.result.current).toBe(false);
+    renderHook(() => useJob(`${base}/content`, { pick: (d: object) => d, intervals: JOB_INTERVALS.always, done: () => true }));
+    await waitFor(() => expect(heard.result.current).toBe(true));
   });
 });
 
@@ -237,18 +242,15 @@ describe("the brief's line", () => {
 
 describe("the waiting Facebook Reel", () => {
   const LABEL = "Draft: needs an upright (9:16) clip of 3 to 90 seconds";
-  const step = (channel: string, on?: boolean) => render(<NextStep base={base} item={reel({ channel, brief: { handReel: true }, latest: { version: 1, checkOptional: true, body: {} } })} noVideo facebookReels={on} perms={["content.create"]} onEdit={() => {}} />);
+  const step = (channel: string) => render(<NextStep base={base} item={reel({ channel, brief: { handReel: true }, latest: { version: 1, checkOptional: true, body: {} } })} noVideo perms={["content.create"]} onEdit={() => {}} />);
   it("says what clip it needs, beside the way to add one", () => {
-    step("FACEBOOK_REEL", true);
+    step("FACEBOOK_REEL");
     expect(screen.getByText(LABEL)).toBeTruthy();
     expect(button("Add your video")).toBeTruthy();
   });
-  it("an Instagram Reel, or without the server's word: as today", () => {
-    for (const [channel, on] of [["INSTAGRAM_REEL", true], ["FACEBOOK_REEL", undefined]] as const) {
-      step(channel, on);
-      expect(screen.getByText("Next: add your video. Then it can be approved.")).toBeTruthy();
-      cleanup();
-    }
+  it("an Instagram Reel: as today", () => {
+    step("INSTAGRAM_REEL");
+    expect(screen.getByText("Next: add your video. Then it can be approved.")).toBeTruthy();
   });
   it("the server's reason, as a sentence after ours", () => {
     expect(facebookReelWaits(LONG)).toBe("The Facebook Reel is waiting: this clip is 2 min 10 s, Facebook takes up to 90 seconds.");
