@@ -23,13 +23,20 @@ import { CHANNEL_SPEC, channelForTick, POST_TICKS, postText, tickOfChannel, type
 /**
  * The editor's Channels row: the post's others on other channels, and Add channel, which makes one more from the saved
  * draft (the server's addChannel). A reel has only Facebook to go to (ReelOnFacebook). `waits`: unsaved changes, which the new post
- * would miss. Nothing on a post without text and pictures (YouTube).
+ * would miss. Nothing on a post without text and pictures (YouTube). Also under a row of the calendar's day planner, for a
+ * post canCopy takes: `heading` fits its title in there, `onMade` tells it a post was made.
  */
-export function AlsoOnChannel({ url, item, waits }: { url: string; item: ContentItem; waits: boolean }) {
+export function AlsoOnChannel({ url, item, waits, heading, onMade }: { url: string; item: ContentItem; waits: boolean; heading?: "h5"; onMade?: () => void }) {
   if (item.channel === "INSTAGRAM_REEL") return <ReelOnFacebook url={url} item={item} waits={waits} />;
-  const from = CHANNEL_SPEC[item.channel as SpecChannel]?.media.kind === "pictures" ? tickOfChannel(item.channel) : null;
-  return from && item.latest ? <AddChannel url={url} item={item} from={from} waits={waits} /> : null;
+  const from = copiesFrom(item);
+  return from && item.latest ? <AddChannel url={url} item={item} from={from} waits={waits} heading={heading} onMade={onMade} /> : null;
 }
+
+const copiesFrom = (item: ContentItem): PostTick | null => (CHANNEL_SPEC[item.channel as SpecChannel]?.media.kind === "pictures" ? tickOfChannel(item.channel) : null);
+/** Whether AlsoOnChannel can copy this post now, published ones included: text and pictures, a draft, and nothing the server would refuse. */
+export const canCopy = (item: ContentItem): boolean => !!copiesFrom(item) && !!item.latest && copyStop(item) === null;
+/** A copy takes the post's date only while that is still to come (the server's laterDate). */
+const dateToCome = (item: ContentItem) => !!item.scheduledFor && Date.parse(item.scheduledFor) > Date.now();
 
 /**
  * A reel's Channels row. Where the server makes Facebook Reels (its answer says so) the button makes this one's; a reel
@@ -100,7 +107,7 @@ export function MakeFacebookReel({ url, item, waits = false, marked, alsoOn = []
   if (!made && !marked && alsoOn.some((p) => tickOfChannel(p.channel) === "facebook")) return null;
   const carried = item.status === "AWAITING_APPROVAL" && (item.latest?.body as { videoCarried?: boolean } | undefined)?.videoCarried;
   const stop = copyStop(item) ?? (carried ? "Approve this post first: its video is from an earlier draft." : waits ? SAVE_FIRST : null);
-  const dated = !!item.scheduledFor && Date.parse(item.scheduledFor) > Date.now();
+  const dated = dateToCome(item);
 
   async function make() {
     if (busy) return;
@@ -151,7 +158,7 @@ const SAVE_FIRST = "Save your changes first: the new post is made from the saved
 const pickView = (d: Pick<ReleaseSummary, "alsoOn"> & { facebookReels?: boolean }) => d;
 const pickItems = (d: { items: ContentItem[] }) => d.items;
 
-function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem; from: PostTick; waits: boolean }) {
+function AddChannel({ url, item, from, waits, heading: Heading = "h3", onMade }: { url: string; item: ContentItem; from: PostTick; waits: boolean; heading?: "h3" | "h5"; onMade?: () => void }) {
   const base = url.split("/content/")[0]!;
   const { data: view, reload } = useJob(url, { pick: pickView as (d: never) => ReturnType<typeof pickView>, intervals: JOB_INTERVALS.publishing, done: READ_ONCE, stopOn: STOP_GONE });
   // The idea's other posts, only for a post that has an idea.
@@ -168,7 +175,7 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
 
   return (
     <section aria-labelledby="ed-channels-h" className="flex flex-col gap-2">
-      <h3 id="ed-channels-h" className="text-sm font-medium">Channels</h3>
+      <Heading id="ed-channels-h" className="text-sm font-medium">Channels</Heading>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <span>{channelText(item)}</span>
         {free.length > 0 && (
@@ -188,7 +195,7 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
       <AlsoOn posts={also} zone={zone} href={(id) => calendarHref({}, id)} />
       {free.length > 0 && (
         <p id="ed-channels-help" className="text-xs text-muted-foreground">
-          {notReady ?? (waits ? SAVE_FIRST : `Makes a post of its own from v${item.latest?.version}, with the same date, approved on its own.`)}
+          {notReady ?? (waits ? SAVE_FIRST : `Makes a post of its own from v${item.latest?.version}, ${dateToCome(item) ? "with the same date" : "without a date yet"}, approved on its own.`)}
         </p>
       )}
       <p aria-live="polite" className={last && !adding ? "text-sm" : "sr-only"}>
@@ -207,6 +214,7 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
             // Already there: the form stays, so what was written can still be copied.
             if (!post.differs) setAdding(null);
             void reload();
+            onMade?.();
           }}
         />
       )}
@@ -268,7 +276,7 @@ function AddChannelDialog({ base, item, from, tick, onClose, onMade }: { base: s
       >
         <DialogHeader>
           <DialogTitle>Add {label}</DialogTitle>
-          <DialogDescription>Makes a post of its own on {label}, with this post&rsquo;s date. It is approved on its own.</DialogDescription>
+          <DialogDescription>Makes a post of its own on {label}, {dateToCome(item) ? <>with this post&rsquo;s date</> : "without a date yet"}. It is approved on its own.</DialogDescription>
         </DialogHeader>
         <fieldset disabled={busy || shortening} className="flex min-w-0 flex-col gap-4">
           <ChannelFields base={base} tick={tick} mode="add" id="add-channel-text" draft={draft} onDraft={setDraft} photos={photos} byHand={byHand(tick)} premium={premium} pins={pins} onBusy={setShortening} />
