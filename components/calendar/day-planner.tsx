@@ -1,79 +1,79 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CalendarPlus, Copy, Lightbulb, Sparkles } from "lucide-react";
-import { ReadyIdea } from "@/components/agents/drawer/ready-to-plan";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import Link from "next/link";
+import { Bookmark, CalendarPlus, ChevronDown, Copy, FileText, Lightbulb, Sparkles } from "lucide-react";
+import { shortlistedText } from "@/components/agents/drawer/idea-actions";
 import { usePlanPost } from "@/components/agents/drawer/plan-post-dialog";
+import { thumbUrl } from "@/components/products/api";
+import { errorMessage, request } from "@/components/settings/api";
 import { ListSkeleton } from "@/components/settings/shared";
 import { useFeatureOn } from "@/components/shell/features";
 import type { Conns } from "@/components/social/channel-connection";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { LoadFailed } from "@/components/ui/load-failed";
+import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { toast } from "@/components/ui/toast";
+import type { PickedProduct } from "@/components/workflow/product-picker";
 import { statusText, type ContentItem, type Opportunity } from "@/components/workspace/content-panels";
+import { summaryUrl } from "@/components/workspace/page-reads";
 import { ChangeDateButton } from "@/components/workspace/post-date-field";
 import { AlsoOnChannel, canCopy } from "@/components/workspace/post-editor/also-on-channel";
+import { PostThumb } from "@/components/workspace/post-thumb";
 import { useIdeasPages } from "@/components/workspace/use-ideas-pages";
-import { fetchShared, JOB_INTERVALS, refetchShared } from "@/components/workspace/use-job";
-import { itemCount, newPostTime } from "@/lib/calendar-month";
-import { asideText, countOn, draftsToDate, plannedPosts, platformFilter, platformProvider, platformsOf, postsToCopy, undatedCut, weekOf, weekPlan } from "@/lib/day-planner";
-import type { IdeasFilter } from "@/lib/ideas-filter";
+import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
+import { itemCount, newPostTime, shortTime } from "@/lib/calendar-month";
+import { NO_DATE, PREVIEW_DAY } from "@/lib/calendar-preview";
+import { asideText, channelPlans, comingPosts, coversDay, draftsToDate, goneBy, isMissed, openCut, plannedPosts, platformsOf, postsToCopy, undatedCut } from "@/lib/day-planner";
+import { writeIdeasFilter, type IdeasFilter } from "@/lib/ideas-filter";
 import { PLATFORM_LABEL } from "@/lib/platform-filter";
-import { PREVIEW_DAY } from "@/lib/calendar-preview";
-import { badgeStatus, channelIcon, channelText } from "@/lib/post-labels";
-import { channelName, connectionState } from "@/lib/social-channels";
+import { postCardDetails, productLabel } from "@/lib/post-card";
+import { badgeStatus, CHANNEL_LABEL, channelIcon, channelText } from "@/lib/post-labels";
+import { channelName, CONNECTIONS_PAGE, rowDisconnected, type ChannelState, type ChannelSummary } from "@/lib/social-channels";
 import { cn } from "@/lib/utils";
 import { agentsOfferedOn, agentsPlan } from "@/lib/workflow";
 import { formatter, shortDay, zoneDay, type Zones } from "@/lib/zoned-time";
-import { POST_TICKS, postDateRefusal, postGroup, tickOfChannel } from "@/shared";
+import { ideaPlannable, POST_TICKS, postDateRefusal, postGroup, productName, safeHttpUrl, tickOfChannel, type IdeaRowView } from "@/shared";
 
 /** What the calendar gives the planner beside the posts; an action it leaves out (no permission) isn't offered. */
 export type PlannerActions = {
   perms: readonly string[];
   conns: Conns;
-  onNewPost?: (day: string) => void;
-  onAgents?: (day: string) => void;
+  /** Each of the calendar's channel pills as it stands (channelStates); null while that isn't known, or isn't this person's to see. */
+  channels?: readonly ChannelState[] | null;
+  /** The calendar's product filter, when it is one product. */
+  product?: PickedProduct;
+  /** `channel`: one channel's Plan, instead of the calendar's own filter. */
+  onNewPost?: (day: string, channel?: string) => void;
+  onAgents?: (day: string, channel?: string) => void;
   onOpenIdeas?: () => void;
   /** Reads the connections again. */
   onRetryConns?: () => void;
 };
 
-const FEW = 3;
-/** The first few rows; all of them where that would hide only one. */
-const few = <T,>(rows: readonly T[], all: boolean) => (all || rows.length <= FEW + 1 ? rows : rows.slice(0, FEW));
+const ROWS = 10;
 /** Moves focus to `el` when what had it went away with a closed window or its row. */
-const focusIfLost = (el: () => HTMLElement | null) =>
+const focusIfLost = (el: () => HTMLElement | null | undefined) =>
   setTimeout(() => {
     const at = document.activeElement;
     if (!at || at === document.body || at.closest("[role=dialog][data-state=closed]")) el()?.focus();
   }, 50);
-/** Says that a window with choices is open in a part of the planner. */
-type Hold = (part: string, open: boolean) => void;
-function useHold(hold: Hold, part: string, open: boolean) {
-  useEffect(() => {
-    hold(part, open);
-    return () => hold(part, false);
-  }, [hold, part, open]);
-}
 const HEAD = "text-sm font-semibold focus-visible:outline-none";
-const LIST = "divide-y divide-border border-y border-border";
 const NOTE = "text-sm text-muted-foreground";
+const LINK = "rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const inWords = (day: string, options: Intl.DateTimeFormatOptions) => formatter(undefined, { timeZone: "UTC", ...options }).format(new Date(`${day}T12:00:00Z`));
-type WeekPlan = ReturnType<typeof weekPlan<ContentItem>>;
-const weekWords = (week: WeekPlan, today: string) => (week.days.some((d) => d.day === today) ? "this week" : "that week");
-const listed = (words: readonly string[]) => new Intl.ListFormat("en-GB", { type: "conjunction" }).format(words);
+const pickSummary = (d: { channels: ChannelSummary[] }) => d.channels;
 
-/**
- * A day without posts in the calendar's Preview, as a place to plan it: what the day and its week hold, the ways to fill
- * it, and what already waits (shortlisted ideas, posts without a date, posts to copy). Every action opens a window or list
- * the app already has. The channel filter applies to all of it; the other filters never reach here (preview-view.tsx).
- *
- * The week and drafts come from reads the calendar has; only the shortlisted ideas are read here, while this shows.
- * Failure modes: the ideas' and the connections' reads fail alone, with Try again. A month cut at 500 posts claims no gaps
- * from the last day it has (`cutFrom`). A day that is over offers no scheduling. A post landing on the day meanwhile
- * replaces this view, but not while a window or a post to copy is open here (`onHold`): that row then stays listed too.
- */
-export function DayPlanner({ base, day, today, zones, channel, items, cutFrom, aside, list, monthEmpty, actions, more, onOpen, onPickDay, onHold, onLeave, boxRef, className }: {
+type IdeaRow = Opportunity & Partial<Pick<IdeaRowView, "windowStartsAt" | "windowEndsAt">>;
+type IdeasList = ReturnType<typeof useIdeasPages<IdeaRow>>;
+type Ideas = { short: IdeasList; review: IdeasList };
+type Entry = { id: string; kind: "idea"; idea: IdeaRow } | { id: string; kind: "draft" | "copy"; post: ContentItem };
+type Tab = "" | Entry["kind"];
+const TAB_LABEL: Record<Tab, string> = { "": "All", idea: "Ideas", draft: "Drafts", copy: "Repurpose" };
+
+type Props = {
   base: string;
   day: string;
   today: string;
@@ -86,13 +86,12 @@ export function DayPlanner({ base, day, today, zones, channel, items, cutFrom, a
   cutFrom: string | null;
   /** The day's posts that don't count as planned (rejected, cancelled). */
   aside: readonly ContentItem[];
-  /** The calendar's list (open posts and the last 30 days), before the filters: the drafts, and more posts to copy. */
+  /** The calendar's list (open posts and the last 30 days), before the filters: the drafts, what is next, and more posts to copy. */
   list: readonly ContentItem[];
-  /** Nothing is planned in the month on these channels. */
-  monthEmpty: boolean;
   actions: PlannerActions;
-  /** The view's own quiet button, under the week. */
+  /** The view's own quiet button, under what is next. */
   more?: ReactNode;
+  onClearFilters: () => void;
   onOpen: (id: string) => void;
   onPickDay: (day: string) => void;
   /** The day while a window with choices is open here, else null. */
@@ -102,43 +101,69 @@ export function DayPlanner({ base, day, today, zones, channel, items, cutFrom, a
   /** The whole planner, to take that focus back. */
   boxRef: React.RefObject<HTMLDivElement | null>;
   className?: string;
-}) {
-  const { perms, conns, onNewPost, onAgents, onOpenIdeas, onRetryConns } = actions;
+};
+
+/**
+ * A day without posts in the calendar's Preview, as the place to plan it: the day's facts in one line, the ways to fill it,
+ * one list of everything that can go on it (shortlisted ideas, drafts, posts to copy, new ideas to decide on), and beside
+ * it each channel with its account and what is planned next. Every action opens a window or list the app already has. The
+ * channel filter and one product apply to all of it; the other filters never reach here (preview-view.tsx).
+ *
+ * A day that is over offers no scheduling: it shows what was published and missed, then what comes next.
+ *
+ * Failure modes: the ideas', the connections' and the summary's reads fail alone. A month cut at 500 posts doesn't call the
+ * day free from `cutFrom` on; the list's 200 open posts make later counts "at least" (openCut). A post landing on the day
+ * meanwhile replaces this view, but not while a window or a post to copy is open here (`onHold`): that row then stays too.
+ */
+export function DayPlanner(props: Props) {
+  const ideasOn = useFeatureOn("scout-ideas");
+  return ideasOn && props.day >= props.today ? <WithIdeas {...props} /> : <Workspace {...props} ideas={null} />;
+}
+
+/** The two lists of ideas, read only while they show: the shortlisted ones, and those to decide on as Scout's panel orders them. */
+function WithIdeas(props: Props) {
+  const { base, channel, actions: { perms, product } } = props;
+  const [short, review] = useMemo<IdeasFilter[]>(() => {
+    const on = { platforms: channel ? platformsOf(channel) : [], ...(product ? { product: product.id } : {}) };
+    return [{ status: "shortlisted", ...on }, { status: "review", sort: "fit", ...on }];
+  }, [channel, product]);
+  const watch = perms.includes("agents.read");
+  const ideas = { short: useIdeasPages<IdeaRow>(base, short!, watch, JOB_INTERVALS.agentWatch), review: useIdeasPages<IdeaRow>(base, review!, watch, JOB_INTERVALS.agentWatch) };
+  return <Workspace {...props} ideas={ideas} />;
+}
+
+const left = (l: IdeasList) => (l.total === null ? null : Math.max(0, l.total - l.hiddenCount));
+
+function Workspace({ base, day, today, zones, channel, items, cutFrom, aside, list, actions, more, onClearFilters, onOpen, onPickDay, onHold, onLeave, boxRef, className, ideas }: Props & { ideas: Ideas | null }) {
+  const { perms, conns, channels, product, onNewPost, onAgents, onOpenIdeas, onRetryConns } = actions;
   const zone = zones.brand;
+  const now = new Date();
   // Null once no whole hour is left: nothing can be scheduled on it any more.
-  const late = newPostTime(day, new Date(), zone) === null;
-  const [holding, setHolding] = useState<readonly string[]>([]);
-  const hold = useCallback<Hold>((part, open) => setHolding((h) => (h.includes(part) === open ? h : open ? [...h, part] : h.filter((p) => p !== part))), []);
-  const held = holding.length > 0;
+  const late = newPostTime(day, now, zone) === null;
+  const [holding, setHolding] = useState(false);
   // When the last window closed: a planner that goes right after it takes the focus along that was on its way back.
   const releasedAt = useRef(0);
   useEffect(() => {
-    if (!held) return;
+    if (!holding) return;
     onHold(day);
     return () => {
       releasedAt.current = Date.now();
       onHold(null);
     };
-  }, [held, day, onHold]);
+  }, [holding, day, onHold]);
   // Nor does the hour take an open window away.
-  const over = late && !held;
-  const on = channel ? channelName(channel) : null;
-  const planned = useMemo(() => plannedPosts(items, channel), [items, channel]);
-  const week = useMemo(() => weekPlan(planned, weekOf(day), zone), [planned, day, zone]);
-  const landed = week.byDay.get(day) ?? [];
+  const over = late && !holding;
+  const on = [channel && channelName(channel), product && productName(product.title)].filter(Boolean).join(", ");
+  const dayPosts = (of?: string) => plannedPosts(items, of).filter((p) => zoneDay(new Date(p.scheduledFor!), zone) === day);
+  const landed = dayPosts(channel);
+  const elsewhere = channel ? dayPosts().length - landed.length : 0;
   const unsure = cutFrom !== null && day >= cutFrom;
-  const elsewhere = useMemo(() => (channel ? plannedPosts(items).filter((p) => zoneDay(new Date(p.scheduledFor!), zone) === day).length : 0), [items, channel, day, zone]);
-  const drafts = useMemo(() => draftsToDate(list, channel), [list, channel]);
   const all = useMemo(() => [...new Map([...items, ...list].map((p) => [p.id, p])).values()], [items, list]);
+  // Minutes don't matter here: worked out again whenever the posts are read.
+  const { coming, gone } = useMemo(() => ({ coming: comingPosts(all, new Date(), channel), gone: goneBy(all, new Date(), channel) }), [all, channel]);
   const canCreate = perms.includes("content.create");
-  const copies = useMemo(() => {
-    if (!canCreate) return [];
-    const taken = new Map<string, Set<unknown>>();
-    for (const o of all) taken.set(postGroup(o), (taken.get(postGroup(o)) ?? new Set()).add(tickOfChannel(o.channel)));
-    const free = (p: ContentItem) => POST_TICKS.some((t) => !taken.get(postGroup(p))!.has(t));
-    return postsToCopy(all, (p) => canCopy(p) && free(p), channel);
-  }, [all, canCreate, channel]);
-  const ideasOn = useFeatureOn("scout-ideas");
+  const canManage = perms.includes("integrations.manage");
+  const agentsHere = onAgents && agentsOfferedOn(day, today, zone) ? onAgents : undefined;
 
   const leave = useRef(onLeave);
   leave.current = onLeave;
@@ -148,294 +173,452 @@ export function DayPlanner({ base, day, today, zones, channel, items, cutFrom, a
       if (el?.contains(document.activeElement) || Date.now() - releasedAt.current < 300) leave.current();
     };
   }, [boxRef]);
-  const copyHead = useRef<HTMLHeadingElement>(null);
+  const [tab, setTab] = useState<Tab>("");
+  const copies = useMemo(() => {
+    if (!canCreate) return [];
+    const taken = new Map<string, Set<unknown>>();
+    for (const o of all) taken.set(postGroup(o), (taken.get(postGroup(o)) ?? new Set()).add(tickOfChannel(o.channel)));
+    const free = (p: ContentItem) => POST_TICKS.some((t) => !taken.get(postGroup(p))!.has(t));
+    return postsToCopy(all, (p) => canCopy(p) && free(p), channel);
+  }, [all, canCreate, channel]);
+  const planHead = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
+  const shortlisted = ideas && left(ideas.short);
+  const toReview = ideas && left(ideas.review);
+  const explore = () => {
+    // The panel opens on what the button names; its own filter is the person's to change there.
+    if (ideas) writeIdeasFilter(base, { status: shortlisted ? "shortlisted" : "open", platforms: channel ? platformsOf(channel) : [] }, "panel");
+    onOpenIdeas?.();
+  };
+  const connected = channels?.filter((c) => c.kind === "connected").length;
+  const facts: ReactNode[] = [
+    <span key="day" role="status" className="font-medium text-foreground">{landed.length ? `${itemCount(landed.length)} scheduled` : unsure ? "Not all posts of this month are loaded" : over ? "No posts on this day" : `No ${channel ? `${channelName(channel)} ` : ""}posts scheduled`}</span>,
+    ...(over ? [day < today ? "This day is over" : "Today is almost over, so nothing more can be scheduled on it"] : []),
+    ...(over && cutFrom === null && !plannedPosts(items, channel).length ? ["Nothing planned this month"] : []),
+    ...(!over && shortlisted !== null ? [itemCount(shortlisted, ["shortlisted idea", "shortlisted ideas"])] : []),
+    ...(!over && toReview !== null ? [`${toReview} to review`] : []),
+    ...(channels && !channel ? [`${connected} of ${channels.length} channels connected`] : []),
+    ...(elsewhere > 0 ? [`${itemCount(elsewhere)} on other channels this day`] : []),
+  ];
+  const next = <NextUp coming={coming} cut={openCut(list)} zone={zone} today={today} wide={over} onOpen={onOpen} onPickDay={onPickDay} more={more} />;
 
   return (
-    <div ref={boxRef} id={PREVIEW_DAY} tabIndex={-1} role="group" aria-labelledby={titleId} data-day-planner className={cn("flex min-w-0 flex-col gap-6 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}>
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+    <div ref={boxRef} id={PREVIEW_DAY} tabIndex={-1} role="group" aria-labelledby={titleId} data-day-planner className={cn("flex min-w-0 flex-col gap-5 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}>
+      <header className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h3 id={titleId} className="flex flex-wrap items-center gap-2 text-lg font-semibold tracking-tight">
+          <h3 id={titleId} className="flex flex-wrap items-center gap-2 text-feature">
             {inWords(day, { weekday: "long", day: "numeric", month: "long" })}
             {day === today && <StatusBadge quiet tone="muted">Today</StatusBadge>}
           </h3>
-          <p role="status" className="text-sm font-medium">{landed.length ? `${itemCount(landed.length)} scheduled` : unsure ? "Not all posts of this month are loaded" : on ? `No ${on} posts scheduled` : "No posts scheduled"}</p>
+          <p className={cn(NOTE, "flex flex-wrap gap-x-2 gap-y-0.5 tabular-nums")}>
+            {facts.map((f, n) => <span key={n} className="flex gap-2">{n > 0 && <span aria-hidden>&middot;</span>}{f}</span>)}
+          </p>
           {/* Only while something is open here: else the day shows its post instead of this. */}
           <Titles posts={landed} onOpen={onOpen} />
           <Titles lead={`${asideText(aside)}: `} posts={aside} onOpen={onOpen} />
-          {monthEmpty && cutFrom === null && <p className={NOTE}>Nothing planned this month</p>}
-          {on && <p className={NOTE}>Showing {on} only.{elsewhere > 0 && ` ${itemCount(elsewhere)} on other channels this day.`}</p>}
-          {over && <p className={NOTE}>{day < today ? "This day is over, so nothing can be scheduled on it." : "Today is almost over, so nothing more can be scheduled on it."} Pick another day to plan.</p>}
+          {on && <p className={NOTE}>Showing {on} only. <button type="button" onClick={onClearFilters} className={cn(LINK, "font-medium text-foreground underline")}>Show everything</button></p>}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {!over && onNewPost && <Button size="sm" onClick={() => onNewPost(day)}><CalendarPlus aria-hidden />New post on this day</Button>}
-          {!over && onAgents && (!channel || agentsPlan(channel)) && agentsOfferedOn(day, today, zone) && <Button size="sm" variant="outline" onClick={() => onAgents(day)}><Sparkles aria-hidden />Generate with agents</Button>}
-          {onOpenIdeas && <Button size="sm" variant="outline" onClick={onOpenIdeas}><Lightbulb aria-hidden />Explore ideas</Button>}
-          {!over && copies.length > 0 && <Button size="sm" variant="outline" onClick={() => { copyHead.current?.scrollIntoView?.({ block: "nearest" }); copyHead.current?.focus(); }}><Copy aria-hidden />Repurpose a post</Button>}
-        </div>
-      </header>
-      {/* The week first: in one column it comes right after the actions; from 800 px it is the side column. */}
-      <div className="grid min-w-0 gap-6 @min-[800px]/cal:grid-cols-[minmax(0,1fr)_18.5rem] @min-[800px]/cal:items-start @min-[1160px]/cal:grid-cols-[minmax(0,1fr)_20rem]">
-        <Week day={day} today={today} week={week} channel={channel} conns={conns} cutFrom={cutFrom} onPickDay={onPickDay} onRetryConns={onRetryConns} more={more} wide={over} />
         {!over && (
-          <div className="flex min-w-0 flex-col gap-6">
-            {ideasOn && <Ideas base={base} day={day} channel={channel} on={on} perms={perms} onOpen={onOpen} hold={hold} />}
-            <Drafts base={base} day={day} drafts={drafts} cut={undatedCut(list)} on={on} perms={perms} onOpen={onOpen} hold={hold} />
-            <Copies base={base} day={day} posts={copies} zone={zone} channel={channel} perms={perms} onOpen={onOpen} hold={hold} headRef={copyHead} />
+          <div className="flex flex-wrap items-center gap-2 @max-[1159px]/cal:[&_[data-plain]_svg]:hidden">
+            {agentsHere && (!channel || agentsPlan(channel)) && <Button size="sm" onClick={() => agentsHere(day)}><Sparkles aria-hidden className="text-[color-mix(in_srgb,var(--wave)_45%,white)]" />Generate content with agents</Button>}
+            {onNewPost && <Button size="sm" variant={agentsHere && (!channel || agentsPlan(channel)) ? "outline" : "default"} onClick={() => onNewPost(day)}><CalendarPlus aria-hidden />Create a post</Button>}
+            {onOpenIdeas && <Button size="sm" variant="outline" data-plain onClick={explore}><Lightbulb aria-hidden />{shortlisted ? "Explore shortlisted ideas" : "Explore ideas"}</Button>}
+            {copies.length > 0 && <Button size="sm" variant="outline" data-plain onClick={() => { setTab("copy"); planHead.current?.scrollIntoView?.({ block: "nearest" }); planHead.current?.focus(); }}><Copy aria-hidden />Repurpose content</Button>}
           </div>
         )}
+      </header>
+      <div className="grid min-w-0 gap-6 @min-[800px]/cal:grid-cols-[minmax(0,1fr)_16rem] @min-[800px]/cal:items-start @min-[800px]/cal:gap-5 @min-[1160px]/cal:grid-cols-[minmax(0,1fr)_20rem] @min-[1160px]/cal:gap-8">
+        {over ? (
+          <div className="flex min-w-0 flex-col gap-6">
+            <Gone posts={gone} now={now} base={base} perms={perms} zone={zone} onOpen={onOpen} hold={setHolding} />
+            {next}
+          </div>
+        ) : (
+          <PlanList base={base} day={day} zone={zone} channel={channel} perms={perms} ideas={ideas} drafts={draftsToDate(list, channel)} draftsCut={undatedCut(list)} copies={copies} tab={tab} onTab={setTab} headRef={planHead} onOpen={onOpen} hold={setHolding} />
+        )}
+        <aside aria-label="Channels and what is next" className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-card p-4 @max-[799px]/cal:p-3">
+          {!over && day === today && next}
+          <Channels base={base} day={day} today={today} zone={zone} channel={channel} whole={!product} channels={channels ?? null} conns={conns} coming={coming} cut={openCut(list)} canManage={canManage} onNewPost={over ? undefined : onNewPost} onAgents={over ? undefined : agentsHere} onRetryConns={onRetryConns} />
+          {!over && day !== today && next}
+        </aside>
       </div>
     </div>
   );
 }
 
-/** The shortlisted ideas, a few until all are asked for, each planned in the Planner's own window. */
-function Ideas({ base, day, channel, on, perms, onOpen, hold }: { base: string; day: string; channel?: string; on: string | null; perms: readonly string[]; onOpen: (id: string) => void; hold: Hold }) {
-  const filter = useMemo<IdeasFilter>(() => ({ status: "shortlisted", platforms: channel ? platformsOf(channel) : [] }), [channel]);
-  const ideas = useIdeasPages<Opportunity>(base, filter, perms.includes("agents.read"), JOB_INTERVALS.agentWatch);
-  const { hide, refresh, items } = ideas;
-  const [all, setAll] = useState(false);
-  const head = useId();
-  const onPlanned = useCallback((id: string) => {
-    hide([id]);
-    void refresh();
-  }, [hide, refresh]);
-  const { plan, dialog } = usePlanPost({ base, perms, onOpenPost: onOpen, onPlanned, onMoved: refresh, focusId: head, day });
-  useHold(hold, "ideas", !!dialog);
-  const total = ideas.total === null ? null : Math.max(0, ideas.total - ideas.hiddenCount);
-  // Those a workflow holds can't be planned here: after the others.
-  const rows = [...(items ?? [])].sort((a, b) => Number(!!a.inWorkflow) - Number(!!b.inWorkflow));
+const Titles = ({ lead, posts, onOpen }: { lead?: string; posts: readonly ContentItem[]; onOpen: (id: string) => void }) =>
+  posts.length > 0 && <p className={NOTE}>{lead}{posts.map((p, n) => <span key={p.id}>{n > 0 && ", "}<OpenTitle item={p} onOpen={onOpen} /></span>)}</p>;
+
+const OpenTitle = ({ item, onOpen, className }: { item: ContentItem; onOpen: (id: string) => void; className?: string }) => (
+  <button type="button" data-open-post={item.id} onClick={() => onOpen(item.id)} aria-label={`Open post: ${item.title}`} className={cn(LINK, "max-w-full text-left text-sm font-medium text-foreground break-words", className)}>{item.title}</button>
+);
+
+const Channel = ({ channel, text }: { channel: string; text: string }) => {
+  const Mark = channelIcon(channel);
+  return <span className="inline-flex items-center gap-1 whitespace-nowrap"><Mark aria-hidden className="size-3.5 shrink-0" />{text}</span>;
+};
+
+/** One line of any of the lists: a picture (or what kind it is), the title, why, the marks, and what can be done with it. */
+function Row({ picture, icon: Icon, title, why, meta, action, children }: { picture: ReactNode; icon: ComponentType<{ className?: string }>; title: ReactNode; why?: string | null; meta: ReactNode; action?: ReactNode; children?: ReactNode }) {
   return (
-    <section aria-labelledby={head} className="flex min-w-0 flex-col gap-2">
-      <h4 id={head} tabIndex={-1} className={HEAD}>Shortlisted ideas{total ? ` (${total})` : ""}</h4>
-      {!items ? (
-        ideas.failed ? <LoadFailed what="the shortlisted ideas" onRetry={() => void ideas.reload()} /> : <ListSkeleton label="Loading the shortlisted ideas" rows={2} />
+    <li className="flex flex-col gap-3 py-3">
+      <div className="flex items-center gap-3">
+        <span aria-hidden className="flex size-12 shrink-0 items-center justify-center self-start overflow-hidden rounded-inset bg-muted text-muted-foreground">{picture ?? <Icon className="size-5" />}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          {title}
+          {why && <p title={why} className="line-clamp-1 text-xs text-muted-foreground">{why}</p>}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs text-muted-foreground">{meta}</div>
+        </div>
+        {action && <div className="flex shrink-0 items-center gap-1">{action}</div>}
+      </div>
+      {children}
+    </li>
+  );
+}
+
+const PICTURE = "size-full object-cover";
+const postPicture = (p: ContentItem) => {
+  const url = postCardDetails(p).thumb;
+  return url && <PostThumb url={url} className={PICTURE} />;
+};
+const productPicture = (url: string | null | undefined) => {
+  const safe = url ? safeHttpUrl(url) : null;
+  // eslint-disable-next-line @next/next/no-img-element -- feed images on any host, as the products' own Thumb
+  return safe && <img src={thumbUrl(safe.href, 96)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className={PICTURE} />;
+};
+
+const PostMeta = ({ item, when }: { item: ContentItem; when?: ReactNode }) => (
+  <>
+    <Channel channel={item.channel} text={channelText(item)} />
+    {when && <span className="whitespace-nowrap tabular-nums">{when}</span>}
+    <StatusBadge quiet status={badgeStatus(item)}>{statusText(item)}</StatusBadge>
+    {productLabel(item.products) && <span className="max-w-full truncate">{productLabel(item.products)}</span>}
+  </>
+);
+
+/** The ideas whose stored window holds the day come first within each page read, so reading more never moves what is above. */
+const byWindow = (rows: readonly IdeaRow[], day: string, zone: string) =>
+  rows.map((o, n) => ({ o, page: Math.floor(n / 20), out: Number(!coversDay(o, day, zone)) })).sort((a, b) => a.page - b.page || a.out - b.out).map((x) => x.o);
+
+/**
+ * "Plan this day": what can go on it, in one list, the nearest first (shortlisted ideas, drafts, posts that are out, new
+ * ideas as Scout ranks them, posts still to come to copy). Shows a few and more in place.
+ */
+function PlanList({ base, day, zone, channel, perms, ideas, drafts, draftsCut, copies, tab, onTab, headRef, onOpen, hold }: { base: string; day: string; zone: string; channel?: string; perms: readonly string[]; ideas: Ideas | null; drafts: readonly ContentItem[]; /** There may be more than these. */ draftsCut: boolean; copies: readonly ContentItem[]; tab: Tab; onTab: (t: Tab) => void; headRef: React.RefObject<HTMLHeadingElement | null>; onOpen: (id: string) => void; hold: (open: boolean) => void }) {
+  const head = useId();
+  const tabs = useId();
+  const [shown, setShown] = useState(ROWS);
+  const canCreate = perms.includes("content.create");
+  const short = ideas?.short, review = ideas?.review;
+  const hideIdea = (id: string) => [short, review].forEach((l) => l?.hide([id]));
+  const readIdeas = () => void [short, review].forEach((l) => void l?.refresh());
+  const { plan, dialog } = usePlanPost({ base, perms, onOpenPost: onOpen, onPlanned: (id) => { hideIdea(id); readIdeas(); }, onMoved: readIdeas, focusId: head, day, channel });
+  // The post whose date window is open, or that is being copied: its row stays, whatever the next read says.
+  const [dating, setDating] = useState<ContentItem | null>(null);
+  const [copying, setCopying] = useState<ContentItem | null>(null);
+  const busy = !!dialog || !!dating || !!copying;
+  useEffect(() => {
+    hold(busy);
+    return () => hold(false);
+  }, [hold, busy]);
+
+  const entries = useMemo<Entry[]>(() => {
+    const idea = (o: IdeaRow): Entry => ({ id: `idea-${o.id}`, kind: "idea", idea: o });
+    const post = (kind: "draft" | "copy") => (p: ContentItem): Entry => ({ id: `${kind}-${p.id}`, kind, post: p });
+    // Those a workflow holds can't be planned here: after the others.
+    const free = byWindow([...(short?.items ?? [])], day, zone).sort((a, b) => Number(!!a.inWorkflow) - Number(!!b.inWorkflow));
+    const now = Date.now();
+    const past = (p: ContentItem) => Date.parse(p.scheduledFor!) <= now;
+    return [...free.map(idea), ...drafts.map(post("draft")), ...copies.filter(past).map(post("copy")), ...byWindow(review?.items ?? [], day, zone).map(idea), ...copies.filter((p) => !past(p)).map(post("copy"))];
+  }, [short?.items, review?.items, drafts, copies, day, zone]);
+  const ideaCount = ideas ? (left(ideas.short) ?? 0) + (left(ideas.review) ?? 0) : 0;
+  const counts: Record<Entry["kind"], number> = { idea: ideaCount, draft: drafts.length, copy: copies.length };
+  const kinds = (["idea", "draft", "copy"] as const).filter((k) => counts[k] > 0);
+  // The kind chosen may have run out meanwhile.
+  const at = tab && counts[tab] ? tab : "";
+  const total = at ? counts[at] : counts.idea + counts.draft + counts.copy;
+  const mine = at ? entries.filter((e) => e.kind === at) : entries;
+  const top = mine.slice(0, shown);
+  const open = copying ? { id: `copy-${copying.id}`, kind: "copy" as const, post: copying } : dating ? { id: `draft-${dating.id}`, kind: "draft" as const, post: dating } : null;
+  const rows = open && !top.some((e) => e.id === open.id) ? [...top, open] : top;
+  const loading = !!ideas && at !== "draft" && at !== "copy" && ((!short!.items && !short!.failed) || (!review!.items && !review!.failed));
+  const failed = [short, review].filter((l) => l && !l.items && l.failed);
+  const page = [short, review].find((l) => l?.hasMore);
+  const showMore = () => {
+    setShown((n) => n + ROWS);
+    if (shown + ROWS >= mine.length && at !== "draft" && at !== "copy") void page?.loadMore();
+  };
+
+  // A row just dated leaves with the button focus went back to: focus then goes to the heading.
+  const dated = useRef<string | null>(null);
+  useEffect(() => {
+    if (dated.current === null || busy || drafts.some((p) => p.id === dated.current)) return;
+    dated.current = null;
+    const timer = focusIfLost(() => headRef.current);
+    return () => clearTimeout(timer);
+  }, [drafts, busy, headRef]);
+
+  const list = useRef<HTMLUListElement>(null);
+  const shortlist = async (o: IdeaRow) => {
+    // Focus goes on to the next idea to decide on: this row moves up among the shortlisted ones.
+    const marks = [...(list.current?.querySelectorAll<HTMLElement>("[data-shortlist]") ?? [])];
+    const after = marks[marks.findIndex((b) => b.dataset.shortlist === o.id) + 1]?.dataset.shortlist;
+    review?.hide([o.id]);
+    focusIfLost(() => [...(list.current?.querySelectorAll<HTMLElement>("[data-shortlist]") ?? [])].find((b) => b.dataset.shortlist === after) ?? headRef.current);
+    try {
+      await request(`${base}/opportunities/${encodeURIComponent(o.id)}`, { method: "PATCH", body: JSON.stringify({ action: "shortlist" }) });
+      toast({ tone: "success", title: shortlistedText(1), detail: o.title });
+    } catch (e) {
+      review?.unhide([o.id]);
+      toast({ tone: "warning", title: "Couldn’t shortlist the idea", detail: errorMessage(e) });
+    } finally {
+      readIdeas();
+    }
+  };
+
+  return (
+    <section aria-labelledby={head} className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h4 id={head} ref={headRef} tabIndex={-1} className={HEAD}>Plan this day</h4>
+        {kinds.length > 1 && (
+          <SegmentedRadios<Tab>
+            label="Show" name={tabs} size="sm" scrollable value={at}
+            onChange={(t) => { onTab(t); setShown(ROWS); setCopying(null); }}
+            options={[{ value: "", label: TAB_LABEL[""] }, ...kinds.map((k) => ({ value: k as Tab, label: TAB_LABEL[k], count: k === "draft" && draftsCut ? undefined : counts[k] }))]}
+          />
+        )}
+      </div>
+      {failed.length > 0 && at !== "draft" && at !== "copy" && <LoadFailed what="the ideas" className="py-2" onRetry={() => failed.forEach((l) => void l!.reload())} />}
+      {loading && !rows.length ? (
+        <div className="pt-2"><ListSkeleton label="Loading what can go on this day" rows={6} /></div>
       ) : !rows.length ? (
-        <p className={NOTE}>{on ? `No shortlisted ideas for ${on}.` : "No shortlisted ideas."}</p>
+        !failed.length && <p className={cn(NOTE, "py-2")}>{channel ? `No ideas or drafts for ${channelName(channel)} yet.` : "No ideas or drafts yet."} {canCreate && "Create a post, or let Scout find ideas."}</p>
       ) : (
-        <>
-          <ul aria-labelledby={head} className={LIST}>
-            {few(rows, all).map((o) => <ReadyIdea key={o.id} idea={o} plan={plan} variant="outline" className="py-2.5" />)}
-          </ul>
-          {few(rows, all).length < rows.length ? (
-            <ShowAll n={total ?? rows.length} what="ideas" onShow={() => setAll(true)} />
-          ) : (
-            ideas.hasMore && <Button size="sm" variant="ghost" className="-ml-3 self-start" disabled={ideas.more === "loading"} onClick={() => void ideas.loadMore()}>{ideas.more === "loading" ? "Loading…" : "Load more ideas"}</Button>
+        <ul ref={list} aria-labelledby={head} className="divide-y divide-border border-b border-border">
+          {rows.map((e) =>
+            e.kind === "idea" ? (
+              <Idea key={e.id} idea={e.idea} day={day} zone={zone} onPlan={plan} onShortlist={canCreate ? shortlist : undefined} />
+            ) : e.kind === "draft" ? (
+              <Row
+                key={e.id} picture={postPicture(e.post)} icon={FileText} title={<OpenTitle item={e.post} onOpen={onOpen} />} why={e.post.latest?.body?.caption} meta={<PostMeta item={e.post} when="No date" />}
+                action={!postDateRefusal(e.post.status, new Set(perms)) && (
+                  <ChangeDateButton base={base} item={e.post} perms={perms} text="No date" day={day} onOpenChange={(o) => setDating(o ? e.post : null)} onSaved={() => (dated.current = e.post.id)} trigger={<Button size="sm" variant="outline" aria-label={`Set date: ${e.post.title}`}>Set date</Button>} />
+                )}
+              />
+            ) : (
+              <Row
+                key={e.id} picture={postPicture(e.post)} icon={FileText} title={<OpenTitle item={e.post} onOpen={onOpen} />} why={e.post.latest?.body?.caption} meta={<PostMeta item={e.post} when={shortDay(e.post.scheduledFor!, zone)} />}
+                action={<Button size="sm" variant="outline" aria-expanded={copying?.id === e.post.id} aria-label={`Copy to another channel: ${e.post.title}`} onClick={() => setCopying(copying?.id === e.post.id ? null : e.post)}>Copy<span className="@max-[1159px]/cal:hidden">to another channel</span></Button>}
+              >
+                {copying?.id === e.post.id && <CopyTo base={base} day={day} item={copying} channel={channel} perms={perms} onOpen={onOpen} onDated={() => { setCopying(null); focusIfLost(() => headRef.current); }} />}
+              </Row>
+            ),
           )}
-          {ideas.more === "failed" && <p role="alert" className="text-xs text-destructive">Couldn&rsquo;t load more. Try again.</p>}
-          {ideas.failed && <p role="status" className="text-xs text-muted-foreground">Couldn&rsquo;t refresh. Showing the last update.</p>}
-        </>
+        </ul>
       )}
+      {(rows.length < total || mine.length > shown) && rows.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 pt-2 text-xs text-muted-foreground tabular-nums">
+          <Button size="sm" variant="outline" disabled={page?.more === "loading"} onClick={showMore}>{page?.more === "loading" ? "Loading…" : "Show more"}</Button>
+          <span>{Math.min(rows.length, total)} of {total}{draftsCut && "+"}</span>
+          {page?.more === "failed" && <span role="alert" className="text-destructive">Couldn&rsquo;t load more. Try again.</span>}
+        </div>
+      )}
+      {(short?.failed || review?.failed) && !failed.length && <p role="status" className="text-xs text-muted-foreground">Couldn&rsquo;t refresh the ideas. Showing the last update.</p>}
       {dialog}
     </section>
   );
 }
 
-const ShowAll = ({ n, what, onShow }: { /** Null: not known to be all. */ n: number | null; what: string; onShow: () => void }) => (
-  <Button size="sm" variant="ghost" className="-ml-3 self-start" onClick={onShow}>{n === null ? `Show more ${what}` : `Show all ${n} ${what}`}</Button>
-);
-
-const OpenTitle = ({ item, onOpen }: { item: ContentItem; onOpen: (id: string) => void }) => (
-  <button type="button" data-open-post={item.id} onClick={() => onOpen(item.id)} aria-label={`Open post: ${item.title}`} className="max-w-full rounded-sm text-left text-sm font-medium text-foreground break-words underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">{item.title}</button>
-);
-
-const Titles = ({ lead, posts, onOpen }: { lead?: string; posts: readonly ContentItem[]; onOpen: (id: string) => void }) =>
-  posts.length > 0 && <p className={NOTE}>{lead}{posts.map((p, n) => <span key={p.id}>{n > 0 && ", "}<OpenTitle item={p} onOpen={onOpen} /></span>)}</p>;
-
-function PostLine({ item, zone, onOpen }: { item: ContentItem; zone?: string; onOpen?: (id: string) => void }) {
-  const Mark = channelIcon(item.channel);
+function Idea({ idea: o, day, zone, onPlan, onShortlist }: { idea: IdeaRow; day: string; zone: string; onPlan?: (id: string) => void; onShortlist?: (o: IdeaRow) => void }) {
+  const short = o.status === "SHORTLISTED";
+  const product = o.products?.[0];
   return (
-    <div className="flex min-w-0 flex-1 basis-48 flex-col items-start gap-1">
-      {onOpen ? (
-        <OpenTitle item={item} onOpen={onOpen} />
-      ) : (
-        <p className="max-w-full text-sm font-medium break-words">{item.title}</p>
-      )}
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1"><Mark aria-hidden className="size-3.5 shrink-0" />{channelText(item)}</span>
-        {zone && <span className="tabular-nums">{item.scheduledFor ? shortDay(item.scheduledFor, zone) : "No date"}</span>}
-        <StatusBadge quiet status={badgeStatus(item)}>{statusText(item)}</StatusBadge>
-      </span>
-    </div>
-  );
-}
-
-/** The posts without a date, each with its real status, to open or to date. */
-function Drafts({ base, day, drafts, cut, on, perms, onOpen, hold }: { base: string; day: string; drafts: readonly ContentItem[]; /** There may be more than these. */ cut: boolean; on: string | null; perms: readonly string[]; onOpen: (id: string) => void; hold: Hold }) {
-  const [all, setAll] = useState(false);
-  // The post whose date window is open: its row stays, whatever the next read says.
-  const [dating, setDating] = useState<ContentItem | null>(null);
-  useHold(hold, "drafts", !!dating);
-  const shown = few(drafts, all);
-  const rows = dating && !shown.some((p) => p.id === dating.id) ? [...shown, dating] : shown;
-  const id = useId();
-  const head = useRef<HTMLHeadingElement>(null);
-  // The row just dated leaves with the button focus went back to: focus then goes to the heading.
-  const dated = useRef<string | null>(null);
-  useEffect(() => {
-    if (dated.current === null || drafts.some((p) => p.id === dated.current)) return;
-    dated.current = null;
-    const timer = focusIfLost(() => head.current);
-    return () => clearTimeout(timer);
-  }, [drafts]);
-  return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
-      <h4 id={id} ref={head} tabIndex={-1} className={HEAD}>Drafts without a date{drafts.length ? ` (${drafts.length}${cut ? "+" : ""})` : ""}</h4>
-      {!rows.length ? (
-        <p className={NOTE}>{on ? `No ${on} drafts waiting for a date.` : "No drafts waiting for a date."}</p>
-      ) : (
+    <Row
+      picture={productPicture(product?.imageUrl)}
+      icon={Lightbulb}
+      title={<p className="text-sm font-medium break-words">{o.title}</p>}
+      why={o.summary || o.reason}
+      meta={
         <>
-          <ul aria-labelledby={id} className={LIST}>
-            {rows.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5">
-                <PostLine item={p} onOpen={onOpen} />
-                {!postDateRefusal(p.status, new Set(perms)) && (
-                  <ChangeDateButton base={base} item={p} perms={perms} text="No date" day={day} onOpenChange={(o) => setDating(o ? p : null)} onSaved={() => (dated.current = p.id)} trigger={<Button size="sm" variant="outline" aria-label={`Set date: ${p.title}`}>Set date</Button>} />
-                )}
-              </li>
-            ))}
-          </ul>
-          {shown.length < drafts.length && <ShowAll n={cut ? null : drafts.length} what="drafts" onShow={() => setAll(true)} />}
+          {short && <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-foreground"><Bookmark aria-hidden className="size-3.5 fill-wave text-wave" />Shortlisted</span>}
+          {!short && <span className="whitespace-nowrap">{o.status === "NEEDS_REFRESH" ? "Needs a re-check" : "New idea"}</span>}
+          {coversDay(o, day, zone) && <span title={o.timing ?? undefined} className="font-medium whitespace-nowrap text-foreground">Good on this day</span>}
+          {o.channels.map((c) => <Channel key={c} channel={c} text={CHANNEL_LABEL[c] ?? c} />)}
+          {product && <span className="max-w-full truncate @max-[1159px]/cal:hidden">{productName(product.title)}</span>}
         </>
-      )}
-    </section>
+      }
+      action={
+        o.inWorkflow ? <span className="text-xs text-muted-foreground">Waiting in a workflow</span> : (
+          <>
+            {!short && onShortlist && <Button size="sm" variant="ghost" title="Shortlist" data-shortlist={o.id} aria-label={`Shortlist: ${o.title}`} className="w-8 px-0 pointer-coarse:w-11" onClick={() => onShortlist(o)}><Bookmark aria-hidden /></Button>}
+            {onPlan && ideaPlannable({ status: o.status, validUntil: o.validUntil ?? null, inWorkflow: o.inWorkflow }, new Date()) && <Button size="sm" variant="outline" aria-label={`Plan post: ${o.title}`} onClick={() => onPlan(o.id)}>Plan post</Button>}
+          </>
+        )
+      }
+    />
   );
 }
 
-/** Posts to put on another channel with the editor's own Add channel, one open at a time. */
-function Copies({ base, day, posts, zone, channel, perms, onOpen, hold, headRef }: { base: string; day: string; posts: readonly ContentItem[]; zone: string; channel?: string; perms: readonly string[]; onOpen: (id: string) => void; hold: Hold; headRef: React.RefObject<HTMLHeadingElement | null> }) {
-  // The post being copied: its row stays, whatever the next read says.
-  const [open, setOpen] = useState<ContentItem | null>(null);
-  useHold(hold, "copies", !!open);
-  // Its copy got a date: the row closes, with the button focus would go back to.
-  const dated = useRef(false);
-  useEffect(() => {
-    if (open || !dated.current) return;
-    dated.current = false;
-    const timer = focusIfLost(() => headRef.current);
-    return () => clearTimeout(timer);
-  }, [open, headRef]);
-  const rows = open && !posts.some((p) => p.id === open.id) ? [...posts, open] : posts;
-  const id = useId();
+/** The editor's own Add channel under a post, then the copy's date: the day being planned. */
+function CopyTo({ base, day, item, channel, perms, onOpen, onDated }: { base: string; day: string; item: ContentItem; channel?: string; perms: readonly string[]; onOpen: (id: string) => void; onDated: () => void }) {
+  const later = Date.parse(item.scheduledFor!) > Date.now();
   const made = () => {
     void fetchShared(`${base}/content`, true).catch(() => undefined);
     refetchShared(`${base}/content?`);
   };
-  if (!rows.length) return null;
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
-      <h4 id={id} ref={headRef} tabIndex={-1} className={HEAD}>Repurpose a post</h4>
-      <p className={NOTE}>Copy a post that has gone by to another channel, with its own text. The copy has no date yet.</p>
-      <ul aria-labelledby={id} className={LIST}>
-        {rows.map((p) => (
-          <li key={p.id} className="flex flex-col gap-3 py-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-              <PostLine item={p} zone={zone} />
-              <Button size="sm" variant="outline" aria-expanded={open?.id === p.id} aria-label={`Copy to another channel: ${p.title}`} onClick={() => setOpen(open?.id === p.id ? null : p)}>Copy to another channel</Button>
-            </div>
-            {open?.id === p.id && (
-              <AlsoOnChannel
-                url={`${base}/content/${encodeURIComponent(p.id)}`} item={open} waits={false} heading="h5" onMade={made} onOpen={onOpen} offer
-                after={(copy) => (
-                  <>
-                    {!copy.differs && `It is under Drafts without a date${channel && !platformsOf(channel).includes(copy.tick) ? ` in the ${PLATFORM_LABEL[copy.tick]} calendar` : ""}. `}
-                    <span className="mt-2 flex flex-wrap gap-2">
-                      {!copy.differs && !postDateRefusal("AWAITING_APPROVAL", new Set(perms)) && (
-                        <ChangeDateButton
-                          base={base} item={{ id: copy.id, title: p.title, status: "AWAITING_APPROVAL", scheduledFor: null }} perms={perms} text="No date" day={day}
-                          onSaved={() => { dated.current = true; setOpen(null); }}
-                          trigger={<Button size="sm" variant="outline">Set its date</Button>}
-                        />
-                      )}
-                      <Button id="ed-channels-made" size="sm" variant="ghost" onClick={() => onOpen(copy.id)}>Open it</Button>
-                    </span>
-                  </>
-                )}
+    <AlsoOnChannel
+      url={`${base}/content/${encodeURIComponent(item.id)}`} item={item} waits={false} heading="h5" onMade={made} onOpen={onOpen} offer
+      after={(copy) => (
+        <>
+          {!copy.differs && `${later ? "It has the first post’s date" : "It is under Drafts"}${channel && !platformsOf(channel).includes(copy.tick) ? ` in the ${PLATFORM_LABEL[copy.tick]} calendar` : ""}. `}
+          <span className="mt-2 flex flex-wrap gap-2">
+            {!copy.differs && !postDateRefusal("AWAITING_APPROVAL", new Set(perms)) && (
+              <ChangeDateButton
+                base={base} item={{ id: copy.id, title: item.title, status: "AWAITING_APPROVAL", scheduledFor: null }} perms={perms} text="No date" day={day} onSaved={onDated}
+                trigger={<Button size="sm" variant="outline">Put it on this day</Button>}
               />
             )}
-          </li>
-        ))}
-      </ul>
+            <Button id="ed-channels-made" size="sm" variant="ghost" onClick={() => onOpen(copy.id)}>Open it</Button>
+          </span>
+        </>
+      )}
+    />
+  );
+}
+
+/** A day that is over: what went out and what didn't, the latest first. A missed post can be given a new date. */
+function Gone({ posts, now, base, perms, zone, onOpen, hold }: { posts: readonly ContentItem[]; now: Date; base: string; perms: readonly string[]; zone: string; onOpen: (id: string) => void; hold: (open: boolean) => void }) {
+  const id = useId();
+  const [all, setAll] = useState(false);
+  const shown = all ? posts : posts.slice(0, ROWS);
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
+      <h4 id={id} className={cn(HEAD, "flex min-h-8 items-center")}>Published and missed lately</h4>
+      {!posts.length ? (
+        <p className={NOTE}>No published or missed posts in the last weeks.</p>
+      ) : (
+        <ul aria-labelledby={id} className="divide-y divide-border border-b border-border">
+          {shown.map((p) => {
+            const missed = isMissed(p, now);
+            return (
+              <Row
+                key={p.id} picture={postPicture(p)} icon={FileText} title={<OpenTitle item={p} onOpen={onOpen} />} why={p.publishError ?? p.latest?.body?.caption}
+                meta={<>{missed && <span className="font-medium text-destructive">Missed</span>}<PostMeta item={p} when={`${shortDay(p.scheduledFor!, zone)}, ${shortTime(p.scheduledFor!, zone)}`} /></>}
+                action={missed && !postDateRefusal(p.status, new Set(perms)) && <ChangeDateButton base={base} item={p} perms={perms} text="" onOpenChange={hold} trigger={<Button size="sm" variant="outline" aria-label={`Move to a new date: ${p.title}`}>New date</Button>} />}
+              />
+            );
+          })}
+        </ul>
+      )}
+      {shown.length < posts.length && <div className="pt-2"><Button size="sm" variant="outline" onClick={() => setAll(true)}>Show all {posts.length}</Button></div>}
     </section>
   );
 }
 
-/** The week in real counts: each day (to pick), the days still free, and what each connected channel has. */
-function Week({ day, today, week, channel, conns, cutFrom, onPickDay, onRetryConns, more, wide }: { day: string; today: string; week: WeekPlan; channel?: string; conns: Conns; cutFrom: string | null; onPickDay: (day: string) => void; onRetryConns?: () => void; more?: ReactNode; /** Alone on the row (a day that is over): the channels go beside the days. */ wide: boolean }) {
-  const weekId = useId();
-  const thatWeek = weekWords(week, today);
-  const channelsId = useId();
-  const channelsHead = useRef<HTMLHeadingElement>(null);
-  const unsure = (d: string) => cutFrom !== null && d >= cutFrom;
-  const cut = unsure(week.days[6]!.day);
-  const free = week.days.filter((d) => d.day >= today && !d.count).map((d) => inWords(d.day, { weekday: "short" }));
-  const accounts = conns && typeof conns === "object" ? conns : null;
-  const rows = accounts
-    ? platformsOf(channel).flatMap((k) => {
-        const provider = platformProvider(k);
-        const state = provider && connectionState([provider], accounts.list, accounts.names);
-        return state && (state.kind === "connected" || state.kind === "reconnect") ? [{ k, broken: state.kind === "reconnect" ? state : null, count: countOn(week.posts, k, channel) }] : [];
-      })
-    : [];
+/** The next planned posts, whatever their month: from the calendar's list. `wide`: the main column of a day that is over. */
+function NextUp({ coming, cut, zone, today, wide, onOpen, onPickDay, more }: { coming: readonly ContentItem[]; cut: boolean; zone: string; today: string; wide: boolean; onOpen: (id: string) => void; onPickDay: (day: string) => void; more?: ReactNode }) {
+  const id = useId();
+  const first = coming[0] ? zoneDay(new Date(coming[0].scheduledFor!), zone) : null;
+  const when = (p: ContentItem) => `${shortDay(p.scheduledFor!, zone)}, ${shortTime(p.scheduledFor!, zone)}`;
   return (
-    <aside aria-label="The week" className={cn("flex min-w-0 flex-col gap-4 rounded-card border border-card-line bg-card p-3 @min-[800px]/cal:gap-5 @min-[800px]/cal:p-4", !wide ? "@min-[800px]/cal:order-last" : conns === "hidden" ? "@min-[800px]/cal:col-span-full @min-[800px]/cal:max-w-md" : "@min-[800px]/cal:col-span-full @min-[800px]/cal:grid @min-[800px]/cal:grid-cols-2 @min-[800px]/cal:gap-x-10")}>
-      <section aria-labelledby={weekId} className="flex flex-col gap-2 @min-[800px]/cal:gap-3">
-        <h4 id={weekId} className={HEAD}>{thatWeek === "this week" ? "This week" : `Week of ${inWords(week.days[0]!.day, { day: "numeric", month: "short" })}`}</h4>
-        <ol aria-labelledby={weekId} className="grid grid-cols-7 gap-1">
-          {week.days.map((d) => (
-            <li key={d.day}>
-              <button
-                type="button"
-                aria-pressed={d.day === day}
-                onClick={() => d.day !== day && onPickDay(d.day)}
-                className={cn(
-                  "flex min-h-11 w-full flex-col items-center rounded-inset py-1 text-xs tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  d.day === day ? "bg-muted ring-1 ring-inset ring-control" : "hover:bg-muted",
-                )}
-              >
-                <span className="sr-only">{`${inWords(d.day, { weekday: "long", day: "numeric", month: "long" })}${d.day === today ? ", today" : ""}, ${unsure(d.day) && !d.count ? "not all posts loaded" : itemCount(d.count)}`}</span>
-                <span aria-hidden className="text-muted-foreground">{inWords(d.day, { weekday: "short" })}</span>
-                <span aria-hidden className={cn(d.day === today && "underline decoration-2 underline-offset-4")}>{Number(d.day.slice(8))}</span>
-                <span aria-hidden className={d.count ? "font-semibold" : "text-muted-foreground"}>{d.count || (unsure(d.day) ? "?" : "–")}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-        {(week.total > 0 || !cut) && <p className="text-sm tabular-nums">{week.total ? `${itemCount(week.total)} on ${itemCount(week.onDays, ["day", "days"])}${week.published ? `, ${week.published} published` : ""}` : `Nothing planned ${thatWeek}`}</p>}
-        {cut ? <p className={NOTE}>Only the month&rsquo;s first 500 posts are counted.</p> : free.length > 0 && week.total > 0 && <p className={NOTE}>{free.length > FEW ? `${free.length} days still free` : `Nothing planned on ${listed(free)}`}</p>}
-        {more}
-      </section>
-      {conns !== "hidden" && (
-        <section aria-labelledby={channelsId} className="flex flex-col gap-2">
-          <h4 id={channelsId} ref={channelsHead} tabIndex={-1} className={HEAD}>Connected channels</h4>
-          {conns === null ? (
-            <p role="status" className={NOTE}>Checking the channels…</p>
-          ) : conns === "failed" ? (
-            onRetryConns ? (
-              // The button goes while they are read: focus waits on the heading.
-              <LoadFailed what="the channels" onRetry={() => { channelsHead.current?.focus(); onRetryConns(); }} />
-            ) : (
-              <p className={NOTE}>Couldn&rsquo;t load the channels.</p>
-            )
-          ) : !rows.length ? (
-            <p className={NOTE}>{channel ? `${channelName(channel)} isn’t connected.` : "No channel is connected yet."}</p>
-          ) : (
-            <ul aria-labelledby={channelsId} className="grid gap-x-6 @min-[600px]/cal:grid-cols-2 @min-[800px]/cal:grid-cols-1 @min-[800px]/cal:divide-y @min-[800px]/cal:divide-border">
-              {rows.map(({ k, broken, count }) => {
-                const Mark = channelIcon(platformFilter(k));
-                return (
-                  <li key={k} className="flex flex-wrap items-center gap-x-1.5 gap-y-1 py-1 text-sm @min-[800px]/cal:py-2">
-                    <Mark aria-hidden className="size-4 shrink-0" />
-                    <span>{PLATFORM_LABEL[k]}</span>
-                    {broken && <StatusBadge quiet tone={broken.tone}><span className="sr-only">{broken.label}</span><span aria-hidden>Reconnect</span></StatusBadge>}
-                    <span className={cn("ml-auto text-xs whitespace-nowrap tabular-nums", !count && "text-muted-foreground")}>{count ? itemCount(count) : cut ? "–" : "No posts"}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <h4 id={id} className={HEAD}>Next up</h4>
+        {coming.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">{coming.length}{cut && "+"} planned</span>}
+      </div>
+      {!coming.length ? (
+        <p className={NOTE}>Nothing planned after this.</p>
+      ) : wide ? (
+        <ul aria-labelledby={id} className="divide-y divide-border border-b border-border">
+          {coming.slice(0, ROWS).map((p) => <Row key={p.id} picture={postPicture(p)} icon={FileText} title={<OpenTitle item={p} onOpen={onOpen} />} why={p.latest?.body?.caption} meta={<PostMeta item={p} when={when(p)} />} />)}
+        </ul>
+      ) : (
+        <ul aria-labelledby={id} className="flex flex-col gap-3">
+          {coming.slice(0, 3).map((p) => {
+            const Mark = channelIcon(p.channel);
+            return (
+              <li key={p.id} className="flex gap-2">
+                <Mark aria-hidden className="mt-0.5 size-4 shrink-0" />
+                <div className="flex min-w-0 flex-col">
+                  <OpenTitle item={p} onOpen={onOpen} className="line-clamp-2" />
+                  <span className="text-xs text-muted-foreground tabular-nums">{when(p)} &middot; {statusText(p)}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
-    </aside>
+      <div className="flex flex-wrap items-center gap-2 pt-2 empty:hidden">
+        {first && first !== NO_DATE && first !== today && <Button size="sm" variant={wide ? "outline" : "ghost"} className={wide ? undefined : "-ml-3"} onClick={() => onPickDay(first)}>Go to {inWords(first, { weekday: "short", day: "numeric", month: "short" })}</Button>}
+        {more}
+      </div>
+    </section>
+  );
+}
+
+/** Each channel of the pills: its account as it stands, what is planned on it, and planning it alone. What needs someone first. */
+function Channels({ base, day, today, zone, channel, whole, channels, conns, coming, cut, canManage, onNewPost, onAgents, onRetryConns }: { base: string; day: string; today: string; zone: string; channel?: string; /** No product filter: the server's own count of posts without an account holds. */ whole: boolean; channels: readonly ChannelState[] | null; conns: Conns; coming: readonly ContentItem[]; cut: boolean; canManage: boolean; onNewPost?: PlannerActions["onNewPost"]; onAgents?: PlannerActions["onAgents"]; onRetryConns?: () => void }) {
+  const id = useId();
+  const head = useRef<HTMLHeadingElement>(null);
+  const summary = useJob(summaryUrl(base), { pick: pickSummary as (d: never) => ChannelSummary[], intervals: JOB_INTERVALS.socialLanding }).data;
+  const plans = useMemo(() => channelPlans(channels ?? [], coming, channel), [channels, coming, channel]);
+  // Every future post the server says can't go out for want of an account, however far ahead.
+  const stuck = whole && summary ? (channel ? rowDisconnected(summary, channel) : summary.reduce((n, s) => n + (s.disconnected ?? 0), 0)) : 0;
+  const shut = plans.some((p) => p.kind !== "connected" && !(p.kind === "manual" && p.closed));
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h4 id={id} ref={head} tabIndex={-1} className={cn(HEAD, "flex min-h-8 items-center")}>Channels</h4>
+      {stuck > 0 && (
+        <div className="flex flex-col items-start gap-2 rounded-inset bg-warning/10 p-3 text-sm">
+          <p><span className="font-semibold text-warning-ink">{itemCount(stuck, ["planned post has", "planned posts have"])} no connected account.</span> {stuck === 1 ? "It" : "They"} can&rsquo;t go out until {canManage ? "you connect one" : "someone connects one"}.</p>
+          {canManage && <Button asChild size="sm" variant="outline"><Link href={CONNECTIONS_PAGE}>Connect channels</Link></Button>}
+        </div>
+      )}
+      {conns === null ? (
+        <ListSkeleton label="Checking the channels" rows={5} rowClass="h-10" />
+      ) : conns === "failed" ? (
+        onRetryConns ? (
+          // The button goes while they are read: focus waits on the heading.
+          <LoadFailed what="the channels" onRetry={() => { head.current?.focus(); onRetryConns(); }} />
+        ) : (
+          <p className={NOTE}>Couldn&rsquo;t load the channels.</p>
+        )
+      ) : conns === "hidden" ? (
+        <p className={NOTE}>Your role doesn&rsquo;t show which accounts are connected.</p>
+      ) : (
+        <ul aria-labelledby={id} className="divide-y divide-border">
+          {plans.map((c) => {
+            const Mark = channelIcon(c.filter);
+            const next = c.next && zoneDay(new Date(c.next.scheduledFor!), zone);
+            const agents = onAgents && agentsPlan(c.filter) ? onAgents : undefined;
+            return (
+              <li key={c.filter} className="flex items-center gap-2.5 py-2.5">
+                <Mark aria-hidden className="size-5 shrink-0" />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-sm font-medium">{c.name}</span>
+                  <span className={cn("text-xs", c.kind === "reconnect" ? "font-medium text-destructive" : "text-muted-foreground")}>{c.label}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{next ? `${c.planned}${cut ? "+" : ""} planned, next ${next === today ? "today" : inWords(next, { day: "numeric", month: "short" })}` : "Nothing planned"}</span>
+                </div>
+                {onNewPost && (
+                  agents ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><Button size="sm" variant="outline" aria-label={`Plan ${c.name}`} className="gap-1">Plan<ChevronDown aria-hidden className="@min-[800px]/cal:@max-[1159px]/cal:hidden" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => onNewPost(day, c.filter)}><CalendarPlus aria-hidden />Create a post</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => agents(day, c.filter)}><Sparkles aria-hidden />Generate with agents</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : (
+                    <Button size="sm" variant="outline" aria-label={`Plan ${c.name}`} onClick={() => onNewPost(day, c.filter)}>Plan</Button>
+                  )
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {!stuck && shut && canManage && conns !== "hidden" && conns !== "failed" && conns !== null && <Button asChild size="sm" variant="ghost" className="-ml-3 self-start"><Link href={CONNECTIONS_PAGE}>Manage connections</Link></Button>}
+    </section>
   );
 }

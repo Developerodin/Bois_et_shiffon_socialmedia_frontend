@@ -23,9 +23,9 @@ import { usePostPreview, type PreviewLoad } from "@/components/workspace/post-pr
 import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import { activeFilterCount, type CalendarFilter } from "@/lib/calendar-filter";
-import { asideText, isPlanned, plannedPosts, undatedCut } from "@/lib/day-planner";
-import { itemCount, shortTime } from "@/lib/calendar-month";
-import { afterTab, alsoOnPosts, dayTabs, EMPTY_SELECTION, monthDays, monthOrder, nextWaiting, NO_DATE, openingDay, PREVIEW_DAY, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
+import { asideText, dayWords, isPlanned, undatedCut } from "@/lib/day-planner";
+import { itemCount, newPostTime, shortTime } from "@/lib/calendar-month";
+import { afterTab, alsoOnPosts, EMPTY_SELECTION, monthDays, monthOrder, nextWaiting, NO_DATE, openingDay, PREVIEW_DAY, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { isStoryChannel, postCardDetails } from "@/lib/post-card";
 import { badgeStatus, CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
@@ -59,8 +59,8 @@ const weekday = (day: string) => formatter(undefined, { timeZone: "UTC", weekday
  * opened from it is on "No date", but the day being planned stays the choice, so closing the panel returns to it.
  *
  * Laid out by the room in the calendar's container (@container/cal), since the docked chat and the review panel take
- * from it: days, queue, post and details from 1160 px; from 800 px the days as a strip on top and the details under the
- * post (what most people see); below that one column, the queue folded behind "Post 2 of 6".
+ * from it: days, queue, post and details from 1160 px; from 800 px a narrower column of days and the details under the
+ * queue (what most people see); below that one column, the days as a strip and the queue folded behind "Post 2 of 6".
  * Ceiling: the month's read stops at 500 posts (said under the view); the way out is a read per week.
  */
 export function PreviewView({ base, filter, me, month, zones, undated, list = undated, openId, onOpen, onItems, onClearFilters, newPost, todayPress, canApprove, link, onShown, onClose, onOtherMonth, planner = NO_PLANNER }: {
@@ -120,8 +120,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
   const now = resolvePreview({ sel, byDay, days, today, openId, withTabs: !filter.channel });
   const ids = now.queue.map((p) => p.id);
   const plannedOn = (d: string) => (byDay.get(d) ?? []).filter(isPlanned);
-  // The channel is the planner's too; any other filter could hide posts of the day, so then it isn't called free.
-  const picky = activeFilterCount(filter) > 0;
+  // The channel and one product are the planner's too; any other filter could hide posts of the day, so then it isn't called free.
+  const picky = activeFilterCount(filter) > (planner.product ? 1 : 0);
   // A post without a date is open while an empty day is the choice: that day is still the one being planned.
   const planning = openId !== null && now.day === NO_DATE && !now.elsewhere && !picky && sel.day !== null && days.includes(sel.day) && !plannedOn(sel.day).length ? sel.day : null;
   // The day whose planner has a window with choices open: a post that lands on it meanwhile doesn't take the window away.
@@ -227,12 +227,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
 
   const at = now.id === null ? -1 : ids.indexOf(now.id);
   const place = at < 0 ? itemCount(ids.length) : `Post ${at + 1} of ${ids.length}`;
-  const counted = now.all.filter(isPlanned);
-  const channels = dayTabs(counted).length;
-  const dayCount = [counted.length || !now.all.length ? `${itemCount(counted.length)} on ${channels} ${channels === 1 ? "channel" : "channels"}` : "", asideText(now.all)].filter(Boolean).join(", ");
   const filtered = Object.keys(filter).length > 0;
   const hidden = now.day === NO_DATE ? filtered : picky;
-  const plannedHere = useMemo(() => plannedPosts(data?.items ?? [], filter.channel).filter((p) => days.includes(zoneDay(new Date(p.scheduledFor!), zone))).length, [data, filter.channel, days, zone]);
   // A month cut at 500 posts lacks its last ones: from the last day read on, no day is known to be free.
   const cutFrom = useMemo(() => (data?.truncated ? data.items.reduce((last, p) => (p.scheduledFor && zoneDay(new Date(p.scheduledFor), zone) > last ? zoneDay(new Date(p.scheduledFor), zone) : last), "") : null), [data, zone]);
   // Focus was in the planner when it left, for a post or another month's day: it goes to what comes instead, once read.
@@ -312,21 +308,21 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
           value={now.day}
           onPick={pickDay}
           options={[...days.map((d) => ({ id: d })), ...(undated.length || now.day === NO_DATE ? [{ id: NO_DATE }] : [])]}
-          className="flex gap-1 overflow-x-auto pb-1 @min-[800px]/cal:col-span-full @min-[1160px]/cal:sticky @min-[1160px]/cal:top-0 @min-[1160px]/cal:col-span-1 @min-[1160px]/cal:row-span-2 @min-[1160px]/cal:max-h-[calc(100dvh-17rem)] @min-[1160px]/cal:flex-col @min-[1160px]/cal:overflow-x-hidden @min-[1160px]/cal:overflow-y-auto @min-[1160px]/cal:pb-0"
-          optionClassName="flex min-w-13 shrink-0 flex-col items-center px-2 py-1 text-xs @min-[1160px]/cal:min-h-8 @min-[1160px]/cal:flex-row @min-[1160px]/cal:gap-2"
+          className="flex gap-1 overflow-x-auto pb-1 @min-[800px]/cal:sticky @min-[800px]/cal:top-0 @min-[800px]/cal:row-span-3 @min-[800px]/cal:max-h-[calc(100dvh-9rem)] @min-[800px]/cal:flex-col @min-[800px]/cal:gap-0.5 @min-[800px]/cal:overflow-x-hidden @min-[800px]/cal:overflow-y-auto @min-[800px]/cal:pb-0"
+          optionClassName="flex min-w-13 shrink-0 flex-col items-center px-2 py-1 text-xs aria-selected:shadow-[inset_0_-3px_var(--wave)] @min-[800px]/cal:min-h-8 @min-[800px]/cal:min-w-0 @min-[800px]/cal:flex-row @min-[800px]/cal:gap-1 @min-[800px]/cal:aria-selected:shadow-[inset_3px_0_var(--wave)] @min-[1160px]/cal:gap-2"
           render={(d) => {
             const posts = byDay.get(d) ?? [];
             const n = plannedOn(d).length;
             const aside = asideText(posts);
             // The column is narrow: what was rejected goes under it.
-            if (d === NO_DATE) return <span className="flex flex-1 flex-col justify-center whitespace-nowrap tabular-nums pointer-coarse:min-h-11"><span>No date &middot; {n}{undatedCut(list) && "+"}</span>{aside && <span><span className="sr-only">, </span>{aside}</span>}</span>;
+            if (d === NO_DATE) return <span className="flex flex-1 flex-col justify-center tabular-nums pointer-coarse:min-h-11 @max-[799px]/cal:whitespace-nowrap @min-[1160px]/cal:whitespace-nowrap"><span>No date &middot; {n}{undatedCut(list) && "+"}</span>{aside && <span><span className="sr-only">, </span>{aside}</span>}</span>;
             const unsure = cutFrom !== null && d >= cutFrom;
             return (
               <>
                 <span className="sr-only">{`${dayText(d)}${d === today ? ", today" : ""}, ${unsure && !n ? "not all posts loaded" : itemCount(n)}${aside && `, ${aside}`}`}</span>
-                <span aria-hidden className="@min-[1160px]/cal:w-8">{weekday(d)}</span>
+                <span aria-hidden className="@min-[800px]/cal:w-7 @min-[1160px]/cal:w-8">{weekday(d)}</span>
                 <span aria-hidden className={cn("text-sm tabular-nums", n > 0 && "font-semibold text-foreground", d === today && "underline decoration-2 underline-offset-4")}>{Number(d.slice(8))}</span>
-                <span aria-hidden className="tabular-nums @min-[1160px]/cal:ml-auto">{n || aside || (unsure ? "?" : "–")}</span>
+                <span aria-hidden className="tabular-nums @min-[800px]/cal:ml-auto">{n || (aside ? <><span className="@min-[800px]/cal:@max-[1159px]/cal:hidden">{aside}</span><span className="hidden @min-[800px]/cal:@max-[1159px]/cal:inline">–</span></> : unsure ? "?" : "–")}</span>
               </>
             );
           }}
@@ -342,19 +338,19 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
             cutFrom={cutFrom}
             aside={now.all.filter((p) => !isPlanned(p))}
             list={list}
-            monthEmpty={!plannedHere}
             actions={planner}
             more={reviewNext}
+            onClearFilters={onClearFilters}
             onOpen={onOpen}
             onPickDay={pickDay}
             onHold={setHeld}
             onLeave={leftPlanner}
             boxRef={planBox}
-            className="@min-[800px]/cal:col-span-full @min-[1160px]/cal:col-[2/-1] @min-[1160px]/cal:row-span-2"
+            className="@min-[800px]/cal:col-[2/-1] @min-[800px]/cal:row-span-3"
           />
         ) : !now.day || !now.all.length ? (
           // In the middle of the room the post would take, not a line in its corner.
-          <div className="flex min-h-[min(24rem,60dvh)] flex-col justify-center @min-[800px]/cal:col-span-full @min-[1160px]/cal:col-[2/-1] @min-[1160px]/cal:row-span-2 @min-[1160px]/cal:min-h-[calc(100dvh-14rem)]">
+          <div className="flex min-h-[min(24rem,60dvh)] flex-col justify-center @min-[800px]/cal:col-[2/-1] @min-[800px]/cal:row-span-3 @min-[800px]/cal:min-h-[calc(100dvh-14rem)]">
             <EmptyState
               variant="bare"
               headingLevel="h3"
@@ -367,11 +363,17 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
           </div>
         ) : (
           <>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 @min-[800px]/cal:col-span-full @min-[1160px]/cal:col-[2/-1]">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 @min-[800px]/cal:col-[2/-1]">
               <h3 className="text-sm font-semibold">
                 {dayText(now.day)}
-                <span className="ml-2 font-normal text-muted-foreground tabular-nums">{dayCount}</span>
+                <span className="ml-2 font-normal text-muted-foreground tabular-nums">{now.day === NO_DATE ? itemCount(now.all.length) : dayWords(now.all, new Date())}</span>
               </h3>
+              {now.day !== NO_DATE && planner.onNewPost && newPostTime(now.day, new Date(), zone) !== null && (
+                <Button size="sm" variant="ghost" className="-ml-3" onClick={() => planner.onNewPost!(now.day!)}>
+                  <CalendarPlus aria-hidden />
+                  Add a post
+                </Button>
+              )}
               {/* At the left, where the review panel over the calendar leaves it in reach. */}
               {reviewNext}
               {now.tabs.length > 0 && (
@@ -386,7 +388,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
                 />
               )}
             </div>
-            <div className="flex min-w-0 flex-col gap-2 @min-[800px]/cal:sticky @min-[800px]/cal:top-0 @min-[800px]/cal:row-span-2 @min-[1160px]/cal:row-span-1">
+            <div className="flex min-w-0 flex-col gap-2 @min-[800px]/cal:sticky @min-[800px]/cal:top-0 @min-[800px]/cal:col-start-2">
               {/* Narrow: the queue folds behind its place in it. */}
               <div className="flex items-center justify-between gap-2 @min-[800px]/cal:hidden">
                 <Button size="sm" variant="outline" aria-expanded={queueOpen} aria-controls={queueId} onClick={() => setQueueOpen((o) => !o)}>
