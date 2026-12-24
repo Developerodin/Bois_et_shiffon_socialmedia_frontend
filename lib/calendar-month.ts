@@ -1,4 +1,4 @@
-import { dayStart, formatter, instantOf, wallIn, zoneDay } from "@/lib/zoned-time";
+import { addDays, dayStart, formatter, instantOf, wallIn, zoneDay } from "@/lib/zoned-time";
 
 /** A grid date (a local Date made by monthGrid) as YYYY-MM-DD: the calendar's day key. A post's instant goes through zoneDay. */
 export const dayKey = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -203,3 +203,9 @@ export function newPostTime(day: string, now: Date, zone: string): string | null
   }
   return null;
 }
+
+/** The first day a post can still go on: today, or tomorrow once today has no whole hour left. */
+export const nextFreeDay = (now: Date, zone: string): string => {
+  const today = zoneDay(now, zone);
+  return newPostTime(today, now, zone) ? today : addDays(today, 1);
+};

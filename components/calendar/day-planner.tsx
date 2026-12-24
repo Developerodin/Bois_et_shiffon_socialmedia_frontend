@@ -24,7 +24,7 @@ import { AlsoOnChannel, canCopy } from "@/components/workspace/post-editor/also-
 import { PostThumb } from "@/components/workspace/post-thumb";
 import { useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
-import { itemCount, newPostTime, shortTime } from "@/lib/calendar-month";
+import { itemCount, newPostTime, nextFreeDay, shortTime } from "@/lib/calendar-month";
 import { NO_DATE, PREVIEW_DAY } from "@/lib/calendar-preview";
 import { asideText, channelPlans, comingPosts, coversDay, draftsToDate, goneBy, isMissed, openCut, plannedPosts, platformsOf, postsToCopy, undatedCut } from "@/lib/day-planner";
 import { writeIdeasFilter, type IdeasFilter } from "@/lib/ideas-filter";
@@ -540,7 +540,7 @@ function Gone({ posts, now, base, perms, zone, onOpen, hold }: { posts: readonly
               <Row
                 key={p.id} picture={postPicture(p)} icon={FileText} title={<OpenTitle item={p} onOpen={onOpen} />} why={p.publishError ?? p.latest?.body?.caption}
                 meta={<>{missed && <span className="font-medium text-destructive">Missed</span>}<PostMeta item={p} when={`${shortDay(p.scheduledFor!, zone)}, ${shortTime(p.scheduledFor!, zone)}`} /></>}
-                action={missed && !postDateRefusal(p.status, new Set(perms)) && <ChangeDateButton base={base} item={p} perms={perms} text="" onOpenChange={hold} onSaved={() => (moved.current = p.id)} trigger={<Button size="sm" variant="outline" aria-label={`Move to a new date: ${p.title}`}>New date</Button>} />}
+                action={missed && !postDateRefusal(p.status, new Set(perms)) && <ChangeDateButton base={base} item={p} perms={perms} text="" day={nextFreeDay(now, zone)} onOpenChange={hold} onSaved={() => (moved.current = p.id)} trigger={<Button size="sm" variant="outline" aria-label={`Move to a new date: ${p.title}`}>New date</Button>} />}
               />
             );
           })}

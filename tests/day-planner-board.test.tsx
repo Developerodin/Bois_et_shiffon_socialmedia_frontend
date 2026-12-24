@@ -149,3 +149,15 @@ it("gives focus back to a channel's Plan after the window it opened, set to that
   await settle();
   expect(document.activeElement).toBe(button);
 });
+
+it.each(["still being read", "failed"])("with a product filter whose own list is %s, another product's drafts are not shown as its", async (how) => {
+  const usual = m.request.getMockImplementation()!;
+  const [mine, other] = [{ ...post("mine", null), productIds: ["p1"] }, { ...post("other", null), productIds: ["p2"] }];
+  m.request.mockImplementation(async (u: string) => {
+    if (/content\?product=/.test(u)) return how === "failed" ? Promise.reject(new Error("down")) : new Promise(() => {});
+    return /\/content$/.test(u) ? { items: [mine, other] } : usual(u);
+  });
+  await open("?day=2026-12-17&cf_product=p1");
+  expect(planner().getByRole("button", { name: "Set date: Post mine" })).toBeTruthy();
+  expect(planner().queryByRole("button", { name: "Set date: Post other" })).toBeNull();
+});

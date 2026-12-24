@@ -25,7 +25,7 @@ import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import { activeFilterCount, type CalendarFilter } from "@/lib/calendar-filter";
 import { asideText, dayWords, isMissed, isPlanned, undatedCut } from "@/lib/day-planner";
-import { itemCount, newPostTime, shortTime } from "@/lib/calendar-month";
+import { itemCount, newPostTime, nextFreeDay, shortTime } from "@/lib/calendar-month";
 import { afterTab, alsoOnPosts, dayTabs, EMPTY_SELECTION, monthDays, monthOrder, nextWaiting, NO_DATE, openingDay, PREVIEW_DAY, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { isStoryChannel, postCardDetails } from "@/lib/post-card";
@@ -43,7 +43,6 @@ const undatedCount = (posts: readonly ContentItem[]) => {
   const channels = dayTabs(counted).length;
   return [counted.length ? `${itemCount(counted.length)} on ${channels} ${channels === 1 ? "channel" : "channels"}` : "", asideText(posts)].filter(Boolean).join(", ");
 };
-const noHold = () => {};
 const NO_PLANNER: PlannerActions = { perms: [], conns: "hidden" };
 const NO_ITEMS: readonly ContentItem[] = [];
 
@@ -134,7 +133,9 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
   const planning = openId !== null && now.day === NO_DATE && !now.elsewhere && !picky && sel.day !== null && days.includes(sel.day) && !plannedOn(sel.day).length ? sel.day : null;
   // The day whose planner has a window with choices open: a post that lands on it meanwhile doesn't take the window away.
   const [held, setHeld] = useState<string | null>(null);
-  const planDay = now.day && now.day !== NO_DATE && !picky && (openId === null || now.elsewhere) && (!plannedOn(now.day).length || held === now.day) ? now.day : null;
+  // The same for the workspace under today's posts: it stays as it is, also once the last of them is gone or the hour is over.
+  const [moreHeld, setMoreHeld] = useState<string | null>(null);
+  const planDay = now.day && moreHeld !== now.day && now.day !== NO_DATE && !picky && (openId === null || now.elsewhere) && (!plannedOn(now.day).length || held === now.day) ? now.day : null;
   // Keep what shows as the choice, so a post that leaves the queue later hands over to its neighbour. An emptied day
   // keeps its last post: clearing the filters brings it back. Adjusted while rendering, as useJob does with its URL.
   // Not while the month changes: the posts are still the old month's then, and one on its edge would become the choice.
@@ -289,7 +290,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
         </Button>
       )}
       {isMissed(item, new Date()) && !postDateRefusal(item.status, new Set(planner.perms)) && (
-        <ChangeDateButton base={base} item={item} perms={planner.perms} text="" trigger={<Button size="sm" variant="outline"><CalendarClock aria-hidden />New date</Button>} />
+        <ChangeDateButton base={base} item={item} perms={planner.perms} text="" day={nextFreeDay(new Date(), zone)} trigger={<Button size="sm" variant="outline"><CalendarClock aria-hidden />New date</Button>} />
       )}
     </>
   );
@@ -301,8 +302,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
     </Button>
   );
   // Today keeps its posts in view and has the rest of the workspace under them, while anything can still go on it.
-  // Ceiling: if its last post goes while a window is open there, the workspace takes the whole day and that window closes.
-  const moreToday = !!planner.onNewPost && openId === null && !planDay && !picky && now.day === today && plannedOn(today).length > 0 && newPostTime(today, new Date(), zone) !== null;
+  const moreToday = !!planner.onNewPost && openId === null && !planDay && !picky && !!now.day && (moreHeld === now.day || (now.day === today && plannedOn(today).length > 0 && newPostTime(today, new Date(), zone) !== null));
   const moreBox = useRef<HTMLDivElement>(null);
   const announced = (
     <span aria-live="polite" className="tabular-nums">
@@ -372,7 +372,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
               icon={CalendarPlus}
               className="items-center text-center [&>div]:justify-center"
               title={now.day && now.day !== NO_DATE ? `No posts on ${dayText(now.day)}` : "No posts"}
-              description={<span role="status">{hidden ? "No posts match these filters" : "No posts without a date"}</span>}
+              description={<span role="status">{hidden ? "No posts match these filters" : now.day === NO_DATE || !now.day ? "No posts without a date" : "Nothing is planned on this day any more"}</span>}
               action={<>{hidden ? <Button size="sm" variant="secondary" onClick={onClearFilters}>Clear filters</Button> : newPost}{reviewNext}</>}
             />
           </div>
@@ -463,7 +463,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
       </div>
       {moreToday && (
         <div className="border-t border-border p-4 @max-[640px]/cal:p-2 @max-[640px]/cal:pt-4">
-          <DayPlanner after base={base} day={today} today={today} zones={zones} channel={filter.channel} items={data?.items ?? NO_ITEMS} cutFrom={cutFrom} aside={NO_ITEMS} list={list} actions={planner} onClearFilters={onClearFilters} onOpen={onOpen} onPickDay={pickDay} onHold={noHold} onLeave={leftPlanner} boxRef={moreBox} />
+          <DayPlanner after base={base} day={now.day!} today={today} zones={zones} channel={filter.channel} items={data?.items ?? NO_ITEMS} cutFrom={cutFrom} aside={NO_ITEMS} list={list} actions={planner} onClearFilters={onClearFilters} onOpen={onOpen} onPickDay={pickDay} onHold={setMoreHeld} onLeave={leftPlanner} boxRef={moreBox} />
         </div>
       )}
     </LoadGate>

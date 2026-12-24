@@ -278,12 +278,15 @@ describe("a day that is over", () => {
     expect(rows).toEqual([expect.stringMatching(/^Post out.*Published/), expect.stringMatching(/^Post late.*Missed/)]);
     fireEvent.click(inside().getByRole("button", { name: "Move to a new date: Post late" }));
     await settle();
+    // Not on the time that has passed: today's next whole hour in reach.
+    expect((within(screen.getByRole("dialog")).getByLabelText("Date") as HTMLInputElement).value).toBe("2026-12-15");
+    expect((within(screen.getByRole("dialog")).getByLabelText(/^Time/) as HTMLInputElement).value).toBe("10:00");
     fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Date"), { target: { value: "2026-12-20" } });
     month = async () => ({ items: POSTS });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
     await settle();
     expect(document.activeElement).toBe(inside().getByRole("heading", { name: "Published and missed lately" }));
-    expect(m.request.mock.calls.some((c) => c[0] === `/p${base}/content/late` && String((c[1] as RequestInit | undefined)?.body).includes("2026-12-20T07:00"))).toBe(true);
+    expect(m.request.mock.calls.some((c) => c[0] === `/p${base}/content/late` && String((c[1] as RequestInit | undefined)?.body).includes("2026-12-20T10:00"))).toBe(true);
   });
   it("with posts says what became of them, and offers the missed one a new date but no new post", async () => {
     month = async () => ({ items: [LATE] });
@@ -308,6 +311,24 @@ describe("today with posts", () => {
     expect(document.activeElement).toBe(planner());
     await pick(16);
     expect(planner()).toBeNull();
+  });
+});
+
+describe("text typed under More for today", () => {
+  const NOW = post("now", "2026-12-15T23:30:00.000Z");
+  it.each(["the hour runs out", "the day's last post goes"])("stays when %s", async (why) => {
+    month = async () => ({ items: [...POSTS, NOW] });
+    if (why === "the hour runs out") vi.setSystemTime(new Date("2026-12-15T22:59:30Z"));
+    render(view({ link: { day: "2026-12-15", show: null, own: false } }));
+    await settle();
+    fireEvent.click(inside().getByRole("button", { name: "Copy to another channel: Post out" }));
+    await settle();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Threads" }));
+    const text = () => within(screen.getByRole("dialog")).getAllByRole("textbox")[0] as HTMLTextAreaElement;
+    fireEvent.change(text(), { target: { value: "My own words" } });
+    month = async () => ({ items: why === "the hour runs out" ? [...POSTS, { ...NOW, title: "Read again" }] : POSTS });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(text().value).toBe("My own words");
   });
 });
 
