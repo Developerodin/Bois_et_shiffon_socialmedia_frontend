@@ -96,7 +96,8 @@ export const EMPTY_SELECTION: PreviewSelection = { day: null, tab: null, id: nul
 /**
  * What shows, from what was chosen and the posts as they are now. While the review panel has a post open (`openId`) that
  * post is the selected one, its day and channel with it, so nobody approves one post while looking at another; a post
- * this list doesn't hold (another month, no date, filtered out) selects nothing (`elsewhere`).
+ * this list doesn't hold (another month, no date, filtered out) selects nothing (`elsewhere`). A month without posts
+ * shows today, else its 1st.
  */
 export function resolvePreview<T extends Post>({ sel, byDay, days, today, openId, withTabs }: {
   sel: PreviewSelection;
@@ -110,7 +111,7 @@ export function resolvePreview<T extends Post>({ sel, byDay, days, today, openId
   const postsOf = (d: string) => byDay.get(d) ?? [];
   const openDay = openId === null ? undefined : [...days, NO_DATE].find((d) => postsOf(d).some((p) => p.id === openId));
   const chosen = sel.day !== null && (sel.day === NO_DATE || days.includes(sel.day)) ? sel.day : null;
-  const day = openDay ?? chosen ?? firstDay(days, (d) => postsOf(d).length > 0, today);
+  const day = openDay ?? chosen ?? firstDay(days, (d) => postsOf(d).length > 0, today) ?? (days.includes(today) ? today : (days[0] ?? null));
   const all = day ? queueOrder(postsOf(day)) : [];
   const present = withTabs ? dayTabs(all) : [];
   const tabs = present.length > 1 ? present : [];

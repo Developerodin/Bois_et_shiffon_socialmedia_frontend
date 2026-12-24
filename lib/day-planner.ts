@@ -1,0 +1,60 @@
+import { onChannel } from "@/lib/calendar-filter";
+import { CHANNEL_PROVIDER } from "@/lib/social-channels";
+import { addDays, zoneDay } from "@/lib/zoned-time";
+import { channelsOf, isChannelGroup, PLATFORM_CHANNELS, PLATFORM_KEYS, platformOfChannel, postDateMode, postGroup, STATUS_GROUPS, type PlatformKey } from "@/shared";
+
+/**
+ * The calendar's day planner (components/calendar/day-planner.tsx), its rules: the picked day's week in real counts, the
+ * posts still to date and the ones to copy. Facts from the posts only: no goal exists in the data, so none is measured.
+ */
+
+type Post = { id: string; channel: string; status: string; scheduledFor: string | null; brief?: unknown };
+
+/** The week of `day` (YYYY-MM-DD), Monday to Sunday, as the calendar's grid draws it. */
+export function weekOf(day: string): string[] {
+  const monday = addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, n) => addDays(monday, n));
+}
+
+/** The posts that count as planned: with a date, neither rejected nor cancelled, on the calendar's channel filter. */
+export const plannedPosts = <T extends Post>(posts: readonly T[], channel?: string): T[] =>
+  posts.filter((p) => p.scheduledFor && p.status !== "REJECTED" && p.status !== "CANCELLED" && (!channel || onChannel({ channel: p.channel, brief: p.brief }, channel)));
+
+const isOut = (p: Post) => (STATUS_GROUPS.published as readonly string[]).includes(p.status);
+
+/** A week's days with how many of `posts` each has (in `zone`, the business's), the total and how many are published. */
+export function weekPlan<T extends Post>(posts: readonly T[], week: readonly string[], zone: string) {
+  const inWeek = posts.filter((p) => p.scheduledFor && week.includes(zoneDay(new Date(p.scheduledFor), zone)));
+  const days = week.map((day) => ({ day, count: inWeek.filter((p) => zoneDay(new Date(p.scheduledFor!), zone) === day).length }));
+  return { posts: inWeek, days, total: inWeek.length, onDays: days.filter((d) => d.count > 0).length, published: inWeek.filter(isOut).length };
+}
+
+/** The platforms a channel filter covers; all of them without one. */
+export const platformsOf = (channel?: string): PlatformKey[] => {
+  const on = channel ? channelsOf(channel).map(platformOfChannel) : PLATFORM_KEYS;
+  return PLATFORM_KEYS.filter((k) => on.includes(k));
+};
+/** A platform's calendar filter value (its group, else its one channel) and the connection it publishes through. */
+export const platformFilter = (k: PlatformKey): string => (isChannelGroup(k) ? k : PLATFORM_CHANNELS[k][0]);
+export const platformProvider = (k: PlatformKey) => CHANNEL_PROVIDER[PLATFORM_CHANNELS[k][0]] ?? null;
+
+/** Furthest along first; a status not listed goes last. */
+const NEAREST = ["APPROVED", "AWAITING_APPROVAL", "DRAFT_REVIEW", "BRIEF_READY", "PLANNED"];
+const place = (p: Post) => (NEAREST.indexOf(p.status) + NEAREST.length + 1) % (NEAREST.length + 1);
+
+/** The posts without a date that can still get one, the ones nearest to going out first. */
+export const draftsToDate = <T extends Post>(posts: readonly T[], channel?: string): T[] =>
+  posts
+    .filter((p) => !p.scheduledFor && postDateMode(p.status) === "free" && (!channel || onChannel({ channel: p.channel, brief: p.brief }, channel)))
+    .sort((a, b) => place(a) - place(b));
+
+/** Posts to copy to another channel, at most `n`: the ones already out first, newest first; posts made together once. */
+export function postsToCopy<T extends Post>(posts: readonly T[], can: (p: T) => boolean, channel?: string, n = 4): T[] {
+  const at = (p: T) => (p.scheduledFor ? Date.parse(p.scheduledFor) : 0);
+  const seen = new Set<string>();
+  return posts
+    .filter((p) => can(p) && (!channel || onChannel({ channel: p.channel, brief: p.brief }, channel)))
+    .sort((a, b) => Number(isOut(b)) - Number(isOut(a)) || at(b) - at(a))
+    .filter((p) => !seen.has(postGroup(p)) && !!seen.add(postGroup(p)))
+    .slice(0, n);
+}
