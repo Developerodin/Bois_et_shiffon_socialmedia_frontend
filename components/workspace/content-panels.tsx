@@ -28,7 +28,7 @@ import { MakeFacebookReel, MakeFacebookStory } from "@/components/workspace/post
 import { useFacebookReels } from "@/components/workspace/use-facebook-reels";
 import { ChannelCalendarHeader } from "@/components/social/channel-calendar-header";
 import type { Conns } from "@/components/social/channel-connection";
-import { CHANNEL_PROVIDER, PROVIDER_NAME, channelCounts } from "@/lib/social-channels";
+import { CHANNEL_PROVIDER, PROVIDER_NAME, channelCounts, channelStates } from "@/lib/social-channels";
 import { asRelease, ReleasePanel } from "@/components/workspace/release-panel";
 import { AddDateButton, ChangeDateButton, deletable, DeletePostButton, PostDateRow } from "@/components/workspace/post-date-field";
 import { FromIdea } from "@/components/workspace/from-idea";
@@ -646,6 +646,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const served = productQuery ? byProduct.data : null;
   const rows = served ? served.items : data;
   const shown = useMemo(() => (rows ? filterItems(rows, localFilter(filter, served), me, new Date(), zone) : null), [rows, served, filter, me, zone]);
+  // Preview's list, for "Also on" and the day workspace: no filter but the product, tested here until its own list is read (or when that fails).
+  const listed = useMemo(() => (rows && filter.product?.length && !served ? filterItems(rows, { product: filter.product }, me, new Date(), zone) : (rows ?? undefined)), [rows, served, filter.product, me, zone]);
   // The filter's products by name: picked in this visit, else as the server named them (after a reload of the page).
   const [known, setKnown] = useState<ReadonlyMap<string, PickedProduct>>(new Map());
   const [productOpen, setProductOpen] = useState(false);
@@ -757,7 +759,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const campaignPreset = campaigns.find((c) => c.id === filter.campaignId);
   const planWithAgents = (label: string, variant: "secondary" | "outline", labelClassName?: string) => <PlanWithAgents key={filter.channel ?? ""} base={base} perms={perms} filter={filter.channel} conns={connections} label={label} variant={variant} labelClassName={labelClassName} campaign={campaignPreset} />;
   // The same wizard, opened from a day in Month or Preview (any day it can start on), starting on that day.
-  const [dayAgents, setDayAgents] = useState<string | null>(null);
+  const [dayAgents, setDayAgents] = useState<{ day: string; channel?: string } | null>(null);
   // Opened by code, so Radix has no button to give focus back to when they close.
   const dayFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   // Below the calendar (owner, 2026-12-14). In Month it gives its height to the weeks in a window under 800 px tall
@@ -766,7 +768,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // Below the toolbar (never inside Month's sticky one), while the business has no time zone: the prompt to set one (its times are then UTC).
   const zoneNotice = <BrandZoneNotice base={base} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />;
   // The same dialog, opened from an empty day in Month or Preview, set to that day (newPostTime; a day that is over starts undated).
-  const [dayNewPost, setDayNewPost] = useState<{ at: string | null } | null>(null);
+  const [dayNewPost, setDayNewPost] = useState<{ at: string | null; channel?: string } | null>(null);
   // A zone that can't be read isn't guessed: the calendar's days depend on it.
   const monthFill = useHeightWithCardClosed(month);
   if (brand.failed) return <LoadFailed what="the business's time zone" onRetry={brand.retry} className="p-4" />;
@@ -865,13 +867,22 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const set = (patch: Partial<CalendarFilter>) => onFilter(Object.fromEntries(Object.entries({ ...filter, ...patch }).filter(([, v]) => (Array.isArray(v) ? v.length : v))) as CalendarFilter);
   // The channel filter as one pill per network above the calendar (owner, 2026-12-14), not a select in Filters: the same
   // choices, labels and marks (Facebook's posts alone, from an old link, say so beside its pill), one at a time; "All channels" clears it. Scrolls sideways on a narrow panel.
+  // Each pill also says when its channel has no working account, from the same states as Preview's Channels column; nothing
+  // while the connections aren't known, or aren't this person's to see.
+  const channelsNow = connections && typeof connections === "object" ? channelStates(PILL_CHANNELS, connections) : null;
+  const pillState = (ch: string) => {
+    const s = channelsNow?.find((c) => c.filter === ch);
+    return !s || s.kind === "connected" ? {} : { note: s.label, dot: s.kind === "manual" ? undefined : s.kind === "reconnect" ? ("warn" as const) : ("off" as const) };
+  };
   const channelPills = (
     <div className={cn("px-4 pt-3 @max-[640px]/cal:px-2", reveal)}>
-      <SegmentedRadios label="Channel" name={channelPillsName} size="sm" scrollable value={filter.channel ?? ""} onChange={(v) => set({ channel: v || undefined })} options={[{ value: "", label: "All channels" }, ...pillChannels(filter.channel).map((ch) => ({ value: ch, label: PILL_LABEL[ch] ?? (ch === "FACEBOOK_POST" ? "Facebook posts" : channelLabel(ch)), icon: channelIcon(ch) }))]} />
+      <SegmentedRadios label="Channel" name={channelPillsName} size="sm" scrollable value={filter.channel ?? ""} onChange={(v) => set({ channel: v || undefined })} options={[{ value: "", label: "All channels" }, ...pillChannels(filter.channel).map((ch) => ({ value: ch, label: PILL_LABEL[ch] ?? (ch === "FACEBOOK_POST" ? "Facebook posts" : channelLabel(ch)), icon: channelIcon(ch), ...pillState(ch) }))]} />
     </div>
   );
   // Clearing the filters keeps the channel: its pills sit apart from them and it isn't in their count.
   const clearFilters = () => onFilter(filter.channel ? { channel: filter.channel } : {});
+  // One product goes along into the agents' window from a day; with several, none is chosen for the person.
+  const productPreset = pickedProducts.length === 1 ? pickedProducts[0] : undefined;
   const productText = !pickedProducts.length ? "Any product" : pickedProducts.length === 1 ? `Product: ${productName(pickedProducts[0].title)}` : `${pickedProducts.length} products`;
   // The products' picker in a dialog of its own: opened from the Filters popover too, which closes on a press outside it.
   const productDialog = (
@@ -976,9 +987,10 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
           {/* A channel's calendar exports that channel (or group) only, and its file says which. */}
           {canExport && <ExportCsvButton url={`${base}/content/export${filter.channel ? `?channel=${encodeURIComponent(filter.channel)}` : ""}`} filename={`calendar-${filter.channel ? `${channelSlug(filter.channel)}-` : ""}${zoneDay(new Date(), zone)}.csv`} labelClassName="@max-[1100px]/cal:sr-only" />}
           {/* Icon only on a narrow panel, as Export, so the row's buttons keep to one line. */}
-          {planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}
+          {/* Each steps aside while Preview's day workspace shows its own under the date (day-planner.tsx, data-own). */}
+          <span className="contents group-has-[[data-own=agents]]/cal:hidden">{planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}</span>
           {/* Icon only too on a 320 px phone, where its label put the row past the card's edge. */}
-          {newPostButton("@max-[310px]/cal:sr-only")}
+          <span className="contents group-has-[[data-own=new]]/cal:hidden">{newPostButton("@max-[310px]/cal:sr-only")}</span>
         </span>
       </div>
       {!byMonth && (
@@ -994,18 +1006,19 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     </div>
   );
   const undated = shown.filter((i) => !i.scheduledFor);
-  const newPostOn = canCreate ? (d: string) => {
+  // `channel`: one channel's own Plan in Preview, instead of the filter.
+  const newPostOn = canCreate ? (d: string, channel?: string) => {
     dayFocus.current = rememberFocus(PREVIEW_DAY);
-    setDayNewPost({ at: newPostTime(d, new Date(), zone) });
+    setDayNewPost({ at: newPostTime(d, new Date(), zone), channel });
   } : undefined;
-  const agentsOn = perms.includes("agents.run") ? (d: string) => {
+  const agentsOn = perms.includes("agents.run") ? (d: string, channel?: string) => {
     dayFocus.current = rememberFocus(PREVIEW_DAY);
-    setDayAgents(d);
+    setDayAgents({ day: d, channel });
   } : undefined;
   const dayDialogs = (
     <>
-      <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => { if (o) return; setDayAgents(null); dayFocus.current?.(); }} />
-      <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => { if (o) return; setDayNewPost(null); dayFocus.current?.(); }} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} facebookReels={facebookReels} />
+      <PlanWithAgents base={base} perms={perms} filter={dayAgents?.channel ?? filter.channel} conns={connections} campaign={campaignPreset} product={productPreset} date={dayAgents?.day} open={!!dayAgents} onOpenChange={(o) => { if (o) return; setDayAgents(null); dayFocus.current?.(); }} />
+      <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => { if (o) return; setDayNewPost(null); dayFocus.current?.(); }} at={dayNewPost?.at ?? undefined} atZone={zone} filter={dayNewPost?.channel ?? filter.channel} reelsOn={reelsOn} facebookReels={facebookReels} />
     </>
   );
   if (view === "month") {
@@ -1042,13 +1055,13 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   }
   if (view === "preview") {
     return (
-      <div className="@container/cal">
+      <div className="group/cal @container/cal">
         {/* A box as Month has, here and in the list: the toolbar then stays the same one, and its view pill glides. */}
         <div>
         {filters}
         {zoneNotice}
         {channelPills}
-        <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} undated={undated} list={rows ?? undefined} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={canCreate && newPost} todayPress={todayPress} canApprove={perms.includes("content.approve")} link={link} onShown={nameShown} onClose={onClose} onOtherMonth={showDay} planner={{ perms, conns: connections, onNewPost: newPostOn, onAgents: agentsOn, onOpenIdeas: onDayIdeas, onRetryConns: onRetryConnections }} />
+        <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} undated={undated} list={listed} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={canCreate && newPost} todayPress={todayPress} canApprove={perms.includes("content.approve")} link={link} onShown={nameShown} onClose={onClose} onOtherMonth={showDay} planner={{ perms, conns: connections, channels: channelsNow, product: productPreset, onNewPost: newPostOn, onAgents: agentsOn, onOpenIdeas: onDayIdeas, onRetryConns: onRetryConnections }} />
         </div>
         {strip}
         {/* Room to scroll the last row's button out from under the floating chat button. */}

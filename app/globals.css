@@ -64,6 +64,9 @@
   /* The "info" status hue (awaiting approval, scheduled) where a status is a small marker (a dot or a card's edge) rather
      than a tinted pill, and the text of its tinted pill: a muted slate blue, so status marks don't read as the brand purple. */
   --status-info: #4f5f76;
+  /* The purple of Wave's mark in the sidebar (public/agents/wave.svg), in the calendar's Preview only (owner 2026-12-24): the
+     picked day's marker, the icon of the agents' action and the mark of a shortlisted idea. 5.5:1 on the card. Buttons stay ink. */
+  --wave: #4a50f9;
   --ring: #1c1917;
   /* The preview canvas a platform post stands on: the page's own grey, so the white post stands out (owner 2026-12-15). */
   --surface-canvas: var(--background);
@@ -123,6 +126,7 @@
   --color-success-ink: var(--success-ink);
   --color-warning-ink: var(--warning-ink);
   --color-status-info: var(--status-info);
+  --color-wave: var(--wave);
   --color-ring: var(--ring);
   --color-overlay: var(--overlay);
   --color-terminal: var(--terminal);
