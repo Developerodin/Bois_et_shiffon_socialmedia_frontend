@@ -110,12 +110,13 @@ const BY_CHANNEL: Record<ChannelFamily, Suggestion[]> = {
   ],
 };
 
-/** The family a calendar channel filter (a group or one channel) belongs to: each Instagram format is Instagram; unknown → null. */
+/** The family a calendar channel filter (a group or one channel) belongs to: each Instagram format is Instagram, each Facebook format Facebook; unknown → null. */
 export function channelFamily(channel: string | null | undefined): ChannelFamily | null {
   if (!channel) return null;
   if (channel === "meta") return "meta";
   if (channel === "instagram" || channel.startsWith("INSTAGRAM_")) return "instagram";
-  const one: Record<string, ChannelFamily> = { FACEBOOK_POST: "facebook", PINTEREST_PIN: "pinterest", LINKEDIN_POST: "linkedin", X_POST: "x", THREADS_POST: "threads", YOUTUBE_VIDEO: "youtube" };
+  if (channel === "facebook" || channel.startsWith("FACEBOOK_")) return "facebook";
+  const one: Record<string, ChannelFamily> = { PINTEREST_PIN: "pinterest", LINKEDIN_POST: "linkedin", X_POST: "x", THREADS_POST: "threads", YOUTUBE_VIDEO: "youtube" };
   return Object.hasOwn(one, channel) ? one[channel] : null;
 }
 

@@ -103,7 +103,7 @@ export const CHANNELS: readonly Channel[] = [
     id: "facebook",
     label: "Facebook Page",
     provider: "META",
-    calendar: calendarHref({ channel: "FACEBOOK_POST" }),
+    calendar: calendarHref({ channel: "facebook" }),
     source: "Meta",
     tiles: [
       { key: "views", label: "Media views", hint: "Times your posts' media was shown" },

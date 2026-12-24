@@ -37,6 +37,8 @@ export type ChannelSummary = { channel: string; awaiting: number; next: NextPost
  */
 export const CHANNEL_PROVIDER: Readonly<Record<string, Provider | null>> = {
   FACEBOOK_POST: "META",
+  FACEBOOK_REEL: "META",
+  FACEBOOK_STORY: "META",
   INSTAGRAM_POST: "INSTAGRAM",
   INSTAGRAM_CAROUSEL: "INSTAGRAM",
   INSTAGRAM_REEL: "INSTAGRAM",
@@ -86,8 +88,8 @@ export const SOCIAL_ROWS = [
 ] as const satisfies readonly { key: string; label: string; blurb: string; filter: string }[];
 export type SocialRow = (typeof SOCIAL_ROWS)[number];
 
-/** A channel filter's short name for a heading: a row's name ("Meta", "Instagram"), else the channel's label. */
-export const channelName = (filter: string): string => SOCIAL_ROWS.find((r) => r.filter === filter)?.label ?? channelLabel(filter);
+/** A channel filter's short name for a heading: a row's name ("Meta", "Instagram"), "Facebook" for its group (no row of its own), else the channel's label. */
+export const channelName = (filter: string): string => SOCIAL_ROWS.find((r) => r.filter === filter)?.label ?? channelLabel(filter === "facebook" ? "FACEBOOK_POST" : filter);
 
 /** A row's future posts that can't go out because its channel isn't connected, summed over its channels (owner answer 6). */
 export function rowDisconnected(summary: readonly ChannelSummary[], filter: string): number {

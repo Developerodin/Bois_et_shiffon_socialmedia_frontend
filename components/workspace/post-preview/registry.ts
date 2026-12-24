@@ -26,6 +26,8 @@ export const PREVIEWS: Record<SpecChannel, PreviewEntry> = {
   INSTAGRAM_REEL: { mock: InstagramReel, platform: "Instagram", format: "Reel", vertical: true },
   INSTAGRAM_STORY: { mock: InstagramStory, platform: "Instagram", format: "Story", vertical: true },
   FACEBOOK_POST: { mock: FacebookPost, platform: "Facebook", format: "Page post" },
+  FACEBOOK_REEL: { mock: InstagramReel, platform: "Facebook", format: "Reel", vertical: true },
+  FACEBOOK_STORY: { mock: InstagramStory, platform: "Facebook", format: "Story", vertical: true },
   PINTEREST_PIN: { mock: PinterestPin, platform: "Pinterest", format: "Pin" },
   THREADS_POST: { mock: ThreadsPost, platform: "Threads", format: "Post" },
   LINKEDIN_POST: { mock: LinkedInPost, platform: "LinkedIn", format: "Company post" },

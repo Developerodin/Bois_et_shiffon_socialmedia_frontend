@@ -16,7 +16,7 @@ export const singleRunBody = (agentKey: string): string | undefined => (agentKey
  */
 export const PLAN_CHANNELS = [
   { key: "instagram", label: "Instagram", filter: "instagram", channels: ["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", "INSTAGRAM_STORY"], byHand: false },
-  { key: "facebook", label: "Facebook", filter: "FACEBOOK_POST", channels: ["FACEBOOK_POST"], byHand: false },
+  { key: "facebook", label: "Facebook", filter: "facebook", channels: ["FACEBOOK_POST"], byHand: false },
   { key: "pinterest", label: "Pinterest", filter: "PINTEREST_PIN", channels: ["PINTEREST_PIN"], byHand: false },
   { key: "threads", label: "Threads", filter: "THREADS_POST", channels: ["THREADS_POST"], byHand: false },
   { key: "linkedin", label: "LinkedIn", filter: "LINKEDIN_POST", channels: ["LINKEDIN_POST"], byHand: true },
