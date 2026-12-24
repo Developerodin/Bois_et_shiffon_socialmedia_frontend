@@ -98,7 +98,8 @@ export function MakeFacebookReel({ url, item, waits = false, marked, alsoOn = []
     if (made) link.current?.focus();
   }, [made]);
   if (!made && !marked && alsoOn.some((p) => tickOfChannel(p.channel) === "facebook")) return null;
-  const stop = copyStop(item) ?? (waits ? SAVE_FIRST : null);
+  const carried = item.status === "AWAITING_APPROVAL" && (item.latest?.body as { videoCarried?: boolean } | undefined)?.videoCarried;
+  const stop = copyStop(item) ?? (carried ? "Approve this post first: its video is from an earlier draft." : waits ? SAVE_FIRST : null);
   const dated = !!item.scheduledFor && Date.parse(item.scheduledFor) > Date.now();
 
   async function make() {
