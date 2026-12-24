@@ -8,6 +8,7 @@ import { postPreviewHref } from "@/components/workspace/post-editor/editor-acces
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Compass, ExternalLink, Eye, LayoutList, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, Upload, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
+import { getUnsaved } from "@/components/context/unsaved";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
 import { rememberFocus } from "@/components/settings/return-focus";
 import { ListSkeleton } from "@/components/settings/shared";
@@ -594,8 +595,14 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const trackLink = params.get("view") === "track" && trackOn;
   // `day` (and `show`) in the address: Preview on that day and post, whatever this browser keeps. Preview names there
   // what it shows, so a refresh, Back or a shared link returns to it.
-  const day = previewOn ? parseDay(params.get("day")) : null;
-  const show = day && parseShow(params.get("show"));
+  const dayNamed = previewOn ? parseDay(params.get("day")) : null;
+  const showNamed = dayNamed && parseShow(params.get("show"));
+  // Back or Forward to another post while something typed is unsaved: the question is asked first (useGuardedPeekParam),
+  // and until it is answered nothing here moves, or what was typed would go with the day it is on.
+  const [lastNamed, setLastNamed] = useState({ day: dayNamed, show: showNamed });
+  const asking = params.get("post") !== (selectedId ?? null) && getUnsaved().entries.length > 0;
+  if (!asking && (lastNamed.day !== dayNamed || lastNamed.show !== showNamed)) setLastNamed({ day: dayNamed, show: showNamed });
+  const { day, show } = asking ? lastNamed : { day: dayNamed, show: showNamed };
   // Track doesn't read the calendar's filters, so a link that carries one ("Review approvals") opens List over a kept
   // Track. For the visit, as ?at= does: clearing the filter later doesn't jump back to Track.
   const filtered = storedView === "track" && !!filterToSearch(filter);
@@ -1044,6 +1051,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
         <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} undated={undated} list={rows ?? undefined} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={canCreate && newPost} todayPress={todayPress} canApprove={perms.includes("content.approve")} link={link} onShown={nameShown} onClose={onClose} onOtherMonth={showDay} planner={{ perms, conns: connections, onNewPost: newPostOn, onAgents: agentsOn, onOpenIdeas: onDayIdeas, onRetryConns: onRetryConnections }} />
         </div>
         {strip}
+        {/* Room to scroll the last row's button out from under the floating chat button. */}
+        <div aria-hidden className="h-16 @min-[800px]/cal:hidden" />
         {dayDialogs}
       </div>
     );

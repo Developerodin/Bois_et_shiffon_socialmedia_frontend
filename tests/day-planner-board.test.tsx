@@ -25,7 +25,8 @@ import { CalendarBoard } from "@/components/workspace/calendar-board";
 import "@/components/calendar/preview-view";
 
 const post = (id: string, scheduledFor: string | null) => ({ id, title: `Post ${id}`, channel: "X_POST", status: "AWAITING_APPROVAL", scheduledFor, pillar: null, brief: null, opportunity: null, publishIssue: null, publishError: null, latest: null });
-const POSTS = [post("a", "2026-12-16T08:00:00.000Z"), post("u", null)];
+const OUT = { ...post("out", "2026-12-14T09:00:00.000Z"), status: "PUBLISHED", latest: { version: 1, packageHash: "h", body: { caption: "Oak", hashtags: [] }, byPerson: false, check: null, review: null } };
+const POSTS = [OUT, post("a", "2026-12-16T08:00:00.000Z"), post("u", null)];
 const IDEA = { id: "i1", title: "Idea i1", angle: "", channels: ["X_POST"], status: "SHORTLISTED", postIds: [], evidence: [], sources: [] };
 const START = { idea: { id: "i1", title: "Idea i1", angle: "" }, timeZone: "UTC", posts: [], channels: [{ channel: "X_POST", suggested: true, accounts: [{ connectionId: "x", name: "@oak" }], next: "2026-12-29T10:00:00.000Z" }] };
 const real = { replace: window.history.replaceState.bind(window.history), push: window.history.pushState.bind(window.history) };
@@ -112,4 +113,25 @@ it("reads the channels again after a failure", async () => {
   await settle();
   expect(m.connections).toHaveBeenCalledTimes(2);
   expect(planner().getByText("No channel is connected yet.")).toBeTruthy();
+});
+
+it("Back with text typed in Add channel asks first; staying keeps the text, the day and the address", async () => {
+  const ask = vi.fn(() => false);
+  vi.stubGlobal("confirm", ask);
+  await open("?day=2026-12-16&show=a&post=a");
+  fireEvent.click(within(screen.getByRole("listbox", { name: "Days" })).getAllByRole("option")[16]!);
+  await settle();
+  fireEvent.click(planner().getByRole("button", { name: "Copy to another channel: Post out" }));
+  await settle();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Threads" }));
+  const text = () => within(screen.getByRole("dialog", { name: "Add Threads" })).getAllByRole("textbox")[0] as HTMLTextAreaElement;
+  fireEvent.change(text(), { target: { value: "My own words" } });
+  await go("?day=2026-12-16&show=a&post=a");
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(text().value).toBe("My own words");
+  expect(window.location.search).toBe("?day=2026-12-17");
+  ask.mockReturnValue(true);
+  await go("?day=2026-12-16&show=a&post=a");
+  expect(screen.queryByRole("dialog", { name: "Add Threads" })).toBeNull();
+  expect(new URLSearchParams(window.location.search).get("day")).toBe("2026-12-16");
 });

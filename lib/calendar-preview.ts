@@ -1,5 +1,6 @@
 import { dayKey, monthGrid } from "@/lib/calendar-month";
 import { isAwaiting } from "@/lib/calendar-filter";
+import { isPlanned } from "@/lib/day-planner";
 import { PLATFORM_KEYS, platformOfChannel, postGroup } from "@/shared";
 
 /**
@@ -29,6 +30,10 @@ export function firstDay(days: readonly string[], has: (day: string) => boolean,
   if (!days.includes(today)) return full[0] ?? null;
   return full.find((d) => d >= today) ?? full[full.length - 1] ?? null;
 }
+
+/** The same day by what is planned; only a month without any opens on a day with just rejected or cancelled posts. */
+export const openingDay = (days: readonly string[], postsOf: (day: string) => readonly { status?: string }[], today: string): string | null =>
+  firstDay(days, (d) => postsOf(d).some(isPlanned), today) ?? firstDay(days, (d) => postsOf(d).length > 0, today);
 
 /** A day's posts by time, then title, then id, so the order is the same on every poll. */
 export const queueOrder = <T extends Post>(posts: readonly T[]): T[] =>
@@ -102,7 +107,7 @@ export const EMPTY_SELECTION: PreviewSelection = { day: null, tab: null, id: nul
  * this list doesn't hold (another month, no date, filtered out) selects nothing (`elsewhere`). A month without posts
  * shows today, else its 1st.
  */
-export function resolvePreview<T extends Post>({ sel, byDay, days, today, openId, withTabs }: {
+export function resolvePreview<T extends Post & { status?: string }>({ sel, byDay, days, today, openId, withTabs }: {
   sel: PreviewSelection;
   byDay: ReadonlyMap<string, readonly T[]>;
   days: readonly string[];
@@ -114,7 +119,7 @@ export function resolvePreview<T extends Post>({ sel, byDay, days, today, openId
   const postsOf = (d: string) => byDay.get(d) ?? [];
   const openDay = openId === null ? undefined : [...days, NO_DATE].find((d) => postsOf(d).some((p) => p.id === openId));
   const chosen = sel.day !== null && (sel.day === NO_DATE || days.includes(sel.day)) ? sel.day : null;
-  const day = openDay ?? chosen ?? firstDay(days, (d) => postsOf(d).length > 0, today) ?? (days.includes(today) ? today : (days[0] ?? null));
+  const day = openDay ?? chosen ?? openingDay(days, postsOf, today) ?? (days.includes(today) ? today : (days[0] ?? null));
   const all = day ? queueOrder(postsOf(day)) : [];
   const present = withTabs ? dayTabs(all) : [];
   const tabs = present.length > 1 ? present : [];

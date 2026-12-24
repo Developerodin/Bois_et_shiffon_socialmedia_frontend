@@ -16,7 +16,7 @@ import { AlsoOnChannel, canCopy } from "@/components/workspace/post-editor/also-
 import { useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { fetchShared, JOB_INTERVALS, refetchShared } from "@/components/workspace/use-job";
 import { itemCount, newPostTime } from "@/lib/calendar-month";
-import { asideText, draftsToDate, plannedPosts, platformFilter, platformProvider, platformsOf, postsToCopy, weekOf, weekPlan } from "@/lib/day-planner";
+import { asideText, countOn, draftsToDate, plannedPosts, platformFilter, platformProvider, platformsOf, postsToCopy, undatedCut, weekOf, weekPlan } from "@/lib/day-planner";
 import type { IdeasFilter } from "@/lib/ideas-filter";
 import { PLATFORM_LABEL } from "@/lib/platform-filter";
 import { PREVIEW_DAY } from "@/lib/calendar-preview";
@@ -25,7 +25,7 @@ import { channelName, connectionState } from "@/lib/social-channels";
 import { cn } from "@/lib/utils";
 import { agentsOfferedOn, agentsPlan } from "@/lib/workflow";
 import { formatter, shortDay, zoneDay, type Zones } from "@/lib/zoned-time";
-import { platformOfChannel, POST_TICKS, postDateRefusal, postGroup, tickOfChannel } from "@/shared";
+import { POST_TICKS, postDateRefusal, postGroup, tickOfChannel } from "@/shared";
 
 /** What the calendar gives the planner beside the posts; an action it leaves out (no permission) isn't offered. */
 export type PlannerActions = {
@@ -125,18 +125,17 @@ export function DayPlanner({ base, day, today, zones, channel, items, cutFrom, a
   const on = channel ? channelName(channel) : null;
   const planned = useMemo(() => plannedPosts(items, channel), [items, channel]);
   const week = useMemo(() => weekPlan(planned, weekOf(day), zone), [planned, day, zone]);
-  const landed = week.days.find((d) => d.day === day)?.count ?? 0;
+  const landed = week.byDay.get(day) ?? [];
   const unsure = cutFrom !== null && day >= cutFrom;
-  const elsewhere = channel ? plannedPosts(items).filter((p) => zoneDay(new Date(p.scheduledFor!), zone) === day).length : 0;
+  const elsewhere = useMemo(() => (channel ? plannedPosts(items).filter((p) => zoneDay(new Date(p.scheduledFor!), zone) === day).length : 0), [items, channel, day, zone]);
   const drafts = useMemo(() => draftsToDate(list, channel), [list, channel]);
   const all = useMemo(() => [...new Map([...items, ...list].map((p) => [p.id, p])).values()], [items, list]);
   const canCreate = perms.includes("content.create");
   const copies = useMemo(() => {
     if (!canCreate) return [];
-    const free = (p: ContentItem) => {
-      const taken = all.filter((o) => postGroup(o) === postGroup(p)).map((o) => tickOfChannel(o.channel));
-      return POST_TICKS.some((t) => !taken.includes(t));
-    };
+    const taken = new Map<string, Set<unknown>>();
+    for (const o of all) taken.set(postGroup(o), (taken.get(postGroup(o)) ?? new Set()).add(tickOfChannel(o.channel)));
+    const free = (p: ContentItem) => POST_TICKS.some((t) => !taken.get(postGroup(p))!.has(t));
     return postsToCopy(all, (p) => canCopy(p) && free(p), channel);
   }, [all, canCreate, channel]);
   const ideasOn = useFeatureOn("scout-ideas");
@@ -160,13 +159,10 @@ export function DayPlanner({ base, day, today, zones, channel, items, cutFrom, a
             {inWords(day, { weekday: "long", day: "numeric", month: "long" })}
             {day === today && <StatusBadge quiet tone="muted">Today</StatusBadge>}
           </h3>
-          <p role="status" className="text-sm font-medium">{landed ? `${itemCount(landed)} scheduled` : unsure ? "Not all posts of this month are loaded" : on ? `No ${on} posts scheduled` : "No posts scheduled"}</p>
-          {aside.length > 0 && (
-            <p className={NOTE}>
-              {asideText(aside)}:{" "}
-              {aside.map((p, n) => <span key={p.id}>{n > 0 && ", "}<OpenTitle item={p} onOpen={onOpen} /></span>)}
-            </p>
-          )}
+          <p role="status" className="text-sm font-medium">{landed.length ? `${itemCount(landed.length)} scheduled` : unsure ? "Not all posts of this month are loaded" : on ? `No ${on} posts scheduled` : "No posts scheduled"}</p>
+          {/* Only while something is open here: else the day shows its post instead of this. */}
+          <Titles posts={landed} onOpen={onOpen} />
+          <Titles lead={`${asideText(aside)}: `} posts={aside} onOpen={onOpen} />
           {monthEmpty && cutFrom === null && <p className={NOTE}>Nothing planned this month</p>}
           {on && <p className={NOTE}>Showing {on} only.{elsewhere > 0 && ` ${itemCount(elsewhere)} on other channels this day.`}</p>}
           {over && <p className={NOTE}>{day < today ? "This day is over, so nothing can be scheduled on it." : "Today is almost over, so nothing more can be scheduled on it."} Pick another day to plan.</p>}
@@ -179,12 +175,12 @@ export function DayPlanner({ base, day, today, zones, channel, items, cutFrom, a
         </div>
       </header>
       {/* The week first: in one column it comes right after the actions; from 800 px it is the side column. */}
-      <div className="grid min-w-0 gap-6 @min-[800px]/cal:grid-cols-[minmax(0,1fr)_17.5rem] @min-[800px]/cal:items-start @min-[1160px]/cal:grid-cols-[minmax(0,1fr)_20rem]">
-        <Week day={day} today={today} week={week} channel={channel} conns={conns} cutFrom={cutFrom} onPickDay={onPickDay} onRetryConns={onRetryConns} more={more} className={over ? "@min-[800px]/cal:col-span-full @min-[800px]/cal:max-w-md" : "@min-[800px]/cal:order-last"} />
+      <div className="grid min-w-0 gap-6 @min-[800px]/cal:grid-cols-[minmax(0,1fr)_18.5rem] @min-[800px]/cal:items-start @min-[1160px]/cal:grid-cols-[minmax(0,1fr)_20rem]">
+        <Week day={day} today={today} week={week} channel={channel} conns={conns} cutFrom={cutFrom} onPickDay={onPickDay} onRetryConns={onRetryConns} more={more} wide={over} />
         {!over && (
           <div className="flex min-w-0 flex-col gap-6">
             {ideasOn && <Ideas base={base} day={day} channel={channel} on={on} perms={perms} onOpen={onOpen} hold={hold} />}
-            <Drafts base={base} day={day} drafts={drafts} on={on} perms={perms} onOpen={onOpen} hold={hold} />
+            <Drafts base={base} day={day} drafts={drafts} cut={undatedCut(list)} on={on} perms={perms} onOpen={onOpen} hold={hold} />
             <Copies base={base} day={day} posts={copies} zone={zone} channel={channel} perms={perms} onOpen={onOpen} hold={hold} headRef={copyHead} />
           </div>
         )}
@@ -235,13 +231,16 @@ function Ideas({ base, day, channel, on, perms, onOpen, hold }: { base: string; 
   );
 }
 
-const ShowAll = ({ n, what, onShow }: { n: number; what: string; onShow: () => void }) => (
-  <Button size="sm" variant="ghost" className="-ml-3 self-start" onClick={onShow}>Show all {n} {what}</Button>
+const ShowAll = ({ n, what, onShow }: { /** Null: not known to be all. */ n: number | null; what: string; onShow: () => void }) => (
+  <Button size="sm" variant="ghost" className="-ml-3 self-start" onClick={onShow}>{n === null ? `Show more ${what}` : `Show all ${n} ${what}`}</Button>
 );
 
 const OpenTitle = ({ item, onOpen }: { item: ContentItem; onOpen: (id: string) => void }) => (
-  <button type="button" onClick={() => onOpen(item.id)} aria-label={`Open post: ${item.title}`} className="max-w-full rounded-sm text-left text-sm font-medium text-foreground break-words underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">{item.title}</button>
+  <button type="button" data-open-post={item.id} onClick={() => onOpen(item.id)} aria-label={`Open post: ${item.title}`} className="max-w-full rounded-sm text-left text-sm font-medium text-foreground break-words underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">{item.title}</button>
 );
+
+const Titles = ({ lead, posts, onOpen }: { lead?: string; posts: readonly ContentItem[]; onOpen: (id: string) => void }) =>
+  posts.length > 0 && <p className={NOTE}>{lead}{posts.map((p, n) => <span key={p.id}>{n > 0 && ", "}<OpenTitle item={p} onOpen={onOpen} /></span>)}</p>;
 
 function PostLine({ item, zone, onOpen }: { item: ContentItem; zone?: string; onOpen?: (id: string) => void }) {
   const Mark = channelIcon(item.channel);
@@ -262,7 +261,7 @@ function PostLine({ item, zone, onOpen }: { item: ContentItem; zone?: string; on
 }
 
 /** The posts without a date, each with its real status, to open or to date. */
-function Drafts({ base, day, drafts, on, perms, onOpen, hold }: { base: string; day: string; drafts: readonly ContentItem[]; on: string | null; perms: readonly string[]; onOpen: (id: string) => void; hold: Hold }) {
+function Drafts({ base, day, drafts, cut, on, perms, onOpen, hold }: { base: string; day: string; drafts: readonly ContentItem[]; /** There may be more than these. */ cut: boolean; on: string | null; perms: readonly string[]; onOpen: (id: string) => void; hold: Hold }) {
   const [all, setAll] = useState(false);
   // The post whose date window is open: its row stays, whatever the next read says.
   const [dating, setDating] = useState<ContentItem | null>(null);
@@ -281,7 +280,7 @@ function Drafts({ base, day, drafts, on, perms, onOpen, hold }: { base: string; 
   }, [drafts]);
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
-      <h4 id={id} ref={head} tabIndex={-1} className={HEAD}>Drafts without a date{drafts.length ? ` (${drafts.length})` : ""}</h4>
+      <h4 id={id} ref={head} tabIndex={-1} className={HEAD}>Drafts without a date{drafts.length ? ` (${drafts.length}${cut ? "+" : ""})` : ""}</h4>
       {!rows.length ? (
         <p className={NOTE}>{on ? `No ${on} drafts waiting for a date.` : "No drafts waiting for a date."}</p>
       ) : (
@@ -296,7 +295,7 @@ function Drafts({ base, day, drafts, on, perms, onOpen, hold }: { base: string; 
               </li>
             ))}
           </ul>
-          {shown.length < drafts.length && <ShowAll n={drafts.length} what="drafts" onShow={() => setAll(true)} />}
+          {shown.length < drafts.length && <ShowAll n={cut ? null : drafts.length} what="drafts" onShow={() => setAll(true)} />}
         </>
       )}
     </section>
@@ -336,7 +335,7 @@ function Copies({ base, day, posts, zone, channel, perms, onOpen, hold, headRef 
             </div>
             {open?.id === p.id && (
               <AlsoOnChannel
-                url={`${base}/content/${encodeURIComponent(p.id)}`} item={open} waits={false} heading="h5" onMade={made}
+                url={`${base}/content/${encodeURIComponent(p.id)}`} item={open} waits={false} heading="h5" onMade={made} onOpen={onOpen} offer
                 after={(copy) => (
                   <>
                     {!copy.differs && `It is under Drafts without a date${channel && !platformsOf(channel).includes(copy.tick) ? ` in the ${PLATFORM_LABEL[copy.tick]} calendar` : ""}. `}
@@ -362,7 +361,7 @@ function Copies({ base, day, posts, zone, channel, perms, onOpen, hold, headRef 
 }
 
 /** The week in real counts: each day (to pick), the days still free, and what each connected channel has. */
-function Week({ day, today, week, channel, conns, cutFrom, onPickDay, onRetryConns, more, className }: { day: string; today: string; week: WeekPlan; channel?: string; conns: Conns; cutFrom: string | null; onPickDay: (day: string) => void; onRetryConns?: () => void; more?: ReactNode; className?: string }) {
+function Week({ day, today, week, channel, conns, cutFrom, onPickDay, onRetryConns, more, wide }: { day: string; today: string; week: WeekPlan; channel?: string; conns: Conns; cutFrom: string | null; onPickDay: (day: string) => void; onRetryConns?: () => void; more?: ReactNode; /** Alone on the row (a day that is over): the channels go beside the days. */ wide: boolean }) {
   const weekId = useId();
   const thatWeek = weekWords(week, today);
   const channelsId = useId();
@@ -375,11 +374,11 @@ function Week({ day, today, week, channel, conns, cutFrom, onPickDay, onRetryCon
     ? platformsOf(channel).flatMap((k) => {
         const provider = platformProvider(k);
         const state = provider && connectionState([provider], accounts.list, accounts.names);
-        return state && (state.kind === "connected" || state.kind === "reconnect") ? [{ k, broken: state.kind === "reconnect" ? state : null, count: week.posts.filter((p) => platformOfChannel(p.channel) === k).length }] : [];
+        return state && (state.kind === "connected" || state.kind === "reconnect") ? [{ k, broken: state.kind === "reconnect" ? state : null, count: countOn(week.posts, k, channel) }] : [];
       })
     : [];
   return (
-    <aside aria-label="The week" className={cn("flex min-w-0 flex-col gap-4 rounded-card border border-card-line bg-card p-3 @min-[800px]/cal:gap-5 @min-[800px]/cal:p-4", className)}>
+    <aside aria-label="The week" className={cn("flex min-w-0 flex-col gap-4 rounded-card border border-card-line bg-card p-3 @min-[800px]/cal:gap-5 @min-[800px]/cal:p-4", !wide ? "@min-[800px]/cal:order-last" : conns === "hidden" ? "@min-[800px]/cal:col-span-full @min-[800px]/cal:max-w-md" : "@min-[800px]/cal:col-span-full @min-[800px]/cal:grid @min-[800px]/cal:grid-cols-2 @min-[800px]/cal:gap-x-10")}>
       <section aria-labelledby={weekId} className="flex flex-col gap-2 @min-[800px]/cal:gap-3">
         <h4 id={weekId} className={HEAD}>{thatWeek === "this week" ? "This week" : `Week of ${inWords(week.days[0]!.day, { day: "numeric", month: "short" })}`}</h4>
         <ol aria-labelledby={weekId} className="grid grid-cols-7 gap-1">
@@ -402,7 +401,7 @@ function Week({ day, today, week, channel, conns, cutFrom, onPickDay, onRetryCon
             </li>
           ))}
         </ol>
-        <p className="text-sm tabular-nums">{week.total ? `${itemCount(week.total)} on ${itemCount(week.onDays, ["day", "days"])}${week.published ? `, ${week.published} published` : ""}` : !cut && `Nothing planned ${thatWeek}`}</p>
+        {(week.total > 0 || !cut) && <p className="text-sm tabular-nums">{week.total ? `${itemCount(week.total)} on ${itemCount(week.onDays, ["day", "days"])}${week.published ? `, ${week.published} published` : ""}` : `Nothing planned ${thatWeek}`}</p>}
         {cut ? <p className={NOTE}>Only the month&rsquo;s first 500 posts are counted.</p> : free.length > 0 && week.total > 0 && <p className={NOTE}>{free.length > FEW ? `${free.length} days still free` : `Nothing planned on ${listed(free)}`}</p>}
         {more}
       </section>
@@ -421,15 +420,15 @@ function Week({ day, today, week, channel, conns, cutFrom, onPickDay, onRetryCon
           ) : !rows.length ? (
             <p className={NOTE}>{channel ? `${channelName(channel)} isn’t connected.` : "No channel is connected yet."}</p>
           ) : (
-            <ul aria-labelledby={channelsId} className="grid gap-x-6 @min-[500px]/cal:grid-cols-2 @min-[800px]/cal:grid-cols-1 @min-[800px]/cal:divide-y @min-[800px]/cal:divide-border">
+            <ul aria-labelledby={channelsId} className="grid gap-x-6 @min-[600px]/cal:grid-cols-2 @min-[800px]/cal:grid-cols-1 @min-[800px]/cal:divide-y @min-[800px]/cal:divide-border">
               {rows.map(({ k, broken, count }) => {
                 const Mark = channelIcon(platformFilter(k));
                 return (
-                  <li key={k} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1 text-sm @min-[800px]/cal:py-2">
+                  <li key={k} className="flex flex-wrap items-center gap-x-1.5 gap-y-1 py-1 text-sm @min-[800px]/cal:py-2">
                     <Mark aria-hidden className="size-4 shrink-0" />
                     <span>{PLATFORM_LABEL[k]}</span>
-                    {broken && <StatusBadge quiet tone={broken.tone}>{broken.label}</StatusBadge>}
-                    <span className={cn("ml-auto tabular-nums", !count && "text-muted-foreground")}>{count ? itemCount(count) : cut ? "–" : "Nothing planned"}</span>
+                    {broken && <StatusBadge quiet tone={broken.tone}><span className="sr-only">{broken.label}</span><span aria-hidden>Reconnect</span></StatusBadge>}
+                    <span className={cn("ml-auto text-xs whitespace-nowrap tabular-nums", !count && "text-muted-foreground")}>{count ? itemCount(count) : cut ? "–" : "No posts"}</span>
                   </li>
                 );
               })}

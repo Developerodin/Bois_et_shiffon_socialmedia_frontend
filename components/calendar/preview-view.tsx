@@ -23,9 +23,9 @@ import { usePostPreview, type PreviewLoad } from "@/components/workspace/post-pr
 import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import { activeFilterCount, type CalendarFilter } from "@/lib/calendar-filter";
-import { asideText, isPlanned, plannedPosts } from "@/lib/day-planner";
+import { asideText, isPlanned, plannedPosts, undatedCut } from "@/lib/day-planner";
 import { itemCount, shortTime } from "@/lib/calendar-month";
-import { afterTab, alsoOnPosts, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOrder, nextWaiting, NO_DATE, PREVIEW_DAY, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterTab, alsoOnPosts, dayTabs, EMPTY_SELECTION, monthDays, monthOrder, nextWaiting, NO_DATE, openingDay, PREVIEW_DAY, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { isStoryChannel, postCardDetails } from "@/lib/post-card";
 import { badgeStatus, CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
@@ -130,7 +130,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
   // Keep what shows as the choice, so a post that leaves the queue later hands over to its neighbour. An emptied day
   // keeps its last post: clearing the filters brings it back. Adjusted while rendering, as useJob does with its URL.
   // Not while the month changes: the posts are still the old month's then, and one on its edge would become the choice.
-  const keep: PreviewSelection = now.elsewhere || !data || seenDays !== days || leaving !== null || planning ? sel : { day: now.day, tab: now.tab, id: now.id ?? (now.day === sel.day ? sel.id : null), order: ids.length ? ids : sel.order };
+  const keep: PreviewSelection = now.elsewhere || !data || seenDays !== days || planning ? sel : leaving !== null ? (now.id !== null && now.id === sel.id ? { ...sel, order: ids } : sel) : { day: now.day, tab: now.tab, id: now.id ?? (now.day === sel.day ? sel.id : null), order: ids.length ? ids : sel.order };
   if (arrived) setWaiting(null);
   if (keep.day !== chosen.day || keep.tab !== chosen.tab || keep.id !== chosen.id || keep.order.join() !== chosen.order.join()) setChosen(keep);
 
@@ -201,7 +201,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
     if (pressed.current === todayPress) return;
     pressed.current = todayPress;
     if (openId === null) return setChosen(EMPTY_SELECTION);
-    const day = data && days.includes(today) ? firstDay(days, (d) => !!byDay.get(d)?.length, today) : null;
+    const day = data && days.includes(today) ? openingDay(days, (d) => byDay.get(d) ?? [], today) : null;
     if (day) pickDay(day);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on a press
   }, [todayPress]);
@@ -227,9 +227,9 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
 
   const at = now.id === null ? -1 : ids.indexOf(now.id);
   const place = at < 0 ? itemCount(ids.length) : `Post ${at + 1} of ${ids.length}`;
-  const counted = now.day === NO_DATE ? now.all : now.all.filter(isPlanned);
+  const counted = now.all.filter(isPlanned);
   const channels = dayTabs(counted).length;
-  const dayCount = [counted.length || !now.all.length ? `${itemCount(counted.length)} on ${channels} ${channels === 1 ? "channel" : "channels"}` : "", now.day === NO_DATE ? "" : asideText(now.all)].filter(Boolean).join(", ");
+  const dayCount = [counted.length || !now.all.length ? `${itemCount(counted.length)} on ${channels} ${channels === 1 ? "channel" : "channels"}` : "", asideText(now.all)].filter(Boolean).join(", ");
   const filtered = Object.keys(filter).length > 0;
   const hidden = now.day === NO_DATE ? filtered : picky;
   const plannedHere = useMemo(() => plannedPosts(data?.items ?? [], filter.channel).filter((p) => days.includes(zoneDay(new Date(p.scheduledFor!), zone))).length, [data, filter.channel, days, zone]);
@@ -248,6 +248,21 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
       if (!document.activeElement || document.activeElement === document.body) (planBox.current ?? postBox.current)?.focus();
     }, 60);
   }, [planDay, ready]);
+  // The review panel closed over the planner: what opened it went when the post showed, so focus goes to the post's row as
+  // it is now, else to the planner. Not when the person has moved on (the days, the chat).
+  const lastOpen = useRef(openId);
+  useEffect(() => {
+    const was = lastOpen.current;
+    lastOpen.current = openId;
+    if (was === null || openId !== null) return;
+    const timer = setTimeout(() => {
+      const box = planBox.current;
+      const at = document.activeElement;
+      const lost = !at || at === document.body || at.id === "layout-menu" || at.closest("aside")?.querySelector("[data-peek-title]");
+      if (box && lost) ([...box.querySelectorAll<HTMLElement>("[data-open-post]")].find((b) => b.dataset.openPost === was) ?? box).focus();
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [openId]);
   const arrows = (
     <span className="flex shrink-0 items-center gap-1">
       <StepButton label="Previous post" to={at <= 0 ? null : step(ids, now.id, -1)} onStep={pickPost} icon={<ChevronLeft aria-hidden className="size-4" />} />
@@ -297,13 +312,14 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
           value={now.day}
           onPick={pickDay}
           options={[...days.map((d) => ({ id: d })), ...(undated.length || now.day === NO_DATE ? [{ id: NO_DATE }] : [])]}
-          className="flex gap-1 overflow-x-auto pb-1 @min-[800px]/cal:col-span-full @min-[1160px]/cal:sticky @min-[1160px]/cal:top-0 @min-[1160px]/cal:col-span-1 @min-[1160px]/cal:row-span-2 @min-[1160px]/cal:max-h-[calc(100dvh-7rem)] @min-[1160px]/cal:flex-col @min-[1160px]/cal:overflow-x-hidden @min-[1160px]/cal:overflow-y-auto @min-[1160px]/cal:pb-0"
+          className="flex gap-1 overflow-x-auto pb-1 @min-[800px]/cal:col-span-full @min-[1160px]/cal:sticky @min-[1160px]/cal:top-0 @min-[1160px]/cal:col-span-1 @min-[1160px]/cal:row-span-2 @min-[1160px]/cal:max-h-[calc(100dvh-17rem)] @min-[1160px]/cal:flex-col @min-[1160px]/cal:overflow-x-hidden @min-[1160px]/cal:overflow-y-auto @min-[1160px]/cal:pb-0"
           optionClassName="flex min-w-13 shrink-0 flex-col items-center px-2 py-1 text-xs @min-[1160px]/cal:min-h-8 @min-[1160px]/cal:flex-row @min-[1160px]/cal:gap-2"
           render={(d) => {
             const posts = byDay.get(d) ?? [];
-            if (d === NO_DATE) return <span className="flex flex-1 items-center whitespace-nowrap tabular-nums pointer-coarse:min-h-11">No date &middot; {posts.length}</span>;
             const n = plannedOn(d).length;
             const aside = asideText(posts);
+            // The column is narrow: what was rejected goes under it.
+            if (d === NO_DATE) return <span className="flex flex-1 flex-col justify-center whitespace-nowrap tabular-nums pointer-coarse:min-h-11"><span>No date &middot; {n}{undatedCut(list) && "+"}</span>{aside && <span><span className="sr-only">, </span>{aside}</span>}</span>;
             const unsure = cutFrom !== null && d >= cutFrom;
             return (
               <>
