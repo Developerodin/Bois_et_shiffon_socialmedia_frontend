@@ -2024,11 +2024,11 @@ function useHeightWithCardClosed({ y, m }: { y: number; m: number }) {
 
 /**
  * The calendar's channel pills (owner 2026-12-14): one per network, no Meta group and no Instagram formats apart.
- * "Instagram" is the instagram group (every Instagram format). A filter already set to something else (an older link,
+ * "Instagram" and "Facebook" are their groups (every format). A filter already set to something else (an older link,
  * the chat's channel context) is added at the end so the chosen pill still shows.
  */
-const PILL_CHANNELS = ["instagram", "FACEBOOK_POST", "PINTEREST_PIN", "THREADS_POST", "LINKEDIN_POST", "X_POST", "YOUTUBE_VIDEO"] as const;
-const PILL_LABEL: Record<string, string> = { instagram: "Instagram" };
+const PILL_CHANNELS = ["instagram", "facebook", "PINTEREST_PIN", "THREADS_POST", "LINKEDIN_POST", "X_POST", "YOUTUBE_VIDEO"] as const;
+const PILL_LABEL: Record<string, string> = { instagram: "Instagram", facebook: "Facebook" };
 function pillChannels(current?: string): string[] {
   const list: string[] = [...PILL_CHANNELS];
   return current && !list.includes(current) ? [...list, current] : list;
