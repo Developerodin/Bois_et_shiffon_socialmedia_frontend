@@ -273,7 +273,7 @@ export function afterShow(
 }
 
 /** Readiness codes the server also refuses an approval for (decide), whoever wrote the draft and whatever is overridden. */
-const STOPS_APPROVAL = ["noVideo", "youtube", "textOver", "hashtagsOver", "pinTitleOver", "altTextOver", "tooManyPictures"];
+const STOPS_APPROVAL = ["noVideo", "videoUnfit", "youtube", "textOver", "hashtagsOver", "pinTitleOver", "altTextOver", "tooManyPictures"];
 /**
  * Why nobody can approve this draft as it is, not even anyway, or null. Readiness says most of it (the server's words).
  * It names no text limit for a channel posted by hand (LinkedIn and X without an account) and never an empty caption: those are judged here.
