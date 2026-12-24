@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+import { useSyncExternalStore } from "react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+/** The day planner on the calendar's page, with its side panel and the address: the picked day survives both. */
+const m = vi.hoisted(() => ({ request: vi.fn(), connections: vi.fn(), subs: new Set<() => void>() }));
+vi.mock("@/components/settings/api", async (orig) => {
+  const real = await orig<{ settingsApi: object }>();
+  return { ...real, request: m.request, settingsApi: { ...real.settingsApi, connections: m.connections } };
+});
+// The open post itself is not what is tested here.
+vi.mock("@/components/workspace/content-panels", async (orig) => ({ ...(await orig<object>()), ContentView: () => null }));
+vi.mock("next/navigation", () => {
+  const router = { replace: (u: string) => window.history.replaceState(null, "", u), push: (u: string) => window.history.pushState(null, "", u), refresh: () => {} };
+  return {
+    useRouter: () => router,
+    usePathname: () => "/calendar",
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore((f) => (m.subs.add(f), () => m.subs.delete(f)), () => window.location.search)),
+  };
+});
+
+import { FeaturesProvider } from "@/components/shell/features";
+import { CalendarBoard } from "@/components/workspace/calendar-board";
+import "@/components/calendar/preview-view";
+
+const post = (id: string, scheduledFor: string | null) => ({ id, title: `Post ${id}`, channel: "X_POST", status: "AWAITING_APPROVAL", scheduledFor, pillar: null, brief: null, opportunity: null, publishIssue: null, publishError: null, latest: null });
+const POSTS = [post("a", "2026-12-16T08:00:00.000Z"), post("u", null)];
+const IDEA = { id: "i1", title: "Idea i1", angle: "", channels: ["X_POST"], status: "SHORTLISTED", postIds: [], evidence: [], sources: [] };
+const START = { idea: { id: "i1", title: "Idea i1", angle: "" }, timeZone: "UTC", posts: [], channels: [{ channel: "X_POST", suggested: true, accounts: [{ connectionId: "x", name: "@oak" }], next: "2026-12-29T10:00:00.000Z" }] };
+const real = { replace: window.history.replaceState.bind(window.history), push: window.history.pushState.bind(window.history) };
+const settle = async () => { for (let i = 0; i < 6; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(200))); };
+const go = async (search: string) => { await act(async () => window.history.replaceState(null, "", `/calendar${search}`)); await settle(); };
+const planner = () => within(document.querySelector<HTMLElement>("[data-day-planner]")!);
+const day = () => planner().getByRole("heading", { level: 3 }).textContent;
+let brand = 0;
+const open = async (search: string) => {
+  brand++;
+  real.replace(null, "", `/calendar${search}`);
+  render(<FeaturesProvider features={["posteditor", "scout-ideas"] as never}><main id="content"><CalendarBoard editorOn workspaceId="w" brandId={`b${brand}`} perms={["content.create", "agents.run", "agents.read", "brand.read", "publish.execute"]} userId="me" reelsOn={false} /></main></FeaturesProvider>);
+  await settle();
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-15T09:00:00Z") });
+  localStorage.clear();
+  window.history.replaceState = (...a) => { real.replace(...a); m.subs.forEach((f) => f()); };
+  window.history.pushState = (...a) => { real.push(...a); m.subs.forEach((f) => f()); };
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+  window.matchMedia ??= (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
+  m.connections.mockResolvedValue({ connections: [], providers: [] });
+  m.request.mockImplementation(async (u: string) => {
+    const range = /content\?from=([^&]+)&to=([^&]+)/.exec(u)?.slice(1).map(decodeURIComponent);
+    if (range) return { items: POSTS.filter((p) => p.scheduledFor && p.scheduledFor >= range[0]! && p.scheduledFor < range[1]!) };
+    if (u.endsWith("/plan")) return START;
+    if (u.includes("/opportunities")) return { opportunities: [IDEA], total: 1, nextCursor: null, counts: {} };
+    if (u.includes("time-zone")) return { timeZone: "UTC", timeZoneSet: true };
+    return { items: POSTS, campaigns: [], agents: [], workflows: [], connections: [], accounts: [], channels: [], alsoOn: [] };
+  });
+});
+afterEach(() => {
+  cleanup();
+  Object.assign(window.history, { replaceState: real.replace, pushState: real.push });
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it("a draft opened from an empty day returns to it: closed, by Back and by Forward", async () => {
+  await open("?day=2026-12-17");
+  fireEvent.click(planner().getByRole("button", { name: "Open post: Post u" }));
+  await settle();
+  const opened = window.location.search;
+  expect(new URLSearchParams(opened).get("post")).toBe("u");
+  expect(new URLSearchParams(opened).get("day")).toBe("2026-12-17");
+  await go("?day=2026-12-17"); // Back
+  expect(day()).toContain("17");
+  await go(opened); // Forward
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await settle();
+  expect(day()).toContain("17");
+  expect(window.location.search).toBe("?day=2026-12-17");
+});
+
+it("Back to an open post and Forward again shows the empty day picked after it", async () => {
+  await open("?day=2026-12-16&show=a&post=a");
+  fireEvent.click(within(screen.getByRole("listbox", { name: "Days" })).getAllByRole("option")[16]!);
+  await settle();
+  expect(window.location.search).toBe("?day=2026-12-17");
+  await go("?day=2026-12-16&show=a&post=a");
+  expect(document.querySelector("[data-day-planner]")).toBeNull();
+  await go("?day=2026-12-17");
+  expect(day()).toContain("17");
+  expect(window.location.search).toBe("?day=2026-12-17");
+});
+
+it("Explore ideas: Plan post there starts on the picked day", async () => {
+  await open("?day=2026-12-17");
+  fireEvent.click(planner().getByRole("button", { name: "Explore ideas" }));
+  await settle();
+  const all = screen.getAllByRole("button", { name: "Plan post: Idea i1" }).filter((b) => !b.closest("[data-day-planner]"));
+  expect(all).toHaveLength(1);
+  fireEvent.click(all[0]!);
+  await settle();
+  expect((within(screen.getByRole("dialog")).getByLabelText("Date") as HTMLInputElement).value).toBe("2026-12-17");
+});
+
+it("reads the channels again after a failure", async () => {
+  m.connections.mockRejectedValueOnce(new Error("down"));
+  await open("?day=2026-12-17");
+  fireEvent.click(planner().getByRole("button", { name: "Try again" }));
+  await settle();
+  expect(m.connections).toHaveBeenCalledTimes(2);
+  expect(planner().getByText("No channel is connected yet.")).toBeTruthy();
+});

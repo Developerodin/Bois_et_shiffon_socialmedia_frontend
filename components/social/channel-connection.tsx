@@ -10,13 +10,15 @@ export type Conns = { list: Connection[]; names: Map<string, string>; /** The pr
 
 /**
  * The brand's connections (GET connections) for the Social & Content page and a channel's calendar. Only for roles that
- * hold CONNECTIONS_READ (`canSee`); a 403 reads as "hidden", not an error. Read once per mount.
+ * hold CONNECTIONS_READ (`canSee`); a 403 reads as "hidden", not an error. Read once per mount, and again when `attempt`
+ * (a caller's count of its Try again) changes.
  */
-export function useChannelConnections(workspaceId: string, brandId: string, canSee: boolean): Conns {
+export function useChannelConnections(workspaceId: string, brandId: string, canSee: boolean, attempt = 0): Conns {
   const [conns, setConns] = useState<Conns>(canSee ? null : "hidden");
   useEffect(() => {
     if (!canSee) return;
     let live = true;
+    if (attempt) setConns(null);
     settingsApi.connections(workspaceId, brandId).then(
       (r) => live && setConns({ list: r.connections, names: new Map(r.providers.map((p) => [p.provider, p.label])), open: new Set(r.providers.filter((p) => p.configured).map((p) => p.provider)) }),
       (e) => live && setConns(e instanceof ApiError && e.status === 403 ? "hidden" : "failed"),
@@ -24,7 +26,7 @@ export function useChannelConnections(workspaceId: string, brandId: string, canS
     return () => {
       live = false;
     };
-  }, [workspaceId, brandId, canSee]);
+  }, [workspaceId, brandId, canSee, attempt]);
   return conns;
 }
 

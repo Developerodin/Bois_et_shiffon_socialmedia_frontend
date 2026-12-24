@@ -1,3 +1,4 @@
+import { newPostTime } from "@/lib/calendar-month";
 import { instantOf, wallIn } from "@/lib/zoned-time";
 import { autoPublishNeedsAccount, isReelChannel, type IdeaPlanRefusal, type IdeaPlanRequest, type IdeaPlanStart, type IdeaPost, type PostChannel } from "@/shared";
 
@@ -30,15 +31,22 @@ const wallOf = (at: string | null, zone: string) => (at && !Number.isNaN(Date.pa
 /**
  * The rows the window starts with: Scout's channels first; those with an account are ticked; each at its next free day.
  * A reel is never ticked at the start, even when Scout suggests it: the agents don't make reels (owner, 2026-12-15).
+ * `day`: the calendar day (in `zone`, the business's) it was opened from: every channel then starts on it, at the time New post
+ * would (newPostTime); a day that is over changes nothing.
  */
-export function startRows(s: IdeaPlanStart, zone: string): PlanRow[] {
-  return [...s.channels].sort((a, b) => Number(b.suggested) - Number(a.suggested)).map((c) => ({
-    channel: c.channel,
-    on: c.suggested && c.accounts.length > 0 && !handMade(c.channel),
-    connectionId: firstAccount(c),
-    wall: wallOf(c.next, zone),
-    at: wallOf(c.next, zone) ? c.next : null,
-  }));
+export function startRows(s: IdeaPlanStart, zone: string, day?: string): PlanRow[] {
+  const wall = day ? newPostTime(day, new Date(), zone) : null;
+  const picked = wall && instantOf(wall, zone)?.toISOString();
+  return [...s.channels].sort((a, b) => Number(b.suggested) - Number(a.suggested)).map((c) => {
+    const next = picked || c.next;
+    return {
+      channel: c.channel,
+      on: c.suggested && c.accounts.length > 0 && !handMade(c.channel),
+      connectionId: firstAccount(c),
+      wall: wallOf(next, zone),
+      at: wallOf(next, zone) ? next : null,
+    };
+  });
 }
 
 /** A time as typed in `zone`. */
