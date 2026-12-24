@@ -9,6 +9,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Compass, ExternalLink, Eye, LayoutList, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, Upload, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
+import { rememberFocus } from "@/components/settings/return-focus";
 import { ListSkeleton } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { useReveal } from "@/components/ui/skeleton";
@@ -34,7 +35,7 @@ import { PostStepLine } from "@/components/workspace/post-step-line";
 import { StoryFrameStrip, type StoryFrameView } from "@/components/workspace/story-frame-strip";
 import { TrackIdeaLink } from "@/components/calendar/track-idea-link";
 import { withTrack } from "@/lib/idea-track";
-import { alsoOnPosts, monthOfDay, parseDay, parseShow, withPreviewLink, type PreviewLink } from "@/lib/calendar-preview";
+import { alsoOnPosts, monthOfDay, parseDay, parseShow, PREVIEW_DAY, withPreviewLink, type PreviewLink } from "@/lib/calendar-preview";
 import { navigate, postHref } from "@/lib/workspace-view";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { AgentHeader } from "@/components/agents/agent-header";
@@ -240,7 +241,7 @@ export function pickPostByIdea(d: { items?: ContentItem[] }): Map<string, string
   return m;
 }
 
-export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }: { base: string; perms: string[]; onRunScout: () => void; onOpenPosts?: () => void; onOpenPost?: (id: string) => void }) {
+export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost, day }: { /** The calendar day Plan post starts on. */ day?: string; base: string; perms: string[]; onRunScout: () => void; onOpenPosts?: () => void; onOpenPost?: (id: string) => void }) {
   // Status and platforms: per brand, outside this component (lib/ideas-filter.ts), so they outlive closing the panel.
   // The server filters and pages (GET opportunities?status&platforms&unassigned&cursor); the counts come from it too.
   const [filter, setFilter] = useIdeasFilter(base);
@@ -324,7 +325,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
     if (listed.status !== "all") hide([id]);
     void refreshIdeas();
   }, [listed.status, hide, refreshIdeas]);
-  const { plan: planPost, dialog: planDialog } = usePlanPost({ base, perms, onOpenPost: openPost, onPlanned, onMoved: refreshIdeas, focusId: "ideas-panel" });
+  const { plan: planPost, dialog: planDialog } = usePlanPost({ base, perms, onOpenPost: openPost, onPlanned, onMoved: refreshIdeas, focusId: "ideas-panel", day });
 
   // Not while Translate is on: every page loaded would send the ideas shown to the translator again.
   const loadRef = useLoadOnScroll(!translateOn && autoLoadOn(ideas), ideas.loadMore);
@@ -580,7 +581,7 @@ function ViewSwitch({ view, views, onPick }: { view: CalendarView; views: Calend
   );
 }
 
-function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, onClose, previewOn = false }: { /** Closes the open post (asking about unsaved edits first), for a day in Preview without one. */ onClose?: () => void; /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
+function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, onDayIdeas = onOpenIdeas, onRetryConnections, onClose, previewOn = false }: { /** The ideas, to plan on the day Preview is on. */ onDayIdeas?: () => void; /** Reads `connections` again. */ onRetryConnections?: () => void; /** Closes the open post (asking about unsaved edits first), for a day in Preview without one. */ onClose?: () => void; /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   // List, Month, Preview or Track, remembered per browser; read after mount so the server render and the first client render agree.
   // A link's ?at= opens Month for this visit only (set, not saved).
@@ -750,6 +751,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const planWithAgents = (label: string, variant: "secondary" | "outline", labelClassName?: string) => <PlanWithAgents key={filter.channel ?? ""} base={base} perms={perms} filter={filter.channel} conns={connections} label={label} variant={variant} labelClassName={labelClassName} campaign={campaignPreset} />;
   // The same wizard, opened from a day in Month or Preview (any day it can start on), starting on that day.
   const [dayAgents, setDayAgents] = useState<string | null>(null);
+  // Opened by code, so Radix has no button to give focus back to when they close.
+  const dayFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   // Below the calendar (owner, 2026-12-14). In Month it gives its height to the weeks in a window under 800 px tall
   // (1280 x 720 fits a six-week month only without it); List and /social still show it there.
   const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={byMonth} className={stripClass(view)} />;
@@ -984,12 +987,18 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     </div>
   );
   const undated = shown.filter((i) => !i.scheduledFor);
-  const newPostOn = canCreate ? (d: string) => setDayNewPost({ at: newPostTime(d, new Date(), zone) }) : undefined;
-  const agentsOn = perms.includes("agents.run") ? setDayAgents : undefined;
+  const newPostOn = canCreate ? (d: string) => {
+    dayFocus.current = rememberFocus(PREVIEW_DAY);
+    setDayNewPost({ at: newPostTime(d, new Date(), zone) });
+  } : undefined;
+  const agentsOn = perms.includes("agents.run") ? (d: string) => {
+    dayFocus.current = rememberFocus(PREVIEW_DAY);
+    setDayAgents(d);
+  } : undefined;
   const dayDialogs = (
     <>
-      <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => !o && setDayAgents(null)} />
-      <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => !o && setDayNewPost(null)} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} facebookReels={facebookReels} />
+      <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => { if (o) return; setDayAgents(null); dayFocus.current?.(); }} />
+      <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => { if (o) return; setDayNewPost(null); dayFocus.current?.(); }} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} facebookReels={facebookReels} />
     </>
   );
   if (view === "month") {
@@ -1032,7 +1041,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
         {filters}
         {zoneNotice}
         {channelPills}
-        <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} undated={undated} list={rows ?? undefined} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={canCreate && newPost} todayPress={todayPress} canApprove={perms.includes("content.approve")} link={link} onShown={nameShown} onClose={onClose} onOtherMonth={showDay} planner={{ perms, conns: connections, onNewPost: newPostOn, onAgents: agentsOn, onOpenIdeas }} />
+        <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} undated={undated} list={rows ?? undefined} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={canCreate && newPost} todayPress={todayPress} canApprove={perms.includes("content.approve")} link={link} onShown={nameShown} onClose={onClose} onOtherMonth={showDay} planner={{ perms, conns: connections, onNewPost: newPostOn, onAgents: agentsOn, onOpenIdeas: onDayIdeas, onRetryConns: onRetryConnections }} />
         </div>
         {strip}
         {dayDialogs}

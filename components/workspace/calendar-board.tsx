@@ -15,6 +15,7 @@ import { usePeek, type PeekItem } from "@/components/workspace/use-peek";
 import { useWorkflowPeek, WorkflowPeekBody } from "@/components/workspace/workflow-peek";
 import { filterFromSearch, withFilter, type CalendarFilter } from "@/lib/calendar-filter";
 import { CALENDAR_BESIDE_MIN, peekInset } from "@/lib/calendar-month";
+import { NO_DATE, parseDay } from "@/lib/calendar-preview";
 import { recentKey } from "@/lib/recent";
 import { namesItem, navigate, peekCrumb, peekKey, peekTitle, viewToSearch, type View, type WorkflowPeekView } from "@/lib/workspace-view";
 import { CONNECTIONS_READ } from "@/shared";
@@ -36,7 +37,8 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, ed
 
   const filter = useMemo(() => filterFromSearch(new URLSearchParams(query)), [query]);
   // For a channel calendar's connection state: read once, only by roles that may see connections (as /connections).
-  const connections = useChannelConnections(workspaceId, brandId, CONNECTIONS_READ.some((k) => perms.includes(k)));
+  const [connectionTry, setConnectionTry] = useState(0);
+  const connections = useChannelConnections(workspaceId, brandId, CONNECTIONS_READ.some((k) => perms.includes(k)), connectionTry);
   const changeFilter = useCallback(
     (f: CalendarFilter) => {
       const q = withFilter(window.location.search, f);
@@ -52,10 +54,17 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, ed
     return s.startsWith("?") ? `${pathname}${s}` : s;
   }, [pathname]);
   const show = (v: View) => navigate(router, hrefFor(v), pathname);
+  // Ideas opened from the day being planned: Plan post there starts on the day Preview is on, which the address names.
+  const [ideasForDay, setIdeasForDay] = useState(false);
+  const openIdeas = (forDay: boolean) => {
+    setIdeasForDay(forDay);
+    show({ kind: "panel", id: "ideas" });
+  };
   const wf = useWorkflowPeek({ workspaceId, brandId, perms, query, go: show });
   // Any other item in the URL (or an agent this brand doesn't have) is taken out in place, so Back doesn't return to it.
   // A malformed ?post= is the post hook's to drop.
   const params = new URLSearchParams(query);
+  const day = parseDay(params.get("day"));
   const bad = !params.has("post") && ((!wf.view && namesItem(query)) || wf.bad);
   useEffect(() => {
     if (bad) navigate(router, hrefFor({ kind: "home" }), pathname, "replace");
@@ -105,7 +114,7 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, ed
       {/* It fills the page's height (flex-1), so the month grid below can spread its weeks over the window. */}
       <Card data-calendar-card className="flex min-w-0 flex-1 flex-col" style={inset ? { marginRight: inset } : undefined}>
         {/* Plan with agents (the toolbar's Generate with agents) starts the Planner's posts chain here. */}
-        <ContentPanel previewOn={editorOn} base={base} perms={perms} me={userId} filter={filter} onFilter={changeFilter} onOpen={(id) => open(id)} onClose={() => open(null)} selectedId={shownId} connections={connections} reelsOn={reelsOn} onOpenAgent={(key) => show({ kind: "agent", key })} onOpenIdeas={() => show({ kind: "panel", id: "ideas" })} />
+        <ContentPanel previewOn={editorOn} base={base} perms={perms} me={userId} filter={filter} onFilter={changeFilter} onOpen={(id) => open(id)} onClose={() => open(null)} selectedId={shownId} connections={connections} reelsOn={reelsOn} onOpenAgent={(key) => show({ kind: "agent", key })} onOpenIdeas={() => openIdeas(false)} onDayIdeas={() => openIdeas(true)} onRetryConnections={() => setConnectionTry((n) => n + 1)} />
       </Card>
       {/* One Peek for both kinds, so the inset above keeps observing the same element when a post replaces an agent. */}
       {peek.shown && (peekPost || peekWf) && (
@@ -120,7 +129,7 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, ed
             peekWf && (
               // Keyed by item: another agent remounts fresh. A post opens in this peek; the posts are this page.
               <Fragment key={peekKey(peekWf)}>
-                <WorkflowPeekBody view={peekWf} live={peek.live} base={base} workspaceId={workspaceId} brandId={brandId} perms={perms} agents={wf.agents} agentsFailed={wf.agentsFailed} autoRunKey={wf.autoRunKey} onRunScout={wf.runScout} onOpenPost={(id) => open(id)} onOpenPosts={() => show({ kind: "home" })} />
+                <WorkflowPeekBody view={peekWf} live={peek.live} base={base} workspaceId={workspaceId} brandId={brandId} perms={perms} agents={wf.agents} agentsFailed={wf.agentsFailed} autoRunKey={wf.autoRunKey} onRunScout={wf.runScout} onOpenPost={(id) => open(id)} onOpenPosts={() => show({ kind: "home" })} day={ideasForDay && day && day !== NO_DATE ? day : undefined} />
               </Fragment>
             )
           )}

@@ -61,6 +61,7 @@ export function WorkflowPeekBody({
   onOpenPost,
   onOpenPosts,
   agentsFailed = false,
+  day,
 }: {
   view: WorkflowPeekView;
   live: boolean;
@@ -75,11 +76,13 @@ export function WorkflowPeekBody({
   onOpenPosts: () => void;
   /** The agents list's last read failed (with no list yet: a retry instead of an endless skeleton). */
   agentsFailed?: boolean;
+  /** The calendar day Plan post starts on in the Ideas panel. */
+  day?: string;
 }) {
   const canRun = perms.includes("agents.run");
   // A fresh read after a run reaches the polled list through the shared request.
   const refreshAgents = useCallback(() => void fetchAgents(workspaceId, brandId, true).catch(() => {}), [workspaceId, brandId]);
-  if (view.kind === "panel") return <IdeasPanel base={base} perms={perms} onRunScout={onRunScout} onOpenPosts={onOpenPosts} onOpenPost={onOpenPost} />;
+  if (view.kind === "panel") return <IdeasPanel base={base} perms={perms} onRunScout={onRunScout} onOpenPosts={onOpenPosts} onOpenPost={onOpenPost} day={day} />;
   if (!perms.includes("agents.read")) return <NotForRole what="the agents" />;
   const agent = agents?.find((a) => a.key === view.key);
   if (!agent) {

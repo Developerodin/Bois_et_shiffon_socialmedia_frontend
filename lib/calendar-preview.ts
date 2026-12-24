@@ -14,6 +14,9 @@ type Post = { id: string; title: string; channel: string; scheduledFor: string |
 /** The day of the posts without a date, in the selection, the address and `byDay`: a queue like any day's, in every month. */
 export const NO_DATE = "none";
 
+/** The id of what the picked day shows (the planner or the post): it takes keyboard focus when what had it is gone. */
+export const PREVIEW_DAY = "preview-day";
+
 /** The month's own days as YYYY-MM-DD, from the 1st. */
 export const monthDays = (month: { y: number; m: number }): string[] => monthGrid(month.y, month.m).filter((d) => d.getMonth() === month.m).map(dayKey);
 

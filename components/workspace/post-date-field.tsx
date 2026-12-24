@@ -412,10 +412,15 @@ export function AddDateButton({ base, id, title, status, perms, onChanged, class
  * `inEditor`: on the full-page editor, its own button instead (whatever the flag) and a line in the dialog on what saving
  * the date does to the draft being written, which the dialog leaves alone.
  * `trigger`: a button of the caller's own instead (whatever the flag). `day`: the calendar day a post without a date starts on.
+ * `onOpenChange`: hears the dialog open and close, for a list that must keep the row meanwhile.
  */
-export function ChangeDateButton({ base, item, perms, text, onSaved, inEditor, trigger, day }: { trigger?: ReactElement; day?: string; inEditor?: { trigger: ReactElement; note: string }; base: string; item: { id: string; title: string; status: string; scheduledFor: string | null }; perms: readonly string[]; text: string; /** After a save, beside the posts list's own read. */ onSaved?: () => void }) {
+export function ChangeDateButton({ base, item, perms, text, onSaved, inEditor, trigger, day, onOpenChange }: { trigger?: ReactElement; day?: string; onOpenChange?: (open: boolean) => void; inEditor?: { trigger: ReactElement; note: string }; base: string; item: { id: string; title: string; status: string; scheduledFor: string | null }; perms: readonly string[]; text: string; /** After a save, beside the posts list's own read. */ onSaved?: () => void }) {
   const on = useFeatureOn("scout-ideas");
-  const [open, setOpen] = useState(false);
+  const [open, show] = useState(false);
+  const setOpen = (o: boolean) => {
+    show(o);
+    onOpenChange?.(o);
+  };
   if ((!on && !inEditor && !trigger) || postDateRefusal(item.status, new Set(perms))) return <span>{text}</span>;
   const verb = item.scheduledFor ? "Change date" : "Set date";
   return (

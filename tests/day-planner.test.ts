@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { draftsToDate, plannedPosts, platformsOf, postsToCopy, weekOf, weekPlan } from "@/lib/day-planner";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { asideText, draftsToDate, plannedPosts, platformsOf, postsToCopy, weekOf, weekPlan } from "@/lib/day-planner";
 import { startRows } from "@/lib/idea-plan";
 import type { IdeaPlanStart } from "@/shared";
 
@@ -31,12 +31,21 @@ describe("what can fill a day", () => {
     expect(draftsToDate(posts).map((p) => p.id)).toEqual(["a", "w", "p", "x"]);
     expect(draftsToDate(posts, "instagram")).toEqual([]);
   });
-  it("posts to copy: published first, newest first, posts made together once", () => {
+  afterEach(() => void vi.useRealTimers());
+  it("posts to copy: only of a date that has passed, published first, newest first, posts made together once", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-15T09:00:00Z") });
     const g = { group: "g" };
-    const posts = [post("later", "2026-12-30T09:00:00Z"), post("old", "2026-12-01T09:00:00Z", "PUBLISHED"), post("new", "2026-12-10T09:00:00Z", "PUBLISHED", "X_POST", g), post("twin", "2026-12-09T09:00:00Z", "PUBLISHED", "THREADS_POST", g), post("no", null, "PLANNED")];
+    const posts = [post("later", "2026-12-30T09:00:00Z"), post("old", "2026-12-01T09:00:00Z", "PUBLISHED"), post("new", "2026-12-10T09:00:00Z", "PUBLISHED", "X_POST", g), post("twin", "2026-12-09T09:00:00Z", "PUBLISHED", "THREADS_POST", g), post("late", "2026-12-12T09:00:00Z"), post("undated", null), post("no", "2026-12-02T09:00:00Z", "PLANNED")];
     const can = (p: { id: string }) => p.id !== "no";
-    expect(postsToCopy(posts, can).map((p) => p.id)).toEqual(["new", "old", "later"]);
+    expect(postsToCopy(posts, can).map((p) => p.id)).toEqual(["new", "old", "late"]);
     expect(postsToCopy(posts, can, undefined, 1)).toHaveLength(1);
+  });
+});
+
+describe("posts that don't count", () => {
+  it("are said in words", () => {
+    expect(asideText([post("a", null, "REJECTED"), post("b", null, "CANCELLED"), post("c", null, "REJECTED"), post("d", null)])).toBe("2 rejected, 1 cancelled");
+    expect(asideText([post("d", null)])).toBe("");
   });
 });
 

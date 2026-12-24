@@ -60,6 +60,18 @@ describe("the day planner in the calendar", () => {
     expect((within(screen.getByRole("dialog")).getByLabelText("Date") as HTMLInputElement).value).toBe("2026-12-17");
   });
 
+  it.each(["New post on this day", "Generate with agents"])("gives focus back after Esc in %s", async (name) => {
+    await open("?day=2026-12-17");
+    const button = planner().getByRole("button", { name });
+    button.focus();
+    fireEvent.click(button);
+    await settle();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
   it("opens the agents' window", async () => {
     await open("?day=2026-12-17");
     fireEvent.click(planner().getByRole("button", { name: "Generate with agents" }));

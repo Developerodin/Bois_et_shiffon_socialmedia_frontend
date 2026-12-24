@@ -16,9 +16,15 @@ export function weekOf(day: string): string[] {
   return Array.from({ length: 7 }, (_, n) => addDays(monday, n));
 }
 
+/** Whether a post counts as planned on its day. A rejected or cancelled one doesn't, but is still there: `asideText` says so. */
+export const isPlanned = (p: Pick<Post, "status">) => p.status !== "REJECTED" && p.status !== "CANCELLED";
+/** The posts that don't count, in words ("1 rejected"); "" without any. */
+export const asideText = (posts: readonly Pick<Post, "status">[]) =>
+  ["REJECTED", "CANCELLED"].map((s) => ({ s, n: posts.filter((p) => p.status === s).length })).filter((x) => x.n).map((x) => `${x.n} ${x.s.toLowerCase()}`).join(", ");
+
 /** The posts that count as planned: with a date, neither rejected nor cancelled, on the calendar's channel filter. */
 export const plannedPosts = <T extends Post>(posts: readonly T[], channel?: string): T[] =>
-  posts.filter((p) => p.scheduledFor && p.status !== "REJECTED" && p.status !== "CANCELLED" && (!channel || onChannel({ channel: p.channel, brief: p.brief }, channel)));
+  posts.filter((p) => p.scheduledFor && isPlanned(p) && (!channel || onChannel({ channel: p.channel, brief: p.brief }, channel)));
 
 const isOut = (p: Post) => (STATUS_GROUPS.published as readonly string[]).includes(p.status);
 
@@ -48,12 +54,16 @@ export const draftsToDate = <T extends Post>(posts: readonly T[], channel?: stri
     .filter((p) => !p.scheduledFor && postDateMode(p.status) === "free" && (!channel || onChannel({ channel: p.channel, brief: p.brief }, channel)))
     .sort((a, b) => place(a) - place(b));
 
-/** Posts to copy to another channel, at most `n`: the ones already out first, newest first; posts made together once. */
+/**
+ * Posts to copy to another channel, at most `n`: the ones already out first, newest first; posts made together once. Only
+ * those whose date has passed: the server gives a copy of any other the same date, not the day being planned.
+ */
 export function postsToCopy<T extends Post>(posts: readonly T[], can: (p: T) => boolean, channel?: string, n = 4): T[] {
-  const at = (p: T) => (p.scheduledFor ? Date.parse(p.scheduledFor) : 0);
+  const at = (p: T) => (p.scheduledFor ? Date.parse(p.scheduledFor) : Infinity);
+  const now = Date.now();
   const seen = new Set<string>();
   return posts
-    .filter((p) => can(p) && (!channel || onChannel({ channel: p.channel, brief: p.brief }, channel)))
+    .filter((p) => at(p) < now && can(p) && (!channel || onChannel({ channel: p.channel, brief: p.brief }, channel)))
     .sort((a, b) => Number(isOut(b)) - Number(isOut(a)) || at(b) - at(a))
     .filter((p) => !seen.has(postGroup(p)) && !!seen.add(postGroup(p)))
     .slice(0, n);
