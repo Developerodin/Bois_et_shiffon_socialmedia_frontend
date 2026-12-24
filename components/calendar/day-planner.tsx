@@ -518,10 +518,18 @@ function CopyTo({ base, day, zone, item, channel, perms, onOpen, onDated }: { ba
 function Gone({ posts, now, base, perms, zone, onOpen, hold }: { posts: readonly ContentItem[]; now: Date; base: string; perms: readonly string[]; zone: string; onOpen: (id: string) => void; hold: (open: boolean) => void }) {
   const id = useId();
   const [all, setAll] = useState(false);
+  const head = useRef<HTMLHeadingElement>(null);
+  // A post given a new date leaves the list with the button focus went back to: focus then goes to the heading.
+  const moved = useRef<string | null>(null);
+  useEffect(() => {
+    if (moved.current === null || posts.some((p) => p.id === moved.current)) return;
+    moved.current = null;
+    focusIfLost(() => head.current);
+  }, [posts]);
   const shown = all ? posts : posts.slice(0, ROWS);
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
-      <h4 id={id} className={cn(HEAD, "flex min-h-8 items-center")}>Published and missed lately</h4>
+      <h4 id={id} ref={head} tabIndex={-1} className={cn(HEAD, "flex min-h-8 items-center")}>Published and missed lately</h4>
       {!posts.length ? (
         <p className={NOTE}>No published or missed posts in the last weeks.</p>
       ) : (
@@ -532,7 +540,7 @@ function Gone({ posts, now, base, perms, zone, onOpen, hold }: { posts: readonly
               <Row
                 key={p.id} picture={postPicture(p)} icon={FileText} title={<OpenTitle item={p} onOpen={onOpen} />} why={p.publishError ?? p.latest?.body?.caption}
                 meta={<>{missed && <span className="font-medium text-destructive">Missed</span>}<PostMeta item={p} when={`${shortDay(p.scheduledFor!, zone)}, ${shortTime(p.scheduledFor!, zone)}`} /></>}
-                action={missed && !postDateRefusal(p.status, new Set(perms)) && <ChangeDateButton base={base} item={p} perms={perms} text="" onOpenChange={hold} trigger={<Button size="sm" variant="outline" aria-label={`Move to a new date: ${p.title}`}>New date</Button>} />}
+                action={missed && !postDateRefusal(p.status, new Set(perms)) && <ChangeDateButton base={base} item={p} perms={perms} text="" onOpenChange={hold} onSaved={() => (moved.current = p.id)} trigger={<Button size="sm" variant="outline" aria-label={`Move to a new date: ${p.title}`}>New date</Button>} />}
               />
             );
           })}

@@ -279,8 +279,10 @@ describe("a day that is over", () => {
     fireEvent.click(inside().getByRole("button", { name: "Move to a new date: Post late" }));
     await settle();
     fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Date"), { target: { value: "2026-12-20" } });
+    month = async () => ({ items: POSTS });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
     await settle();
+    expect(document.activeElement).toBe(inside().getByRole("heading", { name: "Published and missed lately" }));
     expect(m.request.mock.calls.some((c) => c[0] === `/p${base}/content/late` && String((c[1] as RequestInit | undefined)?.body).includes("2026-12-20T07:00"))).toBe(true);
   });
   it("with posts says what became of them, and offers the missed one a new date but no new post", async () => {
