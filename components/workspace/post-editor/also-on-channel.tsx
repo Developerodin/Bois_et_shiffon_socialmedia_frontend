@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { LoaderCircle, Plus } from "lucide-react";
 import { errorMessage, request } from "@/components/settings/api";
@@ -10,31 +10,38 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlsoOn } from "@/components/workspace/also-on";
 import type { ContentItem } from "@/components/workspace/content-panels";
-import type { ReleaseSummary } from "@/components/workspace/post-review/review-state";
+import type { AlsoOnPost, ReleaseSummary } from "@/components/workspace/post-review/review-state";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { ChannelFields, useByHand, usePinBoards } from "@/components/workspace/written-post-fields";
 import { calendarHref } from "@/lib/calendar-filter";
 import { alsoOnPosts } from "@/lib/calendar-preview";
-import { emptyWritten, newSaveIds, noPicturesNote, saveChannels, tickProblem, type SavedPost, type Unsure, type WrittenDraft } from "@/lib/new-post";
+import { emptyWritten, facebookReelWaits, newSaveIds, noPicturesNote, saveChannels, tickProblem, type MadeReel, type SavedPost, type Unsure, type WrittenDraft } from "@/lib/new-post";
 import { PLATFORM_LABEL } from "@/lib/platform-filter";
 import { channelIcon, channelText, forFacebookToo } from "@/lib/post-labels";
 import { CHANNEL_SPEC, channelForTick, POST_TICKS, postText, tickOfChannel, type PostTick, type SpecChannel } from "@/shared";
 
 /**
  * The editor's Channels row: the post's others on other channels, and Add channel, which makes one more from the saved
- * draft (the server's addChannel). A reel is only marked for Facebook. `waits`: unsaved changes, which the new post
+ * draft (the server's addChannel). A reel has only Facebook to go to (ReelOnFacebook). `waits`: unsaved changes, which the new post
  * would miss. Nothing on a post without text and pictures (YouTube).
  */
 export function AlsoOnChannel({ url, item, waits }: { url: string; item: ContentItem; waits: boolean }) {
-  if (item.channel === "INSTAGRAM_REEL") return <ReelOnFacebook url={url} item={item} />;
+  if (item.channel === "INSTAGRAM_REEL") return <ReelOnFacebook url={url} item={item} waits={waits} />;
   const from = CHANNEL_SPEC[item.channel as SpecChannel]?.media.kind === "pictures" ? tickOfChannel(item.channel) : null;
   return from && item.latest ? <AddChannel url={url} item={item} from={from} waits={waits} /> : null;
 }
 
-function ReelOnFacebook({ url, item }: { url: string; item: ContentItem }) {
+/**
+ * A reel's Channels row. Where the server makes Facebook Reels (its answer says so) the button makes this one's; a reel
+ * from the Reels studio can't be copied, and elsewhere a reel is only marked for Facebook, as before.
+ */
+function ReelOnFacebook({ url, item, waits }: { url: string; item: ContentItem; waits: boolean }) {
+  const { data: view, reload } = useJob(url, { pick: pickView as (d: never) => ReturnType<typeof pickView>, intervals: JOB_INTERVALS.publishing, done: READ_ONCE, stopOn: STOP_GONE });
+  const zone = useBrandZone(url.split("/content/")[0]!).zone;
   const [marked, setMarked] = useState(forFacebookToo(item));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const makes = view?.facebookReels === true && !item.studio;
 
   async function send() {
     setBusy(true);
@@ -54,21 +61,93 @@ function ReelOnFacebook({ url, item }: { url: string; item: ContentItem }) {
       <h3 id="ed-channels-h" className="text-sm font-medium">Channels</h3>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <span>{channelText({ channel: item.channel, brief: { alsoFacebook: marked } })}</span>
-        <Button type="button" variant="outline" className="min-h-11" disabled={busy} aria-describedby="ed-channels-help" onClick={() => void send()}>
-          {busy ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : !marked && <Plus aria-hidden />}
-          {marked ? "Remove Facebook" : "Add Facebook"}
-        </Button>
+        {(!makes || marked) && (
+          <Button type="button" variant="outline" className="min-h-11" disabled={busy} aria-describedby={makes ? undefined : "ed-channels-help"} onClick={() => void send()}>
+            {busy ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : !marked && <Plus aria-hidden />}
+            {marked ? "Remove Facebook" : "Add Facebook"}
+          </Button>
+        )}
       </div>
-      <p id="ed-channels-help" className="text-xs text-muted-foreground">For now it is published on Instagram only: Facebook Reels are coming.</p>
+      {makes ? (
+        <>
+          <AlsoOn posts={view.alsoOn ?? []} zone={zone} href={(id) => calendarHref({}, id)} />
+          <MakeFacebookReel url={url} item={item} waits={waits} marked={marked} alsoOn={view.alsoOn} onMade={() => { setMarked(false); void reload(); }} />
+        </>
+      ) : (
+        <p id="ed-channels-help" className="text-xs text-muted-foreground">For now it is published on Instagram only: Facebook Reels are coming.</p>
+      )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </section>
   );
 }
 
+/**
+ * The button that makes an Instagram Reel's Facebook one from its saved draft (addChannel), on the edit page and in the
+ * drawer (a published reel has no edit page). It stays on a marked reel that has its Facebook post already (the server
+ * stopped in between): pressing it finds that post and takes the mark off. What it made stays shown until the page or
+ * the post changes; pressed twice, the server makes one.
+ */
+export function MakeFacebookReel({ url, item, waits = false, marked, alsoOn = [], lead, onMade }: { url: string; item: ContentItem; waits?: boolean; marked: boolean; alsoOn?: readonly AlsoOnPost[]; /** Said above the button. */ lead?: string; onMade: () => void }) {
+  const id = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [made, setMade] = useState<MadeReel | null>(null);
+  const link = useRef<HTMLAnchorElement>(null);
+  // The pressed button is gone: focus goes to what it made.
+  useEffect(() => {
+    if (made) link.current?.focus();
+  }, [made]);
+  if (!made && !marked && alsoOn.some((p) => tickOfChannel(p.channel) === "facebook")) return null;
+  const stop = copyStop(item) ?? (waits ? SAVE_FIRST : null);
+  const dated = !!item.scheduledFor && Date.parse(item.scheduledFor) > Date.now();
+
+  async function make() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      setMade(await request<MadeReel>(url, { method: "POST", body: JSON.stringify({ action: "addChannel", tick: "facebook", version: item.latest?.version }) }));
+      onMade();
+    } catch (e) {
+      setError(errorMessage(e, "Couldn’t save the post. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-2 text-sm">
+      {!made && (
+        <>
+          {lead && <p>{lead}</p>}
+          <Button type="button" variant="outline" className="min-h-11" disabled={busy || !!stop} aria-describedby={id} onClick={() => void make()}>
+            {busy ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Plus aria-hidden />} Make the Facebook Reel
+          </Button>
+          <p id={id} className="text-xs text-muted-foreground">{stop ?? `Makes a post of its own from v${item.latest?.version}, ${dated ? "with the same date, " : ""}approved on its own.`}</p>
+        </>
+      )}
+      <p aria-live="polite" className={made ? undefined : "sr-only"}>
+        {made && (
+          <>
+            {made.needsClip ? facebookReelWaits(made.needsClip) : made.repeated ? "This post already had one on Facebook. That one wasn’t changed." : "Facebook Reel made. It waits for approval."}{" "}
+            <Link ref={link} href={calendarHref({}, made.id)} className="font-medium underline underline-offset-4">Open it</Link>
+          </>
+        )}
+      </p>
+      {error && <p role="alert" className="text-destructive">{error}</p>}
+    </div>
+  );
+}
+
 /** Drafts the server won't copy (its addChannel): known here, so nobody writes or shortens a text for nothing. */
 const NOT_READY = ["PLANNED", "BRIEF_READY", "DRAFT_REVIEW", "BLOCKED", "REJECTED", "CANCELLED"];
+/** Why the server wouldn't copy the saved draft now, or null. */
+const copyStop = (item: ContentItem): string | null =>
+  NOT_READY.includes(item.status) ? "This post isn’t ready to copy: it must be waiting for approval or approved."
+    : item.status === "AWAITING_APPROVAL" && item.latest?.body.needsConfirmation?.length ? "Approve this post first: it has claims to confirm." : null;
+const SAVE_FIRST = "Save your changes first: the new post is made from the saved draft.";
 
-const pickView = (d: Pick<ReleaseSummary, "alsoOn">) => d;
+const pickView = (d: Pick<ReleaseSummary, "alsoOn"> & { facebookReels?: boolean }) => d;
 const pickItems = (d: { items: ContentItem[] }) => d.items;
 
 function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem; from: PostTick; waits: boolean }) {
@@ -84,8 +163,7 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
   const taken = [from, ...group.map((p) => tickOfChannel(p.channel)), ...made.map((m) => m.tick)];
   const free = POST_TICKS.filter((t) => !taken.includes(t));
   const last = made.at(-1);
-  const notReady = NOT_READY.includes(item.status) ? "This post isn’t ready to copy: it must be waiting for approval or approved."
-    : item.status === "AWAITING_APPROVAL" && item.latest?.body.needsConfirmation?.length ? "Approve this post first: it has claims to confirm." : null;
+  const notReady = copyStop(item);
 
   return (
     <section aria-labelledby="ed-channels-h" className="flex flex-col gap-2">
@@ -109,7 +187,7 @@ function AddChannel({ url, item, from, waits }: { url: string; item: ContentItem
       <AlsoOn posts={also} zone={zone} href={(id) => calendarHref({}, id)} />
       {free.length > 0 && (
         <p id="ed-channels-help" className="text-xs text-muted-foreground">
-          {notReady ?? (waits ? "Save your changes first: the new post is made from the saved draft." : `Makes a post of its own from v${item.latest?.version}, with the same date, approved on its own.`)}
+          {notReady ?? (waits ? SAVE_FIRST : `Makes a post of its own from v${item.latest?.version}, with the same date, approved on its own.`)}
         </p>
       )}
       <p aria-live="polite" className={last && !adding ? "text-sm" : "sr-only"}>

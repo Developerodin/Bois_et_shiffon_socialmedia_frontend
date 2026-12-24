@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { calendarHref } from "@/lib/calendar-filter";
-import { closingNote, composeChoices, emptyWritten, newSaveIds, noPicturesNote, sameContent, saveChannels, standings, startTicks, ticksText, tickProblem, withPhotos, type Saved, type SaveIds, type Unsure, type WrittenDraft } from "@/lib/new-post";
+import { closingNote, composeChoices, emptyWritten, facebookReelWaits, newSaveIds, noPicturesNote, sameContent, saveChannels, standings, startTicks, ticksText, tickProblem, withPhotos, type MadeReel, type Saved, type SaveIds, type Unsure, type WrittenDraft } from "@/lib/new-post";
 import { PLATFORM_LABEL } from "@/lib/platform-filter";
 import { toast } from "@/components/ui/toast";
-import { emptyReelDraft, ReelPostFields, reelBody, reelDraftProblem, type ReelDraft } from "@/components/workspace/reel-post-fields";
+import { emptyReelDraft, ReelPostFields, reelBody, reelDraftProblem, type ReelChannel, type ReelDraft } from "@/components/workspace/reel-post-fields";
 import { usePinBoards, WrittenPostFields } from "@/components/workspace/written-post-fields";
 import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem, type YouTubeDraft } from "@/components/workspace/youtube-post-fields";
 import { workspaceIdOf } from "@/lib/plan-credits";
@@ -36,17 +36,21 @@ const rezone = (wall: string, from: string, to: string) => {
  * edited apart; when some can't be saved the dialog stays open and only those are tried again (saveChannels). YouTube:
  * the person picks a video (a Studio reel or an uploaded clip) and writes its title and description. An Instagram Reel: a
  * video they upload and its caption, straight to approval. A story points to where those are made.
- * With `open`/`onOpenChange` (the top bar's quick create) the caller opens it and no "New post" button shows.
+ * With `open`/`onOpenChange` (the top bar's quick create) the caller opens it and no "New post" button shows; with
+ * `onOpenChange` alone the button shows and the caller is told.
  * The optional date and time field always shows, in the brand's zone (UTC when the brand has none), with the viewer's
  * own time under it when different, as the post panel's Date and time row: `at` (a datetime-local
  * value; the calendar's empty day) fills it; empty, the post is made undated (No date).
  * `filter`: the calendar's channel filter (a channel or a group); the dialog offers that channel's choices and starts on
  * the first, with the calendar's channel ticked. Without it, every channel. `reelsOn`: the Reels pages are on, so a Reel links to them too.
+ * `facebookReels`: the server makes Facebook Reels here (useFacebookReels). An Instagram Reel "also for Facebook" is then
+ * two saves: the Instagram one, marked, then its Facebook Reel (addChannel). If the second fails, only it is tried again;
+ * closed instead, the mark keeps the button that makes it on the post.
  */
-export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, atZone, filter, labelClassName, reelsOn = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; /** The zone `at` is a wall time in (the calendar's); the brand's when not given. */ atZone?: string; filter?: string; /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string; reelsOn?: boolean }) {
+export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, atZone, filter, labelClassName, reelsOn = false, facebookReels = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; /** The zone `at` is a wall time in (the calendar's); the brand's when not given. */ atZone?: string; filter?: string; /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string; reelsOn?: boolean; facebookReels?: boolean }) {
   const workspaceId = workspaceIdOf(base);
   const brandId = base.split("/brands/")[1];
-  const choices = composeChoices(filter);
+  const choices = composeChoices(filter, facebookReels);
   const startChannel = choices[0]!.channel;
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -74,6 +78,8 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   });
   const [youtube, setYouTube] = useState<YouTubeDraft>(emptyYouTubeDraft);
   const [reel, setReel] = useState<ReelDraft>(emptyReelDraft);
+  // The saved Instagram Reel whose Facebook one is still to make. Nothing typed is sent again: that one is copied from it.
+  const [reelSaved, setReelSaved] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [when, setWhen] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,6 +110,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setStuck([]);
     setYouTube(emptyYouTubeDraft());
     setReel(emptyReelDraft());
+    setReelSaved(null);
     setWhen(at ? rezone(at, atZone ?? zone, zone) : "");
     setError("");
     setRequestId(crypto.randomUUID());
@@ -144,6 +151,8 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   // The server's own check (shared/content-limits.ts): what still stops the post, said under the form.
   const yt = choice.kind === "youtube";
   const isReel = choice.kind === "reel";
+  const reelChannel = choice.channel as ReelChannel;
+  const reelTwice = isReel && facebookReels && choice.channel === "INSTAGRAM_REEL" && reel.alsoFacebook;
   // A new post's date is from now on (the server refuses a past one); empty is fine (No date).
   const whenAt = when ? instantOf(when, zone) : null;
   const dateProblem = !when ? null : !zoneReady ? (bz.failed ? "Couldn't read the business's time zone. Close and try again, or leave the date empty." : "Reading the business's time zone…") : wallProblem(when, zone) ?? (whenAt && whenAt.getTime() > Date.now() ? null : "Pick a date and time from now on, or leave it empty.");
@@ -155,13 +164,13 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     }
     return null;
   };
-  const problem = (uploading ? "Uploading the clip…" : yt ? youtubeDraftProblem(youtube) : isReel ? reelDraftProblem(reel) : own ? ownProblem() : photo ? null : "Choose a photo to draft the post.") ?? (partly ? null : dateProblem);
+  const problem = reelSaved ? null : (uploading ? "Uploading the clip…" : yt ? youtubeDraftProblem(youtube) : isReel ? reelDraftProblem(reel, reelChannel) : own ? ownProblem() : photo ? null : "Choose a photo to draft the post.") ?? (partly ? null : dateProblem);
   const creates = choice.kind === "ai" || own || yt || isReel;
 
   function change(next: boolean) {
     if (next) reset();
-    if (controlled) onOpenChange?.(next);
-    else setOpen(next);
+    onOpenChange?.(next);
+    if (!controlled) setOpen(next);
   }
 
   /** Every ticked channel has its post: said when there are several, or when one unticked may be there too; then the first one opens. */
@@ -176,6 +185,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   /** Closed by the person: what is saved stays, and is told apart from what isn't. */
   function close() {
     if (partly && !left.length) return finish(saved, unsure);
+    if (reelSaved) toast({ title: "Instagram Reel saved. Its Facebook Reel isn’t confirmed.", detail: "Open the Instagram Reel: if it has no Facebook one yet, press Make the Facebook Reel there.", href: calendarHref({}, reelSaved), tone: "warning" });
     const note = own && closingNote(ticks, saved, unsure);
     if (note) toast({ ...note, href: calendarHref({}, done[0] && saved[done[0]]!.id), tone: "warning" });
     change(false);
@@ -202,19 +212,39 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     focusNext.current = look && several ? `new-post-tab-${look}` : "new-post-submit";
   }
 
+  /** The saved Instagram Reel's Facebook one. The server finds one already made, so a retry never makes a second. */
+  async function submitFacebookReel(id: string) {
+    try {
+      const made = await request<MadeReel>(`${base}/content/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action: "addChannel", tick: "facebook" }) });
+      if (made.needsClip) toast({ title: `Instagram Reel saved. ${facebookReelWaits(made.needsClip)}`, href: calendarHref({}, made.id), tone: "warning" });
+      else toast({ title: `Created 2 posts: ${ticksText(["instagram", "facebook"])}`, detail: "Each has its own approval.", tone: "success" });
+      change(false);
+      onCreated(id);
+    } catch (e) {
+      setReelSaved(id);
+      setError(errorMessage(e, "Couldn’t save the post. Try again."));
+      focusNext.current = "new-post-submit";
+    }
+  }
+
   async function submit() {
     if (!creates || problem || busy || shortening) return;
     if (own) return left.length ? submitOwn() : finish(saved, unsure);
     setBusy(true);
     setError("");
+    if (reelSaved) {
+      await submitFacebookReel(reelSaved);
+      return setBusy(false);
+    }
     const scheduledFor = whenAt ? { scheduledFor: whenAt.toISOString() } : {};
     const body = yt
       ? { ...youtubeBody(youtube), ...scheduledFor, requestId }
       : isReel
-      ? { ...reelBody(reel), ...scheduledFor, requestId }
+      ? { ...reelBody(reel, reelChannel), ...scheduledFor, requestId }
       : { channel: choice.channel, goal, product: { title: photo!.title.trim() || "Product", photoKey: photo!.key }, ...(direction.trim() ? { direction: direction.trim() } : {}), ...scheduledFor, requestId };
     try {
       const { id } = await request<{ id: string }>(`${base}/content`, { method: "POST", body: JSON.stringify(body) });
+      if (reelTwice) return await submitFacebookReel(id);
       change(false);
       onCreated(id);
     } catch (e) {
@@ -266,7 +296,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 Channel
                 <select
                   value={choice.channel}
-                  disabled={uploading || busy || shortening || tried}
+                  disabled={uploading || busy || shortening || tried || !!reelSaved}
                   onChange={(e) => {
                     setChannel(e.target.value);
                     // New post's request ids are shared across channels: a new channel is a new request, never a retry.
@@ -279,7 +309,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 </select>
               </label>
             )}
-            {isReel && <ReelPostFields base={base} value={reel} onChange={setReel} reelsOn={reelsOn && !uploading /* the link would close the dialog and lose the upload */} onBusy={setUploading} onLeave={() => change(false)} />}
+            {isReel && <fieldset disabled={!!reelSaved || (reelTwice && busy)} className="flex min-w-0 flex-col gap-4"><ReelPostFields base={base} channel={reelChannel} facebookReels={facebookReels} value={reel} onChange={setReel} reelsOn={reelsOn && !uploading /* the link would close the dialog and lose the upload */} onBusy={setUploading} onLeave={() => change(false)} /></fieldset>}
             {choice.kind === "story" && <p className="text-sm text-muted-foreground">Stories are made in the mobile app; they show on this calendar once made.</p>}
             {choice.kind === "ai" && (
               <>
@@ -308,24 +338,25 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
             )}
             {creates && (
               <div className="flex flex-col gap-1">
-                <DateTimeField label="Date and time (optional)" value={when} min={wallIn(new Date(), zone)} onChange={setWhen} zone={zone} viewer={bz.viewer} disabled={busy || partly} />
+                <DateTimeField label="Date and time (optional)" value={when} min={wallIn(new Date(), zone)} onChange={setWhen} zone={zone} viewer={bz.viewer} disabled={busy || partly || !!reelSaved} />
                 <p className="text-xs text-muted-foreground">{partly && left.length && whenAt ? (whenAt.getTime() > Date.now() ? "The posts still to save get the date of the saved ones." : "This time has passed, so the posts still to save go to No date. You can set a date later.") : when ? "You can change it later on the post." : "Empty: the post goes to No date. You can set a date later."}</p>
               </div>
             )}
             {creates && problem && <p id="new-post-problem" className="text-xs text-muted-foreground">{problem}</p>}
             {bare && <p role="status" className="text-xs text-warning-ink">{bare}</p>}
             {tried && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">{partly && `Saved: ${ticksText(done)}.`}{partly && not.length ? ` Not saved yet: ${ticksText(not)}.` : ""}{maybe.length ? ` ${ticksText(maybe)} may have been saved: ${maybe.some((t) => ticks.includes(t)) ? `press Try again, ${unticking.length ? `untick ${ticksText(unticking)} to save the others, ` : ""}or ` : ""}check the calendar.` : ""}{partly && left.length ? ` Closing keeps the saved ${done.length > 1 ? "posts" : "post"}.` : ""}{ticks.some((t) => saved[t]?.differs) ? ` ${ticksText(ticks.filter((t) => saved[t]?.differs))} already had its post, so what you changed since may not be in it: open it to check.` : ""}</p>}
+            {reelSaved && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">Instagram Reel saved. Its Facebook Reel isn&rsquo;t confirmed yet: press Try again. Closing keeps the Instagram Reel, and you can make the Facebook one later from it.</p>}
             {(own ? ownError : error) && <p role="alert" className="text-sm text-destructive">{own ? ownError : error}</p>}
             {creates && <p className="text-sm text-muted-foreground">Cost: included in your plan</p>}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy || uploading} onClick={close}>
-              {creates && !tried ? "Cancel" : "Close"}
+              {creates && !tried && !reelSaved ? "Cancel" : "Close"}
             </Button>
             {creates && (
               <Button id="new-post-submit" type="button" disabled={!!problem || busy || shortening} aria-describedby={problem ? "new-post-problem" : undefined} onClick={() => void submit()}>
                 {busy && <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
-                {choice.kind === "ai" ? (busy ? "Drafting…" : "Draft post") : busy ? "Saving…" : partly && !left.length ? "Done" : partly || ticks.some((t) => t in unsure) ? "Try again" : several ? `Create ${ticks.length} posts` : "Create post"}
+                {choice.kind === "ai" ? (busy ? "Drafting…" : "Draft post") : busy ? "Saving…" : partly && !left.length ? "Done" : partly || reelSaved || ticks.some((t) => t in unsure) ? "Try again" : reelTwice ? "Create 2 posts" : several ? `Create ${ticks.length} posts` : "Create post"}
               </Button>
             )}
           </DialogFooter>

@@ -49,6 +49,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ListRow } from "@/components/ui/list-row";
 import { ContentView, IdeasPanel, LoadFailed, LoadGate, StageQueue, useBrandData, type ContentItem, type Opportunity } from "@/components/workspace/content-panels";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
+import { useFacebookReels } from "@/components/workspace/use-facebook-reels";
 import { Peek } from "@/components/workspace/peek";
 import { TaskView } from "@/components/tasks/task-view";
 import { TodayTasks } from "@/components/tasks/today-tasks";
@@ -982,6 +983,7 @@ function Home({
   const first = firstNameOf(user.name);
   const scoutPrice = useRunPrice(workspaceId, "scout");
   const { marks, mark } = todayMarks;
+  const facebookReels = useFacebookReels(base);
   const tasks = useMemo(() => {
     const list: { id: string; done: boolean; label: string; detail?: string; action: React.ReactNode }[] = [];
     // Finished work comes first. Keyed by version, so a redrafted strategy shows up again.
@@ -1056,7 +1058,7 @@ function Home({
             <Button size="sm" variant="secondary" asChild>
               <Link href={calendarHref()}>Open posts</Link>
             </Button>
-            <NewPostDialog base={base} canCreate={canCreate} reelsOn={reelsOn} onCreated={(id) => onOpen({ kind: "content", id })} />
+            <NewPostDialog base={base} canCreate={canCreate} reelsOn={reelsOn} facebookReels={facebookReels} onCreated={(id) => onOpen({ kind: "content", id })} />
           </div>
         ),
       });
@@ -1105,7 +1107,7 @@ function Home({
       });
     }
     return list;
-  }, [base, docs, marks, mark, reports, connections, pipeline, needs, canRun, canCreate, reelsOn, onOpen, onShowPanel, scoutPrice]);
+  }, [base, docs, marks, mark, reports, connections, pipeline, needs, canRun, canCreate, reelsOn, facebookReels, onOpen, onShowPanel, scoutPrice]);
 
   const done = tasks.filter((t) => t.done).length;
   const open = tasks.filter((t) => !t.done && !setAside(marks, t.id));

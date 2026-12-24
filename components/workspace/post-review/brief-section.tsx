@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { isHandReel } from "@/lib/agent-workflow";
 import { ProductCards, type ProductCardData } from "@/components/workspace/post-review/product-cards";
 
@@ -40,9 +41,10 @@ export function briefRows(brief: Brief, hasCards: boolean): [string, string | un
 
 /**
  * The post's products (cards from the post view, when it has arrived) and its brief: goal, audience, message and products
- * open; ask, visual and questions under "More". `issues`: the product gate's, shown on their card.
+ * open; ask, visual and questions under "More". `issues`: the product gate's, shown on their card. `facebookReel`: where
+ * Facebook Reels are on, what stands in place of the line on a reel meant for Facebook too (its button).
  */
-export function BriefSection({ brief, products = [], issues }: { brief: Brief; products?: readonly ProductCardData[]; issues?: readonly { productId?: string; message: string; refuses: boolean }[] }) {
+export function BriefSection({ brief, products = [], issues, facebookReel }: { facebookReel?: ReactNode; brief: Brief; products?: readonly ProductCardData[]; issues?: readonly { productId?: string; message: string; refuses: boolean }[] }) {
   return (
     <section aria-labelledby="brief-h" className="border-t border-border pt-5">
       <h2 id="brief-h" data-review tabIndex={-1} className="text-sm font-semibold focus-visible:outline-none">{products.length ? "Product and brief" : "Brief"}</h2>
@@ -63,7 +65,7 @@ export function BriefSection({ brief, products = [], issues }: { brief: Brief; p
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">Angle: {brief.angle?.trim().replace(/[.\s]+$/, "") || "-"}. {isHandReel({ brief }) ? "No brief: you write and film this reel." : <>The Brief writer hasn&rsquo;t written the brief yet.</>}</p>
       )}
-      {brief.alsoFacebook && <p className="mt-2 text-sm">Also for Facebook: it isn&rsquo;t published there yet, as Facebook Reels are coming.</p>}
+      {facebookReel ?? (brief.alsoFacebook && <p className="mt-2 text-sm">Also for Facebook: it isn&rsquo;t published there yet, as Facebook Reels are coming.</p>)}
     </section>
   );
 }

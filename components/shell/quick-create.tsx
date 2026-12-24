@@ -12,6 +12,7 @@ import { NewProject } from "@/components/tasks/project-list";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
+import { useFacebookReels } from "@/components/workspace/use-facebook-reels";
 import { navigate, postHref, samePage, taskHref } from "@/lib/workspace-view";
 
 type Kind = "task" | "post" | "project" | "note";
@@ -44,6 +45,7 @@ export function QuickCreate({ base, perms, userId, reelsOn = false }: { base: st
   const router = useRouter();
   const pathname = usePathname();
   const [which, setWhich] = useState<Kind | null>(null);
+  const facebookReels = useFacebookReels(base, which === "post");
   const items = quickCreateItems(perms);
   const all = perms.includes("tasks.all");
   if (!items.length) return null;
@@ -78,7 +80,7 @@ export function QuickCreate({ base, perms, userId, reelsOn = false }: { base: st
         </DropdownMenu>
       </UntilHydrated>
       <NewTaskDialog base={base} projectId={projectIdOf(pathname)} all={all} userId={userId} {...dialog("task")} onCreated={(t) => go(taskHref(pathname, window.location.search, t.id))} />
-      <NewPostDialog base={base} canCreate={perms.includes("content.create")} reelsOn={reelsOn} {...dialog("post")} onCreated={(id) => go(postHref(pathname, window.location.search, id))} />
+      <NewPostDialog base={base} canCreate={perms.includes("content.create")} reelsOn={reelsOn} facebookReels={facebookReels} {...dialog("post")} onCreated={(id) => go(postHref(pathname, window.location.search, id))} />
       <Dialog {...dialog("project")}>
         <DialogContent>
           <DialogHeader>

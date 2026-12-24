@@ -22,6 +22,8 @@ import { FilterSelect } from "@/components/ui/filter-select";
 import { reelHref } from "@/components/reels/href";
 import { AlsoOn } from "@/components/workspace/also-on";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
+import { MakeFacebookReel } from "@/components/workspace/post-editor/also-on-channel";
+import { useFacebookReels } from "@/components/workspace/use-facebook-reels";
 import { ChannelCalendarHeader } from "@/components/social/channel-calendar-header";
 import type { Conns } from "@/components/social/channel-connection";
 import { CHANNEL_PROVIDER, PROVIDER_NAME, channelCounts } from "@/lib/social-channels";
@@ -74,7 +76,7 @@ import { BrandZoneNotice } from "@/components/shell/brand-zone-notice";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
 import { CalendarSkeleton, FramesLoading, ListFilterBars, MonthLegend, MonthLoading, offeredView, parseCalendarView, PostDrawerSkeleton, PreviewLoading, stripClass, ToolbarRowBars, TrackViewLoading, ViewLoading, VIEW_KEY, VIEW_LABEL, VIEW_SWITCH, viewsOffered, viewTab, type CalendarView } from "@/components/calendar/calendar-skeletons";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
-import { badgeStatus, CHANNEL_LABEL, channelIcon, channelLabel, channelText, STATUS_LABEL, WONT_GO_OUT } from "@/lib/post-labels";
+import { badgeStatus, CHANNEL_LABEL, channelIcon, channelLabel, channelText, forFacebookToo, STATUS_LABEL, WONT_GO_OUT } from "@/lib/post-labels";
 import { PUBLISH_ISSUE, statusText } from "@/lib/post-status";
 import { postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
 import { PostThumb, useStableSignedUrl } from "@/components/workspace/post-thumb";
@@ -730,8 +732,11 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   }, [brandZone, zone, setView]);
   // Opens the new post in the post view, like a calendar row.
   const canCreate = perms.includes("content.create");
+  // Track doesn't read the list, which says whether Facebook Reels can be made: there New post asks once it opens.
+  const [composing, setComposing] = useState(false);
+  const facebookReels = useFacebookReels(base, composing && view === "track");
   // A channel's calendar offers that channel's posts in New post, starting on it.
-  const newPostButton = (labelClassName?: string) => <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} filter={filter.channel} labelClassName={labelClassName} reelsOn={reelsOn} />;
+  const newPostButton = (labelClassName?: string) => <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} onOpenChange={setComposing} filter={filter.channel} labelClassName={labelClassName} reelsOn={reelsOn} facebookReels={facebookReels} />;
   const newPost = newPostButton();
   // The posts chain (Planner → Brief writer → Creator → Quality) for this calendar's channel, or every channel, and its
   // campaign filter when the campaigns list names it (one archived or long over plans nothing, so it isn't sent). Keyed
@@ -1003,7 +1008,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
         </div>
         <div>{strip}</div>
         <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => !o && setDayAgents(null)} />
-        <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => !o && setDayNewPost(null)} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} />
+        <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => !o && setDayNewPost(null)} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} facebookReels={facebookReels} />
       </div>
     );
   }
@@ -1412,14 +1417,17 @@ const cellTime = (iso: string | null, zones: Zones) => {
  * saved draft has none), as the picker only shows on a saved draft. The check waits for the video, which makes a new draft.
  */
 type Step = { text: string; agent?: { key: string; label: string }; edit?: string; video?: boolean };
-function nextStep(i: ContentItem, noVideo: boolean): Step | null {
+/** A Facebook Reel without its video, where they are on. The whole rule: its clip may have been left out for its length, its shape or its size. */
+const FACEBOOK_REEL_WAITS = "Draft: needs an upright (9:16) clip of 3 to 90 seconds";
+function nextStep(i: ContentItem, noVideo: boolean, facebookReels: boolean): Step | null {
   const step = agentStep(i);
   if (isHandReel(i) && (i.status === "PLANNED" || i.status === "BRIEF_READY")) return { text: "Write the caption, then add your video. The agents don't make reels.", edit: "Write the caption" };
   if (isHandReel(i) && noVideo && i.latest && EDITABLE.includes(i.status))
-    return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : { text: i.latest.checkOptional ? "Next: add your video. Then it can be approved." : "Next: add your video. It is checked again with the video, then goes to approval.", video: true };
+    return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : facebookReels && i.channel === "FACEBOOK_REEL" ? { text: i.latest.checkOptional ? FACEBOOK_REEL_WAITS : `${FACEBOOK_REEL_WAITS}. It is checked again with the video, then goes to approval.`, video: true } : { text: i.latest.checkOptional ? "Next: add your video. Then it can be approved." : "Next: add your video. It is checked again with the video, then goes to approval.", video: true };
   if (isHandReel(i) && step?.agent?.key === "creator") return { text: step.text, edit: step.edit };
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
+const FACEBOOK_REEL_TO_MAKE = "Also for Facebook: its Facebook Reel isn’t made yet.";
 /** The quality check's only blocker is the missing video (the server's "Video" check): nothing in the draft to fix. */
 const onlyVideoMissing = (i: ContentItem) => {
   const blockers = blockingFindings(i.latest?.check?.results ?? []);
@@ -1442,8 +1450,8 @@ function agentStep(i: ContentItem): Step | null {
   return null;
 }
 
-export function NextStep({ base, item, noVideo, perms, onEdit, editPaused = false, decides = false }: { /** A decision on this blocked draft waits for this person in the approval section. */ decides?: boolean; base: string; item: ContentItem; /** The post view says the draft has no video. */ noVideo: boolean; perms: string[]; onEdit: () => void; /** Another editor (the draft editor or the alt text) is open: no Edit until it closes. */ editPaused?: boolean }) {
-  const step = nextStep(item, noVideo);
+export function NextStep({ base, item, noVideo, facebookReels = false, perms, onEdit, editPaused = false, decides = false }: { /** Facebook Reels are on here. */ facebookReels?: boolean; /** A decision on this blocked draft waits for this person in the approval section. */ decides?: boolean; base: string; item: ContentItem; /** The post view says the draft has no video. */ noVideo: boolean; perms: string[]; onEdit: () => void; /** Another editor (the draft editor or the alt text) is open: no Edit until it closes. */ editPaused?: boolean }) {
+  const step = nextStep(item, noVideo, facebookReels);
   // The agent we started, until the post moves on (status, version or check changes).
   const at = `${item.status}:${item.latest?.version ?? 0}:${item.latest?.check ? 1 : 0}`;
   const [started, setStarted] = useState<{ key: string; runId: string } | null>(null);
@@ -1823,6 +1831,12 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
         ...(timelineShown ? [{ id: "timeline-h", label: "Timeline" }] : []),
       ]
     : [];
+  // An Instagram Reel meant for Facebook too: where they are on, whoever can edit makes its Facebook one here.
+  const [madeReel, setMadeReel] = useState<string | null>(null);
+  const forFacebook = !!item && forFacebookToo(item);
+  const facebookReel = !release?.facebookReels || item?.channel !== "INSTAGRAM_REEL" || item.studio || (!forFacebook && madeReel !== id) ? undefined
+    : perms.includes("content.create") ? <div className="mt-3"><MakeFacebookReel key={id} url={`${base}/content/${encodeURIComponent(id)}`} item={item} waits={editPaused} marked={forFacebook} lead={FACEBOOK_REEL_TO_MAKE} onMade={() => { setMadeReel(id); void reload(); }} /></div>
+    : <p className="mt-2 text-sm">{FACEBOOK_REEL_TO_MAKE}</p>;
   usePeekTitle(item?.title);
   // Another post of the group opens in this same panel, with the page's other parameters kept.
   const pathname = usePathname();
@@ -1935,7 +1949,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
               onChanged={reload}
             />
           ) : (
-            <NextStep base={base} item={item} noVideo={release?.hasVideo === false} perms={perms} onEdit={() => setEditing(true)} editPaused={editPaused} decides={decides} />
+            <NextStep base={base} item={item} noVideo={release?.hasVideo === false} facebookReels={release?.facebookReels} perms={perms} onEdit={() => setEditing(true)} editPaused={editPaused} decides={decides} />
           )}
 
           {/* The review in order: what goes out (preview, then its text), the brief, the checks, then approval and publishing. */}
@@ -1964,7 +1978,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
             />
           )}
 
-          <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} />
+          <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} facebookReel={facebookReel} />
 
           <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canApprove={perms.includes("content.approve") && !editPaused} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} onChanged={reload} />
 
