@@ -844,10 +844,10 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // An empty product list is no filter, as an empty select is.
   const set = (patch: Partial<CalendarFilter>) => onFilter(Object.fromEntries(Object.entries({ ...filter, ...patch }).filter(([, v]) => (Array.isArray(v) ? v.length : v))) as CalendarFilter);
   // The channel filter as one pill per network above the calendar (owner, 2026-12-14), not a select in Filters: the same
-  // choices, labels and marks, one at a time; "All channels" clears it. Scrolls sideways on a narrow panel.
+  // choices, labels and marks (Facebook's posts alone, from an old link, say so beside its pill), one at a time; "All channels" clears it. Scrolls sideways on a narrow panel.
   const channelPills = (
     <div className={cn("px-4 pt-3 @max-[640px]/cal:px-2", reveal)}>
-      <SegmentedRadios label="Channel" name={channelPillsName} size="sm" scrollable value={filter.channel ?? ""} onChange={(v) => set({ channel: v || undefined })} options={[{ value: "", label: "All channels" }, ...pillChannels(filter.channel).map((ch) => ({ value: ch, label: PILL_LABEL[ch] ?? channelLabel(ch), icon: channelIcon(ch) }))]} />
+      <SegmentedRadios label="Channel" name={channelPillsName} size="sm" scrollable value={filter.channel ?? ""} onChange={(v) => set({ channel: v || undefined })} options={[{ value: "", label: "All channels" }, ...pillChannels(filter.channel).map((ch) => ({ value: ch, label: PILL_LABEL[ch] ?? (ch === "FACEBOOK_POST" ? "Facebook posts" : channelLabel(ch)), icon: channelIcon(ch) }))]} />
     </div>
   );
   // Clearing the filters keeps the channel: its pills sit apart from them and it isn't in their count.

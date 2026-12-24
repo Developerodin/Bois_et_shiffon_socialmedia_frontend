@@ -101,8 +101,9 @@ describe("Facebook's filter", () => {
     expect(PLAN_CHANNELS.find((c) => c.key === "facebook")).toMatchObject({ filter: "facebook", channels: ["FACEBOOK_POST"] });
     for (const f of ["facebook", "FACEBOOK_POST"]) expect(preselectedChannels(f)).toEqual(["facebook"]);
   });
-  it("the pill is the group", () => {
+  it("the pill is the group, and an old link's own pill is told apart from it", () => {
     const src = fs.readFileSync(path.join(process.cwd(), "components/workspace/content-panels.tsx"), "utf8");
+    expect(src).toContain('PILL_LABEL[ch] ?? (ch === "FACEBOOK_POST" ? "Facebook posts" : channelLabel(ch))');
     expect(src).toMatch(/PILL_CHANNELS = \["instagram", "facebook", "PINTEREST_PIN"/);
   });
 });
