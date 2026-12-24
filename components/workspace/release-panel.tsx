@@ -440,6 +440,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "APPROVED" && data.approvalValid && off ? (
         <>
           <p className="text-sm text-muted-foreground">Approved. {off}{canPublish && " You can post it by hand and mark it here."}</p>
+          {!canPublish && data.byHand && data.scheduledFor && <p className="text-sm text-muted-foreground">Post by hand · {times.fmt(data.scheduledFor)}</p>}
           {data.requirements.frames ? (
             canPublish ? <StoryByHand heading="Post it by hand" channel={channel} base={base} id={id} data={data} canDownload={perms.includes("content.download")} onAct={act} />
               : perms.includes("content.download") && <DownloadFrames base={base} id={id} />
@@ -486,7 +487,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           </p>
         )
       ) : status === "REJECTED" ? (
-        <p className="text-sm text-muted-foreground">Rejected. Editing the draft sends it back through review.</p>
+        <p className="text-sm text-muted-foreground">Rejected.{channel !== "FACEBOOK_STORY" && " Editing the draft sends it back through review."}</p>
       ) : null}
       </div>
       {typed.filter((s) => !(s.version === version && shorten && status === "APPROVED" && data.approvalValid && !refused)).map((s) => <UnsavedShorter key={s.version} text={s.text} onRemove={() => { keepShorter(s.version, null); focusPanel(); }} />)}

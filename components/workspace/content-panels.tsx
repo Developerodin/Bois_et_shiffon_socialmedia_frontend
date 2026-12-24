@@ -1449,9 +1449,10 @@ function nextStep(i: ContentItem, noVideo: boolean): Step | null {
   if (isHandReel(i) && step?.agent?.key === "creator") return { text: step.text, edit: step.edit };
   // No one can edit a Facebook story by hand yet; once rejected or blocked, not even "ask for changes" reaches it.
   if (i.channel === "FACEBOOK_STORY" && step?.edit)
-    return i.status === "REJECTED" || i.status === "BLOCKED" ? { text: i.status === "REJECTED" ? "The approver rejected this story." : "This story is blocked.", edit: "Delete this copy, then copy the Instagram story again." } : { ...step, edit: storyEditText(i.channel) };
+    return i.status === "REJECTED" || i.status === "BLOCKED" ? { text: i.status === "REJECTED" ? "The approver rejected this story." : "This story is blocked.", edit: "Delete this copy, then copy the Instagram story again." } : { ...step, edit: storyEditText(i.channel, changesAsked(i)) };
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
+const changesAsked = (i: ContentItem) => i.latest?.review?.verdict === "CHANGES_REQUESTED";
 const FACEBOOK_REEL_TO_MAKE = "Also for Facebook: its Facebook Reel isn’t made yet.";
 /** The quality check's only blocker is the missing video (the server's "Video" check): nothing in the draft to fix. */
 const onlyVideoMissing = (i: ContentItem) => {
@@ -1611,7 +1612,11 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [zoom]);
   const body = item.latest?.body as unknown as { frames?: { label?: string; headline?: string; body?: string }[]; cta?: string; link?: string } | undefined;
-  const link = body?.link ? safeHttpUrl(body.link) : null;
+  const facebook = item.channel === "FACEBOOK_STORY";
+  // A Facebook story carries its Instagram story's link, but goes out without it.
+  const link = body?.link && !facebook ? safeHttpUrl(body.link) : null;
+  // Only while its words can still be sent back and the copy deleted.
+  const how = !facebook ? "Edit on the phone. " : item.status === "DRAFT_REVIEW" || item.status === "AWAITING_APPROVAL" ? `${storyEditText(item.channel, changesAsked(item))} ` : "";
   return (
     <DraftCard
       label="Story frames"
@@ -1646,7 +1651,7 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
           </a>
         </p>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">{item.channel === "FACEBOOK_STORY" ? storyEditText(item.channel) : "Edit on the phone."} The frames here are what you approve.</p>
+      <p className="mt-3 text-xs text-muted-foreground">{how}The frames here are what you approve.</p>
       {/* Radix portals this to the body: the peek is a containing block for fixed children (its translate). */}
       <Dialog open={!!zoom?.url} onOpenChange={(o) => !o && setZoom(null)}>
         <DialogContent aria-describedby={undefined} className="w-auto max-w-[calc(100%-2rem)] p-3 sm:p-3">

@@ -122,7 +122,11 @@ export function MakeFacebookStory({ url, item, alsoOn, onChanged }: { url: strin
       note={stop ?? `Makes a Facebook story of its own with the frames of v${item.latest?.version}, ${dateToCome(item) ? "with the same date, " : ""}approved on its own.`} stopped={!!stop} failed="Couldn’t make the copy. Try again."
       said={(made) => (made.repeated ? "This story already had one on Facebook. That one wasn’t changed." : "Facebook copy made. It is being checked, then it waits for approval.")}
       onMade={onChanged}
-      onFailed={(e) => { if (e instanceof ApiError && e.code === "story.stale") onChanged(); }}
+      onFailed={(e) => {
+        if (!(e instanceof ApiError && e.code === "story.stale")) return;
+        onChanged();
+        return "This story has a newer draft, shown now. Check it, then copy it.";
+      }}
     />
   );
 }
@@ -130,7 +134,7 @@ export function MakeFacebookStory({ url, item, alsoOn, onChanged }: { url: strin
 const hasFacebook = (alsoOn: readonly AlsoOnPost[] = []) => alsoOn.some((p) => tickOfChannel(p.channel) === "facebook");
 
 /** One button that makes a post's Facebook one, then says so and leads to it. `there`: it has one, so no button; `note`: under the button, why it is off when `stopped`. */
-function MakeCopy<T extends { id: string }>({ url, body, label, lead, there, note, stopped, failed, said, onMade, onFailed }: { url: string; body: object; label: string; lead?: string; there: boolean; note: string; stopped: boolean; failed: string; said: (made: T) => string; onMade: () => void; onFailed?: (e: unknown) => void }) {
+function MakeCopy<T extends { id: string }>({ url, body, label, lead, there, note, stopped, failed, said, onMade, onFailed }: { url: string; body: object; label: string; lead?: string; there: boolean; note: string; stopped: boolean; failed: string; said: (made: T) => string; onMade: () => void; /** May answer with its own words for the reason. */ onFailed?: (e: unknown) => string | undefined }) {
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -150,8 +154,7 @@ function MakeCopy<T extends { id: string }>({ url, body, label, lead, there, not
       setMade(await request<T>(url, { method: "POST", body: JSON.stringify(body) }));
       onMade();
     } catch (e) {
-      setError(errorMessage(e, failed));
-      onFailed?.(e);
+      setError(onFailed?.(e) ?? errorMessage(e, failed));
     } finally {
       setBusy(false);
     }

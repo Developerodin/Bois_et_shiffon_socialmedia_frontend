@@ -107,16 +107,34 @@ describe("Make a Facebook copy", () => {
     answer = () => json({ title: "No", status: 409, detail: "This story has a newer draft. Reload it, then copy it.", code: "story.stale" }, 409);
     open();
     fireEvent.click(button()!);
-    await screen.findByRole("alert");
+    expect((await screen.findByRole("alert")).textContent).toBe("This story has a newer draft, shown now. Check it, then copy it.");
     await waitFor(() => expect(seen.reloads.sort()).toEqual(["list", "post"]));
   });
 });
 
 describe("changing a story", () => {
   it("a Facebook story never sends anyone to the phone, also where stories are off", () => {
-    open({ item: { channel: "FACEBOOK_STORY" }, release: { facebookStories: undefined } });
+    open({ item: { channel: "FACEBOOK_STORY", status: "AWAITING_APPROVAL" }, release: { facebookStories: undefined } });
     expect(screen.getByText(`${HOW} The frames here are what you approve.`)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/on the phone/);
+  });
+  it.each(["APPROVED", "SCHEDULED", "PUBLISHED"])("a Facebook story that is %s: no advice that can't be followed", (status) => {
+    open({ item: { channel: "FACEBOOK_STORY", status } });
+    expect(screen.getByText("The frames here are what you approve.")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/ask for changes|delete this copy|on the phone/);
+  });
+  it("once changes were asked for, only how to change the pictures", () => {
+    open({ item: { channel: "FACEBOOK_STORY", status: "DRAFT_REVIEW", latest: { version: 3, body: { frames: [] }, review: { verdict: "CHANGES_REQUESTED", note: "Shorter" } } } });
+    expect(screen.getByText("To change the pictures, change the Instagram story, delete this copy and copy again.")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/To change the words/);
+  });
+  it("a link that came along isn't shown on a Facebook story, as it isn't posted; Instagram's is", () => {
+    const latest = { version: 3, body: { frames: [], link: "https://oak.example/tables" } };
+    open({ item: { channel: "FACEBOOK_STORY", latest } });
+    expect(screen.queryByText("oak.example")).toBeNull();
+    cleanup();
+    open({ item: { latest } });
+    expect(screen.getByRole("link", { name: /oak\.example/ })).toBeTruthy();
   });
   it("a rejected copy: it can only be made again", () => {
     open({ item: { channel: "FACEBOOK_STORY", status: "REJECTED" } });

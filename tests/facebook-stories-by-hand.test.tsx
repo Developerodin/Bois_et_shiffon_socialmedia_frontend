@@ -75,6 +75,24 @@ describe("by hand", () => {
     panel("FACEBOOK_STORY", off, "APPROVED", ["content.download"]);
     expect(await screen.findByRole("button", { name: "Download frames" })).toBeTruthy();
     expect(button("I posted it")).toBeNull();
+    expect(screen.queryByText(/^Post by hand ·/)).toBeNull();
+    cleanup();
+    base = `${base}2`;
+    panel("FACEBOOK_STORY", { ...off, byHand: true, scheduledFor: "2027-01-08T09:00:00Z" }, "APPROVED", ["content.download"]);
+    expect(await screen.findByText(/^Post by hand · .*8 Jan/)).toBeTruthy();
+  });
+});
+
+describe("a rejected story", () => {
+  const EDIT = "Rejected. Editing the draft sends it back through review.";
+  it("Facebook: nothing about editing it, which nobody can", async () => {
+    panel("FACEBOOK_STORY", { approvalValid: false }, "REJECTED");
+    expect(await screen.findByText("Rejected.")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Editing the draft/);
+  });
+  it("Instagram: as before", async () => {
+    panel("INSTAGRAM_STORY", { approvalValid: false }, "REJECTED");
+    expect(await screen.findByText(EDIT)).toBeTruthy();
   });
 });
 
