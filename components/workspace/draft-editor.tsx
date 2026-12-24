@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { CHANNEL_SPEC, countedHashtags, counterMaxFor, hashtagLimitFor, pinTitleOf, postedLength, postText, premiumNote, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, type YouTubePrivacy } from "@/shared";
+import { CHANNEL_SPEC, countedHashtags, counterMaxFor, hashtagLimitFor, isReelChannel, pinTitleOf, postedLength, postText, premiumNote, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, type YouTubePrivacy } from "@/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { ClipPreview, ClipUpload, MadeForKids, PRIVACY_LABEL, REEL_UPLOAD_TEXT, tagList } from "@/components/workspace/youtube-post-fields";
 import { FORMAT } from "@/lib/post-card";
@@ -110,7 +110,7 @@ export function creativeFields(channel: string): { posted: CreativeField[]; note
   const has: Record<CreativeField, boolean> = {
     hook: !["PINTEREST_PIN", "THREADS_POST", "YOUTUBE_VIDEO"].includes(channel),
     slides: channel === "INSTAGRAM_CAROUSEL",
-    script: channel === "INSTAGRAM_REEL",
+    script: isReelChannel(channel),
   };
   const unposted: readonly string[] = CHANNEL_SPEC[channel as SpecChannel]?.notPosted ?? [];
   const fields = (Object.keys(has) as CreativeField[]).filter((f) => has[f]);
@@ -163,7 +163,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const [clip, setClip] = useState<{ key: string; previewUrl: string; title: string } | null>(null);
   const [replacing, setReplacing] = useState(false);
   // A saved reel's own video, to see what is being edited: the post view's signed link (undefined: not read yet).
-  const ownVideo = types.length > 0 && savedType === "INSTAGRAM_REEL" && typeof (item.latest?.body as { videoKey?: unknown } | undefined)?.videoKey === "string";
+  const ownVideo = types.length > 0 && isReelChannel(savedType) && typeof (item.latest?.body as { videoKey?: unknown } | undefined)?.videoKey === "string";
   const [ownLink, setOwnLink] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     if (!ownVideo) return;
@@ -232,7 +232,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
     hashtags: hashtags.split(/[\s,]+/).filter(Boolean),
     // Changed to a type without them, the slides and the script come off the new version (the old one keeps them).
     slides: typeDirty && ch !== "INSTAGRAM_CAROUSEL" ? [] : slideLines(slides, ch),
-    script: typeDirty && ch !== "INSTAGRAM_REEL" ? [] : lines(script),
+    script: typeDirty && !isReelChannel(ch) ? [] : lines(script),
     pinTitle,
     altText,
     // Only a pin has one; "" tells the server to take it off.
@@ -265,7 +265,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const [saved, setSaved] = useState(false);
   const picturesDirty = !!library && JSON.stringify(photoKeys) !== JSON.stringify(hadKeys);
   const savedVideo = (start as { videoKey?: unknown }).videoKey;
-  const newVideo = ch === "INSTAGRAM_REEL" ? clip?.key : undefined;
+  const newVideo = isReelChannel(ch) ? clip?.key : undefined;
   const videoKey = newVideo ?? (typeDirty ? undefined : typeof savedVideo === "string" ? savedVideo : undefined);
   // Only for a new type or a picture added: an older draft with too many still saves its text, as the server takes it.
   const tooMany = types.length > 0 && (typeDirty || photoKeys.some((k) => !hadKeys.includes(k))) && spec && photoKeys.length > spec.max ? (spec.max === 1 ? "An Instagram post takes 1 picture." : `An Instagram carousel takes ${spec.max} pictures at most.`) : null;
@@ -274,11 +274,11 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const slidesTyped = slides.trim() !== (start.slides ?? []).join("\n").trim();
   const scriptTyped = script.trim() !== (start.script ?? []).join("\n").trim();
   const leaves = {
-    video: typeDirty && savedType === "INSTAGRAM_REEL" && !!savedVideo,
-    script: typeDirty && ch !== "INSTAGRAM_REEL" && savedType === "INSTAGRAM_REEL" && !!start.script?.length,
+    video: typeDirty && isReelChannel(savedType) && !!savedVideo,
+    script: typeDirty && !isReelChannel(ch) && isReelChannel(savedType) && !!start.script?.length,
     slides: typeDirty && ch !== "INSTAGRAM_CAROUSEL" && savedType === "INSTAGRAM_CAROUSEL" && !!start.slides?.some((s) => s.trim()),
   };
-  const lost = [...(typeDirty && ch !== "INSTAGRAM_REEL" && scriptTyped && script.trim() ? ["script"] : []), ...(typeDirty && ch !== "INSTAGRAM_CAROUSEL" && slidesTyped && slides.trim() ? ["slides"] : []), ...(ch !== "INSTAGRAM_REEL" && clip ? ["video"] : [])];
+  const lost = [...(typeDirty && !isReelChannel(ch) && scriptTyped && script.trim() ? ["script"] : []), ...(typeDirty && ch !== "INSTAGRAM_CAROUSEL" && slidesTyped && slides.trim() ? ["slides"] : []), ...(!isReelChannel(ch) && clip ? ["video"] : [])];
   const leavesText = [staysOn((["video", "script", "slides"] as const).filter((k) => leaves[k]), baseVersion), lost.length ? `The ${lost.join(" and the ")} you added here won’t be saved with this type.` : null].filter(Boolean).join(" ");
   const dirty = !saved && (typeDirty || !!newVideo || ytDirty || picturesDirty || productsDirty || JSON.stringify(body) !== JSON.stringify(startBody));
 
@@ -397,7 +397,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
     </section>
   );
   const channelBlock = page && library && <AlsoOnChannel url={url} item={item} waits={dirty || working} />;
-  const videoBlock = types.length > 0 && ch === "INSTAGRAM_REEL" && (
+  const videoBlock = types.length > 0 && isReelChannel(ch) && (
     <section aria-labelledby="ed-video-h" className="flex flex-col gap-2 text-sm">
       <h3 id="ed-video-h" className="font-medium">Video</h3>
       {clip ? (
