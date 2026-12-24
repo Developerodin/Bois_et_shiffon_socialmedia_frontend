@@ -12,7 +12,7 @@ import { PreviewSection } from "@/components/workspace/post-review/preview-secti
 import { approvalStop } from "@/components/workspace/release";
 import { ReleasePanel, type Release } from "@/components/workspace/release-panel";
 
-/** A Facebook Reel's video limits and approval, where the server says facebookReels; elsewhere the texts of before. */
+/** A Facebook Reel's video limits and approval: its own, whether or not the server says facebookReels. */
 const LONG = "This clip is 2 min 10 s, Facebook takes up to 90 seconds.";
 let n = 0;
 let base = "";

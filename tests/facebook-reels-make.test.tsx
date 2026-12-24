@@ -196,6 +196,15 @@ describe("the button on an Instagram Reel", () => {
     expect((await make()).disabled).toBe(true);
     expect(screen.getByText(/This post isn’t ready to copy/)).toBeTruthy();
   });
+  it("waits while the person hasn't kept or replaced an earlier draft's video; approved, that is settled", async () => {
+    const latest = { version: 4, body: { caption: "Oak.", hashtags: [], photoKeys: [], videoCarried: true }, photoUrls: [] };
+    edit({ latest });
+    expect((await make()).disabled).toBe(true);
+    expect(screen.getByText("Approve this post first: its video is from an earlier draft.")).toBeTruthy();
+    cleanup();
+    edit({ latest, status: "APPROVED" });
+    expect((await make()).disabled).toBe(false);
+  });
   it("not marked: offered too, until it has its Facebook post", async () => {
     edit({ brief: {} });
     await make();
