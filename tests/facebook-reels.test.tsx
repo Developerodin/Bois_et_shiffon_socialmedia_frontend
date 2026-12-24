@@ -7,6 +7,8 @@ vi.mock("@/components/workflow/product-picker", () => ({ ProductPicker: () => nu
 
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { creativeFields, DraftEditor, type UnsavedDraft } from "@/components/workspace/draft-editor";
+import { postCardDetails } from "@/lib/post-card";
+import { typeChangeText } from "@/lib/post-timeline";
 import { previewKind } from "@/components/workspace/post-review/preview-section";
 
 /** Facebook Reels, release 1, on the edit page and in the review drawer. */
@@ -59,5 +61,45 @@ describe("a Facebook Reel's video", () => {
     await waitFor(() => expect(saved).toHaveBeenCalled());
     expect(sent[0]).toMatchObject({ body: { videoKey: "w/b/clip.mp4" } });
     expect(sent[0]).not.toHaveProperty("channel");
+  });
+});
+
+describe("a Facebook post's type", () => {
+  const labels = () => types().getAllByRole("radio").map((r) => [(r as HTMLInputElement).value, (r as HTMLInputElement).labels?.[0]?.textContent]);
+  it("Post or Reel, on both; without the server's word there is no choice", () => {
+    for (const channel of ["FACEBOOK_POST", "FACEBOOK_REEL"]) {
+      edit(item(channel));
+      expect(labels()).toEqual([["FACEBOOK_POST", "Post"], ["FACEBOOK_REEL", "Reel"]]);
+      expect((types().getByRole("radio", { checked: true }) as HTMLInputElement).value).toBe(channel);
+      cleanup();
+    }
+    edit(item("FACEBOOK_POST", {}, { changeTypes: [] }));
+    expect(screen.queryByRole("group", { name: "Type" })).toBeNull();
+  });
+  it("to a Reel: asks for a video, and sends it with the type", async () => {
+    edit(item("FACEBOOK_POST", { photoKeys: ["w/b/1.jpg", "w/b/2.jpg"] }));
+    fireEvent.click(types().getByRole("radio", { name: "Reel" }));
+    expect(screen.getByText(/It can’t be approved without one/)).toBeTruthy();
+    expect(screen.getByText(/Your pictures aren’t posted with a reel/)).toBeTruthy();
+    await upload();
+    expect(seen.draft).toMatchObject({ channel: "FACEBOOK_REEL", body: { videoKey: "w/b/clip.mp4" } });
+    save();
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(sent[0]).toMatchObject({ channel: "FACEBOOK_REEL", body: { videoKey: "w/b/clip.mp4" } });
+  });
+  it("back to a post: the video stays on the old version", async () => {
+    edit(item("FACEBOOK_REEL", { videoKey: "w/b/old.mp4", script: ["One"] }));
+    fireEvent.click(types().getByRole("radio", { name: "Post" }));
+    expect(screen.getByText("The video and the script stay on v3.")).toBeTruthy();
+    save();
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(sent[0]).toMatchObject({ channel: "FACEBOOK_POST", body: { script: [] } });
+    expect(sent[0]!.body).not.toHaveProperty("videoKey");
+  });
+  it("the history names both; a calendar card of a plain post says no format, as before", () => {
+    const change = (from: string, to: string) => typeChangeText({ by: "Asha", version: 4, from, to, at: "" });
+    expect(change("FACEBOOK_POST", "FACEBOOK_REEL")).toBe("Asha changed it from a post to a reel (v4)");
+    expect(change("FACEBOOK_REEL", "FACEBOOK_POST")).toBe("Asha changed it from a reel to a post (v4)");
+    expect(postCardDetails(item("FACEBOOK_POST")).format).toBeNull();
   });
 });

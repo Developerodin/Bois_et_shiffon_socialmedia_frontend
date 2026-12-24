@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { CHANNEL_SPEC, countedHashtags, counterMaxFor, hashtagLimitFor, isReelChannel, pinTitleOf, postedLength, postText, premiumNote, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, type YouTubePrivacy } from "@/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { ClipPreview, ClipUpload, MadeForKids, PRIVACY_LABEL, REEL_UPLOAD_TEXT, tagList } from "@/components/workspace/youtube-post-fields";
-import { FORMAT } from "@/lib/post-card";
+import { TYPE_NAME } from "@/lib/post-card";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import type { Posted } from "@/components/workspace/post-review/draft-section";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
@@ -152,10 +152,10 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   // The full page's pictures, in posting order (MediaManager); sent only when it shows them.
   const hadKeys = start.photoKeys ?? [];
   const [photoKeys, setPhotoKeys] = useState<string[]>(hadKeys);
-  // The post's type (Instagram: post, carousel, reel): the form follows the chosen one; sent as `channel` only when it
+  // The post's type (Instagram: post, carousel, reel; Facebook: post, reel): the form follows the chosen one; sent as `channel` only when it
   // changed. Fixed when the editor opens, as the version is.
   const [savedType] = useState(item.channel);
-  const [types] = useState(() => (page && library && item.changeTypes?.length ? Object.keys(FORMAT).filter((c) => c === item.channel || item.changeTypes!.includes(c)) : []));
+  const [types] = useState(() => (page && library && item.changeTypes?.length ? Object.keys(TYPE_NAME).filter((c) => c === item.channel || item.changeTypes!.includes(c)) : []));
   const [ch, setType] = useState(savedType);
   const typeDirty = ch !== savedType;
   const [typeNote, setTypeNote] = useState("");
@@ -390,7 +390,7 @@ function TextDraftEditor({ url, item, onSaved, onCancel, page = false, preview, 
   const typeBlock = types.length > 0 && (
     <section aria-labelledby="ed-type-h" className="flex flex-col gap-2">
       <h3 id="ed-type-h" className="text-sm font-medium">Type</h3>
-      <SegmentedRadios label="Type" name="ed-type" value={ch} onChange={chooseType} options={types.map((value) => ({ value, label: FORMAT[value]! }))} disabled={working} />
+      <SegmentedRadios label="Type" name="ed-type" value={ch} onChange={chooseType} options={types.map((value) => ({ value, label: TYPE_NAME[value]! }))} disabled={working} />
       {/* Always there, so the first change is read out too. */}
       <p role="status" className={typeNote ? "text-xs text-muted-foreground" : "sr-only"}>{typeNote}</p>
       {leavesText && <p className="text-xs text-muted-foreground">{leavesText}</p>}

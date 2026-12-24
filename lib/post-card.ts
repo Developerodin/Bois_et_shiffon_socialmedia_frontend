@@ -43,6 +43,8 @@ export function plannedAccount(p: CardPost, connections: readonly Connection[] |
 
 /** Instagram's formats, and Facebook's besides its plain post, in a word, for a card that already shows the network's mark; other channels have one format. */
 export const FORMAT: Record<string, string> = { INSTAGRAM_POST: "Post", INSTAGRAM_CAROUSEL: "Carousel", INSTAGRAM_REEL: "Reel", INSTAGRAM_STORY: "Story", FACEBOOK_REEL: "Reel", FACEBOOK_STORY: "Story" };
+/** FORMAT and Facebook's plain post, for the editor's Type choice and the history. Not in FORMAT: cards would name it too. */
+export const TYPE_NAME: Record<string, string> = { FACEBOOK_POST: "Post", ...FORMAT };
 
 /**
  * What a post's card can say beyond its channel, time and status, all from the post record (GET content): its
