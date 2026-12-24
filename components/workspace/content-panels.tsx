@@ -734,7 +734,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const canCreate = perms.includes("content.create");
   // Track doesn't read the list, which says whether Facebook Reels can be made: there New post asks once it opens.
   const [composing, setComposing] = useState(false);
-  const facebookReels = useFacebookReels(base, composing && view === "track");
+  const facebookReels = useFacebookReels(base, view === "track" ? composing : undefined);
   // A channel's calendar offers that channel's posts in New post, starting on it.
   const newPostButton = (labelClassName?: string) => <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} onOpenChange={setComposing} filter={filter.channel} labelClassName={labelClassName} reelsOn={reelsOn} facebookReels={facebookReels} />;
   const newPost = newPostButton();

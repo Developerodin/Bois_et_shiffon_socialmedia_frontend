@@ -5,7 +5,7 @@ const pickOn = (d: { facebookReels?: boolean }): boolean => d.facebookReels === 
 
 /**
  * Whether the server makes Facebook Reels here, as its content list says; a server that doesn't say so has them off.
- * `ask`: read the list when nothing on the page has yet. Pages that poll it leave that out and get its answers.
+ * Pages that poll the list get it from there. `ask`: read once, by itself, when it is needed (a page without the list).
  */
-export const useFacebookReels = (base: string, ask = false): boolean =>
-  useJob(`${base}/content`, { pick: pickOn as (d: never) => boolean, intervals: JOB_INTERVALS.always, done: READ_ONCE, stopOn: STOP_GONE, off: !ask }).data === true;
+export const useFacebookReels = (base: string, ask?: boolean): boolean =>
+  useJob(`${base}/content${ask === undefined ? "" : "?only=features"}`, { pick: pickOn as (d: never) => boolean, intervals: JOB_INTERVALS.always, done: READ_ONCE, stopOn: STOP_GONE, off: !ask }).data === true;
