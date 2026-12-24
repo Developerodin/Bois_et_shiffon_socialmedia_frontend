@@ -339,9 +339,12 @@ export function WarningLines({ warnings, className }: { warnings: readonly PostD
  * A copy nothing publishes on its own (copyNote) says so instead of a date and place.
  * `booked` false: an approval that books nothing (a blocked draft approved anyway), so no date is promised.
  */
-export function approvalSummary(version: number, d: { scheduledFor?: string | null; date?: { timeZone?: string | null }; goesOut?: { channel: string; account: string | null }; copyFor?: CopyFor; requirements?: { provider: string | null }; readiness?: { blockers: readonly { code: string }[] } }, viewer?: string, booked = true): string {
+export function approvalSummary(version: number, d: { scheduledFor?: string | null; date?: { timeZone?: string | null }; goesOut?: { channel: string; account: string | null }; copyFor?: CopyFor; requirements?: { provider: string | null }; readiness?: { blockers: readonly { code: string; message?: string }[] } }, viewer?: string, booked = true): string {
   const held = copyNote(d.copyFor);
   if (held) return `You're approving v${version}. ${held}`;
+  // The channel is switched off here: no date or place is promised.
+  const off = d.readiness?.blockers.find((b) => b.code === "off")?.message;
+  if (off) return `You're approving v${version}. ${off}`;
   // UTC when the brand has none, as the server judges it (or when this browser can't format its zone).
   const zone = (d.date?.timeZone && usableZone(d.date.timeZone)) || "UTC";
   const when = d.scheduledFor ? `to go out ${dateText(d.scheduledFor, zone, viewer)}` : "with no date yet";

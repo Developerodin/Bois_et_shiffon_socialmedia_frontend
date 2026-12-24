@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 type Props = {
   icon: LucideIcon;
   title: string;
-  description: string;
+  description: ReactNode;
   eyebrow?: string;
   size?: "default" | "hero";
   className?: string;

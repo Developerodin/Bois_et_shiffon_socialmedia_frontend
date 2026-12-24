@@ -45,9 +45,10 @@ export function sameMinute(scheduledFor: string | null | undefined, at: Date): b
 
 /**
  * "Planned, not booked": approved with its approval holding, a planned date still ahead, and nothing booked to send it
- * (a story due to be posted by hand is planned that way on purpose, and a channel posted by hand has nothing to book).
+ * (a story due to be posted by hand is planned that way on purpose, and a channel posted by hand, or switched off here, has nothing to book).
  */
-export function plannedNotBooked(status: string, d: { approvalValid?: boolean; scheduledFor?: string | null; byHand?: boolean; requirements?: { provider: string | null }; attempts: { status: string }[] }, now = Date.now()): boolean {
+export function plannedNotBooked(status: string, d: { approvalValid?: boolean; scheduledFor?: string | null; byHand?: boolean; requirements?: { provider: string | null }; readiness?: { blockers: readonly { code: string }[] }; attempts: { status: string }[] }, now = Date.now()): boolean {
+  if (d.readiness?.blockers.some((b) => b.code === "off")) return false;
   if (status !== "APPROVED" || !d.approvalValid || d.byHand || d.requirements?.provider === null || !d.scheduledFor) return false;
   const at = Date.parse(d.scheduledFor);
   return at > now && !d.attempts.some((a) => a.status === "SCHEDULED");

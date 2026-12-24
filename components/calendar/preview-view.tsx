@@ -3,10 +3,11 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, Eye, ListChecks, PanelRightOpen, TriangleAlert } from "lucide-react";
+import { CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Copy, Eye, ListChecks, PanelRightOpen, TriangleAlert } from "lucide-react";
 import { PhoneLoading, previewGrid, PreviewLoading } from "@/components/calendar/calendar-skeletons";
 import { useFeatureOn } from "@/components/shell/features";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { useReveal } from "@/components/ui/skeleton";
@@ -258,13 +259,17 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
           }}
         />
         {!now.day || !now.all.length ? (
-          <div className="flex flex-col items-start gap-3 py-2 @min-[800px]/cal:col-span-full @min-[1160px]/cal:col-[2/-1]">
-            {now.day && <h3 className="text-sm font-semibold">{dayText(now.day)}</h3>}
-            <p role="status" className="text-sm text-muted-foreground">{hidden ? "No posts match these filters" : now.day === NO_DATE ? "No posts without a date" : now.day && monthHas ? "No posts on this day" : "Nothing planned this month"}</p>
-            <div className="flex flex-wrap gap-2">
-              {hidden ? <Button size="sm" variant="secondary" onClick={onClearFilters}>Clear filters</Button> : newPost}
-              {reviewNext}
-            </div>
+          // In the middle of the room the post would take, not a line in its corner.
+          <div className="flex min-h-[min(24rem,60dvh)] flex-col justify-center @min-[800px]/cal:col-span-full @min-[1160px]/cal:col-[2/-1] @min-[1160px]/cal:row-span-2 @min-[1160px]/cal:min-h-[calc(100dvh-14rem)]">
+            <EmptyState
+              variant="bare"
+              headingLevel="h3"
+              icon={CalendarPlus}
+              className="items-center text-center [&>div]:justify-center"
+              title={now.day && now.day !== NO_DATE ? `No posts on ${dayText(now.day)}` : "No posts"}
+              description={<span role="status">{hidden ? "No posts match these filters" : now.day === NO_DATE ? "No posts without a date" : now.day && monthHas ? newPost ? "Pick another day, or add a post" : "Pick another day" : "Nothing planned this month"}</span>}
+              action={<>{hidden ? <Button size="sm" variant="secondary" onClick={onClearFilters}>Clear filters</Button> : newPost}{reviewNext}</>}
+            />
           </div>
         ) : (
           <>
