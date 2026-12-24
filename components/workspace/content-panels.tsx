@@ -8,7 +8,9 @@ import { postPreviewHref } from "@/components/workspace/post-editor/editor-acces
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Compass, ExternalLink, Eye, LayoutList, LoaderCircle, Package, Pencil, SlidersHorizontal, Sparkles, TriangleAlert, Upload, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
+import { getUnsaved } from "@/components/context/unsaved";
 import { ApiError, errorMessage, request, type Connection } from "@/components/settings/api";
+import { rememberFocus } from "@/components/settings/return-focus";
 import { ListSkeleton } from "@/components/settings/shared";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { useReveal } from "@/components/ui/skeleton";
@@ -22,7 +24,7 @@ import { FilterSelect } from "@/components/ui/filter-select";
 import { reelHref } from "@/components/reels/href";
 import { AlsoOn } from "@/components/workspace/also-on";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
-import { MakeFacebookReel } from "@/components/workspace/post-editor/also-on-channel";
+import { MakeFacebookReel, MakeFacebookStory } from "@/components/workspace/post-editor/also-on-channel";
 import { useFacebookReels } from "@/components/workspace/use-facebook-reels";
 import { ChannelCalendarHeader } from "@/components/social/channel-calendar-header";
 import type { Conns } from "@/components/social/channel-connection";
@@ -34,7 +36,7 @@ import { PostStepLine } from "@/components/workspace/post-step-line";
 import { StoryFrameStrip, type StoryFrameView } from "@/components/workspace/story-frame-strip";
 import { TrackIdeaLink } from "@/components/calendar/track-idea-link";
 import { withTrack } from "@/lib/idea-track";
-import { alsoOnPosts, monthOfDay, parseDay, parseShow, withPreviewLink, type PreviewLink } from "@/lib/calendar-preview";
+import { alsoOnPosts, monthOfDay, parseDay, parseShow, PREVIEW_DAY, withPreviewLink, type PreviewLink } from "@/lib/calendar-preview";
 import { navigate, postHref } from "@/lib/workspace-view";
 import { usePeekTitle } from "@/components/workspace/peek";
 import { AgentHeader } from "@/components/agents/agent-header";
@@ -78,7 +80,7 @@ import { CalendarSkeleton, FramesLoading, ListFilterBars, MonthLegend, MonthLoad
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
 import { badgeStatus, CHANNEL_LABEL, channelIcon, channelLabel, channelText, forFacebookToo, STATUS_LABEL, WONT_GO_OUT } from "@/lib/post-labels";
 import { PUBLISH_ISSUE, statusText } from "@/lib/post-status";
-import { isStoryChannel, postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
+import { isStoryChannel, postCardDetails, postCardLine, productLabel, storyEditText } from "@/lib/post-card";
 import { PostThumb, useStableSignedUrl } from "@/components/workspace/post-thumb";
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
@@ -240,7 +242,7 @@ export function pickPostByIdea(d: { items?: ContentItem[] }): Map<string, string
   return m;
 }
 
-export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }: { base: string; perms: string[]; onRunScout: () => void; onOpenPosts?: () => void; onOpenPost?: (id: string) => void }) {
+export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost, day }: { /** The calendar day Plan post starts on. */ day?: string; base: string; perms: string[]; onRunScout: () => void; onOpenPosts?: () => void; onOpenPost?: (id: string) => void }) {
   // Status and platforms: per brand, outside this component (lib/ideas-filter.ts), so they outlive closing the panel.
   // The server filters and pages (GET opportunities?status&platforms&unassigned&cursor); the counts come from it too.
   const [filter, setFilter] = useIdeasFilter(base);
@@ -324,7 +326,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost }:
     if (listed.status !== "all") hide([id]);
     void refreshIdeas();
   }, [listed.status, hide, refreshIdeas]);
-  const { plan: planPost, dialog: planDialog } = usePlanPost({ base, perms, onOpenPost: openPost, onPlanned, onMoved: refreshIdeas, focusId: "ideas-panel" });
+  const { plan: planPost, dialog: planDialog } = usePlanPost({ base, perms, onOpenPost: openPost, onPlanned, onMoved: refreshIdeas, focusId: "ideas-panel", day });
 
   // Not while Translate is on: every page loaded would send the ideas shown to the translator again.
   const loadRef = useLoadOnScroll(!translateOn && autoLoadOn(ideas), ideas.loadMore);
@@ -580,7 +582,7 @@ function ViewSwitch({ view, views, onPick }: { view: CalendarView; views: Calend
   );
 }
 
-function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, previewOn = false }: { /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
+function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, onDayIdeas = onOpenIdeas, onRetryConnections, onClose, previewOn = false }: { /** The ideas, to plan on the day Preview is on. */ onDayIdeas?: () => void; /** Reads `connections` again. */ onRetryConnections?: () => void; /** Closes the open post (asking about unsaved edits first), for a day in Preview without one. */ onClose?: () => void; /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   // List, Month, Preview or Track, remembered per browser; read after mount so the server render and the first client render agree.
   // A link's ?at= opens Month for this visit only (set, not saved).
@@ -593,8 +595,14 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const trackLink = params.get("view") === "track" && trackOn;
   // `day` (and `show`) in the address: Preview on that day and post, whatever this browser keeps. Preview names there
   // what it shows, so a refresh, Back or a shared link returns to it.
-  const day = previewOn ? parseDay(params.get("day")) : null;
-  const show = day && parseShow(params.get("show"));
+  const dayNamed = previewOn ? parseDay(params.get("day")) : null;
+  const showNamed = dayNamed && parseShow(params.get("show"));
+  // Back or Forward to another post while something typed is unsaved: the question is asked first (useGuardedPeekParam),
+  // and until it is answered nothing here moves, or what was typed would go with the day it is on.
+  const [lastNamed, setLastNamed] = useState({ day: dayNamed, show: showNamed });
+  const asking = params.get("post") !== (selectedId ?? null) && getUnsaved().entries.length > 0;
+  if (!asking && (lastNamed.day !== dayNamed || lastNamed.show !== showNamed)) setLastNamed({ day: dayNamed, show: showNamed });
+  const { day, show } = asking ? lastNamed : { day: dayNamed, show: showNamed };
   // Track doesn't read the calendar's filters, so a link that carries one ("Review approvals") opens List over a kept
   // Track. For the visit, as ?at= does: clearing the filter later doesn't jump back to Track.
   const filtered = storedView === "track" && !!filterToSearch(filter);
@@ -697,6 +705,11 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     setLink({ ...to, own: true });
     navigate(router, `${window.location.pathname}?${withPreviewLink(window.location.search, to)}`, window.location.pathname, "replace");
   }, [router]);
+  // A day of another month picked in Preview: as an address that names it.
+  const showDay = useCallback((to: string) => {
+    setMonth(monthOfDay(to));
+    setLink({ day: to, show: null, own: false });
+  }, []);
   // Presses of Today: each brings Preview back to the day it opens on, also when the month is already today's.
   const [todayPress, setTodayPress] = useState(0);
   const monthHeadId = useId();
@@ -743,14 +756,16 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // by channel so a new channel filter preselects afresh.
   const campaignPreset = campaigns.find((c) => c.id === filter.campaignId);
   const planWithAgents = (label: string, variant: "secondary" | "outline", labelClassName?: string) => <PlanWithAgents key={filter.channel ?? ""} base={base} perms={perms} filter={filter.channel} conns={connections} label={label} variant={variant} labelClassName={labelClassName} campaign={campaignPreset} />;
-  // The same wizard, opened from a day in Month (any day it can start on), starting on that day.
+  // The same wizard, opened from a day in Month or Preview (any day it can start on), starting on that day.
   const [dayAgents, setDayAgents] = useState<string | null>(null);
+  // Opened by code, so Radix has no button to give focus back to when they close.
+  const dayFocus = useRef<ReturnType<typeof rememberFocus> | null>(null);
   // Below the calendar (owner, 2026-12-14). In Month it gives its height to the weeks in a window under 800 px tall
   // (1280 x 720 fits a six-week month only without it); List and /social still show it there.
   const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={byMonth} className={stripClass(view)} />;
   // Below the toolbar (never inside Month's sticky one), while the business has no time zone: the prompt to set one (its times are then UTC).
   const zoneNotice = <BrandZoneNotice base={base} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />;
-  // The same dialog, opened from an empty day in Month, set to that day (newPostTime; a day that is over starts undated).
+  // The same dialog, opened from an empty day in Month or Preview, set to that day (newPostTime; a day that is over starts undated).
   const [dayNewPost, setDayNewPost] = useState<{ at: string | null } | null>(null);
   // A zone that can't be read isn't guessed: the calendar's days depend on it.
   const monthFill = useHeightWithCardClosed(month);
@@ -979,6 +994,20 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     </div>
   );
   const undated = shown.filter((i) => !i.scheduledFor);
+  const newPostOn = canCreate ? (d: string) => {
+    dayFocus.current = rememberFocus(PREVIEW_DAY);
+    setDayNewPost({ at: newPostTime(d, new Date(), zone) });
+  } : undefined;
+  const agentsOn = perms.includes("agents.run") ? (d: string) => {
+    dayFocus.current = rememberFocus(PREVIEW_DAY);
+    setDayAgents(d);
+  } : undefined;
+  const dayDialogs = (
+    <>
+      <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => { if (o) return; setDayAgents(null); dayFocus.current?.(); }} />
+      <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => { if (o) return; setDayNewPost(null); dayFocus.current?.(); }} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} facebookReels={facebookReels} />
+    </>
+  );
   if (view === "month") {
     return (
       // A column that fills the card, so the month grid can take the height that is left.
@@ -1002,13 +1031,12 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
           selectedId={selectedId ?? null}
           accounts={accounts}
           onItems={reportMonth}
-          onNewPost={canCreate ? (day) => setDayNewPost({ at: newPostTime(day, new Date(), zone) }) : undefined}
-          onAgents={perms.includes("agents.run") ? setDayAgents : undefined}
+          onNewPost={newPostOn}
+          onAgents={agentsOn}
         />
         </div>
         <div>{strip}</div>
-        <PlanWithAgents base={base} perms={perms} filter={filter.channel} conns={connections} campaign={campaignPreset} date={dayAgents ?? undefined} open={!!dayAgents} onOpenChange={(o) => !o && setDayAgents(null)} />
-        <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => !o && setDayNewPost(null)} at={dayNewPost?.at ?? undefined} atZone={zone} filter={filter.channel} reelsOn={reelsOn} facebookReels={facebookReels} />
+        {dayDialogs}
       </div>
     );
   }
@@ -1020,9 +1048,12 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
         {filters}
         {zoneNotice}
         {channelPills}
-        <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} undated={undated} list={rows ?? undefined} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={canCreate && newPost} todayPress={todayPress} canApprove={perms.includes("content.approve")} link={link} onShown={nameShown} />
+        <PreviewView base={base} filter={filter} me={me} month={month} zones={brand.zones} undated={undated} list={rows ?? undefined} openId={selectedId ?? null} onOpen={onOpen} onItems={reportMonth} onClearFilters={() => onFilter({})} newPost={canCreate && newPost} todayPress={todayPress} canApprove={perms.includes("content.approve")} link={link} onShown={nameShown} onClose={onClose} onOtherMonth={showDay} planner={{ perms, conns: connections, onNewPost: newPostOn, onAgents: agentsOn, onOpenIdeas: onDayIdeas, onRetryConns: onRetryConnections }} />
         </div>
         {strip}
+        {/* Room to scroll the last row's button out from under the floating chat button. */}
+        <div aria-hidden className="h-16 @min-[800px]/cal:hidden" />
+        {dayDialogs}
       </div>
     );
   }
@@ -1425,8 +1456,12 @@ function nextStep(i: ContentItem, noVideo: boolean): Step | null {
   if (isHandReel(i) && noVideo && i.latest && EDITABLE.includes(i.status))
     return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : i.channel === "FACEBOOK_REEL" ? { text: i.latest.checkOptional ? FACEBOOK_REEL_WAITS : `${FACEBOOK_REEL_WAITS}. It is checked again with the video, then goes to approval.`, video: true } : { text: i.latest.checkOptional ? "Next: add your video. Then it can be approved." : "Next: add your video. It is checked again with the video, then goes to approval.", video: true };
   if (isHandReel(i) && step?.agent?.key === "creator") return { text: step.text, edit: step.edit };
+  // No one can edit a Facebook story by hand yet; once rejected or blocked, not even "ask for changes" reaches it.
+  if (i.channel === "FACEBOOK_STORY" && step?.edit)
+    return i.status === "REJECTED" || i.status === "BLOCKED" ? { text: i.status === "REJECTED" ? "The approver rejected this story." : "This story is blocked.", edit: "Delete this copy, then copy the Instagram story again." } : { ...step, edit: storyEditText(i.channel, changesAsked(i)) };
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
+const changesAsked = (i: ContentItem) => i.latest?.review?.verdict === "CHANGES_REQUESTED";
 const FACEBOOK_REEL_TO_MAKE = "Also for Facebook: its Facebook Reel isn’t made yet.";
 /** The quality check's only blocker is the missing video (the server's "Video" check): nothing in the draft to fix. */
 const onlyVideoMissing = (i: ContentItem) => {
@@ -1529,7 +1564,7 @@ export function NextStep({ base, item, noVideo, perms, onEdit, editPaused = fals
               <Pencil aria-hidden /> {step.edit}
             </Button>
           )}
-          {story && step.edit && <p className="text-sm text-muted-foreground">Edit it on the phone.</p>}
+          {story && step.edit && <p className="text-sm text-muted-foreground">{item.channel === "FACEBOOK_STORY" ? step.edit : "Edit it on the phone."}</p>}
           {decide && <GoToApproval />}
           {cant && !decide && (
             <p className="text-sm text-muted-foreground">Your role can&rsquo;t do this step. Someone who runs agents or edits content will pick it up.</p>
@@ -1560,7 +1595,7 @@ type StoryView = { rendering: boolean; renderError: string | null; frames: Story
 const pickStoryView = (d: Partial<StoryView>): StoryView => ({ rendering: d.rendering ?? false, renderError: d.renderError ?? null, frames: d.frames ?? [] });
 const storyDone = (v: StoryView) => !v.rendering;
 
-/** A story's rendered frames, read-only: 9:16 thumbnails (click for full size), clips play in place. Stories are edited on the phone. */
+/** A story's rendered frames, read-only: 9:16 thumbnails (click for full size), clips play in place. */
 function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
   // Fetched when the version changes and polled only while rendering: each response signs new links, so polling always would reload every picture.
   const url = `${base}/content/${encodeURIComponent(item.id)}`;
@@ -1586,7 +1621,11 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [zoom]);
   const body = item.latest?.body as unknown as { frames?: { label?: string; headline?: string; body?: string }[]; cta?: string; link?: string } | undefined;
-  const link = body?.link ? safeHttpUrl(body.link) : null;
+  const facebook = item.channel === "FACEBOOK_STORY";
+  // A Facebook story carries its Instagram story's link, but goes out without it.
+  const link = body?.link && !facebook ? safeHttpUrl(body.link) : null;
+  // Only while its words can still be sent back and the copy deleted.
+  const how = !facebook ? "Edit on the phone. " : item.status === "DRAFT_REVIEW" || item.status === "AWAITING_APPROVAL" ? `${storyEditText(item.channel, changesAsked(item))} ` : "";
   return (
     <DraftCard
       label="Story frames"
@@ -1621,7 +1660,7 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
           </a>
         </p>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">Edit on the phone. The frames here are what you approve.</p>
+      <p className="mt-3 text-xs text-muted-foreground">{how}The frames here are what you approve.</p>
       {/* Radix portals this to the body: the peek is a containing block for fixed children (its translate). */}
       <Dialog open={!!zoom?.url} onOpenChange={(o) => !o && setZoom(null)}>
         <DialogContent aria-describedby={undefined} className="w-auto max-w-[calc(100%-2rem)] p-3 sm:p-3">
@@ -1817,7 +1856,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
   };
   const brief = (item?.brief ?? {}) as Brief;
   // The post view the release panel polls (it stays the one poller, mounted while editing too): the header reads it.
-  const { data: release } = useJob(`${base}/content/${encodeURIComponent(id)}`, { pick: asRelease, intervals: JOB_INTERVALS.publishing, off: true });
+  const { data: release, reload: reloadRelease } = useJob(`${base}/content/${encodeURIComponent(id)}`, { pick: asRelease, intervals: JOB_INTERVALS.publishing, off: true });
   const decides = item?.status === "DRAFT_REVIEW" && decisionWaits(item.status, release ?? undefined, perms.includes("content.approve"));
   const readyPill = item ? readinessPill(item.status, release?.readiness, release?.copyFor) : null;
   const sections: ReviewSection[] = item
@@ -1884,6 +1923,9 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
           />
           <PostStepLine post={item} note={stepNote(item, item.writing)} />
           <AlsoOn posts={alsoOnPosts(data ?? [], item, release?.alsoOn)} zone={zone} href={(to) => postHref(pathname, search.toString(), to)} />
+          {item.channel === "INSTAGRAM_STORY" && item.latest && release?.facebookStories && perms.includes("content.create") && (
+            <MakeFacebookStory key={id} url={`${base}/content/${encodeURIComponent(id)}`} item={item} alsoOn={release.alsoOn} onChanged={() => { void reload(); void reloadRelease(); }} />
+          )}
           <PostDateRow base={base} id={item.id} status={item.status} scheduledFor={item.scheduledFor} perms={perms} onChanged={reload} />
           <div>
             {item.opportunity && <p className="text-sm text-muted-foreground">From the idea: {item.opportunity.title}{item.opportunityId && <TrackIdeaLink id={item.opportunityId} title={item.opportunity.title} className="ml-2" />}</p>}

@@ -15,6 +15,7 @@ import { LivePreview } from "@/components/workspace/post-editor/live-preview";
 import { RenamePost } from "@/components/workspace/post-editor/rename-post";
 import { WhyEdit } from "@/components/workspace/post-editor/why-edit";
 import { OpenUnsavedPreview } from "@/components/workspace/post-preview/open-unsaved";
+import { storyEditText } from "@/lib/post-card";
 import { brandBase } from "@/lib/tasks-api";
 
 /** The shell's MainArea, which scrolls the page. */
@@ -90,7 +91,7 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
           This post isn&rsquo;t in this business. It may belong to another one: switch business from the sidebar, then open the link again.
         </p>
       ) : refusal ? (
-        <p role="status" className="text-sm">{REFUSAL_TEXT[refusal]}</p>
+        <p role="status" className="text-sm">{refusal === "story" ? storyEditText(item.channel) : REFUSAL_TEXT[refusal]}</p>
       ) : !item.latest ? (
         <p role="status" className="text-sm">This post has no draft yet. Its agents write the first one.</p>
       ) : (

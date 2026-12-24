@@ -42,7 +42,7 @@ describe.each(["INSTAGRAM_STORY", "FACEBOOK_STORY"])("%s", (channel) => {
   });
   it("has no text editor or picture stage, and its card shows the first frame", () => {
     render(<DraftEditor url="/x" item={item} onCancel={() => {}} onSaved={() => {}} />);
-    expect(screen.getByText("Stories are edited on the phone.")).toBeTruthy();
+    expect(screen.getByText(channel === "FACEBOOK_STORY" ? "To change the words, ask for changes. To change the pictures, change the Instagram story, delete this copy and copy again." : "Stories are edited on the phone.")).toBeTruthy();
     expect([editorRefusal(item, ["content.create"]), previewKind(item), postCardDetails(item).thumb]).toEqual(["story", "none", "https://cdn.example/frame1.jpg"]);
   });
 });

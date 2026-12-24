@@ -129,7 +129,7 @@ export function PostPreviewPage({ workspaceId, brandId, postId, perms }: { works
                 </Button>
               )}
               {/* What posts as text: none for a story, which posts its frames only. */}
-              {view && !(view.fields.platform === "instagram" && view.fields.format === "story") && (
+              {view && !postsFrames(view.fields) && (
                 <Button type="button" variant="outline" size="sm" onClick={() => void copy(view.text, "Text copied", "Couldn't copy: select the text and copy it instead")} disabled={!view.text}><Copy aria-hidden /> Copy text</Button>
               )}
               <DropdownMenu>
@@ -397,11 +397,14 @@ export function DetailsPanel({ base, data, view, saved, unsaved, byHand, onMadeM
   );
 }
 
+/** A story, on Instagram or Facebook: its frames go out, no text. */
+const postsFrames = (f: PreviewView["fields"]) => "format" in f && f.format === "story";
+
 /** The version's text as it posts, with its alt text. A story posts its frames only. */
 function Content({ channel, view, byHand }: { channel: string; view: PreviewView | null; byHand: boolean }) {
   if (!view) return <p className="text-sm text-muted-foreground">No draft yet.</p>;
   const f = view.fields;
-  if (f.platform === "instagram" && f.format === "story") return <p className="text-sm text-muted-foreground">A story posts its frames only: it has no text.</p>;
+  if (postsFrames(f)) return <p className="text-sm text-muted-foreground">A story posts its frames only: it has no text.</p>;
   const pin = f.platform === "pinterest" ? f : null;
   const alt = "altText" in f ? f.altText : null;
   return (
