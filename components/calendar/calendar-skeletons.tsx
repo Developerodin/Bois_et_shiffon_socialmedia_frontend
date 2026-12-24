@@ -227,12 +227,12 @@ function PreviewBars() {
   const peek = useSearchParams().has("post");
   return (
     <div className={previewGrid(peek)}>
-      <div className="flex gap-1 overflow-hidden pb-1 @min-[800px]/cal:col-span-full @min-[1160px]/cal:col-span-1 @min-[1160px]/cal:row-span-2 @min-[1160px]/cal:flex-col @min-[1160px]/cal:pb-0">
+      <div className="flex gap-1 overflow-hidden pb-1 @min-[800px]/cal:row-span-3 @min-[800px]/cal:flex-col @min-[800px]/cal:pb-0">
         {Array.from({ length: 14 }, (_, d) => (
-          <div key={d} className="flex h-15 min-w-13 shrink-0 items-center justify-center px-2 @min-[1160px]/cal:h-8 @min-[1160px]/cal:justify-start"><Bar className="h-8 w-8 @min-[1160px]/cal:h-3 @min-[1160px]/cal:w-full" /></div>
+          <div key={d} className="flex h-15 min-w-13 shrink-0 items-center justify-center px-2 @min-[800px]/cal:h-8 @min-[800px]/cal:justify-start"><Bar className="h-8 w-8 @min-[800px]/cal:h-3 @min-[800px]/cal:w-full" /></div>
         ))}
       </div>
-      <div className="flex h-8 items-center @min-[800px]/cal:col-span-full @min-[1160px]/cal:col-[2/-1]"><Line w="w-56" /></div>
+      <div className="flex h-8 items-center @min-[800px]/cal:col-[2/-1]"><Line w="w-56" /></div>
       <div className="flex min-w-0 flex-col gap-1 @min-[800px]/cal:row-span-2 @min-[1160px]/cal:row-span-1">
         <div className="flex justify-between @min-[800px]/cal:hidden"><Tool className="w-32" /><Tool className="w-17" /></div>
         {ROWS.map((r) => (
@@ -247,7 +247,7 @@ function PreviewBars() {
         <PhoneBars />
       </div>
       {!peek && (
-        <div className="flex min-w-0 flex-col gap-4 rounded-card border border-card-line bg-card p-4 @min-[800px]/cal:col-start-2 @min-[1160px]/cal:col-start-4">
+        <div className="flex min-w-0 flex-col gap-4 rounded-card border border-card-line bg-card p-4 @min-[800px]/cal:col-start-3 @min-[1160px]/cal:col-start-4">
           <Line w="w-3/4" />
           {ROWS.map((r) => <Two key={r} a="w-20" b="w-32" />)}
         </div>

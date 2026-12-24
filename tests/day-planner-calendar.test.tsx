@@ -55,12 +55,12 @@ describe("the day planner in the calendar", () => {
   it("opens an address with an empty day, and New post set to it", async () => {
     await open("?day=2026-12-17");
     expect(window.location.search).toBe("?day=2026-12-17");
-    fireEvent.click(planner().getByRole("button", { name: "New post on this day" }));
+    fireEvent.click(planner().getByRole("button", { name: "Create a post" }));
     await settle();
     expect((within(screen.getByRole("dialog")).getByLabelText("Date") as HTMLInputElement).value).toBe("2026-12-17");
   });
 
-  it.each(["New post on this day", "Generate with agents"])("gives focus back after Esc in %s", async (name) => {
+  it.each(["Create a post", "Generate content with agents"])("gives focus back after Esc in %s", async (name) => {
     await open("?day=2026-12-17");
     const button = planner().getByRole("button", { name });
     button.focus();
@@ -74,19 +74,21 @@ describe("the day planner in the calendar", () => {
 
   it("opens the agents' window", async () => {
     await open("?day=2026-12-17");
-    fireEvent.click(planner().getByRole("button", { name: "Generate with agents" }));
+    fireEvent.click(planner().getByRole("button", { name: "Generate content with agents" }));
     await settle();
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
-  it("follows its week into another month, address and focus included", async () => {
+  it("goes on to the next planned day in another month, address and focus included", async () => {
+    POSTS.push({ ...POSTS[0]!, id: "jan", title: "Post jan", scheduledFor: "2027-01-04T09:00:00.000Z" });
     await open("?day=2026-12-31");
-    const day = planner().getByRole("button", { name: /Friday.*0 posts/ });
-    day.focus();
-    fireEvent.click(day);
+    const next = planner().getByRole("button", { name: /^Go to .*4/ });
+    POSTS.pop();
+    next.focus();
+    fireEvent.click(next);
     await settle();
     expect(screen.getByRole("heading", { name: "January 2027" })).toBeTruthy();
-    expect(window.location.search).toBe("?day=2027-01-01");
+    expect(window.location.search).toBe("?day=2027-01-04");
     expect(document.querySelector("[data-day-planner]")!.contains(document.activeElement)).toBe(true);
   });
 

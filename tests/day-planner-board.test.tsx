@@ -97,7 +97,7 @@ it("Back to an open post and Forward again shows the empty day picked after it",
 
 it("Explore ideas: Plan post there starts on the picked day", async () => {
   await open("?day=2026-12-17");
-  fireEvent.click(planner().getByRole("button", { name: "Explore ideas" }));
+  fireEvent.click(planner().getByRole("button", { name: "Explore shortlisted ideas" }));
   await settle();
   const all = screen.getAllByRole("button", { name: "Plan post: Idea i1" }).filter((b) => !b.closest("[data-day-planner]"));
   expect(all).toHaveLength(1);
@@ -112,7 +112,7 @@ it("reads the channels again after a failure", async () => {
   fireEvent.click(planner().getByRole("button", { name: "Try again" }));
   await settle();
   expect(m.connections).toHaveBeenCalledTimes(2);
-  expect(planner().getByText("No channel is connected yet.")).toBeTruthy();
+  expect(planner().getByText("0 of 7 channels connected")).toBeTruthy();
 });
 
 it("Back with text typed in Add channel asks first; staying keeps the text, the day and the address", async () => {
@@ -134,4 +134,18 @@ it("Back with text typed in Add channel asks first; staying keeps the text, the 
   await go("?day=2026-12-16&show=a&post=a");
   expect(screen.queryByRole("dialog", { name: "Add Threads" })).toBeNull();
   expect(new URLSearchParams(window.location.search).get("day")).toBe("2026-12-16");
+});
+
+it("gives focus back to a channel's Plan after the window it opened, set to that channel", async () => {
+  await open("?day=2026-12-17");
+  const button = planner().getByRole("button", { name: "Plan Pinterest" });
+  button.focus();
+  fireEvent.keyDown(button, { key: "Enter" });
+  await settle();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Create a post" }));
+  await settle();
+  expect(screen.getByRole("dialog", { name: "New Pinterest post" })).toBeTruthy();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await settle();
+  expect(document.activeElement).toBe(button);
 });

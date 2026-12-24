@@ -985,9 +985,10 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
           {/* A channel's calendar exports that channel (or group) only, and its file says which. */}
           {canExport && <ExportCsvButton url={`${base}/content/export${filter.channel ? `?channel=${encodeURIComponent(filter.channel)}` : ""}`} filename={`calendar-${filter.channel ? `${channelSlug(filter.channel)}-` : ""}${zoneDay(new Date(), zone)}.csv`} labelClassName="@max-[1100px]/cal:sr-only" />}
           {/* Icon only on a narrow panel, as Export, so the row's buttons keep to one line. */}
-          {planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}
+          {/* Each steps aside while Preview's day workspace shows its own under the date (day-planner.tsx, data-own). */}
+          <span className="contents group-has-[[data-own=agents]]/cal:hidden">{planWithAgents("Generate with agents", "outline", "@max-[1100px]/cal:sr-only")}</span>
           {/* Icon only too on a 320 px phone, where its label put the row past the card's edge. */}
-          {newPostButton("@max-[310px]/cal:sr-only")}
+          <span className="contents group-has-[[data-own=new]]/cal:hidden">{newPostButton("@max-[310px]/cal:sr-only")}</span>
         </span>
       </div>
       {!byMonth && (
@@ -1052,7 +1053,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   }
   if (view === "preview") {
     return (
-      <div className="@container/cal">
+      <div className="group/cal @container/cal">
         {/* A box as Month has, here and in the list: the toolbar then stays the same one, and its view pill glides. */}
         <div>
         {filters}

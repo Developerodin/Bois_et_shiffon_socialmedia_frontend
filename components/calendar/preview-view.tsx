@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Copy, Eye, ListChecks, PanelRightOpen, TriangleAlert } from "lucide-react";
+import { ArrowDown, CalendarClock, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Copy, Eye, ListChecks, PanelRightOpen, TriangleAlert } from "lucide-react";
 import { DayPlanner, type PlannerActions } from "@/components/calendar/day-planner";
 import { PhoneLoading, previewGrid, PreviewLoading } from "@/components/calendar/calendar-skeletons";
 import { guardedNavigate } from "@/components/context/unsaved";
@@ -15,6 +15,7 @@ import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { useReveal } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadGate, statusText, type ContentItem } from "@/components/workspace/content-panels";
+import { ChangeDateButton } from "@/components/workspace/post-date-field";
 import { postPreviewHref } from "@/components/workspace/post-editor/editor-access";
 import { mediaText, PhoneOutline, PostCanvas, previewAccount } from "@/components/workspace/post-preview/post-canvas";
 import { formatOf, PREVIEWS } from "@/components/workspace/post-preview/registry";
@@ -23,19 +24,26 @@ import { usePostPreview, type PreviewLoad } from "@/components/workspace/post-pr
 import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import { activeFilterCount, type CalendarFilter } from "@/lib/calendar-filter";
-import { asideText, dayWords, isPlanned, undatedCut } from "@/lib/day-planner";
+import { asideText, dayWords, isMissed, isPlanned, undatedCut } from "@/lib/day-planner";
 import { itemCount, newPostTime, shortTime } from "@/lib/calendar-month";
-import { afterTab, alsoOnPosts, EMPTY_SELECTION, monthDays, monthOrder, nextWaiting, NO_DATE, openingDay, PREVIEW_DAY, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
+import { afterTab, alsoOnPosts, dayTabs, EMPTY_SELECTION, monthDays, monthOrder, nextWaiting, NO_DATE, openingDay, PREVIEW_DAY, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { isStoryChannel, postCardDetails } from "@/lib/post-card";
 import { badgeStatus, CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
 import { bothTimes, formatter, shortDay, yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
-import type { SpecChannel } from "@/shared";
+import { postDateRefusal, type SpecChannel } from "@/shared";
 
 /** How long the same post must stay selected before its preview is read and the address names it, so paging quickly does either once, not for each. */
 const READ_AFTER_MS = 150;
 
+/** The posts without a date in words, the rejected ones apart. */
+const undatedCount = (posts: readonly ContentItem[]) => {
+  const counted = posts.filter(isPlanned);
+  const channels = dayTabs(counted).length;
+  return [counted.length ? `${itemCount(counted.length)} on ${channels} ${channels === 1 ? "channel" : "channels"}` : "", asideText(posts)].filter(Boolean).join(", ");
+};
+const noHold = () => {};
 const NO_PLANNER: PlannerActions = { perms: [], conns: "hidden" };
 const NO_ITEMS: readonly ContentItem[] = [];
 
@@ -60,7 +68,7 @@ const weekday = (day: string) => formatter(undefined, { timeZone: "UTC", weekday
  *
  * Laid out by the room in the calendar's container (@container/cal), since the docked chat and the review panel take
  * from it: days, queue, post and details from 1160 px; from 800 px a narrower column of days and the details under the
- * queue (what most people see); below that one column, the days as a strip and the queue folded behind "Post 2 of 6".
+ * post (what most people see); below that one column, the days as a strip and the queue folded behind "Post 2 of 6".
  * Ceiling: the month's read stops at 500 posts (said under the view); the way out is a read per week.
  */
 export function PreviewView({ base, filter, me, month, zones, undated, list = undated, openId, onOpen, onItems, onClearFilters, newPost, todayPress, canApprove, link, onShown, onClose, onOtherMonth, planner = NO_PLANNER }: {
@@ -280,6 +288,9 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
           </Link>
         </Button>
       )}
+      {isMissed(item, new Date()) && !postDateRefusal(item.status, new Set(planner.perms)) && (
+        <ChangeDateButton base={base} item={item} perms={planner.perms} text="" trigger={<Button size="sm" variant="outline"><CalendarClock aria-hidden />New date</Button>} />
+      )}
     </>
   );
   const waits = canApprove ? nextWaiting(inMonth, now.id, now.day, dayOf) : null;
@@ -289,6 +300,10 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
       Review the next one waiting
     </Button>
   );
+  // Today keeps its posts in view and has the rest of the workspace under them, while anything can still go on it.
+  // Ceiling: if its last post goes while a window is open there, the workspace takes the whole day and that window closes.
+  const moreToday = !!planner.onNewPost && openId === null && !planDay && !picky && now.day === today && plannedOn(today).length > 0 && newPostTime(today, new Date(), zone) !== null;
+  const moreBox = useRef<HTMLDivElement>(null);
   const announced = (
     <span aria-live="polite" className="tabular-nums">
       {place}
@@ -366,12 +381,18 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
             <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 @min-[800px]/cal:col-[2/-1]">
               <h3 className="text-sm font-semibold">
                 {dayText(now.day)}
-                <span className="ml-2 font-normal text-muted-foreground tabular-nums">{now.day === NO_DATE ? itemCount(now.all.length) : dayWords(now.all, new Date())}</span>
+                <span className="ml-2 font-normal text-muted-foreground tabular-nums">{now.day === NO_DATE ? undatedCount(now.all) : dayWords(now.all, new Date())}</span>
               </h3>
               {now.day !== NO_DATE && planner.onNewPost && newPostTime(now.day, new Date(), zone) !== null && (
                 <Button size="sm" variant="ghost" className="-ml-3" onClick={() => planner.onNewPost!(now.day!)}>
                   <CalendarPlus aria-hidden />
                   Add a post
+                </Button>
+              )}
+              {moreToday && (
+                <Button size="sm" variant="ghost" className="-ml-3" onClick={() => { moreBox.current?.scrollIntoView?.({ block: "start" }); moreBox.current?.focus({ preventScroll: true }); }}>
+                  <ArrowDown aria-hidden />
+                  More for today
                 </Button>
               )}
               {/* At the left, where the review panel over the calendar leaves it in reach. */}
@@ -388,7 +409,7 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
                 />
               )}
             </div>
-            <div className="flex min-w-0 flex-col gap-2 @min-[800px]/cal:sticky @min-[800px]/cal:top-0 @min-[800px]/cal:col-start-2">
+            <div className="flex min-w-0 flex-col gap-2 @min-[800px]/cal:sticky @min-[800px]/cal:top-0 @min-[800px]/cal:col-start-2 @min-[800px]/cal:row-span-2 @min-[1160px]/cal:row-span-1">
               {/* Narrow: the queue folds behind its place in it. */}
               <div className="flex items-center justify-between gap-2 @min-[800px]/cal:hidden">
                 <Button size="sm" variant="outline" aria-expanded={queueOpen} aria-controls={queueId} onClick={() => setQueueOpen((o) => !o)}>
@@ -440,6 +461,11 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
         )}
         {data?.truncated && <p className="text-xs text-muted-foreground @min-[800px]/cal:col-span-full">Showing the first 500 posts of this range</p>}
       </div>
+      {moreToday && (
+        <div className="border-t border-border p-4 @max-[640px]/cal:p-2 @max-[640px]/cal:pt-4">
+          <DayPlanner after base={base} day={today} today={today} zones={zones} channel={filter.channel} items={data?.items ?? NO_ITEMS} cutFrom={cutFrom} aside={NO_ITEMS} list={list} actions={planner} onClearFilters={onClearFilters} onOpen={onOpen} onPickDay={pickDay} onHold={noHold} onLeave={leftPlanner} boxRef={moreBox} />
+        </div>
+      )}
     </LoadGate>
   );
 }
@@ -621,7 +647,7 @@ function PostDetails({ item, data, zones, actions, also, onJump }: { item: Conte
     }
   }
   return (
-    <aside aria-label="Post details" className="flex min-w-0 flex-col gap-4 rounded-card border border-card-line bg-card p-4 @min-[800px]/cal:col-start-2 @min-[1160px]/cal:col-start-4">
+    <aside aria-label="Post details" className="flex min-w-0 flex-col gap-4 rounded-card border border-card-line bg-card p-4 @min-[800px]/cal:col-start-3 @min-[1160px]/cal:col-start-4">
       <h4 className="text-sm font-semibold break-words">{item.title}</h4>
       <div className="hidden flex-wrap gap-2 @min-[1160px]/cal:flex">{actions}</div>
       <dl className="flex flex-col gap-3">
