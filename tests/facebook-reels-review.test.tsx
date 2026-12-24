@@ -13,7 +13,8 @@ import { approvalStop } from "@/components/workspace/release";
 import { ReleasePanel, type Release } from "@/components/workspace/release-panel";
 
 import { mediaText } from "@/components/workspace/post-preview/post-canvas";
-import type { PreviewView } from "@/components/workspace/post-preview/types";
+import { approvalSummary } from "@/components/workspace/post-date-field";
+import { publishBlockers, type PreviewResponse, type PreviewView } from "@/components/workspace/post-preview/types";
 
 /** A Facebook Reel's video limits and approval: its own, whether or not the server says facebookReels. */
 const LONG = "This clip is 2 min 10 s, Facebook takes up to 90 seconds.";
@@ -70,12 +71,26 @@ describe("approving and publishing", () => {
 describe("switched off again", () => {
   const off = { readiness: { ready: false, blockers: [{ code: "off", message: "Posting to Facebook Reels is switched off for this workspace.", action: null }] } };
   it("an approved Reel says so and offers no Publish or Schedule, only marking it as posted by hand", async () => {
-    view = release({ approvalValid: true, facebookReels: undefined, ...off });
+    view = release({ approvalValid: true, facebookReels: undefined, scheduledFor: new Date(Date.now() + 86_400_000).toISOString(), ...off });
     render(<ReleasePanel base={base} id="p1" channel="FACEBOOK_REEL" status="APPROVED" version={1} qualityBlocked={false} perms={["content.approve", "publish.execute"]} onChanged={() => {}} />);
     expect(await screen.findByText(/Posting to Facebook Reels is switched off for this workspace\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Publish|Schedule/ })).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByTestId("planned-not-booked")).toBeNull();
     expect(screen.getByRole("button", { name: /by hand|posted/i })).toBeTruthy();
+  });
+});
+
+describe("switched off again, before and beside the approval", () => {
+  const readiness = { ready: false, blockers: [{ code: "off", message: "Posting to Facebook Reels is switched off for this workspace.", action: null }] };
+  it("the approver is promised no date or place", () => {
+    const d = { scheduledFor: "2026-12-30T09:00:00Z", goesOut: { channel: "Facebook", account: "Oak Page" } };
+    expect(approvalSummary(2, { ...d, readiness })).toBe("You're approving v2. Posting to Facebook Reels is switched off for this workspace.");
+    expect(approvalSummary(2, d)).toContain("on Facebook Oak Page");
+  });
+  it("the preview doesn't also say that the planned account is gone", () => {
+    const d = { item: { channel: "FACEBOOK_REEL", status: "APPROVED", connectionId: "c1", plannedBoardName: null }, accounts: [], byHand: false, attempts: [] } as unknown as PreviewResponse;
+    expect(publishBlockers(d, { readiness } as never).map((b) => b.code)).toEqual(["off"]);
   });
 });
 

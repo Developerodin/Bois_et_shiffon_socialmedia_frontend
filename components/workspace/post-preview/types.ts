@@ -101,6 +101,6 @@ export function publishBlockers({ item, accounts, byHand, attempts }: Pick<Previ
   // The server judges whether any account can take it; the publish form also waits for a choice when its own can't (not once it is on its way or out).
   // Of several Pinterest accounts it takes the one that has the planned board, which isn't known here (plannedAccount).
   const byBoard = item.channel === "PINTEREST_PIN" && !!item.plannedBoardName && accounts.length > 1;
-  const gone = !byHand && !byBoard && !attempts?.length && plannedGone(accounts, item.connectionId, CHANNEL_PROVIDER[item.channel]) && !said.some((b) => b.code === "connect" || b.code === "account");
+  const gone = !byHand && !byBoard && !attempts?.length && plannedGone(accounts, item.connectionId, CHANNEL_PROVIDER[item.channel]) && !said.some((b) => b.code === "connect" || b.code === "account" || b.code === "off");
   return gone ? [...said, { code: "connect", message: accountGone(CHANNEL_PROVIDER[item.channel]) }] : said;
 }

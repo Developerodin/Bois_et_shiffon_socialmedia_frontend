@@ -260,14 +260,14 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
         />
         {!now.day || !now.all.length ? (
           // In the middle of the room the post would take, not a line in its corner.
-          <div role="status" className="flex min-h-[min(24rem,60dvh)] flex-col justify-center @min-[800px]/cal:col-span-full @min-[1160px]/cal:col-[2/-1] @min-[1160px]/cal:row-span-2 @min-[1160px]/cal:min-h-[calc(100dvh-14rem)]">
+          <div className="flex min-h-[min(24rem,60dvh)] flex-col justify-center @min-[800px]/cal:col-span-full @min-[1160px]/cal:col-[2/-1] @min-[1160px]/cal:row-span-2 @min-[1160px]/cal:min-h-[calc(100dvh-14rem)]">
             <EmptyState
               variant="bare"
               headingLevel="h3"
               icon={CalendarPlus}
-              className="items-center text-center"
+              className="items-center text-center [&>div]:justify-center"
               title={now.day && now.day !== NO_DATE ? `No posts on ${dayText(now.day)}` : "No posts"}
-              description={hidden ? "No posts match these filters" : now.day === NO_DATE ? "No posts without a date" : now.day && monthHas ? newPost ? "Pick another day, or add a post" : "Pick another day" : "Nothing planned this month"}
+              description={<span role="status">{hidden ? "No posts match these filters" : now.day === NO_DATE ? "No posts without a date" : now.day && monthHas ? newPost ? "Pick another day, or add a post" : "Pick another day" : "Nothing planned this month"}</span>}
               action={<>{hidden ? <Button size="sm" variant="secondary" onClick={onClearFilters}>Clear filters</Button> : newPost}{reviewNext}</>}
             />
           </div>

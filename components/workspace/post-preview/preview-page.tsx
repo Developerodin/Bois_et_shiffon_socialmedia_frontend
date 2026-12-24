@@ -331,7 +331,7 @@ function PostSummary({ data, view, unsaved, name, reviewHref }: { data: PreviewR
           <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-10">
             {blockers.map((b) => <li key={b.code + b.message}>{b.message}</li>)}
           </ul>
-          {!unsaved && <Link href={reviewHref} className="ml-6 mt-2 inline-flex items-center rounded-sm font-medium underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">Open the review to fix this</Link>}
+          {!unsaved && blockers.some((b) => b.code !== "off") && <Link href={reviewHref} className="ml-6 mt-2 inline-flex items-center rounded-sm font-medium underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">Open the review to fix this</Link>}
         </section>
       )}
     </>
