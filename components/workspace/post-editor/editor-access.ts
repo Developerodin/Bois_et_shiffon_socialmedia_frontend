@@ -59,9 +59,9 @@ export function ownApprovalText(perms: readonly string[]): string {
   return perms.includes(OWN_WORK_KEY) ? "You can approve it yourself." : "You can approve it yourself only if nobody else can.";
 }
 
-export const REFUSAL_TEXT: Record<Exclude<EditorRefusal, null>, string> = {
+/** What the page says instead of the editor; a story has its own words (storyEditText). */
+export const REFUSAL_TEXT: Record<Exclude<EditorRefusal, "story" | null>, string> = {
   permission: "Your role can't edit posts for this business. Ask a workspace admin for access.",
-  story: "Stories are edited on the phone.",
   studio: "This reel was made in Reels. Change its plan, video and caption there.",
   locked: "This post is scheduled, cancelled or already out, so its draft can't change here.",
 };

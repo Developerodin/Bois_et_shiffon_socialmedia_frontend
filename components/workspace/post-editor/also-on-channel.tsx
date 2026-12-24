@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { LoaderCircle, Plus } from "lucide-react";
-import { errorMessage, request } from "@/components/settings/api";
+import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { READ_ONCE, STOP_GONE, useBrandZone } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -97,30 +97,61 @@ function ReelOnFacebook({ url, item, waits }: { url: string; item: ContentItem; 
  * stopped in between): pressing it finds that post and takes the mark off. What it made stays shown until the page or
  * the post changes; pressed twice, the server makes one.
  */
-export function MakeFacebookReel({ url, item, waits = false, marked, alsoOn = [], lead, onMade }: { url: string; item: ContentItem; waits?: boolean; marked: boolean; alsoOn?: readonly AlsoOnPost[]; /** Said above the button. */ lead?: string; onMade: () => void }) {
+export function MakeFacebookReel({ url, item, waits = false, marked, alsoOn, lead, onMade }: { url: string; item: ContentItem; waits?: boolean; marked: boolean; alsoOn?: readonly AlsoOnPost[]; /** Said above the button. */ lead?: string; onMade: () => void }) {
+  const carried = item.status === "AWAITING_APPROVAL" && (item.latest?.body as { videoCarried?: boolean } | undefined)?.videoCarried;
+  const stop = copyStop(item) ?? (carried ? "Approve this post first: its video is from an earlier draft." : waits ? SAVE_FIRST : null);
+  return (
+    <MakeCopy<MadeReel>
+      url={url} body={{ action: "addChannel", tick: "facebook", version: item.latest?.version }} label="Make the Facebook Reel" lead={lead} there={!marked && hasFacebook(alsoOn)}
+      note={stop ?? `Makes a post of its own from v${item.latest?.version}, ${dateToCome(item) ? "with the same date, " : ""}approved on its own.`} stopped={!!stop} failed="Couldn’t save the post. Try again."
+      said={(made) => (made.needsClip ? facebookReelWaits(made.needsClip) : made.repeated ? "This post already had one on Facebook. That one wasn’t changed." : "Facebook Reel made. It waits for approval.")}
+      onMade={onMade}
+    />
+  );
+}
+
+/**
+ * The button that makes a finished Instagram story's Facebook one, with the same frames (copyToFacebook): in the drawer,
+ * as a story has no edit page. `onChanged`: a copy was made, or the story has a newer draft than the one shown.
+ */
+export function MakeFacebookStory({ url, item, alsoOn, onChanged }: { url: string; item: ContentItem; alsoOn?: readonly AlsoOnPost[]; onChanged: () => void }) {
+  const stop = NOT_READY.includes(item.status) ? "This story isn’t ready to copy: it must be waiting for approval or approved." : null;
+  return (
+    <MakeCopy<{ id: string; repeated?: boolean }>
+      url={url} body={{ action: "copyToFacebook", version: item.latest?.version }} label="Make a Facebook copy" there={hasFacebook(alsoOn)}
+      note={stop ?? `Makes a Facebook story of its own with the frames of v${item.latest?.version}, ${dateToCome(item) ? "with the same date, " : ""}approved on its own.`} stopped={!!stop} failed="Couldn’t make the copy. Try again."
+      said={(made) => (made.repeated ? "This story already had one on Facebook. That one wasn’t changed." : "Facebook copy made. It is being checked, then it waits for approval.")}
+      onMade={onChanged}
+      onFailed={(e) => { if (e instanceof ApiError && e.code === "story.stale") onChanged(); }}
+    />
+  );
+}
+
+const hasFacebook = (alsoOn: readonly AlsoOnPost[] = []) => alsoOn.some((p) => tickOfChannel(p.channel) === "facebook");
+
+/** One button that makes a post's Facebook one, then says so and leads to it. `there`: it has one, so no button; `note`: under the button, why it is off when `stopped`. */
+function MakeCopy<T extends { id: string }>({ url, body, label, lead, there, note, stopped, failed, said, onMade, onFailed }: { url: string; body: object; label: string; lead?: string; there: boolean; note: string; stopped: boolean; failed: string; said: (made: T) => string; onMade: () => void; onFailed?: (e: unknown) => void }) {
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [made, setMade] = useState<MadeReel | null>(null);
+  const [made, setMade] = useState<T | null>(null);
   const link = useRef<HTMLAnchorElement>(null);
   // The pressed button is gone: focus goes to what it made.
   useEffect(() => {
     if (made) link.current?.focus();
   }, [made]);
-  if (!made && !marked && alsoOn.some((p) => tickOfChannel(p.channel) === "facebook")) return null;
-  const carried = item.status === "AWAITING_APPROVAL" && (item.latest?.body as { videoCarried?: boolean } | undefined)?.videoCarried;
-  const stop = copyStop(item) ?? (carried ? "Approve this post first: its video is from an earlier draft." : waits ? SAVE_FIRST : null);
-  const dated = dateToCome(item);
+  if (!made && there) return null;
 
   async function make() {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      setMade(await request<MadeReel>(url, { method: "POST", body: JSON.stringify({ action: "addChannel", tick: "facebook", version: item.latest?.version }) }));
+      setMade(await request<T>(url, { method: "POST", body: JSON.stringify(body) }));
       onMade();
     } catch (e) {
-      setError(errorMessage(e, "Couldn’t save the post. Try again."));
+      setError(errorMessage(e, failed));
+      onFailed?.(e);
     } finally {
       setBusy(false);
     }
@@ -131,16 +162,16 @@ export function MakeFacebookReel({ url, item, waits = false, marked, alsoOn = []
       {!made && (
         <>
           {lead && <p>{lead}</p>}
-          <Button type="button" variant="outline" className="min-h-11" disabled={busy || !!stop} aria-describedby={id} onClick={() => void make()}>
-            {busy ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Plus aria-hidden />} Make the Facebook Reel
+          <Button type="button" variant="outline" className="min-h-11" disabled={busy || stopped} aria-describedby={id} onClick={() => void make()}>
+            {busy ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Plus aria-hidden />} {label}
           </Button>
-          <p id={id} className="text-xs text-muted-foreground">{stop ?? `Makes a post of its own from v${item.latest?.version}, ${dated ? "with the same date, " : ""}approved on its own.`}</p>
+          <p id={id} className="text-xs text-muted-foreground">{note}</p>
         </>
       )}
       <p aria-live="polite" className={made ? undefined : "sr-only"}>
         {made && (
           <>
-            {made.needsClip ? facebookReelWaits(made.needsClip) : made.repeated ? "This post already had one on Facebook. That one wasn’t changed." : "Facebook Reel made. It waits for approval."}{" "}
+            {said(made)}{" "}
             <Link ref={link} href={calendarHref({}, made.id)} className="font-medium underline underline-offset-4">Open it</Link>
           </>
         )}

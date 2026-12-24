@@ -5,6 +5,10 @@ import { CHANNEL_SPEC, safeHttpUrl, type ChannelSpec } from "@/shared";
 /** Whether a channel posts a story: its draft has frames, and no caption, hashtags or slides to read. */
 export const isStoryChannel = (channel: string): boolean => (CHANNEL_SPEC as Record<string, ChannelSpec>)[channel]?.media.kind === "frames";
 
+/** How to change a story. The phone opens Instagram stories only; a Facebook one is a copy, which nobody can edit by hand yet. */
+export const storyEditText = (channel: string): string =>
+  channel === "FACEBOOK_STORY" ? "To change the words, ask for changes. To change the pictures, change the Instagram story, delete this copy and copy again." : "Stories are edited on the phone.";
+
 /** The parts of a calendar post its card reads; ContentItem satisfies it. */
 export type CardPost = {
   channel: string;

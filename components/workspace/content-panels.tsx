@@ -23,7 +23,7 @@ import { FilterSelect } from "@/components/ui/filter-select";
 import { reelHref } from "@/components/reels/href";
 import { AlsoOn } from "@/components/workspace/also-on";
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
-import { MakeFacebookReel } from "@/components/workspace/post-editor/also-on-channel";
+import { MakeFacebookReel, MakeFacebookStory } from "@/components/workspace/post-editor/also-on-channel";
 import { useFacebookReels } from "@/components/workspace/use-facebook-reels";
 import { ChannelCalendarHeader } from "@/components/social/channel-calendar-header";
 import type { Conns } from "@/components/social/channel-connection";
@@ -79,7 +79,7 @@ import { CalendarSkeleton, FramesLoading, ListFilterBars, MonthLegend, MonthLoad
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
 import { badgeStatus, CHANNEL_LABEL, channelIcon, channelLabel, channelText, forFacebookToo, STATUS_LABEL, WONT_GO_OUT } from "@/lib/post-labels";
 import { PUBLISH_ISSUE, statusText } from "@/lib/post-status";
-import { isStoryChannel, postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
+import { isStoryChannel, postCardDetails, postCardLine, productLabel, storyEditText } from "@/lib/post-card";
 import { PostThumb, useStableSignedUrl } from "@/components/workspace/post-thumb";
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
@@ -1447,6 +1447,9 @@ function nextStep(i: ContentItem, noVideo: boolean): Step | null {
   if (isHandReel(i) && noVideo && i.latest && EDITABLE.includes(i.status))
     return step?.edit && !onlyVideoMissing(i) ? { text: `${step.text} It also needs your video.`, edit: step.edit, video: true } : i.channel === "FACEBOOK_REEL" ? { text: i.latest.checkOptional ? FACEBOOK_REEL_WAITS : `${FACEBOOK_REEL_WAITS}. It is checked again with the video, then goes to approval.`, video: true } : { text: i.latest.checkOptional ? "Next: add your video. Then it can be approved." : "Next: add your video. It is checked again with the video, then goes to approval.", video: true };
   if (isHandReel(i) && step?.agent?.key === "creator") return { text: step.text, edit: step.edit };
+  // No one can edit a Facebook story by hand yet; once rejected or blocked, not even "ask for changes" reaches it.
+  if (i.channel === "FACEBOOK_STORY" && step?.edit)
+    return i.status === "REJECTED" || i.status === "BLOCKED" ? { text: i.status === "REJECTED" ? "The approver rejected this story." : "This story is blocked.", edit: "Delete this copy, then copy the Instagram story again." } : { ...step, edit: storyEditText(i.channel) };
   return step?.agent?.key === "creator" && i.channel === "YOUTUBE_VIDEO" ? { text: step.text, edit: step.edit } : step;
 }
 const FACEBOOK_REEL_TO_MAKE = "Also for Facebook: its Facebook Reel isn’t made yet.";
@@ -1551,7 +1554,7 @@ export function NextStep({ base, item, noVideo, perms, onEdit, editPaused = fals
               <Pencil aria-hidden /> {step.edit}
             </Button>
           )}
-          {story && step.edit && <p className="text-sm text-muted-foreground">Edit it on the phone.</p>}
+          {story && step.edit && <p className="text-sm text-muted-foreground">{item.channel === "FACEBOOK_STORY" ? step.edit : "Edit it on the phone."}</p>}
           {decide && <GoToApproval />}
           {cant && !decide && (
             <p className="text-sm text-muted-foreground">Your role can&rsquo;t do this step. Someone who runs agents or edits content will pick it up.</p>
@@ -1582,7 +1585,7 @@ type StoryView = { rendering: boolean; renderError: string | null; frames: Story
 const pickStoryView = (d: Partial<StoryView>): StoryView => ({ rendering: d.rendering ?? false, renderError: d.renderError ?? null, frames: d.frames ?? [] });
 const storyDone = (v: StoryView) => !v.rendering;
 
-/** A story's rendered frames, read-only: 9:16 thumbnails (click for full size), clips play in place. Stories are edited on the phone. */
+/** A story's rendered frames, read-only: 9:16 thumbnails (click for full size), clips play in place. */
 function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
   // Fetched when the version changes and polled only while rendering: each response signs new links, so polling always would reload every picture.
   const url = `${base}/content/${encodeURIComponent(item.id)}`;
@@ -1643,7 +1646,7 @@ function StoryFrames({ base, item }: { base: string; item: ContentItem }) {
           </a>
         </p>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">Edit on the phone. The frames here are what you approve.</p>
+      <p className="mt-3 text-xs text-muted-foreground">{item.channel === "FACEBOOK_STORY" ? storyEditText(item.channel) : "Edit on the phone."} The frames here are what you approve.</p>
       {/* Radix portals this to the body: the peek is a containing block for fixed children (its translate). */}
       <Dialog open={!!zoom?.url} onOpenChange={(o) => !o && setZoom(null)}>
         <DialogContent aria-describedby={undefined} className="w-auto max-w-[calc(100%-2rem)] p-3 sm:p-3">
@@ -1839,7 +1842,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
   };
   const brief = (item?.brief ?? {}) as Brief;
   // The post view the release panel polls (it stays the one poller, mounted while editing too): the header reads it.
-  const { data: release } = useJob(`${base}/content/${encodeURIComponent(id)}`, { pick: asRelease, intervals: JOB_INTERVALS.publishing, off: true });
+  const { data: release, reload: reloadRelease } = useJob(`${base}/content/${encodeURIComponent(id)}`, { pick: asRelease, intervals: JOB_INTERVALS.publishing, off: true });
   const decides = item?.status === "DRAFT_REVIEW" && decisionWaits(item.status, release ?? undefined, perms.includes("content.approve"));
   const readyPill = item ? readinessPill(item.status, release?.readiness, release?.copyFor) : null;
   const sections: ReviewSection[] = item
@@ -1906,6 +1909,9 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
           />
           <PostStepLine post={item} note={stepNote(item, item.writing)} />
           <AlsoOn posts={alsoOnPosts(data ?? [], item, release?.alsoOn)} zone={zone} href={(to) => postHref(pathname, search.toString(), to)} />
+          {item.channel === "INSTAGRAM_STORY" && item.latest && release?.facebookStories && perms.includes("content.create") && (
+            <MakeFacebookStory key={id} url={`${base}/content/${encodeURIComponent(id)}`} item={item} alsoOn={release.alsoOn} onChanged={() => { void reload(); void reloadRelease(); }} />
+          )}
           <PostDateRow base={base} id={item.id} status={item.status} scheduledFor={item.scheduledFor} perms={perms} onChanged={reload} />
           <div>
             {item.opportunity && <p className="text-sm text-muted-foreground">From the idea: {item.opportunity.title}{item.opportunityId && <TrackIdeaLink id={item.opportunityId} title={item.opportunity.title} className="ml-2" />}</p>}
