@@ -7,7 +7,7 @@ import { AI_POST_CHANNELS, CAPTION_STORAGE_MAX, CHANNEL_IMAGES, channelForTick, 
 
 /**
  * What New post does with a choice: "ai" the Creator drafts it from a product photo (the server's NewPostInput);
- * "written" the person writes it, for the channels they tick (WrittenPostInput); "reel" they upload a video and write its caption (ReelPostInput);
+ * "written" the person writes it, for the channels they tick (WrittenPostInput); "reel" they upload a video and write its caption (ReelPostInput, or Facebook's own);
  * "story" is made elsewhere (the mobile app), so the dialog points there instead of creating anything; "youtube" the person picks a video (a Studio reel or an uploaded
  * clip) and writes its title and description (the server's YouTubePostInput).
  */
@@ -23,6 +23,7 @@ export const COMPOSE_CHOICES: readonly ComposeChoice[] = [
   ...AI_POST_CHANNELS.map((c) => choice(c, "ai")),
   { channel: WRITTEN, label: `Write it yourself (${POST_TICKS.map((t) => PLATFORM_LABEL[t]).join(", ")})`, kind: "written" },
   choice(REEL_POST_CHANNEL, "reel"),
+  choice("FACEBOOK_REEL", "reel"),
   choice("INSTAGRAM_STORY", "story"),
   ...VIDEO_POST_CHANNELS.map((c) => choice(c, "youtube")),
 ];
@@ -32,18 +33,25 @@ export const isWrittenChannel = (channel: string): channel is (typeof WRITTEN_PO
 /**
  * The choices New post offers for a calendar's channel filter (cf_channel: a channel or a group), in the dialog's order;
  * no filter, or one New post knows nothing of, offers every choice. The first is where the dialog starts.
+ * `facebookReels`: the server makes Facebook Reels here (its content list says so); without it none is offered.
  */
-export function composeChoices(filter?: string): readonly ComposeChoice[] {
-  if (!filter) return COMPOSE_CHOICES;
+export function composeChoices(filter?: string, facebookReels = false): readonly ComposeChoice[] {
+  const all = facebookReels ? COMPOSE_CHOICES : COMPOSE_CHOICES.filter((c) => c.channel !== "FACEBOOK_REEL");
+  if (!filter) return all;
   const wanted = channelsOf(filter);
-  const mine = COMPOSE_CHOICES.filter((c) => (c.channel === WRITTEN ? startTicks(filter).length > 0 : wanted.includes(c.channel)));
-  return mine.length ? mine : COMPOSE_CHOICES;
+  const mine = all.filter((c) => (c.channel === WRITTEN ? startTicks(filter).length > 0 : wanted.includes(c.channel)));
+  return mine.length ? mine : all;
 }
 /** The channels ticked when the dialog opens on a channel's calendar (Instagram on Instagram's own, though its AI post comes first); none without a filter. */
 export const startTicks = (filter?: string): PostTick[] => (filter === "instagram" ? ["instagram"] : filter ? channelsOf(filter).filter(isWrittenChannel).flatMap((c) => tickOfChannel(c) ?? []) : []);
 
 /** "Instagram, Facebook and X". */
 export const ticksText = (ticks: readonly PostTick[]): string => new Intl.ListFormat("en-GB", { type: "conjunction" }).format(ticks.map((t) => PLATFORM_LABEL[t]));
+
+/** addChannel's answer for a Facebook Reel. `needsClip`: it was made without its video, and why. */
+export type MadeReel = { id: string; repeated?: boolean; needsClip?: string };
+/** Said when a Facebook Reel was made without its video: the server's reason, after ours. */
+export const facebookReelWaits = (needsClip: string): string => `The Facebook Reel is waiting: ${needsClip[0]!.toLowerCase()}${needsClip.slice(1)}${needsClip.endsWith(".") ? "" : "."}`;
 
 type Board = { id: string; name: string };
 /** The Pinterest accounts with their boards (null: that account's couldn't be loaded). undefined: being read; null: couldn't be read. */

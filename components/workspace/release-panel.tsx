@@ -18,7 +18,7 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import type { PreviewResponse } from "@/components/workspace/post-preview/types";
 import { useBrandTimes, type BrandTimes } from "@/components/shell/brand-zone";
 import { accountGone, accountsBroken, addedTooMany, addPhotosEdit, EDITABLE, afterSave, afterShow, approvalStop, arrivedSince, ownSaveOnPin, boardChoice, copyNote, plannedAccount, decideCall, heldFor, issueNote, keepsVideo, defaultAccount, namesAccount, plannedGone, postedTextEdit, draftPictureCount, mergeBoards, nonJpeg, photoShortfall, publishBlocker, publishCalls, usablePhotos, videoEdit, type ApprovalPin, type CopyFor } from "@/components/workspace/release";
-import { REEL_UPLOAD_TEXT, uploadClip } from "@/components/workspace/youtube-post-fields";
+import { reelUploadText, uploadClip } from "@/components/workspace/youtube-post-fields";
 import { MadeWithAi, ShortenToPost, TickOnX, UnsavedShorter, XNotes } from "@/components/workspace/x-post";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
@@ -100,6 +100,8 @@ export type Release = {
    */
   videoUrl?: string | null;
   hasVideo?: boolean;
+  /** Facebook Reels are on here; missing: off. */
+  facebookReels?: boolean;
   /** A rewrite kept the earlier draft's video: approving asks to keep it (keepVideo) or a new one is chosen. */
   videoCarried?: boolean;
   /** A Pinterest Pin's planned board; older servers omit it. */
@@ -365,7 +367,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         )
       )}
       {carried && data.videoUrl && <p className="text-sm">The rewrite kept the earlier draft&rsquo;s video. Keep it when you approve, or choose a new video.</p>}
-      {chooseVideo && <ReelVideo base={base} checkOptional={data.checkOptional} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
+      {chooseVideo && <ReelVideo base={base} limits={reelUploadText(channel)} checkOptional={data.checkOptional} version={version!} hasVideo={data.hasVideo !== false} carried={carried} editing={editing ? "draft" : altEditing ? "alt" : null} onChosen={chooseVideo} />}
       {data.requirements.needsBoard && <PlannedBoard data={data} canEdit={perms.includes("content.create") && EDITABLE.includes(status)} onSet={(board) => act({ action: "planBoard", board })} />}
       {data.x?.madeWithAi && <MadeWithAi key={`ai-${id}`} label={data.x.madeWithAi} hint={status === "SCHEDULED" && canApprove ? "Cancel the schedule first to change this." : status === "APPROVED" && canPublish && !canApprove ? "Only someone who approves posts can change this now." : null} byHand={!data.requirements.provider} onSet={setLabel} />}
       {quality && <p className="text-sm">The quality check found problems in v{version}. Nothing goes out until someone decides.</p>}
@@ -1017,7 +1019,7 @@ function PublishForm({ waiting = false, shorten, base, data, photos = [], photoK
       )}
 
       {req.needsVideo && !req.studio && data.hasVideo !== false && (
-        <p className="text-xs text-muted-foreground">Instagram gets the video on the approved draft. To use another video, choose it above: that makes a new draft to approve.</p>
+        <p className="text-xs text-muted-foreground">{req.provider === "META" ? "The video is the one on the approved draft." : "Instagram gets the video on the approved draft."} To use another video, choose it above: that makes a new draft to approve.</p>
       )}
       {req.provider === "YOUTUBE" && (
         <p className="text-xs text-muted-foreground">YouTube gets the approved video with its title, description, tags and privacy. Large clips take a few minutes to upload.</p>
@@ -1089,7 +1091,7 @@ function PublishForm({ waiting = false, shorten, base, data, photos = [], photoK
  * at once (onChosen: a new version, back through Quality and approval). Only a verified clip of this brand can be
  * named; there is no link to paste.
  */
-function ReelVideo({ base, checkOptional, version, hasVideo, carried, editing, onChosen }: { base: string; checkOptional?: boolean; version: number; hasVideo: boolean; carried: boolean; /** Which editor is open, if any: choosing a video waits for it. */ editing: "draft" | "alt" | null; onChosen: (key: string) => Promise<void> }) {
+function ReelVideo({ base, limits, checkOptional, version, hasVideo, carried, editing, onChosen }: { base: string; /** What the video must be. */ limits: string; checkOptional?: boolean; version: number; hasVideo: boolean; carried: boolean; /** Which editor is open, if any: choosing a video waits for it. */ editing: "draft" | "alt" | null; onChosen: (key: string) => Promise<void> }) {
   const [rights, setRights] = useState(false);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1117,7 +1119,7 @@ function ReelVideo({ base, checkOptional, version, hasVideo, carried, editing, o
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
       <p className="text-sm font-medium">{carried ? "Or choose a new video" : hasVideo ? "Change the video" : "Choose the reel’s video"}</p>
-      <p className="text-xs text-muted-foreground">{REEL_UPLOAD_TEXT}. Saving it makes draft v{version + 1}: {afterSave(checkOptional)} before it can publish.</p>
+      <p className="text-xs text-muted-foreground">{limits}. Saving it makes draft v{version + 1}: {afterSave(checkOptional)} before it can publish.</p>
       <label className="flex min-h-11 items-start gap-2 text-sm">
         <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} disabled={step !== null} className="mt-0.5 size-4 accent-primary" />
         <span>I have the rights to post this video, its music and anyone in it.</span>

@@ -23,7 +23,7 @@ import type { CalendarFilter } from "@/lib/calendar-filter";
 import { itemCount, shortTime } from "@/lib/calendar-month";
 import { afterTab, alsoOnPosts, dayTabs, EMPTY_SELECTION, firstDay, monthDays, monthOrder, nextWaiting, NO_DATE, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
-import { postCardDetails } from "@/lib/post-card";
+import { isStoryChannel, postCardDetails } from "@/lib/post-card";
 import { badgeStatus, CHANNEL_LABEL, channelIcon } from "@/lib/post-labels";
 import { bothTimes, formatter, shortDay, yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { cn } from "@/lib/utils";
@@ -530,7 +530,7 @@ function PostDetails({ item, data, zones, actions, also, onJump }: { item: Conte
         {data && <Detail term="Approval">{versionLabel(view, false, data.versions).text}</Detail>}
         {item.scheduledFor && <Detail term="Planned for">{bothTimes(item.scheduledFor, zones, "full")} ({zones.brand})</Detail>}
         {/* A story posts its frames only: no text. */}
-        {view && item.channel !== "INSTAGRAM_STORY" && (
+        {view && !isStoryChannel(item.channel) && (
           <Detail term="Text">
             <span className="whitespace-pre-wrap">{view.text || "No text"}</span>
             {view.text && (

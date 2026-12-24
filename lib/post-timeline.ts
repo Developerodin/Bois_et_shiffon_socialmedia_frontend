@@ -1,4 +1,4 @@
-import { FORMAT } from "@/lib/post-card";
+import { TYPE_NAME } from "@/lib/post-card";
 import { STAGE_NAME } from "@/lib/workflow-progress";
 
 /** One time a person made an older version the main one again (newest first in the server's lists). */
@@ -6,10 +6,10 @@ export type MainVersion = { by: string; version: number; from: number; replaced:
 /** "Asha made v1 the main version (as v4)", as the history and the timeline say it. */
 export const mainVersionText = (m: MainVersion) => `${m.by} made v${m.from} the main version (as v${m.version})`;
 
-/** One time a person changed a post's type (Instagram: post, carousel, reel), saved as `version` (newest first). */
+/** One time a person changed a post's type (Instagram: post, carousel, reel; Facebook: post, reel), saved as `version` (newest first). */
 export type TypeChange = { by: string; version: number; from: string; to: string; at: string };
 /** "Asha changed it from a post to a carousel (v4)", as the history and the timeline say it. */
-export const typeChangeText = (t: TypeChange) => `${t.by} changed it from a ${(FORMAT[t.from] ?? t.from).toLowerCase()} to a ${(FORMAT[t.to] ?? t.to).toLowerCase()} (v${t.version})`;
+export const typeChangeText = (t: TypeChange) => `${t.by} changed it from a ${(TYPE_NAME[t.from] ?? t.from).toLowerCase()} to a ${(TYPE_NAME[t.to] ?? t.to).toLowerCase()} (v${t.version})`;
 
 /** A post's timeline as the server sends it (GET .../content/[id]/timeline, server/content/timeline.ts). */
 export type PostTimeline = {

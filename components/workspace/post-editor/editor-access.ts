@@ -1,5 +1,6 @@
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { EDITABLE } from "@/components/workspace/release";
+import { isStoryChannel } from "@/lib/post-card";
 import { postHref } from "@/lib/workspace-view";
 
 /** Where the full-page editor may say it was opened from, besides the Calendar (the default, no parameter). */
@@ -35,7 +36,7 @@ export type EditorRefusal = "permission" | "story" | "studio" | "locked" | null;
  */
 export function editorRefusal(item: Pick<ContentItem, "channel" | "status" | "studio">, perms: readonly string[]): EditorRefusal {
   if (!perms.includes("content.create")) return "permission";
-  if (item.channel === "INSTAGRAM_STORY") return "story";
+  if (isStoryChannel(item.channel)) return "story";
   if (item.studio) return "studio";
   // An allow list, the server's (saveDraft): a status not listed (CANCELLED, or one added later) is never offered.
   if (!EDITABLE.includes(item.status)) return "locked";
