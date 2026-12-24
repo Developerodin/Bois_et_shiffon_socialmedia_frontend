@@ -17,7 +17,7 @@ export function weekOf(day: string): string[] {
 }
 
 /** Whether a post counts as planned on its day. A rejected or cancelled one doesn't, but is still there: `asideText` says so. */
-export const isPlanned = (p: Pick<Post, "status">) => p.status !== "REJECTED" && p.status !== "CANCELLED";
+export const isPlanned = (p: { status?: string }) => p.status !== "REJECTED" && p.status !== "CANCELLED";
 /** The posts that don't count, in words ("1 rejected"); "" without any. */
 export const asideText = (posts: readonly Pick<Post, "status">[]) =>
   ["REJECTED", "CANCELLED"].map((s) => ({ s, n: posts.filter((p) => p.status === s).length })).filter((x) => x.n).map((x) => `${x.n} ${x.s.toLowerCase()}`).join(", ");
@@ -30,9 +30,11 @@ const isOut = (p: Post) => (STATUS_GROUPS.published as readonly string[]).includ
 
 /** A week's days with how many of `posts` each has (in `zone`, the business's), the total and how many are published. */
 export function weekPlan<T extends Post>(posts: readonly T[], week: readonly string[], zone: string) {
-  const inWeek = posts.filter((p) => p.scheduledFor && week.includes(zoneDay(new Date(p.scheduledFor), zone)));
-  const days = week.map((day) => ({ day, count: inWeek.filter((p) => zoneDay(new Date(p.scheduledFor!), zone) === day).length }));
-  return { posts: inWeek, days, total: inWeek.length, onDays: days.filter((d) => d.count > 0).length, published: inWeek.filter(isOut).length };
+  const byDay = new Map(week.map((day) => [day, [] as T[]]));
+  for (const p of posts) if (p.scheduledFor) byDay.get(zoneDay(new Date(p.scheduledFor), zone))?.push(p);
+  const inWeek = [...byDay.values()].flat();
+  const days = week.map((day) => ({ day, count: byDay.get(day)!.length }));
+  return { posts: inWeek, byDay, days, total: inWeek.length, onDays: days.filter((d) => d.count > 0).length, published: inWeek.filter(isOut).length };
 }
 
 /** The platforms a channel filter covers; all of them without one. */
@@ -43,6 +45,19 @@ export const platformsOf = (channel?: string): PlatformKey[] => {
 /** A platform's calendar filter value (its group, else its one channel) and the connection it publishes through. */
 export const platformFilter = (k: PlatformKey): string => (isChannelGroup(k) ? k : PLATFORM_CHANNELS[k][0]);
 export const platformProvider = (k: PlatformKey) => CHANNEL_PROVIDER[PLATFORM_CHANNELS[k][0]] ?? null;
+
+/**
+ * How many of a week's posts a platform's row says. One rule with the days beside it: under a channel filter theirs
+ * (onChannel, where a reel marked for Facebook is Facebook's too), else each post once, on the platform it is made for.
+ */
+export const countOn = (posts: readonly Post[], k: PlatformKey, channel?: string) =>
+  posts.filter((p) => (channel ? onChannel({ channel: p.channel, brief: p.brief }, platformFilter(k)) : platformOfChannel(p.channel) === k)).length;
+
+/**
+ * Whether the calendar's list may lack posts without a date: the server reads at most 200, those first. A count of them is
+ * then a "+" one.
+ */
+export const undatedCut = (list: readonly Pick<Post, "scheduledFor">[]) => list.filter((p) => !p.scheduledFor).length >= 200;
 
 /** Furthest along first; a status not listed goes last. */
 const NEAREST = ["APPROVED", "AWAITING_APPROVAL", "DRAFT_REVIEW", "BRIEF_READY", "PLANNED"];

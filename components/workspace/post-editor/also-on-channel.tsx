@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { LoaderCircle, Plus } from "lucide-react";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
+import { useUnsavedGuard } from "@/components/context/unsaved";
 import { READ_ONCE, STOP_GONE, useBrandZone } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,12 +26,13 @@ import { CHANNEL_SPEC, channelForTick, POST_TICKS, postText, tickOfChannel, type
  * draft (the server's addChannel). A reel has only Facebook to go to (ReelOnFacebook). `waits`: unsaved changes, which the new post
  * would miss. Nothing on a post without text and pictures (YouTube). Also under a row of the calendar's day planner, for a
  * post canCopy takes: `heading` fits its title in there, `onMade` tells it a post was made, `after` is what it says after
- * "It waits for approval." instead of the link to it.
+ * "It waits for approval." instead of the link to it, `onOpen` opens the others in place, and its own button already said
+ * Copy, so the list of channels opens by itself (`offer`).
  */
-export function AlsoOnChannel({ url, item, waits, heading, onMade, after }: { url: string; item: ContentItem; waits: boolean; heading?: "h5"; onMade?: () => void; after?: (made: Made) => ReactNode }) {
+export function AlsoOnChannel({ url, item, waits, heading, onMade, after, onOpen, offer }: { url: string; item: ContentItem; waits: boolean; heading?: "h5"; onMade?: () => void; after?: (made: Made) => ReactNode; onOpen?: (id: string) => void; offer?: boolean }) {
   if (item.channel === "INSTAGRAM_REEL") return <ReelOnFacebook url={url} item={item} waits={waits} />;
   const from = copiesFrom(item);
-  return from && item.latest ? <AddChannel url={url} item={item} from={from} waits={waits} heading={heading} onMade={onMade} after={after} /> : null;
+  return from && item.latest ? <AddChannel url={url} item={item} from={from} waits={waits} heading={heading} onMade={onMade} after={after} onOpen={onOpen} offer={offer} /> : null;
 }
 
 /** A post made here; `differs`: the channel already had one, left as it was. */
@@ -195,7 +197,7 @@ const SAVE_FIRST = "Save your changes first: the new post is made from the saved
 const pickView = (d: Pick<ReleaseSummary, "alsoOn"> & { facebookReels?: boolean }) => d;
 const pickItems = (d: { items: ContentItem[] }) => d.items;
 
-function AddChannel({ url, item, from, waits, heading: Heading = "h3", onMade, after }: { url: string; item: ContentItem; from: PostTick; waits: boolean; heading?: "h3" | "h5"; onMade?: () => void; after?: (made: Made) => ReactNode }) {
+function AddChannel({ url, item, from, waits, heading: Heading = "h3", onMade, after, onOpen, offer = false }: { url: string; item: ContentItem; from: PostTick; waits: boolean; heading?: "h3" | "h5"; onMade?: () => void; after?: (made: Made) => ReactNode; onOpen?: (id: string) => void; offer?: boolean }) {
   const base = url.split("/content/")[0]!;
   const { data: view, reload } = useJob(url, { pick: pickView as (d: never) => ReturnType<typeof pickView>, intervals: JOB_INTERVALS.publishing, done: READ_ONCE, stopOn: STOP_GONE });
   // The idea's other posts, only for a post that has an idea.
@@ -209,6 +211,15 @@ function AddChannel({ url, item, from, waits, heading: Heading = "h3", onMade, a
   const free = POST_TICKS.filter((t) => !taken.includes(t));
   const last = made.at(-1);
   const notReady = copyStop(item);
+  const [choosing, setChoosing] = useState(false);
+  // Once, when it is known which channels are left.
+  const offered = useRef(!offer);
+  const canOffer = !!view && free.length > 0 && !waits && !notReady;
+  useEffect(() => {
+    if (offered.current || !canOffer) return;
+    offered.current = true;
+    setChoosing(true);
+  }, [canOffer]);
 
   return (
     <section aria-labelledby="ed-channels-h" className="flex flex-col gap-2">
@@ -216,9 +227,9 @@ function AddChannel({ url, item, from, waits, heading: Heading = "h3", onMade, a
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <span>{channelText(item)}</span>
         {free.length > 0 && (
-          <DropdownMenu>
+          <DropdownMenu open={choosing} onOpenChange={setChoosing}>
             <DropdownMenuTrigger asChild>
-              <Button id="ed-channels-add" type="button" variant="outline" className="min-h-11" disabled={waits || !!notReady} aria-describedby="ed-channels-help"><Plus aria-hidden /> Add channel</Button>
+              <Button id="ed-channels-add" type="button" variant="outline" className="min-h-11" disabled={waits || !!notReady} aria-describedby="ed-channels-help"><Plus aria-hidden /> {offer ? "Choose a channel" : "Add channel"}</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               {free.map((t) => {
@@ -229,7 +240,7 @@ function AddChannel({ url, item, from, waits, heading: Heading = "h3", onMade, a
           </DropdownMenu>
         )}
       </div>
-      <AlsoOn posts={also} zone={zone} href={(id) => calendarHref({}, id)} />
+      <AlsoOn posts={also} zone={zone} href={(id) => calendarHref({}, id)} onOpen={onOpen} />
       {free.length > 0 && (
         <p id="ed-channels-help" className="text-xs text-muted-foreground">
           {notReady ?? (waits ? SAVE_FIRST : `Makes a post of its own from v${item.latest?.version}, ${dateToCome(item) ? "with the same date" : "without a date yet"}, approved on its own.`)}
@@ -266,6 +277,8 @@ function AddChannelDialog({ base, item, from, tick, onClose, onMade }: { base: s
   const latest = item.latest!;
   const photos = (latest.body.photoKeys ?? []).map((key, n) => ({ key, url: latest.photoUrls?.[n] ?? "" }));
   const [draft, setDraft] = useState<WrittenDraft>(() => ({ ...emptyWritten(), text: postText(latest.body), photos: photos.map((p) => p.key) }));
+  // Leaving the page or going Back asks first; Cancel and Esc just close, as before.
+  useUnsavedGuard(draft.text !== postText(latest.body), { bar: false });
   const [busy, setBusy] = useState(false);
   const [shortening, setShortening] = useState(false);
   const [error, setError] = useState("");

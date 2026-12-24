@@ -124,7 +124,7 @@ describe("a day without posts", () => {
     expect(inside().getByText("3 posts on 2 days, 1 published")).toBeTruthy();
     expect(inside().getByText("5 days still free")).toBeTruthy();
     const rows = within(inside().getByRole("list", { name: "Connected channels" })).getAllByRole("listitem").map((r) => r.textContent);
-    expect(rows).toEqual(["InstagramNothing planned", expect.stringMatching(/^Pinterest.*Nothing planned$/), "X2 posts"]);
+    expect(rows).toEqual(["InstagramNo posts", expect.stringMatching(/^PinterestNeeds reconnect.*No posts$/), "X2 posts"]);
     fireEvent.click(inside().getByRole("button", { name: /18 .*0 posts|18, 0 posts/ }));
     expect(inside().getByRole("heading", { level: 3 }).textContent).toContain("18");
     const full = inside().getByRole("button", { name: /16.*2 posts/ });
@@ -221,7 +221,6 @@ describe("what waits for a day", () => {
     fireEvent.click(inside().getByRole("button", { name: "Copy to another channel: Post out" }));
     await settle();
     expect(inside().getByText(/without a date yet, approved on its own/)).toBeTruthy();
-    fireEvent.keyDown(inside().getByRole("button", { name: "Add channel" }), { key: "Enter" });
     fireEvent.click(screen.getByRole("menuitem", { name: "Threads" }));
     m.request.mockImplementationOnce(async () => ({ id: "copy", repeated: false }));
     fireEvent.click(screen.getByRole("button", { name: "Add Threads" }));
@@ -320,7 +319,6 @@ describe("what is typed stays when the calendar updates", () => {
     await show(17);
     fireEvent.click(inside().getByRole("button", { name: "Copy to another channel: Post out" }));
     await settle();
-    fireEvent.keyDown(inside().getByRole("button", { name: "Add channel" }), { key: "Enter" });
     fireEvent.click(screen.getByRole("menuitem", { name: "Threads" }));
     const text = () => within(screen.getByRole("dialog")).getAllByRole("textbox")[0] as HTMLTextAreaElement;
     fireEvent.change(text(), { target: { value: "My own words" } });
@@ -395,7 +393,7 @@ describe("one count", () => {
     month = async () => ({ items: [post("reel", "2026-12-16T08:00:00.000Z", { channel: "INSTAGRAM_REEL", brief: { alsoFacebook: true } })] });
     await show(17, { conns: { list: [conn("INSTAGRAM"), conn("META")], names: new Map() } });
     const rows = within(inside().getByRole("list", { name: "Connected channels" })).getAllByRole("listitem").map((r) => r.textContent);
-    expect(rows).toEqual(expect.arrayContaining(["Instagram1 post", "FacebookNothing planned"]));
+    expect(rows).toEqual(expect.arrayContaining(["Instagram1 post", "FacebookNo posts"]));
   });
 });
 
@@ -434,4 +432,89 @@ it("the picked day comes back into view when the room changes", async () => {
   vi.spyOn(option, "getBoundingClientRect").mockReturnValue({ top: 500, bottom: 532, height: 32, left: 0, right: 100, width: 100 } as DOMRect);
   resized.forEach((f) => f());
   expect(days().scrollTop).toBe(466);
+});
+
+describe("the last small ones", () => {
+  it("a draft whose panel closes gives focus back to its row, or to the planner when it is gone", async () => {
+    for (const left of [[post("u", null)], []]) {
+      const undated = [post("u", null)];
+      const { rerender } = await show(17, { undated });
+      rerender(view({ undated, openId: "u" }));
+      await settle();
+      (document.activeElement as HTMLElement | null)?.blur();
+      rerender(view({ undated: left }));
+      await settle();
+      expect(document.activeElement).toBe(left.length ? inside().getByRole("button", { name: "Open post: Post u" }) : planner());
+      cleanup();
+      base++;
+    }
+  });
+
+  it("a post that lands under an open copy row can be opened from the header", async () => {
+    await show(17);
+    fireEvent.click(inside().getByRole("button", { name: "Copy to another channel: Post out" }));
+    await settle();
+    month = async () => ({ items: [...POSTS, post("new", "2026-12-17T08:00:00.000Z")] });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    expect(planner()!.textContent).toContain("1 post scheduled");
+    fireEvent.click(within(planner()!).getByRole("button", { name: "Open post: Post new", hidden: true }));
+    expect(on.onOpen).toHaveBeenCalledWith("new");
+  });
+
+  it("a post on another channel opens in place, not by a link that drops the day", async () => {
+    const usual = m.request.getMockImplementation()!;
+    m.request.mockImplementation(async (url: string) => (url.endsWith("/content/out") ? { alsoOn: [{ id: "fb", title: "F", channel: "FACEBOOK_POST", status: "PUBLISHED", scheduledFor: "2026-12-14T09:00:00.000Z" }] } : usual(url)));
+    await show(17);
+    fireEvent.click(inside().getByRole("button", { name: "Copy to another channel: Post out" }));
+    await settle();
+    fireEvent.click(within(planner()!).getByRole("link", { name: /Facebook/, hidden: true }));
+    expect(on.onOpen).toHaveBeenCalledWith("fb");
+  });
+
+  it("under the Facebook filter the day list, the week and the channel say the same of a reel marked for it", async () => {
+    month = async () => ({ items: [post("reel", "2026-12-16T08:00:00.000Z", { channel: "INSTAGRAM_REEL", brief: { alsoFacebook: true } })] });
+    await show(17, { filter: { channel: "facebook" }, conns: { list: [conn("INSTAGRAM"), conn("META")], names: new Map() } });
+    expect(within(days()).getAllByRole("option")[15]!.textContent).toContain("1 post");
+    expect(inside().getByText("1 post on 1 day")).toBeTruthy();
+    expect(within(inside().getByRole("list", { name: "Connected channels" })).getByRole("listitem").textContent).toBe("Facebook1 post");
+  });
+
+  it("No date says its rejected posts apart", async () => {
+    const undated = [post("u", null), post("r", null, { status: "REJECTED" })];
+    render(view({ undated }));
+    await settle();
+    expect(within(days()).getAllByRole("option").at(-1)!.textContent).toBe("No date · 1, 1 rejected");
+    fireEvent.click(within(days()).getAllByRole("option").at(-1)!);
+    await settle();
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toContain("1 post on 1 channel, 1 rejected");
+  });
+
+  it("a month opens on a planned day before one with only a rejected post", async () => {
+    month = async () => ({ items: [post("no", "2026-12-16T08:00:00.000Z", { status: "REJECTED" }), post("yes", "2026-12-18T08:00:00.000Z")] });
+    render(view());
+    await settle();
+    expect(on.onShown).toHaveBeenLastCalledWith({ day: "2026-12-18", show: "yes" });
+  });
+
+  it("claims no total of drafts that may be cut at 200", async () => {
+    await show(17, { undated: Array.from({ length: 200 }, (_, n) => post(`d${n}`, null)) });
+    expect(inside().getByRole("heading", { name: "Drafts without a date (200+)" })).toBeTruthy();
+    expect(inside().getByRole("button", { name: "Show more drafts" })).toBeTruthy();
+    expect(within(days()).getAllByRole("option").at(-1)!.textContent).toBe("No date · 200+");
+  });
+
+  it("a deleted post that Back had opened hands over to its neighbour", async () => {
+    const three = ["a", "b", "c"].map((id, n) => post(id, `2026-12-16T0${n + 6}:00:00.000Z`));
+    month = async () => ({ items: three });
+    const { rerender } = render(view({ openId: "b", link: { day: "2026-12-20", show: null, own: false } }));
+    await settle();
+    const link = { day: "2026-12-16", show: "b", own: false };
+    rerender(view({ openId: "b", link }));
+    await settle();
+    month = async () => ({ items: [three[0]!, three[2]!] });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    rerender(view({ link }));
+    await settle();
+    expect(screen.getByRole("option", { selected: true, name: /Post/ }).textContent).toContain("Post c");
+  });
 });

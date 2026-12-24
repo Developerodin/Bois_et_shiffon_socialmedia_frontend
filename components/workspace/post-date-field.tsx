@@ -400,7 +400,13 @@ export function AddDateButton({ base, id, title, status, perms, onChanged, class
         title="Add a date"
         description={<>When &ldquo;{title}&rdquo; should go out. It appears on that day in the calendar; approval isn&rsquo;t needed again.</>}
       >
-        <PostDateRow base={base} id={id} status={status} scheduledFor={null} perms={perms} onChanged={onChanged} onDone={() => setOpen(false)} />
+        <PostDateRow base={base} id={id} status={status} scheduledFor={null} perms={perms} onChanged={onChanged}
+          onDone={(saved) => {
+            setOpen(false);
+            // This button goes once the post has a date: focus goes to the panel's title, after the dialog gave it back here.
+            if (saved) setTimeout(() => document.querySelector<HTMLElement>("[data-peek-title]")?.focus({ preventScroll: true }), 60);
+          }}
+        />
     </DateDialog>
   );
 }
