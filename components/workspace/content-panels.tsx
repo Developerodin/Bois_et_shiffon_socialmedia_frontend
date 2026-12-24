@@ -78,7 +78,7 @@ import { CalendarSkeleton, FramesLoading, ListFilterBars, MonthLegend, MonthLoad
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
 import { badgeStatus, CHANNEL_LABEL, channelIcon, channelLabel, channelText, forFacebookToo, STATUS_LABEL, WONT_GO_OUT } from "@/lib/post-labels";
 import { PUBLISH_ISSUE, statusText } from "@/lib/post-status";
-import { postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
+import { isStoryChannel, postCardDetails, postCardLine, productLabel } from "@/lib/post-card";
 import { PostThumb, useStableSignedUrl } from "@/components/workspace/post-thumb";
 import { PlatformChips, PlatformFilter } from "@/components/filters/platform-filter";
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
@@ -1065,7 +1065,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
                 return (
                   <li key={i.id}>
                     <button type="button" onClick={() => onOpen(i.id)} className="flex min-h-11 w-full items-center gap-3 px-4 py-1.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                      {i.channel === "INSTAGRAM_STORY" ? (
+                      {isStoryChannel(i.channel) ? (
                         d.thumb ? <PostThumb url={d.thumb} className="aspect-[9/16] w-6 shrink-0 rounded bg-muted object-cover" /> : <span aria-hidden className="aspect-[9/16] w-6 shrink-0 rounded bg-muted" />
                       ) : (
                         d.thumb && <PostThumb url={d.thumb} className="size-8 shrink-0 rounded bg-muted object-cover" />
@@ -1481,7 +1481,7 @@ export function NextStep({ base, item, noVideo, facebookReels = false, perms, on
   if (!step) return null;
   const working = started || (!!step.agent && atWork.includes(step.agent.key));
   const canRun = perms.includes("agents.run");
-  const story = item.channel === "INSTAGRAM_STORY";
+  const story = isStoryChannel(item.channel);
   const canEdit = perms.includes("content.create") && !story;
   const cant = !(step.agent && canRun) && !((step.edit || step.video) && canEdit) && !(story && step.edit);
   // An approver who can't fix the draft: what they can do is decide on it.
@@ -1823,7 +1823,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
   const sections: ReviewSection[] = item
     ? [
         ...(previewKind(item) !== "none" ? [{ id: "preview-h", label: "Preview" }] : []),
-        { id: item.channel === "INSTAGRAM_STORY" ? "story-h" : "draft-h", label: "Content" },
+        { id: isStoryChannel(item.channel) ? "story-h" : "draft-h", label: "Content" },
         { id: "brief-h", label: "Brief" },
         ...(item.latest?.check || item.latest?.checkOptional || release ? [{ id: "checks-h", label: "Checks" }] : []),
         { id: "release-h", label: "Publish" },
@@ -1942,7 +1942,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
               version={item.latest.version}
               results={item.latest.check.results}
               canRewrite={perms.includes("content.create")}
-              canEdit={perms.includes("content.create") && item.channel !== "INSTAGRAM_STORY"}
+              canEdit={perms.includes("content.create") && !isStoryChannel(item.channel)}
               editPaused={editPaused}
               decide={decides ? decideText(perms.includes("rules.approve")) : null}
               onEdit={() => setEditing(true)}
@@ -1955,7 +1955,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
           {/* The review in order: what goes out (preview, then its text), the brief, the checks, then approval and publishing. */}
           <PreviewSection base={base} item={item} release={release ?? undefined} perms={perms} editing={editing} onChanged={reload} onMediaReady={setMediaReady} onAltEditing={setAltEditing} onOwnSave={(from) => setOwnSave({ id: item.id, from })} />
 
-          {item.channel === "INSTAGRAM_STORY" ? (
+          {isStoryChannel(item.channel) ? (
             <StoryFrames base={base} item={item} />
           ) : (
             <DraftSection

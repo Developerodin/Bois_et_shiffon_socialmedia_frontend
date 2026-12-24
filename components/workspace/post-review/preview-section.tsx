@@ -18,6 +18,7 @@ import { fetchShared } from "@/components/workspace/use-job";
 import { pictureChips, previewPictures, slideNotes } from "@/components/workspace/post-review/review-state";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
 import { cn } from "@/lib/utils";
+import { isStoryChannel } from "@/lib/post-card";
 import { CHANNEL_IMAGES, CHANNEL_SPEC, isReelChannel, type SpecChannel } from "@/shared";
 
 /** What a format's preview shows (owner's per-format matrix, plan §7). */
@@ -27,7 +28,7 @@ export type PreviewKind = "pictures" | "video" | "none";
  * Studio reel's photoUrls is a stand-in cover, not a post picture). Non-Studio reels and YouTube show their video.
  */
 export function previewKind(item: Pick<ContentItem, "channel" | "studio">): PreviewKind {
-  if (item.channel === "INSTAGRAM_STORY" || item.studio) return "none";
+  if (isStoryChannel(item.channel) || item.studio) return "none";
   if (isReelChannel(item.channel) || item.channel === "YOUTUBE_VIDEO") return "video";
   return (CHANNEL_IMAGES as Record<string, readonly [number, number]>)[item.channel]?.[1] ? "pictures" : "none";
 }

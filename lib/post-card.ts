@@ -1,6 +1,9 @@
 import type { Connection } from "@/components/settings/api";
 import { CHANNEL_PROVIDER } from "@/lib/social-channels";
-import { safeHttpUrl } from "@/shared";
+import { CHANNEL_SPEC, safeHttpUrl, type ChannelSpec } from "@/shared";
+
+/** Whether a channel posts a story: its draft has frames, and no caption, hashtags or slides to read. */
+export const isStoryChannel = (channel: string): boolean => (CHANNEL_SPEC as Record<string, ChannelSpec>)[channel]?.media.kind === "frames";
 
 /** The parts of a calendar post its card reads; ContentItem satisfies it. */
 export type CardPost = {
@@ -64,7 +67,7 @@ export function postCardDetails(p: CardPost, connections: readonly Connection[] 
     page: account ? null : facebookPage(p, connections),
     account,
     board: p.channel === "PINTEREST_PIN" ? p.plannedBoardName || null : null,
-    thumb: (p.channel === "INSTAGRAM_STORY" ? p.firstFrameUrl : photos[0]) ?? null,
+    thumb: (isStoryChannel(p.channel) ? p.firstFrameUrl : photos[0]) ?? null,
   };
 }
 

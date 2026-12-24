@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { CHANNEL_SPEC, countedHashtags, counterMaxFor, hashtagLimitFor, isReelChannel, pinTitleOf, postedLength, postText, premiumNote, type SpecChannel, YOUTUBE_LIMITS, YOUTUBE_PRIVACY, youtubeProblem, type YouTubePrivacy } from "@/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { ClipPreview, ClipUpload, MadeForKids, PRIVACY_LABEL, reelUploadText, tagList } from "@/components/workspace/youtube-post-fields";
-import { TYPE_NAME } from "@/lib/post-card";
+import { isStoryChannel, TYPE_NAME } from "@/lib/post-card";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import type { Posted } from "@/components/workspace/post-review/draft-section";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
@@ -46,7 +46,7 @@ export function slideLines(s: string, channel: string): string[] {
  */
 export function DraftEditor(props: EditorProps) {
   // A story's frames are made on the phone; the web shows them read-only.
-  if (props.item.channel === "INSTAGRAM_STORY") {
+  if (isStoryChannel(props.item.channel)) {
     return (
       <div className="flex flex-col items-start gap-2 text-sm">
         <p className="text-muted-foreground">Stories are edited on the phone.</p>
