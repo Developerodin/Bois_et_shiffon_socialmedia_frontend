@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/settings/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { BY_HAND_STEPS, safeHttpUrl, X_NEEDS_PREMIUM, X_PREMIUM_RECONNECT, zoneCity, type PostDateWarning, type XPostView } from "@/shared";
+import { byHandSteps, safeHttpUrl, X_NEEDS_PREMIUM, X_PREMIUM_RECONNECT, zoneCity, type PostDateWarning, type XPostView } from "@/shared";
 
 type Attempt = {
   id: string;
@@ -102,6 +102,8 @@ export type Release = {
   hasVideo?: boolean;
   /** Facebook Reels are on here; missing: off. */
   facebookReels?: boolean;
+  /** Facebook stories are on here; missing: off. */
+  facebookStories?: boolean;
   /** A rewrite kept the earlier draft's video: approving asks to keep it (keepVideo) or a new one is chosen. */
   videoCarried?: boolean;
   /** A Pinterest Pin's planned board; older servers omit it. */
@@ -295,7 +297,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const packageHash = listedHash ?? (data.latestVersion === version ? data.latestPackageHash : undefined);
   const canApprove = perms.includes("content.approve");
   const canPublish = perms.includes("publish.execute");
-  // The channel is switched off here (a Facebook Reel): the server would refuse to publish or schedule it.
+  // The channel is switched off here (a Facebook Reel or story): the server would refuse to publish or schedule it.
   const off = data.readiness?.blockers.find((b) => b.code === "off")?.message;
   // Adding pictures is an edit (content.create, as the server checks): a new draft that needs Quality and approval again.
   const addPhotos = perms.includes("content.create") && draftBody && version !== null ? (added: string[]) => act(addPhotosEdit(version, draftBody, added, data.requirements.provider)) : undefined;
@@ -437,14 +439,17 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         </p>
       ) : status === "APPROVED" && data.approvalValid && off ? (
         <>
-          <p className="text-sm text-muted-foreground">Approved. {off}{canPublish && !data.requirements.frames && " You can post it by hand and mark it here."}</p>
-          {canPublish && !data.requirements.frames && <PostedByHand studio={!!data.requirements.studio} onAct={act} />}
+          <p className="text-sm text-muted-foreground">Approved. {off}{canPublish && " You can post it by hand and mark it here."}</p>
+          {data.requirements.frames ? (
+            canPublish ? <StoryByHand heading="Post it by hand" channel={channel} base={base} id={id} data={data} canDownload={perms.includes("content.download")} onAct={act} />
+              : perms.includes("content.download") && <DownloadFrames base={base} id={id} />
+          ) : canPublish && <PostedByHand studio={!!data.requirements.studio} onAct={act} />}
         </>
       ) : status === "APPROVED" && data.approvalValid && data.requirements.frames ? (
         canPublish ? (
           <>
             <PublishForm onReload={reload} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
-            <StoryByHand base={base} id={id} data={data} canDownload={perms.includes("content.download")} onAct={act} />
+            <StoryByHand channel={channel} base={base} id={id} data={data} canDownload={perms.includes("content.download")} onAct={act} />
           </>
         ) : (
           <>
@@ -1355,7 +1360,7 @@ function DownloadFrames({ base, id }: { base: string; id: string }) {
   );
 }
 
-function StoryByHand({ base, id, data, canDownload, onAct }: { base: string; id: string; data: Release; canDownload: boolean; onAct: (body: Record<string, unknown>) => Promise<void> }) {
+function StoryByHand({ heading = "Or post it by hand", channel, base, id, data, canDownload, onAct }: { heading?: string; channel?: string; base: string; id: string; data: Release; canDownload: boolean; onAct: (body: Record<string, unknown>) => Promise<void> }) {
   // A wall time in the brand's zone (DateTimeField); empty is now.
   const [at, setAt] = useState("");
   const times = useBrandTimes(base);
@@ -1382,7 +1387,7 @@ function StoryByHand({ base, id, data, canDownload, onAct }: { base: string; id:
 
   return (
     <div className="flex flex-col gap-3 border-t border-border pt-4">
-      <h3 className="text-sm font-medium">Or post it by hand</h3>
+      <h3 className="text-sm font-medium">{heading}</h3>
       {due && <p className="text-sm">Post by hand · {times.fmt(due)}</p>}
       <div className="flex flex-wrap items-end gap-2">
         <DateTimeField id="byhand-at" label={`${due ? "Change the time" : "Post by hand at"} (empty: now)`} value={at} min={wallIn(new Date(), zone)} onChange={setAt} zone={zone} viewer={times.viewer} />
@@ -1402,13 +1407,14 @@ function StoryByHand({ base, id, data, canDownload, onAct }: { base: string; id:
             <Download aria-hidden /> {pending === "zip" ? "Preparing…" : "Download frames"}
           </Button>
         )}
-        <Input type="url" inputMode="url" aria-label="Story link (optional)" placeholder="Story link (optional)" value={link} onChange={(e) => setLink(e.target.value)} className="h-9 w-64 max-w-full" />
+        {/* The server takes no link to a Facebook story yet (story.linkNotYet). */}
+        {channel !== "FACEBOOK_STORY" && <Input type="url" inputMode="url" aria-label="Story link (optional)" placeholder="Story link (optional)" value={link} onChange={(e) => setLink(e.target.value)} className="h-9 w-64 max-w-full" />}
         <Button disabled={pending !== null} onClick={() => run("posted", () => onAct({ action: "postedByHand", ...(link.trim() ? { url: link.trim() } : {}) }))}>
           <Check aria-hidden /> {pending === "posted" ? "Saving…" : "I posted it"}
         </Button>
       </div>
       <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-        {BY_HAND_STEPS.map((s) => <li key={s}>{s}</li>)}
+        {byHandSteps(channel).map((s) => <li key={s}>{s}</li>)}
       </ol>
       {error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{error}</p>}
     </div>
@@ -1623,10 +1629,11 @@ function History({ url, fmt, data, removals, canPublish, onSettle, onAct, onMake
               )}
               {overdue && <span className="text-muted-foreground">Overdue: waiting for the job runner to post it.</span>}
               {!canPublish && a.status === "PENDING_VERIFY" && <span className="text-muted-foreground">Waiting for someone who can publish to confirm whether it posted.</span>}
+              {/* On a Facebook story in the words of the server's own text, which sends people to this button. */}
               {canPublish && a.status === "SCHEDULED" && (
                 <span>
                   <Button size="sm" variant="outline" disabled={pending !== null} onClick={() => settle(a.id, "cancel")}>
-                    {pending === a.id + "cancel" ? "Cancelling…" : "Cancel"}
+                    {pending === a.id + "cancel" ? "Cancelling…" : a.provider === "META" && a.frames !== undefined ? "Cancel the schedule" : "Cancel"}
                   </Button>
                 </span>
               )}
