@@ -295,6 +295,8 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const packageHash = listedHash ?? (data.latestVersion === version ? data.latestPackageHash : undefined);
   const canApprove = perms.includes("content.approve");
   const canPublish = perms.includes("publish.execute");
+  // The channel is switched off here (a Facebook Reel): the server would refuse to publish or schedule it.
+  const off = data.readiness?.blockers.find((b) => b.code === "off")?.message;
   // Adding pictures is an edit (content.create, as the server checks): a new draft that needs Quality and approval again.
   const addPhotos = perms.includes("content.create") && draftBody && version !== null ? (added: string[]) => act(addPhotosEdit(version, draftBody, added, data.requirements.provider)) : undefined;
   // Counted from the draft's keys (a preview that failed to sign still counts); without them, from the previews.
@@ -433,6 +435,11 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
             ? allOverridable ? "Cancel the schedule, then approve anyway or request changes." : "Cancel the schedule, then request changes."
             : "An issue stops this post. An approver or publisher needs to look at it."}
         </p>
+      ) : status === "APPROVED" && data.approvalValid && off ? (
+        <>
+          <p className="text-sm text-muted-foreground">Approved. {off}{canPublish && !data.requirements.frames && " You can post it by hand and mark it here."}</p>
+          {canPublish && !data.requirements.frames && <PostedByHand studio={!!data.requirements.studio} onAct={act} />}
+        </>
       ) : status === "APPROVED" && data.approvalValid && data.requirements.frames ? (
         canPublish ? (
           <>

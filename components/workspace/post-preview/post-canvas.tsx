@@ -28,7 +28,7 @@ export const previewAccount = (d: PreviewResponse, wanted: string | null = null)
 /** How many pictures, frames or videos a version posts, in words: "3 pictures"; "no video yet" for a video post without one. */
 export function mediaText(view: PreviewView | null): string {
   const f = view?.fields;
-  if (view && !view.video && ((f?.platform === "instagram" && f.format === "reel") || f?.platform === "youtube")) return "no video yet";
+  if (view && !view.video && (((f?.platform === "instagram" || f?.platform === "facebook") && f.format === "reel") || f?.platform === "youtube")) return "no video yet";
   const n = view ? (view.video ? 1 : 0) + (view.frames.length || view.pictures.length) : 0;
   return `${n} ${view?.frames.length ? "frame" : view?.video ? "video" : "picture"}${n === 1 ? "" : "s"}`;
 }

@@ -12,6 +12,9 @@ import { PreviewSection } from "@/components/workspace/post-review/preview-secti
 import { approvalStop } from "@/components/workspace/release";
 import { ReleasePanel, type Release } from "@/components/workspace/release-panel";
 
+import { mediaText } from "@/components/workspace/post-preview/post-canvas";
+import type { PreviewView } from "@/components/workspace/post-preview/types";
+
 /** A Facebook Reel's video limits and approval: its own, whether or not the server says facebookReels. */
 const LONG = "This clip is 2 min 10 s, Facebook takes up to 90 seconds.";
 let n = 0;
@@ -61,6 +64,25 @@ describe("approving and publishing", () => {
     base = `${base}2`;
     panel({ approvalValid: true, facebookReels: undefined }, "APPROVED");
     await facebooks();
+  });
+});
+
+describe("switched off again", () => {
+  const off = { readiness: { ready: false, blockers: [{ code: "off", message: "Posting to Facebook Reels is switched off for this workspace.", action: null }] } };
+  it("an approved Reel says so and offers no Publish or Schedule, only marking it as posted by hand", async () => {
+    view = release({ approvalValid: true, facebookReels: undefined, ...off });
+    render(<ReleasePanel base={base} id="p1" channel="FACEBOOK_REEL" status="APPROVED" version={1} qualityBlocked={false} perms={["content.approve", "publish.execute"]} onChanged={() => {}} />);
+    expect(await screen.findByText(/Posting to Facebook Reels is switched off for this workspace\./)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Publish|Schedule/ })).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByRole("button", { name: /by hand|posted/i })).toBeTruthy();
+  });
+});
+
+describe("a Facebook Reel without its video", () => {
+  it("is counted as Instagram's is", () => {
+    const text = (platform: string) => mediaText({ fields: { platform, format: "reel" }, video: null, frames: [], pictures: [] } as unknown as PreviewView);
+    expect([text("facebook"), text("instagram")]).toEqual(["no video yet", "no video yet"]);
   });
 });
 
