@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, LoaderCircle, Sparkles } from "lucide-react";
 import { ensureWorkLanguage, isRunCancelled } from "@/components/languages/languages";
-import type { Campaign, Product } from "@/components/products/api";
+import type { Campaign } from "@/components/products/api";
 import { errorMessage, request, type Connection } from "@/components/settings/api";
 import { useLoad } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { startWorkflow } from "@/components/workflow/api";
-import { ProductPicker } from "@/components/workflow/product-picker";
+import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import { WorkflowPanel } from "@/components/workflow/workflow-panel";
 import type { Opportunity } from "@/components/workspace/content-panels";
 import { useBrandData } from "@/components/workspace/use-job";
@@ -76,15 +76,15 @@ function Radio({ name, checked, onChange, disabled, title, note }: { name: strin
  * the Ideas panel and Scout's drawer open it with theirs. `source`: where it was opened from, stored on the workflow.
  * `date`: a calendar day to start the plan on (presetStartDay: tomorrow when it can't be). `campaign`: the calendar's
  * campaign filter, preselected in the Ideas step's campaign picker (sent as the workflow's campaignId); the person can
- * pick another or none. The picker lists the brand's campaigns not ended yet (brand.read, as the campaigns list).
+ * pick another or none. `product`: the calendar's product filter, chosen in the Products step in the same way. The picker lists the brand's campaigns not ended yet (brand.read, as the campaigns list).
  * With `open`/`onOpenChange` the caller opens it (a calendar day) and no button shows.
  * Only for roles that can run agents (agents.run).
  */
-export function PlanWithAgents({ base, perms, filter, conns, label = "Create with agents", variant = "default", labelClassName, ideaIds: presetIdeas, source: origin = "web-wizard", disabled, date, campaign, open: openProp, onOpenChange }: {
+export function PlanWithAgents({ base, perms, filter, conns, label = "Create with agents", variant = "default", labelClassName, ideaIds: presetIdeas, source: origin = "web-wizard", disabled, date, campaign, product, open: openProp, onOpenChange }: {
   base: string; perms: string[]; filter?: string; conns?: Conns; label?: string; variant?: "default" | "secondary" | "outline";
   /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string;
   ideaIds?: readonly string[]; source?: "web-wizard" | "web-ideas"; disabled?: boolean;
-  date?: string; campaign?: { id: string; name: string }; open?: boolean; onOpenChange?: (o: boolean) => void;
+  date?: string; campaign?: { id: string; name: string }; product?: PickedProduct; open?: boolean; onOpenChange?: (o: boolean) => void;
 }) {
   const canRun = perms.includes("agents.run");
   const [ownOpen, setOpen] = useState(false);
@@ -94,7 +94,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const [step, setStep] = useState<Step>("destinations");
   const [picked, setPicked] = useState<string[] | null>(null);
   const [productMode, setProductMode] = useState<ProductMode>("none");
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<PickedProduct[]>([]);
   const [ideaSource, setIdeaSource] = useState<IdeaSource | null>(null);
   const [ideaIds, setIdeaIds] = useState<string[] | null>(null);
   // The brand's tomorrow: the Planner starts a plan at its first day's brand-local midnight (server planner.ts), and the
@@ -160,8 +160,8 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
   const reset = useCallback(() => {
     setStep("destinations");
     setPicked(null);
-    setProductMode("none");
-    setProducts([]);
+    setProductMode(product ? "manual" : "none");
+    setProducts(product ? [product] : []);
     setIdeaSource(presetIdeas?.length ? "mine" : null);
     setIdeaIds(presetIdeas?.length ? [...presetIdeas] : null);
     // A calendar day the brand can still plan for (presetStartDay checks the server's bounds in the brand's zone), else its tomorrow.
@@ -172,7 +172,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
     setRequestId(newRequestId());
     setError(null);
     setWorkflowId(null);
-  }, [presetIdeas, date, zones.brand, campaign]);
+  }, [presetIdeas, date, zones.brand, campaign, product]);
   const change = useCallback(
     (o: boolean) => {
       if (busy) return;

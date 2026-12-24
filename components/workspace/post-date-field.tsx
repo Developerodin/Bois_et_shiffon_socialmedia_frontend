@@ -159,7 +159,7 @@ const storedDateOk = (iso: string) => !Number.isNaN(Date.parse(iso));
  * reason when this person can't change it. It reads the post view the release panel polls (same URL, no extra polling)
  * and saves through the one set-date action; the answer refreshes that view, the post list and every calendar month read.
  */
-export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, onDone, day }: { /** In a dialog, for a post without a date: the calendar day its form starts on. */ day?: string; base: string; id: string; status: string; scheduledFor: string | null; perms: readonly string[]; onChanged: () => void; onDone?: (saved?: string, warnings?: readonly PostDateWarning[]) => void }) {
+export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, onDone, day }: { /** In a dialog: the calendar day its form starts on, instead of the date the post has. */ day?: string; base: string; id: string; status: string; scheduledFor: string | null; perms: readonly string[]; onChanged: () => void; onDone?: (saved?: string, warnings?: readonly PostDateWarning[]) => void }) {
   // `onDone`: the row is the body of a date dialog (AddDateButton, ChangeDateButton): it opens on the form, filled with the
   // post's date, and closes the dialog when saved (with what was saved, in words) or cancelled.
   const inDialog = onDone !== undefined;
@@ -194,11 +194,9 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   const [filled, setFilled] = useState(!inDialog);
   if (!filled && zoneKnown) {
     setFilled(true);
-    if (current && storedDateOk(current)) {
-      setWall(wallIn(new Date(current), zone));
-      setInitial(wallIn(new Date(current), zone));
-    } else if (!current && day) {
-      const start = newPostTime(day, new Date(), zone) ?? "";
+    const onDay = day ? newPostTime(day, new Date(), zone) : null;
+    if (onDay || (current && storedDateOk(current))) {
+      const start = onDay ?? wallIn(new Date(current!), zone);
       setWall(start);
       setInitial(start);
     }
@@ -417,7 +415,7 @@ export function AddDateButton({ base, id, title, status, perms, onChanged, class
  * when this person can't change the date, and with the flag `scout-ideas` off.
  * `inEditor`: on the full-page editor, its own button instead (whatever the flag) and a line in the dialog on what saving
  * the date does to the draft being written, which the dialog leaves alone.
- * `trigger`: a button of the caller's own instead (whatever the flag). `day`: the calendar day a post without a date starts on.
+ * `trigger`: a button of the caller's own instead (whatever the flag). `day`: the calendar day the form starts on.
  * `onOpenChange`: hears the dialog open and close, for a list that must keep the row meanwhile.
  */
 export function ChangeDateButton({ base, item, perms, text, onSaved, inEditor, trigger, day, onOpenChange }: { trigger?: ReactElement; day?: string; onOpenChange?: (open: boolean) => void; inEditor?: { trigger: ReactElement; note: string }; base: string; item: { id: string; title: string; status: string; scheduledFor: string | null }; perms: readonly string[]; text: string; /** After a save, beside the posts list's own read. */ onSaved?: () => void }) {

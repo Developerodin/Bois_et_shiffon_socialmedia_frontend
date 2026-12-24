@@ -141,6 +141,19 @@ export function connectionState(providers: readonly Provider[], connections: rea
   return { kind: "none", label: "Not connected", tone: "muted", lines };
 }
 
+/** One of the calendar's channels as its connection stands. `closed`: the server can't connect it now (NOT_YET). */
+export type ChannelState = { filter: string; name: string; kind: ConnectionKind; label: string; closed: boolean };
+/**
+ * The state of each channel filter, from GET connections: the calendar's pills and its Channels column both show these. A
+ * channel without an account that is posted by hand then is "manual", as on the Social & Content page.
+ */
+export const channelStates = (filters: readonly string[], conns: { list: readonly Connection[]; names: ReadonlyMap<string, string>; open?: ReadonlySet<string> }): ChannelState[] =>
+  filters.map((filter) => {
+    const providers = providersOf(filter);
+    const { kind, label } = connectionState(handNow(filter, conns.list) ? [] : providers, conns.list, conns.names);
+    return { filter, name: channelName(filter), kind, label, closed: providers.some((p) => p in NOT_YET && !conns.open?.has(p)) };
+  });
+
 /**
  * The working accounts behind a row, in its providers' order ("Bois & Chiffons · @boisandchiffons" for Meta): the Page
  * and the Instagram handle each named, so Meta's two connections read separately. A provider with several working

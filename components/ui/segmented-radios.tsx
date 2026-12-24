@@ -17,8 +17,9 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
   onChange: (v: T) => void;
   /** The chosen one pressed again, which a radio says nothing about: for a choice that opens something. */
   onReselect?: (v: T) => void;
-  /** `count` shows after the label: "Uploads (3)". `icon` shows before it (a channel's mark). */
-  options: readonly { value: T; label: ReactNode; count?: number; icon?: ComponentType<{ className?: string }> }[];
+  /** `count` shows after the label: "Uploads (3)". `icon` shows before it (a channel's mark). `note`: more about it, as a tooltip and
+   * for screen readers, with a small dot on the icon where `dot` is given: "warn" filled, "off" hollow. */
+  options: readonly { value: T; label: ReactNode; count?: number; icon?: ComponentType<{ className?: string }>; note?: string; dot?: "warn" | "off" }[];
   /** "sm": as tall as a small Button (32 px), for a toolbar beside one; 44 px on touch screens. */
   size?: "default" | "sm";
   /** The chosen segment: "accent" white with a light outline; "solid" ink, for a small switch of one panel. */
@@ -61,6 +62,7 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
       {options.map((o) => (
         <label
           key={o.value}
+          title={o.note}
           className={cn(
             scrollable && "shrink-0",
             "relative cursor-pointer rounded-inset font-medium text-muted-foreground transition-colors hover:text-foreground group-disabled:cursor-not-allowed group-disabled:hover:text-muted-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background",
@@ -77,9 +79,17 @@ export function SegmentedRadios<T extends string>({ label, name, value, onChange
           )}
         >
           <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} onClick={onReselect && value === o.value ? () => onReselect(o.value) : undefined} className="peer sr-only" />
-          {o.icon && <o.icon aria-hidden className="mr-1.5 inline size-3.5 shrink-0 align-[-2px]" />}
+          {o.icon && (o.dot ? (
+            <span aria-hidden className="relative mr-1.5 inline-block size-3.5 shrink-0 align-[-2px]">
+              <o.icon className="block size-3.5" />
+              <span data-dot={o.dot} className={cn("absolute -right-1 -bottom-0.5 size-2 rounded-full border-[1.5px]", o.dot === "warn" ? "border-card bg-warning" : "border-control bg-card")} />
+            </span>
+          ) : (
+            <o.icon aria-hidden className="mr-1.5 inline size-3.5 shrink-0 align-[-2px]" />
+          ))}
           {o.label}
           {o.count === undefined ? null : ` (${o.count})`}
+          {o.note && <span className="sr-only">, {o.note.toLowerCase()}</span>}
         </label>
       ))}
     </fieldset>

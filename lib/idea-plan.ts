@@ -1,6 +1,6 @@
 import { newPostTime } from "@/lib/calendar-month";
 import { instantOf, wallIn } from "@/lib/zoned-time";
-import { autoPublishNeedsAccount, isReelChannel, type IdeaPlanRefusal, type IdeaPlanRequest, type IdeaPlanStart, type IdeaPost, type PostChannel } from "@/shared";
+import { autoPublishNeedsAccount, channelsOf, isReelChannel, type IdeaPlanRefusal, type IdeaPlanRequest, type IdeaPlanStart, type IdeaPost, type PostChannel } from "@/shared";
 
 /* Pure helpers for "Plan post" (an idea onto the calendar by hand) and for naming a post's idea; no React or DOM. */
 
@@ -32,16 +32,17 @@ const wallOf = (at: string | null, zone: string) => (at && !Number.isNaN(Date.pa
  * The rows the window starts with: Scout's channels first; those with an account are ticked; each at its next free day.
  * A reel is never ticked at the start, even when Scout suggests it: the agents don't make reels (owner, 2026-12-15).
  * `day`: the calendar day (in `zone`, the business's) it was opened from: every channel then starts on it, at the time New post
- * would (newPostTime); a day that is over changes nothing.
+ * would (newPostTime); a day that is over changes nothing. `channel`: the calendar's channel filter: only what Scout
+ * suggests on it is ticked, with an account or not (the window says what a post without one waits for).
  */
-export function startRows(s: IdeaPlanStart, zone: string, day?: string): PlanRow[] {
+export function startRows(s: IdeaPlanStart, zone: string, day?: string, channel?: string): PlanRow[] {
   const wall = day ? newPostTime(day, new Date(), zone) : null;
   const picked = wall && instantOf(wall, zone)?.toISOString();
   return [...s.channels].sort((a, b) => Number(b.suggested) - Number(a.suggested)).map((c) => {
     const next = picked || c.next;
     return {
       channel: c.channel,
-      on: c.suggested && c.accounts.length > 0 && !handMade(c.channel),
+      on: c.suggested && (channel ? channelsOf(channel).includes(c.channel) : c.accounts.length > 0) && !handMade(c.channel),
       connectionId: firstAccount(c),
       wall: wallOf(next, zone),
       at: wallOf(next, zone) ? next : null,

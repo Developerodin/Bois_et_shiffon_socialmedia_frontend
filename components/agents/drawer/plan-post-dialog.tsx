@@ -34,9 +34,9 @@ type Opening = { id: string; done?: () => void; restore: ReturnType<typeof remem
  * "Plan post" for a list of ideas: `plan(id)` opens the window for one (undefined when this person can't plan or the flag
  * `scout-ideas` is off, so the list shows no button), `dialog` goes anywhere in the list's tree.
  * `onPlanned` takes the idea out of the list; `onMoved` reads the list again when the server says the idea changed.
- * `focusId`: what takes focus when the planned idea was the last row. `day`: a calendar day the dates start on.
+ * `focusId`: what takes focus when the planned idea was the last row. `day`: a calendar day the dates start on; `channel`: the calendar's channel filter, ticked.
  */
-export function usePlanPost({ base, perms, onOpenPost, onPlanned, onMoved, focusId, day }: { day?: string; base: string; perms: readonly string[]; onOpenPost: (id: string) => void; onPlanned: (id: string) => void; onMoved: () => unknown; focusId: string }): { plan: ((id: string, done?: () => void) => void) | undefined; dialog: ReactNode } {
+export function usePlanPost({ base, perms, onOpenPost, onPlanned, onMoved, focusId, day, channel }: { day?: string; channel?: string; base: string; perms: readonly string[]; onOpenPost: (id: string) => void; onPlanned: (id: string) => void; onMoved: () => unknown; focusId: string }): { plan: ((id: string, done?: () => void) => void) | undefined; dialog: ReactNode } {
   const on = useFeatureOn("scout-ideas") && perms.includes("content.create");
   const [opening, setOpening] = useState<Opening | null>(null);
   const plan = useCallback((id: string, done?: () => void) => setOpening({ id, done, restore: rememberFocus(focusId) }), [focusId]);
@@ -46,6 +46,7 @@ export function usePlanPost({ base, perms, onOpenPost, onPlanned, onMoved, focus
       base={base}
       ideaId={opening.id}
       day={day}
+      channel={channel}
       onClose={() => {
         setOpening(null);
         opening.restore();
@@ -75,7 +76,7 @@ export function usePlanPost({ base, perms, onOpenPost, onPlanned, onMoved, focus
  * one set of posts; each refusal is said in plain words, back at the choices when they caused it; closing with changed
  * choices asks first. Not handled: another post taking the same day meanwhile (only a warning, as on the calendar).
  */
-export function PlanPostDialog({ base, ideaId, day, onClose, onOpenPost, onMoved, onPlanned }: { base: string; ideaId: string; /** A calendar day the dates start on, instead of each channel's next free one. */ day?: string; onClose: () => void; onOpenPost: (id: string) => void; onMoved: () => unknown; onPlanned: () => void }) {
+export function PlanPostDialog({ base, ideaId, day, channel, onClose, onOpenPost, onMoved, onPlanned }: { base: string; ideaId: string; /** A calendar day the dates start on, instead of each channel's next free one. */ day?: string; /** The calendar's channel filter: what Scout suggests on it starts ticked. */ channel?: string; onClose: () => void; onOpenPost: (id: string) => void; onMoved: () => unknown; onPlanned: () => void }) {
   const url = `${base}/opportunities/${encodeURIComponent(ideaId)}/plan`;
   const { state, reload } = useLoad(useCallback(() => request<IdeaPlanStart>(url), [url]));
   const start = state.kind === "ready" ? state.data : null;
@@ -97,7 +98,7 @@ export function PlanPostDialog({ base, ideaId, day, onClose, onOpenPost, onMoved
     setSeen(start);
     if (rows) setRows(withAccounts(rows, start));
     else {
-      const r = startRows(start, zone, day);
+      const r = startRows(start, zone, day, channel);
       setRows(r);
       setFirst(r);
     }
