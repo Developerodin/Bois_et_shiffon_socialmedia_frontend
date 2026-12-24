@@ -111,19 +111,21 @@ function Caption({ name, text }: { name: string; text: string }) {
 
 /**
  * A Reel: the approved video itself at 9:16 (its first frame as the poster, never the Studio cover or the calendar
- * cover picture), the caption over its foot. No video, or one that can't play: a message in its place.
+ * cover picture), the caption over its foot. No video, or one that can't play: a message in its place. A Facebook Reel
+ * looks the same, so it uses this too.
  */
 export function InstagramReel({ view, name, failed, onFailed, nonce }: MockProps) {
-  const f = view.fields.platform === "instagram" ? view.fields : null;
+  const f = view.fields;
+  const caption = f.platform === "instagram" ? f.caption : f.platform === "facebook" ? f.text : null;
   return (
-    <article aria-label="Instagram Reel preview" style={PLATFORM_FONT} className="relative mx-auto aspect-[9/16] w-full overflow-hidden rounded-lg bg-black text-white">
+    <article aria-label={`${f.platform === "facebook" ? "Facebook" : "Instagram"} Reel preview`} style={PLATFORM_FONT} className="relative mx-auto aspect-[9/16] w-full overflow-hidden rounded-lg bg-black text-white">
       <PostVideo video={view.video} failed={failed} onFailed={onFailed} nonce={nonce} label="The reel's video" />
       <div className="pointer-events-none absolute inset-x-0 bottom-12 bg-gradient-to-t from-black/60 to-transparent px-3 pb-2 pt-10">
         <p className="flex items-center gap-2 text-sm font-semibold">
           <Avatar name={name} className="size-7 text-xs" />
           {name}
         </p>
-        {f?.caption && <p className="mt-1.5 line-clamp-2 whitespace-pre-wrap break-words text-sm">{f.caption}</p>}
+        {caption && <p className="mt-1.5 line-clamp-2 whitespace-pre-wrap break-words text-sm">{caption}</p>}
       </div>
     </article>
   );
@@ -132,7 +134,7 @@ export function InstagramReel({ view, name, failed, onFailed, nonce }: MockProps
 /**
  * A Story: the chosen version's own rendered frames, 9:16, one at a time with the progress bars and tap left or right to
  * move; below, the whole sequence (StoryFrameStrip, as the drawer shows it). A frame not rendered yet says so in place.
- * No caption: a story posts its frames only.
+ * No caption: a story posts its frames only. A Facebook story uses this too.
  */
 export function InstagramStory({ view, name, failed, onFailed }: MockProps) {
   const frames = view.frames;
@@ -144,7 +146,7 @@ export function InstagramStory({ view, name, failed, onFailed }: MockProps) {
   const shown = !!f?.url && !failed.has(key);
   return (
     <div className="flex w-full flex-col gap-4">
-      <article aria-label="Instagram Story preview" style={PLATFORM_FONT} className="relative mx-auto aspect-[9/16] w-full overflow-hidden rounded-lg bg-neutral-900 text-white">
+      <article aria-label={`${view.fields.platform === "facebook" ? "Facebook" : "Instagram"} Story preview`} style={PLATFORM_FONT} className="relative mx-auto aspect-[9/16] w-full overflow-hidden rounded-lg bg-neutral-900 text-white">
         {!f ? (
           <p className="flex size-full items-center justify-center p-6 text-center text-sm text-neutral-300">This story has no frames yet.</p>
         ) : shown && f.kind === "video" ? (

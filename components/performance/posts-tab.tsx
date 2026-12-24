@@ -33,7 +33,7 @@ const STORY_COLUMNS: { key: keyof PostMetricsDto; label: string }[] = [
   { key: "shares", label: "Shares" },
   { key: "navigation", label: "Taps" },
 ];
-export const isStory = (p: PostInsightDto) => p.channel === "INSTAGRAM_STORY";
+export const isStory = (p: PostInsightDto) => p.channel === "INSTAGRAM_STORY" || p.channel === "FACEBOOK_STORY";
 
 /** Rows shown at first and added per "Show more posts". */
 const PAGE = 50;

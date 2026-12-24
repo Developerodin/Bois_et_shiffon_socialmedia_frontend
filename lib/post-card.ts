@@ -17,13 +17,13 @@ export type CardPost = {
 };
 
 /**
- * The Facebook Page a Facebook Post goes to, by name: its scheduled or published attempt's account, else the brand's
+ * The Facebook Page a Facebook post, Reel or story goes to, by name: its scheduled or published attempt's account, else the brand's
  * one working Facebook Pages connection. Nothing when the connections aren't known (`connections` null: the role can't
  * read them, or they haven't loaded), when several Pages could take it and none is chosen yet, or when the attempt's
  * account is no longer connected.
  */
 export function facebookPage(p: Pick<CardPost, "channel" | "publishConnectionId">, connections: readonly Connection[] | null): string | null {
-  if (p.channel !== "FACEBOOK_POST" || !connections) return null;
+  if (CHANNEL_PROVIDER[p.channel] !== "META" || !connections) return null;
   if (p.publishConnectionId) return connections.find((c) => c.id === p.publishConnectionId)?.displayName ?? null;
   const pages = connections.filter((c) => c.provider === CHANNEL_PROVIDER.FACEBOOK_POST && c.status === "ACTIVE");
   return pages.length === 1 ? pages[0].displayName : null;
@@ -41,8 +41,8 @@ export function plannedAccount(p: CardPost, connections: readonly Connection[] |
   return id ? (mine.find((c) => c.id === id)?.displayName ?? null) : p.workflowId ? "No account chosen" : null;
 }
 
-/** Instagram's formats in a word, for a card that already shows Instagram's mark; other channels have one format. */
-export const FORMAT: Record<string, string> = { INSTAGRAM_POST: "Post", INSTAGRAM_CAROUSEL: "Carousel", INSTAGRAM_REEL: "Reel", INSTAGRAM_STORY: "Story" };
+/** Instagram's formats, and Facebook's besides its plain post, in a word, for a card that already shows the network's mark; other channels have one format. */
+export const FORMAT: Record<string, string> = { INSTAGRAM_POST: "Post", INSTAGRAM_CAROUSEL: "Carousel", INSTAGRAM_REEL: "Reel", INSTAGRAM_STORY: "Story", FACEBOOK_REEL: "Reel", FACEBOOK_STORY: "Story" };
 
 /**
  * What a post's card can say beyond its channel, time and status, all from the post record (GET content): its

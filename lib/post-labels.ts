@@ -12,6 +12,8 @@ export const CHANNEL_LABEL: Record<string, string> = {
   INSTAGRAM_REEL: "Instagram Reel",
   INSTAGRAM_STORY: "Instagram story",
   FACEBOOK_POST: "Facebook",
+  FACEBOOK_REEL: "Facebook Reel",
+  FACEBOOK_STORY: "Facebook story",
   PINTEREST_PIN: "Pinterest",
   THREADS_POST: "Threads",
   LINKEDIN_POST: "LinkedIn",
@@ -22,6 +24,7 @@ export const CHANNEL_LABEL: Record<string, string> = {
 export const CHANNEL_GROUP_LABEL: Record<string, string> = {
   meta: "Meta: Facebook + Instagram",
   instagram: "Instagram: all formats",
+  facebook: "Facebook: all formats",
 };
 /** A channel or a channel group in words; an unknown value as itself. */
 export const channelLabel = (v: string): string => CHANNEL_GROUP_LABEL[v] ?? CHANNEL_LABEL[v] ?? v;
@@ -57,6 +60,8 @@ export const CHANNEL_ICON: Record<string, ChannelIcon> = {
   INSTAGRAM_REEL: InstagramMark,
   INSTAGRAM_STORY: InstagramMark,
   FACEBOOK_POST: FacebookMark,
+  FACEBOOK_REEL: FacebookMark,
+  FACEBOOK_STORY: FacebookMark,
   PINTEREST_PIN: PinterestMark,
   THREADS_POST: ThreadsMark,
   LINKEDIN_POST: LinkedInMark,
@@ -64,6 +69,7 @@ export const CHANNEL_ICON: Record<string, ChannelIcon> = {
   YOUTUBE_VIDEO: YouTubeMark,
   meta: MetaMark,
   instagram: InstagramMark,
+  facebook: FacebookMark,
 };
 export const channelIcon = (v: string): ChannelIcon => CHANNEL_ICON[v] ?? FileText;
 

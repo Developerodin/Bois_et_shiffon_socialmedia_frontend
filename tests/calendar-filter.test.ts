@@ -161,7 +161,7 @@ describe("channel groups", () => {
 
 describe("channelOptions", () => {
   it("lists the groups a present channel belongs to first, then the channels", () => {
-    expect(channelOptions(["FACEBOOK_POST", "PINTEREST_PIN"])).toEqual(["meta", "FACEBOOK_POST", "PINTEREST_PIN"]);
+    expect(channelOptions(["FACEBOOK_POST", "PINTEREST_PIN"])).toEqual(["meta", "facebook", "FACEBOOK_POST", "PINTEREST_PIN"]);
     expect(channelOptions(["INSTAGRAM_REEL"])).toEqual(["meta", "instagram", "INSTAGRAM_REEL"]);
     expect(channelOptions(["PINTEREST_PIN"])).toEqual(["PINTEREST_PIN"]);
   });
@@ -184,7 +184,7 @@ describe("calendarHref", () => {
 
 describe("channel names", () => {
   it("names every ContentChannel (server enum), so each can be filtered by URL, and the groups hold only those", () => {
-    const enumValues = ["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", "INSTAGRAM_REEL", "INSTAGRAM_STORY", "FACEBOOK_POST", "PINTEREST_PIN", "THREADS_POST", "LINKEDIN_POST", "X_POST", "YOUTUBE_VIDEO"];
+    const enumValues = ["INSTAGRAM_POST", "INSTAGRAM_CAROUSEL", "INSTAGRAM_REEL", "INSTAGRAM_STORY", "FACEBOOK_POST", "PINTEREST_PIN", "THREADS_POST", "LINKEDIN_POST", "X_POST", "YOUTUBE_VIDEO", "FACEBOOK_REEL", "FACEBOOK_STORY"];
     expect(Object.keys(CHANNEL_LABEL).sort()).toEqual([...enumValues].sort());
     for (const members of Object.values(CHANNEL_GROUPS)) for (const c of members) expect(enumValues).toContain(c);
   });
