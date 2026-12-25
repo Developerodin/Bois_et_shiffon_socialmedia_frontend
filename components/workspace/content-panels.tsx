@@ -550,7 +550,7 @@ function useAgentsAtWork(base: string, perms: readonly string[]): readonly strin
 
 /* ───────────── Content (calendar) panel ───────────── */
 
-const STATUS_GROUP_LABEL: Record<keyof typeof STATUS_GROUPS, string> = { toWrite: "To write", awaiting: "Awaiting approval", approved: "Approved", scheduled: "Scheduled", published: "Published" };
+const STATUS_GROUP_LABEL: Record<keyof typeof STATUS_GROUPS, string> = { toWrite: "To write", awaiting: "Awaiting approval", approved: "Approved", scheduled: "Scheduled", published: "Published", rejected: "Rejected" };
 const NEED_LABEL = { overdue: "Overdue", blocked: "Blocked", week: "Next 7 days" } as const;
 // On demand, so List and Month don't load every platform's renderer (Instagram's imports from this file, too).
 const PreviewView = dynamic(() => import("@/components/calendar/preview-view").then((m) => m.PreviewView), { loading: () => <PreviewLoading /> });
