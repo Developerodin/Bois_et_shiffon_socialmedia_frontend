@@ -19,6 +19,7 @@ vi.mock("@/components/shell/brand-zone", async (orig) => ({ ...(await orig<objec
 const AGENTS = vi.hoisted(() => ["scout", "planner", "brief", "creator", "quality", "analyst"].map((key) => ({ key, name: key, lastRun: null })));
 
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
+import { FeaturesProvider } from "@/components/shell/features";
 import { WorkflowDialog } from "@/components/workflow/workflow-panel";
 import { ReleasePanel } from "@/components/workspace/release-panel";
 import { Home } from "@/components/workspace/workspace";
@@ -119,7 +120,8 @@ describe("the Today list", () => {
     approve: "Review drafts ready for approval",
     connect: "Connect your Instagram or Facebook",
   };
-  const home = (can: Partial<Record<"canRun" | "canCreate" | "canApprove" | "canConnect", boolean>>) => {
+  let said = "";
+  const home = (can: Partial<Record<"canRun" | "canCreate" | "canApprove" | "canConnect", boolean>>, features: string[] = []) => {
     const props = {
       canRun: false, canCreate: false, canApprove: false, canConnect: false, ...can,
       workspaceId: "w", base: "/api/v1/workspaces/w/brands/b", docs: null, user: { id: "u", name: "Ana", email: "a@example.com" }, agents: [], agentsFailed: false,
@@ -127,19 +129,24 @@ describe("the Today list", () => {
       needs: { overdue: 0, blocked: 0 }, reelsOn: false, onOpen: () => {}, onShowPanel: () => {}, onRetry: () => {}, due: null, taskGroups: null, week: null, performance: null,
       showAgents: false, digestOn: false, planned: [], todayMarks: { marks: {}, mark: () => {} },
     } as unknown as ComponentProps<typeof Home>;
-    render(<Home {...props} />);
+    render(<FeaturesProvider features={features}><Home {...props} /></FeaturesProvider>);
+    said = page();
     const seen = Object.entries(LABELS).filter(([, label]) => page().includes(label)).map(([k]) => k);
     cleanup();
     return seen;
   };
   it("holds only what this person can do", () => {
-    expect(home({ canRun: true })).toEqual(["plan"]);
+    expect(home({ canRun: true })).toEqual(["plan", "write"]);
     expect(home({ canCreate: true })).toEqual(["ideas", "write"]);
+    // "Plan post" on a shortlisted idea needs content.create alone, where it is switched on.
+    expect(home({ canCreate: true }, ["scout-ideas"])).toEqual(["plan", "ideas", "write"]);
+    expect(home({ canApprove: true }, ["scout-ideas"])).toEqual(["approve"]);
     expect(home({ canApprove: true })).toEqual(["approve"]);
     expect(home({ canConnect: true })).toEqual(["connect"]);
     expect(home({ canRun: true, canCreate: true, canApprove: true, canConnect: true })).toEqual(["plan", "ideas", "write", "approve", "connect"]);
   });
   it("says so when nothing is left", () => {
     expect(home({})).toEqual([]);
+    expect(said).toContain("Nothing to do today.");
   });
 });

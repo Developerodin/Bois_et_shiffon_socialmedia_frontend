@@ -37,6 +37,7 @@ import { errorMessage, request, settingsApi, type Connection } from "@/component
 import { ListSkeleton } from "@/components/settings/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { Bar, useReveal } from "@/components/ui/skeleton";
+import { useFeatureOn } from "@/components/shell/features";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { Findings, NO_SCORE, QuestionList, questionsOf, ReportNotes, Score, scoreOf, SCORING_CHANGED, speedNote, SpeedReason, visibilityOf } from "@/components/performance/audit-board";
@@ -991,6 +992,7 @@ export function Home({
   const scoutPrice = useRunPrice(workspaceId, "scout");
   const { marks, mark } = todayMarks;
   const facebookReels = useFacebookReels(base);
+  const planByHand = useFeatureOn("scout-ideas");
   const tasks = useMemo(() => {
     const list: { id: string; done: boolean; label: string; detail?: string; action: React.ReactNode }[] = [];
     // Finished work comes first. Keyed by version, so a redrafted strategy shows up again.
@@ -1028,8 +1030,8 @@ export function Home({
         ),
       });
     }
-    // Below, only what this person can do: a row that leads nowhere is left out.
-    if (pipeline?.shortlisted && canRun) {
+    // Below, only what this person can do: a row that leads nowhere is left out. An idea is also planned by hand ("Plan post").
+    if (pipeline?.shortlisted && (canRun || (canCreate && planByHand))) {
       list.push({
         id: "plan",
         done: false,
@@ -1055,7 +1057,7 @@ export function Home({
         ),
       });
     }
-    if (pipeline?.toWrite && canCreate) {
+    if (pipeline?.toWrite && (canCreate || canRun)) {
       list.push({
         id: "write",
         done: false,
@@ -1115,7 +1117,7 @@ export function Home({
       });
     }
     return list;
-  }, [base, docs, marks, mark, reports, connections, pipeline, needs, canRun, canCreate, canApprove, canConnect, reelsOn, facebookReels, onOpen, onShowPanel, scoutPrice]);
+  }, [base, docs, marks, mark, reports, connections, pipeline, needs, canRun, canCreate, planByHand, canApprove, canConnect, reelsOn, facebookReels, onOpen, onShowPanel, scoutPrice]);
 
   const done = tasks.filter((t) => t.done).length;
   const open = tasks.filter((t) => !t.done && !setAside(marks, t.id));
