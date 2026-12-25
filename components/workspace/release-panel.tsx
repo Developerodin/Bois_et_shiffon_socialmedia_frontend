@@ -880,8 +880,9 @@ function PublishForm({ canConnect, waiting = false, shorten, base, data, photos 
   const sent = approving ? pin : { version, packageHash };
   const { requirements: req, accounts } = data;
   const planned = data.plannedBoard?.id ?? null;
-  // Booked before: the account it was booked on counts as the planned one, so a pin still follows its board. A copy keeps its own.
-  const last = !data.copyFor && accounts.find((a) => a.id === data.attempts[0]?.connectionId)?.id;
+  // Booked before: the account it was booked on counts as the planned one, so a pin still follows its board, and
+  // the person chooses when that account can't be used any more. A copy keeps its own.
+  const last = !data.copyFor && data.attempts[0]?.provider === req.provider && data.attempts[0].connectionId;
   const own = plannedAccount(accounts, last || data.plannedConnectionId, planned, data.boards, data.copyFor);
   const start = own === "" ? "" : defaultAccount(accounts, own, data.copyFor, req.provider);
   const [picked, setPicked] = useState(start);
