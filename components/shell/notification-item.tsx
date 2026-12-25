@@ -171,7 +171,7 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
       case "POST_DATE":
         return `${c} approved posts changed date`;
       case "PUBLISH_PROBLEM":
-        return `${c} approved posts couldn't be scheduled automatically`;
+        return `${c} posts have a publishing problem`;
       case "CHANNEL_DISCONNECTED":
         return `${c} channels need connecting for planned posts`;
       case "REVIEW_ALERT":

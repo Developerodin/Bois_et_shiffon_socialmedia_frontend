@@ -38,7 +38,7 @@ describe("notification bell", () => {
     expect(notificationText(d)).toBe("Auto-publish couldn't schedule this post: This channel needs an image.");
     expect(d).toMatchObject({ category: "error", action: { label: "Open post", href: "/calendar?post=p1" } });
     expect(notificationText(dto({ ...n, publishProblem: null }))).toBe("Auto-publish couldn't schedule an approved post.");
-    expect(notificationText(dto({ ...n, count: 2 }))).toBe("2 approved posts couldn't be scheduled automatically");
+    expect(notificationText(dto({ ...n, count: 2 }))).toBe("2 posts have a publishing problem");
   });
 
   it("a disconnected-channel notice names the network and the posts", () => {
