@@ -134,7 +134,8 @@ export function accountProblemText(n: NotificationDto, zone?: string): { title: 
 /** A message on a post in words: who wrote or answered, or which client a colleague wrote to, and the post's title. */
 export function postNoticeText(n: NotificationDto): string {
   const p = n.postNotice;
-  const who = n.actor ? n.actor.name : "Someone";
+  // The server names everyone without a name "A team member"; the post's messages say "A client".
+  const who = !n.actor ? "Someone" : n.actor.client && n.actor.name === "A team member" ? "A client" : n.actor.name;
   if (!p) return `${who} wrote about a post`;
   if (p.event === "answer") return `${who} answered on "${p.title}"`;
   // Two clients may both be nameless: "A client" is not a name.

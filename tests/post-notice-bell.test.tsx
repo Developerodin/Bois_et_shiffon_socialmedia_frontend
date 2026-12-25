@@ -25,6 +25,12 @@ describe("a message on a post, in the bell", () => {
     expect(title(notice({}, { event: "toClient", clientName: "Clara Client" }))).toBe('Vera Viewer wrote to Clara Client about "Terracotta tablecloth"');
     expect(title(notice({}, { event: "toClient", clientName: "A client" }))).toBe('Vera Viewer wrote to a client about "Terracotta tablecloth"');
   });
+  it("a client without a name is a client, a colleague without one a team member", () => {
+    const by = (client: boolean) => ({ actor: { id: "u1", name: "A team member", gone: false, client } });
+    expect(title(notice(by(true)))).toBe('A client wrote about "Terracotta tablecloth"');
+    expect(title(notice(by(true), { event: "answer" }))).toBe('A client answered on "Terracotta tablecloth"');
+    expect(title(notice(by(false)))).toBe('A team member wrote about "Terracotta tablecloth"');
+  });
   it("an event it doesn't know, and a notice without its data, still read as a sentence", () => {
     expect(title(notice({}, { event: "later" }))).toBe('Something new on "Terracotta tablecloth"');
     expect(title(notice({ actor: null }, null))).toBe("Someone wrote about a post");
