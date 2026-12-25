@@ -66,7 +66,7 @@ describe("a post planned for an account that is broken or gone", () => {
 });
 
 describe("a post booked before", () => {
-  const was = (connectionId?: string) => ({ attempts: [{ id: "t2", status: "CANCELLED", provider: "INSTAGRAM", account: "Elm", runAt: "2027-01-03T09:00:00.000Z", publishedAt: null, externalUrl: null, error: null, by: "Pam", ...(connectionId ? { connectionId } : {}) }] });
+  const was = (connectionId?: string, provider = "INSTAGRAM") => ({ attempts: [{ id: "t2", status: "CANCELLED", provider, account: "Elm", runAt: "2027-01-03T09:00:00.000Z", publishedAt: null, externalUrl: null, error: null, by: "Pam", ...(connectionId ? { connectionId } : {}) }] });
   const starts = (channel: string, provider: string, over: object) => {
     m.data = release(provider, over);
     render(panel(channel));
@@ -77,13 +77,31 @@ describe("a post booked before", () => {
   it("starts on the account of its last booking, also when it was planned for another", () => {
     expect(starts("INSTAGRAM_POST", "INSTAGRAM", was("b"))).toEqual(["b"]);
     expect(starts("INSTAGRAM_POST", "INSTAGRAM", { ...was("b"), plannedConnectionId: "a" })).toEqual(["b"]);
-    expect(starts("LINKEDIN_POST", "LINKEDIN", was("b"))).toEqual(["b"]);
+    expect(starts("LINKEDIN_POST", "LINKEDIN", was("b", "LINKEDIN"))).toEqual(["b"]);
   });
-  it("as without a booking when that account can't be used or isn't known, for a copy, and for a pin with a planned board", () => {
-    expect(starts("INSTAGRAM_POST", "INSTAGRAM", was("gone"))).toEqual(["a"]);
+  it.each([["the only one left", [A]], ["several", [A, B]]])("that account can't be used any more: the person chooses, and reads why (%s)", (_, accounts) => {
+    m.data = release("INSTAGRAM", { ...was("gone"), accounts, plannedConnectionId: "a" });
+    render(panel("INSTAGRAM_POST"));
+    expect([checked(), publish().disabled]).toEqual([[], true]);
+    expect(document.getElementById("publish-why")!.textContent).toBe("The account this post was last booked on needs reconnecting or was disconnected. Choose the account to post from.");
+    fireEvent.click(screen.getByRole("radio", { name: "Oak" }));
+    expect(checked()).toEqual(["a"]);
+  });
+  it.each([["another account lists its board", "1"], ["none does", "9"]])("a pin too, whether %s", (_, board) => {
+    m.data = release("PINTEREST", { ...was("gone", "PINTEREST"), plannedBoard: { id: board, name: "Indoor" }, boards: { a: [{ id: "1", name: "Indoor" }], b: [] } });
+    render(panel("PINTEREST_PIN"));
+    expect([checked(), publish().disabled]).toEqual([[], true]);
+    expect(document.getElementById("publish-why")!.textContent).toBe("The account this post was last booked on needs reconnecting or was disconnected. Choose the account to post from.");
+  });
+  it("a pin whose planned board both accounts list starts on it too, with that board", () => {
+    const indoor = [{ id: "1", name: "Indoor" }];
+    expect(starts("PINTEREST_PIN", "PINTEREST", { ...was("b", "PINTEREST"), plannedBoard: indoor[0], boards: { a: indoor, b: indoor } })).toEqual(["b"]);
+  });
+  it("as without a booking when that account isn't known or was on another network, for a copy, and for a pin with a planned board", () => {
     expect(starts("INSTAGRAM_POST", "INSTAGRAM", was())).toEqual(["a"]);
+    expect(starts("THREADS_POST", "THREADS", was("gone"))).toEqual(["a"]);
     expect(starts("INSTAGRAM_POST", "INSTAGRAM", { ...was("b"), plannedConnectionId: "a", copyFor: { account: "Oak", draftOnly: false, ready: true } })).toEqual(["a"]);
-    expect(starts("PINTEREST_PIN", "PINTEREST", { ...was("b"), plannedBoard: { id: "1", name: "Indoor" }, boards: { a: [{ id: "1", name: "Indoor" }], b: [] } })).toEqual(["a"]);
+    expect(starts("PINTEREST_PIN", "PINTEREST", { ...was("b", "PINTEREST"), plannedBoard: { id: "1", name: "Indoor" }, boards: { a: [{ id: "1", name: "Indoor" }], b: [] } })).toEqual(["a"]);
   });
 });
 

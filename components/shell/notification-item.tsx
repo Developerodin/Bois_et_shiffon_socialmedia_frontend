@@ -266,7 +266,7 @@ export function itemText(n: NotificationDto, viewer?: string, brand?: string): {
   if (n.kind === "POST_NOTICE") {
     const p = n.postNotice;
     const next = p?.state === "ready" ? "It's ready to schedule." : p?.state === "scheduled" ? "It's scheduled." : null;
-    return { title: notificationText(n), description: p?.text || next || p?.project || null, context: p?.state === "edit" ? "Edit it to send it for approval again." : null };
+    return { title: notificationText(n), description: p?.text || next || p?.project || null, context: p?.state === "edit" ? "Edit it to send it for approval again." : p?.state === "teamEdits" ? "The team has to edit it, then it needs approval again." : null };
   }
   return { title: notificationText(n), description: n.count === 1 ? n.taskTitle : null, context: null };
 }

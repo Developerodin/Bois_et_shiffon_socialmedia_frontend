@@ -31,7 +31,7 @@ export function WhyEdit({ latest }: { latest: NonNullable<ContentItem["latest"]>
     <section aria-label="Why it needs editing" className="flex flex-col gap-2">
       {sentBack && (
         <Fold title={sentBack.verdict === "REJECTED" ? "Rejected by the approver" : "Changes requested by the approver"} open={(note?.length ?? 0) <= LONG_NOTE} tint="bg-warning/10">
-          <p className={cn("whitespace-pre-wrap break-words", !note && "text-muted-foreground")}>{note || "No note was left."}</p>
+          <p className={cn("whitespace-pre-wrap break-words", !note && "text-muted-foreground")}>{note || (sentBack.verdict === "REJECTED" ? "This version won’t go out as it is." : "This version needs changes before it can go out.")}</p>
         </Fold>
       )}
       {check && findings > 0 && (

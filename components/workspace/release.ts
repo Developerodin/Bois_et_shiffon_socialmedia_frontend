@@ -45,7 +45,8 @@ export const plannedGone = (accounts: readonly { id: string }[], planned: string
   !!provider && !!planned && !accounts.some((a) => a.id === planned);
 /** What the network calls it. */
 export const accountWord = (provider: string | null | undefined) => (provider === "LINKEDIN" ? "Page" : "account");
-export const accountGone = (provider: string | null | undefined) => `The ${accountWord(provider)} this post was planned for needs reconnecting or was disconnected. Choose the ${accountWord(provider)} to post from.`;
+/** `booked`: it was last booked on that account, not only planned for it. */
+export const accountGone = (provider: string | null | undefined, booked = false) => `The ${accountWord(provider)} this post was ${booked ? "last booked on" : "planned for"} needs reconnecting or was disconnected. Choose the ${accountWord(provider)} to post from.`;
 /** Every account of this LinkedIn or X post's business needs reconnecting (without any it is by hand), so there is no form to schedule it with. */
 export const accountsBroken = (d: { requirements?: { provider: string | null }; readiness?: { blockers: readonly { code: string }[] } }): boolean =>
   namesAccount(d.requirements?.provider) && !!d.readiness?.blockers.some((b) => b.code === "connect");

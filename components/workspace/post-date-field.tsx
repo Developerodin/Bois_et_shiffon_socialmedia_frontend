@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useReducer, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { CalendarClock, CircleAlert, LoaderCircle, Trash2 } from "lucide-react";
-import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
+import { getUnsaved, guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { ConfirmDialog } from "@/components/settings/shared";
 import { useFeatureOn } from "@/components/shell/features";
@@ -30,6 +30,9 @@ export const DEFAULT_TIME = "10:00";
 
 /** The wall time with its date part set to `date` ("" clears it), keeping the time it has, else `time` (else 10:00). */
 export const withDate = (value: string, date: string, time = "") => (date ? `${date}T${value.slice(11) || time || DEFAULT_TIME}` : "");
+/** The unsaved date of a form in a dialog, which only asks about that when it closes. */
+const IN_DIALOG = "the date";
+
 /** The wall time with its time part set to `time`; unchanged while there is no date or the time is empty. */
 export const withTime = (value: string, time: string) => (value && time ? `${value.slice(0, 10)}T${time}` : value);
 
@@ -212,7 +215,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
       setInitial(start);
     }
   }
-  useUnsavedGuard(editing && wall !== initial, { bar: !inDialog });
+  useUnsavedGuard(editing && wall !== initial, inDialog ? { bar: false, label: IN_DIALOG } : undefined);
   useEffect(() => {
     if (!saved) return;
     const t = setTimeout(() => setSaved(null), 6000);
@@ -431,13 +434,13 @@ export function approvalSummary(version: number, d: { scheduledFor?: string | nu
 
 /**
  * The dialog around the date form, with the button that opens it (and gets focus back); closing it with a typed date asks
- * first. `ask` false: it just closes, where a draft is open behind the dialog (the full-page editor): the question would
+ * first; other unsaved work (a note in the panel behind it) isn't lost by closing, so it isn't asked about. `ask` false: it just closes, where a draft is open behind the dialog (the full-page editor): the question would
  * name that draft too, as if closing threw it away.
  */
 function DateDialog({ open, onOpenChange, trigger, title, description, ask = true, children }: { open: boolean; onOpenChange: (o: boolean) => void; trigger: ReactNode; title: string; description: ReactNode; ask?: boolean; children: ReactNode }) {
   const last = useRef<HTMLElement | null>(null);
   return (
-    <Dialog open={open} onOpenChange={(o) => (o || !ask ? onOpenChange(o) : guardedNavigate(() => onOpenChange(false)))}>
+    <Dialog open={open} onOpenChange={(o) => (o || !ask || !getUnsaved().entries.some((e) => e.label === IN_DIALOG) ? onOpenChange(o) : guardedNavigate(() => onOpenChange(false)))}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
         className="sm:max-w-md"
