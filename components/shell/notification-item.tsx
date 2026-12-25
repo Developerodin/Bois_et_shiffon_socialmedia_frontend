@@ -149,7 +149,7 @@ export function postNoticeText(n: NotificationDto): string {
     case "approved":
       return `${decider} approved "${p.title}"`;
     case "changes":
-      return `${decider} asked for changes on "${p.title}"`;
+      return p.wasScheduled ? `${decider} took "${p.title}" off the schedule and asked for changes` : `${decider} asked for changes on "${p.title}"`;
     case "rejected":
       return `${decider} rejected "${p.title}"`;
   }

@@ -61,6 +61,7 @@ describe("a post's steps, in the bell", () => {
     expect(itemText(step("approved", { state: "scheduled" }, by("Dana"))).description).toBe("It's scheduled.");
     expect(itemText(step("approved", {}, by("Dana"))).description).toBeNull();
     expect(itemText(step("changes", { text: "It seats eight" }, by("Sam", true)))).toEqual({ title: 'Sam (client) asked for changes on "Terracotta tablecloth"', description: "It seats eight", context: null });
+    expect(title(step("changes", { wasScheduled: true }, by("Sam", true)))).toBe('Sam (client) took "Terracotta tablecloth" off the schedule and asked for changes');
     expect(title(step("rejected", {}, by("A team member", true)))).toBe('A client rejected "Terracotta tablecloth"');
     expect(itemText(step("changes", { text: "Louder", state: "edit" }, by("Dana")))).toMatchObject({ description: "Louder", context: "Edit it to send it for approval again." });
   });

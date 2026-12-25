@@ -22,6 +22,7 @@ import { reelUploadText, uploadClip } from "@/components/workspace/youtube-post-
 import { MadeWithAi, ShortenToPost, TickOnX, UnsavedShorter, XNotes } from "@/components/workspace/x-post";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
+import { SendBack, sentBackText, type SendBackAsk, type SentBack } from "@/components/workspace/send-back";
 import { MakeMain, makeMainCall, VersionList, type MadeMain } from "@/components/workspace/make-main";
 import { ManualPostTools } from "@/components/workspace/manual-post-tools";
 import { goToSection } from "@/components/workspace/post-review/checks-section";
@@ -70,6 +71,8 @@ export type Release = {
   /** The latest draft's packageHash: decide's pin when the parent lists none (the reel page). Older servers omit it. */
   latestPackageHash?: string | null;
   approvalValid: boolean;
+  /** This person can still send it back although it is approved or scheduled; null: not (any more). Older servers omit it. */
+  sendBack?: SendBackAsk | null;
   /** Why this person can't approve the latest draft (they wrote it and someone else can approve), or null. Older servers omit it. */
   approveRefusal?: string | null;
   /** A person wrote the latest draft: its quality check is only advice. Older servers omit it. */
@@ -222,8 +225,11 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   // someone else), it no longer holds. Older servers send none.
   const [warned, setWarned] = useState<{ id: string; runAt?: string; list: PostDateWarning[] } | null>(null);
   const booked = (d: Pick<Release, "attempts">) => d.attempts.find((a) => a.status === "SCHEDULED")?.runAt;
+  // An approved or scheduled post this person just sent back: what happens now, until their next action or a new draft.
+  const [sent, setSent] = useState<{ id: string; version: number | null; how: SentBack } | null>(null);
   const post = async (body: Record<string, unknown>) => {
-    const res = await request<Release & { warnings?: PostDateWarning[] }>(url, { method: "POST", body: JSON.stringify(body) });
+    const res = await request<Release & { warnings?: PostDateWarning[]; sentBack?: SentBack }>(url, { method: "POST", body: JSON.stringify(body) });
+    setSent(res.sentBack && data?.sendBack ? { id, version: data.latestVersion, how: res.sentBack } : null);
     setWarned(res.warnings?.length ? { id, runAt: booked(res), list: res.warnings } : null);
     return res;
   };
@@ -250,8 +256,8 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
     try {
       await post(body);
     } catch (e) {
-      // Show the label it has now beside the refusal.
-      if (e instanceof ApiError && e.code === X_LABEL_CHANGED) await reload();
+      // Show the label it has now beside the refusal; a post scheduled meanwhile asks about its schedule.
+      if (e instanceof ApiError && (e.code === X_LABEL_CHANGED || e.code === "approval.scheduled")) await reload();
       throw e;
     }
     await reload();
@@ -432,7 +438,9 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         ) : (
           <p className="text-sm text-muted-foreground">An issue stops this post. An approver needs to look at it.</p>
         )
-      ) : status === "SCHEDULED" && refused ? (
+      ) : status === "SCHEDULED" && refused && data.sendBack && !(canPublish && allOverridable) ? null
+      // "Cancel the schedule, then …" for those without Request changes below, and for "approve anyway", which needs it.
+      : status === "SCHEDULED" && refused ? (
         <p className="text-sm text-muted-foreground">
           {canPublish && data.attempts.some((a) => a.status === "SCHEDULED")
             ? allOverridable ? "Cancel the schedule, then approve anyway or request changes." : "Cancel the schedule, then request changes."
@@ -491,6 +499,20 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         <p className="text-sm text-muted-foreground">Rejected.{channel !== "FACEBOOK_STORY" && " Editing the draft sends it back through review."}</p>
       ) : null}
       </div>
+      {/* Where an issue stops an approved post, its form above has Request changes already. */}
+      {version !== null && data.sendBack !== undefined && !(status === "APPROVED" && refused && canApprove) && (
+        <SendBack
+          key={`back-${id}`}
+          ask={data.latestVersion === version ? data.sendBack : null}
+          booked={data.attempts.find((a) => a.status === "SCHEDULED")}
+          zones={{ brand: pz.zone, viewer: times.viewer }}
+          copies={(data.alsoOn ?? []).map((p) => p.channel)}
+          hidden={suspended}
+          onSend={(note, from) => act(decideCall({ version, packageHash }, "CHANGES_REQUESTED", note, from === "scheduled" ? { cancelSchedule: true } : {}))}
+          onSent={focusPanel}
+        />
+      )}
+      {sent?.id === id && sent.version === data.latestVersion && !data.sendBack && <p role="status" className="rounded-xl bg-muted px-4 py-3 text-sm">{sentBackText(sent.how)}</p>}
       {typed.filter((s) => !(s.version === version && shorten && status === "APPROVED" && data.approvalValid && !refused)).map((s) => <UnsavedShorter key={s.version} text={s.text} onRemove={() => { keepShorter(s.version, null); focusPanel(); }} />)}
       {warned?.id === id && warned.runAt && warned.runAt === booked(data) && <WarningLines warnings={warned.list} />}
       {status === "PUBLISHED" && safeHttpUrl(data.postUrl) && (
