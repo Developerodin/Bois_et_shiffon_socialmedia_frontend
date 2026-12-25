@@ -54,6 +54,8 @@ describe("an approved post", () => {
     press("Send back");
     expect(screen.getByRole("alert").textContent).toBe("Write what needs to change, so the team knows what to fix.");
     expect(posted()).toEqual([]);
+    type("I");
+    expect(screen.queryByRole("alert")).toBeNull();
     press("Keep it approved");
     expect(document.activeElement).toBe(button("Request changes"));
   });
@@ -161,6 +163,9 @@ describe("a scheduled post", () => {
     press("Send back");
     expect((await screen.findByRole("alert")).textContent).toBe("It's already going out, so it can't be sent back.");
     expect((screen.getByLabelText("What should change?") as HTMLTextAreaElement).value).toBe("It seats eight");
+    // The server's reason stays while they type.
+    type("It seats eight.");
+    expect(screen.getByRole("alert")).toBeTruthy();
   });
 
   it.each([["APPROVED", "Keep it approved"], ["SCHEDULED", "Keep it scheduled"]])("%s, not offered any more while the note is open: the focus goes to the panel's heading", async (status, keep) => {

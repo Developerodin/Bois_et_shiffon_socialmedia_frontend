@@ -11,6 +11,8 @@ import { PeekSlot } from "@/components/workspace/peek";
 import { CHANNEL_PROVIDER, PROVIDER_NAME } from "@/lib/social-channels";
 import { formatter, yourTime, type Zones } from "@/lib/zoned-time";
 
+const EMPTY = "Write what needs to change, so the team knows what to fix.";
+
 /** What the server offers this person on an approved or scheduled post (releaseState's sendBack). */
 export type SendBackAsk = { from: "approved" | "scheduled"; client: boolean };
 /** The server's word on what happens after it was sent back. */
@@ -86,7 +88,7 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
   };
   async function submit() {
     if (!note.trim()) {
-      setError("Write what needs to change, so the team knows what to fix.");
+      setError(EMPTY);
       box.current?.focus();
       return;
     }
@@ -108,7 +110,7 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
     <div className="flex flex-col gap-1.5">
       <label htmlFor={`${id}-note`} className="text-sm font-medium">What should change?</label>
       {from === "approved" ? <p id={`${id}-help`} className="text-xs text-muted-foreground">The post goes back to draft and needs approval again.</p> : null}
-      <Textarea id={`${id}-note`} ref={box} value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={2000} aria-invalid={Boolean(error)} aria-describedby={[from === "approved" && `${id}-help`, error && `${id}-error`].filter(Boolean).join(" ") || undefined} />
+      <Textarea id={`${id}-note`} ref={box} value={note} onChange={(e) => { setNote(e.target.value); if (error === EMPTY) setError(null); }} rows={3} maxLength={2000} aria-invalid={Boolean(error)} aria-describedby={[from === "approved" && `${id}-help`, error && `${id}-error`].filter(Boolean).join(" ") || undefined} />
       {error && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   );
