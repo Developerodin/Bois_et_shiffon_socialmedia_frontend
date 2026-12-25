@@ -4,13 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 /** Out of credits, without a project, inviting a Member: each says what to do next. */
 const shell = vi.hoisted(() => ({ data: {} as object }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/calendar" }));
+vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); }, useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/calendar" }));
 vi.mock("@/lib/server-fetch", () => ({ getShell: async () => shell.data }));
 vi.mock("@/components/workspace/calendar-board", () => ({ CalendarBoard: () => null }));
 vi.mock("@/lib/plan-credits", async (orig) => ({ ...(await orig<object>()), loadPlanCredits: async () => null }));
 vi.mock("@/components/shell/brand-zone", async (orig) => ({ ...(await orig<object>()), useBrandTimes: () => ({ zones: { base: null, viewer: "UTC" } }) }));
 
 import CalendarPage from "@/app/(shell)/calendar/page";
+import WelcomePage from "@/app/welcome/page";
 import { settingsApi, type Role } from "@/components/settings/api";
 import { InvitationsTab } from "@/components/settings/invitations-tab";
 import { PaywallDialog } from "@/components/shell/paywall-dialog";
@@ -82,6 +83,19 @@ describe("a person without a project", () => {
     render(await CalendarPage());
     expect(page()).toContain("Create or pick one from the sidebar");
   });
+});
+
+describe("/welcome for somebody who has a project by now", () => {
+  const open = (over: object, search: Record<string, string> = {}) => {
+    shell.data = { activeWorkspaceId: "w1", activeBrandId: "b1", brands: [{ id: "b1" }], workspaces: [], workspacePermissions: [], ...over };
+    return WelcomePage({ searchParams: Promise.resolve(search) });
+  };
+  it("sends them on to it", () => expect(open({})).rejects.toThrow("redirect /"));
+  it.each([
+    ["without one", { brands: [], activeBrandId: null }, {}],
+    ["who can add another", { workspacePermissions: ["brand.create"] }, {}],
+    ["following a reading", {}, { brand: "b1", run: "r1", site: "oak.example" }],
+  ])("somebody %s stays", async (_, over, search) => expect(await open(over, search as Record<string, string>)).toBeTruthy());
 });
 
 describe("inviting somebody who won't see a project", () => {

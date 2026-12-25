@@ -27,6 +27,8 @@ export default async function WelcomePage({
     q.brand && q.run && site && shell.brands.some((b) => b.id === q.brand)
       ? { brandId: q.brand, runId: q.run, website: site }
       : null;
+  // Added to a project since: there is nothing for them to do here.
+  if (!canCreate && !resume && shell.brands.length > 0) redirect("/");
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
