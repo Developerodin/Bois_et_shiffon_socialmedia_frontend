@@ -468,6 +468,40 @@ describe("a day that is over", () => {
     expect(dialog().queryByText(/^Loading/)).toBeNull();
     expect(document.activeElement).toBe(field("Date"));
   });
+  it("a new popup takes the place of the one before", async () => {
+    clearToasts();
+    await newDate();
+    fireEvent.change(field("Date"), { target: { value: "2026-12-15" } });
+    for (const time of ["08:30", "00:10"]) {
+      fireEvent.keyDown(field(/^Time/), { key: "0" });
+      fireEvent.change(field(/^Time/), { target: { value: time } });
+      const [before] = currentToasts();
+      fireEvent.blur(field(/^Time/));
+      expect(currentToasts()).toHaveLength(1);
+      expect(currentToasts()[0]!.id).not.toBe(before!.id);
+    }
+  });
+  it("Retry after a failed read: apart from the label under it, and the focus goes on to the date", async () => {
+    const usual = m.request.getMockImplementation()!;
+    let down = true;
+    m.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/content/late") && !init && down) throw new Error("down");
+      return usual(url, init);
+    });
+    await newDate();
+    const retry = () => dialog().getByRole("button", { name: "Retry" });
+    expect(retry().closest("p")!.className).toContain("mb-3");
+    // Still down: the focus stays on Retry.
+    retry().focus();
+    fireEvent.click(retry());
+    await settle();
+    expect(document.activeElement).toBe(retry());
+    down = false;
+    fireEvent.click(retry());
+    await settle();
+    expect(dialog().queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(document.activeElement).toBe(field("Date"));
+  });
   it("calls a day before today a day that has passed", async () => {
     clearToasts();
     await newDate();

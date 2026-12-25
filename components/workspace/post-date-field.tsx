@@ -9,7 +9,7 @@ import { useFeatureOn } from "@/components/shell/features";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { toast } from "@/components/ui/toast";
+import { dismissToast, toast } from "@/components/ui/toast";
 import { DatePassed } from "@/components/workspace/date-passed";
 import { accountsBroken, accountWord, copyNote, namesAccount, type CopyFor } from "@/components/workspace/release";
 import { PROVIDER_NAME } from "@/lib/social-channels";
@@ -269,6 +269,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   const had = askNext && zoneKnown && current && storedDateOk(current) ? current : null;
   // The popup beside the message under the field: once for a date and time, when the date is picked or the field is left, not while typing.
   const told = useRef("");
+  const popup = useRef<number | null>(null);
   const typing = useRef(false);
   // Until the post and the zone are read, a date can't be judged and the post's own time isn't known: no typing yet.
   const waiting = askNext && !zoneKnown;
@@ -279,7 +280,8 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
     waited.current = false;
     // The window opened with only Cancel to focus: on to the date, unless the person went to Close.
     const at = document.activeElement;
-    if (!at || at === document.body || form.current?.contains(at)) form.current?.querySelector("input")?.focus();
+    // After a retried read, the Retry that had the focus is gone and the window itself has it.
+    if (!at || at === document.body || at === form.current?.closest("[role=dialog]") || form.current?.contains(at)) form.current?.querySelector("input")?.focus();
   }, [waiting]);
   // The last press was outside the window: the field is left to close it, or for the popup itself.
   const outside = useRef(false);
@@ -292,7 +294,8 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   const tell = (to: string) => {
     if (!askNext || to === told.current || rowDateProblem(to, zone, rule) !== FROM_NOW) return;
     told.current = to;
-    toast({ tone: "warning", title: passedText(to) });
+    if (popup.current !== null) dismissToast(popup.current);
+    popup.current = toast({ tone: "warning", title: passedText(to) });
   };
   const [, checkAgain] = useReducer((n: number) => n + 1, 0);
   const unreadable = !!current && !storedDateOk(current);
@@ -321,7 +324,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
       </div>}
       {refusal && <p id={reasonId} className="mt-1 text-xs text-muted-foreground">{refusal}</p>}
       {(zoneFailed || (failed && data === null)) && (
-        <p role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-xs text-destructive">
+        <p role="alert" className={cn("mt-1 flex flex-wrap items-center gap-2 text-xs text-destructive", inDialog && "mb-3")}>
           {zoneFailed ? "Couldn't read the business's time zone, so the date can't be changed yet." : "Couldn't read this post's date rules, so the date can't be changed yet."}
           <Button type="button" variant="outline" size="sm" className="h-7" onClick={() => (zoneFailed ? bz.retry() : void reload())}>Retry</Button>
         </p>
