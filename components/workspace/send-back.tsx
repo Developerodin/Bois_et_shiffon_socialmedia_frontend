@@ -70,6 +70,8 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
   const inPlace = open && from === "approved" && !hidden;
   // Where focus goes once the form or the window has closed: back to the button, or on, when there is none (any more).
   const after = useRef<(() => void) | null>(null);
+  // The window is open, but the post went out or was sent back meanwhile: nothing to ask any more.
+  const gone = from === "scheduled" && !ask && !sending;
   const toButton = () => (button.current ? button.current.focus() : onSent());
   const moveFocus = () => {
     (after.current ?? toButton)();
@@ -125,9 +127,9 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
           close();
         }}
       >
-        {from === "approved" ? "Keep it approved" : "Keep it scheduled"}
+        {gone ? "OK" : from === "approved" ? "Keep it approved" : "Keep it scheduled"}
       </Button>
-      <Button type="button" onClick={() => void submit()} disabled={sending}>{sending ? "Sending…" : "Send back"}</Button>
+      {!gone && <Button type="button" onClick={() => void submit()} disabled={sending}>{sending ? "Sending…" : "Send back"}</Button>}
     </div>
   );
   const copy = copiesText(copies);
@@ -162,11 +164,11 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
           {/* On a low screen this part scrolls, so the buttons stay in view. */}
           <div className="-m-1 flex min-h-0 flex-col gap-5 overflow-y-auto p-1">
             <DialogHeader>
-              <DialogTitle>Take this post off the schedule?</DialogTitle>
-              <DialogDescription>{wontGoOut(about.booked, zones)} After the changes it needs approval again, and someone has to schedule it.</DialogDescription>
+              <DialogTitle>{gone ? "This post can’t be sent back any more" : "Take this post off the schedule?"}</DialogTitle>
+              <DialogDescription>{gone ? "It went out, is going out, or was changed meanwhile." : `${wontGoOut(about.booked, zones)} After the changes it needs approval again, and someone has to schedule it.`}</DialogDescription>
             </DialogHeader>
-            {copy ? <p className="text-sm text-muted-foreground">{copy}</p> : null}
-            {about.ask?.client ? <p className="rounded-xl bg-muted px-4 py-3 text-sm">The team will read your note and take it from there.</p> : null}
+            {copy && !gone ? <p className="text-sm text-muted-foreground">{copy}</p> : null}
+            {about.ask?.client && !gone ? <p className="rounded-xl bg-muted px-4 py-3 text-sm">The team will read your note and take it from there.</p> : null}
             {field}
           </div>
           {buttons}

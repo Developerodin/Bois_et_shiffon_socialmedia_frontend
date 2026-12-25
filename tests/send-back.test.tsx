@@ -168,7 +168,7 @@ describe("a scheduled post", () => {
     expect(screen.getByRole("alert")).toBeTruthy();
   });
 
-  it.each([["APPROVED", "Keep it approved"], ["SCHEDULED", "Keep it scheduled"]])("%s, not offered any more while the note is open: the focus goes to the panel's heading", async (status, keep) => {
+  it.each([["APPROVED", "Keep it approved"], ["SCHEDULED", "OK"]])("%s, not offered any more while the note is open: the focus goes to the panel's heading", async (status, keep) => {
     const { rerender } = show(status === "APPROVED" ? approved() : release(), status);
     press("Request changes");
     job.data = release({ sendBack: null });
@@ -206,6 +206,24 @@ describe("a scheduled post", () => {
     expect(scrolls.textContent).toContain("Take this post off the schedule?");
     expect(scrolls.contains(button("Send back"))).toBe(false);
     expect(scrolls.contains(button("Keep it scheduled"))).toBe(false);
+  });
+
+  it("published or sent back by somebody meanwhile: the window says so with the reason, asks nothing, and closing it keeps the focus", async () => {
+    send.mockRejectedValueOnce(new ApiError(409, "This post isn't waiting for approval"));
+    const { rerender } = show(release(), "SCHEDULED");
+    press("Request changes");
+    type("It seats eight");
+    job.next = release({ sendBack: null });
+    press("Send back");
+    expect((await screen.findByRole("alert")).textContent).toBe("This post isn't waiting for approval");
+    rerender(panel("SCHEDULED", ["content.approve"]));
+    expect(screen.getByText("This post can’t be sent back any more")).toBeTruthy();
+    expect(text()).not.toContain("Take this post off the schedule?");
+    expect(text()).not.toContain("It won’t go out");
+    expect(button("Send back")).toBeNull();
+    expect((screen.getByLabelText("What should change?") as HTMLTextAreaElement).value).toBe("It seats eight");
+    press("OK");
+    await waitFor(() => expect(document.activeElement?.id).toBe("release-h"));
   });
 
   it("with an issue: the button instead of being told to cancel first", () => {

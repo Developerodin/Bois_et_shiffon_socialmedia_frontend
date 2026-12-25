@@ -256,8 +256,9 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
     try {
       await post(body);
     } catch (e) {
-      // Show the label it has now beside the refusal; a post scheduled meanwhile asks about its schedule.
-      if (e instanceof ApiError && (e.code === X_LABEL_CHANGED || e.code === "approval.scheduled")) await reload();
+      // Show the label it has now beside the refusal; a post scheduled meanwhile asks about its schedule, one that
+      // can't be sent back any more says so.
+      if (e instanceof ApiError && (e.code === X_LABEL_CHANGED || e.code === "approval.scheduled" || (e.status === 409 && body.verdict === "CHANGES_REQUESTED"))) await reload();
       throw e;
     }
     await reload();
