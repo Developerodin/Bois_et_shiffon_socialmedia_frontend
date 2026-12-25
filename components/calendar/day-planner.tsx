@@ -267,7 +267,7 @@ function Workspace({ base, day, today, zones, channel, items, cutFrom, aside, li
             {next}
           </div>
         ) : (
-          <PlanList base={base} day={day} zone={zone} channel={channel} perms={perms} ideas={ideas} drafts={drafts} draftsCut={undatedCut(list)} copies={copies} tab={tab} onTab={setTab} headRef={planHead} onOpen={onOpen} hold={setHolding} />
+          <PlanList key={`${day} ${channel} ${product?.id}`} base={base} day={day} zone={zone} channel={channel} perms={perms} ideas={ideas} drafts={drafts} draftsCut={undatedCut(list)} copies={copies} tab={tab} onTab={setTab} headRef={planHead} onOpen={onOpen} hold={setHolding} />
         )}
         <aside aria-label="Channels and what is next" className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-card p-3 @min-[1160px]/cal:p-4">
           {!over && day === today && next}
@@ -360,8 +360,17 @@ function PlanList({ base, day, zone, channel, perms, ideas, drafts, draftsCut, c
   const [shown, setShown] = useState(ROWS);
   const canCreate = perms.includes("content.create");
   const short = ideas?.short, review = ideas?.review;
-  const hideIdea = (id: string) => [short, review].forEach((l) => l?.hide([id]));
+  const hideIdea = (id: string) => {
+    [short, review].forEach((l) => l?.hide([id]));
+    setMarked((was) => new Map([...was].filter(([m]) => m !== id)));
+  };
   const readIdeas = () => void [short, review].forEach((l) => void l?.refresh());
+  // From the first Shortlist or Show more on, the rows on screen keep their places, whatever the next reads say, until the
+  // list is opened afresh: another kind here, another day or filter (PlanList's key). `marked`: the ideas just shortlisted.
+  const [marked, setMarked] = useState<ReadonlyMap<string, IdeaRow>>(new Map());
+  const mark = (o: IdeaRow, on: boolean) => setMarked((was) => new Map(on ? [...was, [o.id, { ...o, status: "SHORTLISTED" }]] : [...was].filter(([id]) => id !== o.id)));
+  const [stay, setStay] = useState<{ tab: Tab; ids: readonly string[] } | null>(null);
+  const placed = stay?.tab === tab ? stay.ids : null;
   const { plan, dialog } = usePlanPost({ base, perms, onOpenPost: onOpen, onPlanned: (id) => { hideIdea(id); readIdeas(); }, onMoved: readIdeas, focusId: head, day, channel });
   // The post whose date window is open, or that is being copied: its row stays, whatever the next read says.
   const [dating, setDating] = useState<ContentItem | null>(null);
@@ -372,16 +381,14 @@ function PlanList({ base, day, zone, channel, perms, ideas, drafts, draftsCut, c
     return () => hold(false);
   }, [hold, busy]);
 
-  const ideaCount = ideas ? (left(ideas.short) ?? 0) + (left(ideas.review) ?? 0) : 0;
-  const counts: Record<Entry["kind"], number> = { idea: ideaCount, draft: drafts.length, copy: copies.length };
-  const kinds = (["idea", "draft", "copy"] as const).filter((k) => counts[k] > 0);
-  // The kind chosen may have run out meanwhile.
-  const at = tab && counts[tab] ? tab : "";
-  const entries = useMemo<Entry[]>(() => {
+  const read = useMemo<Entry[]>(() => {
     const idea = (o: IdeaRow): Entry => ({ id: `idea-${o.id}`, kind: "idea", idea: o });
     const post = (kind: "draft" | "copy") => (p: ContentItem): Entry => ({ id: `${kind}-${p.id}`, kind, post: p });
     // Pages after the first go to the end, so Show more never moves what is on screen.
-    const chosen = byWindow(short?.items ?? [], day, zone).map(idea), fresh = byWindow(review?.items ?? [], day, zone).map(idea);
+    const chosen = byWindow(short?.items ?? [], day, zone).map(idea);
+    // The two lists are read apart: one just shortlisted can be in both for a moment.
+    const had = new Set(chosen.map((e) => e.id));
+    const fresh = byWindow(review?.items ?? [], day, zone).map((o) => idea(marked.get(o.id) ?? o)).filter((e) => !had.has(e.id));
     const now = Date.now();
     const past = (p: ContentItem) => Date.parse(p.scheduledFor!) <= now;
     return [
@@ -389,16 +396,33 @@ function PlanList({ base, day, zone, channel, perms, ideas, drafts, draftsCut, c
       ...fresh.slice(0, IDEAS_PAGE_SIZE), ...copies.filter((p) => !past(p)).map(post("copy")),
       ...chosen.slice(IDEAS_PAGE_SIZE), ...fresh.slice(IDEAS_PAGE_SIZE),
     ];
-  }, [short?.items, review?.items, drafts, copies, day, zone]);
+  }, [short?.items, review?.items, marked, drafts, copies, day, zone]);
+  const entries = useMemo<Entry[]>(() => {
+    if (!placed) return read;
+    const byId = new Map(read.map((e) => [e.id, e]));
+    // Shortlisted here, but on a page of the shortlisted ones not read yet.
+    for (const o of marked.values()) if (!byId.has(`idea-${o.id}`)) byId.set(`idea-${o.id}`, { id: `idea-${o.id}`, kind: "idea", idea: o });
+    return [...placed.flatMap((id) => byId.get(id) ?? []), ...read.filter((e) => !placed.includes(e.id))];
+  }, [read, placed, marked]);
+  // The totals follow a moment after a change here: never fewer than are listed.
+  const ideaCount = ideas ? Math.max((left(ideas.short) ?? 0) + (left(ideas.review) ?? 0), entries.filter((e) => e.kind === "idea").length) : 0;
+  const counts: Record<Entry["kind"], number> = { idea: ideaCount, draft: drafts.length, copy: copies.length };
+  const kinds = (["idea", "draft", "copy"] as const).filter((k) => counts[k] > 0);
+  // The kind chosen may have run out meanwhile.
+  const at = tab && counts[tab] ? tab : "";
   const total = at ? counts[at] : counts.idea + counts.draft + counts.copy;
   const mine = at ? entries.filter((e) => e.kind === at) : entries;
   const top = mine.slice(0, shown);
   const open = copying ? { id: `copy-${copying.id}`, kind: "copy" as const, post: copying } : dating ? { id: `draft-${dating.id}`, kind: "draft" as const, post: dating } : null;
   const rows = open && !top.some((e) => e.id === open.id) ? [...top, open] : top;
+  const onScreen = rows.map((e) => e.id);
+  const keepPlaces = () => setStay({ tab, ids: onScreen });
+  if (placed && placed.join() !== onScreen.join()) keepPlaces();
   const loading = !!ideas && at !== "draft" && at !== "copy" && ((!short!.items && !short!.failed) || (!review!.items && !review!.failed));
   const failed = [short, review].filter((l) => l && !l.items && l.failed);
   const page = [short, review].find((l) => l?.hasMore);
   const showMore = () => {
+    keepPlaces();
     setShown((n) => n + ROWS);
     if (shown + ROWS >= mine.length && at !== "draft" && at !== "copy") void page?.loadMore();
   };
@@ -414,16 +438,17 @@ function PlanList({ base, day, zone, channel, perms, ideas, drafts, draftsCut, c
 
   const list = useRef<HTMLUListElement>(null);
   const shortlist = async (o: IdeaRow) => {
-    // Focus goes on to the next idea to decide on: this row moves up among the shortlisted ones.
+    // Focus goes on to the next idea to decide on: this row stays, but its Shortlist button goes.
     const marks = [...(list.current?.querySelectorAll<HTMLElement>("[data-shortlist]") ?? [])];
     const after = marks[marks.findIndex((b) => b.dataset.shortlist === o.id) + 1]?.dataset.shortlist;
-    review?.hide([o.id]);
+    keepPlaces();
+    mark(o, true);
     focusIfLost(() => [...(list.current?.querySelectorAll<HTMLElement>("[data-shortlist]") ?? [])].find((b) => b.dataset.shortlist === after) ?? headRef.current);
     try {
       await request(`${base}/opportunities/${encodeURIComponent(o.id)}`, { method: "PATCH", body: JSON.stringify({ action: "shortlist" }) });
       toast({ tone: "success", title: shortlistedText(1), detail: o.title });
     } catch (e) {
-      review?.unhide([o.id]);
+      mark(o, false);
       toast({ tone: "warning", title: "Couldn’t shortlist the idea", detail: errorMessage(e) });
     } finally {
       readIdeas();
