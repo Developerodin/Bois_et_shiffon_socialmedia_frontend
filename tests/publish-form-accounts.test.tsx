@@ -83,9 +83,15 @@ describe("a post booked before", () => {
     m.data = release("INSTAGRAM", { ...was("gone"), accounts, plannedConnectionId: "a" });
     render(panel("INSTAGRAM_POST"));
     expect([checked(), publish().disabled]).toEqual([[], true]);
-    expect(document.getElementById("publish-why")!.textContent).toBe("The account this post was planned for needs reconnecting or was disconnected. Choose the account to post from.");
+    expect(document.getElementById("publish-why")!.textContent).toBe("The account this post was last booked on needs reconnecting or was disconnected. Choose the account to post from.");
     fireEvent.click(screen.getByRole("radio", { name: "Oak" }));
     expect(checked()).toEqual(["a"]);
+  });
+  it.each([["another account lists its board", "1"], ["none does", "9"]])("a pin too, whether %s", (_, board) => {
+    m.data = release("PINTEREST", { ...was("gone", "PINTEREST"), plannedBoard: { id: board, name: "Indoor" }, boards: { a: [{ id: "1", name: "Indoor" }], b: [] } });
+    render(panel("PINTEREST_PIN"));
+    expect([checked(), publish().disabled]).toEqual([[], true]);
+    expect(document.getElementById("publish-why")!.textContent).toBe("The account this post was last booked on needs reconnecting or was disconnected. Choose the account to post from.");
   });
   it("a pin whose planned board both accounts list starts on it too, with that board", () => {
     const indoor = [{ id: "1", name: "Indoor" }];

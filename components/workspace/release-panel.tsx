@@ -880,10 +880,11 @@ function PublishForm({ canConnect, waiting = false, shorten, base, data, photos 
   const sent = approving ? pin : { version, packageHash };
   const { requirements: req, accounts } = data;
   const planned = data.plannedBoard?.id ?? null;
-  // Booked before: the account it was booked on counts as the planned one, so a pin still follows its board, and
-  // the person chooses when that account can't be used any more. A copy keeps its own.
+  // Booked before: the account it was booked on counts as the planned one, so a pin still follows its board. When
+  // that account can't be used any more the person chooses, a pin's too. A copy keeps its own.
   const last = !data.copyFor && data.attempts[0]?.provider === req.provider && data.attempts[0].connectionId;
-  const own = plannedAccount(accounts, last || data.plannedConnectionId, planned, data.boards, data.copyFor);
+  const lastGone = plannedGone(accounts, last || null, req.provider);
+  const own = lastGone ? last || null : plannedAccount(accounts, last || data.plannedConnectionId, planned, data.boards, data.copyFor);
   const start = own === "" ? "" : defaultAccount(accounts, own, data.copyFor, req.provider);
   const [picked, setPicked] = useState(start);
   // A board planned while the form is open brings its account with it, once, as boardChoice does for the board.
@@ -989,7 +990,7 @@ function PublishForm({ canConnect, waiting = false, shorten, base, data, photos 
   // already past): publishBlocker would only say "Pick a date and time."
   const tooLong = !!data.x?.needsPremium;
   const missing = (tooLong ? X_NEEDS_PREMIUM : null) ?? (pngs > 0 ? `Instagram only takes JPEG: ${pngs === 1 ? "a picture on this draft is a PNG" : `${pngs} pictures on this draft are PNGs`}. Remove ${pngs === 1 ? "it" : "them"}${previewOwnsMedia ? " in Preview" : " by editing the post"}: that makes a new draft to approve.` : null)
-    ?? (accountId ? null : gone ? accountGone(req.provider) : "Choose the account to post from.")
+    ?? (accountId ? null : gone ? accountGone(req.provider, lastGone) : "Choose the account to post from.")
     ?? (later && !zoneReady ? (times.failed ? "Couldn't read the business's time zone. Reload to schedule, or publish now." : "Reading the business's time zone…") : later && runAt ? rowDateProblem(runAt, zone, "move") : null) ?? publishBlocker({
     needsBoard: req.needsBoard, boards, boardId, uploading: false, imageCount, minImages: req.minImages, maxImages: req.maxImages,
     allHttps: true, noVideo: req.needsVideo && !req.studio && data.hasVideo === false, later, runAt: runAtAt ? runAtAt.toISOString() : "", now: new Date(), photosAdded, shortBy: short,
