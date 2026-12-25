@@ -57,7 +57,7 @@ export default async function WelcomePage({
       </header>
       <main className="flex flex-1 items-center px-6 pb-16 pt-6 sm:px-10">
         {workspaceId ? (
-          <WelcomeFlow workspaceId={workspaceId} canCreate={canCreate} resume={resume} />
+          <WelcomeFlow workspaceId={workspaceId} canCreate={canCreate} noProject={shell.noProject} resume={resume} />
         ) : (
           <div className="mx-auto w-full max-w-2xl">
             <h1 className="font-display text-4xl font-medium tracking-tight">You&rsquo;re not in a workspace yet.</h1>

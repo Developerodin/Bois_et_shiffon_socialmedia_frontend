@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { featureOn } from "@/lib/features";
 import { getShell } from "@/lib/server-fetch";
 import { navFor } from "@/lib/nav";
+import { noProjectCopy } from "@/lib/no-project";
 
 export const metadata = { title: navFor("/calendar").title };
 
@@ -11,6 +12,7 @@ export const metadata = { title: navFor("/calendar").title };
 export default async function CalendarPage() {
   const shell = await getShell();
   if (!shell.activeWorkspaceId || !shell.activeBrandId) {
+    const stuck = shell.noProject && noProjectCopy(shell.noProject);
     return (
       <div className="mx-auto max-w-5xl">
         <EmptyState
@@ -18,7 +20,7 @@ export default async function CalendarPage() {
           icon={CalendarDays}
           headingLevel="h1"
           title="Content calendar"
-          description="Posts belong to a business. Create or pick one from the sidebar, then its calendar shows here."
+          description={stuck ? `${stuck.title} ${stuck.body}` : "Posts belong to a business. Create or pick one from the sidebar, then its calendar shows here."}
         />
       </div>
     );
