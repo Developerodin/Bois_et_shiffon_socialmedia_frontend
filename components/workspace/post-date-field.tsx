@@ -22,6 +22,7 @@ import { bothTimes, browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, s
 import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
 const PASSED = "That time has passed. Pick a time from now on.";
+const PASSED_DAY = "That day has passed. Pick a day from today on.";
 export const PAST_DATE_HINT = "This date has passed. The post won't go out by itself on a past date: schedule it, or pick a new date.";
 
 /** The time a date gets when none is set yet. */
@@ -262,15 +263,35 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   const past = picked !== null && picked.getTime() < Date.now();
   const rule = askNext ? "move" : mode;
   const problem = rowDateProblem(wall, zone, rule);
-  const passed = askNext && problem === FROM_NOW ? PASSED : null;
+  const passedText = (to: string) => (to.slice(0, 10) < wallIn(new Date(), zone).slice(0, 10) ? PASSED_DAY : PASSED);
+  const passed = askNext && problem === FROM_NOW ? passedText(wall) : null;
   const had = askNext && zoneKnown && current && storedDateOk(current) ? current : null;
   // The popup beside the message under the field: once for a date and time, when the date is picked or the field is left, not while typing.
   const told = useRef("");
   const typing = useRef(false);
+  // Until the post and the zone are read, a date can't be judged and the post's own time isn't known: no typing yet.
+  const waiting = askNext && !zoneKnown;
+  const form = useRef<HTMLFormElement>(null);
+  const waited = useRef(waiting);
+  useEffect(() => {
+    if (waiting || !waited.current) return;
+    waited.current = false;
+    // The window opened with only Cancel to focus: on to the date, unless the person went to Close.
+    const at = document.activeElement;
+    if (!at || at === document.body || form.current?.contains(at)) form.current?.querySelector("input")?.focus();
+  }, [waiting]);
+  // The last press was outside the window: the field is left to close it, or for the popup itself.
+  const outside = useRef(false);
+  useEffect(() => {
+    if (!askNext) return;
+    const press = (e: PointerEvent) => void (outside.current = !form.current?.closest("[role=dialog]")?.contains(e.target as Node));
+    document.addEventListener("pointerdown", press, true);
+    return () => document.removeEventListener("pointerdown", press, true);
+  }, [askNext]);
   const tell = (to: string) => {
     if (!askNext || to === told.current || rowDateProblem(to, zone, rule) !== FROM_NOW) return;
     told.current = to;
-    toast({ tone: "warning", title: PASSED });
+    toast({ tone: "warning", title: passedText(to) });
   };
   const [, checkAgain] = useReducer((n: number) => n + 1, 0);
   const unreadable = !!current && !storedDateOk(current);
@@ -306,6 +327,7 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
       )}
       {editing && (
         <form
+          ref={form}
           className={inDialog ? "flex flex-col gap-3" : "mt-3 flex flex-col gap-3"}
           onSubmit={(e) => {
             e.preventDefault();
@@ -317,16 +339,20 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
             if (!problem && picked && zoneKnown) void save(picked.toISOString(), requestId);
           }}
         >
+          {waiting && !zoneFailed && !failed && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />Loading the post&rsquo;s date…</p>}
           {had && Date.parse(had) < Date.now() && <p className="text-sm">Its date, {dateText(had, zone, bz.viewer)}, has passed. Pick the next date.</p>}
           <div
-            onKeyDown={() => (typing.current = true)}
+            onKeyDown={() => {
+              typing.current = true;
+              outside.current = false;
+            }}
             onPointerDown={() => (typing.current = false)}
-            // Not on the way to Cancel or Close.
-            onBlur={(e) => !e.relatedTarget?.closest("button") && tell(wall)}
+            // Not on the way to Cancel or Close, nor by a press outside.
+            onBlur={(e) => !outside.current && !e.relatedTarget?.closest("button") && tell(wall)}
           >
             <DateTimeField
               label="New date (not saved yet)" value={wall} zone={zone} viewer={bz.viewer} warnings={!askNext && mode === "free" && past ? [PAST_DATE_HINT] : []}
-              min={askNext && zoneKnown ? wallIn(new Date(), zone) : undefined} startTime={had ? wallIn(new Date(had), zone).slice(11) : undefined} error={passed}
+              min={askNext && zoneKnown ? wallIn(new Date(), zone) : undefined} startTime={waiting ? "" : had ? wallIn(new Date(had), zone).slice(11) : undefined} error={passed} disabled={waiting}
               onChange={(to) => {
                 setWall(to);
                 if (!typing.current) tell(to);
@@ -405,10 +431,20 @@ export function approvalSummary(version: number, d: { scheduledFor?: string | nu
  * name that draft too, as if closing threw it away.
  */
 function DateDialog({ open, onOpenChange, trigger, title, description, ask = true, children }: { open: boolean; onOpenChange: (o: boolean) => void; trigger: ReactNode; title: string; description: ReactNode; ask?: boolean; children: ReactNode }) {
+  const last = useRef<HTMLElement | null>(null);
   return (
     <Dialog open={open} onOpenChange={(o) => (o || !ask ? onOpenChange(o) : guardedNavigate(() => onOpenChange(false)))}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onBlur={(e) => (last.current = e.target)}
+        onInteractOutside={(e) => {
+          // A popup over the window (toast) isn't a press outside it: the window stays, and so does the focus.
+          if (!(e.target as Element).closest("[data-toast]")) return;
+          e.preventDefault();
+          setTimeout(() => (!document.activeElement || document.activeElement === document.body) && last.current?.focus(), 50);
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

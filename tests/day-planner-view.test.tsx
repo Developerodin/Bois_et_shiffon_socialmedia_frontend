@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
 import { PreviewView } from "@/components/calendar/preview-view";
 import { setUnsaved } from "@/components/context/unsaved";
 import { FeaturesProvider } from "@/components/shell/features";
-import { clearToasts, currentToasts } from "@/components/ui/toast";
+import { clearToasts, currentToasts, Toaster } from "@/components/ui/toast";
 import { channelStates } from "@/lib/social-channels";
 
 const latest = { version: 1, packageHash: "h", body: { caption: "Oak", hashtags: [] }, byPerson: false, check: null, review: null };
@@ -360,6 +360,63 @@ describe("a day that is over", () => {
     fireEvent.click(save());
     await settle();
     expect(saved()).toEqual(["2026-12-15T18:30:00.000Z"]);
+  });
+  it("takes no date before the post is read, and shows no time as its own until then", async () => {
+    const usual = m.request.getMockImplementation()!;
+    let read: () => void = () => {};
+    m.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/content/late") && !init) await new Promise<void>((ok) => (read = ok));
+      return usual(url, init);
+    });
+    await newDate();
+    expect([field("Date").disabled, field(/^Time/).disabled, field(/^Time/).value]).toEqual([true, true, ""]);
+    expect(dialog().getByText("Loading the post’s date…")).toBeTruthy();
+    expect(dialog().getByRole("button", { name: "Cancel" })).toBe(document.activeElement);
+    await act(async () => read());
+    await settle();
+    expect([field("Date").disabled, field(/^Time/).disabled, field(/^Time/).value]).toEqual([false, false, "07:00"]);
+    expect(dialog().queryByText(/^Loading/)).toBeNull();
+    expect(document.activeElement).toBe(field("Date"));
+  });
+  it("calls a day before today a day that has passed", async () => {
+    clearToasts();
+    await newDate();
+    fireEvent.keyDown(field("Date"), { key: "4" });
+    fireEvent.change(field("Date"), { target: { value: "2026-12-14" } });
+    fireEvent.blur(field("Date"));
+    const said = "That day has passed. Pick a day from today on.";
+    expect(dialog().getByRole("alert").textContent).toBe(said);
+    expect(currentToasts().map((t) => t.title)).toEqual([said]);
+  });
+  it("pressing the popup leaves the window and its focus alone; pressing outside brings up no popup", async () => {
+    clearToasts();
+    render(<Toaster />);
+    await newDate();
+    const answer = vi.fn(() => false);
+    vi.stubGlobal("confirm", answer);
+    field("Date").focus();
+    fireEvent.change(field("Date"), { target: { value: "2026-12-15" } });
+    // As a browser does it: the press takes the focus to what was pressed, or to nothing, then clicks.
+    const press = async (el: Element) => {
+      fireEvent.pointerDown(el, { button: 0, pointerType: "mouse" });
+      (document.activeElement as HTMLElement).blur();
+      fireEvent.pointerUp(el, { button: 0, pointerType: "mouse" });
+      fireEvent.click(el);
+      await settle();
+    };
+    await press(document.querySelector("[data-toast] span")!);
+    expect(answer).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field("Date"));
+    await press(document.querySelector("[data-toast] button")!);
+    expect(currentToasts()).toEqual([]);
+    expect(answer).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field("Date"));
+    field(/^Time/).focus();
+    fireEvent.keyDown(field(/^Time/), { key: "8" });
+    fireEvent.change(field(/^Time/), { target: { value: "08:15" } });
+    await press(document.body);
+    expect(answer).toHaveBeenCalled();
+    expect(currentToasts()).toEqual([]);
   });
   it("checks the time again when it is saved", async () => {
     clearToasts();

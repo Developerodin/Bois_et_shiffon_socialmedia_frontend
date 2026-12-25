@@ -381,7 +381,7 @@ function PlanList({ base, day, zone, channel, perms, ideas, drafts, draftsCut, c
     const idea = (o: IdeaRow): Entry => ({ id: `idea-${o.id}`, kind: "idea", idea: o });
     const post = (kind: "draft" | "copy") => (p: ContentItem): Entry => ({ id: `${kind}-${p.id}`, kind, post: p });
     // Pages after the first go to the end, so Show more never moves what is on screen.
-    const [chosen, fresh] = [short, review].map((l) => byWindow(l?.items ?? [], day, zone).map(idea)) as [Entry[], Entry[]];
+    const chosen = byWindow(short?.items ?? [], day, zone).map(idea), fresh = byWindow(review?.items ?? [], day, zone).map(idea);
     const now = Date.now();
     const past = (p: ContentItem) => Date.parse(p.scheduledFor!) <= now;
     return [
