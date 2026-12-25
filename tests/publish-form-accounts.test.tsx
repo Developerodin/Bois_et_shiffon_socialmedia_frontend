@@ -79,6 +79,10 @@ describe("a post booked before", () => {
     expect(starts("INSTAGRAM_POST", "INSTAGRAM", { ...was("b"), plannedConnectionId: "a" })).toEqual(["b"]);
     expect(starts("LINKEDIN_POST", "LINKEDIN", was("b"))).toEqual(["b"]);
   });
+  it("a pin whose planned board both accounts list starts on it too, with that board", () => {
+    const indoor = [{ id: "1", name: "Indoor" }];
+    expect(starts("PINTEREST_PIN", "PINTEREST", { ...was("b"), plannedBoard: indoor[0], boards: { a: indoor, b: indoor } })).toEqual(["b"]);
+  });
   it("as without a booking when that account can't be used or isn't known, for a copy, and for a pin with a planned board", () => {
     expect(starts("INSTAGRAM_POST", "INSTAGRAM", was("gone"))).toEqual(["a"]);
     expect(starts("INSTAGRAM_POST", "INSTAGRAM", was())).toEqual(["a"]);

@@ -880,9 +880,9 @@ function PublishForm({ canConnect, waiting = false, shorten, base, data, photos 
   const sent = approving ? pin : { version, packageHash };
   const { requirements: req, accounts } = data;
   const planned = data.plannedBoard?.id ?? null;
-  // Booked before: the account it was booked on. A planned board and a copy keep their own.
-  const last = !planned && !data.copyFor && accounts.find((a) => a.id === data.attempts[0]?.connectionId)?.id;
-  const own = last || plannedAccount(accounts, data.plannedConnectionId, planned, data.boards, data.copyFor);
+  // Booked before: the account it was booked on counts as the planned one, so a pin still follows its board. A copy keeps its own.
+  const last = !data.copyFor && accounts.find((a) => a.id === data.attempts[0]?.connectionId)?.id;
+  const own = plannedAccount(accounts, last || data.plannedConnectionId, planned, data.boards, data.copyFor);
   const start = own === "" ? "" : defaultAccount(accounts, own, data.copyFor, req.provider);
   const [picked, setPicked] = useState(start);
   // A board planned while the form is open brings its account with it, once, as boardChoice does for the board.
