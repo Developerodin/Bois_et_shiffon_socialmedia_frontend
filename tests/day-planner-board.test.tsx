@@ -196,3 +196,57 @@ it.each(["not one of this brand's", "not read"])("a product %s is called unknown
   await settle();
   expect(within(screen.getByRole("dialog")).queryByRole("button", { name: /^Remove/ })).toBeNull();
 });
+
+it("a month's end at midnight keeps the day, and the text typed in a window there", async () => {
+  vi.setSystemTime(new Date("2026-12-31T22:30:00Z"));
+  await open("");
+  fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
+  await settle();
+  fireEvent.click(within(screen.getByRole("listbox", { name: "Days" })).getAllByRole("option")[30]!);
+  await settle();
+  fireEvent.click(planner().getByRole("button", { name: "Copy to another channel: Post out" }));
+  await settle();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Threads" }));
+  const text = () => within(screen.getByRole("dialog", { name: "Add Threads" })).getAllByRole("textbox")[0] as HTMLTextAreaElement;
+  fireEvent.change(text(), { target: { value: "My own words" } });
+  vi.setSystemTime(new Date("2026-12-31T23:59:30Z"));
+  await act(async () => void (await vi.advanceTimersByTimeAsync(90_000)));
+  expect(text().value).toBe("My own words");
+  expect(new URLSearchParams(window.location.search).get("day")).toBe("2026-12-31");
+});
+
+it("Explore ideas filters on the calendar's channel and product for that visit only, and says so", async () => {
+  const usual = m.request.getMockImplementation()!;
+  m.request.mockImplementation(async (u: string) => {
+    if (/content\?product=/.test(u)) return { items: [], filterProducts: [{ id: "p1", name: "Oak table", imageUrl: null, sku: null }] };
+    if (u.includes("/opportunities") && u.includes("status=review")) return { opportunities: [], total: 0, nextCursor: null, counts: {} };
+    return usual(u);
+  });
+  const base = `/api/v1/workspaces/w/brands/b${brand + 1}`;
+  const { readIdeasFilter, writeIdeasFilter } = await import("@/lib/ideas-filter");
+  const own = { status: "all" as const, platforms: ["pinterest"] };
+  writeIdeasFilter(base, own);
+  await open("?day=2026-12-17&cf_product=p1&cf_channel=X_POST");
+  fireEvent.click(planner().getByRole("button", { name: "Explore shortlisted ideas" }));
+  await settle();
+  const panel = () => within(document.getElementById("ideas-panel")!);
+  const chips = () => within(panel().getByRole("list", { name: "Active filters" })).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
+  expect(chips()).toEqual(["Remove X filter", "Remove Oak table filter", "Clear all"]);
+  expect(m.request.mock.calls.some((c) => /status=shortlisted&platforms=x.*product=p1/.test(String(c[0])))).toBe(true);
+  // No match says the filters are why, and undoes the product too.
+  fireEvent.click(panel().getByRole("radio", { name: "To decide" }));
+  await settle();
+  expect(panel().getAllByText("No ideas match these filters.").length).toBeGreaterThan(0);
+  fireEvent.click(panel().getByRole("button", { name: "Remove Oak table filter" }));
+  await settle();
+  expect(chips()).toEqual(["Remove X filter", "Clear all"]);
+  expect(readIdeasFilter(base)).toEqual(own);
+  // Pressed again with the panel open: the calendar's filters again.
+  fireEvent.click(document.querySelector("[data-day-planner]")!.querySelectorAll("button")[[...document.querySelectorAll("[data-day-planner] button")].findIndex((b) => /Explore/.test(b.textContent!))]!);
+  await settle();
+  expect(chips()).toContain("Remove Oak table filter");
+  fireEvent.click(panel().getAllByRole("button", { name: "Clear all" })[0]!);
+  await settle();
+  expect(panel().queryByRole("list", { name: "Active filters" })).toBeNull();
+  expect(readIdeasFilter(base)).toEqual(own);
+});

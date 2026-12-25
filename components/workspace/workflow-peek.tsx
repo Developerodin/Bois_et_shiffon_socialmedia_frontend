@@ -10,6 +10,7 @@ import type { PeekItem } from "@/components/workspace/use-peek";
 import { NotForRole } from "@/components/workspace/workspace";
 import { AgentDrawer } from "@/components/agents/drawer/agent-drawer";
 import { LoadFailed } from "@/components/ui/load-failed";
+import type { IdeasVisit } from "@/lib/ideas-filter";
 import { peekCrumb, peekKey, peekTitle, workflowPeekFromSearch, type WorkflowPeekView } from "@/lib/workspace-view";
 
 /**
@@ -62,6 +63,8 @@ export function WorkflowPeekBody({
   onOpenPosts,
   agentsFailed = false,
   day,
+  visit,
+  onVisit,
 }: {
   view: WorkflowPeekView;
   live: boolean;
@@ -78,11 +81,14 @@ export function WorkflowPeekBody({
   agentsFailed?: boolean;
   /** The calendar day Plan post starts on in the Ideas panel. */
   day?: string;
+  /** The Ideas panel's filter for this visit, and its changes; without it the person's own. */
+  visit?: IdeasVisit;
+  onVisit?: (next: IdeasVisit) => void;
 }) {
   const canRun = perms.includes("agents.run");
   // A fresh read after a run reaches the polled list through the shared request.
   const refreshAgents = useCallback(() => void fetchAgents(workspaceId, brandId, true).catch(() => {}), [workspaceId, brandId]);
-  if (view.kind === "panel") return <IdeasPanel base={base} perms={perms} onRunScout={onRunScout} onOpenPosts={onOpenPosts} onOpenPost={onOpenPost} day={day} />;
+  if (view.kind === "panel") return <IdeasPanel base={base} perms={perms} onRunScout={onRunScout} onOpenPosts={onOpenPosts} onOpenPost={onOpenPost} day={day} visit={visit} onVisit={onVisit} />;
   if (!perms.includes("agents.read")) return <NotForRole what="the agents" />;
   const agent = agents?.find((a) => a.key === view.key);
   if (!agent) {

@@ -27,6 +27,8 @@ export type IdeasFilter = {
   signal?: IdeaSignalFilter;
   kind?: IdeaHistoryKind;
 };
+/** The Ideas panel opened from a day of the calendar: its filter for that visit, never kept (CalendarBoard holds it), with its product's name. */
+export type IdeasVisit = { filter: IdeasFilter; productName?: string };
 /** A new idea Scout recommends, still to be decided on (Today's count and the decisions box). */
 export const isNewRecommended = (o: { status: string; decision: string }): boolean => o.status === "NEW" && o.decision === "RECOMMEND";
 export const DEFAULT_IDEAS_FILTER: IdeasFilter = { status: "open", platforms: [] };

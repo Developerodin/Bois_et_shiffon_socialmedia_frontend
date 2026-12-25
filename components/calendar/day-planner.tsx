@@ -27,7 +27,7 @@ import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/
 import { itemCount, newPostTime, shortTime } from "@/lib/calendar-month";
 import { NO_DATE, PREVIEW_DAY } from "@/lib/calendar-preview";
 import { asideText, channelPlans, comingPosts, coversDay, draftsToDate, goneBy, isMissed, openCut, plannedPosts, platformsOf, postsToCopy, undatedCut } from "@/lib/day-planner";
-import { writeIdeasFilter, type IdeasFilter } from "@/lib/ideas-filter";
+import { cleanIdeasFilter, type IdeasFilter, type IdeasVisit } from "@/lib/ideas-filter";
 import { PLATFORM_LABEL } from "@/lib/platform-filter";
 import { postCardDetails, productLabel } from "@/lib/post-card";
 import { badgeStatus, CHANNEL_LABEL, channelIcon, channelText } from "@/lib/post-labels";
@@ -50,7 +50,8 @@ export type PlannerActions = {
   /** `channel`: one channel's Plan, instead of the calendar's own filter. */
   onNewPost?: (day: string, channel?: string) => void;
   onAgents?: (day: string, channel?: string) => void;
-  onOpenIdeas?: () => void;
+  /** Scout's ideas, filtered as the calendar is for that visit. */
+  onOpenIdeas?: (visit: IdeasVisit) => void;
   /** Reads the connections again. */
   onRetryConns?: () => void;
 };
@@ -211,11 +212,11 @@ function Workspace({ base, day, today, zones, channel, items, cutFrom, aside, li
   const titleId = useId();
   const shortlisted = ideas && left(ideas.short);
   const toReview = ideas && left(ideas.review);
-  const explore = () => {
-    // The panel opens on what the button names; its own filter is the person's to change there.
-    if (ideas) writeIdeasFilter(base, { status: shortlisted ? "shortlisted" : "open", platforms: channel ? platformsOf(channel) : [] }, "panel");
-    onOpenIdeas?.();
-  };
+  // The panel opens on what the button names, for this visit: the person's own filter there stays as it was.
+  const explore = () => onOpenIdeas?.({
+    filter: { ...cleanIdeasFilter({ status: shortlisted ? "shortlisted" : "open", platforms: channel ? platformsOf(channel) : [] }, "panel"), ...(product ? { product: product.id } : {}) },
+    productName: product && (product.unnamed ? "Chosen product" : productName(product.title)),
+  });
   const connected = channels?.filter((c) => c.kind === "connected").length;
   const facts: ReactNode[] = [
     ...(after ? [] : [<span key="day" role="status" className="font-medium text-foreground">{landed.length ? `${itemCount(landed.length)} scheduled` : unsure ? "Not all posts of this month are loaded" : over ? "No posts on this day" : `No ${channel ? `${channelName(channel)} ` : ""}posts scheduled`}</span>]),

@@ -219,8 +219,9 @@ export function PlatformFilter({
 /**
  * The chosen platforms as chips, each with its own remove button, then Clear all. After a remove, focus goes to the
  * next chip (else the one before); after the last one or Clear all, to `fallback` (the filter's trigger, say).
+ * `extra`: one more chip after them, for a filter that isn't a platform; Clear all is then the caller's, for both.
  */
-export function PlatformChips({ selected, onChange, fallback, className }: { selected: readonly string[]; onChange: (next: string[]) => void; fallback: () => HTMLElement | null; className?: string }) {
+export function PlatformChips({ selected, onChange, extra, fallback, className }: { extra?: { label: string; onRemove: () => void; onClearAll: () => void }; selected: readonly string[]; onChange: (next: string[]) => void; fallback: () => HTMLElement | null; className?: string }) {
   const chips = useRef<(HTMLButtonElement | null)[]>([]);
   const [focusAt, setFocusAt] = useState<number | null>(null);
   useEffect(() => {
@@ -228,28 +229,31 @@ export function PlatformChips({ selected, onChange, fallback, className }: { sel
     (focusAt >= 0 ? chips.current[focusAt] : fallback())?.focus();
     setFocusAt(null);
   }, [focusAt, fallback]);
-  if (!selected.length) return null;
+  const count = selected.length + (extra ? 1 : 0);
+  if (!count) return null;
+  const chip = (i: number, key: string, label: string, onRemove: () => void) => (
+    <li key={key}>
+      <button
+        ref={(el) => void (chips.current[i] = el)}
+        type="button"
+        aria-label={`Remove ${label} filter`}
+        onClick={() => {
+          onRemove();
+          setFocusAt(focusAfterRemove(i, count));
+        }}
+        className="inline-flex h-7 max-w-full items-center gap-1 rounded-control border border-control bg-card pl-2.5 pr-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11"
+      >
+        <span className="min-w-0 truncate">{label}</span>
+        <X aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      </button>
+    </li>
+  );
   return (
     <ul aria-label="Active filters" className={cn("flex flex-wrap items-center gap-1.5", className)}>
-      {selected.map((v, i) => (
-        <li key={v}>
-          <button
-            ref={(el) => void (chips.current[i] = el)}
-            type="button"
-            aria-label={`Remove ${platformLabel(v)} filter`}
-            onClick={() => {
-              onChange(selected.filter((s) => s !== v));
-              setFocusAt(focusAfterRemove(i, selected.length));
-            }}
-            className="inline-flex h-7 items-center gap-1 rounded-control border border-control bg-card pl-2.5 pr-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11"
-          >
-            {platformLabel(v)}
-            <X aria-hidden className="size-3.5 text-muted-foreground" />
-          </button>
-        </li>
-      ))}
+      {selected.map((v, i) => chip(i, v, platformLabel(v), () => onChange(selected.filter((s) => s !== v))))}
+      {extra && chip(selected.length, "extra", extra.label, extra.onRemove)}
       <li>
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => (onChange([]), setFocusAt(-1))}>
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => (extra ? extra.onClearAll() : onChange([]), setFocusAt(-1))}>
           Clear all
         </Button>
       </li>
