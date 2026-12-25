@@ -4,9 +4,8 @@ import { memo, useEffect } from "react";
 import Link from "next/link";
 import type { ReelDetail } from "@/shared";
 import { connectionsUrl, type Connection } from "@/components/settings/api";
-import { ReleasePanel } from "@/components/workspace/release-panel";
+import { ConnectionsLink, ReleasePanel } from "@/components/workspace/release-panel";
 import { JOB_INTERVALS, fetchShared, useJob } from "@/components/workspace/use-job";
-import { CONNECTIONS_PAGE } from "@/lib/social-channels";
 import { brandUrl } from "./api";
 import { awaitingChecks, instagramState, reelHref, sendBlock } from "./reel";
 
@@ -69,7 +68,7 @@ export const PublishStep = memo(function PublishStep({ workspaceId, brandId, det
       ) : null}
       {ig?.state === "expired" ? (
         <p className="text-sm">
-          Instagram needs reconnecting. <Link href={CONNECTIONS_PAGE} className={LINK}>Reconnect</Link>
+          Instagram needs reconnecting. <ConnectionsLink can={perms.includes("integrations.manage")}>Reconnect</ConnectionsLink>
         </p>
       ) : null}
       <ReleasePanel

@@ -838,7 +838,7 @@ function BoardsAgain({ onReload, children }: { onReload: () => Promise<void>; ch
 }
 
 /** The way to Connections, for people who can connect an account; others read who can. */
-function ConnectionsLink({ can, children }: { can: boolean; children: ReactNode }) {
+export function ConnectionsLink({ can, children }: { can: boolean; children: ReactNode }) {
   return can
     ? <Link href={CONNECTIONS_PAGE} className="w-fit font-medium underline underline-offset-2">{children}</Link>
     : <span className="text-muted-foreground">{NEEDS_CONNECTOR}</span>;
