@@ -69,6 +69,7 @@ import { TONE_CLASS, toneOf } from "@/lib/status";
 import { channelSlug, CONNECTIONS_READ, IDEA_ACTION_TARGET, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaActionKey, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
 import { activeFilterCount, filterItems, filterToSearch, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
+import type { CalendarProduct } from "@/components/calendar/day-planner";
 import { PostTimeline } from "@/components/workflow/post-timeline";
 import { preloadCurrentWorkflow } from "@/components/workflow/api";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime, zoneMonth } from "@/lib/calendar-month";
@@ -652,7 +653,13 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const [known, setKnown] = useState<ReadonlyMap<string, PickedProduct>>(new Map());
   const [productOpen, setProductOpen] = useState(false);
   const serverNamed = new Map((byProduct.data?.filterProducts ?? []).map((p) => [p.id, { id: p.id, title: p.name, imageUrl: p.imageUrl, sku: p.sku }]));
-  const pickedProducts: PickedProduct[] = (filter.product ?? []).map((id) => known.get(id) ?? serverNamed.get(id) ?? { id, title: "A product", imageUrl: null, sku: null });
+  // One without a name keeps its id, so the filter and what is made for it stay right: still being read, or never to come (deleted, another brand's, a failed read).
+  const reading = !!productQuery && view !== "track" && !byProduct.data && !byProduct.failed;
+  const pickedProducts: CalendarProduct[] = (filter.product ?? []).map((id) => known.get(id) ?? serverNamed.get(id) ?? { id, title: reading ? "Loading product…" : "Unknown product", imageUrl: null, sku: null, unnamed: true });
+  // One product goes along into the windows opened here; with several, none is chosen for the person.
+  const productPreset = pickedProducts.length === 1 ? pickedProducts[0] : undefined;
+  // New post links it, so it gets one the server knows.
+  const newPostProduct = productPreset?.unnamed ? undefined : productPreset;
   // The posts of the month last shown in Month, so its channels and campaigns can be filtered on too.
   const [monthItems, setMonthItems] = useState<ContentItem[]>([]);
   // The grid start those posts were read for, so a channel's counts never show one month's posts under another's name.
@@ -751,7 +758,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const [composing, setComposing] = useState(false);
   const facebookReels = useFacebookReels(base, view === "track" ? composing : undefined);
   // A channel's calendar offers that channel's posts in New post, starting on it.
-  const newPostButton = (labelClassName?: string) => <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} onOpenChange={setComposing} filter={filter.channel} labelClassName={labelClassName} reelsOn={reelsOn} facebookReels={facebookReels} />;
+  const newPostButton = (labelClassName?: string) => <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} onOpenChange={setComposing} filter={filter.channel} product={newPostProduct} labelClassName={labelClassName} reelsOn={reelsOn} facebookReels={facebookReels} />;
   const newPost = newPostButton();
   // The posts chain (Planner → Brief writer → Creator → Quality) for this calendar's channel, or every channel, and its
   // campaign filter when the campaigns list names it (one archived or long over plans nothing, so it isn't sent). Keyed
@@ -881,9 +888,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   );
   // Clearing the filters keeps the channel: its pills sit apart from them and it isn't in their count.
   const clearFilters = () => onFilter(filter.channel ? { channel: filter.channel } : {});
-  // One product goes along into the agents' window from a day; with several, none is chosen for the person.
-  const productPreset = pickedProducts.length === 1 ? pickedProducts[0] : undefined;
-  const productText = !pickedProducts.length ? "Any product" : pickedProducts.length === 1 ? `Product: ${productName(pickedProducts[0].title)}` : `${pickedProducts.length} products`;
+  const productText = !pickedProducts.length ? "Any product" : productPreset ? (productPreset.unnamed ? productPreset.title : `Product: ${productName(productPreset.title)}`) : `${pickedProducts.length} products`;
   // The products' picker in a dialog of its own: opened from the Filters popover too, which closes on a press outside it.
   const productDialog = (
     <Dialog open={productOpen} onOpenChange={setProductOpen}>
@@ -895,7 +900,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
           max={MAX_FILTER_PRODUCTS}
           fullNote="the most the calendar filters by"
           onChange={(next) => {
-            setKnown((m) => new Map([...m, ...next.map((p) => [p.id, p] as const)]));
+            setKnown((m) => new Map([...m, ...next.filter((p) => !("unnamed" in p)).map((p) => [p.id, p] as const)]));
             set({ product: next.map((p) => p.id) });
           }}
         />
@@ -1018,7 +1023,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const dayDialogs = (
     <>
       <PlanWithAgents base={base} perms={perms} filter={dayAgents?.channel ?? filter.channel} conns={connections} campaign={campaignPreset} product={productPreset} date={dayAgents?.day} open={!!dayAgents} onOpenChange={(o) => { if (o) return; setDayAgents(null); dayFocus.current?.(); }} />
-      <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => { if (o) return; setDayNewPost(null); dayFocus.current?.(); }} at={dayNewPost?.at ?? undefined} atZone={zone} filter={dayNewPost?.channel ?? filter.channel} reelsOn={reelsOn} facebookReels={facebookReels} />
+      <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => { if (o) return; setDayNewPost(null); dayFocus.current?.(); }} at={dayNewPost?.at ?? undefined} atZone={zone} filter={dayNewPost?.channel ?? filter.channel} product={newPostProduct} reelsOn={reelsOn} facebookReels={facebookReels} />
     </>
   );
   if (view === "month") {

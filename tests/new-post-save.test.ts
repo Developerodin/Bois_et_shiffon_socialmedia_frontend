@@ -75,6 +75,14 @@ describe("saveChannels", () => {
   };
   const lost = new ApiError(0, "Can't reach the server");
 
+  it("the chosen product goes with the first post only, and taking it off after a lost answer counts as a change", async () => {
+    const r = await run(ok, { productId: "p1" });
+    expect(r.sent.map((s) => s.body.productId)).toEqual(["p1", undefined, undefined]);
+    const failed = await run(fail("FACEBOOK_POST", lost), { ticks: ["facebook"], productId: "p1" });
+    expect((await run(ok, { ticks: ["facebook"], unsure: { ...failed.unsure } })).saved.facebook?.differs).toBe(true);
+    expect((await run(ok, { ticks: ["facebook"], productId: "p1", unsure: { ...failed.unsure } })).saved.facebook?.differs).toBe(false);
+  });
+
   it("the date, the group and the channel's own request id go with the first post only", async () => {
     const r = await run(ok, { scheduledFor: "2026-12-20T09:00:00.000Z" });
     expect(r.sent[0]).toEqual({ id: null, body: { channel: "FACEBOOK_POST", text: "Oak.", photoKeys: [], scheduledFor: "2026-12-20T09:00:00.000Z", requestId: ids.request.facebook, group: ids.group } });

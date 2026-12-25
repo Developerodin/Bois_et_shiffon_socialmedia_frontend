@@ -161,3 +161,38 @@ it.each(["still being read", "failed"])("with a product filter whose own list is
   expect(planner().getByRole("button", { name: "Set date: Post mine" })).toBeTruthy();
   expect(planner().queryByRole("button", { name: "Set date: Post other" })).toBeNull();
 });
+
+it("the filter's product has no made-up name: it waits for its own, and New post then links to it", async () => {
+  const usual = m.request.getMockImplementation()!;
+  let answer: (v: object) => void = () => {};
+  m.request.mockImplementation(async (u: string) => (/content\?product=/.test(u) ? new Promise((ok) => (answer = ok)) : usual(u)));
+  await open("?day=2026-12-17&cf_product=p1");
+  expect(screen.queryByText(/A product/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+  expect(screen.getByText("Loading product…")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+  expect(planner().getByText(/Showing one product only/)).toBeTruthy();
+  fireEvent.click(planner().getByRole("button", { name: "Create a post" }));
+  await settle();
+  fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Channel"), { target: { value: "WRITTEN" } });
+  await act(async () => answer({ items: [], filterProducts: [{ id: "p1", name: "Oak table", imageUrl: null, sku: null }] }));
+  await settle();
+  expect((within(screen.getByRole("dialog")).getByLabelText("Channel") as HTMLSelectElement).value).toBe("WRITTEN");
+  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove Oak table" })).toBeTruthy();
+});
+
+it.each(["not one of this brand's", "not read"])("a product %s is called unknown, and New post isn't given it", async (how) => {
+  const usual = m.request.getMockImplementation()!;
+  m.request.mockImplementation(async (u: string) => {
+    if (!/content\?product=/.test(u)) return usual(u);
+    if (how === "not read") throw new Error("down");
+    return { items: [], filterProducts: [] };
+  });
+  await open("?day=2026-12-17&cf_product=p9");
+  fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+  expect(screen.getByText("Unknown product")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+  fireEvent.click(planner().getByRole("button", { name: "Create a post" }));
+  await settle();
+  expect(within(screen.getByRole("dialog")).queryByRole("button", { name: /^Remove/ })).toBeNull();
+});

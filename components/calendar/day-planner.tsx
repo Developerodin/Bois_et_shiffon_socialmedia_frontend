@@ -37,6 +37,8 @@ import { agentsOfferedOn, agentsPlan } from "@/lib/workflow";
 import { formatter, shortDay, zoneDay, type Zones } from "@/lib/zoned-time";
 import { ideaPlannable, POST_TICKS, postDateRefusal, postGroup, productName, safeHttpUrl, tickOfChannel, type IdeaRowView } from "@/shared";
 
+/** `unnamed`: its name isn't known (yet), and the title says so instead. */
+export type CalendarProduct = PickedProduct & { unnamed?: true };
 /** What the calendar gives the planner beside the posts; an action it leaves out (no permission) isn't offered. */
 export type PlannerActions = {
   perms: readonly string[];
@@ -44,7 +46,7 @@ export type PlannerActions = {
   /** Each of the calendar's channel pills as it stands (channelStates); null while that isn't known, or isn't this person's to see. */
   channels?: readonly ChannelState[] | null;
   /** The calendar's product filter, when it is one product. */
-  product?: PickedProduct;
+  product?: CalendarProduct;
   /** `channel`: one channel's Plan, instead of the calendar's own filter. */
   onNewPost?: (day: string, channel?: string) => void;
   onAgents?: (day: string, channel?: string) => void;
@@ -125,10 +127,11 @@ export function DayPlanner(props: Props) {
 /** The two lists of ideas, read only while they show: the shortlisted ones, and those to decide on as Scout's panel orders them. */
 function WithIdeas(props: Props) {
   const { base, channel, actions: { perms, product } } = props;
+  const productId = product?.id;
   const [short, review] = useMemo<IdeasFilter[]>(() => {
-    const on = { platforms: channel ? platformsOf(channel) : [], ...(product ? { product: product.id } : {}) };
+    const on = { platforms: channel ? platformsOf(channel) : [], ...(productId ? { product: productId } : {}) };
     return [{ status: "shortlisted", ...on }, { status: "review", sort: "fit", ...on }];
-  }, [channel, product]);
+  }, [channel, productId]);
   const watch = perms.includes("agents.read");
   const ideas = { short: useIdeasPages<IdeaRow>(base, short!, watch, JOB_INTERVALS.agentWatch), review: useIdeasPages<IdeaRow>(base, review!, watch, JOB_INTERVALS.agentWatch) };
   return <Workspace {...props} ideas={ideas} />;
@@ -156,7 +159,7 @@ function Workspace({ base, day, today, zones, channel, items, cutFrom, aside, li
   // Whether the day is over changes only while no window is open: neither the hour nor the window itself takes one away.
   const [over, setOver] = useState(late);
   if (!holding && over !== late) setOver(late);
-  const on = [channel && channelName(channel), product && productName(product.title)].filter(Boolean).join(", ");
+  const on = [channel && channelName(channel), product && (product.unnamed ? "one product" : productName(product.title))].filter(Boolean).join(", ");
   const dayPosts = (of?: string) => plannedPosts(items, of).filter((p) => zoneDay(new Date(p.scheduledFor!), zone) === day);
   const landed = dayPosts(channel);
   const elsewhere = channel ? dayPosts().length - landed.length : 0;
