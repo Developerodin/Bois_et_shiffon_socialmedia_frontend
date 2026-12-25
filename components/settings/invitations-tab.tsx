@@ -208,6 +208,7 @@ export function InvitationsTab({ workspaceId, can, roles }: Props) {
       </LoadedSection>
       {inviting ? (
         <InviteDialog
+          addsToProjects={can.has("project.members.manage")}
           workspaceId={workspaceId}
           roles={givableRoles(roles, can)}
           onClose={() => {
@@ -286,11 +287,14 @@ export function InvitationsTab({ workspaceId, can, roles }: Props) {
 }
 
 function InviteDialog({
+  addsToProjects,
   workspaceId,
   roles,
   onClose,
   onInvited,
 }: {
+  /** They can add people to projects themselves. */
+  addsToProjects: boolean;
   workspaceId: string;
   roles: Role[];
   onClose: () => void;
@@ -342,7 +346,7 @@ function InviteDialog({
         {result ? (
           <div className="flex flex-col gap-4">
             <InviteLink url={result.url} />
-            {seesNoProject && <p className="text-sm">Next step: once they’ve joined, add them to a project under Project access.</p>}
+            {seesNoProject && <p className="text-sm">Next step: once they’ve joined, {addsToProjects ? "add them to a project under Project access." : "someone who manages Project access adds them to a project."}</p>}
             <DialogFooter>
               <Button onClick={onClose}>Done</Button>
             </DialogFooter>
@@ -377,7 +381,7 @@ function InviteDialog({
                   </select>
                 </label>
                 {seesNoProject && (
-                  <p id={hintId} className="text-xs text-muted-foreground">People with this role don’t see any project until you add them to one. After they join, do that under Project access.</p>
+                  <p id={hintId} className="text-xs text-muted-foreground">People with this role don’t see any project until {addsToProjects ? "you add them to one. After they join, do that under Project access." : "someone adds them to one."}</p>
                 )}
               </div>
             )}
