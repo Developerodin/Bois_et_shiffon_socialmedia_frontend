@@ -870,3 +870,38 @@ it("the day list, as a column, is told where it starts in the window, so it ends
   resized.forEach((f) => f());
   expect(days().style.getPropertyValue("--list-top")).toBe("246px");
 });
+
+describe("the lists beside the page", () => {
+  /** Calls the observers of `el`, as a change of its size does. */
+  const watched: { el: Element; tell: () => void }[] = [];
+  const grew = (el: Element) => watched.filter((w) => w.el === el).forEach((w) => w.tell());
+  const box = (el: Element, r: Partial<DOMRect>) => vi.spyOn(el, "getBoundingClientRect").mockReturnValue(r as DOMRect);
+  beforeEach(() => {
+    watched.length = 0;
+    vi.stubGlobal("ResizeObserver", class { constructor(private f: () => void) {} observe(el: Element) { watched.push({ el, tell: this.f }); } unobserve() {} disconnect() {} });
+  });
+
+  it("the day list stays where it was scrolled to when the page beside it changes height", async () => {
+    render(<main>{view()}</main>);
+    await settle();
+    await pick(3);
+    box(days(), { top: 0, bottom: 100, left: 0, right: 100, height: 100, width: 100 });
+    box(within(days()).getAllByRole("option")[2]!, { top: -300, bottom: -268, height: 32, left: 0, right: 100, width: 100 });
+    days().scrollTop = 300;
+    grew(document.querySelector("[data-preview-view]")!.parentElement!);
+    expect(days().scrollTop).toBe(300);
+    grew(days());
+    expect(days().scrollTop).not.toBe(300);
+  });
+
+  it("the list of a day's posts is told where it starts too", async () => {
+    render(<main>{view({ link: { day: "2026-12-16", show: "a", own: false } })}</main>);
+    await settle();
+    const posts = screen.getByRole("listbox", { name: /^Posts on/ });
+    posts.parentElement!.style.position = "sticky";
+    box(screen.getByRole("region", { name: "Post preview" }), { top: 190 });
+    posts.closest("main")!.scrollTop = 100;
+    grew(document.querySelector("[data-preview-view]")!.parentElement!);
+    expect(posts.style.getPropertyValue("--list-top")).toBe("290px");
+  });
+});

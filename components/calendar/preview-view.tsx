@@ -426,7 +426,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
                 onPick={pickPost}
                 options={ids.map((id) => ({ id }))}
                 visible={queueOpen}
-                className={cn("flex max-h-80 flex-col gap-1 overflow-y-auto @min-[800px]/cal:max-h-[calc(100dvh-7rem)]", !queueOpen && "@max-[799px]/cal:hidden")}
+                fit
+                className={cn("flex max-h-80 flex-col gap-1 overflow-y-auto @min-[800px]/cal:max-h-[max(14rem,calc(100dvh-var(--list-top,6rem)-1rem))]", !queueOpen && "@max-[799px]/cal:hidden")}
                 optionClassName="flex items-start gap-2.5 px-2 py-2"
                 render={(_id, n) => <QueueRow item={now.queue[n]} n={n + 1} zones={zones} />}
               />
@@ -493,7 +494,7 @@ function PickList({ id, label, value, options, onPick, render, sideways = false,
   onPick: (id: string) => void;
   render: (id: string, n: number) => ReactNode;
   sideways?: boolean;
-  /** As a sticky column: sets --list-top, where it starts in the window with the page at its top, for a height that ends in it. */
+  /** As a sticky column, or in a sticky box: sets --list-top, where it starts in the window with the page at its top, for a height that ends in it. */
   fit?: boolean;
   /** Changes when the list is unfolded, to bring the picked option into view then. */
   visible?: boolean;
@@ -502,30 +503,39 @@ function PickList({ id, label, value, options, onPick, render, sideways = false,
 }) {
   const own = useId();
   const list = useRef<HTMLUListElement>(null);
+  const place = useCallback(() => {
+    const el = list.current, box = el?.parentElement;
+    if (!fit || !el || !box) return;
+    const sticky = (e: Element) => getComputedStyle(e).position === "sticky";
+    // Where it starts when nothing is scrolled: the grid's own top, or for a list in a sticky box, that of the post beside it.
+    const top = sticky(el) ? box.getBoundingClientRect().top + (parseFloat(getComputedStyle(box).paddingTop) || 0) : sticky(box) ? box.nextElementSibling?.getBoundingClientRect().top : undefined;
+    if (top !== undefined) el.style.setProperty("--list-top", `${Math.round(top + (el.closest("main")?.scrollTop ?? 0))}px`);
+  }, [fit]);
   const reveal = useCallback(() => {
     const el = list.current;
-    const grid = fit ? el?.parentElement : null;
-    if (el && grid && getComputedStyle(el).position === "sticky") {
-      const top = grid.getBoundingClientRect().top + (el.closest("main")?.scrollTop ?? 0) + (parseFloat(getComputedStyle(grid).paddingTop) || 0);
-      el.style.setProperty("--list-top", `${Math.round(top)}px`);
-    }
     const picked = el?.querySelector("[aria-selected=true]");
     if (!el || !picked) return;
     const box = el.getBoundingClientRect(), o = picked.getBoundingClientRect();
     if (o.top < box.top || o.bottom > box.bottom) el.scrollTop += o.top + o.height / 2 - (box.top + box.height / 2);
     if (o.left < box.left || o.right > box.right) el.scrollLeft += o.left + o.width / 2 - (box.left + box.width / 2);
-  }, [fit]);
-  useEffect(reveal, [reveal, value, visible]);
-  // Also when the room changes (the chat closes): a strip that turns into a column starts at its top. With `fit`, also
-  // when what is above changes height (a notice, the channel's header), which the box around both shows.
+  }, []);
+  useEffect(() => {
+    place();
+    reveal();
+  }, [place, reveal, value, visible]);
+  // Also when the room changes (the chat closes): a strip that turns into a column starts at its top. What is above or
+  // beside it (a notice, a preview that loads) only moves where it starts: that alone never scrolls the list.
   useEffect(() => {
     if (!list.current || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(reveal);
+    const ro = new ResizeObserver(reveal), around = new ResizeObserver(place);
     ro.observe(list.current);
-    const around = fit && list.current.parentElement?.parentElement;
-    if (around) ro.observe(around);
-    return () => ro.disconnect();
-  }, [reveal, fit]);
+    const page = list.current.closest("[data-preview-view]")?.parentElement;
+    if (page) around.observe(page);
+    return () => {
+      ro.disconnect();
+      around.disconnect();
+    };
+  }, [reveal, place]);
   const onKeyDown = (e: KeyboardEvent) => {
     const on = options.map((o) => o.id);
     const at = value === null ? -1 : on.indexOf(value);
