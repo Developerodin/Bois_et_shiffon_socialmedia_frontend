@@ -65,6 +65,28 @@ describe("a post planned for an account that is broken or gone", () => {
   });
 });
 
+describe("a post booked before", () => {
+  const was = (connectionId?: string) => ({ attempts: [{ id: "t2", status: "CANCELLED", provider: "INSTAGRAM", account: "Elm", runAt: "2027-01-03T09:00:00.000Z", publishedAt: null, externalUrl: null, error: null, by: "Pam", ...(connectionId ? { connectionId } : {}) }] });
+  const starts = (channel: string, provider: string, over: object) => {
+    m.data = release(provider, over);
+    render(panel(channel));
+    const at = checked();
+    cleanup();
+    return at;
+  };
+  it("starts on the account of its last booking, also when it was planned for another", () => {
+    expect(starts("INSTAGRAM_POST", "INSTAGRAM", was("b"))).toEqual(["b"]);
+    expect(starts("INSTAGRAM_POST", "INSTAGRAM", { ...was("b"), plannedConnectionId: "a" })).toEqual(["b"]);
+    expect(starts("LINKEDIN_POST", "LINKEDIN", was("b"))).toEqual(["b"]);
+  });
+  it("as without a booking when that account can't be used or isn't known, for a copy, and for a pin with a planned board", () => {
+    expect(starts("INSTAGRAM_POST", "INSTAGRAM", was("gone"))).toEqual(["a"]);
+    expect(starts("INSTAGRAM_POST", "INSTAGRAM", was())).toEqual(["a"]);
+    expect(starts("INSTAGRAM_POST", "INSTAGRAM", { ...was("b"), plannedConnectionId: "a", copyFor: { account: "Oak", draftOnly: false, ready: true } })).toEqual(["a"]);
+    expect(starts("PINTEREST_PIN", "PINTEREST", { ...was("b"), plannedBoard: { id: "1", name: "Indoor" }, boards: { a: [{ id: "1", name: "Indoor" }], b: [] } })).toEqual(["a"]);
+  });
+});
+
 describe("a pin's boards that couldn't be read", () => {
   it("Load again reads them, and the keyboard goes on at the board", async () => {
     m.data = release("PINTEREST", { accounts: [A], boards: { a: null } });
