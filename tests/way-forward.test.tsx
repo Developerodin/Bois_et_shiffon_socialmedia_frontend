@@ -88,10 +88,10 @@ describe("inviting somebody who won't see a project", () => {
   const role = (slug: string, name: string, permissions: string[]): Role => ({ id: slug, slug, name, description: null, isSystem: false, scope: "WORKSPACE", permissions, memberCount: 0 });
   const HINT = "People with this role don’t see any project until you add them to one. After they join, do that under Project access.";
   const NEXT = "Next step: once they’ve joined, add them to a project under Project access.";
-  const invite = async (slug: string) => {
+  const invite = async (slug: string, adds = true) => {
     vi.spyOn(settingsApi, "invitations").mockResolvedValue({ invitations: [], page: 1, pageSize: 50, total: 0, counts: { ALL: 0, PENDING: 0, ACCEPTED: 0, EXPIRED: 0, REVOKED: 0, REPLACED: 0 } });
     vi.spyOn(settingsApi, "invite").mockResolvedValue({ inviteUrl: "https://x.test/invite/t", emailDelivery: "sent" } as never);
-    const keys = ["workspace.members.manage", "brand.read"];
+    const keys = ["workspace.members.manage", "brand.read", ...(adds ? ["project.members.manage"] : [])];
     render(<InvitationsTab workspaceId="w" can={new Set(keys) as never} roles={[role("member", "Member", []), role("viewer", "Looker", ["brand.read"]), role("own", "Freelancer", ["workspace.members.manage"])]} />);
     fireEvent.click((await screen.findAllByRole("button", { name: /invite/i }))[0]!);
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: slug } });
@@ -107,6 +107,13 @@ describe("inviting somebody who won't see a project", () => {
     expect(document.getElementById(screen.getByLabelText("Role").getAttribute("aria-describedby")!)?.textContent).toBe(HINT);
     await send();
     expect(page()).toContain(NEXT);
+  });
+  it("doesn't tell somebody to do it who can't", async () => {
+    await invite("member", false);
+    expect(page()).toContain("People with this role don’t see any project until someone adds them to one.");
+    expect(page()).not.toContain("until you add");
+    await send();
+    expect(page()).toContain("Next step: once they’ve joined, someone who manages Project access adds them to a project.");
   });
   it("says nothing for a role that sees every project", async () => {
     await invite("viewer");
