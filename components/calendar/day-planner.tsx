@@ -35,7 +35,7 @@ import { channelName, CONNECTIONS_PAGE, rowDisconnected, type ChannelState, type
 import { cn } from "@/lib/utils";
 import { agentsOfferedOn, agentsPlan } from "@/lib/workflow";
 import { formatter, shortDay, zoneDay, type Zones } from "@/lib/zoned-time";
-import { ideaPlannable, POST_TICKS, postDateRefusal, postGroup, productName, safeHttpUrl, tickOfChannel, type IdeaRowView } from "@/shared";
+import { IDEAS_PAGE_SIZE, ideaPlannable, POST_TICKS, postDateRefusal, postGroup, productName, safeHttpUrl, tickOfChannel, type IdeaRowView } from "@/shared";
 
 /** `unnamed`: its name isn't known (yet), and the title says so instead. */
 export type CalendarProduct = PickedProduct & { unnamed?: true };
@@ -57,6 +57,8 @@ export type PlannerActions = {
 };
 
 const ROWS = 10;
+/** A channel's posts in words, also where its name already says what they are: "Instagram posts", "Facebook stories". */
+const postsOf = (name: string) => (/ (post|carousel|reel)$/i.test(name) ? `${name}s` : / story$/.test(name) ? name.replace(/y$/, "ies") : `${name} posts`);
 /** Moves focus to `el` when what had it went away with a closed window or its row. */
 export const focusIfLost = (el: () => HTMLElement | null | undefined) =>
   setTimeout(() => {
@@ -219,7 +221,7 @@ function Workspace({ base, day, today, zones, channel, items, cutFrom, aside, li
   });
   const connected = channels?.filter((c) => c.kind === "connected").length;
   const facts: ReactNode[] = [
-    ...(after ? [] : [<span key="day" role="status" className="font-medium text-foreground">{landed.length ? `${itemCount(landed.length)} scheduled` : unsure ? "Not all posts of this month are loaded" : over ? "No posts on this day" : `No ${channel ? `${channelName(channel)} ` : ""}posts scheduled`}</span>]),
+    ...(after ? [] : [<span key="day" role="status" className="font-medium text-foreground">{landed.length ? `${itemCount(landed.length)} scheduled` : unsure ? "Not all posts of this month are loaded" : over ? "No posts on this day" : `No ${channel ? postsOf(channelName(channel)) : "posts"} scheduled`}</span>]),
     ...(over ? [day < today ? "This day is over" : "Today is almost over, so nothing more can be scheduled on it"] : []),
     ...(over && cutFrom === null && !plannedPosts(items, channel).length ? ["Nothing planned this month"] : []),
     ...(!over && shortlisted !== null ? [itemCount(shortlisted, ["shortlisted idea", "shortlisted ideas"])] : []),
@@ -346,11 +348,11 @@ const PostMeta = ({ item, when }: { item: ContentItem; when?: ReactNode }) => (
  * Those a workflow holds can't be planned here: after the others of their page.
  */
 const byWindow = (rows: readonly IdeaRow[], day: string, zone: string) =>
-  rows.map((o, n) => ({ o, page: Math.floor(n / 20), held: Number(!!o.inWorkflow), out: Number(!coversDay(o, day, zone)) })).sort((a, b) => a.page - b.page || a.held - b.held || a.out - b.out).map((x) => x.o);
+  rows.map((o, n) => ({ o, page: Math.floor(n / IDEAS_PAGE_SIZE), held: Number(!!o.inWorkflow), out: Number(!coversDay(o, day, zone)) })).sort((a, b) => a.page - b.page || a.held - b.held || a.out - b.out).map((x) => x.o);
 
 /**
  * "Plan this day": what can go on it, in one list, the nearest first (shortlisted ideas, drafts, posts that are out, new
- * ideas as Scout ranks them, posts still to come to copy). Shows a few and more in place.
+ * ideas as Scout ranks them, posts still to come to copy; then the ideas read with Show more). Shows a few and more in place.
  */
 function PlanList({ base, day, zone, channel, perms, ideas, drafts, draftsCut, copies, tab, onTab, headRef, onOpen, hold }: { base: string; day: string; zone: string; channel?: string; perms: readonly string[]; ideas: Ideas | null; drafts: readonly ContentItem[]; /** There may be more than these. */ draftsCut: boolean; copies: readonly ContentItem[]; tab: Tab; onTab: (t: Tab) => void; headRef: React.RefObject<HTMLHeadingElement | null>; onOpen: (id: string) => void; hold: (open: boolean) => void }) {
   const head = useId();
@@ -375,18 +377,19 @@ function PlanList({ base, day, zone, channel, perms, ideas, drafts, draftsCut, c
   const kinds = (["idea", "draft", "copy"] as const).filter((k) => counts[k] > 0);
   // The kind chosen may have run out meanwhile.
   const at = tab && counts[tab] ? tab : "";
-  // What comes after a list of ideas waits until all of that list is read, so Show more only adds rows at the end.
-  const waits = at !== "draft" && at !== "copy";
-  const shortMore = waits && !!short?.hasMore, reviewMore = waits && !!review?.hasMore;
   const entries = useMemo<Entry[]>(() => {
     const idea = (o: IdeaRow): Entry => ({ id: `idea-${o.id}`, kind: "idea", idea: o });
     const post = (kind: "draft" | "copy") => (p: ContentItem): Entry => ({ id: `${kind}-${p.id}`, kind, post: p });
-    const first = byWindow(short?.items ?? [], day, zone).map(idea);
-    if (shortMore) return first;
+    // Pages after the first go to the end, so Show more never moves what is on screen.
+    const [chosen, fresh] = [short, review].map((l) => byWindow(l?.items ?? [], day, zone).map(idea)) as [Entry[], Entry[]];
     const now = Date.now();
     const past = (p: ContentItem) => Date.parse(p.scheduledFor!) <= now;
-    return [...first, ...drafts.map(post("draft")), ...copies.filter(past).map(post("copy")), ...byWindow(review?.items ?? [], day, zone).map(idea), ...(reviewMore ? [] : copies.filter((p) => !past(p)).map(post("copy")))];
-  }, [short?.items, review?.items, shortMore, reviewMore, drafts, copies, day, zone]);
+    return [
+      ...chosen.slice(0, IDEAS_PAGE_SIZE), ...drafts.map(post("draft")), ...copies.filter(past).map(post("copy")),
+      ...fresh.slice(0, IDEAS_PAGE_SIZE), ...copies.filter((p) => !past(p)).map(post("copy")),
+      ...chosen.slice(IDEAS_PAGE_SIZE), ...fresh.slice(IDEAS_PAGE_SIZE),
+    ];
+  }, [short?.items, review?.items, drafts, copies, day, zone]);
   const total = at ? counts[at] : counts.idea + counts.draft + counts.copy;
   const mine = at ? entries.filter((e) => e.kind === at) : entries;
   const top = mine.slice(0, shown);

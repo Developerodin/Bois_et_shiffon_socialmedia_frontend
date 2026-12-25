@@ -528,6 +528,48 @@ describe("Show more", () => {
   });
 });
 
+describe("a newly shortlisted idea", () => {
+  const row = (id: string, status: string) => idea(id, { status });
+  it.each([20, 25])("hides nothing under it, with %i shortlisted ideas all on screen", async (n) => {
+    let chosen = Array.from({ length: n }, (_, i) => row(`s${i}`, "SHORTLISTED"));
+    let fresh = Array.from({ length: 5 }, (_, i) => row(`n${i}`, "NEW"));
+    const page = (rows: object[], url: string) => {
+      const q = new URL(url, "http://x").searchParams;
+      const from = Number(q.get("cursor") ?? 0), to = from + Number(q.get("limit"));
+      return { opportunities: rows.slice(from, to), total: rows.length, nextCursor: to < rows.length ? String(to) : null };
+    };
+    const usual = m.request.getMockImplementation()!;
+    m.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        const id = url.split("/").pop()!;
+        fresh = fresh.filter((o) => o.id !== id);
+        chosen = [row(id, "SHORTLISTED"), ...chosen];
+        return {};
+      }
+      return url.includes("/opportunities?") && !url.includes("limit=1&") ? page(url.includes("status=shortlisted") ? chosen : fresh, url) : usual(url, init);
+    });
+    await show(17, { list: [post("u", null)], undated: [post("u", null)] });
+    for (let i = 0; i < 8 && inside().queryByRole("button", { name: "Show more" }); i++) {
+      fireEvent.click(inside().getByRole("button", { name: "Show more" }));
+      await settle();
+    }
+    const titles = () => planRows().map((r) => r.querySelector("p, button")!.textContent!);
+    const was = titles();
+    expect(was).toHaveLength(n + 5 + 4); // the ideas, the draft and three posts to copy
+    fireEvent.click(inside().getByRole("button", { name: "Shortlist: Idea n0" }));
+    for (let i = 0; i < 5; i++) await settle();
+    // At most the one idea the first page pushed out waits for Show more.
+    expect(was.filter((t) => !titles().includes(t)).length).toBeLessThanOrEqual(1);
+    expect(titles()).toEqual(expect.arrayContaining(["Post u", "Post out", "Idea n1", "Idea n4"]));
+    expect(document.activeElement).toBe(inside().getByRole("button", { name: "Shortlist: Idea n1" }));
+  });
+});
+
+it.each([["INSTAGRAM_POST", "Instagram posts"], ["INSTAGRAM_CAROUSEL", "Instagram carousels"], ["FACEBOOK_REEL", "Facebook Reels"], ["INSTAGRAM_STORY", "Instagram stories"], ["facebook", "Facebook posts"], ["PINTEREST_PIN", "Pinterest posts"]])("a day free of %s says so in words", async (channel, words) => {
+  await show(17, { filter: { channel } });
+  expect(inside().getByText(`No ${words} scheduled`)).toBeTruthy();
+});
+
 describe("the filters", () => {
   it("one product: the workspace for it, its ideas alone, and the way back", async () => {
     month = async () => ({ items: [] });
