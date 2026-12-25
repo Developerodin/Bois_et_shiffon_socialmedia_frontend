@@ -245,10 +245,13 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false, reviews
     if (!n.readAt) {
       // Fire and forget: opening the task matters more than the badge, which the next poll corrects.
       // A workflow's group is that workflow's notices only.
+      // A group of a post's steps (waiting, ready) is that step's, so a colleague's message stays unread.
       // A WORKFLOW group without its workflow id is marked by its own id only, never widened to every workflow's notices.
       const workflowId = n.workflowId ?? n.workflow?.id;
       const which =
-        group && (n.kind !== "WORKFLOW" || workflowId) ? { group: { kind: n.kind, brandId: n.brandId, upTo: n.createdAt, ...(workflowId ? { workflowId } : {}) } } : { ids: [n.id] };
+        group && (n.kind !== "WORKFLOW" || workflowId)
+          ? { group: { kind: n.kind, brandId: n.brandId, upTo: n.createdAt, ...(workflowId ? { workflowId } : {}), ...(n.postNotice ? { event: n.postNotice.event } : {}) } }
+          : { ids: [n.id] };
       void notificationsApi.read(workspaceId, which).then(() => {
         refresh();
         if (openRef.current) load(true); // still open (nowhere to go): reload, as after Mark all as read

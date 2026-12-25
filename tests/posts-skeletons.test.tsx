@@ -91,6 +91,20 @@ describe("the calendar", () => {
     else expect(container.textContent).not.toContain("Ideas and their posts");
   });
 
+  it("the bell's link to several posts opens on List over a kept Month", () => {
+    m.path = "/calendar";
+    localStorage.setItem("cal.view.v1", "month");
+    const weeks = (query: string) => {
+      m.query = query;
+      const { container } = render(on(<ShellLoading />));
+      const found = container.querySelectorAll("[style*='--weeks']").length;
+      cleanup();
+      return found;
+    };
+    expect(weeks("cf_status=awaiting")).toBeGreaterThan(0);
+    expect(weeks("cf_status=awaiting&view=list")).toBe(0);
+  });
+
   it("month: the grid keeps its place until the month's posts are in", async () => {
     localStorage.setItem("cal.view.v1", "month");
     answer({ "time-zone": ZONE, "content?from": pending(), "/content": { items: [post("a")] } });

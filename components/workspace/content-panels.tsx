@@ -598,6 +598,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const several = useFeatureOn("multi-account");
   const params = useSearchParams();
   const trackLink = params.get("view") === "track" && trackOn;
+  // `view=list`: the bell's link to several posts, as Month would show one month's only. For the visit, not kept.
+  const listLink = params.get("view") === "list";
   // `day` (and `show`) in the address: Preview on that day and post, whatever this browser keeps. Preview names there
   // what it shows, so a refresh, Back or a shared link returns to it.
   const dayNamed = previewOn ? parseDay(params.get("day")) : null;
@@ -614,7 +616,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   useEffect(() => {
     if (filtered && !trackLink) setView("list");
   }, [filtered, trackLink, setView]);
-  const view = offeredView(trackLink ? "track" : day ? "preview" : filtered ? "list" : storedView, previewOn, trackOn);
+  const view = offeredView(trackLink ? "track" : day ? "preview" : filtered || listLink ? "list" : storedView, previewOn, trackOn);
   // Track reads its own list.
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[], view !== "track");
   // Every view ends with the workflow card, which mounts only once the posts are read. Its count of ideas to review
@@ -690,7 +692,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     // Track's filters leave the address with it, or a reload would bring it back.
     // Track itself is named there, so it opens also while the address has a calendar filter.
     const now = new URLSearchParams(window.location.search).toString();
-    const track = trackLink !== (v === "track") ? withTrack(now, v === "track" ? {} : null) : now;
+    const track = trackLink !== (v === "track") || listLink ? withTrack(now, v === "track" ? {} : null) : now;
     // Nor do Preview's day and post stay, which would open it again.
     const next = v === "preview" ? track : withPreviewLink(track, null);
     if (next !== now) navigate(router, `${window.location.pathname}${next ? `?${next}` : ""}`, window.location.pathname, "replace");

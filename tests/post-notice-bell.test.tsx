@@ -46,14 +46,45 @@ describe("a message on a post, in the bell", () => {
   });
 });
 
+describe("a post's steps, in the bell", () => {
+  const step = (event: string, over: object = {}, n: object = {}) => notice({ actor: null, ...n }, { event, text: "", ...over });
+  it("waiting, failed its check and ready: one post, or how many, with the project under it", () => {
+    const project = "Oak and Linen";
+    const lines = (event: string) => [itemText(step(event, { project })), itemText(step(event, { project }, { count: 12 }))].map((t) => [t.title, t.description, t.context]);
+    expect(lines("waiting")).toEqual([['"Terracotta tablecloth" waits for your approval', project, null], ["12 posts wait for your approval", project, null]]);
+    expect(lines("check")).toEqual([['"Terracotta tablecloth" failed its quality check and needs your decision', project, null], ["12 drafts failed their quality check and need your decision", project, null]]);
+    expect(lines("ready")).toEqual([['"Terracotta tablecloth" is approved and ready to schedule', project, null], ["12 posts are ready to schedule", project, null]]);
+  });
+  it("a decision: who, the note, what happens next; a client is named so", () => {
+    const by = (name: string, client = false) => ({ actor: { id: "u1", name, gone: false, client } });
+    expect(itemText(step("approved", { state: "ready" }, by("Dana")))).toEqual({ title: 'Dana approved "Terracotta tablecloth"', description: "It's ready to schedule.", context: null });
+    expect(itemText(step("approved", { state: "scheduled" }, by("Dana"))).description).toBe("It's scheduled.");
+    expect(itemText(step("approved", {}, by("Dana"))).description).toBeNull();
+    expect(itemText(step("changes", { text: "It seats eight" }, by("Sam", true)))).toEqual({ title: 'Sam (client) asked for changes on "Terracotta tablecloth"', description: "It seats eight", context: null });
+    expect(title(step("rejected", {}, by("A team member", true)))).toBe('A client rejected "Terracotta tablecloth"');
+    expect(itemText(step("changes", { text: "Louder", state: "edit" }, by("Dana")))).toMatchObject({ description: "Louder", context: "Edit it to send it for approval again." });
+  });
+  it("one opens its post, several the calendar's list of them", () => {
+    expect(notificationTarget(step("waiting"))).toBe("/calendar?post=p1");
+    expect(["waiting", "check", "ready"].map((e) => notificationTarget(step(e, {}, { count: 2 })))).toEqual([
+      "/calendar?cf_status=awaiting&view=list", "/calendar?cf_status=toWrite&cf_need=blocked&view=list", "/calendar?cf_status=approved&view=list",
+    ]);
+  });
+});
+
 describe("pressing it", () => {
   let asked: string[];
+  let sent: unknown[];
+  let shown: NotificationDto;
   beforeEach(() => {
     asked = [];
+    sent = [];
+    shown = notice();
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       asked.push(url);
-      return new Response(JSON.stringify(url.includes("/messages") ? { messages: [] } : { count: 1, notifications: [notice()], nextCursor: null }));
+      if (url.includes("/notifications/read")) sent.push(JSON.parse(String(init!.body)));
+      return new Response(JSON.stringify(url.includes("/messages") ? { messages: [] } : { count: 1, notifications: [shown], nextCursor: null }));
     }));
   });
   afterEach(() => {
@@ -74,5 +105,15 @@ describe("pressing it", () => {
     expect(asked.filter((u) => u === url)).toHaveLength(1);
     expect(window.location.search).toBe("?post=p1");
     off();
+  });
+
+  it("a group is read by its event, so a colleague's message stays unread", async () => {
+    shown = notice({ count: 12 }, { event: "waiting" });
+    render(<NotificationBell workspaceId="w" brandId="b" tasksOn={false} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+    await tick();
+    fireEvent.click(screen.getByRole("button", { name: /12 posts wait/ }));
+    await tick();
+    expect(sent).toEqual([{ group: { kind: "POST_NOTICE", brandId: "b", upTo: shown.createdAt, event: "waiting" } }]);
   });
 });

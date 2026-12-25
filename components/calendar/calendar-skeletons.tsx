@@ -51,7 +51,7 @@ function useOpening() {
   const filtered = stored === "track" && !!filterToSearch(filterFromSearch(new URLSearchParams(q.toString())));
   // An instant's month is the brand's once its zone is read: UTC here, so a post near a month's end may show the next one's weeks.
   return {
-    view: linked ? "preview" : ym || instant ? "month" : offeredView(track ? "track" : filtered ? "list" : stored, previewOn, trackOn),
+    view: linked ? "preview" : ym || instant ? "month" : offeredView(track ? "track" : filtered || q.get("view") === "list" ? "list" : stored, previewOn, trackOn),
     month: ym ? { y: Number(ym[1]), m: Number(ym[2]) - 1 } : zoneMonth(instant ?? new Date(), "UTC"),
     views: viewsOffered(previewOn, trackOn),
   };
