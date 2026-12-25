@@ -81,6 +81,19 @@ describe("an approved post", () => {
   ])("afterwards, %s", async (sentBack, words) => {
     send.mockResolvedValue({ sentBack });
     job.next = release({ attempts: [], sendBack: null, approvalValid: false });
+    show(approved(), "APPROVED", ["content.approve", "content.create"]);
+    press("Request changes");
+    type("x");
+    press("Send back");
+    await waitFor(() => expect(screen.getByText(words)).toBeTruthy());
+  });
+
+  it.each([
+    ["limit", "Sent back. It won’t go out. The limit for automatic rewrites is used up, so the team has to edit it."],
+    ["edit", "Sent back. It won’t go out. The team has to edit it, then it needs approval again."],
+  ])("afterwards, %s, for somebody who can't edit posts", async (sentBack, words) => {
+    send.mockResolvedValue({ sentBack });
+    job.next = release({ attempts: [], sendBack: null, approvalValid: false });
     show(approved(), "APPROVED");
     press("Request changes");
     type("x");

@@ -16,13 +16,18 @@ export type SendBackAsk = { from: "approved" | "scheduled"; client: boolean };
 /** The server's word on what happens after it was sent back. */
 export type SentBack = "rewriting" | "limit" | "edit" | "told";
 
+/** For somebody who can't edit posts. */
+const TEAM_EDITS: Partial<Record<SentBack, string>> = {
+  limit: "The limit for automatic rewrites is used up, so the team has to edit it.",
+  edit: "The team has to edit it, then it needs approval again.",
+};
 const AFTER: Record<SentBack, string> = {
   rewriting: "The AI is writing a new version.",
   limit: "The limit for automatic rewrites is used up, so edit it yourself.",
   edit: "Edit it to send it for approval again.",
   told: "The team has been told.",
 };
-export const sentBackText = (s: SentBack) => `Sent back. It won’t go out. ${AFTER[s] ?? ""}`.trim();
+export const sentBackText = (s: SentBack, canEdit: boolean) => `Sent back. It won’t go out. ${(!canEdit && TEAM_EDITS[s]) || (AFTER[s] ?? "")}`.trim();
 
 /** "It won’t go out on 3 January at 09:00 on Instagram (Oak Studio)." Brand time, the person's own beside it when it differs. */
 function wontGoOut(booked: { runAt: string; provider: string; account: string } | undefined, zones: Zones): string {

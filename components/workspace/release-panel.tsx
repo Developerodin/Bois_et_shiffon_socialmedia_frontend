@@ -512,7 +512,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           onSent={focusPanel}
         />
       )}
-      {sent?.id === id && sent.version === data.latestVersion && !data.sendBack && <p role="status" className="rounded-xl bg-muted px-4 py-3 text-sm">{sentBackText(sent.how)}</p>}
+      {sent?.id === id && sent.version === data.latestVersion && !data.sendBack && <p role="status" className="rounded-xl bg-muted px-4 py-3 text-sm">{sentBackText(sent.how, perms.includes("content.create"))}</p>}
       {typed.filter((s) => !(s.version === version && shorten && status === "APPROVED" && data.approvalValid && !refused)).map((s) => <UnsavedShorter key={s.version} text={s.text} onRemove={() => { keepShorter(s.version, null); focusPanel(); }} />)}
       {warned?.id === id && warned.runAt && warned.runAt === booked(data) && <WarningLines warnings={warned.list} />}
       {status === "PUBLISHED" && safeHttpUrl(data.postUrl) && (
