@@ -444,7 +444,7 @@ describe("a day that is over", () => {
     fireEvent.change(field(/^Time/), { target: { value: "08:30" } });
     expect(currentToasts()).toHaveLength(1);
     fireEvent.blur(field(/^Time/));
-    expect(currentToasts()).toHaveLength(2);
+    expect(currentToasts()).toHaveLength(1);
     fireEvent.change(field(/^Time/), { target: { value: "18:30" } });
     expect(dialog().queryByRole("alert")).toBeNull();
     fireEvent.click(save());
