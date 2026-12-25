@@ -76,7 +76,7 @@ import { preloadCurrentWorkflow } from "@/components/workflow/api";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime, zoneMonth } from "@/lib/calendar-month";
 import { shortDay, yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { useBrandTimes, useBrandZone } from "@/components/shell/brand-zone";
-import { BrandZoneNotice } from "@/components/shell/brand-zone-notice";
+import { BrandZoneNotice, canSetZone } from "@/components/shell/brand-zone-notice";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
 import { CalendarSkeleton, FramesLoading, ListFilterBars, MonthLegend, MonthLoading, offeredView, parseCalendarView, PostDrawerSkeleton, PreviewLoading, stripClass, ToolbarRowBars, TrackViewLoading, ViewLoading, VIEW_KEY, VIEW_LABEL, VIEW_SWITCH, viewsOffered, viewTab, type CalendarView } from "@/components/calendar/calendar-skeletons";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
@@ -782,7 +782,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // (1280 x 720 fits a six-week month only without it); List and /social still show it there.
   const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={byMonth} className={stripClass(view)} />;
   // Below the toolbar (never inside Month's sticky one), while the business has no time zone: the prompt to set one (its times are then UTC).
-  const zoneNotice = <BrandZoneNotice base={base} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />;
+  const zoneNotice = <BrandZoneNotice base={base} canSet={canSetZone(perms)} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />;
   // The same dialog, opened from an empty day in Month or Preview, set to that day (newPostTime; a day that is over starts undated).
   const [dayNewPost, setDayNewPost] = useState<{ at: string | null; channel?: string } | null>(null);
   // A zone that can't be read isn't guessed: the calendar's days depend on it.

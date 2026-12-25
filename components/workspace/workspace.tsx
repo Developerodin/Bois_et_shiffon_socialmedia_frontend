@@ -53,6 +53,7 @@ import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { useFacebookReels } from "@/components/workspace/use-facebook-reels";
 import { Peek } from "@/components/workspace/peek";
 import { TaskView } from "@/components/tasks/task-view";
+import { canSetZone } from "@/components/shell/brand-zone-notice";
 import { TodayTasks } from "@/components/tasks/today-tasks";
 import { UpcomingWeek } from "@/components/workspace/upcoming-week";
 import { PerformanceSummary } from "@/components/workspace/performance-summary";
@@ -486,7 +487,7 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
             onRetry={retry}
             due={<>{perms.includes("publish.execute") ? <DueStories base={base} onOpen={open} /> : null}{crmOn && perms.includes("inbox.read") ? <FollowUpCounts base={base} /> : null}</>}
             taskGroups={readsTasks ? <TodayTasks base={base} onOpen={(id) => open({ kind: "task", id })} /> : null}
-            week={<UpcomingWeek base={base} withTasks={readsTasks} onOpen={open} />}
+            week={<UpcomingWeek base={base} withTasks={readsTasks} canSetZone={canSetZone(perms)} onOpen={open} />}
             performance={<PerformanceSummary base={base} ads={adsOn && perms.includes("ads.read")} sales={salesOn && perms.includes("crm.read")} />}
             showAgents={canAgents}
             digestOn={digestOn}

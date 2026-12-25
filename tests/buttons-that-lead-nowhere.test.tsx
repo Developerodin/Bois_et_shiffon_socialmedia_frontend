@@ -15,10 +15,11 @@ vi.mock("@/components/workspace/use-job", async (orig) => ({
   useJob: (url: string) => ({ data: url.endsWith("/brands/b/agents") ? AGENTS : url.endsWith("/brands/b/content") ? [] : url.includes("/brands/b/") ? null : m.post, failed: false, slow: false, reload: async () => {} }),
 }));
 vi.mock("@/components/shell/use-plan-credits", async (orig) => ({ ...(await orig<object>()), useRunPrice: () => null }));
-vi.mock("@/components/shell/brand-zone", async (orig) => ({ ...(await orig<object>()), useBrandTimes: () => ({ zone: "UTC", zones: { brand: "UTC", viewer: "UTC" }, viewer: "UTC", fmt: () => "" }) }));
+vi.mock("@/components/shell/brand-zone", async (orig) => ({ ...(await orig<object>()), useBrandZone: () => ({ known: true, set: false }), useBrandTimes: () => ({ zone: "UTC", zones: { brand: "UTC", viewer: "UTC" }, viewer: "UTC", fmt: () => "" }) }));
 const AGENTS = vi.hoisted(() => ["scout", "planner", "brief", "creator", "quality", "analyst"].map((key) => ({ key, name: key, lastRun: null })));
 
 import { AgentWorkflowStrip } from "@/components/agents/agent-workflow-strip";
+import { BrandZoneNotice, canSetZone } from "@/components/shell/brand-zone-notice";
 import { FeaturesProvider } from "@/components/shell/features";
 import { WorkflowDialog } from "@/components/workflow/workflow-panel";
 import { ReleasePanel } from "@/components/workspace/release-panel";
@@ -110,6 +111,12 @@ describe("Open Connections on a post", () => {
     show(["publish.execute"], long);
     expect(page()).toContain(`${X_PREMIUM_RECONNECT} ${ASK}`);
   });
+});
+
+it.each([[["brand.read"], false], [["context.edit"], true], [["commercial.manage"], true]])("times in UTC, with %j: the link to set the zone %s", (perms, link) => {
+  render(<BrandZoneNotice base="/b" canSet={canSetZone(perms)} />);
+  expect(page()).toContain("Times are in UTC: this business has no time zone yet.");
+  expect(!!screen.queryByRole("link", { name: "Set its time zone" })).toBe(link);
 });
 
 describe("the Today list", () => {
