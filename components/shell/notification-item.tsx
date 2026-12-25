@@ -262,7 +262,7 @@ export function itemText(n: NotificationDto, viewer?: string, brand?: string): {
   }
   if (n.kind === "ACCOUNT_PROBLEM") return accountProblemText(n, brand);
   if (n.kind === "POST_DATE" && n.count === 1) return { title: notificationText(n, viewer), description: n.postDate?.title || null, context: null };
-  if (n.kind === "PUBLISH_PROBLEM" && n.count === 1) return { title: notificationText(n), description: n.publishProblem?.title || null, context: null };
+  if (n.kind === "PUBLISH_PROBLEM") return { title: notificationText(n), description: (n.count === 1 ? n.publishProblem?.title : n.publishProblem?.project) || null, context: null };
   if (n.kind === "POST_NOTICE") {
     const p = n.postNotice;
     const next = p?.state === "ready" ? "It's ready to schedule." : p?.state === "scheduled" ? "It's scheduled." : null;
