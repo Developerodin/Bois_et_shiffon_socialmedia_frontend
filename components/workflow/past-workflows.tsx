@@ -12,7 +12,7 @@ import { pastWorkflowRow } from "@/lib/workflow";
  * status and its scope. A row calls `onPick` with its id (the card then opens it in its WorkflowDialog). The list is
  * the card's own request (shared cache), read again on opening.
  */
-export function PastWorkflowsDialog({ base, open, onOpenChange, onPick }: { base: string; open: boolean; onOpenChange: (open: boolean) => void; onPick: (id: string) => void }) {
+export function PastWorkflowsDialog({ base, canRun, open, onOpenChange, onPick }: { base: string; /** Holds agents.run. */ canRun: boolean; open: boolean; onOpenChange: (open: boolean) => void; onPick: (id: string) => void }) {
   const list = useWorkflowList(base, !open);
   const { fmt } = useBrandTimes(base);
   const [failed, setFailed] = useState(false);
@@ -37,7 +37,7 @@ export function PastWorkflowsDialog({ base, open, onOpenChange, onPick }: { base
         ) : (
           <ul className="-mx-1 flex max-h-[60vh] flex-col overflow-y-auto">
             {list.map((w) => {
-              const row = pastWorkflowRow(w);
+              const row = pastWorkflowRow(w, canRun);
               return (
                 <li key={w.id}>
                   <button

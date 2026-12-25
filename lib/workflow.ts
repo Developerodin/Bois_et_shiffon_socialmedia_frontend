@@ -164,8 +164,9 @@ const NO_DRAFT = new Set(["PLANNED", "BRIEF_READY", "CANCELLED"]);
  * work: from `stages` (the workflow's own read), else from the post counts (a list row has no stages): posts waiting
  * for a brief mean the Brief writer, for a draft the Creator, a draft in review Quality. DONE says what came out: how
  * many posts await approval and how many Quality blocked, or that none do, or that no draft was made. Neither known: WORKFLOW_STATUS_LABEL.
+ * `canRun`: the viewer holds agents.run; for others a review isn't theirs ("Plan ready for review").
  */
-export function workflowStatusLabel(w: Pick<WorkflowView, "status"> & { stages?: WorkflowView["stages"]; posts?: WorkflowView["posts"] }): string {
+export function workflowStatusLabel(w: Pick<WorkflowView, "status"> & { stages?: WorkflowView["stages"]; posts?: WorkflowView["posts"] }, canRun = true): string {
   const posts = w.posts;
   if (w.status === "RUNNING") {
     const going = w.stages?.find((s) => s.state === "running") ?? w.stages?.find((s) => s.state === "queued");
@@ -182,8 +183,12 @@ export function workflowStatusLabel(w: Pick<WorkflowView, "status"> & { stages?:
     const drafted = Object.entries(posts).some(([status, n]) => n > 0 && !NO_DRAFT.has(status));
     return drafted ? "Done: no posts await approval" : "Done: no drafts were made";
   }
-  return WORKFLOW_STATUS_LABEL[w.status];
+  const label = WORKFLOW_STATUS_LABEL[w.status];
+  return canRun ? label : label.replace("for your review", "for review");
 }
+
+/** A workflow at a review, to somebody without agents.run: only people who hold it can approve the batch. */
+export const WAITS_FOR_RUNNER = "Waiting for someone who can run the agents";
 
 const GATES: Partial<Record<WorkflowStatus, WorkflowGate>> = { REVIEW_IDEAS: "ideas", REVIEW_PLAN: "plan", REVIEW_BRIEFS: "briefs" };
 /** The gate a workflow waits at for a person, or null. */
@@ -260,8 +265,8 @@ export const WORKFLOW_SOURCE_LABEL: Record<WorkflowSource, string> = {
  * One row of the past workflows list (GET .../content-workflows): its live status (the server derives it per row, as
  * for one workflow) and its scope with the post count when the row has one.
  */
-export function pastWorkflowRow(w: Pick<WorkflowView, "source" | "status" | "input"> & { posts?: WorkflowView["posts"] }): { source: string; status: string; scope: string } {
-  return { source: WORKFLOW_SOURCE_LABEL[w.source] ?? w.source, status: workflowStatusLabel(w), scope: scopeLine(w) };
+export function pastWorkflowRow(w: Pick<WorkflowView, "source" | "status" | "input"> & { posts?: WorkflowView["posts"] }, canRun = true): { source: string; status: string; scope: string } {
+  return { source: WORKFLOW_SOURCE_LABEL[w.source] ?? w.source, status: workflowStatusLabel(w, canRun), scope: scopeLine(w) };
 }
 
 /**

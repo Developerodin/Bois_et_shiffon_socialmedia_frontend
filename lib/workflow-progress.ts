@@ -1,4 +1,4 @@
-import { gateOf, isWorking, networkOf, retryTarget, runsStage } from "@/lib/workflow";
+import { gateOf, isWorking, networkOf, retryTarget, runsStage, WAITS_FOR_RUNNER } from "@/lib/workflow";
 import { WORKFLOW_STAGES, type WorkflowGate, type WorkflowStage, type WorkflowStatus, type WorkflowTarget, type WorkflowView } from "@/shared";
 
 /**
@@ -117,20 +117,22 @@ const AT_WORK: Record<WorkflowStage, { title: string; detail: string }> = {
 /**
  * The dialog's headline and its line under it. At work: what the current agent does. At a gate: its result, counted
  * from the review when the person's role gets it, else from the posts. Stopped, done or cancelled: the headline only
- * (detail null); the panel's own notes explain those.
+ * (detail null); the panel's own notes explain those. `canRun`: the viewer holds agents.run; others read who it waits for
+ * and the result, not what to review.
  */
-export function statusMessage(w: WorkflowView): { title: string; detail: string | null } {
+export function statusMessage(w: WorkflowView, canRun = true): { title: string; detail: string | null } {
   const gate = gateOf(w.status);
   if (gate) {
-    const title = "Waiting for your approval";
+    const title = canRun ? "Waiting for your approval" : WAITS_FOR_RUNNER;
+    const next = (todo: string) => (canRun ? ` ${todo}` : "");
     if (gate === "ideas") {
       const n = w.review?.ideas.length;
-      return { title, detail: `${n === undefined ? "Scout's ideas are ready" : `${plural(n, "idea")} discovered`}. Review and shortlist ideas before Planner starts.` };
+      return { title, detail: `${n === undefined ? "Scout's ideas are ready" : `${plural(n, "idea")} discovered`}.${next("Review and shortlist ideas before Planner starts.")}` };
     }
     const n = w.review?.posts.length ?? w.posts[gate === "plan" ? "PLANNED" : "BRIEF_READY"] ?? 0;
     return gate === "plan"
-      ? { title, detail: n ? `${plural(n, "post")} planned. Review the plan before Brief writer starts.` : "Every post was removed. Cancel the workflow, or start a new one." }
-      : { title, detail: `${plural(n, "brief")} written. Review them before Creator starts.` };
+      ? { title, detail: n ? `${plural(n, "post")} planned.${next("Review the plan before Brief writer starts.")}` : `Every post was removed.${next("Cancel the workflow, or start a new one.")}` }
+      : { title, detail: `${plural(n, "brief")} written.${next("Review them before Creator starts.")}` };
   }
   const { current } = workflowProgress(w);
   if (isWorking(w.status)) return current ? AT_WORK[current] : { title: "The agents are working", detail: null };
@@ -167,11 +169,11 @@ export function doneSummary(w: Pick<WorkflowView, "posts">): { title: string; re
 
 /**
  * The dialog's close button and the line beside it. Closing (this button, the X, Escape, a click outside) only hides
- * the dialog: it never cancels, and never approves a gate.
+ * the dialog: it never cancels, and never approves a gate. Only somebody with agents.run (`canRun`) has a review left.
  */
-export function closeCopy(status: WorkflowStatus): { button: string; note: string | null } {
+export function closeCopy(status: WorkflowStatus, canRun = true): { button: string; note: string | null } {
   if (isWorking(status)) return { button: "Continue in background", note: "You can safely close this window. Your workflow keeps running." };
-  if (gateOf(status)) return { button: "Review later", note: "You can safely close this window. Your workflow waits here for your approval." };
+  if (canRun && gateOf(status)) return { button: "Review later", note: "You can safely close this window. Your workflow waits here for your approval." };
   return { button: "Close", note: null };
 }
 

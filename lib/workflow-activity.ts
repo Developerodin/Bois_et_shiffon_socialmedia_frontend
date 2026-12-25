@@ -1,5 +1,5 @@
 import type { Intervals } from "@/components/workspace/use-job";
-import { gateOf, isWorking, workflowStatusLabel } from "@/lib/workflow";
+import { gateOf, isWorking, WAITS_FOR_RUNNER, workflowStatusLabel } from "@/lib/workflow";
 import { STAGE_NAME, workflowProgress } from "@/lib/workflow-progress";
 import type { WorkflowStatus, WorkflowView } from "@/shared";
 
@@ -23,6 +23,9 @@ export const ACTIVITY_STATE: Record<WorkflowStatus, string> = {
   CANCELLED: "Cancelled",
 };
 
+/** ACTIVITY_STATE for this viewer: without agents.run (`canRun`) a review isn't theirs to approve. */
+export const activityState = (s: WorkflowStatus, canRun = true) => (!canRun && gateOf(s) ? WAITS_FOR_RUNNER : ACTIVITY_STATE[s]);
+
 /** Active: an agent works on it, or it waits for a person at a review. */
 export const isActive = (s: WorkflowStatus) => isWorking(s) || gateOf(s) !== null;
 
@@ -36,11 +39,12 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /**
  * What the indicator says, or null (nothing active: no indicator). Running and waiting are counted apart: a workflow
  * waiting for approval is never called running. `stage`: the running one's status label, only when exactly one runs
- * (several each have their own; the panel lists them). `animate`: only while something runs.
+ * (several each have their own; the panel lists them). `animate`: only while something runs. `canRun`: the viewer holds
+ * agents.run; for others the waiting ones aren't counted (they can't approve them).
  */
-export function indicatorLabel(rows: readonly { status: WorkflowStatus; posts?: WorkflowView["posts"] }[]): { text: string; short: string; stage: string | null; animate: boolean } | null {
+export function indicatorLabel(rows: readonly { status: WorkflowStatus; posts?: WorkflowView["posts"] }[], canRun = true): { text: string; short: string; stage: string | null; animate: boolean } | null {
   const running = rows.filter((r) => isWorking(r.status));
-  const waiting = rows.filter((r) => gateOf(r.status) !== null).length;
+  const waiting = canRun ? rows.filter((r) => gateOf(r.status) !== null).length : 0;
   if (!running.length && !waiting) return null;
   const parts = [running.length ? `${plural(running.length, "workflow")} running` : null, waiting ? `${waiting} waiting for your approval` : null].filter(Boolean);
   return {

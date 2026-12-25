@@ -25,7 +25,7 @@ import { ideasFacetsUrl } from "@/lib/ideas-filter";
 import { loadPlanCredits, withPrice, workspaceIdOf } from "@/lib/plan-credits";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { GATE_NOUN, gateOf, newRequestId, scopeLine, WORKFLOW_SOURCE_LABEL, workflowStatusLabel } from "@/lib/workflow";
+import { GATE_NOUN, gateOf, newRequestId, scopeLine, WAITS_FOR_RUNNER, WORKFLOW_SOURCE_LABEL, workflowStatusLabel } from "@/lib/workflow";
 import { failedStage, overallState, stageNow, workflowDisplays, type OverallTone } from "@/lib/workflow-card";
 import { linkedWorkflow, withoutLinkedWorkflow } from "@/lib/workflow-progress";
 import { navigate } from "@/lib/workspace-view";
@@ -249,6 +249,8 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   }
   if (!canRead || !agents) return null;
   const runOf = (key: string) => agents.find((a) => a.key === key)?.lastRun;
+  // A review is for people who can run the agents; others read who it waits for.
+  const gateLine = (g: NonNullable<typeof gate>) => (canRun ? gateTitle(g) : WAITS_FOR_RUNNER);
   const counts = workflowCounts(ideas, posts);
   const next = nextAction(counts, agents.some((a) => CHAIN_AGENTS.includes(a.key) && going(a.lastRun)));
   // The workflow still loading: its stages and status aren't known yet, so the cards and header say nothing for it.
@@ -258,7 +260,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
   const overall = wfLoading ? null : overallState({ workflow: workflow ?? null, lastRun: runOf, next });
   // The collapsed header's one line: the gate, a failed workflow step (the header names it; this says what to do), else
   // the next step (none when nothing waits).
-  const nextLine = gate ? gateTitle(gate) : failed ? "Open the workflow and try again" : next && next.kind !== "create" ? nextTitle(next) : null;
+  const nextLine = gate ? gateLine(gate) : failed ? "Open the workflow and try again" : next && next.kind !== "create" ? nextTitle(next) : null;
 
   const action = (n: NextAction): ReactNode => {
     switch (n.kind) {
@@ -344,12 +346,12 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
                 <span className="block truncate" title={scopeLine(workflow)}>{scopeLine(workflow)}</span>
               </span>
               <span className="text-muted-foreground">
-                {workflowStatusLabel(workflow)}
+                {workflowStatusLabel(workflow, canRun)}
                 {/* The workflow's own posts awaiting approval; a DONE status already words them. */}
                 {workflow.status !== "DONE" && (workflow.posts.AWAITING_APPROVAL ?? 0) > 0 && ` · ${workflow.posts.AWAITING_APPROVAL} awaiting approval`}
               </span>
-              {/* At a gate or a failed step the banner opens it. */}
-              {!gate && !failed && (
+              {/* At a gate or a failed step the banner opens it (a gate's only for people who can approve it). */}
+              {!(gate && canRun) && !failed && (
                 <Button size="sm" variant="ghost" onClick={() => setWorkflowOpen(true)}>Open</Button>
               )}
               {hasPast && <Button size="sm" variant="ghost" onClick={() => setPastOpen(true)}>Past workflows</Button>}
@@ -364,12 +366,14 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
             <div role="status" className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 @min-[34rem]/wf:flex-row @min-[34rem]/wf:items-center">
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">Next action</p>
-                <p className="text-sm font-medium">{gateTitle(gate)}</p>
-                <p className={cn(wideBlock, "text-xs text-muted-foreground")}>The agents wait for your approval of the whole batch before the next one starts.</p>
+                <p className="text-sm font-medium">{gateLine(gate)}</p>
+                <p className={cn(wideBlock, "text-xs text-muted-foreground")}>The agents wait for {canRun ? "your " : ""}approval of the whole batch before the next one starts.</p>
               </div>
-              <div className="shrink-0">
-                <Button size="sm" onClick={() => setWorkflowOpen(true)}>Review {GATE_NOUN[gate]}</Button>
-              </div>
+              {canRun && (
+                <div className="shrink-0">
+                  <Button size="sm" onClick={() => setWorkflowOpen(true)}>Review {GATE_NOUN[gate]}</Button>
+                </div>
+              )}
             </div>
           ) : failed ? (
             <div role="status" className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 @min-[34rem]/wf:flex-row @min-[34rem]/wf:items-center">
@@ -492,6 +496,7 @@ export function AgentWorkflowStrip({ base, perms, className, filter, conns, onOp
       {pastOpen && (
         <PastWorkflowsDialog
           base={base}
+          canRun={canRun}
           open={pastOpen}
           onOpenChange={setPastOpen}
           onPick={(id) => {
