@@ -131,6 +131,18 @@ export function accountProblemText(n: NotificationDto, zone?: string): { title: 
   return { title: `${name} needs attention`, description: text, context: reminder ? `Since ${day(p.since, "short")}` : null };
 }
 
+/** A message on a post in words: who wrote or answered, or which client a colleague wrote to, and the post's title. */
+export function postNoticeText(n: NotificationDto): string {
+  const p = n.postNotice;
+  const who = n.actor ? n.actor.name : "Someone";
+  if (!p) return `${who} wrote about a post`;
+  if (p.event === "answer") return `${who} answered on "${p.title}"`;
+  // Two clients may both be nameless: "A client" is not a name.
+  if (p.event === "toClient") return `${who} wrote to ${p.clientName && p.clientName !== "A client" ? p.clientName : "a client"} about "${p.title}"`;
+  // An event this build doesn't know (a newer server wrote it): still a row with a way in.
+  return p.event === "message" ? `${who} wrote about "${p.title}"` : `Something new on "${p.title}"`;
+}
+
 /** What happened, in words. The task's title shows beside it as text (never as HTML). A group says how many. `viewer`: see postDateText. */
 export function notificationText(n: NotificationDto, viewer?: string): string {
   const flow = workflowNoticeText(n);
@@ -202,6 +214,8 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
       return reviewReplyText(n);
     case "ACCOUNT_PROBLEM":
       return accountProblemText(n).title;
+    case "POST_NOTICE":
+      return postNoticeText(n);
     default:
       return "A task changed";
   }
@@ -233,6 +247,7 @@ export function itemText(n: NotificationDto, viewer?: string, brand?: string): {
   if (n.kind === "ACCOUNT_PROBLEM") return accountProblemText(n, brand);
   if (n.kind === "POST_DATE" && n.count === 1) return { title: notificationText(n, viewer), description: n.postDate?.title || null, context: null };
   if (n.kind === "PUBLISH_PROBLEM" && n.count === 1) return { title: notificationText(n), description: n.publishProblem?.title || null, context: null };
+  if (n.kind === "POST_NOTICE") return { title: notificationText(n), description: n.postNotice?.text || null, context: null };
   return { title: notificationText(n), description: n.count === 1 ? n.taskTitle : null, context: null };
 }
 
@@ -312,7 +327,7 @@ export function NotificationItem({ n, now, zones, action, onOpen, pile }: Notifi
 
 /** What a notice is about: one pile each within a day. A kind not named here goes under Tasks. */
 const PILE: Readonly<Record<string, string>> = {
-  AD_ALERT: "Ads alerts", SEO_ALERT: "Search traffic alerts", WORKFLOW: "Workflows", POST_DATE: "Posts", PUBLISH_PROBLEM: "Posts", CHANNEL_DISCONNECTED: "Channels", REVIEW_ALERT: "Reviews", REVIEW_REPLY: "Reviews", ACCOUNT_PROBLEM: "Connections",
+  AD_ALERT: "Ads alerts", SEO_ALERT: "Search traffic alerts", WORKFLOW: "Workflows", POST_DATE: "Posts", PUBLISH_PROBLEM: "Posts", POST_NOTICE: "Posts", CHANNEL_DISCONNECTED: "Channels", REVIEW_ALERT: "Reviews", REVIEW_REPLY: "Reviews", ACCOUNT_PROBLEM: "Connections",
 };
 export const pileOf = (n: Pick<NotificationDto, "kind">) => PILE[n.kind] ?? "Tasks";
 
