@@ -149,6 +149,15 @@ describe("a scheduled post", () => {
     expect((screen.getByLabelText("What should change?") as HTMLTextAreaElement).value).toBe("It seats eight");
   });
 
+  it.each([["APPROVED", "Keep it approved"], ["SCHEDULED", "Keep it scheduled"]])("%s, not offered any more while the note is open: the focus goes to the panel's heading", async (status, keep) => {
+    const { rerender } = show(status === "APPROVED" ? approved() : release(), status);
+    press("Request changes");
+    job.data = release({ sendBack: null });
+    rerender(panel(status, ["content.approve"]));
+    press(keep);
+    await waitFor(() => expect(document.activeElement?.id).toBe("release-h"));
+  });
+
   it("with an issue: the button instead of being told to cancel first", () => {
     const issue = { productIssues: [{ productId: "p", kind: "price", message: "The price changed", refuses: true, overridable: false }] };
     show(release(issue), "SCHEDULED", ["content.approve", "publish.execute"]);

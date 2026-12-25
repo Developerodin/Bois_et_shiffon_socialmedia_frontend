@@ -46,7 +46,7 @@ function copiesText(channels: readonly string[]): string | null {
  * out). `ask` null: not offered. Open, it stays with the note typed and the server's reason, also when the post is going
  * out by now. `onSend` sends the note, for a scheduled post with the schedule's cancel.
  */
-export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }: { ask: SendBackAsk | null; booked?: { runAt: string; provider: string; account: string }; zones: Zones; copies: readonly string[]; /** The draft is being edited: nothing shows, the note is kept. */ hidden: boolean; onSend: (note: string, from: SendBackAsk["from"]) => Promise<void>; /** Moves the focus on once it was sent. */ onSent: () => void }) {
+export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }: { ask: SendBackAsk | null; booked?: { runAt: string; provider: string; account: string }; zones: Zones; copies: readonly string[]; /** The draft is being edited: nothing shows, the note is kept. */ hidden: boolean; onSend: (note: string, from: SendBackAsk["from"]) => Promise<void>; /** Moves the focus on, once it was sent or isn't offered any more. */ onSent: () => void }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -60,10 +60,11 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
   useUnsavedGuard(open && note.trim() !== "");
   const from = about.ask?.from;
   const inPlace = open && from === "approved" && !hidden;
-  // Where focus goes once the form or the window has closed: back to the button, or on, as a sent post has no button.
+  // Where focus goes once the form or the window has closed: back to the button, or on, when there is none (any more).
   const after = useRef<(() => void) | null>(null);
+  const toButton = () => (button.current ? button.current.focus() : onSent());
   const moveFocus = () => {
-    (after.current ?? (() => button.current?.focus()))();
+    (after.current ?? toButton)();
     after.current = null;
   };
   useEffect(() => {
@@ -111,7 +112,7 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
           variant="outline"
           disabled={sending}
           onClick={() => {
-            if (from === "approved") after.current = () => button.current?.focus();
+            if (from === "approved") after.current = toButton;
             close();
           }}
         >
