@@ -10,6 +10,7 @@ vi.mock("@/components/workspace/use-job", () => ({
 }));
 vi.mock("@/components/settings/api", async (original) => ({ ...(await original<object>()), request: send }));
 
+import { getUnsaved } from "@/components/context/unsaved";
 import { ApiError } from "@/components/settings/api";
 import { ReleasePanel } from "@/components/workspace/release-panel";
 
@@ -156,6 +157,27 @@ describe("a scheduled post", () => {
     rerender(panel(status, ["content.approve"]));
     press(keep);
     await waitFor(() => expect(document.activeElement?.id).toBe("release-h"));
+  });
+
+  it.each([["approved", "Keep it approved"], ["scheduled", null]])("%s: a typed note is asked about also once it is closed, until it was sent or can't be", async (from, keep) => {
+    const status = from.toUpperCase();
+    const { rerender } = show(from === "approved" ? approved() : release(), status);
+    const guarded = () => getUnsaved().entries.length > 0;
+    press("Request changes");
+    expect(guarded()).toBe(false);
+    type("It seats eight");
+    expect(guarded()).toBe(true);
+    if (keep) press(keep);
+    else fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByLabelText("What should change?")).toBeNull();
+    expect(guarded()).toBe(true);
+    press("Request changes");
+    expect((screen.getByLabelText("What should change?") as HTMLTextAreaElement).value).toBe("It seats eight");
+    if (keep) press(keep);
+    else fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    job.data = release({ sendBack: null });
+    rerender(panel(status, ["content.approve"]));
+    expect(guarded()).toBe(false);
   });
 
   it("with an issue: the button instead of being told to cancel first", () => {

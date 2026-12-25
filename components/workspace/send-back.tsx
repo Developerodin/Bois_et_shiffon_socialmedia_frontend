@@ -57,7 +57,8 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  useUnsavedGuard(open && note.trim() !== "");
+  // Closed with a note too: it is still here to be sent.
+  useUnsavedGuard(note.trim() !== "" && (open || !!ask), { bar: false });
   const from = about.ask?.from;
   const inPlace = open && from === "approved" && !hidden;
   // Where focus goes once the form or the window has closed: back to the button, or on, when there is none (any more).
