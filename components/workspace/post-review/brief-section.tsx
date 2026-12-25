@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { isHandReel } from "@/lib/agent-workflow";
 import { ProductCards, type ProductCardData } from "@/components/workspace/post-review/product-cards";
+import { CONTENT_GOAL_LABELS } from "@/shared";
 
 /** The brief fields the post view reads (the workflow's Brief writer, or "written by hand" in New post). */
 export type Brief = { goal?: string; audience?: string; keyMessage?: string; products?: string[]; cta?: string; visual?: string; questions?: string[]; angle?: string; written?: boolean; alsoFacebook?: boolean };
@@ -63,7 +64,7 @@ export function BriefSection({ brief, products = [], issues, facebookReel }: { f
       ) : brief.written ? (
         <p className="mt-2 text-sm text-muted-foreground">None: written by hand in New post.</p>
       ) : (
-        <p className="mt-2 text-sm text-muted-foreground">Angle: {brief.angle?.trim().replace(/[.\s]+$/, "") || "-"}. {isHandReel({ brief }) ? "No brief: you write and film this reel." : <>The Brief writer hasn&rsquo;t written the brief yet.</>}</p>
+        <p className="mt-2 text-sm text-muted-foreground">Angle: {(CONTENT_GOAL_LABELS as Record<string, string>)[brief.angle ?? ""] ?? (brief.angle?.trim().replace(/[.\s]+$/, "") || "-")}. {isHandReel({ brief }) ? "No brief: you write and film this reel." : <>The Brief writer hasn&rsquo;t written the brief yet.</>}</p>
       )}
       {facebookReel ?? (brief.alsoFacebook && <p className="mt-2 text-sm">Also for Facebook: it isn&rsquo;t published there yet, as Facebook Reels are coming.</p>)}
     </section>
