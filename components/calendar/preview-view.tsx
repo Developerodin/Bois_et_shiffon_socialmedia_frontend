@@ -320,10 +320,11 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
         <PickList
           label="Days"
           sideways
+          fit
           value={now.day}
           onPick={pickDay}
           options={[...days.map((d) => ({ id: d })), ...(undated.length || now.day === NO_DATE ? [{ id: NO_DATE }] : [])]}
-          className="flex gap-1 overflow-x-auto pb-1 @min-[800px]/cal:sticky @min-[800px]/cal:top-0 @min-[800px]/cal:row-span-3 @min-[800px]/cal:max-h-[calc(100dvh-9rem)] @min-[800px]/cal:flex-col @min-[800px]/cal:gap-0.5 @min-[800px]/cal:overflow-x-hidden @min-[800px]/cal:overflow-y-auto @min-[800px]/cal:pb-0"
+          className="flex gap-1 overflow-x-auto pb-1 @min-[800px]/cal:sticky @min-[800px]/cal:top-0 @min-[800px]/cal:row-span-3 @min-[800px]/cal:max-h-[max(14rem,calc(100dvh-var(--list-top,8rem)-1rem))] @min-[800px]/cal:flex-col @min-[800px]/cal:gap-0.5 @min-[800px]/cal:overflow-x-hidden @min-[800px]/cal:overflow-y-auto @min-[800px]/cal:pb-0"
           optionClassName="flex min-w-13 shrink-0 flex-col items-center px-2 py-1 text-xs aria-selected:shadow-[inset_0_-3px_var(--wave)] @min-[800px]/cal:min-h-8 @min-[800px]/cal:min-w-0 @min-[800px]/cal:flex-row @min-[800px]/cal:gap-1 @min-[800px]/cal:aria-selected:shadow-[inset_3px_0_var(--wave)] @min-[1160px]/cal:gap-2"
           render={(d) => {
             const posts = byDay.get(d) ?? [];
@@ -484,7 +485,7 @@ function StepButton({ label, to, onStep, icon }: { label: string; to: string | n
  * Focus stays on the list, so a pick the person takes back (unsaved edits) moves nothing. The picked option is kept in
  * view by scrolling the list alone, never the page.
  */
-function PickList({ id, label, value, options, onPick, render, sideways = false, visible, className, optionClassName }: {
+function PickList({ id, label, value, options, onPick, render, sideways = false, fit = false, visible, className, optionClassName }: {
   id?: string;
   label: string;
   value: string | null;
@@ -492,6 +493,8 @@ function PickList({ id, label, value, options, onPick, render, sideways = false,
   onPick: (id: string) => void;
   render: (id: string, n: number) => ReactNode;
   sideways?: boolean;
+  /** As a sticky column: sets --list-top, where it starts in the window with the page at its top, for a height that ends in it. */
+  fit?: boolean;
   /** Changes when the list is unfolded, to bring the picked option into view then. */
   visible?: boolean;
   className?: string;
@@ -501,20 +504,28 @@ function PickList({ id, label, value, options, onPick, render, sideways = false,
   const list = useRef<HTMLUListElement>(null);
   const reveal = useCallback(() => {
     const el = list.current;
+    const grid = fit ? el?.parentElement : null;
+    if (el && grid && getComputedStyle(el).position === "sticky") {
+      const top = grid.getBoundingClientRect().top + (el.closest("main")?.scrollTop ?? 0) + (parseFloat(getComputedStyle(grid).paddingTop) || 0);
+      el.style.setProperty("--list-top", `${Math.round(top)}px`);
+    }
     const picked = el?.querySelector("[aria-selected=true]");
     if (!el || !picked) return;
     const box = el.getBoundingClientRect(), o = picked.getBoundingClientRect();
     if (o.top < box.top || o.bottom > box.bottom) el.scrollTop += o.top + o.height / 2 - (box.top + box.height / 2);
     if (o.left < box.left || o.right > box.right) el.scrollLeft += o.left + o.width / 2 - (box.left + box.width / 2);
-  }, []);
+  }, [fit]);
   useEffect(reveal, [reveal, value, visible]);
-  // Also when the room changes (the chat closes): a strip that turns into a column starts at its top.
+  // Also when the room changes (the chat closes): a strip that turns into a column starts at its top. With `fit`, also
+  // when what is above changes height (a notice, the channel's header), which the box around both shows.
   useEffect(() => {
     if (!list.current || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(reveal);
     ro.observe(list.current);
+    const around = fit && list.current.parentElement?.parentElement;
+    if (around) ro.observe(around);
     return () => ro.disconnect();
-  }, [reveal]);
+  }, [reveal, fit]);
   const onKeyDown = (e: KeyboardEvent) => {
     const on = options.map((o) => o.id);
     const at = value === null ? -1 : on.indexOf(value);

@@ -817,3 +817,14 @@ describe("the last small ones", () => {
     expect(screen.getByRole("option", { selected: true, name: /Post/ }).textContent).toContain("Post c");
   });
 });
+
+it("the day list, as a column, is told where it starts in the window, so it ends inside it", async () => {
+  render(<main>{view()}</main>);
+  await settle();
+  days().style.position = "sticky";
+  days().parentElement!.style.paddingTop = "16px";
+  vi.spyOn(days().parentElement!, "getBoundingClientRect").mockReturnValue({ top: 130 } as DOMRect);
+  days().closest("main")!.scrollTop = 100; // scrolled: it starts lower than it looks
+  resized.forEach((f) => f());
+  expect(days().style.getPropertyValue("--list-top")).toBe("246px");
+});
