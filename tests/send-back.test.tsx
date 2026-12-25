@@ -193,6 +193,16 @@ describe("a scheduled post", () => {
     expect(guarded()).toBe(false);
   });
 
+  it("on a low screen the text scrolls, not the buttons", () => {
+    show(release({ sendBack: { from: "scheduled", client: true } }), "SCHEDULED");
+    press("Request changes");
+    const scrolls = screen.getByLabelText("What should change?").closest(".overflow-y-auto.min-h-0")!;
+    expect(scrolls).not.toBeNull();
+    expect(scrolls.textContent).toContain("Take this post off the schedule?");
+    expect(scrolls.contains(button("Send back"))).toBe(false);
+    expect(scrolls.contains(button("Keep it scheduled"))).toBe(false);
+  });
+
   it("with an issue: the button instead of being told to cancel first", () => {
     const issue = { productIssues: [{ productId: "p", kind: "price", message: "The price changed", refuses: true, overridable: false }] };
     show(release(issue), "SCHEDULED", ["content.approve", "publish.execute"]);

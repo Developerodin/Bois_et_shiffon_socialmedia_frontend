@@ -104,29 +104,29 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
       setSending(false);
     }
   }
-  const form = (
-    <>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-note`} className="text-sm font-medium">What should change?</label>
-        {from === "approved" ? <p id={`${id}-help`} className="text-xs text-muted-foreground">The post goes back to draft and needs approval again.</p> : null}
-        <Textarea id={`${id}-note`} ref={box} value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={2000} aria-invalid={Boolean(error)} aria-describedby={[from === "approved" && `${id}-help`, error && `${id}-error`].filter(Boolean).join(" ") || undefined} />
-        {error && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{error}</p>}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={sending}
-          onClick={() => {
-            if (from === "approved") after.current = toButton;
-            close();
-          }}
-        >
-          {from === "approved" ? "Keep it approved" : "Keep it scheduled"}
-        </Button>
-        <Button type="button" onClick={() => void submit()} disabled={sending}>{sending ? "Sending…" : "Send back"}</Button>
-      </div>
-    </>
+  const field = (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={`${id}-note`} className="text-sm font-medium">What should change?</label>
+      {from === "approved" ? <p id={`${id}-help`} className="text-xs text-muted-foreground">The post goes back to draft and needs approval again.</p> : null}
+      <Textarea id={`${id}-note`} ref={box} value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={2000} aria-invalid={Boolean(error)} aria-describedby={[from === "approved" && `${id}-help`, error && `${id}-error`].filter(Boolean).join(" ") || undefined} />
+      {error && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{error}</p>}
+    </div>
+  );
+  const buttons = (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        disabled={sending}
+        onClick={() => {
+          if (from === "approved") after.current = toButton;
+          close();
+        }}
+      >
+        {from === "approved" ? "Keep it approved" : "Keep it scheduled"}
+      </Button>
+      <Button type="button" onClick={() => void submit()} disabled={sending}>{sending ? "Sending…" : "Send back"}</Button>
+    </div>
   );
   const copy = copiesText(copies);
 
@@ -137,7 +137,7 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
         <PeekSlot to="footer">
           {/* Clear of the assistant's floating button, as the approval's own actions. */}
           <div className="flex flex-col gap-3 pr-[max(0px,calc(var(--assistant-fab-w,0px)-1rem))] sm:pr-[max(0px,calc(var(--assistant-fab-w,0px)-0.5rem))]">
-            {inPlace ? form : (
+            {inPlace ? <>{field}{buttons}</> : (
               <Button ref={button} type="button" variant="outline" className="w-fit" aria-haspopup={from === "scheduled" ? "dialog" : undefined} onClick={() => setOpen(true)}>
                 <Undo2 aria-hidden /> Request changes
               </Button>
@@ -157,13 +157,17 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
             moveFocus();
           }}
         >
-          <DialogHeader>
-            <DialogTitle>Take this post off the schedule?</DialogTitle>
-            <DialogDescription>{wontGoOut(about.booked, zones)} After the changes it needs approval again, and someone has to schedule it.</DialogDescription>
-          </DialogHeader>
-          {copy ? <p className="text-sm text-muted-foreground">{copy}</p> : null}
-          {about.ask?.client ? <p className="rounded-xl bg-muted px-4 py-3 text-sm">The team will read your note and take it from there.</p> : null}
-          {form}
+          {/* On a low screen this part scrolls, so the buttons stay in view. */}
+          <div className="-m-1 flex min-h-0 flex-col gap-5 overflow-y-auto p-1">
+            <DialogHeader>
+              <DialogTitle>Take this post off the schedule?</DialogTitle>
+              <DialogDescription>{wontGoOut(about.booked, zones)} After the changes it needs approval again, and someone has to schedule it.</DialogDescription>
+            </DialogHeader>
+            {copy ? <p className="text-sm text-muted-foreground">{copy}</p> : null}
+            {about.ask?.client ? <p className="rounded-xl bg-muted px-4 py-3 text-sm">The team will read your note and take it from there.</p> : null}
+            {field}
+          </div>
+          {buttons}
         </DialogContent>
       </Dialog>
     </>
