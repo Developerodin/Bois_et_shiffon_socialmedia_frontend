@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { CalendarDays, ChevronRight, Compass, ListChecks, type LucideIcon } from "lucide-react";
 import { ListRow } from "@/components/ui/list-row";
 import type { ContentItem, Opportunity } from "@/components/workspace/content-panels";
@@ -8,7 +9,7 @@ import { useReveal } from "@/components/ui/skeleton";
 import { DecisionsLoading } from "@/components/workspace/overview-skeletons";
 import { todayTasksUrl } from "@/components/workspace/page-reads";
 import { JOB_INTERVALS, useBrandData, useJob } from "@/components/workspace/use-job";
-import { isAwaiting, isBlocked, isOverdue } from "@/lib/calendar-filter";
+import { calendarHref, isAwaiting, isBlocked, isOverdue } from "@/lib/calendar-filter";
 import { isNewRecommended } from "@/lib/ideas-filter";
 import { cn } from "@/lib/utils";
 import type { PanelId, View } from "@/lib/workspace-view";
@@ -25,12 +26,12 @@ export type Decision = { key: string; icon: LucideIcon; title: string; why: stri
 type Post = Pick<ContentItem, "id" | "title" | "status" | "scheduledFor" | "publishIssue" | "byHand" | "latest">;
 
 /**
- * What waits for this person, most pressing first, at most three: posts to approve (content.approve), tasks to review
+ * What waits for this person, most pressing first: posts that didn't go out, posts to approve (content.approve), tasks to review
  * (`tasksOn`: the flag and tasks.read), blocked then overdue posts (as Today counts them), and new ideas (content.create,
- * who can decide on them). A post shows once, under its first reason. A kind whose row was set aside in Today
+ * who can decide on them). A post that didn't go out counts as blocked in Today, so it is set aside with those. A post shows once, under its first reason. A kind whose row was set aside in Today
  * ("Not now": `isAside`, by the row's id there) is left out here too; tasks have no such row.
  */
-export function nextDecisions({ posts, tasks, ideas, perms, tasksOn, isAside, now }: { posts: Post[] | null; tasks: Pick<TaskDto, "id" | "title">[] | null; ideas: Pick<Opportunity, "status" | "decision">[] | null; perms: readonly string[]; tasksOn: boolean; isAside: (todayId: string) => boolean; now: Date }): Decision[] {
+function allDecisions({ posts, tasks, ideas, perms, tasksOn, isAside, now }: { posts: Post[] | null; tasks: Pick<TaskDto, "id" | "title">[] | null; ideas: Pick<Opportunity, "status" | "decision">[] | null; perms: readonly string[]; tasksOn: boolean; isAside: (todayId: string) => boolean; now: Date }): Decision[] {
   const at = (p: Post) => (p.scheduledFor ? Date.parse(p.scheduledFor) : Infinity);
   // Soonest date first, undated last (two undated ones: Infinity - Infinity is NaN, so compare instead).
   const dated = [...(posts ?? [])].sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1));
@@ -40,14 +41,20 @@ export function nextDecisions({ posts, tasks, ideas, perms, tasksOn, isAside, no
       seen.add(p.id);
       return { key: `post-${p.id}`, icon: CalendarDays, title: p.title, why, open: { view: { kind: "content", id: p.id } } };
     });
+  const failed = isAside("need-blocked") ? [] : [...postsWhere((p) => p.publishIssue === "FAILED", "Didn't go out"), ...postsWhere((p) => p.publishIssue === "CHECK", "Check whether it went out")];
   const approvals = perms.includes("content.approve") && !isAside("approve") ? postsWhere(isAwaiting, "Post waiting for approval") : [];
   const reviews = tasksOn ? (tasks ?? []).map((t): Decision => ({ key: `task-${t.id}`, icon: ListChecks, title: t.title, why: "Task waiting for your review", open: { view: { kind: "task", id: t.id } } })) : [];
   const blocked = isAside("need-blocked") ? [] : postsWhere((p) => isBlocked(p), "Post stuck on a problem");
   const overdue = isAside("need-overdue") ? [] : postsWhere((p) => isOverdue(p, now), "Post past its date");
   const fresh = perms.includes("content.create") && !isAside("ideas") ? (ideas ?? []).filter(isNewRecommended).length : 0;
   const toDecide: Decision[] = fresh ? [{ key: "ideas", icon: Compass, title: "Decide on new post ideas", why: `${fresh} recommended`, open: { panel: "ideas" } }] : [];
-  return [...approvals, ...reviews, ...blocked, ...overdue, ...toDecide].slice(0, MAX_SHOWN);
+  return [...failed, ...approvals, ...reviews, ...blocked, ...overdue, ...toDecide];
 }
+
+/** The first three decisions (allDecisions). */
+export const nextDecisions = (from: Parameters<typeof allDecisions>[0]): Decision[] => allDecisions(from).slice(0, MAX_SHOWN);
+/** How many posts wait beyond those three. Not tasks or ideas: the line leads to the calendar, which has neither. */
+export const morePosts = (from: Parameters<typeof allDecisions>[0]): number => allDecisions(from).slice(MAX_SHOWN).filter((d) => d.icon === CalendarDays).length;
 
 type Open = { onOpen: (v: View) => void; onShowPanel: (id: PanelId) => void };
 
@@ -62,10 +69,11 @@ export function DecisionsBox({ base, perms, tasksOn, isAside, ...open }: { base:
   if (!settled && !loading) setSettled(true);
   const reveal = useReveal(!settled);
   if (!settled) return <DecisionsLoading />;
-  return <DecisionsList decisions={nextDecisions({ posts: posts.data, tasks: tasks.data, ideas: ideas.data, perms, tasksOn, isAside, now: new Date() })} className={reveal} {...open} />;
+  const from = { posts: posts.data, tasks: tasks.data, ideas: ideas.data, perms, tasksOn, isAside, now: new Date() };
+  return <DecisionsList decisions={nextDecisions(from)} more={morePosts(from)} className={reveal} {...open} />;
 }
 
-export function DecisionsList({ decisions, className, onOpen, onShowPanel }: { decisions: Decision[]; className?: string } & Open) {
+export function DecisionsList({ decisions, more = 0, className, onOpen, onShowPanel }: { decisions: Decision[]; /** Posts waiting beyond these (morePosts). */ more?: number; className?: string } & Open) {
   if (!decisions.length) return null;
   return (
     <section aria-labelledby="decisions-h" className={cn("mx-5 mt-5 rounded-inset bg-muted p-2", className)}>
@@ -86,6 +94,11 @@ export function DecisionsList({ decisions, className, onOpen, onShowPanel }: { d
           </ListRow>
         ))}
       </ul>
+      {more > 0 && (
+        <Link href={calendarHref({})} className="inline-flex min-h-9 items-center rounded-inset px-3 text-sm text-link underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          and {more} more {more === 1 ? "post" : "posts"}
+        </Link>
+      )}
     </section>
   );
 }
