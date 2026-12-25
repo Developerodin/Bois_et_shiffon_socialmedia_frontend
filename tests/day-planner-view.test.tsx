@@ -271,6 +271,96 @@ describe("a new idea", () => {
   });
 });
 
+describe("the ideas on screen", () => {
+  // As the server lists them: 20 a page, a shortlisted one after the other shortlisted ones.
+  let all: { id: string; status: string }[];
+  const page = (status: string, url: string) => {
+    const of = all.filter((o) => (o.status === "SHORTLISTED") === (status === "shortlisted"));
+    const at = Number(/cursor=(\d+)/.exec(url)?.[1] ?? 0), n = Number(/limit=(\d+)/.exec(url)?.[1] ?? 20);
+    return { opportunities: of.slice(at, at + n), total: of.length, nextCursor: at + n < of.length ? String(at + n) : null };
+  };
+  let patch: () => Promise<object>;
+  const serve = (short: number, fresh: number) => {
+    all = [...Array.from({ length: fresh }, (_, n) => idea(`n${n + 1}`, { status: "NEW" })), ...Array.from({ length: short }, (_, n) => idea(`s${n + 1}`))];
+    patch = async () => ({});
+    const usual = m.request.getMockImplementation()!;
+    m.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        const id = url.split("/").at(-1)!;
+        await patch();
+        const o = all.find((x) => x.id === id)!;
+        all = [...all.filter((x) => x !== o), { ...o, status: "SHORTLISTED" }];
+        return {};
+      }
+      return url.includes("/opportunities?") ? page(/status=(\w+)/.exec(url)![1]!, url) : usual(url, init);
+    });
+  };
+  const names = () => planRows().map((r) => /Idea (\w+?)(Shortlisted|New idea)/.exec(r.textContent!)?.slice(1, 3).join(" ") ?? `${r.querySelector("[data-open-post]")!.textContent}`);
+  const ids = () => names().map((n) => n.replace(/ (Shortlisted|New idea)$/, ""));
+  const more = async () => { fireEvent.click(inside().getByRole("button", { name: "Show more" })); await settle(); };
+  const read = async () => { for (let n = 0; n < 3; n++) await settle(); };
+
+  it.each([3, 20, 25])("one just shortlisted keeps its row, marked, with %s shortlisted already; the next day opens the list afresh", async (short) => {
+    serve(short, 30);
+    await show(17);
+    while (!ids().includes("n2")) await more();
+    const before = ids();
+    fireEvent.click(inside().getByRole("button", { name: "Shortlist: Idea n2" }));
+    expect(names()).toContain("n2 Shortlisted");
+    await read();
+    expect(ids()).toEqual(before);
+    expect(names()).toContain("n2 Shortlisted");
+    expect(inside().getByRole("button", { name: "Plan post: Idea n2" })).toBeTruthy();
+    expect(document.activeElement).toBe(inside().getByRole("button", { name: "Shortlist: Idea n3" }));
+    // Every row that was there stays where it was, to the last page, each idea once.
+    while (inside().queryByRole("button", { name: "Show more" })) {
+      const had = ids();
+      await more();
+      expect(ids().slice(0, had.length)).toEqual(had);
+      if (ids().length === had.length) break;
+    }
+    expect(new Set(ids()).size).toBe(ids().length);
+    expect(ids().filter((i) => /^[ns]\d/.test(i))).toHaveLength(short + 30);
+    await pick(18);
+    // Now among the shortlisted ones, on their first page only while there is room.
+    expect(ids().indexOf("n2")).toBe(short < 20 ? short : -1);
+    expect(ids()).toHaveLength(10);
+  });
+
+  it("a page read again meanwhile moves nothing on screen", async () => {
+    serve(3, 45);
+    await show(17);
+    await more();
+    await more();
+    const before = ids();
+    all = [idea("top", { status: "NEW" }), ...all.slice(0, 15).reverse(), ...all.slice(15)];
+    await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+    await read();
+    expect(ids().filter((i) => before.includes(i))).toEqual(before.filter((i) => ids().includes(i)));
+    expect(ids().slice(0, 5)).toEqual(before.slice(0, 5));
+    expect(new Set(ids()).size).toBe(ids().length);
+  });
+
+  it("the only one of its kind stays too, and one that fails goes back to New idea in its place", async () => {
+    serve(0, 1);
+    await show(17, { undated: [post("u", null)] });
+    fireEvent.click(inside().getByRole("radio", { name: "Ideas (1)" }));
+    let fail: (e: Error) => void = () => {};
+    patch = () => new Promise((_, no) => (fail = no));
+    fireEvent.click(inside().getByRole("button", { name: "Shortlist: Idea n1" }));
+    await settle();
+    expect(names()).toEqual(["n1 Shortlisted"]);
+    await act(async () => fail(new Error("down")));
+    await read();
+    expect(names()).toEqual(["n1 New idea"]);
+    patch = async () => ({});
+    fireEvent.click(inside().getByRole("button", { name: "Shortlist: Idea n1" }));
+    await read();
+    expect(names()).toEqual(["n1 Shortlisted"]);
+    expect(inside().getByRole("radio", { name: "Ideas (1)" })).toBeTruthy();
+  });
+});
+
 describe("a day that is over", () => {
   const LATE = post("late", "2026-12-14T07:00:00.000Z", { status: "APPROVED" });
   const OUT9 = post("out", "2026-12-09T09:00:00.000Z", { status: "PUBLISHED" });
@@ -354,7 +444,7 @@ describe("a day that is over", () => {
     fireEvent.change(field(/^Time/), { target: { value: "08:30" } });
     expect(currentToasts()).toHaveLength(1);
     fireEvent.blur(field(/^Time/));
-    expect(currentToasts()).toHaveLength(2);
+    expect(currentToasts()).toHaveLength(1);
     fireEvent.change(field(/^Time/), { target: { value: "18:30" } });
     expect(dialog().queryByRole("alert")).toBeNull();
     fireEvent.click(save());
@@ -376,6 +466,40 @@ describe("a day that is over", () => {
     await settle();
     expect([field("Date").disabled, field(/^Time/).disabled, field(/^Time/).value]).toEqual([false, false, "07:00"]);
     expect(dialog().queryByText(/^Loading/)).toBeNull();
+    expect(document.activeElement).toBe(field("Date"));
+  });
+  it("a new popup takes the place of the one before", async () => {
+    clearToasts();
+    await newDate();
+    fireEvent.change(field("Date"), { target: { value: "2026-12-15" } });
+    for (const time of ["08:30", "00:10"]) {
+      fireEvent.keyDown(field(/^Time/), { key: "0" });
+      fireEvent.change(field(/^Time/), { target: { value: time } });
+      const [before] = currentToasts();
+      fireEvent.blur(field(/^Time/));
+      expect(currentToasts()).toHaveLength(1);
+      expect(currentToasts()[0]!.id).not.toBe(before!.id);
+    }
+  });
+  it("Retry after a failed read: apart from the label under it, and the focus goes on to the date", async () => {
+    const usual = m.request.getMockImplementation()!;
+    let down = true;
+    m.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/content/late") && !init && down) throw new Error("down");
+      return usual(url, init);
+    });
+    await newDate();
+    const retry = () => dialog().getByRole("button", { name: "Retry" });
+    expect(retry().closest("p")!.className).toContain("mb-3");
+    // Still down: the focus stays on Retry.
+    retry().focus();
+    fireEvent.click(retry());
+    await settle();
+    expect(document.activeElement).toBe(retry());
+    down = false;
+    fireEvent.click(retry());
+    await settle();
+    expect(dialog().queryByRole("button", { name: "Retry" })).toBeNull();
     expect(document.activeElement).toBe(field("Date"));
   });
   it("calls a day before today a day that has passed", async () => {
