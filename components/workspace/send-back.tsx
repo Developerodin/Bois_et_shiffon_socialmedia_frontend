@@ -125,7 +125,8 @@ export function SendBack({ ask, booked, zones, copies, hidden, onSend, onSent }:
 
   return (
     <>
-      {hidden ? null : (
+      {/* Sent, or not offered any more: no button, and nothing left in the footer. */}
+      {hidden || !(inPlace || ask) ? null : (
         <PeekSlot to="footer">
           {/* Clear of the assistant's floating button, as the approval's own actions. */}
           <div className="flex flex-col gap-3 pr-[max(0px,calc(var(--assistant-fab-w,0px)-1rem))] sm:pr-[max(0px,calc(var(--assistant-fab-w,0px)-0.5rem))]">

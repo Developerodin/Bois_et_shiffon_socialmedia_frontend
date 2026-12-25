@@ -67,6 +67,7 @@ describe("an approved post", () => {
     expect(posted()).toEqual([{ action: "decide", verdict: "CHANGES_REQUESTED", note: "It seats eight", version: 2, packageHash: "h2" }]);
     expect(changed).toHaveBeenCalled();
     expect(document.activeElement?.id).toBe("release-h");
+    expect(button("Request changes")).toBeNull();
     job.data = release({ attempts: [], sendBack: null, approvalValid: false, latestVersion: 3 });
     rerender(panel("DRAFT_REVIEW", ["content.approve"]));
     expect(text()).not.toContain("Sent back.");
@@ -117,6 +118,17 @@ describe("a scheduled post", () => {
     press("Send back");
     await waitFor(() => expect(document.activeElement?.id).toBe("release-h"));
     await waitFor(() => expect(posted()).toEqual([{ action: "decide", verdict: "CHANGES_REQUESTED", note: "It seats eight", cancelSchedule: true, version: 2, packageHash: "h2" }]));
+  });
+
+  it("sent: the button goes with the window", async () => {
+    job.next = release({ attempts: [], sendBack: null, approvalValid: false });
+    show(release(), "SCHEDULED");
+    press("Request changes");
+    type("It seats eight");
+    press("Send back");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText(/^Sent back\./)).toBeTruthy();
+    expect(button("Request changes")).toBeNull();
   });
 
   it("one copy, and a client's line", () => {
