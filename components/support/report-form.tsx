@@ -14,9 +14,10 @@ const FAILED = "We couldn’t send your message. It’s still here; try again in
 
 /**
  * A message to the platform admins, from being written to being sent: "Report a problem" and the form of a suspended
- * person. The text stays until it is sent. `signedOut`: what to say when the proof of who they are has ended (401).
+ * person. Also a message on a post. The text stays until it is sent. `signedOut`: what to say when the proof of who they
+ * are has ended (401). `empty`: what to say without a text.
  */
-export function useReport(send: (message: string) => Promise<unknown>, signedOut: string) {
+export function useReport(send: (message: string) => Promise<unknown>, signedOut: string, empty = "Write what happened.") {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -26,7 +27,7 @@ export function useReport(send: (message: string) => Promise<unknown>, signedOut
   async function submit() {
     if (sending) return;
     const message = text.trim();
-    if (!message) return setProblem({ message: "Write what happened." });
+    if (!message) return setProblem({ message: empty });
     if (message.length > SUPPORT_MESSAGE_MAX) return setProblem({ message: `Keep it under ${SUPPORT_MESSAGE_MAX.toLocaleString("en")} characters.` });
     setProblem(null);
     setSending(true);
@@ -49,9 +50,27 @@ export function useReport(send: (message: string) => Promise<unknown>, signedOut
   return { text, setText, sending, sent, problem, submit, reset, /** Signed in again: the refusal is over, the text stays. */ clearProblem: () => setProblem(null) };
 }
 
-/** The box and its Send button. `instead`: what takes the place of Send when sending again can't help. */
-export function ReportForm({ report, label, hint, wide = false, instead }: { report: ReturnType<typeof useReport>; label: string; hint?: string; wide?: boolean; instead?: ReactNode }) {
+/**
+ * The box and its Send button. `instead`: what takes the place of Send when sending again can't help. `note`: said above
+ * the buttons. `sendText`: Send's words when they name who gets it; `sendName`: its accessible name when the words alone
+ * don't tell two people apart. `onCancel`: a Cancel beside Send, both at the left.
+ */
+export function ReportForm({ report, label, hint, wide = false, instead, note, sendText, sendName, onCancel }: { report: ReturnType<typeof useReport>; label: string; hint?: string; wide?: boolean; instead?: ReactNode; note?: ReactNode; sendText?: string; sendName?: string; onCancel?: () => void }) {
   const box = useRef<HTMLTextAreaElement>(null);
+  const send = (
+    <Button type="submit" size={wide ? "md" : "default"} disabled={report.sending} aria-busy={report.sending} aria-label={report.sending ? undefined : sendName} className={onCancel ? "min-w-0 max-sm:flex-1" : wide ? "w-full" : "self-end"}>
+      {report.sending ? (
+        <>
+          <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          Sending…
+        </>
+      ) : sendText ? (
+        <span className="truncate">{sendText}</span>
+      ) : (
+        "Send"
+      )}
+    </Button>
+  );
   return (
     <form
       noValidate
@@ -67,18 +86,13 @@ export function ReportForm({ report, label, hint, wide = false, instead }: { rep
           <Textarea ref={box} id={id} name="message" dir="auto" rows={5} required readOnly={report.sending} value={report.text} onChange={(e) => report.setText(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined} />
         )}
       </Field>
-      {instead ?? (
-        <Button type="submit" size={wide ? "md" : "default"} disabled={report.sending} aria-busy={report.sending} className={wide ? "w-full" : "self-end"}>
-          {report.sending ? (
-            <>
-              <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              Sending…
-            </>
-          ) : (
-            "Send"
-          )}
-        </Button>
-      )}
+      {note}
+      {instead ?? (onCancel ? (
+        <div className="flex gap-2">
+          {send}
+          <Button type="button" variant="ghost" disabled={report.sending} onClick={onCancel}>Cancel</Button>
+        </div>
+      ) : send)}
     </form>
   );
 }
