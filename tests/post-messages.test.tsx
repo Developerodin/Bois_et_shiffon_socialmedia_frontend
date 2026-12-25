@@ -313,6 +313,27 @@ describe("the answer box", () => {
     await press("Send");
     expect(sent).toHaveLength(1);
   });
+  it("someone who may no longer answer: what they may not see goes, the text stays, and nothing asks for a button that isn't there", async () => {
+    const GONE = "You can’t answer here any more. Copy your text if you still need it.";
+    await show(thread({ messages: [msg("a"), fromClient("b")], clients: [{ ...clara, email: "clara@example.com" }] }));
+    answer("Between us");
+    answers = [refuse(403, "You can't answer or write to this person here.")];
+    current = thread({ messages: [msg("mine", { mine: true, byClient: true, answerTo: null })] });
+    await press("Send");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText("text a")).toBeNull();
+    expect(box()!.value).toBe("Between us");
+    expect(line()).toBe(GONE);
+    await press("Send");
+    expect(sent).toHaveLength(1);
+    // Nothing left to read at all: still the text.
+    arrives(thread());
+    expect(box()!.value).toBe("Between us");
+    expect(screen.getByRole("alert").textContent).toBe(GONE);
+    answer("");
+    expect(box()).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Messages" })).toBeNull();
+  });
   it("a retry is the same message", async () => {
     await show(thread({ messages: [msg("a")] }));
     answers = [refuse(500, "x")];
@@ -414,6 +435,21 @@ describe("writing to a client first", () => {
     fireEvent.click(radio(/^The team/));
     await press("Send");
     expect(sent[1]).toEqual({ text: "Which size?", requestId: expect.any(String) });
+  });
+
+  it("someone who may no longer write to clients: their names go, the text stays, and it isn't sent to the team by itself", async () => {
+    await show(withClients());
+    await openWindow();
+    write("Which size?");
+    fireEvent.click(radio(/^Clara Client/));
+    answers = [refuse(403, "You can't answer or write to this person here.")];
+    current = thread();
+    await press("Send to Clara Client");
+    expect(screen.queryByText("Clara Client")).toBeNull();
+    expect(text().value).toBe("Which size?");
+    expect(checked()).toEqual([]);
+    await press("Send");
+    expect(sent).toHaveLength(1);
   });
 
   it("the client leaves the list while the window is open: the same", async () => {

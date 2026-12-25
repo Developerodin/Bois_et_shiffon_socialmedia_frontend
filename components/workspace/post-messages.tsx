@@ -25,6 +25,7 @@ const SIGNED_OUT = "You’ve been signed out. Copy your message, then sign in ag
 const DELETED = "This post was deleted, so your message wasn’t sent. Copy it if you still need it.";
 const CHOOSE = "Choose who it’s for.";
 const CHOOSE_ANSWER = "Choose who your answer is for: press Answer beside a message.";
+const CANT_ANSWER = "You can’t answer here any more. Copy your text if you still need it.";
 const TEAM_ONLY = "Only your team sees this. Clients don’t.";
 /** How many messages show before "Show earlier messages". */
 const NEWEST = 3;
@@ -34,8 +35,9 @@ const joinNames = (names: readonly string[]) => (names.length < 3 ? names.join("
 const asIs = (d: PostMessagesDto) => d;
 
 /**
- * The messages on a post, on the shared cache. Read when the post opens and again when `refreshKey` changes, never on a
- * timer; pressing a notice in the bell reads them too. A 404 (an older server, a deleted post) shows nothing.
+ * The messages on a post, on the shared cache. Read when the post opens and again when `refreshKey` changes ("" while
+ * the post itself is being read: both are read at once, so the messages don't push it down later), never on a timer;
+ * pressing a notice in the bell reads them too. A 404 (an older server, a deleted post) shows nothing.
  */
 export function usePostMessages(base: string, id: string, refreshKey: string, on = true) {
   const url = `${base}/content/${encodeURIComponent(id)}/messages`;
@@ -46,9 +48,14 @@ export function usePostMessages(base: string, id: string, refreshKey: string, on
   const read = useCallback(() => {
     fetchShared(url, true).then(() => setFailedUrl(null), (e) => setFailedUrl(e instanceof ApiError && e.status === 404 ? null : url));
   }, [url]);
+  const early = useRef("");
   useEffect(() => {
-    if (on) read();
-  }, [on, read, refreshKey]);
+    if (!on) return;
+    // The post has arrived: its messages are being read already.
+    const started = early.current === url;
+    early.current = refreshKey ? "" : url;
+    if (!started) read();
+  }, [on, url, read, refreshKey]);
   return { url, data, failed: failedUrl === url, read };
 }
 export type PostThread = ReturnType<typeof usePostMessages>;
@@ -66,7 +73,7 @@ function useRequestId() {
   };
 }
 
-/** Sends and shows the new thread; returns who got it, in words. `onRefused`: who it goes to isn't what the page said (409). */
+/** Sends and shows the new thread; returns who got it, in words. `onRefused`: who it goes to, or what this person may do, isn't what the page said (409, 403). */
 async function send(url: string, body: PostMessageBody, onRefused: () => void): Promise<string> {
   try {
     const thread = await request<PostMessagesDto>(url, { method: "POST", body: JSON.stringify(body) });
@@ -75,8 +82,9 @@ async function send(url: string, body: PostMessageBody, onRefused: () => void): 
   } catch (e) {
     // As a refusal the form shows: a 404 alone would read as "try again in a moment".
     if (e instanceof ApiError && e.status === 404) throw new ApiError(409, DELETED);
-    if (e instanceof ApiError && e.status === 409) {
+    if (e instanceof ApiError && (e.status === 409 || e.status === 403)) {
       onRefused();
+      // Also so that nothing stays on screen that this person may not see any more.
       void fetchShared(url, true).catch(() => undefined);
     }
     throw e;
@@ -85,7 +93,7 @@ async function send(url: string, body: PostMessageBody, onRefused: () => void): 
 
 const Circle = ({ name }: { name: string }) => (
   <Avatar aria-hidden="true" className="size-9">
-    <AvatarFallback className="text-xs font-medium">{initials(name)}</AvatarFallback>
+    <AvatarFallback className="bg-border text-xs font-medium">{initials(name)}</AvatarFallback>
   </Avatar>
 );
 
@@ -110,7 +118,7 @@ export function PostMessages({ thread, base }: { thread: PostThread; base: strin
   // colleague must never turn into something a client reads. "lost": that is no longer true, so nobody is chosen.
   const [held, setHeld] = useState<Held | "lost" | null>(null);
   const report = useReport(async (text) => {
-    if (!target) throw new ApiError(409, CHOOSE_ANSWER);
+    if (!target) throw new ApiError(409, nobody);
     const sent = await send(url, { text, requestId: attempt.idFor(`${target.id} ${target.client}`, text), replyTo: target.id, client: target.client }, () => setHeld("lost"));
     attempt.done();
     setHeld(null);
@@ -125,6 +133,7 @@ export function PostMessages({ thread, base }: { thread: PostThread; base: strin
   if (held === "lost" && !report.text) setHeld(null);
   // Never starts on a colleague's message to a client: a note for the colleague would reach the client.
   const start = [...messages].reverse().find((m) => !m.mine && m.answerTo && !m.forClient);
+  const nobody = messages.some((m) => m.answerTo) ? CHOOSE_ANSWER : CANT_ANSWER;
   const target = held === "lost" ? null : (held ?? (start ? heldFrom(start) : null));
   // After the render: a press on Answer may be what shows the box.
   const [pressed, setPressed] = useState(0);
@@ -134,7 +143,8 @@ export function PostMessages({ thread, base }: { thread: PostThread; base: strin
   useUnsavedGuard(dirty, { bar: false });
   useEffect(() => (dirty ? holdPage() : undefined), [dirty]);
 
-  if (!messages.length) {
+  // Without messages a text left in the box still shows, to be copied.
+  if (!messages.length && !report.text) {
     if (!failed || data) return null;
     return (
       <section aria-labelledby="messages-h" className="flex flex-col gap-3">
@@ -215,7 +225,7 @@ export function PostMessages({ thread, base }: { thread: PostThread; base: strin
           }}
         >
           <p id={lineId} role="status" className={cn("break-words text-xs", target?.client ? "text-warning-ink" : "text-muted-foreground")}>
-            {target ? `Answer to ${target.names}${target.client ? ` (client). ${target.names} will see this.` : ""}` : problem === CHOOSE_ANSWER ? "" : CHOOSE_ANSWER}
+            {target ? `Answer to ${target.names}${target.client ? ` (client). ${target.names} will see this.` : ""}` : problem === nobody ? "" : nobody}
           </p>
           <div className="flex items-end gap-2">
             <Textarea
@@ -319,10 +329,11 @@ export function TellTeam({ thread }: { thread: PostThread }) {
       <Dialog open={open} onOpenChange={(next) => !report.sending && setOpen(next)}>
         <DialogContent
           aria-describedby={undefined}
-          className="max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+          // The list of clients gives way, down to two of them, so the note and Send stay in view.
+          className="flex flex-col max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
           onOpenAutoFocus={(e) => {
             e.preventDefault();
-            (e.currentTarget as HTMLElement).querySelector("textarea")?.focus();
+            (e.currentTarget as HTMLElement).querySelector("textarea")?.focus({ preventScroll: true });
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
@@ -336,7 +347,7 @@ export function TellTeam({ thread }: { thread: PostThread }) {
             <DialogTitle>{chooses ? "Write a message" : "Tell the team"}</DialogTitle>
           </DialogHeader>
           {chooses ? (
-            <div className={cn(clients.length > 5 && "-m-1 max-h-72 overflow-y-auto p-1")}>
+            <div className="-m-1 min-h-40 overflow-y-auto p-1">
               <ChoiceCards
                 legend="Who is it for?"
                 name={radios}

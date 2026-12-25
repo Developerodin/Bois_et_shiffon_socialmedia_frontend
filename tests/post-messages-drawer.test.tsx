@@ -102,6 +102,19 @@ describe("Tell the team in the post's drawer", () => {
     expect(messageReads()).toBe(2);
   });
 
+  it("reads them while the post itself is still being read, and not again when it arrives", async () => {
+    const post = seen.items;
+    seen.items = null as never;
+    const view = render(drawer());
+    await settle();
+    expect(messageReads()).toBe(1);
+    seen.items = post;
+    view.rerender(drawer());
+    await settle();
+    expect(tell()).toBeTruthy();
+    expect(messageReads()).toBe(1);
+  });
+
   it("Escape closes the window and not the drawer", async () => {
     const close = vi.fn();
     render(drawer(close));
