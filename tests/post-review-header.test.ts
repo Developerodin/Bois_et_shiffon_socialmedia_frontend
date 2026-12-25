@@ -43,6 +43,9 @@ describe("the brief in the drawer", () => {
     expect(renderToStaticMarkup(createElement(BriefSection, { brief: { written: true } }))).toContain("written by hand in New post");
     expect(renderToStaticMarkup(createElement(BriefSection, { brief: { angle: "Small rooms." } }))).toContain("Angle: Small rooms. The Brief writer");
   });
+  it("names the goal chosen in New post as New post does", () => {
+    expect(renderToStaticMarkup(createElement(BriefSection, { brief: { angle: "newArrival" } }))).toContain("Angle: New arrival.");
+  });
 });
 
 describe("the section strip", () => {
