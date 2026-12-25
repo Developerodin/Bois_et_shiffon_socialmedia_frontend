@@ -27,14 +27,14 @@ export function goToSection(id: string, fallback: string | null = "release-h") {
 }
 
 /** A blocker's action as a control: it goes to the control that fixes it, never re-implements it. */
-function BlockerAction({ action, canEdit, canDecide, canSeeConnections, onEdit }: { action: ReadinessAction; canEdit: boolean; canDecide: boolean; canSeeConnections: boolean; onEdit: () => void }) {
+function BlockerAction({ action, canEdit, canDecide, canConnect, onEdit }: { action: ReadinessAction; canEdit: boolean; canDecide: boolean; canConnect: boolean; onEdit: () => void }) {
   const go = (id: string, label: string) => (
     <Button size="sm" variant="outline" onClick={() => goToSection(id)}>{label}</Button>
   );
   switch (action) {
     case "connect":
       // Only people who can connect an account get the link; for others it would lead nowhere useful.
-      return canSeeConnections
+      return canConnect
         ? <Button size="sm" variant="outline" asChild><Link href={CONNECTIONS_PAGE}>Open Connections</Link></Button>
         : <p className="text-sm text-muted-foreground">{NEEDS_CONNECTOR}</p>;
     case "addPicture":
@@ -99,7 +99,7 @@ function OptionalCheck({ base, item, canRun, onChanged }: { base: string; item: 
  * `canEdit`: this person may edit the post now (the actions that change the draft). `canApprove`: they may decide on it
  * now: "Go to approval" shows only when a decision waits there.
  */
-export function ChecksSection({ base, item, release, canEdit, canApprove, canSeeConnections, onEdit, onChanged }: { base: string; item: ContentItem; release?: ReleaseSummary; canEdit: boolean; canApprove: boolean; /** Holds integrations.manage: can connect an account. */ canSeeConnections: boolean; onEdit: () => void; /** The post changed or is being worked on: read the list again. */ onChanged: () => void }) {
+export function ChecksSection({ base, item, release, canEdit, canApprove, canConnect, onEdit, onChanged }: { base: string; item: ContentItem; release?: ReleaseSummary; canEdit: boolean; canApprove: boolean; /** Holds integrations.manage: can connect an account. */ canConnect: boolean; onEdit: () => void; /** The post changed or is being worked on: read the list again. */ onChanged: () => void }) {
   // The approval's time in the brand's zone, the viewer's beside it when it differs.
   const times = useBrandTimes(base);
   const approval = approvalPill(item.status, release);
@@ -134,7 +134,7 @@ export function ChecksSection({ base, item, release, canEdit, canApprove, canSee
                   {/* A format posted by hand, a channel switched off or an account still to choose isn't a fault: said plainly, not in red. */}
                   {b.code === "manual" || b.code === "off" || b.code === "account" ? <Info aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />}
                   <span className="min-w-0 flex-1">{b.message}</span>
-                  <BlockerAction action={b.action} canEdit={canEdit} canDecide={decisionWaits(item.status, release, canApprove)} canSeeConnections={canSeeConnections} onEdit={onEdit} />
+                  <BlockerAction action={b.action} canEdit={canEdit} canDecide={decisionWaits(item.status, release, canApprove)} canConnect={canConnect} onEdit={onEdit} />
                 </li>
               ))}
             </ul>

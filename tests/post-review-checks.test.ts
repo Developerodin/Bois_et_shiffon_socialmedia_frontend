@@ -15,7 +15,7 @@ const blocked: ReleaseSummary = {
   latestVersion: 2, approvalValid: true, decisions: [{ verdict: "APPROVED", version: 2, by: "Asha", at: "2026-12-03T10:00:00Z", current: true }],
   readiness: { ready: false, blockers: [{ code: "addPicture", message: "A carousel needs at least 2 images", action: "addPicture" }] },
 };
-const html = (release: ReleaseSummary | undefined, canEdit = true, canSeeConnections = true) => renderToStaticMarkup(createElement(ChecksSection, { base: "/api/v1/workspaces/w/brands/b", item: item(), release, canEdit, canApprove: true, canSeeConnections, onEdit: () => {}, onChanged: () => {} }));
+const html = (release: ReleaseSummary | undefined, canEdit = true, canConnect = true) => renderToStaticMarkup(createElement(ChecksSection, { base: "/api/v1/workspaces/w/brands/b", item: item(), release, canEdit, canApprove: true, canConnect, onEdit: () => {}, onChanged: () => {} }));
 
 describe("the drawer's checks", () => {
   it("keeps quality, approval and publishing readiness apart: quality passed, approved, publishing blocked", () => {
@@ -49,7 +49,7 @@ describe("the drawer's checks", () => {
   });
   it("the drawer asks for integrations.manage: only people who can connect get the link", async () => {
     const { readFileSync } = await import("node:fs");
-    expect(readFileSync("components/workspace/content-panels.tsx", "utf8")).toContain("canSeeConnections={perms.includes(\"integrations.manage\")}");
+    expect(readFileSync("components/workspace/content-panels.tsx", "utf8")).toContain("canConnect={perms.includes(\"integrations.manage\")}");
   });
 });
 
