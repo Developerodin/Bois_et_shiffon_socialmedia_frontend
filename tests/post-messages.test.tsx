@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/calendar" }));
 vi.mock("@/components/shell/brand-zone", async (original) => ({ ...(await original<object>()), useBrandTimes: () => ({ fmt: () => "11:42" }) }));
 
+const left = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/recent", () => ({ clearAllRecent: left }));
+
+import { request } from "@/components/settings/api";
 import { ReportForm, useReport } from "@/components/support/report-form";
 import { PostMessages, TellTeam, usePostMessages } from "@/components/workspace/post-messages";
 import { fetchShared, putShared } from "@/components/workspace/use-job";
@@ -167,6 +171,25 @@ describe("Tell the team", () => {
     url = `${base}/content/p${++post}/messages`;
     await show(thread({ messages: [fromClient("m1", { mine: true, answerTo: null })] }));
     expect((await openWindow()).queryByText(/Clients don’t/)).toBeNull();
+  });
+
+  it("a session that ends doesn't take the page away while the window is open, nor after closing it with a text", async () => {
+    await show(thread());
+    const signedOut = async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(json({}, 401));
+      await act(async () => void (await request("/api/v1/bell").catch(() => undefined)));
+    };
+    await openWindow();
+    await signedOut();
+    write("Wrong size");
+    await press("Cancel");
+    await signedOut();
+    expect(left).not.toHaveBeenCalled();
+    await openWindow();
+    write("");
+    await press("Cancel");
+    await signedOut();
+    expect(left).toHaveBeenCalled();
   });
 
   it("isn't there when nobody would get it, nor with an older server", async () => {

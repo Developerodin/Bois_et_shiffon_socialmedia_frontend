@@ -280,8 +280,10 @@ export function TellTeam({ thread }: { thread: PostThread }) {
     attempt.done();
     setOpen(false);
   }, SIGNED_OUT, EMPTY);
-  useUnsavedGuard(report.text.trim() !== "", { bar: false });
-  useEffect(() => (open ? holdPage() : undefined), [open]);
+  const dirty = report.text.trim() !== "";
+  useUnsavedGuard(dirty, { bar: false });
+  // Closed with a text too: it is still here to be sent.
+  useEffect(() => (open || dirty ? holdPage() : undefined), [open, dirty]);
 
   if (!data || (!data.to.length && !clients.length && !open && !report.text)) return null;
   const chooses = clients.length > 0 || choice !== TEAM;
