@@ -13,7 +13,7 @@ import { useJob } from "@/components/workspace/use-job";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { pastWorkflowRow } from "@/lib/workflow";
-import { ACTIVITY_STATE, activityIntervals, indicatorLabel, rowStage, splitActivity, workflowHref } from "@/lib/workflow-activity";
+import { activityIntervals, activityState, indicatorLabel, rowStage, splitActivity, workflowHref } from "@/lib/workflow-activity";
 import { navigate, samePage } from "@/lib/workspace-view";
 
 // Module-level: useJob restarts its polling when it changes.
@@ -25,9 +25,10 @@ const GONE = [403, 404] as const;
  * a panel of the active ones first, then recent ones. A view of the content-workflows list only (the same URL the
  * workflow card reads, on the shared cache: one request). Polls every 5 s while an agent works, else every minute.
  * Each row: the agent at work and "Stage n of m" (rowStage, from the list's stages; the status label from a server that
- * sends none), "created" as its time, and the scope line for products and destinations.
+ * sends none), "created" as its time, and the scope line for products and destinations. `canRun`: holds agents.run;
+ * without it a workflow at a review isn't counted and its row says who it waits for.
  */
-export function WorkflowActivity({ base }: { base: string }) {
+export function WorkflowActivity({ base, canRun }: { base: string; canRun: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const url = `${base}/content-workflows`;
@@ -36,7 +37,7 @@ export function WorkflowActivity({ base }: { base: string }) {
   const { fmt } = useBrandTimes(base);
   const next = activityIntervals(rows);
   if (next !== intervals) setIntervals(next);
-  const label = rows ? indicatorLabel(rows) : null;
+  const label = rows ? indicatorLabel(rows, canRun) : null;
   if (!rows || !label) return null;
   const { active, recent } = splitActivity(rows);
 
@@ -48,7 +49,7 @@ export function WorkflowActivity({ base }: { base: string }) {
   };
 
   const item = (w: WorkflowListRow) => {
-    const row = pastWorkflowRow(w);
+    const row = pastWorkflowRow(w, canRun);
     const stage = rowStage(w);
     return (
       <DropdownMenuItem key={w.id} onSelect={() => open(w.id)} className="flex flex-col items-start gap-0.5 py-2">
@@ -59,7 +60,7 @@ export function WorkflowActivity({ base }: { base: string }) {
         <span className="text-xs text-muted-foreground">{stage ?? row.status}</span>
         {/* Each part stays on one line; on a phone the row wraps between them, never inside one. */}
         <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className={cn("whitespace-nowrap rounded-badge px-2 py-0.5", w.status === "FAILED" ? "bg-destructive/10 text-destructive" : "bg-muted")}>{ACTIVITY_STATE[w.status]}</span>
+          <span className={cn("whitespace-nowrap rounded-badge px-2 py-0.5", w.status === "FAILED" ? "bg-destructive/10 text-destructive" : "bg-muted")}>{activityState(w.status, canRun)}</span>
           <span className="whitespace-nowrap text-muted-foreground">Started {timeAgo(w.createdAt)}</span>
           <span className="ml-auto whitespace-nowrap text-primary-strong">View workflow →</span>
         </span>

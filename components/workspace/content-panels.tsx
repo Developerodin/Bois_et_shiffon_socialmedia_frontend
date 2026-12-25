@@ -67,7 +67,7 @@ import { agentsOfferedOn } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TONE_CLASS, toneOf } from "@/lib/status";
-import { channelSlug, CONNECTIONS_READ, IDEA_ACTION_TARGET, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaActionKey, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
+import { channelSlug, IDEA_ACTION_TARGET, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaActionKey, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
 import { activeFilterCount, filterItems, filterToSearch, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
 import type { CalendarProduct } from "@/components/calendar/day-planner";
@@ -76,7 +76,7 @@ import { preloadCurrentWorkflow } from "@/components/workflow/api";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime, zoneMonth } from "@/lib/calendar-month";
 import { shortDay, yourTime, zoneDay, type Zones } from "@/lib/zoned-time";
 import { useBrandTimes, useBrandZone } from "@/components/shell/brand-zone";
-import { BrandZoneNotice } from "@/components/shell/brand-zone-notice";
+import { BrandZoneNotice, canSetZone } from "@/components/shell/brand-zone-notice";
 import { CalendarCard, DayRow, MonthGrid } from "@/components/calendar/month-grid";
 import { CalendarSkeleton, FramesLoading, ListFilterBars, MonthLegend, MonthLoading, offeredView, parseCalendarView, PostDrawerSkeleton, PreviewLoading, stripClass, ToolbarRowBars, TrackViewLoading, ViewLoading, VIEW_KEY, VIEW_LABEL, VIEW_SWITCH, viewsOffered, viewTab, type CalendarView } from "@/components/calendar/calendar-skeletons";
 import { ensureWorkLanguage, isRunCancelled, translateIdeas, TranslateToggle, type TranslatedIdea } from "@/components/languages/languages";
@@ -550,7 +550,7 @@ function useAgentsAtWork(base: string, perms: readonly string[]): readonly strin
 
 /* ───────────── Content (calendar) panel ───────────── */
 
-const STATUS_GROUP_LABEL: Record<keyof typeof STATUS_GROUPS, string> = { toWrite: "To write", awaiting: "Awaiting approval", approved: "Approved", scheduled: "Scheduled", published: "Published" };
+const STATUS_GROUP_LABEL: Record<keyof typeof STATUS_GROUPS, string> = { toWrite: "To write", awaiting: "Awaiting approval", approved: "Approved", scheduled: "Scheduled", published: "Published", rejected: "Rejected" };
 const NEED_LABEL = { overdue: "Overdue", blocked: "Blocked", week: "Next 7 days" } as const;
 // On demand, so List and Month don't load every platform's renderer (Instagram's imports from this file, too).
 const PreviewView = dynamic(() => import("@/components/calendar/preview-view").then((m) => m.PreviewView), { loading: () => <PreviewLoading /> });
@@ -598,6 +598,8 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const several = useFeatureOn("multi-account");
   const params = useSearchParams();
   const trackLink = params.get("view") === "track" && trackOn;
+  // `view=list`: the bell's link to several posts, as Month would show one month's only. For the visit, not kept.
+  const listLink = params.get("view") === "list";
   // `day` (and `show`) in the address: Preview on that day and post, whatever this browser keeps. Preview names there
   // what it shows, so a refresh, Back or a shared link returns to it.
   const dayNamed = previewOn ? parseDay(params.get("day")) : null;
@@ -614,7 +616,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   useEffect(() => {
     if (filtered && !trackLink) setView("list");
   }, [filtered, trackLink, setView]);
-  const view = offeredView(trackLink ? "track" : day ? "preview" : filtered ? "list" : storedView, previewOn, trackOn);
+  const view = offeredView(trackLink ? "track" : day ? "preview" : filtered || listLink ? "list" : storedView, previewOn, trackOn);
   // Track reads its own list.
   const { data, failed, reload } = useBrandData(base, "content", pick as (d: never) => ContentItem[], view !== "track");
   // Every view ends with the workflow card, which mounts only once the posts are read. Its count of ideas to review
@@ -690,7 +692,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
     // Track's filters leave the address with it, or a reload would bring it back.
     // Track itself is named there, so it opens also while the address has a calendar filter.
     const now = new URLSearchParams(window.location.search).toString();
-    const track = trackLink !== (v === "track") ? withTrack(now, v === "track" ? {} : null) : now;
+    const track = trackLink !== (v === "track") || listLink ? withTrack(now, v === "track" ? {} : null) : now;
     // Nor do Preview's day and post stay, which would open it again.
     const next = v === "preview" ? track : withPreviewLink(track, null);
     if (next !== now) navigate(router, `${window.location.pathname}${next ? `?${next}` : ""}`, window.location.pathname, "replace");
@@ -780,7 +782,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   // (1280 x 720 fits a six-week month only without it); List and /social still show it there.
   const strip = <AgentWorkflowStrip base={base} perms={perms} filter={filter.channel} conns={connections} onOpenAgent={onOpenAgent} onOpenIdeas={onOpenIdeas} defaultCollapsed={byMonth} className={stripClass(view)} />;
   // Below the toolbar (never inside Month's sticky one), while the business has no time zone: the prompt to set one (its times are then UTC).
-  const zoneNotice = <BrandZoneNotice base={base} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />;
+  const zoneNotice = <BrandZoneNotice base={base} canSet={canSetZone(perms)} className="mx-4 mt-2 @max-[640px]/cal:mx-2" />;
   // The same dialog, opened from an empty day in Month or Preview, set to that day (newPostTime; a day that is over starts undated).
   const [dayNewPost, setDayNewPost] = useState<{ at: string | null; channel?: string } | null>(null);
   // A zone that can't be read isn't guessed: the calendar's days depend on it.
@@ -2050,7 +2052,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
 
           <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} facebookReel={facebookReel} />
 
-          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canApprove={perms.includes("content.approve") && !editPaused} canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))} onEdit={() => setEditing(true)} onChanged={reload} />
+          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canApprove={perms.includes("content.approve") && !editPaused} canConnect={perms.includes("integrations.manage")} onEdit={() => setEditing(true)} onChanged={reload} />
 
 
           <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} channel={item.channel} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER" && !item.latest.checkOptional} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />

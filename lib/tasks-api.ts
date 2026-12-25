@@ -148,7 +148,7 @@ export const notificationsApi = {
     request<NotificationPageDto>(`/api/v1/me/notifications?problems=1${cursor ? `&cursor=${enc(cursor)}` : ""}`, { headers: inWorkspace(workspaceId) }),
   /** Unread, counted up to 100. */
   count: (workspaceId: string) => request<{ count: number }>("/api/v1/me/notifications/count?problems=1", { headers: inWorkspace(workspaceId) }).then((d) => d.count),
-  read: (workspaceId: string, which: { ids: string[] } | { all: true } | { group: { kind: string; brandId: string; upTo: string; workflowId?: string } }) =>
+  read: (workspaceId: string, which: { ids: string[] } | { all: true } | { group: { kind: string; brandId: string; upTo: string; workflowId?: string; event?: string } }) =>
     request<{ updated: number }>("/api/v1/me/notifications/read?problems=1", { method: "POST", body: JSON.stringify(which), headers: inWorkspace(workspaceId) }),
 };
 

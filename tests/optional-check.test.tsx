@@ -16,7 +16,7 @@ import { timelineSteps } from "@/lib/post-timeline";
 const BLOCKER = { overall: "BLOCKER", results: [{ check: "Tone", status: "blocker", note: "Too loud" }] };
 const item = (over: object = {}, latest: object = {}) =>
   ({ id: "p1", title: "Oak", channel: "FACEBOOK_POST", status: "AWAITING_APPROVAL", brief: null, publishIssue: null, latest: { version: 2, check: null, checkOptional: true, ...latest }, ...over }) as unknown as ContentItem;
-const checks = (i: ContentItem, canEdit = true) => <ChecksSection base="/b" item={i} canEdit={canEdit} canApprove canSeeConnections onEdit={() => {}} onChanged={() => {}} />;
+const checks = (i: ContentItem, canEdit = true) => <ChecksSection base="/b" item={i} canEdit={canEdit} canApprove canConnect onEdit={() => {}} onChanged={() => {}} />;
 const run = () => screen.queryByRole("button", { name: /Run quality check|Starting|Checking/ });
 const LINE = "Quality check is optional for posts you write";
 const posts = () => send.mock.calls.filter((c) => String(c[0]) === "/b/content/p1").map((c) => JSON.parse((c[1] as { body: string }).body));

@@ -22,6 +22,11 @@ describe("an approved post that won't go out", () => {
   });
 });
 
+it("several publishing problems name their project, one its post", () => {
+  const said = (count: number, project?: string) => itemText(dto({ kind: "PUBLISH_PROBLEM", count, taskId: null, taskTitle: null, publishProblem: { itemId: "p1", title: "Oak", message: "m", ...(project ? { project } : {}) } })).description;
+  expect([said(2, "Oak & Co"), said(2), said(1)]).toEqual(["Oak & Co", null, "Oak"]);
+});
+
 describe("NotificationItem", () => {
   it("unread: the ink dot, a stronger title, a tinted row and 'Unread' for screen readers", () => {
     const out = html(dto());

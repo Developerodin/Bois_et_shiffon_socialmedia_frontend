@@ -8,11 +8,14 @@ import { cn } from "@/lib/utils";
 /** Where the business's zone is set (Settings > Time & scheduling). */
 export const TIME_ZONE_SETTING = "/settings?tab=timezone";
 
+/** Who may set it: the server's rule, as on the Settings tab. */
+export const canSetZone = (perms: readonly string[]) => perms.includes("context.edit") || perms.includes("commercial.manage");
+
 /**
- * "Times are in UTC" with a link to set the zone, where times show, while the business has none (useBrandZone's
+ * "Times are in UTC" with a link to set the zone for those who can (`canSet`), where times show, while the business has none (useBrandZone's
  * `set` false). Nothing while the zone is read, once it is set, or when it can't be read.
  */
-export function BrandZoneNotice({ base, className }: { base: string | null; className?: string }) {
+export function BrandZoneNotice({ base, canSet, className }: { base: string | null; canSet: boolean; className?: string }) {
   const bz = useBrandZone(base);
   if (!bz.known || bz.set) return null;
   return (
@@ -20,9 +23,9 @@ export function BrandZoneNotice({ base, className }: { base: string | null; clas
       <Globe aria-hidden className="size-3.5 shrink-0" />
       <span>
         Times are in UTC: this business has no time zone yet.{" "}
-        <Link href={TIME_ZONE_SETTING} className="font-medium text-primary-strong underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {canSet && <Link href={TIME_ZONE_SETTING} className="font-medium text-primary-strong underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           Set its time zone
-        </Link>
+        </Link>}
       </span>
     </p>
   );

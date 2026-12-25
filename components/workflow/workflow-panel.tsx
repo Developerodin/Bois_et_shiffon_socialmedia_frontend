@@ -237,14 +237,14 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
   // A post's account can be changed at the plan: the brand's connections (null when the role can't read them).
   const posts = useBrandData(base, "content", pickPosts as (d: never) => WorkflowPost[], w?.status === "DONE").data;
   const conns = useBrandData(base, "connections", pickConns as (d: never) => Connection[], canRun && gate === "plan");
-  const close = closeCopy(w?.status ?? "SCOUTING");
+  const close = closeCopy(w?.status ?? "SCOUTING", canRun);
   const header = (
     <DialogHeader>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <DialogTitle>Create with agents</DialogTitle>
-        {w && <StatusBadge quiet tone={STATUS_TONE[w.status]}>{workflowStatusLabel(w)}</StatusBadge>}
+        {w && <StatusBadge quiet tone={STATUS_TONE[w.status]}>{workflowStatusLabel(w, canRun)}</StatusBadge>}
       </div>
-      <DialogDescription>Your agents work stage by stage and stop for your approval after each batch.</DialogDescription>
+      <DialogDescription>Your agents work stage by stage and stop for {canRun ? "your " : ""}approval after each batch.</DialogDescription>
     </DialogHeader>
   );
 
@@ -327,7 +327,7 @@ export function WorkflowPanel({ base, workflowId, canRun, accounts, onClose, foc
       {header}
       <div className="flex min-w-0 flex-col gap-4">
         {/* Keyed by workflow: switching workflows starts a fresh view, so no one-shot animation compares two workflows. */}
-        <WorkflowProgressView key={w.id} w={w} accounts={accounts} feed={<WorkflowActivityFeed base={base} w={w} />} />
+        <WorkflowProgressView key={w.id} w={w} canRun={canRun} accounts={accounts} feed={<WorkflowActivityFeed base={base} w={w} />} />
 
         {retry ? (
           <div className="flex flex-col gap-1 text-sm">

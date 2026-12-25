@@ -208,6 +208,7 @@ export function InvitationsTab({ workspaceId, can, roles }: Props) {
       </LoadedSection>
       {inviting ? (
         <InviteDialog
+          addsToProjects={can.has("project.members.manage")}
           workspaceId={workspaceId}
           roles={givableRoles(roles, can)}
           onClose={() => {
@@ -286,17 +287,21 @@ export function InvitationsTab({ workspaceId, can, roles }: Props) {
 }
 
 function InviteDialog({
+  addsToProjects,
   workspaceId,
   roles,
   onClose,
   onInvited,
 }: {
+  /** They can add people to projects themselves. */
+  addsToProjects: boolean;
   workspaceId: string;
   roles: Role[];
   onClose: () => void;
   onInvited: () => void;
 }) {
   const noRoleId = useId();
+  const hintId = useId();
   const [email, setEmail] = useState("");
   const [roleId, setRoleId] = useState(
     () => (roles.find((r) => r.slug === "member") ?? roles[0])?.id ?? "",
@@ -304,6 +309,8 @@ function InviteDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ url: string; delivery: EmailDelivery } | null>(null);
+  // Going by the permission, not the role's name: own roles can leave it out too.
+  const seesNoProject = roles.some((r) => r.id === roleId && !r.permissions.includes("brand.read"));
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -339,6 +346,7 @@ function InviteDialog({
         {result ? (
           <div className="flex flex-col gap-4">
             <InviteLink url={result.url} />
+            {seesNoProject && <p className="text-sm">Next step: once they’ve joined, {addsToProjects ? "add them to a project under Project access." : "someone who manages Project access adds them to a project."}</p>}
             <DialogFooter>
               <Button onClick={onClose}>Done</Button>
             </DialogFooter>
@@ -361,16 +369,21 @@ function InviteDialog({
                 There&apos;s no role you can give. Ask someone who manages members to invite them.
               </p>
             ) : (
-              <label className="flex flex-col gap-1.5 text-sm">
-                <span className="text-muted-foreground">Role</span>
-                <select required value={roleId} onChange={(e) => setRoleId(e.target.value)} className={selectClass}>
-                  {roles.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="flex flex-col gap-1.5">
+                <label className="flex flex-col gap-1.5 text-sm">
+                  <span className="text-muted-foreground">Role</span>
+                  <select required value={roleId} onChange={(e) => setRoleId(e.target.value)} aria-describedby={seesNoProject ? hintId : undefined} className={selectClass}>
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {seesNoProject && (
+                  <p id={hintId} className="text-xs text-muted-foreground">People with this role don’t see any project until {addsToProjects ? "you add them to one. After they join, do that under Project access." : "someone adds them to one."}</p>
+                )}
+              </div>
             )}
             <p aria-live="polite" className="text-sm text-destructive empty:hidden">
               {error}

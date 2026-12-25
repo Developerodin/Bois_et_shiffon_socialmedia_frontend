@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CalendarClock, Check, CircleAlert, Download, ExternalLink, ImageUp, Info, LoaderCircle, Plus, Send, ShieldCheck, Undo2, Upload, X } from "lucide-react";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
-import { CONNECTIONS_PAGE, PROVIDER_NAME } from "@/lib/social-channels";
+import { CONNECTIONS_PAGE, NEEDS_CONNECTOR, PROVIDER_NAME } from "@/lib/social-channels";
 import { useUnsavedGuard } from "@/components/context/unsaved";
 import { pictureCount } from "@/components/library/api";
 import { UploadText } from "@/components/library/upload-parts";
@@ -22,6 +22,7 @@ import { reelUploadText, uploadClip } from "@/components/workspace/youtube-post-
 import { MadeWithAi, ShortenToPost, TickOnX, UnsavedShorter, XNotes } from "@/components/workspace/x-post";
 import { ApprovalBar, APPROVAL_PRIMARY } from "@/components/workspace/approval-bar";
 import { PeekSlot } from "@/components/workspace/peek";
+import { SendBack, sentBackText, type SendBackAsk, type SentBack } from "@/components/workspace/send-back";
 import { MakeMain, makeMainCall, VersionList, type MadeMain } from "@/components/workspace/make-main";
 import { ManualPostTools } from "@/components/workspace/manual-post-tools";
 import { goToSection } from "@/components/workspace/post-review/checks-section";
@@ -41,6 +42,8 @@ type Attempt = {
   status: "SCHEDULED" | "PUBLISHING" | "PUBLISHED" | "PARTIAL" | "FAILED" | "PENDING_VERIFY" | "CANCELLED";
   provider: string;
   account: string;
+  /** Only for people who publish (older servers omit it). */
+  connectionId?: string;
   runAt: string;
   publishedAt: string | null;
   externalUrl: string | null;
@@ -70,6 +73,8 @@ export type Release = {
   /** The latest draft's packageHash: decide's pin when the parent lists none (the reel page). Older servers omit it. */
   latestPackageHash?: string | null;
   approvalValid: boolean;
+  /** This person can still send it back although it is approved or scheduled; null: not (any more). Older servers omit it. */
+  sendBack?: SendBackAsk | null;
   /** Why this person can't approve the latest draft (they wrote it and someone else can approve), or null. Older servers omit it. */
   approveRefusal?: string | null;
   /** A person wrote the latest draft: its quality check is only advice. Older servers omit it. */
@@ -222,8 +227,11 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   // someone else), it no longer holds. Older servers send none.
   const [warned, setWarned] = useState<{ id: string; runAt?: string; list: PostDateWarning[] } | null>(null);
   const booked = (d: Pick<Release, "attempts">) => d.attempts.find((a) => a.status === "SCHEDULED")?.runAt;
+  // An approved or scheduled post this person just sent back: what happens now, until their next action or a new draft.
+  const [sent, setSent] = useState<{ id: string; version: number | null; how: SentBack } | null>(null);
   const post = async (body: Record<string, unknown>) => {
-    const res = await request<Release & { warnings?: PostDateWarning[] }>(url, { method: "POST", body: JSON.stringify(body) });
+    const res = await request<Release & { warnings?: PostDateWarning[]; sentBack?: SentBack }>(url, { method: "POST", body: JSON.stringify(body) });
+    setSent(res.sentBack && data?.sendBack ? { id, version: data.latestVersion, how: res.sentBack } : null);
     setWarned(res.warnings?.length ? { id, runAt: booked(res), list: res.warnings } : null);
     return res;
   };
@@ -250,8 +258,9 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
     try {
       await post(body);
     } catch (e) {
-      // Show the label it has now beside the refusal.
-      if (e instanceof ApiError && e.code === X_LABEL_CHANGED) await reload();
+      // Show the label it has now beside the refusal; a post scheduled meanwhile asks about its schedule, one that
+      // can't be sent back any more says so.
+      if (e instanceof ApiError && (e.code === X_LABEL_CHANGED || e.code === "approval.scheduled" || (e.status === 409 && body.verdict === "CHANGES_REQUESTED"))) await reload();
       throw e;
     }
     await reload();
@@ -305,6 +314,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
   const counted = draftPictureCount(data.requirements.provider, draftBody?.photoKeys ?? (photos ?? []).map((p) => p.key));
   // LinkedIn and X, with or without an account (its posts can still be put up by hand): people who can download copy the
   // approved text and pictures (content package).
+  const canConnect = perms.includes("integrations.manage");
   const manual = (!data.requirements.provider || namesAccount(data.requirements.provider)) && perms.includes("content.download");
   // A text too long for an X account without Premium, shortened here: a new draft, as any edit.
   const typed = shorter.filter((s) => s.id === id);
@@ -411,7 +421,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       {approveFirst && !refused && version !== null && (status === "AWAITING_APPROVAL" || (status === "APPROVED" && data.approvalValid)) ? (
         // A blocking check: the page says why above, and there is no form.
         qualityBlocked ? null : (status === "APPROVED" || canApprove) && canPublish ? (
-          <PublishForm onReload={reload} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} packageHash={packageHash} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
+          <PublishForm canConnect={canConnect} onReload={reload} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version} packageHash={packageHash} approving={status === "AWAITING_APPROVAL"} onPublish={approveAndPublish} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {canPublish ? "Your role can't approve reels, so it can't publish this one." : "Your role can't publish reels. Someone who can publish will post it."}
@@ -431,7 +441,9 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         ) : (
           <p className="text-sm text-muted-foreground">An issue stops this post. An approver needs to look at it.</p>
         )
-      ) : status === "SCHEDULED" && refused ? (
+      ) : status === "SCHEDULED" && refused && data.sendBack && !(canPublish && allOverridable) ? null
+      // "Cancel the schedule, then …" for those without Request changes below, and for "approve anyway", which needs it.
+      : status === "SCHEDULED" && refused ? (
         <p className="text-sm text-muted-foreground">
           {canPublish && data.attempts.some((a) => a.status === "SCHEDULED")
             ? allOverridable ? "Cancel the schedule, then approve anyway or request changes." : "Cancel the schedule, then request changes."
@@ -449,7 +461,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "APPROVED" && data.approvalValid && data.requirements.frames ? (
         canPublish ? (
           <>
-            <PublishForm onReload={reload} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
+            <PublishForm canConnect={canConnect} onReload={reload} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
             <StoryByHand channel={channel} base={base} id={id} data={data} canDownload={perms.includes("content.download")} onAct={act} />
           </>
         ) : (
@@ -463,7 +475,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
       ) : status === "APPROVED" && data.approvalValid ? (
         canPublish ? (
           <>
-            <PublishForm onReload={reload} waiting={labelSaving === id} shorten={shorten} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
+            <PublishForm canConnect={canConnect} onReload={reload} waiting={labelSaving === id} shorten={shorten} base={base} data={data} photos={photos} counted={counted} addPhotos={addPhotos} version={version!} approving={false} onPublish={(b) => act({ action: "publish", version, ...b })} previewOwnsMedia={previewOwnsMedia} photoKeys={draftBody?.photoKeys} />
             {manual && <ManualPostTools base={base} id={id} hasPictures={counted.all > 0} />}
             {data.x?.madeWithAi?.value && <TickOnX />}
             <PostedByHand studio={!!data.requirements.studio} onAct={act} />
@@ -490,6 +502,20 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
         <p className="text-sm text-muted-foreground">Rejected.{channel !== "FACEBOOK_STORY" && " Editing the draft sends it back through review."}</p>
       ) : null}
       </div>
+      {/* Where an issue stops an approved post, its form above has Request changes already. */}
+      {version !== null && data.sendBack !== undefined && !(status === "APPROVED" && refused && canApprove) && (
+        <SendBack
+          key={`back-${id}`}
+          ask={data.latestVersion === version ? data.sendBack : null}
+          booked={data.attempts.find((a) => a.status === "SCHEDULED")}
+          zones={{ brand: pz.zone, viewer: times.viewer }}
+          copies={(data.alsoOn ?? []).map((p) => p.channel)}
+          hidden={suspended}
+          onSend={(note, from) => act(decideCall({ version, packageHash }, "CHANGES_REQUESTED", note, from === "scheduled" ? { cancelSchedule: true } : {}))}
+          onSent={focusPanel}
+        />
+      )}
+      {sent?.id === id && sent.version === data.latestVersion && !data.sendBack && <p role="status" className="rounded-xl bg-muted px-4 py-3 text-sm">{sentBackText(sent.how, perms.includes("content.create"))}</p>}
       {typed.filter((s) => !(s.version === version && shorten && status === "APPROVED" && data.approvalValid && !refused)).map((s) => <UnsavedShorter key={s.version} text={s.text} onRemove={() => { keepShorter(s.version, null); focusPanel(); }} />)}
       {warned?.id === id && warned.runAt && warned.runAt === booked(data) && <WarningLines warnings={warned.list} />}
       {status === "PUBLISHED" && safeHttpUrl(data.postUrl) && (
@@ -497,7 +523,7 @@ export function ReleasePanel({ base, id, status, version, packageHash: listedHas
           Posted by hand <ExternalLink aria-hidden className="size-3.5" />
         </a>
       )}
-      <History key={id} url={url} fmt={times.fmt} data={data} removals={data.photoRemovals ?? []} canPublish={canPublish} onSettle={(attemptId, action, link) => act({ action, attemptId, ...(link ? { url: link } : {}) })} onAct={act} onMakeMain={!suspended && data.canMakeMain ? makeMain : undefined} />
+      <History key={id} canConnect={canConnect} url={url} fmt={times.fmt} data={data} removals={data.photoRemovals ?? []} canPublish={canPublish} onSettle={(attemptId, action, link) => act({ action, attemptId, ...(link ? { url: link } : {}) })} onAct={act} onMakeMain={!suspended && data.canMakeMain ? makeMain : undefined} />
       {slow && <p className="text-sm text-muted-foreground">Still not confirmed. Check the account to see whether it posted.</p>}
     </section>
   );
@@ -836,9 +862,16 @@ function BoardsAgain({ onReload, children }: { onReload: () => Promise<void>; ch
   );
 }
 
+/** The way to Connections, for people who can connect an account; others read who can. */
+export function ConnectionsLink({ can, children }: { can: boolean; children: ReactNode }) {
+  return can
+    ? <Link href={CONNECTIONS_PAGE} className="w-fit font-medium underline underline-offset-2">{children}</Link>
+    : <span className="text-muted-foreground">{NEEDS_CONNECTOR}</span>;
+}
+
 /** approving: the press approves draft v`version` first (approveFirst). */
 /** addPhotos: saves pictures added to a draft too short of them as a new draft (absent: this person can't edit the post). */
-function PublishForm({ waiting = false, shorten, base, data, photos = [], photoKeys, counted, addPhotos, version, packageHash, approving, onPublish, onReload, previewOwnsMedia = false }: { /** Reads the post again, its boards included. */ onReload: () => Promise<void>; /** The AI label is being saved: nothing is booked until it is. */ waiting?: boolean; /** ShortenToPost, for a text too long for the account (absent: it fits, or this person can't edit the post). */ shorten?: ReactNode; /** The approved draft's picture keys, in order: what is sent (the previews only show them). */ photoKeys?: readonly string[]; /** The drawer's Preview shows and fixes the pictures; this form only points there. */ previewOwnsMedia?: boolean; base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
+function PublishForm({ canConnect, waiting = false, shorten, base, data, photos = [], photoKeys, counted, addPhotos, version, packageHash, approving, onPublish, onReload, previewOwnsMedia = false }: { /** Holds integrations.manage. */ canConnect: boolean; /** Reads the post again, its boards included. */ onReload: () => Promise<void>; /** The AI label is being saved: nothing is booked until it is. */ waiting?: boolean; /** ShortenToPost, for a text too long for the account (absent: it fits, or this person can't edit the post). */ shorten?: ReactNode; /** The approved draft's picture keys, in order: what is sent (the previews only show them). */ photoKeys?: readonly string[]; /** The drawer's Preview shows and fixes the pictures; this form only points there. */ previewOwnsMedia?: boolean; base: string; data: Release; photos?: readonly { key: string; previewUrl: string }[]; counted: { all: number; usable: number }; addPhotos?: (added: string[]) => Promise<void>; version: number; /** The latest draft's; with `approving`, pinned with the version at mount. */ packageHash?: string | null; approving: boolean; onPublish: (b: Record<string, unknown>, pin: ApprovalPin) => Promise<void> }) {
   // Approve-first (the reel page): the draft this one press approves is the one shown when the form opened. A newer one
   // arriving meanwhile is announced, and Publish stays off until the person shows it. Plain publishing needs no pin:
   // the server publishes only the approved draft.
@@ -847,7 +880,9 @@ function PublishForm({ waiting = false, shorten, base, data, photos = [], photoK
   const sent = approving ? pin : { version, packageHash };
   const { requirements: req, accounts } = data;
   const planned = data.plannedBoard?.id ?? null;
-  const own = plannedAccount(accounts, data.plannedConnectionId, planned, data.boards, data.copyFor);
+  // Booked before: the account it was booked on. A planned board and a copy keep their own.
+  const last = !planned && !data.copyFor && accounts.find((a) => a.id === data.attempts[0]?.connectionId)?.id;
+  const own = last || plannedAccount(accounts, data.plannedConnectionId, planned, data.boards, data.copyFor);
   const start = own === "" ? "" : defaultAccount(accounts, own, data.copyFor, req.provider);
   const [picked, setPicked] = useState(start);
   // A board planned while the form is open brings its account with it, once, as boardChoice does for the board.
@@ -938,7 +973,7 @@ function PublishForm({ waiting = false, shorten, base, data, photos = [], photoK
     return (
       <p className="text-sm">
         {reconnect ? `${approving ? "" : "Approved. "}The ${name} account needs reconnecting before this can publish.` : approving ? `Connect an account for ${name} to publish it.` : `Approved. Connect an account for ${name} to publish it.`}{" "}
-        <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">{reconnect && !namesAccount(req.provider) ? "Reconnect" : "Open Connections"}</Link>
+        <ConnectionsLink can={canConnect}>{reconnect && !namesAccount(req.provider) ? "Reconnect" : "Open Connections"}</ConnectionsLink>
       </p>
     );
   }
@@ -1091,7 +1126,7 @@ function PublishForm({ waiting = false, shorten, base, data, photos = [], photoK
       {missing && <p id="publish-why" className="flex items-start gap-2 text-sm text-muted-foreground"><Info aria-hidden className="mt-0.5 size-4 shrink-0" />{missing}</p>}
       {tooLong && (
         <p className="text-sm">
-          {X_PREMIUM_RECONNECT} <Link href={CONNECTIONS_PAGE} className="font-medium underline underline-offset-2">Open Connections</Link>
+          {X_PREMIUM_RECONNECT} <ConnectionsLink can={canConnect}>Open Connections</ConnectionsLink>
         </p>
       )}
       {shorten}
@@ -1466,7 +1501,7 @@ const ATTEMPT: Record<Attempt["status"], string> = {
 };
 const VERDICT: Record<Decision["verdict"], string> = { APPROVED: "approved", CHANGES_REQUESTED: "asked for changes to", REJECTED: "rejected" };
 
-function History({ url, fmt, data, removals, canPublish, onSettle, onAct, onMakeMain }: { url: string; /** A time in the brand's zone and the viewer's (useBrandTimes). */ fmt: (iso: string) => string; removals: PhotoRemoval[]; data: Release; canPublish: boolean; onSettle: (attemptId: string, action: "cancel" | "posted" | "not-posted", link?: string) => Promise<void>; onAct: (body: Record<string, unknown>) => Promise<void>; /** Absent when this person can't change the main version now. */ onMakeMain?: (latest: number, from: number) => Promise<MadeMain | undefined> }) {
+function History({ canConnect, url, fmt, data, removals, canPublish, onSettle, onAct, onMakeMain }: { /** Holds integrations.manage. */ canConnect: boolean; url: string; /** A time in the brand's zone and the viewer's (useBrandTimes). */ fmt: (iso: string) => string; removals: PhotoRemoval[]; data: Release; canPublish: boolean; onSettle: (attemptId: string, action: "cancel" | "posted" | "not-posted", link?: string) => Promise<void>; onAct: (body: Record<string, unknown>) => Promise<void>; /** Absent when this person can't change the main version now. */ onMakeMain?: (latest: number, from: number) => Promise<MadeMain | undefined> }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [link, setLink] = useState("");
@@ -1626,7 +1661,7 @@ function History({ url, fmt, data, removals, canPublish, onSettle, onAct, onMake
               {a.error && a.status !== "PUBLISHED" && <span className="text-muted-foreground">{a.error}</span>}
               {/* The latest try only: an older one's account may have been reconnected since. */}
               {a.code === RECONNECT && a.id === data.attempts[0]?.id && (
-                <Link href={CONNECTIONS_PAGE} className="w-fit font-medium underline underline-offset-2">{namesAccount(a.provider) ? "Open Connections" : "Reconnect"}</Link>
+                <ConnectionsLink can={canConnect}>{namesAccount(a.provider) ? "Open Connections" : "Reconnect"}</ConnectionsLink>
               )}
               {overdue && <span className="text-muted-foreground">Overdue: waiting for the job runner to post it.</span>}
               {!canPublish && a.status === "PENDING_VERIFY" && <span className="text-muted-foreground">Waiting for someone who can publish to confirm whether it posted.</span>}

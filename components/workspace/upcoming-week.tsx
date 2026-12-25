@@ -44,7 +44,7 @@ const ICON = { post: CalendarDays, website: Globe, milestone: Flag } as const;
  * Each row opens its record: a post or task in the peek, a milestone on its project page. A part that fails shows Retry
  * under the rows that did load. Days are the brand's; a post's time is the brand's, the viewer's beside it.
  */
-export function UpcomingWeek({ base, withTasks, onOpen }: { base: string; withTasks: boolean; onOpen: (v: View) => void }) {
+export function UpcomingWeek({ base, withTasks, canSetZone, onOpen }: { base: string; withTasks: boolean; canSetZone: boolean; onOpen: (v: View) => void }) {
   const posts = useBrandData(base, "content", pickWeekPosts as (d: never) => WeekPost[]);
   const upcoming = useJob(`${base}/upcoming`, { pick: pickUpcoming as (d: never) => UpcomingDto, intervals: JOB_INTERVALS.tasks, off: !withTasks });
   const reloadUpcoming = upcoming.reload;
@@ -100,7 +100,7 @@ export function UpcomingWeek({ base, withTasks, onOpen }: { base: string; withTa
           Open calendar
         </Link>
       </div>
-      <BrandZoneNotice base={base} className="mt-1" />
+      <BrandZoneNotice base={base} canSet={canSetZone} className="mt-1" />
       {rows.length > 0 ? (
         <ul className={cn("mt-4 divide-y divide-border rounded-xl border border-border", reveal)}>
           {rows.map((r) => (

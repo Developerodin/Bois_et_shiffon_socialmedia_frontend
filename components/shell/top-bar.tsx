@@ -82,7 +82,7 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
           {/* Notifications are per person across the workspace's businesses; the server lists only what they can see. */}
           {workspaceId && <NotificationBell workspaceId={workspaceId} brandId={brandId} tasksOn={tasksOn} dataOn={features.includes("data")} reviewsOn={features.includes("reviews")} />}
           {/* Workflows running or waiting for approval on this business (agents.read); nothing when none is active. */}
-          {workspaceId && brandId && agents && <WorkflowActivity key={brandId} base={brandBase(workspaceId, brandId)} />}
+          {workspaceId && brandId && agents && <WorkflowActivity key={brandId} base={brandBase(workspaceId, brandId)} canRun={perms.includes("agents.run")} />}
           {/* The Overview's panel layout portals its Layout menu here (one header band instead of two). */}
           <div id={TOPBAR_SLOT_ID} className="contents" />
           {brandId && agents && (

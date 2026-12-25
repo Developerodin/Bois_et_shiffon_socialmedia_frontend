@@ -66,6 +66,21 @@ describe("the calendar's view", () => {
     expect(chosen()).toBe("List");
   });
 
+  it("opens List for an address that names it, over any kept view and without keeping it", async () => {
+    for (const kept of ["month", "track"]) {
+      await open("?cf_status=awaiting&view=list", kept);
+      expect(chosen()).toBe("List");
+      expect(localStorage.getItem("cal.view.v1")).toBe(kept);
+      if (kept === "track") cleanup();
+      else {
+        await choose("Month");
+        expect(chosen()).toBe("Month");
+        expect(window.location.search).toBe("?cf_status=awaiting");
+        cleanup();
+      }
+    }
+  });
+
   it("still opens Track by hand while a calendar filter is on", async () => {
     await open("?cf_status=awaiting", "list");
     await choose("Track");

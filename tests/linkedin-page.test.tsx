@@ -20,9 +20,9 @@ const data = (provider: string | null, accounts: { id: string; displayName: stri
     accounts, decisions: [], attempts: [], productIssues: [], campaign: null,
   };
 };
-const show = (provider: string | null, accounts: { id: string; displayName: string }[]) => {
+const show = (provider: string | null, accounts: { id: string; displayName: string }[], perms = ["publish.execute", "content.download"]) => {
   data(provider, accounts);
-  render(<ReleasePanel base="/b" id="p1" channel="LINKEDIN_POST" status="APPROVED" version={1} packageHash="h" qualityBlocked={false} perms={["publish.execute", "content.download"]} onChanged={onChanged} />);
+  render(<ReleasePanel base="/b" id="p1" channel="LINKEDIN_POST" status="APPROVED" version={1} packageHash="h" qualityBlocked={false} perms={perms} onChanged={onChanged} />);
 };
 const PAGES = [{ id: "a", displayName: "Oak" }, { id: "b", displayName: "Oak Outlet" }];
 beforeEach(() => m.request.mockImplementation(async () => m.answer));
@@ -124,7 +124,7 @@ it("a dated post whose only Page is broken says to reconnect, not to schedule it
 });
 
 it("a Page that needs reconnecting says so, not that LinkedIn is by hand", () => {
-  show("LINKEDIN", []);
+  show("LINKEDIN", [], ["publish.execute", "integrations.manage"]);
   expect(screen.getByText(/The LinkedIn account needs reconnecting before this can publish/)).toBeTruthy();
   expect(screen.getByRole("link", { name: "Open Connections" })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Reconnect" })).toBeNull();

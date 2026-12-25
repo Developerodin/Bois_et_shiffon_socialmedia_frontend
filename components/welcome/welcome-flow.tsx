@@ -32,7 +32,8 @@ import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { keepPolling, settleCheck, type CheckState } from "@/components/welcome/reading-state";
 import { readable } from "@/lib/agent-message";
-import { brandNameFromWebsite, normalizeWebsite } from "@/shared";
+import { brandNameFromWebsite, normalizeWebsite, type ShellResponse } from "@/shared";
+import { noProjectCopy } from "@/lib/no-project";
 import { loadPlanCredits, withPrice } from "@/lib/plan-credits";
 import { plainSummary } from "@/lib/plain-summary";
 import { clock } from "@/lib/time";
@@ -57,11 +58,13 @@ const SLOW_AFTER_S = 5 * 60;
 type Props = {
   workspaceId: string;
   canCreate: boolean;
+  /** Who can help somebody without a project (/me/shell). */
+  noProject?: ShellResponse["noProject"];
   /** Resume a reading already in progress (from ?brand=…&run=…). */
   resume: { brandId: string; runId: string; website: string } | null;
 };
 
-export function WelcomeFlow({ workspaceId, canCreate, resume }: Props) {
+export function WelcomeFlow({ workspaceId, canCreate, noProject, resume }: Props) {
   const [reading, setReading] = useState(resume);
   return reading ? (
     // Keyed by run: a retry starts the screen afresh (clock, log, checks, documents).
@@ -73,17 +76,19 @@ export function WelcomeFlow({ workspaceId, canCreate, resume }: Props) {
         setReading({ ...reading, runId });
       }} />
   ) : (
-    <AddressStep workspaceId={workspaceId} canCreate={canCreate} onStarted={setReading} />
+    <AddressStep workspaceId={workspaceId} canCreate={canCreate} noProject={noProject} onStarted={setReading} />
   );
 }
 
 function AddressStep({
   workspaceId,
   canCreate,
+  noProject,
   onStarted,
 }: {
   workspaceId: string;
   canCreate: boolean;
+  noProject?: ShellResponse["noProject"];
   onStarted: (r: { brandId: string; runId: string; website: string }) => void;
 }) {
   const router = useRouter();
@@ -130,13 +135,11 @@ function AddressStep({
   }
 
   if (!canCreate) {
+    const { title, body } = noProjectCopy(noProject);
     return (
       <div className="mx-auto w-full max-w-2xl">
-        <h1 className="font-display text-4xl font-medium tracking-tight sm:text-5xl">No brand here yet.</h1>
-        <p className="mt-4 max-w-xl text-muted-foreground">
-          Your role can see brands but not add them. Ask a workspace owner or admin to add your brand&rsquo;s website,
-          and it will appear here.
-        </p>
+        <h1 className="font-display text-4xl font-medium tracking-tight sm:text-5xl">{title}</h1>
+        <p className="mt-4 max-w-xl text-muted-foreground">{body}</p>
       </div>
     );
   }

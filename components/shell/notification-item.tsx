@@ -131,12 +131,28 @@ export function accountProblemText(n: NotificationDto, zone?: string): { title: 
   return { title: `${name} needs attention`, description: text, context: reminder ? `Since ${day(p.since, "short")}` : null };
 }
 
-/** A message on a post in words: who wrote or answered, or which client a colleague wrote to, and the post's title. */
+/** A post's message or step in words: who wrote, answered or decided, or what the post waits for, and its title; several of a step, how many. */
 export function postNoticeText(n: NotificationDto): string {
   const p = n.postNotice;
   // The server names everyone without a name "A team member"; the post's messages say "A client".
   const who = !n.actor ? "Someone" : n.actor.client && n.actor.name === "A team member" ? "A client" : n.actor.name;
   if (!p) return `${who} wrote about a post`;
+  const several = n.count > 1;
+  const decider = n.actor?.client && who !== "A client" ? `${who} (client)` : who;
+  switch (p.event) {
+    case "waiting":
+      return several ? `${n.count} posts wait for your approval` : `"${p.title}" waits for your approval`;
+    case "check":
+      return several ? `${n.count} drafts failed their quality check and need your decision` : `"${p.title}" failed its quality check and needs your decision`;
+    case "ready":
+      return several ? `${n.count} posts are ready to schedule` : `"${p.title}" is approved and ready to schedule`;
+    case "approved":
+      return `${decider} approved "${p.title}"`;
+    case "changes":
+      return p.wasScheduled ? `${decider} took "${p.title}" off the schedule and asked for changes` : `${decider} asked for changes on "${p.title}"`;
+    case "rejected":
+      return `${decider} rejected "${p.title}"`;
+  }
   if (p.event === "answer") return `${who} answered on "${p.title}"`;
   // Two clients may both be nameless: "A client" is not a name.
   if (p.event === "toClient") return `${who} wrote to ${p.clientName && p.clientName !== "A client" ? p.clientName : "a client"} about "${p.title}"`;
@@ -150,6 +166,7 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
   if (flow) return flow.title;
   const who = n.actor ? n.actor.name : "Someone";
   const c = n.count;
+  if (n.kind === "POST_NOTICE") return postNoticeText(n);
   if (c > 1) {
     switch (n.kind) {
       case "TASK_ASSIGNED":
@@ -171,7 +188,7 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
       case "POST_DATE":
         return `${c} approved posts changed date`;
       case "PUBLISH_PROBLEM":
-        return `${c} approved posts couldn't be scheduled automatically`;
+        return `${c} posts have a publishing problem`;
       case "CHANNEL_DISCONNECTED":
         return `${c} channels need connecting for planned posts`;
       case "REVIEW_ALERT":
@@ -215,8 +232,6 @@ export function notificationText(n: NotificationDto, viewer?: string): string {
       return reviewReplyText(n);
     case "ACCOUNT_PROBLEM":
       return accountProblemText(n).title;
-    case "POST_NOTICE":
-      return postNoticeText(n);
     default:
       return "A task changed";
   }
@@ -247,8 +262,12 @@ export function itemText(n: NotificationDto, viewer?: string, brand?: string): {
   }
   if (n.kind === "ACCOUNT_PROBLEM") return accountProblemText(n, brand);
   if (n.kind === "POST_DATE" && n.count === 1) return { title: notificationText(n, viewer), description: n.postDate?.title || null, context: null };
-  if (n.kind === "PUBLISH_PROBLEM" && n.count === 1) return { title: notificationText(n), description: n.publishProblem?.title || null, context: null };
-  if (n.kind === "POST_NOTICE") return { title: notificationText(n), description: n.postNotice?.text || null, context: null };
+  if (n.kind === "PUBLISH_PROBLEM") return { title: notificationText(n), description: (n.count === 1 ? n.publishProblem?.title : n.publishProblem?.project) || null, context: null };
+  if (n.kind === "POST_NOTICE") {
+    const p = n.postNotice;
+    const next = p?.state === "ready" ? "It's ready to schedule." : p?.state === "scheduled" ? "It's scheduled." : null;
+    return { title: notificationText(n), description: p?.text || next || p?.project || null, context: p?.state === "edit" ? "Edit it to send it for approval again." : null };
+  }
   return { title: notificationText(n), description: n.count === 1 ? n.taskTitle : null, context: null };
 }
 

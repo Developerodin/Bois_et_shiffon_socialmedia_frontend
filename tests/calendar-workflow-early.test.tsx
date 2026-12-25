@@ -16,7 +16,7 @@ const facets = { platforms: [], unassigned: 0, shortlisted: 0, shortlistedFree: 
 const workflow = (id: string, status: string, days = 1) => ({ id, status, source: "web", createdAt: new Date(Date.now() - days * 86_400_000).toISOString(), input: { targets: [] }, stages: [], posts: {}, unchecked: 0 });
 let list: ReturnType<typeof workflow>[] = [];
 let letContentGo = () => {};
-const show = (base: string, perms = ["agents.read"]) => render(<ContentPanel base={base} perms={perms} me={null} filter={{}} onFilter={() => {}} onOpen={() => {}} />);
+const show = (base: string, perms = ["agents.read", "agents.run"]) => render(<ContentPanel base={base} perms={perms} me={null} filter={{}} onFilter={() => {}} onOpen={() => {}} />);
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;

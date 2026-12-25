@@ -102,7 +102,7 @@ function useHeadline(text: string) {
  * run moves past. While a stage runs a small light travels along the connector into it. Motion only while `moving`;
  * one-shot changes (a check drawn, a label crossfading) only when the data changed.
  */
-function Timeline({ line, current, moving }: { line: Line; current: string | null; moving: boolean }) {
+function Timeline({ line, current, moving, canRun }: { line: Line; current: string | null; moving: boolean; canRun: boolean }) {
   const changes = useLineChanges(line);
   const links = connectors(line);
   const changed = (s: WorkflowStage) => changes.finished.includes(s) || changes.started.includes(s) || changes.waiting.includes(s) || changes.stopped.includes(s);
@@ -138,7 +138,7 @@ function Timeline({ line, current, moving }: { line: Line; current: string | nul
             <span className="flex min-w-0 flex-1 items-baseline justify-between gap-2 sm:flex-col sm:items-start sm:gap-0.5">
               <span className="truncate text-sm font-medium">{STAGE_NAME[stage]}</span>
               <span key={display} className={cn("text-xs text-muted-foreground", LABEL_TONE[display], changed(stage) && "wf-pipe-fade")}>
-                {STAGE_DISPLAY_LABEL[display]}
+                {display === "waiting" && !canRun ? "Waiting" : STAGE_DISPLAY_LABEL[display]}
               </span>
             </span>
           </li>
@@ -153,10 +153,11 @@ function Timeline({ line, current, moving }: { line: Line; current: string | nul
  * current stage and what it does, the stages done as a bar (never full before DONE), the posts it worked through when
  * there is a count, the products and destinations, and the five stages. Under reduced motion nothing moves; every
  * state is still in words. `feed`: the live activity feed, shown under the headline and its line.
+ * `canRun`: holds agents.run; without it a review reads as waiting for somebody else.
  */
-export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; accounts: ReadonlyMap<string, string>; feed?: ReactNode }) {
+export function WorkflowProgressView({ w, accounts, feed, canRun }: { w: WorkflowView; canRun: boolean; accounts: ReadonlyMap<string, string>; feed?: ReactNode }) {
   const p = workflowProgress(w);
-  const message = statusMessage(w);
+  const message = statusMessage(w, canRun);
   const line = stageTimeline(w);
   const at = p.current ? line.find((s) => s.stage === p.current)?.display : undefined;
   const working = at === "running";
@@ -232,7 +233,7 @@ export function WorkflowProgressView({ w, accounts, feed }: { w: WorkflowView; a
           </dd>
         </dl>
       </div>
-      <Timeline line={line} current={p.current} moving={moving} />
+      <Timeline line={line} current={p.current} moving={moving} canRun={canRun} />
     </div>
   );
 }

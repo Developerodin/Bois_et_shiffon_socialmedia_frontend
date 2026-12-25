@@ -37,6 +37,7 @@ import { errorMessage, request, settingsApi, type Connection } from "@/component
 import { ListSkeleton } from "@/components/settings/shared";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { Bar, useReveal } from "@/components/ui/skeleton";
+import { useFeatureOn } from "@/components/shell/features";
 import { useRunPrice } from "@/components/shell/use-plan-credits";
 import { Button } from "@/components/ui/button";
 import { Findings, NO_SCORE, QuestionList, questionsOf, ReportNotes, Score, scoreOf, SCORING_CHANGED, speedNote, SpeedReason, visibilityOf } from "@/components/performance/audit-board";
@@ -52,6 +53,7 @@ import { NewPostDialog } from "@/components/workspace/new-post-dialog";
 import { useFacebookReels } from "@/components/workspace/use-facebook-reels";
 import { Peek } from "@/components/workspace/peek";
 import { TaskView } from "@/components/tasks/task-view";
+import { canSetZone } from "@/components/shell/brand-zone-notice";
 import { TodayTasks } from "@/components/tasks/today-tasks";
 import { UpcomingWeek } from "@/components/workspace/upcoming-week";
 import { PerformanceSummary } from "@/components/workspace/performance-summary";
@@ -477,13 +479,15 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
             needs={{ overdue: overdueQ.data ?? 0, blocked: blockedQ.data ?? 0 }}
             canRun={canRun}
             canCreate={canCreate}
+            canApprove={perms.includes("content.approve")}
+            canConnect={perms.includes("integrations.manage")}
             reelsOn={reelsOn}
             onOpen={open}
             onShowPanel={revealPanel}
             onRetry={retry}
             due={<>{perms.includes("publish.execute") ? <DueStories base={base} onOpen={open} /> : null}{crmOn && perms.includes("inbox.read") ? <FollowUpCounts base={base} /> : null}</>}
             taskGroups={readsTasks ? <TodayTasks base={base} onOpen={(id) => open({ kind: "task", id })} /> : null}
-            week={<UpcomingWeek base={base} withTasks={readsTasks} onOpen={open} />}
+            week={<UpcomingWeek base={base} withTasks={readsTasks} canSetZone={canSetZone(perms)} onOpen={open} />}
             performance={<PerformanceSummary base={base} ads={adsOn && perms.includes("ads.read")} sales={salesOn && perms.includes("crm.read")} />}
             showAgents={canAgents}
             digestOn={digestOn}
@@ -919,7 +923,8 @@ function useTodayMarks(base: string) {
 /** Whether "Not now" was pressed on a Today item in the last day: Today and the decisions box both leave it out. */
 const setAside = (marks: Record<string, number>, id: string) => Date.now() - (marks[id] ?? 0) < DAY_MS;
 
-function Home({
+/** Exported for its test. */
+export function Home({
   workspaceId,
   base,
   docs,
@@ -933,6 +938,8 @@ function Home({
   needs,
   canRun,
   canCreate,
+  canApprove,
+  canConnect,
   reelsOn,
   onOpen,
   onShowPanel,
@@ -976,6 +983,8 @@ function Home({
   needs: { overdue: number; blocked: number };
   canRun: boolean;
   canCreate: boolean;
+  canApprove: boolean;
+  canConnect: boolean;
   reelsOn: boolean;
   onOpen: (v: View) => void;
   onShowPanel: (id: PanelId) => void;
@@ -984,6 +993,7 @@ function Home({
   const scoutPrice = useRunPrice(workspaceId, "scout");
   const { marks, mark } = todayMarks;
   const facebookReels = useFacebookReels(base);
+  const planByHand = useFeatureOn("scout-ideas");
   const tasks = useMemo(() => {
     const list: { id: string; done: boolean; label: string; detail?: string; action: React.ReactNode }[] = [];
     // Finished work comes first. Keyed by version, so a redrafted strategy shows up again.
@@ -1004,10 +1014,9 @@ function Home({
     }
     const run = (key: string, label: string, done: boolean) =>
       list.push({ id: key, done, label, detail: done ? undefined : "Not run yet", action: <Button size="sm" variant="secondary" onClick={() => onOpen({ kind: "agent", key })}>Open</Button> });
-    if (reports) {
-      run("seo", "Check your website's SEO health", !!reports.seo);
-      run("geo", "See if AI assistants recommend you", !!reports.geo);
-    }
+    // Not run yet: only for people who can run it.
+    if (reports && (canRun || reports.seo)) run("seo", "Check your website's SEO health", !!reports.seo);
+    if (reports && (canRun || reports.geo)) run("geo", "See if AI assistants recommend you", !!reports.geo);
     if (pipeline && !pipeline.ideasToDecide && !pipeline.awaiting && !pipeline.toWrite && !pipeline.shortlisted && canRun) {
       list.push({
         id: "scout",
@@ -1021,7 +1030,8 @@ function Home({
         ),
       });
     }
-    if (pipeline?.shortlisted) {
+    // Below, only what this person can do: a row that leads nowhere is left out. An idea is also planned by hand ("Plan post").
+    if (pipeline?.shortlisted && (canRun || (canCreate && planByHand))) {
       list.push({
         id: "plan",
         done: false,
@@ -1034,7 +1044,7 @@ function Home({
         ),
       });
     }
-    if (pipeline?.ideasToDecide) {
+    if (pipeline?.ideasToDecide && canCreate) {
       list.push({
         id: "ideas",
         done: false,
@@ -1047,7 +1057,7 @@ function Home({
         ),
       });
     }
-    if (pipeline?.toWrite) {
+    if (pipeline?.toWrite && (canCreate || canRun)) {
       list.push({
         id: "write",
         done: false,
@@ -1063,7 +1073,7 @@ function Home({
         ),
       });
     }
-    if (pipeline?.awaiting) {
+    if (pipeline?.awaiting && canApprove) {
       list.push({
         id: "approve",
         done: false,
@@ -1093,7 +1103,7 @@ function Home({
         ),
       });
     }
-    if (connections) {
+    if (connections && canConnect) {
       list.push({
         id: "connect",
         done: connections.some((c) => c.status === "ACTIVE"),
@@ -1107,7 +1117,7 @@ function Home({
       });
     }
     return list;
-  }, [base, docs, marks, mark, reports, connections, pipeline, needs, canRun, canCreate, reelsOn, facebookReels, onOpen, onShowPanel, scoutPrice]);
+  }, [base, docs, marks, mark, reports, connections, pipeline, needs, canRun, canCreate, planByHand, canApprove, canConnect, reelsOn, facebookReels, onOpen, onShowPanel, scoutPrice]);
 
   const done = tasks.filter((t) => t.done).length;
   const open = tasks.filter((t) => !t.done && !setAside(marks, t.id));

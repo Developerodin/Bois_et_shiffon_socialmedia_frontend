@@ -51,7 +51,7 @@ describe("publishing", () => {
     show({ premium: null }, { requirements: { provider: null, needsImage: false, minImages: 0, maxImages: 4, needsVideo: false, needsBoard: false }, accounts: [] });
     expect(screen.getByText(/This format is posted by hand/)).toBeTruthy();
     cleanup();
-    show({}, { accounts: [] });
+    show({}, { accounts: [] }, { perms: ["publish.execute", "integrations.manage"] });
     expect(screen.getByText(/The X account needs reconnecting before this can publish/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open Connections" })).toBeTruthy();
   });
@@ -231,6 +231,6 @@ it("X's own refusal shows as sent; a lost login links to Connections", () => {
   expect(screen.getByText("Nothing was posted. X says: not allowed")).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Open Connections" })).toBeNull();
   cleanup();
-  show({}, { attempts: [attempt({ error: "X's access expired or was withdrawn — reconnect it.", code: "connection.reconnect" })] });
+  show({}, { attempts: [attempt({ error: "X's access expired or was withdrawn — reconnect it.", code: "connection.reconnect" })] }, { perms: ["publish.execute", "integrations.manage"] });
   expect(screen.getByRole("link", { name: "Open Connections" })).toBeTruthy();
 });
