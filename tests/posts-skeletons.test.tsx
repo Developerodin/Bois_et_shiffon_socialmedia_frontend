@@ -165,7 +165,7 @@ describe("a post's own pages", () => {
 
 describe("the Overview", () => {
   const PERMS = ["agents.read", "analytics.read", "integrations.manage", "brand.read", "tasks.read", "ads.read", "crm.read", "content.approve", "content.create"];
-  const overview = () => <Workspace workspaceId="w" brandId={base.slice(1)} brandName="Bois" website={null} reelsOn={false} tasksOn adsOn salesOn soonAgents={[]} user={{}} perms={PERMS} />;
+  const overview = (perms = PERMS) => <Workspace workspaceId="w" brandId={base.slice(1)} brandName="Bois" website={null} reelsOn={false} tasksOn adsOn salesOn soonAgents={[]} user={{}} perms={perms} />;
   const layouts = {
     Focus: null,
     Operator: { columns: [{ id: "a", size: 1, panels: ["context", "analytics"] }, { id: "b", size: 2, panels: ["home"] }, { id: "c", size: 1, panels: ["ideas"] }], collapsed: ["context"], heights: {} },
@@ -183,11 +183,13 @@ describe("the Overview", () => {
   });
 
   it("Today waits for every source, then shows in one go and stays through a refresh", async () => {
+    // The row looked for is only for people who can run the agents.
+    const runs = [...PERMS, "agents.run"];
     const none = { count: 0, tasks: [] };
     const most = { "tasks?view=today": { mine: none, approvals: none, blockers: none }, "audit-reports": { seo: null, geo: null }, opportunities: { opportunities: [], total: 0 } };
     vi.spyOn(settingsApi, "connections").mockRejectedValue(new Error("down"));
     answer(most);
-    render(on(overview()));
+    render(on(overview(runs)));
     await settle();
     const loadingToday = () => areas().some((a) => a.textContent!.includes("Loading your tasks"));
     expect(loadingToday()).toBe(true);
@@ -195,7 +197,7 @@ describe("the Overview", () => {
     cleanup();
     base = `/b${++n}`;
     answer({ ...most, "/content": { items: [] } });
-    render(on(overview()));
+    render(on(overview(runs)));
     await settle();
     expect(loadingToday()).toBe(false);
     expect(screen.getByText(/Check your website/).closest("ul")!.className).toContain("skeleton-reveal");
