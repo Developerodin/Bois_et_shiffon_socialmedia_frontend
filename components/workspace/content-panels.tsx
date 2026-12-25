@@ -2050,7 +2050,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
 
           <BriefSection brief={brief} products={release?.products} issues={release?.productIssues} facebookReel={facebookReel} />
 
-          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canApprove={perms.includes("content.approve") && !editPaused} canSeeConnections={perms.includes("integrations.manage")} onEdit={() => setEditing(true)} onChanged={reload} />
+          <ChecksSection base={base} item={item} release={release ?? undefined} canEdit={canEdit && !editPaused} canApprove={perms.includes("content.approve") && !editPaused} canConnect={perms.includes("integrations.manage")} onEdit={() => setEditing(true)} onChanged={reload} />
 
 
           <ReleasePanel className="rounded-none border-0 border-t p-0 pt-5" base={base} id={item.id} channel={item.channel} status={item.status} version={item.latest?.version ?? null} packageHash={item.latest?.packageHash} editing={editing} altEditing={altEditing} ownSaveFrom={ownSave?.id === item.id ? ownSave.from : null} qualityBlocked={item.latest?.check?.overall === "BLOCKER" && !item.latest.checkOptional} perms={perms} onChanged={reload} pinLink={item.channel === "PINTEREST_PIN" ? item.latest?.body.pinLink : null} photos={draftPhotos(item)} draftBody={item.latest?.body} previewOwnsMedia={previewKind(item) !== "none"} mediaReady={mediaReady} />
