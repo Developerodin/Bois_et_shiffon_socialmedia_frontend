@@ -34,6 +34,16 @@ export function PaywallDialog({ workspaceId }: { workspaceId: string | null }) {
   // What had the focus before the first of the two dialogs opened: it goes back there after the last one.
   const opener = useRef<HTMLElement | null>(null);
   const handingOver = useRef(false);
+  // The last control that had the focus. A button that is off while it sends has lost it by the time the refusal comes.
+  const last = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const note = (e: FocusEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.tabIndex >= 0) last.current = el;
+    };
+    document.addEventListener("focusin", note);
+    return () => document.removeEventListener("focusin", note);
+  }, []);
   const copy = refusal && paywallCopy(refusal);
   return (
     <>
@@ -42,7 +52,8 @@ export function PaywallDialog({ workspaceId }: { workspaceId: string | null }) {
           <DialogContent
             onOpenAutoFocus={() => {
               handingOver.current = false;
-              opener.current = document.activeElement as HTMLElement | null;
+              const now = document.activeElement as HTMLElement | null;
+              opener.current = now && now.tabIndex >= 0 ? now : last.current;
             }}
             onCloseAutoFocus={(e) => {
               e.preventDefault();

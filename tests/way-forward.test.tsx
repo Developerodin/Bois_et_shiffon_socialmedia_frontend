@@ -48,6 +48,24 @@ describe("the credits window", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
     await waitFor(() => expect(document.activeElement).toBe(write));
   });
+  it.each([
+    ["Close", false, "BODY"], ["Tell ProwPlus", false, "BODY"], ["Close", true, "DIV"], ["Tell ProwPlus", true, "DIV"],
+  ] as const)("%s: a button switched off while it sends (in a window: %s) has the focus again afterwards", async (press, inWindow, left) => {
+    const ui = (busy: boolean) => <><div tabIndex={-1} data-testid="window"><button disabled={busy}>Create post</button></div><PaywallDialog workspaceId="w1" /></>;
+    const { rerender } = render(ui(false));
+    const create = screen.getByRole("button", { name: "Create post" });
+    create.focus();
+    rerender(ui(true));
+    // A browser drops the focus of a button that is switched off, to the page or to the window around it.
+    create.blur();
+    if (inWindow) screen.getByTestId("window").focus();
+    expect(document.activeElement?.tagName).toBe(left);
+    act(() => openPaywall({ insufficientCredits: true, balance: 3, needed: 10 }));
+    rerender(ui(false));
+    fireEvent.click(screen.getAllByRole("button", { name: press })[0]!);
+    if (press === "Tell ProwPlus") fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(create));
+  });
   it("Close only closes, and the focus goes back", async () => {
     render(<><button>Write</button><PaywallDialog workspaceId="w1" /></>);
     const write = screen.getByRole("button", { name: "Write" });
