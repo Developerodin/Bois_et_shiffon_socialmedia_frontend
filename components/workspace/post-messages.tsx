@@ -25,6 +25,7 @@ const SIGNED_OUT = "You’ve been signed out. Copy your message, then sign in ag
 const DELETED = "This post was deleted, so your message wasn’t sent. Copy it if you still need it.";
 const CHOOSE = "Choose who it’s for.";
 const CHOOSE_ANSWER = "Choose who your answer is for: press Answer beside a message.";
+const CANT_ANSWER = "You can’t answer here any more. Copy your text if you still need it.";
 const TEAM_ONLY = "Only your team sees this. Clients don’t.";
 /** How many messages show before "Show earlier messages". */
 const NEWEST = 3;
@@ -72,7 +73,7 @@ function useRequestId() {
   };
 }
 
-/** Sends and shows the new thread; returns who got it, in words. `onRefused`: who it goes to isn't what the page said (409). */
+/** Sends and shows the new thread; returns who got it, in words. `onRefused`: who it goes to, or what this person may do, isn't what the page said (409, 403). */
 async function send(url: string, body: PostMessageBody, onRefused: () => void): Promise<string> {
   try {
     const thread = await request<PostMessagesDto>(url, { method: "POST", body: JSON.stringify(body) });
@@ -81,8 +82,9 @@ async function send(url: string, body: PostMessageBody, onRefused: () => void): 
   } catch (e) {
     // As a refusal the form shows: a 404 alone would read as "try again in a moment".
     if (e instanceof ApiError && e.status === 404) throw new ApiError(409, DELETED);
-    if (e instanceof ApiError && e.status === 409) {
+    if (e instanceof ApiError && (e.status === 409 || e.status === 403)) {
       onRefused();
+      // Also so that nothing stays on screen that this person may not see any more.
       void fetchShared(url, true).catch(() => undefined);
     }
     throw e;
@@ -116,7 +118,7 @@ export function PostMessages({ thread, base }: { thread: PostThread; base: strin
   // colleague must never turn into something a client reads. "lost": that is no longer true, so nobody is chosen.
   const [held, setHeld] = useState<Held | "lost" | null>(null);
   const report = useReport(async (text) => {
-    if (!target) throw new ApiError(409, CHOOSE_ANSWER);
+    if (!target) throw new ApiError(409, nobody);
     const sent = await send(url, { text, requestId: attempt.idFor(`${target.id} ${target.client}`, text), replyTo: target.id, client: target.client }, () => setHeld("lost"));
     attempt.done();
     setHeld(null);
@@ -131,6 +133,7 @@ export function PostMessages({ thread, base }: { thread: PostThread; base: strin
   if (held === "lost" && !report.text) setHeld(null);
   // Never starts on a colleague's message to a client: a note for the colleague would reach the client.
   const start = [...messages].reverse().find((m) => !m.mine && m.answerTo && !m.forClient);
+  const nobody = messages.some((m) => m.answerTo) ? CHOOSE_ANSWER : CANT_ANSWER;
   const target = held === "lost" ? null : (held ?? (start ? heldFrom(start) : null));
   // After the render: a press on Answer may be what shows the box.
   const [pressed, setPressed] = useState(0);
@@ -140,7 +143,8 @@ export function PostMessages({ thread, base }: { thread: PostThread; base: strin
   useUnsavedGuard(dirty, { bar: false });
   useEffect(() => (dirty ? holdPage() : undefined), [dirty]);
 
-  if (!messages.length) {
+  // Without messages a text left in the box still shows, to be copied.
+  if (!messages.length && !report.text) {
     if (!failed || data) return null;
     return (
       <section aria-labelledby="messages-h" className="flex flex-col gap-3">
@@ -221,7 +225,7 @@ export function PostMessages({ thread, base }: { thread: PostThread; base: strin
           }}
         >
           <p id={lineId} role="status" className={cn("break-words text-xs", target?.client ? "text-warning-ink" : "text-muted-foreground")}>
-            {target ? `Answer to ${target.names}${target.client ? ` (client). ${target.names} will see this.` : ""}` : problem === CHOOSE_ANSWER ? "" : CHOOSE_ANSWER}
+            {target ? `Answer to ${target.names}${target.client ? ` (client). ${target.names} will see this.` : ""}` : problem === nobody ? "" : nobody}
           </p>
           <div className="flex items-end gap-2">
             <Textarea
