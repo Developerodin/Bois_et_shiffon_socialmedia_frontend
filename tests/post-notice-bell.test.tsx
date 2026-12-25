@@ -64,6 +64,7 @@ describe("a post's steps, in the bell", () => {
     expect(title(step("changes", { wasScheduled: true }, by("Sam", true)))).toBe('Sam (client) took "Terracotta tablecloth" off the schedule and asked for changes');
     expect(title(step("rejected", {}, by("A team member", true)))).toBe('A client rejected "Terracotta tablecloth"');
     expect(itemText(step("changes", { text: "Louder", state: "edit" }, by("Dana")))).toMatchObject({ description: "Louder", context: "Edit it to send it for approval again." });
+    expect(itemText(step("changes", { text: "Louder", state: "teamEdits" }, by("Dana")))).toMatchObject({ description: "Louder", context: "The team has to edit it, then it needs approval again." });
   });
   it("one opens its post, several the calendar's list of them", () => {
     expect(notificationTarget(step("waiting"))).toBe("/calendar?post=p1");
