@@ -34,8 +34,9 @@ const joinNames = (names: readonly string[]) => (names.length < 3 ? names.join("
 const asIs = (d: PostMessagesDto) => d;
 
 /**
- * The messages on a post, on the shared cache. Read when the post opens and again when `refreshKey` changes, never on a
- * timer; pressing a notice in the bell reads them too. A 404 (an older server, a deleted post) shows nothing.
+ * The messages on a post, on the shared cache. Read when the post opens and again when `refreshKey` changes ("" while
+ * the post itself is being read: both are read at once, so the messages don't push it down later), never on a timer;
+ * pressing a notice in the bell reads them too. A 404 (an older server, a deleted post) shows nothing.
  */
 export function usePostMessages(base: string, id: string, refreshKey: string, on = true) {
   const url = `${base}/content/${encodeURIComponent(id)}/messages`;
@@ -46,9 +47,14 @@ export function usePostMessages(base: string, id: string, refreshKey: string, on
   const read = useCallback(() => {
     fetchShared(url, true).then(() => setFailedUrl(null), (e) => setFailedUrl(e instanceof ApiError && e.status === 404 ? null : url));
   }, [url]);
+  const early = useRef("");
   useEffect(() => {
-    if (on) read();
-  }, [on, read, refreshKey]);
+    if (!on) return;
+    // The post has arrived: its messages are being read already.
+    const started = early.current === url;
+    early.current = refreshKey ? "" : url;
+    if (!started) read();
+  }, [on, url, read, refreshKey]);
   return { url, data, failed: failedUrl === url, read };
 }
 export type PostThread = ReturnType<typeof usePostMessages>;

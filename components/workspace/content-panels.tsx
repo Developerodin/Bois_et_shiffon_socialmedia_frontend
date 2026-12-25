@@ -1884,7 +1884,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
   const { data: release, reload: reloadRelease } = useJob(`${base}/content/${encodeURIComponent(id)}`, { pick: asRelease, intervals: JOB_INTERVALS.publishing, off: true });
   const decides = item?.status === "DRAFT_REVIEW" && decisionWaits(item.status, release ?? undefined, perms.includes("content.approve"));
   const readyPill = item ? readinessPill(item.status, release?.readiness, release?.copyFor) : null;
-  const messages = usePostMessages(base, id, `${item?.status}:${item?.latest?.version ?? 0}`, found);
+  const messages = usePostMessages(base, id, item ? `${item.status}:${item.latest?.version ?? 0}` : "");
   const sections: ReviewSection[] = item
     ? [
         ...(messages.data?.messages.length ? [{ id: "messages-h", label: "Messages" }] : []),
