@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, Plus } from "lucide-react";
+import { LoaderCircle, Plus, X } from "lucide-react";
+import { Thumb } from "@/components/products/thumb";
 import { LibraryPicker } from "@/components/library/library-picker";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { selectClass } from "@/components/settings/shared";
@@ -18,8 +19,9 @@ import { emptyYouTubeDraft, YouTubePostFields, youtubeBody, youtubeDraftProblem,
 import { workspaceIdOf } from "@/lib/plan-credits";
 import { instantOf, wallIn } from "@/lib/zoned-time";
 import { useBrandZone } from "@/components/shell/brand-zone";
+import type { PickedProduct } from "@/components/workflow/product-picker";
 import { DateTimeField, wallProblem } from "@/components/workspace/post-date-field";
-import { CONTENT_GOALS, CONTENT_GOAL_LABELS, type ContentGoal, type LibraryPhoto, type PostTick } from "@/shared";
+import { CONTENT_GOALS, CONTENT_GOAL_LABELS, productName, type ContentGoal, type LibraryPhoto, type PostTick } from "@/shared";
 
 const DIRECTION_MAX = 2000;
 
@@ -43,11 +45,13 @@ const rezone = (wall: string, from: string, to: string) => {
  * value; the calendar's empty day) fills it; empty, the post is made undated (No date).
  * `filter`: the calendar's channel filter (a channel or a group); the dialog offers that channel's choices and starts on
  * the first, with the calendar's channel ticked. Without it, every channel. `reelsOn`: the Reels pages are on, so a Reel links to them too.
+ * `product`: the calendar's product filter. The post is linked to it unless it is taken off here (productId; an older server
+ * makes the post without it).
  * `facebookReels`: the server makes Facebook Reels here (useFacebookReels). An Instagram Reel "also for Facebook" is then
  * two saves: the Instagram one, marked, then its Facebook Reel (addChannel). If the second fails, only it is tried again;
  * closed instead, the mark keeps the button that makes it on the post.
  */
-export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, atZone, filter, labelClassName, reelsOn = false, facebookReels = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; /** The zone `at` is a wall time in (the calendar's); the brand's when not given. */ atZone?: string; filter?: string; /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string; reelsOn?: boolean; facebookReels?: boolean }) {
+export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOpenChange, at, atZone, filter, product, labelClassName, reelsOn = false, facebookReels = false }: { base: string; canCreate: boolean; onCreated: (id: string) => void; open?: boolean; onOpenChange?: (o: boolean) => void; at?: string; /** The zone `at` is a wall time in (the calendar's); the brand's when not given. */ atZone?: string; filter?: string; product?: PickedProduct; /** e.g. sr-only on a narrow toolbar, leaving the icon. */ labelClassName?: string; reelsOn?: boolean; facebookReels?: boolean }) {
   const workspaceId = workspaceIdOf(base);
   const brandId = base.split("/brands/")[1];
   const choices = composeChoices(filter, facebookReels);
@@ -82,6 +86,9 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
   const [reelSaved, setReelSaved] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [when, setWhen] = useState("");
+  // Only that it was taken off is kept: the caller's object is a new one on each render and may get its name late.
+  const [productOff, setProductOff] = useState(false);
+  const forProduct = product && !productOff ? product : undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // One id per opening: a double click or a retry after a dropped answer returns the same post instead of a second one.
@@ -112,6 +119,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setReel(emptyReelDraft());
     setReelSaved(null);
     setWhen(at ? rezone(at, atZone ?? zone, zone) : "");
+    setProductOff(false);
     setError("");
     setRequestId(crypto.randomUUID());
   }
@@ -197,7 +205,7 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
     setFailed({});
     const sent: Unsure = { ...unsure };
     const r = await saveChannels({
-      draft, ticks, saved, ids: ids.current!, unsure: sent, scheduledFor: whenAt?.toISOString(),
+      draft, ticks, saved, ids: ids.current!, unsure: sent, scheduledFor: whenAt?.toISOString(), productId: forProduct?.id,
       post: (id, body) => request(id ? `${base}/content/${encodeURIComponent(id)}` : `${base}/content`, { method: "POST", body: JSON.stringify(body) }),
     });
     setBusy(false);
@@ -236,12 +244,12 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
       await submitFacebookReel(reelSaved);
       return setBusy(false);
     }
-    const scheduledFor = whenAt ? { scheduledFor: whenAt.toISOString() } : {};
+    const extras = { ...(whenAt ? { scheduledFor: whenAt.toISOString() } : {}), ...(forProduct ? { productId: forProduct.id } : {}), requestId };
     const body = yt
-      ? { ...youtubeBody(youtube), ...scheduledFor, requestId }
+      ? { ...youtubeBody(youtube), ...extras }
       : isReel
-      ? { ...reelBody(reel, reelChannel), ...scheduledFor, requestId }
-      : { channel: choice.channel, goal, product: { title: photo!.title.trim() || "Product", photoKey: photo!.key }, ...(direction.trim() ? { direction: direction.trim() } : {}), ...scheduledFor, requestId };
+      ? { ...reelBody(reel, reelChannel), ...extras }
+      : { channel: choice.channel, goal, product: { title: photo!.title.trim() || "Product", photoKey: photo!.key }, ...(direction.trim() ? { direction: direction.trim() } : {}), ...extras };
     try {
       const { id } = await request<{ id: string }>(`${base}/content`, { method: "POST", body: JSON.stringify(body) });
       if (reelTwice) return await submitFacebookReel(id);
@@ -335,6 +343,19 @@ export function NewPostDialog({ base, canCreate, onCreated, open: openProp, onOp
                 base={base} workspaceId={workspaceId} brandId={brandId} ticks={ticks} onTicks={setTicks} draft={draft} onDraft={changeDraft} photos={photos} onPhotos={changePhotos}
                 tab={tab} onTab={setTab} saved={saved} unsure={unsure} stuck={stuck} failed={failed} pins={pins} disabled={busy || shortening} onBusy={setShortening}
               />
+            )}
+            {creates && forProduct && (
+              <div className="flex flex-col gap-1.5 text-sm font-medium">
+                <span>Product</span>
+                <div className="flex max-w-full items-center gap-1.5 self-start rounded-full border border-control/50 bg-accent py-0.5 pr-1 pl-0.5 text-xs">
+                  <Thumb url={forProduct.imageUrl} />
+                  <span className="min-w-0 truncate">{productName(forProduct.title)}</span>
+                  <button type="button" onClick={() => setProductOff(true)} disabled={busy || partly || !!reelSaved} aria-label={`Remove ${productName(forProduct.title)}`} className="flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 pointer-coarse:size-11">
+                    <X aria-hidden className="size-3.5" />
+                  </button>
+                </div>
+                <p className="text-xs font-normal text-muted-foreground">From the calendar&rsquo;s filter. The post is linked to it.</p>
+              </div>
             )}
             {creates && (
               <div className="flex flex-col gap-1">

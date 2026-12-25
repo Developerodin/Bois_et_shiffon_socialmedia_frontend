@@ -38,3 +38,20 @@ it("left as an hour it is that hour; left as no time it says so until typing goe
   type("2");
   expect(wrong()).toBeNull();
 });
+
+// What the field reports is what gets saved: the date read back shows only for a wall time that can be.
+it.each([["emptied after a date was picked", "2026-12-17T07:00", ""], ["not a time, typed before any date", "", "25"]])("a time %s stays unfinished when a date is picked", (_, start, typed) => {
+  const reported: string[] = [];
+  function Own() {
+    const [when, setWhen] = useState(start);
+    return <DateTimeField label="New date" value={when} onChange={(w) => { reported.push(w); setWhen(w); }} zone="UTC" viewer="UTC" startTime="07:00" />;
+  }
+  render(<Own />);
+  type(typed);
+  fireEvent.blur(box());
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-21" } });
+  expect([box().value, reported.at(-1)]).toEqual([typed, `2026-12-21T${typed}`]);
+  expect(screen.queryByTestId("date-confirm")).toBeNull();
+  type("15:00");
+  expect(reported.at(-1)).toBe("2026-12-21T15:00");
+});

@@ -119,6 +119,7 @@ function ToastItem({ t }: { t: Toast }) {
   );
   return (
     <div
+      data-toast
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}

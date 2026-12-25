@@ -69,6 +69,7 @@ import { TONE_CLASS, toneOf } from "@/lib/status";
 import { channelSlug, CONNECTIONS_READ, IDEA_ACTION_TARGET, MAX_FILTER_PRODUCTS, MAX_WORKFLOW_IDEAS, productName, publicRefusal, safeHttpUrl, STATUS_GROUPS, type CheckResult, type IdeaActionKey, type IdeaProduct, type IdeaSignal, type IdeaStatus, type YouTubeSettings } from "@/shared";
 import { activeFilterCount, filterItems, filterToSearch, localFilter, ownerLabel, type CalendarFilter } from "@/lib/calendar-filter";
 import { ProductPicker, type PickedProduct } from "@/components/workflow/product-picker";
+import type { CalendarProduct } from "@/components/calendar/day-planner";
 import { PostTimeline } from "@/components/workflow/post-timeline";
 import { preloadCurrentWorkflow } from "@/components/workflow/api";
 import { type CardForm, newPostTime, gridRange, groupByDay, monthGrid, POST_NOUN, shortTime, zoneMonth } from "@/lib/calendar-month";
@@ -86,7 +87,7 @@ import { PlatformChips, PlatformFilter } from "@/components/filters/platform-fil
 import { useIdeasFilter, useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { platformOptions } from "@/lib/platform-filter";
 import { useMenuState } from "@/lib/menu-motion";
-import { autoLoadOn, ideasAnnouncement, ideasFacetsUrl, type IdeasFilter } from "@/lib/ideas-filter";
+import { autoLoadOn, ideasAnnouncement, ideasFacetsUrl, type IdeasFilter, type IdeasVisit } from "@/lib/ideas-filter";
 import { leavesList, shortlistedText, type IdeaActionBody } from "@/components/agents/drawer/idea-actions";
 import { usePlanPost } from "@/components/agents/drawer/plan-post-dialog";
 import { toast } from "@/components/ui/toast";
@@ -242,10 +243,12 @@ export function pickPostByIdea(d: { items?: ContentItem[] }): Map<string, string
   return m;
 }
 
-export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost, day }: { /** The calendar day Plan post starts on. */ day?: string; base: string; perms: string[]; onRunScout: () => void; onOpenPosts?: () => void; onOpenPost?: (id: string) => void }) {
+export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost, day, visit, onVisit }: { /** The calendar day Plan post starts on. */ day?: string; /** A filter for this visit, held by the caller, instead of the person's own. */ visit?: IdeasVisit; onVisit?: (next: IdeasVisit) => void; base: string; perms: string[]; onRunScout: () => void; onOpenPosts?: () => void; onOpenPost?: (id: string) => void }) {
   // Status and platforms: per brand, outside this component (lib/ideas-filter.ts), so they outlive closing the panel.
   // The server filters and pages (GET opportunities?status&platforms&unassigned&cursor); the counts come from it too.
-  const [filter, setFilter] = useIdeasFilter(base);
+  const [own, setOwn] = useIdeasFilter(base);
+  const filter = visit?.filter ?? own;
+  const setFilter = visit ? (next: IdeasFilter) => onVisit?.({ ...visit, filter: next }) : setOwn;
   // Flag `scout-ideas`: the drawer's compact IdeaCard here too (one idea card), else the cards as before.
   const compact = useFeatureOn("scout-ideas");
   // With it, To decide is the drawer's To review, exactly what Scout's card counts; the shortlisted ones have their own choice.
@@ -256,6 +259,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost, d
   const items = ideas.items;
   const data = useMemo(() => (items && instant.size ? items.map((o) => (instant.has(o.id) ? { ...o, status: instant.get(o.id)!.value } : o)) : items), [items, instant]);
   const setPlatforms = (platforms: string[]) => setFilter({ ...filter, platforms });
+  const clearAll = () => setFilter({ status: filter.status, platforms: [] });
   const filterBox = useRef<HTMLDivElement>(null);
   const focusTrigger = useCallback(() => filterBox.current?.querySelector<HTMLElement>("button[aria-haspopup]") ?? null, []);
   // A planned idea links to the post made from it: read from the calendar's own (shared) list, no extra request. With
@@ -338,7 +342,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost, d
   const shortlisted = ideas.facets?.shortlisted ?? 0;
   const free = ideas.facets?.shortlistedFree ?? shortlisted;
   const held = shortlisted - free;
-  const filtered = filter.platforms.length > 0;
+  const filtered = filter.platforms.length > 0 || !!filter.product;
   const total = Math.max((ideas.total ?? shown.length) - ideas.hiddenCount, shown.length);
   return (
     <div id="ideas-panel" className={cn("flex flex-col outline-none", reveal)}>
@@ -385,7 +389,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost, d
             {total} {total === 1 ? "idea" : "ideas"}
             {ideas.updating && " · updating…"}
           </span>
-          <PlatformChips selected={filter.platforms} onChange={setPlatforms} fallback={focusTrigger} />
+          <PlatformChips selected={filter.platforms} onChange={setPlatforms} extra={filter.product ? { label: visit?.productName ?? "Product", onRemove: () => setFilter({ ...filter, product: undefined }), onClearAll: clearAll } : undefined} fallback={focusTrigger} />
         </div>
         <p role="status" className="sr-only">
           {ideas.updating ? "" : ideasAnnouncement(total, shown.length)}
@@ -402,7 +406,7 @@ export function IdeasPanel({ base, perms, onRunScout, onOpenPosts, onOpenPost, d
         filtered ? (
           <div className="flex flex-col items-start gap-3 p-4">
             <p className="text-sm text-muted-foreground">No ideas match these filters.</p>
-            <Button size="sm" variant="secondary" onClick={() => (setPlatforms([]), focusTrigger()?.focus())}>
+            <Button size="sm" variant="secondary" onClick={() => (clearAll(), focusTrigger()?.focus())}>
               Clear all
             </Button>
           </div>
@@ -582,7 +586,7 @@ function ViewSwitch({ view, views, onPick }: { view: CalendarView; views: Calend
   );
 }
 
-function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, onDayIdeas = onOpenIdeas, onRetryConnections, onClose, previewOn = false }: { /** The ideas, to plan on the day Preview is on. */ onDayIdeas?: () => void; /** Reads `connections` again. */ onRetryConnections?: () => void; /** Closes the open post (asking about unsaved edits first), for a day in Preview without one. */ onClose?: () => void; /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
+function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, connections = "hidden", reelsOn = false, onOpenAgent, onOpenIdeas, onDayIdeas = onOpenIdeas, onRetryConnections, onClose, previewOn = false }: { /** The ideas, to plan on the day Preview is on. */ onDayIdeas?: (visit: IdeasVisit) => void; /** Reads `connections` again. */ onRetryConnections?: () => void; /** Closes the open post (asking about unsaved edits first), for a day in Preview without one. */ onClose?: () => void; /** Flag `posteditor`: the day popover links each post to its Post Preview. */ previewOn?: boolean; base: string; perms: string[]; me: string | null; filter: CalendarFilter; onFilter: (f: CalendarFilter) => void; onOpen: (id: string) => void; selectedId?: string | null; connections?: Conns; reelsOn?: boolean; /** The workflow card opens agents and Scout's ideas in this page's peek (else on the Overview). */ onOpenAgent?: (key: string) => void; onOpenIdeas?: () => void }) {
   const pick = useCallback((d: { items: ContentItem[] }) => d.items, []);
   // List, Month, Preview or Track, remembered per browser; read after mount so the server render and the first client render agree.
   // A link's ?at= opens Month for this visit only (set, not saved).
@@ -652,7 +656,13 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const [known, setKnown] = useState<ReadonlyMap<string, PickedProduct>>(new Map());
   const [productOpen, setProductOpen] = useState(false);
   const serverNamed = new Map((byProduct.data?.filterProducts ?? []).map((p) => [p.id, { id: p.id, title: p.name, imageUrl: p.imageUrl, sku: p.sku }]));
-  const pickedProducts: PickedProduct[] = (filter.product ?? []).map((id) => known.get(id) ?? serverNamed.get(id) ?? { id, title: "A product", imageUrl: null, sku: null });
+  // One without a name keeps its id, so the filter and what is made for it stay right: still being read, or never to come (deleted, another brand's, a failed read).
+  const reading = !!productQuery && view !== "track" && !byProduct.data && !byProduct.failed;
+  const pickedProducts: CalendarProduct[] = (filter.product ?? []).map((id) => known.get(id) ?? serverNamed.get(id) ?? { id, title: reading ? "Loading product…" : "Unknown product", imageUrl: null, sku: null, unnamed: true });
+  // One product goes along into the windows opened here; with several, none is chosen for the person.
+  const productPreset = pickedProducts.length === 1 ? pickedProducts[0] : undefined;
+  // New post links it, so it gets one the server knows.
+  const newPostProduct = productPreset?.unnamed ? undefined : productPreset;
   // The posts of the month last shown in Month, so its channels and campaigns can be filtered on too.
   const [monthItems, setMonthItems] = useState<ContentItem[]>([]);
   // The grid start those posts were read for, so a channel's counts never show one month's posts under another's name.
@@ -705,6 +715,9 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   }
   const nameShown = useCallback((to: PreviewLink) => {
     setLink({ ...to, own: true });
+    // Its month is then the one picked: midnight at a month's end doesn't move the calendar off the day in use.
+    const its = to.day && monthOfDay(to.day);
+    if (its) setMonth((m) => (m?.y === its.y && m.m === its.m ? m : its));
     navigate(router, `${window.location.pathname}?${withPreviewLink(window.location.search, to)}`, window.location.pathname, "replace");
   }, [router]);
   // A day of another month picked in Preview: as an address that names it.
@@ -751,7 +764,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const [composing, setComposing] = useState(false);
   const facebookReels = useFacebookReels(base, view === "track" ? composing : undefined);
   // A channel's calendar offers that channel's posts in New post, starting on it.
-  const newPostButton = (labelClassName?: string) => <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} onOpenChange={setComposing} filter={filter.channel} labelClassName={labelClassName} reelsOn={reelsOn} facebookReels={facebookReels} />;
+  const newPostButton = (labelClassName?: string) => <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} onOpenChange={setComposing} filter={filter.channel} product={newPostProduct} labelClassName={labelClassName} reelsOn={reelsOn} facebookReels={facebookReels} />;
   const newPost = newPostButton();
   // The posts chain (Planner → Brief writer → Creator → Quality) for this calendar's channel, or every channel, and its
   // campaign filter when the campaigns list names it (one archived or long over plans nothing, so it isn't sent). Keyed
@@ -881,9 +894,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   );
   // Clearing the filters keeps the channel: its pills sit apart from them and it isn't in their count.
   const clearFilters = () => onFilter(filter.channel ? { channel: filter.channel } : {});
-  // One product goes along into the agents' window from a day; with several, none is chosen for the person.
-  const productPreset = pickedProducts.length === 1 ? pickedProducts[0] : undefined;
-  const productText = !pickedProducts.length ? "Any product" : pickedProducts.length === 1 ? `Product: ${productName(pickedProducts[0].title)}` : `${pickedProducts.length} products`;
+  const productText = !pickedProducts.length ? "Any product" : productPreset ? (productPreset.unnamed ? productPreset.title : `Product: ${productName(productPreset.title)}`) : `${pickedProducts.length} products`;
   // The products' picker in a dialog of its own: opened from the Filters popover too, which closes on a press outside it.
   const productDialog = (
     <Dialog open={productOpen} onOpenChange={setProductOpen}>
@@ -895,7 +906,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
           max={MAX_FILTER_PRODUCTS}
           fullNote="the most the calendar filters by"
           onChange={(next) => {
-            setKnown((m) => new Map([...m, ...next.map((p) => [p.id, p] as const)]));
+            setKnown((m) => new Map([...m, ...next.filter((p) => !("unnamed" in p)).map((p) => [p.id, p] as const)]));
             set({ product: next.map((p) => p.id) });
           }}
         />
@@ -1018,7 +1029,7 @@ function CalendarPanel({ base, perms, me, filter, onFilter, onOpen, selectedId, 
   const dayDialogs = (
     <>
       <PlanWithAgents base={base} perms={perms} filter={dayAgents?.channel ?? filter.channel} conns={connections} campaign={campaignPreset} product={productPreset} date={dayAgents?.day} open={!!dayAgents} onOpenChange={(o) => { if (o) return; setDayAgents(null); dayFocus.current?.(); }} />
-      <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => { if (o) return; setDayNewPost(null); dayFocus.current?.(); }} at={dayNewPost?.at ?? undefined} atZone={zone} filter={dayNewPost?.channel ?? filter.channel} reelsOn={reelsOn} facebookReels={facebookReels} />
+      <NewPostDialog base={base} canCreate={canCreate} onCreated={onOpen} open={!!dayNewPost} onOpenChange={(o) => { if (o) return; setDayNewPost(null); dayFocus.current?.(); }} at={dayNewPost?.at ?? undefined} atZone={zone} filter={dayNewPost?.channel ?? filter.channel} product={newPostProduct} reelsOn={reelsOn} facebookReels={facebookReels} />
     </>
   );
   if (view === "month") {

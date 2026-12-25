@@ -122,6 +122,16 @@ describe("New post", () => {
     ]);
     expect(currentToasts()).toMatchObject([{ title: "Created 2 posts: Instagram and Facebook", detail: "Each has its own approval." }]);
   });
+  it("under a product filter the product goes with the Instagram Reel, which its Facebook one is copied from", async () => {
+    render(<NewPostDialog base={base} canCreate open onOpenChange={changed} onCreated={created} filter="INSTAGRAM_REEL" facebookReels product={{ id: "p1", title: "Oak table", imageUrl: null, sku: null }} />);
+    both();
+    fireEvent.click(button("Create 2 posts")!);
+    await waitFor(() => expect(created).toHaveBeenCalledWith("ig1"));
+    expect(sent.map((s) => s.body)).toEqual([
+      { channel: "INSTAGRAM_REEL", text: "Oak", alsoFacebook: true, productId: "p1", requestId: expect.any(String) },
+      { action: "addChannel", tick: "facebook" },
+    ]);
+  });
   it("a clip Facebook doesn't take: says so, and leads to the waiting Reel", async () => {
     copy = () => json({ id: "fb1", repeated: false, needsClip: LONG }, 201);
     open("INSTAGRAM_REEL");

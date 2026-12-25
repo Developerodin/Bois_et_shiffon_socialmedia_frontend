@@ -267,7 +267,7 @@ export function PlanWithAgents({ base, perms, filter, conns, label = "Create wit
         <Radio name="products" checked={productMode === "none"} onChange={() => setProductMode("none")} title="Brand posts" note="About the brand: its craft, story and values. No product." />
         <Radio name="products" checked={productMode === "manual"} onChange={() => setProductMode("manual")} title="Choose products" note="Locked: the agents use only the products you choose, never others." />
         <Radio name="products" checked={productMode === "scout"} onChange={() => setProductMode("scout")} title="Let Scout recommend products" note="Scout suggests products from your catalogue for each idea, with a reason. You keep or remove them before anything is planned." />
-        {productMode === "manual" && <ProductPicker base={base} value={products} onChange={setProducts} max={MAX_WORKFLOW_PRODUCTS} />}
+        {productMode === "manual" && <ProductPicker base={base} value={products.map((p) => (p.id === product?.id ? product : p)) /* its name may land after the window opened */} onChange={setProducts} max={MAX_WORKFLOW_PRODUCTS} />}
       </fieldset>
     );
   } else if (step === "ideas") {

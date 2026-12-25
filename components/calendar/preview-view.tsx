@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowDown, CalendarClock, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Copy, Eye, ListChecks, PanelRightOpen, TriangleAlert } from "lucide-react";
-import { DayPlanner, type PlannerActions } from "@/components/calendar/day-planner";
+import { DayPlanner, focusIfLost, type PlannerActions } from "@/components/calendar/day-planner";
 import { PhoneLoading, previewGrid, PreviewLoading } from "@/components/calendar/calendar-skeletons";
 import { guardedNavigate } from "@/components/context/unsaved";
 import { useFeatureOn } from "@/components/shell/features";
@@ -25,7 +25,7 @@ import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import { activeFilterCount, type CalendarFilter } from "@/lib/calendar-filter";
 import { asideText, dayWords, isMissed, isPlanned, undatedCut } from "@/lib/day-planner";
-import { itemCount, newPostTime, nextFreeDay, shortTime } from "@/lib/calendar-month";
+import { itemCount, newPostTime, shortTime } from "@/lib/calendar-month";
 import { afterTab, alsoOnPosts, dayTabs, EMPTY_SELECTION, monthDays, monthOrder, nextWaiting, NO_DATE, openingDay, PREVIEW_DAY, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { isStoryChannel, postCardDetails } from "@/lib/post-card";
@@ -240,7 +240,11 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
   const hidden = now.day === NO_DATE ? filtered : picky;
   // A month cut at 500 posts lacks its last ones: from the last day read on, no day is known to be free.
   const cutFrom = useMemo(() => (data?.truncated ? data.items.reduce((last, p) => (p.scheduledFor && zoneDay(new Date(p.scheduledFor), zone) > last ? zoneDay(new Date(p.scheduledFor), zone) : last), "") : null), [data, zone]);
-  // Focus was in the planner when it left, for a post or another month's day: it goes to what comes instead, once read.
+  // Today keeps its posts in view and has the rest of the workspace under them, while anything can still go on it.
+  const moreToday = !!planner.onNewPost && openId === null && !planDay && !picky && !!now.day && (moreHeld === now.day || (now.day === today && plannedOn(today).length > 0 && newPostTime(today, new Date(), zone) !== null));
+  const missed = !!item && isMissed(item, new Date());
+  // Focus was in the planner when it left, for a post or another month's day, or on New date, which goes once the post is no
+  // longer missed: it goes to what comes instead, once read.
   const refocus = useRef(false);
   const planBox = useRef<HTMLDivElement>(null);
   const ready = !!data;
@@ -249,10 +253,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
     if (!refocus.current || !ready) return;
     refocus.current = false;
     // After the closed window's own try to give it back (Radix, rememberFocus): what it goes back to went with the planner.
-    setTimeout(() => {
-      if (!document.activeElement || document.activeElement === document.body) (planBox.current ?? postBox.current)?.focus();
-    }, 60);
-  }, [planDay, ready]);
+    setTimeout(() => focusIfLost(() => planBox.current ?? postBox.current), 10);
+  }, [planDay, ready, moreToday, now.id, missed]);
   // The review panel closed over the planner: what opened it went when the post showed, so focus goes to the post's row as
   // it is now, else to the planner. Not when the person has moved on (the days, the chat).
   const lastOpen = useRef(openId);
@@ -289,8 +291,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
           </Link>
         </Button>
       )}
-      {isMissed(item, new Date()) && !postDateRefusal(item.status, new Set(planner.perms)) && (
-        <ChangeDateButton base={base} item={item} perms={planner.perms} text="" day={nextFreeDay(new Date(), zone)} trigger={<Button size="sm" variant="outline"><CalendarClock aria-hidden />New date</Button>} />
+      {missed && !postDateRefusal(item.status, new Set(planner.perms)) && (
+        <ChangeDateButton base={base} item={item} perms={planner.perms} text="" askNext onSaved={leftPlanner} trigger={<Button size="sm" variant="outline"><CalendarClock aria-hidden />New date</Button>} />
       )}
     </>
   );
@@ -301,8 +303,6 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
       Review the next one waiting
     </Button>
   );
-  // Today keeps its posts in view and has the rest of the workspace under them, while anything can still go on it.
-  const moreToday = !!planner.onNewPost && openId === null && !planDay && !picky && !!now.day && (moreHeld === now.day || (now.day === today && plannedOn(today).length > 0 && newPostTime(today, new Date(), zone) !== null));
   const moreBox = useRef<HTMLDivElement>(null);
   const announced = (
     <span aria-live="polite" className="tabular-nums">
@@ -320,10 +320,11 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
         <PickList
           label="Days"
           sideways
+          fit
           value={now.day}
           onPick={pickDay}
           options={[...days.map((d) => ({ id: d })), ...(undated.length || now.day === NO_DATE ? [{ id: NO_DATE }] : [])]}
-          className="flex gap-1 overflow-x-auto pb-1 @min-[800px]/cal:sticky @min-[800px]/cal:top-0 @min-[800px]/cal:row-span-3 @min-[800px]/cal:max-h-[calc(100dvh-9rem)] @min-[800px]/cal:flex-col @min-[800px]/cal:gap-0.5 @min-[800px]/cal:overflow-x-hidden @min-[800px]/cal:overflow-y-auto @min-[800px]/cal:pb-0"
+          className="flex gap-1 overflow-x-auto pb-1 @min-[800px]/cal:sticky @min-[800px]/cal:top-0 @min-[800px]/cal:row-span-3 @min-[800px]/cal:max-h-[max(14rem,calc(100dvh-var(--list-top,8rem)-1rem))] @min-[800px]/cal:flex-col @min-[800px]/cal:gap-0.5 @min-[800px]/cal:overflow-x-hidden @min-[800px]/cal:overflow-y-auto @min-[800px]/cal:pb-0"
           optionClassName="flex min-w-13 shrink-0 flex-col items-center px-2 py-1 text-xs aria-selected:shadow-[inset_0_-3px_var(--wave)] @min-[800px]/cal:min-h-8 @min-[800px]/cal:min-w-0 @min-[800px]/cal:flex-row @min-[800px]/cal:gap-1 @min-[800px]/cal:aria-selected:shadow-[inset_3px_0_var(--wave)] @min-[1160px]/cal:gap-2"
           render={(d) => {
             const posts = byDay.get(d) ?? [];
@@ -425,7 +426,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
                 onPick={pickPost}
                 options={ids.map((id) => ({ id }))}
                 visible={queueOpen}
-                className={cn("flex max-h-80 flex-col gap-1 overflow-y-auto @min-[800px]/cal:max-h-[calc(100dvh-7rem)]", !queueOpen && "@max-[799px]/cal:hidden")}
+                fit
+                className={cn("flex max-h-80 flex-col gap-1 overflow-y-auto @min-[800px]/cal:max-h-[max(14rem,calc(100dvh-var(--list-top,6rem)-1rem))]", !queueOpen && "@max-[799px]/cal:hidden")}
                 optionClassName="flex items-start gap-2.5 px-2 py-2"
                 render={(_id, n) => <QueueRow item={now.queue[n]} n={n + 1} zones={zones} />}
               />
@@ -484,7 +486,7 @@ function StepButton({ label, to, onStep, icon }: { label: string; to: string | n
  * Focus stays on the list, so a pick the person takes back (unsaved edits) moves nothing. The picked option is kept in
  * view by scrolling the list alone, never the page.
  */
-function PickList({ id, label, value, options, onPick, render, sideways = false, visible, className, optionClassName }: {
+function PickList({ id, label, value, options, onPick, render, sideways = false, fit = false, visible, className, optionClassName }: {
   id?: string;
   label: string;
   value: string | null;
@@ -492,6 +494,8 @@ function PickList({ id, label, value, options, onPick, render, sideways = false,
   onPick: (id: string) => void;
   render: (id: string, n: number) => ReactNode;
   sideways?: boolean;
+  /** As a sticky column, or in a sticky box: sets --list-top, where it starts in the window with the page at its top, for a height that ends in it. */
+  fit?: boolean;
   /** Changes when the list is unfolded, to bring the picked option into view then. */
   visible?: boolean;
   className?: string;
@@ -499,6 +503,14 @@ function PickList({ id, label, value, options, onPick, render, sideways = false,
 }) {
   const own = useId();
   const list = useRef<HTMLUListElement>(null);
+  const place = useCallback(() => {
+    const el = list.current, box = el?.parentElement;
+    if (!fit || !el || !box) return;
+    const sticky = (e: Element) => getComputedStyle(e).position === "sticky";
+    // Where it starts when nothing is scrolled: the grid's own top, or for a list in a sticky box, that of the post beside it.
+    const top = sticky(el) ? box.getBoundingClientRect().top + (parseFloat(getComputedStyle(box).paddingTop) || 0) : sticky(box) ? box.nextElementSibling?.getBoundingClientRect().top : undefined;
+    if (top !== undefined) el.style.setProperty("--list-top", `${Math.round(top + (el.closest("main")?.scrollTop ?? 0))}px`);
+  }, [fit]);
   const reveal = useCallback(() => {
     const el = list.current;
     const picked = el?.querySelector("[aria-selected=true]");
@@ -507,14 +519,23 @@ function PickList({ id, label, value, options, onPick, render, sideways = false,
     if (o.top < box.top || o.bottom > box.bottom) el.scrollTop += o.top + o.height / 2 - (box.top + box.height / 2);
     if (o.left < box.left || o.right > box.right) el.scrollLeft += o.left + o.width / 2 - (box.left + box.width / 2);
   }, []);
-  useEffect(reveal, [reveal, value, visible]);
-  // Also when the room changes (the chat closes): a strip that turns into a column starts at its top.
+  useEffect(() => {
+    place();
+    reveal();
+  }, [place, reveal, value, visible]);
+  // Also when the room changes (the chat closes): a strip that turns into a column starts at its top. What is above or
+  // beside it (a notice, a preview that loads) only moves where it starts: that alone never scrolls the list.
   useEffect(() => {
     if (!list.current || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(reveal);
+    const ro = new ResizeObserver(reveal), around = new ResizeObserver(place);
     ro.observe(list.current);
-    return () => ro.disconnect();
-  }, [reveal]);
+    const page = list.current.closest("[data-preview-view]")?.parentElement;
+    if (page) around.observe(page);
+    return () => {
+      ro.disconnect();
+      around.disconnect();
+    };
+  }, [reveal, place]);
   const onKeyDown = (e: KeyboardEvent) => {
     const on = options.map((o) => o.id);
     const at = value === null ? -1 : on.indexOf(value);

@@ -634,3 +634,52 @@ describe("some can't be saved", () => {
     await waitFor(() => expect(created).toHaveBeenCalledWith("first"));
   });
 });
+
+describe("under the calendar's product filter", () => {
+  const OAK = { id: "p1", title: "Oak table — 120 cm", imageUrl: null, sku: null };
+  const dialog = (product?: object) => <NewPostDialog base={BASE} canCreate open onOpenChange={changed} onCreated={created} product={product as typeof OAK} />;
+  const pick = (channel: string) => fireEvent.change(screen.getByLabelText("Channel"), { target: { value: channel } });
+
+  it("links the post to the product, and a new object for it on a later render keeps what was typed", async () => {
+    const { rerender } = render(dialog({ ...OAK }));
+    pick("WRITTEN");
+    tick("Facebook");
+    tick("Threads");
+    shared("Oak.");
+    rerender(dialog({ ...OAK }));
+    expect(value("Text for every channel")).toBe("Oak.");
+    expect(screen.getByText("Oak table")).toBeTruthy();
+    fireEvent.click(button("Create 2 posts"));
+    await waitFor(() => expect(created).toHaveBeenCalled());
+    expect(saves().map((c) => c.body!.productId)).toEqual(["p1", undefined]);
+  });
+
+  it("an AI post with another product's photo keeps the filter's product too", async () => {
+    render(dialog(OAK));
+    fireEvent.click(button("Choose photo"));
+    fireEvent.click(screen.getByText("use next"));
+    expect(button("Remove Oak table").disabled).toBe(false);
+    fireEvent.click(button("Draft post"));
+    await waitFor(() => expect(created).toHaveBeenCalled());
+    expect(saves()[0]!.body).toMatchObject({ product: { title: "Photo 1" }, productId: "p1" });
+  });
+
+  it("can be taken off, and is back at the next opening", async () => {
+    const { rerender } = render(dialog(OAK));
+    fireEvent.click(button("Remove Oak table"));
+    fireEvent.click(button("Choose photo"));
+    fireEvent.click(screen.getByText("use next"));
+    fireEvent.click(button("Draft post"));
+    await waitFor(() => expect(created).toHaveBeenCalled());
+    expect(saves()[0]!.body).not.toHaveProperty("productId");
+    rerender(<NewPostDialog base={BASE} canCreate open={false} onOpenChange={changed} onCreated={created} product={OAK} />);
+    rerender(dialog(OAK));
+    expect(button("Remove Oak table")).toBeTruthy();
+  });
+
+  it("isn't shown for a story, which makes nothing here", () => {
+    render(dialog(OAK));
+    pick("INSTAGRAM_STORY");
+    expect(screen.queryByText("Oak table")).toBeNull();
+  });
+});

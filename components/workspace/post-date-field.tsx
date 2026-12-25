@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useId, useReducer, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { CalendarClock, CircleAlert, LoaderCircle, Trash2 } from "lucide-react";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils";
 import { bothTimes, browserZone, canonicalZone, checkWall, MAX_YEAR, MIN_YEAR, savedText, usableZone, wallIn, wallText, yourTime, yourTimeHint, zoneLabel, zonedDayTime } from "@/lib/zoned-time";
 import { postDateMode, postDateRefusal, zoneCity, type PostDateChange, type PostDateWarning } from "@/shared";
 
+const PASSED = "That time has passed. Pick a time from now on.";
+const PASSED_DAY = "That day has passed. Pick a day from today on.";
 export const PAST_DATE_HINT = "This date has passed. The post won't go out by itself on a past date: schedule it, or pick a new date.";
 
 /** The time a date gets when none is set yet. */
@@ -42,20 +44,22 @@ export function wallProblem(wall: string, zone: string): string | null {
  * separate time input, the date read back in words when it is valid, and the zone with its offset. `value` is the wall time
  * in `zone` ("YYYY-MM-DDTHH:mm", "" = no date); changing the date keeps the time and changing the time keeps the date.
  * A time picked before any date is held here and used when a date is picked. `min`: a wall time, its date bounds the date.
+ * `startTime`: the time such a date gets instead of 10:00. `error`: why the value can't be used, said under the inputs and tied to them.
  * Under a valid time, what it is on the viewer's own clock when that reads differently ("= 14:30 your time").
  */
-export function DateTimeField({ id, label, value, onChange, zone, viewer, warnings = [], min, disabled }: { id?: string; label: string; value: string; onChange: (wall: string) => void; zone: string; /** The viewer's zone, for the "your time" hint; their browser's when not given. */ viewer?: string; warnings?: readonly string[]; min?: string; disabled?: boolean }) {
+export function DateTimeField({ id, label, value, onChange, zone, viewer, warnings = [], min, startTime, error, disabled }: { id?: string; label: string; value: string; onChange: (wall: string) => void; zone: string; /** The viewer's zone, for the "your time" hint; their browser's when not given. */ viewer?: string; warnings?: readonly string[]; min?: string; startTime?: string; error?: string | null; disabled?: boolean }) {
   const own = useId();
   const dateId = id ?? own;
   const timeId = `${dateId}-time`;
   const zoneId = `${dateId}-zone`;
-  const [pending, setPending] = useState(DEFAULT_TIME);
+  const errorId = `${dateId}-error`;
+  const [pending, setPending] = useState<string | null>(null);
   // The time as typed while it isn't a whole one yet ("14:" on the way to "14:30"); null shows the field's time.
   const [typed, setTyped] = useState<string | null>(null);
   // Left as something that isn't a time: only then is it called wrong, not halfway through typing.
   const [wrong, setWrong] = useState(false);
   const date = value.slice(0, 10);
-  const time = value ? value.slice(11) : pending;
+  const time = value ? value.slice(11) : pending ?? startTime ?? DEFAULT_TIME;
   const valid = value ? checkWall(value, zone) : null;
   // "= 14:30 your time" when the viewer's own clock reads differently (owner, 2026-12-04).
   const hint = valid?.ok ? yourTimeHint(valid.at.toISOString(), { brand: zone, viewer: viewer ?? browserZone() }) : null;
@@ -73,10 +77,13 @@ export function DateTimeField({ id, label, value, onChange, zone, viewer, warnin
             min={minDate}
             max={`${MAX_YEAR}-12-31`}
             disabled={disabled}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             onChange={(e) => {
               // Partly typed, the input reports "": the time is kept for when the date is whole again.
               if (!e.target.value && value) setPending(time);
-              onChange(withDate(value, e.target.value, pending));
+              // An unfinished time goes along as typed: never saved as another one than the field shows.
+              onChange(typed !== null && !typedTime(typed) && e.target.value ? `${e.target.value}T${typed}` : withDate(value, e.target.value, time));
             }}
             className="h-11 w-fit"
           />
@@ -88,7 +95,8 @@ export function DateTimeField({ id, label, value, onChange, zone, viewer, warnin
             {...TIME_INPUT_PROPS}
             value={typed ?? time}
             disabled={disabled}
-            aria-invalid={wrong}
+            aria-invalid={wrong || !!error}
+            aria-describedby={error ? errorId : undefined}
             onChange={(e) => {
               const t = typedTime(e.target.value);
               // Whole, with or without its colon: shown as HH:mm at once ("2355" turns into 23:55).
@@ -105,6 +113,7 @@ export function DateTimeField({ id, label, value, onChange, zone, viewer, warnin
         </div>
       </div>
       {wrong && <p className="text-xs text-destructive">Enter the time as HH:mm, 24-hour (14:30).</p>}
+      {error && <p id={errorId} role="alert" className="text-xs text-destructive">{error}</p>}
       <p id={zoneId} className="font-medium">Time zone: {zoneLabel(zone, valid?.ok ? valid.at : new Date())}</p>
       {valid?.ok && (
         <p data-testid="date-confirm" aria-live="polite" className="text-muted-foreground">
@@ -122,12 +131,13 @@ export function DateTimeField({ id, label, value, onChange, zone, viewer, warnin
   );
 }
 
+const FROM_NOW = "Pick a time from now on";
 /** Why the row's form can't save `wall` (in `zone`), or null. Free: empty is "no change" (Save stays off). Move: a time from now on. */
 export function rowDateProblem(wall: string, zone: string, mode: "free" | "move" | "final", now = Date.now()): string | null {
   if (!wall) return mode === "move" ? "Pick a date and time." : null;
   const c = checkWall(wall, zone);
   if (!c.ok) return wallProblem(wall, zone);
-  return mode === "move" && c.at.getTime() < now ? "Pick a time from now on" : null;
+  return mode === "move" && c.at.getTime() < now ? FROM_NOW : null;
 }
 
 type DateState = { mode: "free" | "move" | "final"; refusal: string | null; timeZone: string | null; history: PostDateChange[] };
@@ -159,7 +169,7 @@ const storedDateOk = (iso: string) => !Number.isNaN(Date.parse(iso));
  * reason when this person can't change it. It reads the post view the release panel polls (same URL, no extra polling)
  * and saves through the one set-date action; the answer refreshes that view, the post list and every calendar month read.
  */
-export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, onDone, day }: { /** In a dialog: the calendar day its form starts on, instead of the date the post has. */ day?: string; base: string; id: string; status: string; scheduledFor: string | null; perms: readonly string[]; onChanged: () => void; onDone?: (saved?: string, warnings?: readonly PostDateWarning[]) => void }) {
+export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, onDone, day, askNext = false }: { /** In a dialog, for a post that was missed: its form asks for the next date, from now on, and keeps the post's time. */ askNext?: boolean; /** In a dialog: the calendar day its form starts on, instead of the date the post has. */ day?: string; base: string; id: string; status: string; scheduledFor: string | null; perms: readonly string[]; onChanged: () => void; onDone?: (saved?: string, warnings?: readonly PostDateWarning[]) => void }) {
   // `onDone`: the row is the body of a date dialog (AddDateButton, ChangeDateButton): it opens on the form, filled with the
   // post's date, and closes the dialog when saved (with what was saved, in words) or cancelled.
   const inDialog = onDone !== undefined;
@@ -194,8 +204,9 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   const [filled, setFilled] = useState(!inDialog);
   if (!filled && zoneKnown) {
     setFilled(true);
+    // `askNext`: no date is suggested; the post's time waits in the field (startTime).
     const onDay = day ? newPostTime(day, new Date(), zone) : null;
-    if (onDay || (current && storedDateOk(current))) {
+    if (!askNext && (onDay || (current && storedDateOk(current)))) {
       const start = onDay ?? wallIn(new Date(current!), zone);
       setWall(start);
       setInitial(start);
@@ -251,7 +262,39 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
   const check = wall ? checkWall(wall, zone) : null;
   const picked = check?.ok ? check.at : null;
   const past = picked !== null && picked.getTime() < Date.now();
-  const problem = rowDateProblem(wall, zone, mode);
+  const rule = askNext ? "move" : mode;
+  const problem = rowDateProblem(wall, zone, rule);
+  const passedText = (to: string) => (to.slice(0, 10) < wallIn(new Date(), zone).slice(0, 10) ? PASSED_DAY : PASSED);
+  const passed = askNext && problem === FROM_NOW ? passedText(wall) : null;
+  const had = askNext && zoneKnown && current && storedDateOk(current) ? current : null;
+  // The popup beside the message under the field: once for a date and time, when the date is picked or the field is left, not while typing.
+  const told = useRef("");
+  const typing = useRef(false);
+  // Until the post and the zone are read, a date can't be judged and the post's own time isn't known: no typing yet.
+  const waiting = askNext && !zoneKnown;
+  const form = useRef<HTMLFormElement>(null);
+  const waited = useRef(waiting);
+  useEffect(() => {
+    if (waiting || !waited.current) return;
+    waited.current = false;
+    // The window opened with only Cancel to focus: on to the date, unless the person went to Close.
+    const at = document.activeElement;
+    if (!at || at === document.body || form.current?.contains(at)) form.current?.querySelector("input")?.focus();
+  }, [waiting]);
+  // The last press was outside the window: the field is left to close it, or for the popup itself.
+  const outside = useRef(false);
+  useEffect(() => {
+    if (!askNext) return;
+    const press = (e: PointerEvent) => void (outside.current = !form.current?.closest("[role=dialog]")?.contains(e.target as Node));
+    document.addEventListener("pointerdown", press, true);
+    return () => document.removeEventListener("pointerdown", press, true);
+  }, [askNext]);
+  const tell = (to: string) => {
+    if (!askNext || to === told.current || rowDateProblem(to, zone, rule) !== FROM_NOW) return;
+    told.current = to;
+    toast({ tone: "warning", title: passedText(to) });
+  };
+  const [, checkAgain] = useReducer((n: number) => n + 1, 0);
   const unreadable = !!current && !storedDateOk(current);
   const history = data?.date?.history ?? [];
 
@@ -285,21 +328,46 @@ export function PostDateRow({ base, id, status, scheduledFor, perms, onChanged, 
       )}
       {editing && (
         <form
+          ref={form}
           className={inDialog ? "flex flex-col gap-3" : "mt-3 flex flex-col gap-3"}
           onSubmit={(e) => {
             e.preventDefault();
+            // The time may have passed since it was picked.
+            if (askNext && rowDateProblem(wall, zone, rule)) {
+              tell(wall);
+              return checkAgain();
+            }
             if (!problem && picked && zoneKnown) void save(picked.toISOString(), requestId);
           }}
         >
-          <DateTimeField label="New date (not saved yet)" value={wall} onChange={setWall} zone={zone} viewer={bz.viewer} warnings={mode === "free" && past ? [PAST_DATE_HINT] : []} />
+          {waiting && !zoneFailed && !failed && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />Loading the post&rsquo;s date…</p>}
+          {had && Date.parse(had) < Date.now() && <p className="text-sm">Its date, {dateText(had, zone, bz.viewer)}, has passed. Pick the next date.</p>}
+          <div
+            onKeyDown={() => {
+              typing.current = true;
+              outside.current = false;
+            }}
+            onPointerDown={() => (typing.current = false)}
+            // Not on the way to Cancel or Close, nor by a press outside.
+            onBlur={(e) => !outside.current && !e.relatedTarget?.closest("button") && tell(wall)}
+          >
+            <DateTimeField
+              label="New date (not saved yet)" value={wall} zone={zone} viewer={bz.viewer} warnings={!askNext && mode === "free" && past ? [PAST_DATE_HINT] : []}
+              min={askNext && zoneKnown ? wallIn(new Date(), zone) : undefined} startTime={waiting ? "" : had ? wallIn(new Date(had), zone).slice(11) : undefined} error={passed} disabled={waiting}
+              onChange={(to) => {
+                setWall(to);
+                if (!typing.current) tell(to);
+              }}
+            />
+          </div>
           {mode === "move" && <p className="text-xs text-muted-foreground">The booking moves as one: it stays at its current time until the new one is confirmed. The approval stays valid.</p>}
-          {problem && wall && <p className="text-xs text-destructive">{problem}</p>}
+          {problem && wall && !passed && <p className="text-xs text-destructive">{problem}</p>}
           <div className="flex gap-1.5">
             <Button type="submit" size="sm" disabled={busy || !!problem || !picked || !zoneKnown}>
               {busy && <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />}
               {mode === "move" ? "Move" : "Save"}
             </Button>
-            {mode === "free" && current && (
+            {mode === "free" && current && !askNext && (
               <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void save(null, crypto.randomUUID())}>Clear date</Button>
             )}
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => (onDone ? onDone() : setEditing(false))}>Cancel</Button>
@@ -364,10 +432,20 @@ export function approvalSummary(version: number, d: { scheduledFor?: string | nu
  * name that draft too, as if closing threw it away.
  */
 function DateDialog({ open, onOpenChange, trigger, title, description, ask = true, children }: { open: boolean; onOpenChange: (o: boolean) => void; trigger: ReactNode; title: string; description: ReactNode; ask?: boolean; children: ReactNode }) {
+  const last = useRef<HTMLElement | null>(null);
   return (
     <Dialog open={open} onOpenChange={(o) => (o || !ask ? onOpenChange(o) : guardedNavigate(() => onOpenChange(false)))}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onBlur={(e) => (last.current = e.target)}
+        onInteractOutside={(e) => {
+          // A popup over the window (toast) isn't a press outside it: the window stays, and so does the focus.
+          if (!(e.target as Element).closest("[data-toast]")) return;
+          e.preventDefault();
+          setTimeout(() => (!document.activeElement || document.activeElement === document.body) && last.current?.focus(), 50);
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -416,9 +494,10 @@ export function AddDateButton({ base, id, title, status, perms, onChanged, class
  * `inEditor`: on the full-page editor, its own button instead (whatever the flag) and a line in the dialog on what saving
  * the date does to the draft being written, which the dialog leaves alone.
  * `trigger`: a button of the caller's own instead (whatever the flag). `day`: the calendar day the form starts on.
+ * `askNext`: the post was missed: no date is filled in, and only one from now on can be saved.
  * `onOpenChange`: hears the dialog open and close, for a list that must keep the row meanwhile.
  */
-export function ChangeDateButton({ base, item, perms, text, onSaved, inEditor, trigger, day, onOpenChange }: { trigger?: ReactElement; day?: string; onOpenChange?: (open: boolean) => void; inEditor?: { trigger: ReactElement; note: string }; base: string; item: { id: string; title: string; status: string; scheduledFor: string | null }; perms: readonly string[]; text: string; /** After a save, beside the posts list's own read. */ onSaved?: () => void }) {
+export function ChangeDateButton({ base, item, perms, text, onSaved, inEditor, trigger, day, askNext, onOpenChange }: { trigger?: ReactElement; day?: string; askNext?: boolean; onOpenChange?: (open: boolean) => void; inEditor?: { trigger: ReactElement; note: string }; base: string; item: { id: string; title: string; status: string; scheduledFor: string | null }; perms: readonly string[]; text: string; /** After a save, beside the posts list's own read. */ onSaved?: () => void }) {
   const on = useFeatureOn("scout-ideas");
   const [open, show] = useState(false);
   const setOpen = (o: boolean) => {
@@ -448,6 +527,7 @@ export function ChangeDateButton({ base, item, perms, text, onSaved, inEditor, t
           scheduledFor={item.scheduledFor}
           perms={perms}
           day={day}
+          askNext={askNext}
           // The panels' posts list; the calendar's months are read again by the row itself.
           onChanged={() => {
             void fetchShared(`${base}/content`, true).catch(() => undefined);

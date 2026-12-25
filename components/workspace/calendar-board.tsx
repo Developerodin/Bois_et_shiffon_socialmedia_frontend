@@ -16,6 +16,7 @@ import { useWorkflowPeek, WorkflowPeekBody } from "@/components/workspace/workfl
 import { filterFromSearch, withFilter, type CalendarFilter } from "@/lib/calendar-filter";
 import { CALENDAR_BESIDE_MIN, peekInset } from "@/lib/calendar-month";
 import { NO_DATE, parseDay } from "@/lib/calendar-preview";
+import type { IdeasVisit } from "@/lib/ideas-filter";
 import { recentKey } from "@/lib/recent";
 import { namesItem, navigate, peekCrumb, peekKey, peekTitle, viewToSearch, type View, type WorkflowPeekView } from "@/lib/workspace-view";
 import { CONNECTIONS_READ } from "@/shared";
@@ -55,9 +56,11 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, ed
   }, [pathname]);
   const show = (v: View) => navigate(router, hrefFor(v), pathname);
   // Ideas opened from the day being planned: Plan post there starts on the day Preview is on, which the address names.
-  const [ideasForDay, setIdeasForDay] = useState(false);
-  const openIdeas = (forDay: boolean) => {
-    setIdeasForDay(forDay);
+  // They start on the calendar's channel and product, and what is changed there lasts for that visit: it is held here, so
+  // it outlives a post opened from the panel, and the person's own filter (lib/ideas-filter.ts) is back at the next one.
+  const [visit, setVisit] = useState<IdeasVisit | null>(null);
+  const openIdeas = (from: IdeasVisit | null) => {
+    setVisit(from);
     show({ kind: "panel", id: "ideas" });
   };
   const wf = useWorkflowPeek({ workspaceId, brandId, perms, query, go: show });
@@ -114,7 +117,7 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, ed
       {/* It fills the page's height (flex-1), so the month grid below can spread its weeks over the window. */}
       <Card data-calendar-card className="flex min-w-0 flex-1 flex-col" style={inset ? { marginRight: inset } : undefined}>
         {/* Plan with agents (the toolbar's Generate with agents) starts the Planner's posts chain here. */}
-        <ContentPanel previewOn={editorOn} base={base} perms={perms} me={userId} filter={filter} onFilter={changeFilter} onOpen={(id) => open(id)} onClose={() => open(null)} selectedId={shownId} connections={connections} reelsOn={reelsOn} onOpenAgent={(key) => show({ kind: "agent", key })} onOpenIdeas={() => openIdeas(false)} onDayIdeas={() => openIdeas(true)} onRetryConnections={() => setConnectionTry((n) => n + 1)} />
+        <ContentPanel previewOn={editorOn} base={base} perms={perms} me={userId} filter={filter} onFilter={changeFilter} onOpen={(id) => open(id)} onClose={() => open(null)} selectedId={shownId} connections={connections} reelsOn={reelsOn} onOpenAgent={(key) => show({ kind: "agent", key })} onOpenIdeas={() => openIdeas(null)} onDayIdeas={openIdeas} onRetryConnections={() => setConnectionTry((n) => n + 1)} />
       </Card>
       {/* One Peek for both kinds, so the inset above keeps observing the same element when a post replaces an agent. */}
       {peek.shown && (peekPost || peekWf) && (
@@ -129,7 +132,7 @@ export function CalendarBoard({ workspaceId, brandId, perms, userId, reelsOn, ed
             peekWf && (
               // Keyed by item: another agent remounts fresh. A post opens in this peek; the posts are this page.
               <Fragment key={peekKey(peekWf)}>
-                <WorkflowPeekBody view={peekWf} live={peek.live} base={base} workspaceId={workspaceId} brandId={brandId} perms={perms} agents={wf.agents} agentsFailed={wf.agentsFailed} autoRunKey={wf.autoRunKey} onRunScout={wf.runScout} onOpenPost={(id) => open(id)} onOpenPosts={() => show({ kind: "home" })} day={ideasForDay && day && day !== NO_DATE ? day : undefined} />
+                <WorkflowPeekBody view={peekWf} live={peek.live} base={base} workspaceId={workspaceId} brandId={brandId} perms={perms} agents={wf.agents} agentsFailed={wf.agentsFailed} autoRunKey={wf.autoRunKey} onRunScout={wf.runScout} onOpenPost={(id) => open(id)} onOpenPosts={() => show({ kind: "home" })} day={visit && day && day !== NO_DATE ? day : undefined} visit={visit ?? undefined} onVisit={setVisit} />
               </Fragment>
             )
           )}

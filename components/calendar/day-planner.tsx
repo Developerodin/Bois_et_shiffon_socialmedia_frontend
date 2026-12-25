@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import { Bookmark, CalendarPlus, ChevronDown, Copy, FileText, Lightbulb, Sparkles } from "lucide-react";
 import { shortlistedText } from "@/components/agents/drawer/idea-actions";
@@ -24,10 +24,10 @@ import { AlsoOnChannel, canCopy } from "@/components/workspace/post-editor/also-
 import { PostThumb } from "@/components/workspace/post-thumb";
 import { useIdeasPages } from "@/components/workspace/use-ideas-pages";
 import { fetchShared, JOB_INTERVALS, refetchShared, useJob } from "@/components/workspace/use-job";
-import { itemCount, newPostTime, nextFreeDay, shortTime } from "@/lib/calendar-month";
+import { itemCount, newPostTime, shortTime } from "@/lib/calendar-month";
 import { NO_DATE, PREVIEW_DAY } from "@/lib/calendar-preview";
 import { asideText, channelPlans, comingPosts, coversDay, draftsToDate, goneBy, isMissed, openCut, plannedPosts, platformsOf, postsToCopy, undatedCut } from "@/lib/day-planner";
-import { writeIdeasFilter, type IdeasFilter } from "@/lib/ideas-filter";
+import { cleanIdeasFilter, type IdeasFilter, type IdeasVisit } from "@/lib/ideas-filter";
 import { PLATFORM_LABEL } from "@/lib/platform-filter";
 import { postCardDetails, productLabel } from "@/lib/post-card";
 import { badgeStatus, CHANNEL_LABEL, channelIcon, channelText } from "@/lib/post-labels";
@@ -35,8 +35,10 @@ import { channelName, CONNECTIONS_PAGE, rowDisconnected, type ChannelState, type
 import { cn } from "@/lib/utils";
 import { agentsOfferedOn, agentsPlan } from "@/lib/workflow";
 import { formatter, shortDay, zoneDay, type Zones } from "@/lib/zoned-time";
-import { ideaPlannable, POST_TICKS, postDateRefusal, postGroup, productName, safeHttpUrl, tickOfChannel, type IdeaRowView } from "@/shared";
+import { IDEAS_PAGE_SIZE, ideaPlannable, POST_TICKS, postDateRefusal, postGroup, productName, safeHttpUrl, tickOfChannel, type IdeaRowView } from "@/shared";
 
+/** `unnamed`: its name isn't known (yet), and the title says so instead. */
+export type CalendarProduct = PickedProduct & { unnamed?: true };
 /** What the calendar gives the planner beside the posts; an action it leaves out (no permission) isn't offered. */
 export type PlannerActions = {
   perms: readonly string[];
@@ -44,18 +46,21 @@ export type PlannerActions = {
   /** Each of the calendar's channel pills as it stands (channelStates); null while that isn't known, or isn't this person's to see. */
   channels?: readonly ChannelState[] | null;
   /** The calendar's product filter, when it is one product. */
-  product?: PickedProduct;
+  product?: CalendarProduct;
   /** `channel`: one channel's Plan, instead of the calendar's own filter. */
   onNewPost?: (day: string, channel?: string) => void;
   onAgents?: (day: string, channel?: string) => void;
-  onOpenIdeas?: () => void;
+  /** Scout's ideas, filtered as the calendar is for that visit. */
+  onOpenIdeas?: (visit: IdeasVisit) => void;
   /** Reads the connections again. */
   onRetryConns?: () => void;
 };
 
 const ROWS = 10;
+/** A channel's posts in words, also where its name already says what they are: "Instagram posts", "Facebook stories". */
+const postsOf = (name: string) => (/ (post|carousel|reel)$/i.test(name) ? `${name}s` : / story$/.test(name) ? name.replace(/y$/, "ies") : `${name} posts`);
 /** Moves focus to `el` when what had it went away with a closed window or its row. */
-const focusIfLost = (el: () => HTMLElement | null | undefined) =>
+export const focusIfLost = (el: () => HTMLElement | null | undefined) =>
   setTimeout(() => {
     const at = document.activeElement;
     if (!at || at === document.body || at.closest("[role=dialog][data-state=closed]")) el()?.focus();
@@ -116,19 +121,38 @@ type Props = {
  * Failure modes: the ideas', the connections' and the summary's reads fail alone. A month cut at 500 posts doesn't call the
  * day free from `cutFrom` on; the list's 200 open posts make later counts "at least" (openCut). A post landing on the day
  * meanwhile replaces this view, but not while a window or a post to copy is open here (`onHold`): that row then stays too.
+ * Nor does midnight, which makes today a past day: the change waits for that window to close.
  */
 export function DayPlanner(props: Props) {
-  const ideasOn = useFeatureOn("scout-ideas");
-  return ideasOn && props.day >= props.today ? <WithIdeas {...props} /> : <Workspace {...props} ideas={null} />;
+  const { day, onHold, onLeave, boxRef } = props;
+  const withIdeas = useFeatureOn("scout-ideas") && day >= props.today;
+  const [held, setHeld] = useState(false);
+  const hold = useCallback((d: string | null) => {
+    setHeld(d !== null);
+    onHold(d);
+  }, [onHold]);
+  const [shown, setShown] = useState({ day, withIdeas });
+  if (shown.day !== day || (!held && shown.withIdeas !== withIdeas)) setShown({ day, withIdeas });
+  const all: Props = {
+    ...props,
+    onHold: hold,
+    onLeave: () => {
+      onLeave();
+      // Only swapped for the other kind here: the focus stays in the planner.
+      focusIfLost(() => boxRef.current);
+    },
+  };
+  return shown.withIdeas ? <WithIdeas {...all} /> : <Workspace {...all} ideas={null} />;
 }
 
 /** The two lists of ideas, read only while they show: the shortlisted ones, and those to decide on as Scout's panel orders them. */
 function WithIdeas(props: Props) {
   const { base, channel, actions: { perms, product } } = props;
+  const productId = product?.id;
   const [short, review] = useMemo<IdeasFilter[]>(() => {
-    const on = { platforms: channel ? platformsOf(channel) : [], ...(product ? { product: product.id } : {}) };
+    const on = { platforms: channel ? platformsOf(channel) : [], ...(productId ? { product: productId } : {}) };
     return [{ status: "shortlisted", ...on }, { status: "review", sort: "fit", ...on }];
-  }, [channel, product]);
+  }, [channel, productId]);
   const watch = perms.includes("agents.read");
   const ideas = { short: useIdeasPages<IdeaRow>(base, short!, watch, JOB_INTERVALS.agentWatch), review: useIdeasPages<IdeaRow>(base, review!, watch, JOB_INTERVALS.agentWatch) };
   return <Workspace {...props} ideas={ideas} />;
@@ -156,14 +180,14 @@ function Workspace({ base, day, today, zones, channel, items, cutFrom, aside, li
   // Whether the day is over changes only while no window is open: neither the hour nor the window itself takes one away.
   const [over, setOver] = useState(late);
   if (!holding && over !== late) setOver(late);
-  const on = [channel && channelName(channel), product && productName(product.title)].filter(Boolean).join(", ");
+  const on = [channel && channelName(channel), product && (product.unnamed ? "one product" : productName(product.title))].filter(Boolean).join(", ");
   const dayPosts = (of?: string) => plannedPosts(items, of).filter((p) => zoneDay(new Date(p.scheduledFor!), zone) === day);
   const landed = dayPosts(channel);
   const elsewhere = channel ? dayPosts().length - landed.length : 0;
   const unsure = cutFrom !== null && day >= cutFrom;
   const all = useMemo(() => [...new Map([...items, ...list].map((p) => [p.id, p])).values()], [items, list]);
   // Minutes don't matter here: worked out again whenever the posts are read.
-  const { coming, gone } = useMemo(() => ({ coming: comingPosts(all, new Date(), channel), gone: goneBy(all, new Date(), channel) }), [all, channel]);
+  const { coming, gone } = useMemo(() => ({ coming: comingPosts(all, new Date(), channel), gone: goneBy(all, new Date(), channel, { day, zone }) }), [all, channel, day, zone]);
   // One list per read: the focus after Set date waits on it (PlanList).
   const drafts = useMemo(() => draftsToDate(list, channel), [list, channel]);
   const canCreate = perms.includes("content.create");
@@ -190,14 +214,14 @@ function Workspace({ base, day, today, zones, channel, items, cutFrom, aside, li
   const titleId = useId();
   const shortlisted = ideas && left(ideas.short);
   const toReview = ideas && left(ideas.review);
-  const explore = () => {
-    // The panel opens on what the button names; its own filter is the person's to change there.
-    if (ideas) writeIdeasFilter(base, { status: shortlisted ? "shortlisted" : "open", platforms: channel ? platformsOf(channel) : [] }, "panel");
-    onOpenIdeas?.();
-  };
+  // The panel opens on what the button names, for this visit: the person's own filter there stays as it was.
+  const explore = () => onOpenIdeas?.({
+    filter: { ...cleanIdeasFilter({ status: shortlisted ? "shortlisted" : "open", platforms: channel ? platformsOf(channel) : [] }, "panel"), ...(product ? { product: product.id } : {}) },
+    productName: product && (product.unnamed ? "Chosen product" : productName(product.title)),
+  });
   const connected = channels?.filter((c) => c.kind === "connected").length;
   const facts: ReactNode[] = [
-    ...(after ? [] : [<span key="day" role="status" className="font-medium text-foreground">{landed.length ? `${itemCount(landed.length)} scheduled` : unsure ? "Not all posts of this month are loaded" : over ? "No posts on this day" : `No ${channel ? `${channelName(channel)} ` : ""}posts scheduled`}</span>]),
+    ...(after ? [] : [<span key="day" role="status" className="font-medium text-foreground">{landed.length ? `${itemCount(landed.length)} scheduled` : unsure ? "Not all posts of this month are loaded" : over ? "No posts on this day" : `No ${channel ? postsOf(channelName(channel)) : "posts"} scheduled`}</span>]),
     ...(over ? [day < today ? "This day is over" : "Today is almost over, so nothing more can be scheduled on it"] : []),
     ...(over && cutFrom === null && !plannedPosts(items, channel).length ? ["Nothing planned this month"] : []),
     ...(!over && shortlisted !== null ? [itemCount(shortlisted, ["shortlisted idea", "shortlisted ideas"])] : []),
@@ -319,13 +343,16 @@ const PostMeta = ({ item, when }: { item: ContentItem; when?: ReactNode }) => (
   </>
 );
 
-/** The ideas whose stored window holds the day come first within each page read, so reading more never moves what is above. */
+/**
+ * The ideas whose stored window holds the day come first within each page read, so reading more never moves what is above.
+ * Those a workflow holds can't be planned here: after the others of their page.
+ */
 const byWindow = (rows: readonly IdeaRow[], day: string, zone: string) =>
-  rows.map((o, n) => ({ o, page: Math.floor(n / 20), out: Number(!coversDay(o, day, zone)) })).sort((a, b) => a.page - b.page || a.out - b.out).map((x) => x.o);
+  rows.map((o, n) => ({ o, page: Math.floor(n / IDEAS_PAGE_SIZE), held: Number(!!o.inWorkflow), out: Number(!coversDay(o, day, zone)) })).sort((a, b) => a.page - b.page || a.held - b.held || a.out - b.out).map((x) => x.o);
 
 /**
  * "Plan this day": what can go on it, in one list, the nearest first (shortlisted ideas, drafts, posts that are out, new
- * ideas as Scout ranks them, posts still to come to copy). Shows a few and more in place.
+ * ideas as Scout ranks them, posts still to come to copy; then the ideas read with Show more). Shows a few and more in place.
  */
 function PlanList({ base, day, zone, channel, perms, ideas, drafts, draftsCut, copies, tab, onTab, headRef, onOpen, hold }: { base: string; day: string; zone: string; channel?: string; perms: readonly string[]; ideas: Ideas | null; drafts: readonly ContentItem[]; /** There may be more than these. */ draftsCut: boolean; copies: readonly ContentItem[]; tab: Tab; onTab: (t: Tab) => void; headRef: React.RefObject<HTMLHeadingElement | null>; onOpen: (id: string) => void; hold: (open: boolean) => void }) {
   const head = useId();
@@ -345,20 +372,24 @@ function PlanList({ base, day, zone, channel, perms, ideas, drafts, draftsCut, c
     return () => hold(false);
   }, [hold, busy]);
 
-  const entries = useMemo<Entry[]>(() => {
-    const idea = (o: IdeaRow): Entry => ({ id: `idea-${o.id}`, kind: "idea", idea: o });
-    const post = (kind: "draft" | "copy") => (p: ContentItem): Entry => ({ id: `${kind}-${p.id}`, kind, post: p });
-    // Those a workflow holds can't be planned here: after the others.
-    const free = byWindow([...(short?.items ?? [])], day, zone).sort((a, b) => Number(!!a.inWorkflow) - Number(!!b.inWorkflow));
-    const now = Date.now();
-    const past = (p: ContentItem) => Date.parse(p.scheduledFor!) <= now;
-    return [...free.map(idea), ...drafts.map(post("draft")), ...copies.filter(past).map(post("copy")), ...byWindow(review?.items ?? [], day, zone).map(idea), ...copies.filter((p) => !past(p)).map(post("copy"))];
-  }, [short?.items, review?.items, drafts, copies, day, zone]);
   const ideaCount = ideas ? (left(ideas.short) ?? 0) + (left(ideas.review) ?? 0) : 0;
   const counts: Record<Entry["kind"], number> = { idea: ideaCount, draft: drafts.length, copy: copies.length };
   const kinds = (["idea", "draft", "copy"] as const).filter((k) => counts[k] > 0);
   // The kind chosen may have run out meanwhile.
   const at = tab && counts[tab] ? tab : "";
+  const entries = useMemo<Entry[]>(() => {
+    const idea = (o: IdeaRow): Entry => ({ id: `idea-${o.id}`, kind: "idea", idea: o });
+    const post = (kind: "draft" | "copy") => (p: ContentItem): Entry => ({ id: `${kind}-${p.id}`, kind, post: p });
+    // Pages after the first go to the end, so Show more never moves what is on screen.
+    const chosen = byWindow(short?.items ?? [], day, zone).map(idea), fresh = byWindow(review?.items ?? [], day, zone).map(idea);
+    const now = Date.now();
+    const past = (p: ContentItem) => Date.parse(p.scheduledFor!) <= now;
+    return [
+      ...chosen.slice(0, IDEAS_PAGE_SIZE), ...drafts.map(post("draft")), ...copies.filter(past).map(post("copy")),
+      ...fresh.slice(0, IDEAS_PAGE_SIZE), ...copies.filter((p) => !past(p)).map(post("copy")),
+      ...chosen.slice(IDEAS_PAGE_SIZE), ...fresh.slice(IDEAS_PAGE_SIZE),
+    ];
+  }, [short?.items, review?.items, drafts, copies, day, zone]);
   const total = at ? counts[at] : counts.idea + counts.draft + counts.copy;
   const mine = at ? entries.filter((e) => e.kind === at) : entries;
   const top = mine.slice(0, shown);
@@ -529,9 +560,9 @@ function Gone({ posts, now, base, perms, zone, onOpen, hold }: { posts: readonly
   const shown = all ? posts : posts.slice(0, ROWS);
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
-      <h4 id={id} ref={head} tabIndex={-1} className={cn(HEAD, "flex min-h-8 items-center")}>Published and missed lately</h4>
+      <h4 id={id} ref={head} tabIndex={-1} className={cn(HEAD, "flex min-h-8 items-center")}>Published and missed up to this day</h4>
       {!posts.length ? (
-        <p className={NOTE}>No published or missed posts in the last weeks.</p>
+        <p className={NOTE}>No published or missed posts in the weeks up to this day.</p>
       ) : (
         <ul aria-labelledby={id} className="divide-y divide-border border-b border-border">
           {shown.map((p) => {
@@ -540,7 +571,7 @@ function Gone({ posts, now, base, perms, zone, onOpen, hold }: { posts: readonly
               <Row
                 key={p.id} picture={postPicture(p)} icon={FileText} title={<OpenTitle item={p} onOpen={onOpen} />} why={p.publishError ?? p.latest?.body?.caption}
                 meta={<>{missed && <span className="font-medium text-destructive">Missed</span>}<PostMeta item={p} when={`${shortDay(p.scheduledFor!, zone)}, ${shortTime(p.scheduledFor!, zone)}`} /></>}
-                action={missed && !postDateRefusal(p.status, new Set(perms)) && <ChangeDateButton base={base} item={p} perms={perms} text="" day={nextFreeDay(now, zone)} onOpenChange={hold} onSaved={() => (moved.current = p.id)} trigger={<Button size="sm" variant="outline" aria-label={`Move to a new date: ${p.title}`}>New date</Button>} />}
+                action={missed && !postDateRefusal(p.status, new Set(perms)) && <ChangeDateButton base={base} item={p} perms={perms} text="" askNext onOpenChange={hold} onSaved={() => (moved.current = p.id)} trigger={<Button size="sm" variant="outline" aria-label={`Move to a new date: ${p.title}`}>New date</Button>} />}
               />
             );
           })}

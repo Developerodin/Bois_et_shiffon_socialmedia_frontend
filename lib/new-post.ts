@@ -172,8 +172,10 @@ export function closingNote(ticks: readonly PostTick[], saved: Saved, unsure: Un
  * may have been saved), kept by the caller between tries: such a channel goes first, under the same id, so it can't be
  * made twice, and one changed since is told apart (`differs`). One unticked since may be there too, so the group is kept for it.
  */
-export async function saveChannels({ draft, ticks, saved, ids, unsure, scheduledFor, post }: {
+export async function saveChannels({ draft, ticks, saved, ids, unsure, scheduledFor, productId, post }: {
   draft: WrittenDraft; ticks: readonly PostTick[]; saved: Saved; ids: SaveIds; unsure: Unsure; scheduledFor?: string;
+  /** The product the posts are for, sent with the first: the server gives the others the same (an older one refuses it there). */
+  productId?: string;
   /** Sends to the brand's content (no id) or to a post. */
   post: (id: string | null, body: object) => Promise<{ id: string; repeated?: boolean }>;
 }): Promise<{ saved: Saved; failed: Partial<Record<PostTick, string>> }> {
@@ -182,8 +184,8 @@ export async function saveChannels({ draft, ticks, saved, ids, unsure, scheduled
   const todo = ticks.filter((t) => !now[t]).sort((a, b) => Number(b in unsure) - Number(a in unsure));
   for (const t of todo) {
     const first = Object.values(now)[0]?.id ?? null;
-    const same = JSON.stringify([content(draft, t), scheduledFor]);
-    const body = first ? addChannelBody(draft, t) : { channel: channelFor(draft, t), ...content(draft, t), ...(scheduledFor ? { scheduledFor } : {}), requestId: ids.request[t], ...(ticks.length > 1 || Object.keys(unsure).some((u) => u !== t) ? { group: ids.group } : {}) };
+    const same = JSON.stringify([content(draft, t), scheduledFor, productId]);
+    const body = first ? addChannelBody(draft, t) : { channel: channelFor(draft, t), ...content(draft, t), ...(scheduledFor ? { scheduledFor } : {}), ...(productId ? { productId } : {}), requestId: ids.request[t], ...(ticks.length > 1 || Object.keys(unsure).some((u) => u !== t) ? { group: ids.group } : {}) };
     try {
       const r = await post(first, body);
       // Only addChannel says it was there already; a first post sent again after no answer may have been.
