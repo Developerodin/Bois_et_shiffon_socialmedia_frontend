@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowDown, CalendarClock, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Copy, Eye, ListChecks, PanelRightOpen, TriangleAlert } from "lucide-react";
-import { DayPlanner, type PlannerActions } from "@/components/calendar/day-planner";
+import { DayPlanner, focusIfLost, type PlannerActions } from "@/components/calendar/day-planner";
 import { PhoneLoading, previewGrid, PreviewLoading } from "@/components/calendar/calendar-skeletons";
 import { guardedNavigate } from "@/components/context/unsaved";
 import { useFeatureOn } from "@/components/shell/features";
@@ -25,7 +25,7 @@ import { PostThumb } from "@/components/workspace/post-thumb";
 import { useMonthPosts } from "@/components/workspace/use-month-posts";
 import { activeFilterCount, type CalendarFilter } from "@/lib/calendar-filter";
 import { asideText, dayWords, isMissed, isPlanned, undatedCut } from "@/lib/day-planner";
-import { itemCount, newPostTime, nextFreeDay, shortTime } from "@/lib/calendar-month";
+import { itemCount, newPostTime, shortTime } from "@/lib/calendar-month";
 import { afterTab, alsoOnPosts, dayTabs, EMPTY_SELECTION, monthDays, monthOrder, nextWaiting, NO_DATE, openingDay, PREVIEW_DAY, queueOrder, resolvePreview, step, tabOf, withPreviewLink, type Kept, type PreviewLink, type PreviewSelection } from "@/lib/calendar-preview";
 import { platformLabel } from "@/lib/platform-filter";
 import { isStoryChannel, postCardDetails } from "@/lib/post-card";
@@ -240,7 +240,11 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
   const hidden = now.day === NO_DATE ? filtered : picky;
   // A month cut at 500 posts lacks its last ones: from the last day read on, no day is known to be free.
   const cutFrom = useMemo(() => (data?.truncated ? data.items.reduce((last, p) => (p.scheduledFor && zoneDay(new Date(p.scheduledFor), zone) > last ? zoneDay(new Date(p.scheduledFor), zone) : last), "") : null), [data, zone]);
-  // Focus was in the planner when it left, for a post or another month's day: it goes to what comes instead, once read.
+  // Today keeps its posts in view and has the rest of the workspace under them, while anything can still go on it.
+  const moreToday = !!planner.onNewPost && openId === null && !planDay && !picky && !!now.day && (moreHeld === now.day || (now.day === today && plannedOn(today).length > 0 && newPostTime(today, new Date(), zone) !== null));
+  const missed = !!item && isMissed(item, new Date());
+  // Focus was in the planner when it left, for a post or another month's day, or on New date, which goes once the post is no
+  // longer missed: it goes to what comes instead, once read.
   const refocus = useRef(false);
   const planBox = useRef<HTMLDivElement>(null);
   const ready = !!data;
@@ -249,10 +253,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
     if (!refocus.current || !ready) return;
     refocus.current = false;
     // After the closed window's own try to give it back (Radix, rememberFocus): what it goes back to went with the planner.
-    setTimeout(() => {
-      if (!document.activeElement || document.activeElement === document.body) (planBox.current ?? postBox.current)?.focus();
-    }, 60);
-  }, [planDay, ready]);
+    setTimeout(() => focusIfLost(() => planBox.current ?? postBox.current), 10);
+  }, [planDay, ready, moreToday, now.id, missed]);
   // The review panel closed over the planner: what opened it went when the post showed, so focus goes to the post's row as
   // it is now, else to the planner. Not when the person has moved on (the days, the chat).
   const lastOpen = useRef(openId);
@@ -289,8 +291,8 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
           </Link>
         </Button>
       )}
-      {isMissed(item, new Date()) && !postDateRefusal(item.status, new Set(planner.perms)) && (
-        <ChangeDateButton base={base} item={item} perms={planner.perms} text="" day={nextFreeDay(new Date(), zone)} trigger={<Button size="sm" variant="outline"><CalendarClock aria-hidden />New date</Button>} />
+      {missed && !postDateRefusal(item.status, new Set(planner.perms)) && (
+        <ChangeDateButton base={base} item={item} perms={planner.perms} text="" askNext onSaved={leftPlanner} trigger={<Button size="sm" variant="outline"><CalendarClock aria-hidden />New date</Button>} />
       )}
     </>
   );
@@ -301,8 +303,6 @@ export function PreviewView({ base, filter, me, month, zones, undated, list = un
       Review the next one waiting
     </Button>
   );
-  // Today keeps its posts in view and has the rest of the workspace under them, while anything can still go on it.
-  const moreToday = !!planner.onNewPost && openId === null && !planDay && !picky && !!now.day && (moreHeld === now.day || (now.day === today && plannedOn(today).length > 0 && newPostTime(today, new Date(), zone) !== null));
   const moreBox = useRef<HTMLDivElement>(null);
   const announced = (
     <span aria-live="polite" className="tabular-nums">

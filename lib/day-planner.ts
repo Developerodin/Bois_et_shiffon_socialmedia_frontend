@@ -38,9 +38,9 @@ export function dayWords(posts: readonly Post[], now: Date): string {
   ].filter(([k]) => k).map(([k, word]) => `${k} ${word}`).join(", ");
 }
 
-/** What was published or missed, newest first. */
-export const goneBy = <T extends Post>(posts: readonly T[], now: Date, channel?: string): T[] =>
-  posts.filter((p) => p.scheduledFor && passes(p, channel) && ((isOut(p) && time(p) <= now.getTime()) || isMissed(p, now))).sort((a, b) => time(b) - time(a));
+/** What was published or missed, newest first; with `upTo`, up to and including that day. */
+export const goneBy = <T extends Post>(posts: readonly T[], now: Date, channel?: string, upTo?: { day: string; zone: string }): T[] =>
+  posts.filter((p) => p.scheduledFor && (!upTo || zoneDay(new Date(p.scheduledFor), upTo.zone) <= upTo.day) && passes(p, channel) && ((isOut(p) && time(p) <= now.getTime()) || isMissed(p, now))).sort((a, b) => time(b) - time(a));
 
 const isOpen = (p: Pick<Post, "status">) => (OPEN_STATUSES as readonly string[]).includes(p.status);
 /** What is still to go out, soonest first. */

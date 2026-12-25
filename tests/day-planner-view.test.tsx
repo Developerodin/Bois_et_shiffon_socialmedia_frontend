@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({
 import { PreviewView } from "@/components/calendar/preview-view";
 import { setUnsaved } from "@/components/context/unsaved";
 import { FeaturesProvider } from "@/components/shell/features";
+import { clearToasts, currentToasts } from "@/components/ui/toast";
 import { channelStates } from "@/lib/social-channels";
 
 const latest = { version: 1, packageHash: "h", body: { caption: "Oak", hashtags: [] }, byPerson: false, check: null, review: null };
@@ -114,10 +115,11 @@ describe("a day without posts", () => {
   });
 
   it("offers nothing to schedule once it is over, or to someone who may not", async () => {
+    month = async () => ({ items: [...POSTS, post("early", "2026-12-09T09:00:00.000Z", { status: "PUBLISHED" })] });
     await show(10);
     expect(inside().getByText(/This day is over/)).toBeTruthy();
     for (const name of [/Create a post/, /Generate/, /Repurpose/, /^Plan/, /Set date/]) expect(inside().queryByRole("button", { name })).toBeNull();
-    expect(within(inside().getByRole("list", { name: "Published and missed lately" })).getByRole("button", { name: "Open post: Post out" })).toBeTruthy();
+    expect(within(inside().getByRole("list", { name: "Published and missed up to this day" })).getByRole("button", { name: "Open post: Post early" })).toBeTruthy();
     fireEvent.click(inside().getByRole("button", { name: /^Go to/ }));
     expect(planner()).toBeNull();
     cleanup();
@@ -271,22 +273,132 @@ describe("a new idea", () => {
 
 describe("a day that is over", () => {
   const LATE = post("late", "2026-12-14T07:00:00.000Z", { status: "APPROVED" });
-  it("lists what was missed, and gives it a new date in a window that stays", async () => {
-    month = async () => ({ items: [...POSTS, LATE] });
+  const OUT9 = post("out", "2026-12-09T09:00:00.000Z", { status: "PUBLISHED" });
+  const LATE9 = post("late", "2026-12-09T07:00:00.000Z", { status: "APPROVED" });
+  const dialog = () => within(screen.getByRole("dialog"));
+  const field = (label: string | RegExp) => dialog().getByLabelText(label) as HTMLInputElement;
+  const save = () => dialog().getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  const saved = () => m.request.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === "POST").map((c) => JSON.parse(String((c[1] as RequestInit).body)).scheduledFor);
+  const newDate = async () => {
+    month = async () => ({ items: [OUT9, LATE9] });
     await show(10);
-    const rows = within(inside().getByRole("list", { name: "Published and missed lately" })).getAllByRole("listitem").map((r) => r.textContent);
+    fireEvent.click(inside().getByRole("button", { name: "Move to a new date: Post late" }));
+    await settle();
+  };
+  it("lists what was missed, and gives it a new date in a window that stays", async () => {
+    month = async () => ({ items: [OUT9, LATE9] });
+    await show(10);
+    const rows = within(inside().getByRole("list", { name: "Published and missed up to this day" })).getAllByRole("listitem").map((r) => r.textContent);
     expect(rows).toEqual([expect.stringMatching(/^Post out.*Published/), expect.stringMatching(/^Post late.*Missed/)]);
     fireEvent.click(inside().getByRole("button", { name: "Move to a new date: Post late" }));
     await settle();
-    // Not on the time that has passed: today's next whole hour in reach.
-    expect((within(screen.getByRole("dialog")).getByLabelText("Date") as HTMLInputElement).value).toBe("2026-12-15");
-    expect((within(screen.getByRole("dialog")).getByLabelText(/^Time/) as HTMLInputElement).value).toBe("10:00");
+    // No date is suggested; the post keeps its own time.
+    expect((within(screen.getByRole("dialog")).getByLabelText("Date") as HTMLInputElement).value).toBe("");
+    expect((within(screen.getByRole("dialog")).getByLabelText(/^Time/) as HTMLInputElement).value).toBe("07:00");
     fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Date"), { target: { value: "2026-12-20" } });
-    month = async () => ({ items: POSTS });
+    month = async () => ({ items: [OUT9] });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
     await settle();
-    expect(document.activeElement).toBe(inside().getByRole("heading", { name: "Published and missed lately" }));
-    expect(m.request.mock.calls.some((c) => c[0] === `/p${base}/content/late` && String((c[1] as RequestInit | undefined)?.body).includes("2026-12-20T10:00"))).toBe(true);
+    expect(document.activeElement).toBe(inside().getByRole("heading", { name: "Published and missed up to this day" }));
+    expect(m.request.mock.calls.some((c) => c[0] === `/p${base}/content/late` && String((c[1] as RequestInit | undefined)?.body).includes("2026-12-20T07:00"))).toBe(true);
+  });
+  it("lists only what was published or missed up to that day", async () => {
+    month = async () => ({ items: [OUT9, post("same", "2026-12-10T07:00:00.000Z", { status: "REJECTED" }), post("after", "2026-12-11T07:00:00.000Z", { status: "PUBLISHED" }), ...POSTS.slice(0, 2)] });
+    await show(12);
+    expect(inside().getAllByRole("button", { name: /^Open post: Post (out|after)$/ }).map((b) => b.textContent)).toEqual(["Post after", "Post out"]);
+    await pick(10);
+    expect(inside().queryByRole("button", { name: "Open post: Post after" })).toBeNull();
+    await pick(5);
+    expect(inside().getByText("No published or missed posts in the weeks up to this day.")).toBeTruthy();
+  });
+  it("asks for the next date: names the one that passed, saves nothing without a date, and closes without a question", async () => {
+    await newDate();
+    expect(dialog().getByText(/^Its date, .*9.*07:00.*, has passed\. Pick the next date\.$/)).toBeTruthy();
+    expect(save().disabled).toBe(true);
+    expect(dialog().queryByRole("button", { name: "Clear date" })).toBeNull();
+    const ask = vi.fn(() => false);
+    vi.stubGlobal("confirm", ask);
+    fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(ask).not.toHaveBeenCalled();
+    expect(saved()).toEqual([]);
+  });
+  it("keeps the post's time in the brand's zone", async () => {
+    const usual = m.request.getMockImplementation()!;
+    m.request.mockImplementation(async (url: string, init?: RequestInit) => (url.includes("time-zone") ? { timeZone: "Asia/Kolkata", timeZoneSet: true } : usual(url, init)));
+    await newDate();
+    expect(field(/^Time/).value).toBe("12:30");
+    fireEvent.change(field("Date"), { target: { value: "2026-12-20" } });
+    fireEvent.click(save());
+    await settle();
+    expect(saved()).toEqual(["2026-12-20T07:00:00.000Z"]);
+  });
+  it("refuses a time that has passed: said once as a popup and beside the field, not while typing", async () => {
+    clearToasts();
+    await newDate();
+    expect(field("Date").min).toBe("2026-12-15");
+    // Today is picked with the kept 07:00; it is 09:00.
+    fireEvent.pointerDown(field("Date"));
+    fireEvent.change(field("Date"), { target: { value: "2026-12-15" } });
+    const said = "That time has passed. Pick a time from now on.";
+    expect(currentToasts().map((t) => t.title)).toEqual([said]);
+    expect(dialog().getByRole("alert").textContent).toBe(said);
+    expect(field(/^Time/).getAttribute("aria-describedby")).toBe(dialog().getByRole("alert").id);
+    expect(save().disabled).toBe(true);
+    fireEvent.submit(save().closest("form")!);
+    fireEvent.blur(field("Date"));
+    expect(currentToasts()).toHaveLength(1);
+    // Typed: only once the field is left.
+    fireEvent.keyDown(field(/^Time/), { key: "8" });
+    fireEvent.change(field(/^Time/), { target: { value: "08:30" } });
+    expect(currentToasts()).toHaveLength(1);
+    fireEvent.blur(field(/^Time/));
+    expect(currentToasts()).toHaveLength(2);
+    fireEvent.change(field(/^Time/), { target: { value: "18:30" } });
+    expect(dialog().queryByRole("alert")).toBeNull();
+    fireEvent.click(save());
+    await settle();
+    expect(saved()).toEqual(["2026-12-15T18:30:00.000Z"]);
+  });
+  it("checks the time again when it is saved", async () => {
+    clearToasts();
+    await newDate();
+    fireEvent.change(field("Date"), { target: { value: "2026-12-15" } });
+    fireEvent.change(field(/^Time/), { target: { value: "09:30" } });
+    expect(save().disabled).toBe(false);
+    clearToasts();
+    vi.setSystemTime(new Date("2026-12-15T09:31:00Z"));
+    fireEvent.click(save());
+    await settle();
+    expect(saved()).toEqual([]);
+    expect(currentToasts()).toHaveLength(1);
+    expect(dialog().getByRole("alert")).toBeTruthy();
+    expect(save().disabled).toBe(true);
+  });
+  it("focus goes to what replaces the open post once it has a new date", async () => {
+    month = async () => ({ items: [LATE] });
+    await show(14);
+    fireEvent.click(screen.getAllByRole("button", { name: "New date" })[0]!);
+    await settle();
+    expect(field("Date").value).toBe("");
+    fireEvent.change(field("Date"), { target: { value: "2026-12-20" } });
+    month = async () => ({ items: [{ ...LATE, scheduledFor: "2026-12-20T07:00:00.000Z" }] });
+    fireEvent.click(save());
+    await settle();
+    expect(screen.queryByRole("button", { name: "New date" })).toBeNull();
+    expect(document.activeElement).toBe(planner());
+  });
+  it("focus goes to the next post when the day has more", async () => {
+    month = async () => ({ items: [LATE, POSTS[2]!] });
+    await show(14, { link: { day: "2026-12-14", show: "late", own: false } });
+    fireEvent.click(screen.getAllByRole("button", { name: "New date" })[0]!);
+    await settle();
+    fireEvent.change(field("Date"), { target: { value: "2026-12-20" } });
+    month = async () => ({ items: [POSTS[2]!] });
+    fireEvent.click(save());
+    await settle();
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Post preview" }));
   });
   it("with posts says what became of them, and offers the missed one a new date but no new post", async () => {
     month = async () => ({ items: [LATE] });
@@ -329,6 +441,90 @@ describe("text typed under More for today", () => {
     month = async () => ({ items: why === "the hour runs out" ? [...POSTS, { ...NOW, title: "Read again" }] : POSTS });
     await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
     expect(text().value).toBe("My own words");
+  });
+});
+
+describe("a window closed after the hour ran out", () => {
+  it("under today's posts gives focus to the post, what it was opened from being gone", async () => {
+    month = async () => ({ items: [post("now", "2026-12-15T23:30:00.000Z")] });
+    vi.setSystemTime(new Date("2026-12-15T22:59:30Z"));
+    render(view({ link: { day: "2026-12-15", show: null, own: false }, list: [post("u", null)], undated: [post("u", null)] }));
+    await settle();
+    fireEvent.click(inside().getByRole("button", { name: "Set date: Post u" }));
+    await settle();
+    month = async () => ({ items: [post("now", "2026-12-15T23:30:00.000Z", { title: "Read again" })] });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await settle();
+    expect(planner()).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Post preview" }));
+  });
+});
+
+describe("midnight", () => {
+  const typeCopy = async () => {
+    fireEvent.click(inside().getByRole("button", { name: "Copy to another channel: Post out" }));
+    await settle();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Threads" }));
+    fireEvent.change(text(), { target: { value: "My own words" } });
+  };
+  const text = () => within(screen.getByRole("dialog")).getAllByRole("textbox")[0] as HTMLTextAreaElement;
+  it("keeps the window open over today's workspace and what is typed in it; the day is over once it closes", async () => {
+    vi.setSystemTime(new Date("2026-12-15T22:30:00Z"));
+    await show(15);
+    await typeCopy();
+    vi.setSystemTime(new Date("2026-12-15T23:59:30Z"));
+    month = async () => ({ items: [...POSTS, post("new", "2026-12-20T08:00:00.000Z")] });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(text().value).toBe("My own words");
+    vi.stubGlobal("confirm", () => true);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("a window of a past day stays open too, and a past day picked while a post is being copied shows no planning", async () => {
+    month = async () => ({ items: [post("late", "2026-12-09T07:00:00.000Z", { status: "APPROVED" }), POSTS[2]] });
+    await show(10);
+    fireEvent.click(inside().getByRole("button", { name: "Move to a new date: Post late" }));
+    await settle();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await settle();
+    await pick(17);
+    fireEvent.click(inside().getByRole("button", { name: "Copy to another channel: Post out" }));
+    await settle();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" }); // the menu; the row stays open
+    await settle();
+    await pick(10);
+    expect(inside().getByText(/This day is over/)).toBeTruthy();
+    expect(inside().queryByRole("heading", { name: "Plan this day" })).toBeNull();
+  });
+});
+
+describe("Show more", () => {
+  it("adds rows under those on screen, whatever is read next", async () => {
+    const many = (from: number, n: number, over = {}) => Array.from({ length: n }, (_, i) => idea(`s${from + i}`, over));
+    const held = [idea("s0", { inWorkflow: true }), ...many(1, 19)];
+    ideas = async () => ({ opportunities: held, total: 25, nextCursor: "c1" });
+    review = async () => ({ opportunities: Array.from({ length: 20 }, (_, i) => idea(`n${i}`, { status: "NEW" })), total: 22, nextCursor: "c2" });
+    const usual = m.request.getMockImplementation()!;
+    m.request.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.includes("cursor=c1") ? { opportunities: many(20, 5), total: 25, nextCursor: null }
+      : url.includes("cursor=c2") ? { opportunities: [idea("n20", { status: "NEW" }), idea("n21", { status: "NEW" })], total: 22, nextCursor: null }
+      : usual(url, init));
+    month = async () => ({ items: [...POSTS.slice(0, 1), POSTS[2]] });
+    await show(17, { list: [post("u", null), post("a", "2026-12-16T08:00:00.000Z")], undated: [post("u", null)] });
+    const titles = () => planRows().map((r) => r.querySelector("p, button")!.textContent);
+    let was = titles();
+    for (let n = 0; n < 12 && inside().queryByRole("button", { name: "Show more" }); n++) {
+      fireEvent.click(inside().getByRole("button", { name: "Show more" }));
+      await settle();
+      expect(titles().slice(0, was.length)).toEqual(was);
+      was = titles();
+    }
+    expect(was).toHaveLength(new Set(was).size);
+    expect(was).toEqual(expect.arrayContaining(["Idea s0", "Idea s24", "Post u", "Idea n21", "Post out", "Post a"]));
   });
 });
 
