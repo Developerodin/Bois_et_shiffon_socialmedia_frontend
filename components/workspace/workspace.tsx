@@ -477,6 +477,8 @@ export function Workspace({ workspaceId, brandId, brandName, website, reelsOn, e
             needs={{ overdue: overdueQ.data ?? 0, blocked: blockedQ.data ?? 0 }}
             canRun={canRun}
             canCreate={canCreate}
+            canApprove={perms.includes("content.approve")}
+            canConnect={perms.includes("integrations.manage")}
             reelsOn={reelsOn}
             onOpen={open}
             onShowPanel={revealPanel}
@@ -919,7 +921,8 @@ function useTodayMarks(base: string) {
 /** Whether "Not now" was pressed on a Today item in the last day: Today and the decisions box both leave it out. */
 const setAside = (marks: Record<string, number>, id: string) => Date.now() - (marks[id] ?? 0) < DAY_MS;
 
-function Home({
+/** Exported for its test. */
+export function Home({
   workspaceId,
   base,
   docs,
@@ -933,6 +936,8 @@ function Home({
   needs,
   canRun,
   canCreate,
+  canApprove,
+  canConnect,
   reelsOn,
   onOpen,
   onShowPanel,
@@ -976,6 +981,8 @@ function Home({
   needs: { overdue: number; blocked: number };
   canRun: boolean;
   canCreate: boolean;
+  canApprove: boolean;
+  canConnect: boolean;
   reelsOn: boolean;
   onOpen: (v: View) => void;
   onShowPanel: (id: PanelId) => void;
@@ -1021,7 +1028,8 @@ function Home({
         ),
       });
     }
-    if (pipeline?.shortlisted) {
+    // Below, only what this person can do: a row that leads nowhere is left out.
+    if (pipeline?.shortlisted && canRun) {
       list.push({
         id: "plan",
         done: false,
@@ -1034,7 +1042,7 @@ function Home({
         ),
       });
     }
-    if (pipeline?.ideasToDecide) {
+    if (pipeline?.ideasToDecide && canCreate) {
       list.push({
         id: "ideas",
         done: false,
@@ -1047,7 +1055,7 @@ function Home({
         ),
       });
     }
-    if (pipeline?.toWrite) {
+    if (pipeline?.toWrite && canCreate) {
       list.push({
         id: "write",
         done: false,
@@ -1063,7 +1071,7 @@ function Home({
         ),
       });
     }
-    if (pipeline?.awaiting) {
+    if (pipeline?.awaiting && canApprove) {
       list.push({
         id: "approve",
         done: false,
@@ -1093,7 +1101,7 @@ function Home({
         ),
       });
     }
-    if (connections) {
+    if (connections && canConnect) {
       list.push({
         id: "connect",
         done: connections.some((c) => c.status === "ACTIVE"),
@@ -1107,7 +1115,7 @@ function Home({
       });
     }
     return list;
-  }, [base, docs, marks, mark, reports, connections, pipeline, needs, canRun, canCreate, reelsOn, facebookReels, onOpen, onShowPanel, scoutPrice]);
+  }, [base, docs, marks, mark, reports, connections, pipeline, needs, canRun, canCreate, canApprove, canConnect, reelsOn, facebookReels, onOpen, onShowPanel, scoutPrice]);
 
   const done = tasks.filter((t) => t.done).length;
   const open = tasks.filter((t) => !t.done && !setAside(marks, t.id));
