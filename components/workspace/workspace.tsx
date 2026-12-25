@@ -1013,10 +1013,9 @@ export function Home({
     }
     const run = (key: string, label: string, done: boolean) =>
       list.push({ id: key, done, label, detail: done ? undefined : "Not run yet", action: <Button size="sm" variant="secondary" onClick={() => onOpen({ kind: "agent", key })}>Open</Button> });
-    if (reports) {
-      run("seo", "Check your website's SEO health", !!reports.seo);
-      run("geo", "See if AI assistants recommend you", !!reports.geo);
-    }
+    // Not run yet: only for people who can run it.
+    if (reports && (canRun || reports.seo)) run("seo", "Check your website's SEO health", !!reports.seo);
+    if (reports && (canRun || reports.geo)) run("geo", "See if AI assistants recommend you", !!reports.geo);
     if (pipeline && !pipeline.ideasToDecide && !pipeline.awaiting && !pipeline.toWrite && !pipeline.shortlisted && canRun) {
       list.push({
         id: "scout",

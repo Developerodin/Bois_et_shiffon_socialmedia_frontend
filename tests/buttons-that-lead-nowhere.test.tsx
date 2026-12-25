@@ -121,11 +121,11 @@ describe("the Today list", () => {
     connect: "Connect your Instagram or Facebook",
   };
   let said = "";
-  const home = (can: Partial<Record<"canRun" | "canCreate" | "canApprove" | "canConnect", boolean>>, features: string[] = []) => {
+  const home = (can: Partial<Record<"canRun" | "canCreate" | "canApprove" | "canConnect", boolean>>, features: string[] = [], reports: object | null = null) => {
     const props = {
       canRun: false, canCreate: false, canApprove: false, canConnect: false, ...can,
       workspaceId: "w", base: "/api/v1/workspaces/w/brands/b", docs: null, user: { id: "u", name: "Ana", email: "a@example.com" }, agents: [], agentsFailed: false,
-      today: { loading: false, failed: false, settled: true }, reports: null, connections: [], pipeline: { ideasToDecide: 1, awaiting: 1, toWrite: 1, shortlisted: 1 },
+      today: { loading: false, failed: false, settled: true }, reports, connections: [], pipeline: { ideasToDecide: 1, awaiting: 1, toWrite: 1, shortlisted: 1 },
       needs: { overdue: 0, blocked: 0 }, reelsOn: false, onOpen: () => {}, onShowPanel: () => {}, onRetry: () => {}, due: null, taskGroups: null, week: null, performance: null,
       showAgents: false, digestOn: false, planned: [], todayMarks: { marks: {}, mark: () => {} },
     } as unknown as ComponentProps<typeof Home>;
@@ -144,6 +144,19 @@ describe("the Today list", () => {
     expect(home({ canApprove: true })).toEqual(["approve"]);
     expect(home({ canConnect: true })).toEqual(["connect"]);
     expect(home({ canRun: true, canCreate: true, canApprove: true, canConnect: true })).toEqual(["plan", "ideas", "write", "approve", "connect"]);
+  });
+  it("offers the SEO and GEO checks only to people who can run them, and keeps a done one", () => {
+    const SEO = "Check your website's SEO health";
+    const GEO = "See if AI assistants recommend you";
+    home({ canRun: true }, [], { seo: null, geo: null });
+    expect(said).toContain(SEO);
+    expect(said).toContain(GEO);
+    home({ canCreate: true }, [], { seo: null, geo: null });
+    expect(said).not.toContain(SEO);
+    expect(said).not.toContain(GEO);
+    expect(said).toContain("0 of 2 done");
+    home({ canCreate: true }, [], { seo: { version: 1 }, geo: null });
+    expect(said).toContain("1 of 3 done");
   });
   it("says so when nothing is left", () => {
     expect(home({})).toEqual([]);
