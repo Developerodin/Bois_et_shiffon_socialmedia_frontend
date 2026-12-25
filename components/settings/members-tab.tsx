@@ -32,6 +32,7 @@ import {
 import { BARS, SECTIONS } from "@/components/settings/settings-skeletons";
 import { SettingsTab } from "@/components/settings/settings-frame";
 import { useBrandTimes } from "@/components/shell/brand-zone";
+import { initials } from "@/lib/initials";
 
 const STATUS: Record<MemberStatus, { label: string }> = {
   ACTIVE: { label: "Active" },
@@ -52,13 +53,6 @@ type Props = {
 type Data = { members: Member[]; me: string; since: string | null };
 
 const nameOf = (m: Member) => m.name ?? m.email;
-const initials = (m: Member) =>
-  (m.name ?? m.email)
-    .split(/[\s@._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
 
 export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
   // Members belong to the workspace, not a brand: their dates are the viewer's days.
@@ -252,7 +246,7 @@ export function MembersTab({ workspaceId, can, roles, onRolesChanged }: Props) {
           rows={shown.map((m) => [
             <div key="who" className="flex min-w-0 items-center gap-3">
               <Avatar className="size-8">
-                <AvatarFallback className="text-xs font-medium">{initials(m)}</AvatarFallback>
+                <AvatarFallback className="text-xs font-medium">{initials(nameOf(m))}</AvatarFallback>
               </Avatar>
               <div className="min-w-0">
                 <p className="truncate font-medium text-foreground">{m.name ?? m.email}</p>

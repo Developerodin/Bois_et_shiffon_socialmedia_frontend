@@ -17,7 +17,7 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { Bar, LoadingArea, Reveal } from "@/components/ui/skeleton";
 import { SegmentedRadios } from "@/components/ui/segmented-radios";
 import { toast } from "@/components/ui/toast";
-import { JOB_INTERVALS } from "@/components/workspace/use-job";
+import { JOB_INTERVALS, refetchShared } from "@/components/workspace/use-job";
 import { useMediaQuery } from "@/lib/media-query";
 import { UntilHydrated } from "@/components/shell/until-hydrated";
 import { brandBase, listsCare, notificationsApi, onTasksChanged } from "@/lib/tasks-api";
@@ -46,17 +46,19 @@ export function BellBadge({ count }: { count: number }) {
  * traffic alert opens its page's URL history (the server-built `seoUrl`), or the Search tab for a group or the whole
  * site, only with the `data` flag (`opts.data`; else nowhere); a low Google review its review on /reviews, only with
  * the `reviews` flag (`opts.reviews`); a task group the list it is about; a single task notice its task (the caller
- * places it in this page's peek when it can).
+ * places it in this page's peek when it can), neither where the Tasks page is off (`opts.tasks` false).
  */
-export function notificationTarget(n: NotificationDto, opts: { data?: boolean; reviews?: boolean } = {}): string | null {
+export function notificationTarget(n: NotificationDto, opts: PageFlags = {}): string | null {
   // The server's action (notificationMeta): a workflow opens on the calendar, an ads alert the Ads tab, a task or list.
   if (!flagged(n, opts)) return null;
   return actionOf(n)?.href ?? null;
 }
 
-/** False when the notice's page is behind a web flag that is off: a SEO alert (`data`), a low review or review replies (`reviews`). */
-const flagged = (n: Pick<NotificationDto, "kind">, opts: { data?: boolean; reviews?: boolean }) =>
-  !((n.kind === "SEO_ALERT" && !opts.data) || ((n.kind === "REVIEW_ALERT" || n.kind === "REVIEW_REPLY") && !opts.reviews));
+type PageFlags = { data?: boolean; reviews?: boolean; tasks?: boolean };
+
+/** False when the notice's page is behind a web flag that is off: a SEO alert (`data`), a low review or review replies (`reviews`), a task (`tasks`). */
+const flagged = (n: Pick<NotificationDto, "kind">, opts: PageFlags) =>
+  !((n.kind === "SEO_ALERT" && !opts.data) || ((n.kind === "REVIEW_ALERT" || n.kind === "REVIEW_REPLY") && !opts.reviews) || (opts.tasks === false && pileOf(n) === "Tasks"));
 
 /** The server's action, or the same mapping here when a server deployed before it sends none (deploy skew). */
 export const actionOf = (n: NotificationDto) => (n.action !== undefined ? n.action : notificationMeta(n).action);
@@ -98,14 +100,14 @@ function moveFocus(e: KeyboardEvent<HTMLElement>) {
 }
 
 /**
- * The top bar's bell (flag `tasks`): unread count polled every minute while the tab is visible, again when it is shown
+ * The top bar's bell, in every workspace: unread count polled every minute while the tab is visible, again when it is shown
  * and after any task change here. Opening it shows a panel (a popover under the bell; a full-screen sheet below 640 px):
  * the unread count and "Mark all as read", All / Unread, the notices by day (Today, Yesterday, Earlier), each day's
  * piled by what they are about (owner, 2026-12-17), with older ones a page at a time. Opening one marks it read and goes to its action, switching business first (asking about unsaved
  * work) when it belongs to another one.
  * ponytail: a page is 20 read notices plus the unread groups; "Show older" pages on, nothing stays past a close.
  */
-export function NotificationBell({ workspaceId, brandId, dataOn = false, reviewsOn = false }: { workspaceId: string; brandId: string | null; dataOn?: boolean; reviewsOn?: boolean }) {
+export function NotificationBell({ workspaceId, brandId, dataOn = false, reviewsOn = false, tasksOn = true }: { workspaceId: string; brandId: string | null; dataOn?: boolean; reviewsOn?: boolean; tasksOn?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const narrow = useMediaQuery(NARROW);
@@ -253,7 +255,9 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false, reviews
       }, () => undefined);
       setList((l) => l?.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)) ?? l);
     }
-    const target = notificationTarget(n, { data: dataOn, reviews: reviewsOn });
+    // The post may be open here already: its messages are read again, as nothing else would show the new one.
+    if (n.postNotice) refetchShared(`${brandBase(workspaceId, n.brandId)}/content/${encodeURIComponent(n.postNotice.itemId)}/messages`);
+    const target = notificationTarget(n, { data: dataOn, reviews: reviewsOn, tasks: tasksOn });
     if (!target) return;
     if (n.brandId !== brandId) {
       // Another business: the same guard the business switcher uses, then its /tasks page opens the task or list.
@@ -414,7 +418,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false, reviews
                       <Bell className="size-5" strokeWidth={SHELL_STROKE} />
                     </span>
                     <p className="text-sm font-medium">{filter === "unread" && list.length ? "No unread notifications" : "You're all caught up."}</p>
-                    <p className="text-sm text-muted-foreground">{filter === "unread" && list.length ? "Everything here has been read." : "Task updates, workflow news and alerts show here."}</p>
+                    <p className="text-sm text-muted-foreground">{filter === "unread" && list.length ? "Everything here has been read." : "Messages, task updates, workflow news and alerts show here."}</p>
                   </div>
                 ) : (
                   groupByDay(shown, now, zones.brand).map((g) => (
@@ -429,7 +433,7 @@ export function NotificationBell({ workspaceId, brandId, dataOn = false, reviews
                               unread={items.reduce((sum, n) => sum + (n.readAt ? 0 : noticesIn(n)), 0)}
                               now={now}
                               zones={zones}
-                              actionFor={(n) => (flagged(n, { data: dataOn, reviews: reviewsOn }) ? actionOf(n) : null)}
+                              actionFor={(n) => (flagged(n, { data: dataOn, reviews: reviewsOn, tasks: tasksOn }) ? actionOf(n) : null)}
                               onOpen={(x) => void openOne(x)}
                             />
                           </li>

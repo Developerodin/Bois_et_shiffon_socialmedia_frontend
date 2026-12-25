@@ -79,8 +79,8 @@ export function TopBar({ brandName, workspaceId, brandId, userId, nav, agents, f
           {tasksOn && workspaceId && brandId && perms.includes("brand.read") && <SearchBox base={brandBase(workspaceId, brandId)} />}
           {tasksOn && workspaceId && brandId && <QuickCreate base={brandBase(workspaceId, brandId)} perms={perms} userId={userId} reelsOn={features.includes("reels")} />}
           {workspaceId && <CreditsChip workspaceId={workspaceId} base={brandId ? brandBase(workspaceId, brandId) : null} className="max-xl:hidden" />}
-          {/* Notifications are per person across the workspace's businesses; the server lists only tasks they can see. */}
-          {tasksOn && workspaceId && <NotificationBell workspaceId={workspaceId} brandId={brandId} dataOn={features.includes("data")} reviewsOn={features.includes("reviews")} />}
+          {/* Notifications are per person across the workspace's businesses; the server lists only what they can see. */}
+          {workspaceId && <NotificationBell workspaceId={workspaceId} brandId={brandId} tasksOn={tasksOn} dataOn={features.includes("data")} reviewsOn={features.includes("reviews")} />}
           {/* Workflows running or waiting for approval on this business (agents.read); nothing when none is active. */}
           {workspaceId && brandId && agents && <WorkflowActivity key={brandId} base={brandBase(workspaceId, brandId)} />}
           {/* The Overview's panel layout portals its Layout menu here (one header band instead of two). */}

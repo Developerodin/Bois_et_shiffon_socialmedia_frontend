@@ -38,7 +38,8 @@ import { TrackIdeaLink } from "@/components/calendar/track-idea-link";
 import { withTrack } from "@/lib/idea-track";
 import { alsoOnPosts, monthOfDay, parseDay, parseShow, PREVIEW_DAY, withPreviewLink, type PreviewLink } from "@/lib/calendar-preview";
 import { navigate, postHref } from "@/lib/workspace-view";
-import { usePeekTitle } from "@/components/workspace/peek";
+import { PeekSlot, usePeekTitle } from "@/components/workspace/peek";
+import { PostMessages, TellTeam, usePostMessages } from "@/components/workspace/post-messages";
 import { AgentHeader } from "@/components/agents/agent-header";
 import { DraftCard } from "@/components/workspace/draft-card";
 import { ReviewHeader } from "@/components/workspace/post-review/review-header";
@@ -1883,8 +1884,10 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
   const { data: release, reload: reloadRelease } = useJob(`${base}/content/${encodeURIComponent(id)}`, { pick: asRelease, intervals: JOB_INTERVALS.publishing, off: true });
   const decides = item?.status === "DRAFT_REVIEW" && decisionWaits(item.status, release ?? undefined, perms.includes("content.approve"));
   const readyPill = item ? readinessPill(item.status, release?.readiness, release?.copyFor) : null;
+  const messages = usePostMessages(base, id, item ? `${item.status}:${item.latest?.version ?? 0}` : "");
   const sections: ReviewSection[] = item
     ? [
+        ...(messages.data?.messages.length ? [{ id: "messages-h", label: "Messages" }] : []),
         ...(previewKind(item) !== "none" ? [{ id: "preview-h", label: "Preview" }] : []),
         { id: isStoryChannel(item.channel) ? "story-h" : "draft-h", label: "Content" },
         { id: "brief-h", label: "Brief" },
@@ -1947,6 +1950,7 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
           />
           <PostStepLine post={item} note={stepNote(item, item.writing)} />
           <AlsoOn posts={alsoOnPosts(data ?? [], item, release?.alsoOn)} zone={zone} href={(to) => postHref(pathname, search.toString(), to)} />
+          <PostMessages key={`messages-${id}`} thread={messages} base={base} />
           {item.channel === "INSTAGRAM_STORY" && item.latest && release?.facebookStories && perms.includes("content.create") && (
             <MakeFacebookStory key={id} url={`${base}/content/${encodeURIComponent(id)}`} item={item} alsoOn={release.alsoOn} onChanged={() => { void reload(); void reloadRelease(); }} />
           )}
@@ -2053,6 +2057,9 @@ export function ContentView({ base, perms, id, reelsOn, brandId, onLoaded, previ
 
           {/* Last, after the approvals and posting tries: the post's steps from idea to published and the agents' runs. */}
           <PostTimeline base={base} itemId={item.id} refreshKey={`${item.status}:${item.latest?.version ?? 0}:${item.latest?.check?.overall ?? ""}`} onShown={setTimelineShown} needsPerson={item.status === "BLOCKED" || (item.status === "DRAFT_REVIEW" && !!item.needsAttention)} />
+          <PeekSlot to="footerEnd">
+            <TellTeam key={id} thread={messages} />
+          </PeekSlot>
         </div>
       )}
     </div>
