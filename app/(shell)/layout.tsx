@@ -86,7 +86,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
             {/* Suspense: the panel reads the calendar's ?cf_channel= (useSearchParams), as the sidebar reads ?panel=. */}
             {workspaceId && agents ? (
               <Suspense fallback={null}>
-                <AssistantPanel workspaceId={workspaceId} brandId={shell.activeBrandId} brandName={brandName} canCreateBrand={canCreateBrand} />
+                <AssistantPanel workspaceId={workspaceId} brandId={shell.activeBrandId} brandName={brandName} canCreateBrand={canCreateBrand} noProject={shell.noProject} />
               </Suspense>
             ) : null}
           </div>

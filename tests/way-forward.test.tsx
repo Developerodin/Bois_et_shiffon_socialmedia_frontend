@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 /** Out of credits, without a project, inviting a Member: each says what to do next. */
 const shell = vi.hoisted(() => ({ data: {} as object }));
-vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); }, useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/calendar" }));
+vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); }, useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/calendar", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/server-fetch", () => ({ getShell: async () => shell.data }));
 vi.mock("@/components/workspace/calendar-board", () => ({ CalendarBoard: () => null }));
 vi.mock("@/lib/plan-credits", async (orig) => ({ ...(await orig<object>()), loadPlanCredits: async () => null }));
@@ -14,6 +14,8 @@ import CalendarPage from "@/app/(shell)/calendar/page";
 import WelcomePage from "@/app/welcome/page";
 import { settingsApi, type Role } from "@/components/settings/api";
 import { InvitationsTab } from "@/components/settings/invitations-tab";
+import { AssistantPanel } from "@/components/shell/assistant-panel";
+import { AssistantProvider } from "@/components/shell/assistant-state";
 import { PaywallDialog } from "@/components/shell/paywall-dialog";
 import { WelcomeFlow } from "@/components/welcome/welcome-flow";
 import { closePaywall, openPaywall } from "@/lib/paywall";
@@ -95,6 +97,12 @@ describe("a person without a project", () => {
     render(await CalendarPage());
     expect(page()).toContain(`${title} ${body}`);
     expect(page()).not.toContain("pick one from the sidebar");
+  });
+  it.each([...CASES, ["an older server", undefined, "Ask a workspace admin to add a business.", ""] as (typeof CASES)[number]])("the assistant, %s", (_, noProject, title, body) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    render(<AssistantProvider><AssistantPanel workspaceId="w1" brandId={null} brandName={null} canCreateBrand={false} noProject={noProject} /></AssistantProvider>);
+    vi.unstubAllGlobals();
+    expect(page()).toContain(`${title} ${body}`.trim());
   });
   it("the calendar keeps its words for people who can create a project", async () => {
     shell.data = { activeWorkspaceId: "w1", activeBrandId: null };

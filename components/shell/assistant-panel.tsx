@@ -8,7 +8,8 @@ import { useXl } from "@/lib/media-query";
 import { SHELL_STROKE } from "@/components/shell/icon";
 import { ChatPane, type ChatSlots } from "@/components/workspace/chat-pane";
 import { assistantDocks, navFor } from "@/lib/nav";
-import { isChatPage } from "@/shared";
+import { isChatPage, type ShellResponse } from "@/shared";
+import { noProjectCopy } from "@/lib/no-project";
 import { chatChannel, contextLabel, suggestionsFor } from "@/lib/assistant-context";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +27,7 @@ const COLUMN_W = "xl:w-80 2xl:w-96";
 /** What Tab cycles through while the panel is an overlay. */
 const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-type Props = { workspaceId: string; brandId: string | null; brandName: string | null; canCreateBrand: boolean };
+type Props = { workspaceId: string; brandId: string | null; brandName: string | null; canCreateBrand: boolean; /** Who can help somebody without a project (/me/shell). */ noProject?: ShellResponse["noProject"] };
 
 /**
  * The Bois & Chiffons chat: a column (COLUMN_W) from 1280 px up on docked pages (assistantDocks), a right-hand drawer (opened
@@ -204,6 +205,7 @@ function Body({
   brandId,
   brandName,
   canCreateBrand,
+  noProject,
   docked,
   page,
   channel,
@@ -227,6 +229,7 @@ function Body({
   const suggestions = suggestionsFor(page, channel);
 
   if (!brandId) {
+    const stuck = noProject && noProjectCopy(noProject);
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex h-16 shrink-0 items-center gap-3 px-5">
@@ -234,7 +237,7 @@ function Body({
           {title}
         </div>
         <div className="min-h-0 flex-1 px-5 pb-5">
-          <p className="text-sm text-muted-foreground">{canCreateBrand ? "Create a business to start a conversation." : "Ask a workspace admin to add a business."}</p>
+          <p className="text-sm text-muted-foreground">{canCreateBrand ? "Create a business to start a conversation." : stuck ? `${stuck.title} ${stuck.body}` : "Ask a workspace admin to add a business."}</p>
         </div>
       </div>
     );
