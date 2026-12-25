@@ -82,7 +82,8 @@ export function DateTimeField({ id, label, value, onChange, zone, viewer, warnin
             onChange={(e) => {
               // Partly typed, the input reports "": the time is kept for when the date is whole again.
               if (!e.target.value && value) setPending(time);
-              onChange(withDate(value, e.target.value, time));
+              // An unfinished time goes along as typed: never saved as another one than the field shows.
+              onChange(typed !== null && !typedTime(typed) && e.target.value ? `${e.target.value}T${typed}` : withDate(value, e.target.value, time));
             }}
             className="h-11 w-fit"
           />
