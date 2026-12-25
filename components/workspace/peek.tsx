@@ -31,17 +31,18 @@ type Props = {
 };
 
 /**
- * The peek's header line under the title, its action footer, and (phones only) a spot beside the title for a status
- * pill, for the view inside to fill (PeekSlot). Exported for tests that render a panel with a real footer element; app
+ * The peek's header line under the title, its action footer, a second footer place under it (`footerEnd`: always after
+ * the actions, whichever mounts first), and (phones only) a spot beside the title for a status pill, for the view inside
+ * to fill (PeekSlot). Exported for tests that render a panel with a real footer element; app
  * code goes through PeekSlot.
  */
-export const SlotsContext = createContext<{ header: HTMLElement | null; footer: HTMLElement | null; status: HTMLElement | null; setTitle: (t: string | null) => void }>({ header: null, footer: null, status: null, setTitle: () => {} });
+export const SlotsContext = createContext<{ header: HTMLElement | null; footer: HTMLElement | null; footerEnd?: HTMLElement | null; status: HTMLElement | null; setTitle: (t: string | null) => void }>({ header: null, footer: null, status: null, setTitle: () => {} });
 
 /**
  * Puts its children in the peek's sticky header (under the title) or its sticky footer, so they stay in view while the
  * body scrolls; React state and events stay with the view that renders them. Outside a peek they render in place.
  */
-export function PeekSlot({ to, children }: { to: "header" | "footer" | "status"; children: ReactNode }) {
+export function PeekSlot({ to, children }: { to: "header" | "footer" | "footerEnd" | "status"; children: ReactNode }) {
   const el = useContext(SlotsContext)[to];
   return el ? createPortal(children, el) : <>{children}</>;
 }
@@ -74,6 +75,7 @@ export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asid
   const { width, max, resize } = usePeekWidth();
   const [header, setHeader] = useState<HTMLElement | null>(null);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const [footerEnd, setFooterEnd] = useState<HTMLElement | null>(null);
   const [status, setStatus] = useState<HTMLElement | null>(null);
   const [loadedTitle, setTitle] = useState<string | null>(null);
   // The scrim and the sheet share the placement; the top bar is sticky z-30, so a page peek sits under its menus.
@@ -164,10 +166,12 @@ export function Peek({ open, title, crumb, onClose, onExited, fullPageHref, asid
           </div>
           <div ref={setHeader} className="col-start-1 mt-1.5 empty:hidden max-sm:col-span-2 max-sm:mt-1" />
         </div>
-        <SlotsContext.Provider value={{ header, footer, status, setTitle }}>
+        <SlotsContext.Provider value={{ header, footer, footerEnd, status, setTitle }}>
           <div data-peek-body className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
         </SlotsContext.Provider>
-        <div ref={setFooter} data-peek-footer className="shrink-0 border-t border-border bg-background px-4 py-3 empty:hidden" />
+        <div ref={setFooter} data-peek-footer className="peer shrink-0 border-t border-border bg-background px-4 py-3 empty:hidden" />
+        {/* Alone, it is the footer: the line and the space above are its own. */}
+        <div ref={setFooterEnd} data-peek-footer-end className="shrink-0 border-border bg-background px-4 pb-3 empty:hidden peer-empty:border-t peer-empty:pt-3" />
       </aside>
     </>
   );

@@ -31,8 +31,7 @@ const NEWEST = 3;
 
 const joinNames = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names[0]}, ${names[1]} and ${names.length - 2} more`);
 
-/** An answer without a list (an older server) is no thread. */
-const asThread = (d: PostMessagesDto) => (Array.isArray(d?.messages) ? d : null);
+const asIs = (d: PostMessagesDto) => d;
 
 /**
  * The messages on a post, on the shared cache. Read when the post opens and again when `refreshKey` changes, never on a
@@ -40,7 +39,9 @@ const asThread = (d: PostMessagesDto) => (Array.isArray(d?.messages) ? d : null)
  */
 export function usePostMessages(base: string, id: string, refreshKey: string, on = true) {
   const url = `${base}/content/${encodeURIComponent(id)}/messages`;
-  const { data } = useJob(url, { pick: asThread as (d: never) => PostMessagesDto | null, intervals: JOB_INTERVALS.always, off: true });
+  const job = useJob(url, { pick: asIs, intervals: JOB_INTERVALS.always, off: true });
+  // An answer without a list is no thread.
+  const data = Array.isArray(job.data?.messages) ? job.data : null;
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const read = useCallback(() => {
     fetchShared(url, true).then(() => setFailedUrl(null), (e) => setFailedUrl(e instanceof ApiError && e.status === 404 ? null : url));
@@ -292,7 +293,8 @@ export function TellTeam({ thread }: { thread: PostThread }) {
   const problem = report.problem?.message;
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {/* Clear of the assistant's floating button, as the actions above it (release-panel). */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pr-[max(0px,calc(var(--assistant-fab-w,0px)-1rem))] sm:pr-[max(0px,calc(var(--assistant-fab-w,0px)-0.5rem))]">
         <Button
           ref={button}
           type="button"

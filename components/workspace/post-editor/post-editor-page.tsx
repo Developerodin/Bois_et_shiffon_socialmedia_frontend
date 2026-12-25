@@ -13,6 +13,7 @@ import { editorBack, editorHome, editorRefusal, ownApprovalText, REFUSAL_TEXT } 
 import { EditorFacts, EditorHeader } from "@/components/workspace/post-editor/editor-header";
 import { LivePreview } from "@/components/workspace/post-editor/live-preview";
 import { RenamePost } from "@/components/workspace/post-editor/rename-post";
+import { TellTeam, usePostMessages } from "@/components/workspace/post-messages";
 import { WhyEdit } from "@/components/workspace/post-editor/why-edit";
 import { OpenUnsavedPreview } from "@/components/workspace/post-preview/open-unsaved";
 import { storyEditText } from "@/lib/post-card";
@@ -63,6 +64,8 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
     };
   }, [base, postId, tries]);
 
+  // Someone who can't edit here can still say what is wrong.
+  const messages = usePostMessages(base, postId, "", !!item && editorRefusal(item, perms) === "permission");
   const back = editorBack(postId, from);
   const refusal = item ? editorRefusal(item, perms) : null;
 
@@ -91,7 +94,10 @@ export function PostEditorPage({ workspaceId, brandId, postId, perms, from }: { 
           This post isn&rsquo;t in this business. It may belong to another one: switch business from the sidebar, then open the link again.
         </p>
       ) : refusal ? (
-        <p role="status" className="text-sm">{refusal === "story" ? storyEditText(item.channel) : REFUSAL_TEXT[refusal]}</p>
+        <div className="flex flex-col gap-4">
+          <p role="status" className="text-sm">{refusal === "story" ? storyEditText(item.channel) : REFUSAL_TEXT[refusal]}</p>
+          {refusal === "permission" && <TellTeam thread={messages} />}
+        </div>
       ) : !item.latest ? (
         <p role="status" className="text-sm">This post has no draft yet. Its agents write the first one.</p>
       ) : (
