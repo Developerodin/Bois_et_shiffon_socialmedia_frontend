@@ -85,7 +85,7 @@ async function send(url: string, body: PostMessageBody, onRefused: () => void): 
 
 const Circle = ({ name }: { name: string }) => (
   <Avatar aria-hidden="true" className="size-9">
-    <AvatarFallback className="text-xs font-medium">{initials(name)}</AvatarFallback>
+    <AvatarFallback className="bg-border text-xs font-medium">{initials(name)}</AvatarFallback>
   </Avatar>
 );
 
@@ -319,10 +319,11 @@ export function TellTeam({ thread }: { thread: PostThread }) {
       <Dialog open={open} onOpenChange={(next) => !report.sending && setOpen(next)}>
         <DialogContent
           aria-describedby={undefined}
-          className="max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+          // The list of clients gives way, down to two of them, so the note and Send stay in view.
+          className="flex flex-col max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
           onOpenAutoFocus={(e) => {
             e.preventDefault();
-            (e.currentTarget as HTMLElement).querySelector("textarea")?.focus();
+            (e.currentTarget as HTMLElement).querySelector("textarea")?.focus({ preventScroll: true });
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
@@ -336,7 +337,7 @@ export function TellTeam({ thread }: { thread: PostThread }) {
             <DialogTitle>{chooses ? "Write a message" : "Tell the team"}</DialogTitle>
           </DialogHeader>
           {chooses ? (
-            <div className={cn(clients.length > 5 && "-m-1 max-h-72 overflow-y-auto p-1")}>
+            <div className="-m-1 min-h-40 overflow-y-auto p-1">
               <ChoiceCards
                 legend="Who is it for?"
                 name={radios}
