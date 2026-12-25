@@ -9,7 +9,7 @@ import { QualityCheck } from "@/components/workspace/quality-check";
 import type { ContentItem } from "@/components/workspace/content-panels";
 import { approvalPill, decisionWaits, type Readiness, type ReadinessAction, type ReleaseSummary } from "@/components/workspace/post-review/review-state";
 import { useBrandTimes } from "@/components/shell/brand-zone";
-import { CONNECTIONS_PAGE } from "@/lib/social-channels";
+import { CONNECTIONS_PAGE, NEEDS_CONNECTOR } from "@/lib/social-channels";
 
 
 /**
@@ -33,10 +33,10 @@ function BlockerAction({ action, canEdit, canDecide, canSeeConnections, onEdit }
   );
   switch (action) {
     case "connect":
-      // Settings shows the Connections tab only with CONNECTIONS_READ; without it the link would land on another tab (review L9).
+      // Only people who can connect an account get the link; for others it would lead nowhere useful.
       return canSeeConnections
         ? <Button size="sm" variant="outline" asChild><Link href={CONNECTIONS_PAGE}>Open Connections</Link></Button>
-        : <p className="text-sm text-muted-foreground">Someone who manages connections needs to connect it.</p>;
+        : <p className="text-sm text-muted-foreground">{NEEDS_CONNECTOR}</p>;
     case "addPicture":
       return canEdit ? go("preview-h", "Add picture") : null;
     case "removePicture":
@@ -99,7 +99,7 @@ function OptionalCheck({ base, item, canRun, onChanged }: { base: string; item: 
  * `canEdit`: this person may edit the post now (the actions that change the draft). `canApprove`: they may decide on it
  * now: "Go to approval" shows only when a decision waits there.
  */
-export function ChecksSection({ base, item, release, canEdit, canApprove, canSeeConnections, onEdit, onChanged }: { base: string; item: ContentItem; release?: ReleaseSummary; canEdit: boolean; canApprove: boolean; /** Holds CONNECTIONS_READ: Settings shows this person the Connections tab. */ canSeeConnections: boolean; onEdit: () => void; /** The post changed or is being worked on: read the list again. */ onChanged: () => void }) {
+export function ChecksSection({ base, item, release, canEdit, canApprove, canSeeConnections, onEdit, onChanged }: { base: string; item: ContentItem; release?: ReleaseSummary; canEdit: boolean; canApprove: boolean; /** Holds integrations.manage: can connect an account. */ canSeeConnections: boolean; onEdit: () => void; /** The post changed or is being worked on: read the list again. */ onChanged: () => void }) {
   // The approval's time in the brand's zone, the viewer's beside it when it differs.
   const times = useBrandTimes(base);
   const approval = approvalPill(item.status, release);

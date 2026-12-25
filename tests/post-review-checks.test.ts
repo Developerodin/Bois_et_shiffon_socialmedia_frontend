@@ -41,15 +41,15 @@ describe("the drawer's checks", () => {
     const out = html({ ...blocked, readiness: { ready: false, blockers: [{ code: "connect", message: "Connect an account for Instagram to publish this post.", action: "connect" }] } });
     expect(out).toContain('href="/settings?tab=connections"');
   });
-  it("without CONNECTIONS_READ: no link to a tab Settings won't show, but who can fix it (review L9)", () => {
+  it("without integrations.manage: no link, but who can fix it (review L9)", () => {
     const out = html({ ...blocked, readiness: { ready: false, blockers: [{ code: "connect", message: "Connect an account for Instagram to publish this post.", action: "connect" }] } }, true, false);
     expect(out).not.toContain("Open Connections");
     expect(out).not.toContain("tab=connections");
     expect(out).toContain("Someone who manages connections needs to connect it.");
   });
-  it("the drawer passes CONNECTIONS_READ, as Settings gates the tab", async () => {
+  it("the drawer asks for integrations.manage: only people who can connect get the link", async () => {
     const { readFileSync } = await import("node:fs");
-    expect(readFileSync("components/workspace/content-panels.tsx", "utf8")).toContain("canSeeConnections={CONNECTIONS_READ.some((k) => perms.includes(k))}");
+    expect(readFileSync("components/workspace/content-panels.tsx", "utf8")).toContain("canSeeConnections={perms.includes(\"integrations.manage\")}");
   });
 });
 

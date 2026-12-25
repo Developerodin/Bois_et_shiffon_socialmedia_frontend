@@ -7,6 +7,8 @@ import { CHANNEL_SPEC, LINKEDIN_NOT_YET, OPEN_STATUSES, postsByHand, STATUS_GROU
 
 /** The Settings tab where channels are connected and reconnected. */
 export const CONNECTIONS_PAGE = "/settings?tab=connections";
+/** Instead of a link there, for people without integrations.manage. */
+export const NEEDS_CONNECTOR = "Someone who manages connections needs to connect it.";
 
 /** A connection's provider as people name it ("on Facebook", "Instagram needs reconnecting"). */
 export const PROVIDER_NAME: Readonly<Record<string, string>> = { META: "Facebook", INSTAGRAM: "Instagram", THREADS: "Threads", PINTEREST: "Pinterest", LINKEDIN: "LinkedIn", X: "X", YOUTUBE: "YouTube" };
