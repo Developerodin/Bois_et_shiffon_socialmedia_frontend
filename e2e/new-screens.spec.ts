@@ -213,7 +213,7 @@ for (const size of SIZES) {
     test("Weekly digest", async ({ page }) => {
       await open(page, "/digest", { flag: "digest" });
       await expect(page.getByRole("heading", { name: "Weekly digest", level: 1 })).toBeVisible();
-      await expect(page.getByRole("heading", { name: /^(Week of |No digest yet)/ }).first()).toBeVisible();
+      await expect(page.getByRole("heading", { name: /^(Needs attention|No digest yet)$/ }).first()).toBeVisible();
       await noSideways(page);
       await shot(page, `digest-${size.name}`);
     });

@@ -1,5 +1,5 @@
 import { Mail } from "lucide-react";
-import { DIGEST_PAGE } from "@/components/digest/digest-skeleton";
+import { DIGEST_LINE, DIGEST_PAGE } from "@/components/digest/digest-skeleton";
 import { DigestView } from "@/components/digest/digest-view";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -21,13 +21,11 @@ export default async function DigestPage() {
       </div>
     );
   }
-  const { digests, email } = await serverFetch<DigestsDto>(api`/api/v1/workspaces/${shell.activeWorkspaceId}/digests`);
+  const { digests } = await serverFetch<DigestsDto>(api`/api/v1/workspaces/${shell.activeWorkspaceId}/digests`);
   return (
     <div className={DIGEST_PAGE}>
-      <PageHeader title="Weekly digest">
-        Every Monday, last week for each business you work on. {email ? "It is also emailed to you." : "Turn on the email in Settings, under My account."}
-      </PageHeader>
-      <DigestView digests={digests} />
+      <PageHeader title={navFor("/digest").title} show>{DIGEST_LINE}</PageHeader>
+      <DigestView digests={digests} workspaceId={shell.activeWorkspaceId} activeBrandId={shell.activeBrandId} />
     </div>
   );
 }
