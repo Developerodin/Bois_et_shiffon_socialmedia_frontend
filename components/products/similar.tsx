@@ -85,7 +85,7 @@ function Item({ p, than }: { p: SimilarItem; than?: SimilarItem }) {
       ) : (
         <span aria-hidden="true" className="flex size-20 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"><Package className="size-5" /></span>
       )}
-      <div className="min-w-0 text-sm">
+      <div className="min-w-0 flex-1 text-sm">
         {link ? (
           <a href={link.href} target="_blank" rel="noopener noreferrer" className="line-clamp-2 font-medium text-foreground hover:underline">{p.title}</a>
         ) : (
@@ -99,7 +99,10 @@ function Item({ p, than }: { p: SimilarItem; than?: SimilarItem }) {
             </span>
           ) : null}
         </p>
-        {p.shopPrice ? <p className="text-xs text-muted-foreground tabular-nums">{p.from ? "From " : null}{price({ price: p.shopPrice, currency: p.currency })} in the shop, incl. VAT</p> : null}
+        <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground tabular-nums">
+          {p.shopPrice ? <p>{p.from ? "From " : null}{price({ price: p.shopPrice, currency: p.currency })} in the shop, incl. VAT</p> : null}
+          {p.score != null ? <p className="ml-auto font-medium text-foreground">{p.score}% similar</p> : null}
+        </div>
       </div>
     </div>
   );
