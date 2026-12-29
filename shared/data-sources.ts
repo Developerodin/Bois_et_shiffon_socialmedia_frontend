@@ -488,9 +488,9 @@ export type AdsPlatformTotals = { platform: AdBudgetPlatform; totals: AdsTotals[
 
 /**
  * Meta Ads problems found after an account's daily sync (prisma AdAlertKind): a spend jump, a ROAS drop, a campaign
- * spending without purchases, a budget running over pace.
+ * spending without purchases, a budget running over pace, purchases that come without a sale amount.
  */
-export const AD_ALERT_KINDS = ["SPEND_UP", "ROAS_DOWN", "NO_PURCHASES", "OVER_PACE"] as const;
+export const AD_ALERT_KINDS = ["SPEND_UP", "ROAS_DOWN", "NO_PURCHASES", "OVER_PACE", "NO_PURCHASE_VALUE"] as const;
 export type AdAlertKind = (typeof AD_ALERT_KINDS)[number];
 
 /**

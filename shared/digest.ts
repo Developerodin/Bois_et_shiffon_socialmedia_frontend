@@ -1,4 +1,5 @@
 import type { AdAlertKind, AdBudgetPlatform, DateRange, SearchMetrics } from "./data-sources";
+import type { DigestAlertFacts } from "./digest-card";
 import type { PermissionKey } from "./permissions";
 
 /**
@@ -26,17 +27,17 @@ export type DigestSection =
       kind: "seo";
       key: "analytics.read";
       data: { range: DateRange; totals: SearchMetrics; previous?: SearchMetrics; previousCovered?: boolean; dataFrom?: string | null } | null;
-      declines?: { count: number; pages: string[] };
+      declines?: DigestDeclines;
     }
   /** The week's published posts with the most reach (reach null until read). */
   | { kind: "posts"; key: "analytics.read"; published: number; top: { title: string | null; channel: string; reach: number | null }[] }
   /** Per currency, never added across currencies. */
-  | { kind: "sales"; key: "crm.read"; data: DigestSales[] | null }
+  | { kind: "sales"; key: "crm.read"; data: DigestSales[] | null; rates?: DigestRate[] }
   /**
    * Two separate blocks, never added together: `data` is Meta Ads' week, `google` Google Ads' (absent when the brand
    * has no Google Ads account or Google Ads is switched off; null until it has synced). `alerts`: the ads alerts raised during the digest's week
    * (each in exactly one digest), text cleaned on the server; `moreAlerts` beyond those listed. Both absent on digests
-   * built before alerts existed.
+   * built before alerts existed. Stored in each account's currency; every read converts to euros (server/digest/euros.ts).
    */
   | {
       kind: "ads";
@@ -58,9 +59,26 @@ export type DigestSection =
       was?: Partial<Record<AdBudgetPlatform, DigestAds[] | null>>;
       /** Beside `was` for a platform synced only part of the week: how many days `was` covers, as many as this week's figures. */
       previousDays?: Partial<Record<AdBudgetPlatform, number>>;
-      alerts?: { kind: AdAlertKind; text: string; firstDay: string; lastDay: string }[];
+      alerts?: DigestAlert[];
       moreAlerts?: number;
+      /**
+       * Days of the week with purchases but no purchase value, of the days with figures: return on ads can't be worked
+       * out (shown from 2 days). Null: on some days, how many isn't known (digests built before 2026-12-29).
+       */
+      noValue?: Partial<Record<AdBudgetPlatform, { days: number; of: number } | null>>;
+      /** Stored only, never sent: each day's figures from the first day `was` covers, so a read converts each day at its own rate. Absent before 2026-12-29. */
+      daily?: DigestAdsDay[];
+      rates?: DigestRate[];
     };
+
+/** `site`: the whole site fell too. Absent before 2026-12-29, when `count` was the alerts (up to two a page, and the site's own), not the pages. */
+export type DigestDeclines = { count: number; pages: string[]; site?: boolean };
+
+/** `facts`: set on read, `text`'s figures with the money in euros where there is a rate (alertFacts). */
+export type DigestAlert = { kind: AdAlertKind; text: string; firstDay: string; lastDay: string; facts?: DigestAlertFacts };
+export type DigestAdsDay = { platform: AdBudgetPlatform; currency: string; day: string; spend: string; purchases: string; purchaseValue: string };
+/** The euro rates a read used (CurrencyRate): 1 EUR = `perEur` units. Absent from an older server. */
+export type DigestRate = { currency: string; perEur: string };
 
 /** One platform's week of ads in one currency. */
 export type DigestAds = { currency: string; spend: string; purchases: number; purchaseValue: string; roas: number | null };
@@ -68,9 +86,11 @@ export type DigestAds = { currency: string; spend: string; purchases: number; pu
 /**
  * One currency's week of sales. `netExVat`: net sales without VAT (from `exVatFrom` when set; null = not known for the
  * week, so no revenue figure); `exVatMissing` orders were left out of it (their VAT couldn't be read). `netSales` (VAT included where prices include it) only on digests built before
- * 2026-11-26; newer ones never carry it.
+ * 2026-11-26; newer ones never carry it. `previous`: the week before's, without VAT; null when the stored orders don't
+ * cover both weeks in full; absent before 2026-12-29. `previousCurrency`: set on read, its currency when
+ * only this week could be converted to euros.
  */
-export type DigestSales = { currency: string; orders: number; netExVat?: string | null; exVatFrom?: string | null; exVatMissing?: number; netSales?: string };
+export type DigestSales = { currency: string; orders: number; netExVat?: string | null; exVatFrom?: string | null; exVatMissing?: number; netSales?: string; previous?: string | null; previousCurrency?: string };
 
 export type DigestSectionKind = DigestSection["kind"];
 /** The key each section needs (the `key` it carries). */

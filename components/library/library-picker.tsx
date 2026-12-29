@@ -1,19 +1,19 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, Upload } from "lucide-react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useReveal } from "@/components/ui/skeleton";
 import { errorMessage } from "@/components/settings/api";
 import { LoadError } from "@/components/settings/shared";
 import { cn } from "@/lib/utils";
-import { libraryPhotos, siteLabel, type LibraryPhoto } from "@/shared";
+import { libraryPhotos, MEDIA_MAX_BYTES, siteLabel, type LibraryPhoto } from "@/shared";
 import { initialSource, fileTitle, libraryApi, lostStatus, pickUploads, pictureCount, shownTitle, uploadedStatus, withFallback } from "./api";
 import { PickerLoading } from "./library-skeleton";
 import { RemovableGrid, SourceSwitch, UploadsKept, type Source } from "./photo-grid";
-import { PhotoFileInput, StatusLines } from "./upload-parts";
+import { PhotoFileInput, StatusLines, useFileDrop } from "./upload-parts";
 import { useBrandLook } from "./use-brand-look";
 
 const EMPTY: Record<Source, { title: string; body: string }> = {
@@ -76,6 +76,13 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
   const [removing, setRemoving] = useState<string | null>(null);
   // The uploads' own answers, so the photos can be used even if the library can't be read back (it won't refetch for 50 min).
   const [uploaded, setUploaded] = useState<LibraryPhoto[]>([]);
+  // With a mouse or trackpad, Upload new opens an area to drop files on; touch goes straight to the photo picker.
+  const [mouse] = useState(() => window.matchMedia?.("(pointer: fine)").matches ?? false);
+  const [dropArea, setDropArea] = useState(false);
+  const areaId = useId();
+  const areaRef = useRef<HTMLDivElement>(null);
+  const uploadRef = useRef<HTMLButtonElement>(null);
+  const chooseRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const reveal = useReveal(!view);
 
@@ -91,16 +98,24 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
   const left = several ? several.room - ticked.length : 1;
   const toggle = useCallback((key: string) => setTicked((keys) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key])), []);
 
-  async function addFiles(e: ChangeEvent<HTMLInputElement>) {
-    const input = e.currentTarget;
-    const { files, errors } = several ? pickUploads(Array.from(input.files ?? []), left) : pickUploads(Array.from(input.files ?? []).slice(0, 1));
+  /** Why nothing can be uploaded now, or null. */
+  const blocked = uploading ? "Wait for this upload to finish." : left <= 0 ? "No more pictures fit. Untick one first." : null;
+  const over = useFileDrop(areaRef, canUpload ? (files) => void addFiles(files) : null);
+
+  /** The files chosen or dropped. */
+  async function addFiles(picked: File[]) {
+    // The dialog can be scrolled down when they are dropped.
+    areaRef.current?.scrollIntoView?.({ block: "nearest" });
+    if (blocked) {
+      setError(blocked);
+      return;
+    }
+    const { files, errors } = several ? pickUploads(picked, left) : pickUploads(picked.slice(0, 1));
+    if (!several && picked.length > 1) errors.push(`Only one picture can be chosen here; the rest of your ${picked.length} files were left out.`);
     setStatus("");
     setTicked(ticked);
     setError(errors.join(" "));
-    if (files.length === 0) {
-      input.value = "";
-      return;
-    }
+    if (files.length === 0) return;
     setUploading(true);
     let added = 0;
     let again = 0;
@@ -135,9 +150,18 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
     if (reason) errors.push(`${reason}: ${refused.join(", ")} ${refused.length === 1 ? "is" : "are"} in your uploads but not selected.`);
     setError(errors.join(" "));
     if (added > 0) await reload();
-    setStatus(uploadedStatus((n) => (several ? `Uploaded ${pictureCount(n)}.` : "Added 1 photo."), added - again, again));
-    input.value = "";
-    setUploading(false);
+    // Flushed first: the buttons are off meanwhile, and focus goes back to one.
+    flushSync(() => {
+      setStatus(uploadedStatus((n) => (several ? `Uploaded ${pictureCount(n)}.` : "Added 1 photo."), added - again, again));
+      setUploading(false);
+      if (errors.length === 0) setDropArea(false);
+    });
+    // Only when it was lost with the button that had it, not when the person has moved on.
+    if (document.activeElement?.contains(areaRef.current)) {
+      const button = chooseRef.current ?? uploadRef.current;
+      if (button?.disabled) focusSource();
+      else button?.focus();
+    }
   }
 
   /** True when the photo is gone; it is then no longer selected or ticked either. */
@@ -162,6 +186,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
       flushSync(() => setRemoving(null));
     }
   }
+  const focusSource = () => document.querySelector<HTMLElement>('input[name="picker-source"]:checked')?.focus();
   const grid = {
     name: "picker-photo",
     label: "Photos",
@@ -170,7 +195,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
     byDay: source === "uploads",
     onRemove: source === "uploads" && view?.canRemoveUploads ? remove : undefined,
     // The removed tile is gone; land on the Uploads pill, right above the photos.
-    afterRemove: () => document.querySelector<HTMLElement>('input[name="picker-source"]:checked')?.focus(),
+    afterRemove: focusSource,
     busyKey: uploading ? "" : removing,
   };
 
@@ -184,8 +209,32 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
           </div>
           {canUpload ? (
             <>
-              <PhotoFileInput ref={fileRef} multiple={!!several} onChange={addFiles} />
-              <Button variant="outline" disabled={uploading || left <= 0} onClick={() => fileRef.current?.click()}>
+              <PhotoFileInput
+                ref={fileRef}
+                multiple={!!several}
+                onChange={(e) => {
+                  const files = Array.from(e.currentTarget.files ?? []);
+                  // Emptied, so that choosing the same file again counts as a change.
+                  e.currentTarget.value = "";
+                  void addFiles(files);
+                }}
+              />
+              <Button
+                ref={uploadRef}
+                variant="outline"
+                // An open area can still be closed when no more fit.
+                disabled={uploading || (left <= 0 && !dropArea)}
+                {...(mouse && { "aria-expanded": dropArea, "aria-controls": areaId })}
+                onClick={() => {
+                  if (!mouse) return fileRef.current?.click();
+                  flushSync(() => {
+                    setDropArea(!dropArea);
+                    setStatus("");
+                    setError("");
+                  });
+                  chooseRef.current?.focus();
+                }}
+              >
                 <Upload aria-hidden="true" />
                 Upload new
               </Button>
@@ -193,8 +242,37 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
           ) : null}
         </div>
         {several ? <p className="text-sm font-medium">{several.taken.length} in this post · {several.room} more fit</p> : null}
-        <StatusLines status={[status, lostStatus(lost)].filter(Boolean).join(" ")} percent={percent} error={error} />
+        {/* The status lines stay mounted in here, area or not, so there is one place that speaks. */}
+        <div ref={areaRef} id={areaId} className={cn(dropArea && "-mr-6 mt-2 flex flex-col items-center gap-3 rounded-xl border border-dashed border-control bg-muted px-4 py-6 text-center")}>
+          {dropArea ? (
+            <>
+              <Upload className="size-6 text-muted-foreground" aria-hidden="true" />
+              <p className="text-sm font-medium">{several ? "Drag pictures here, or choose files" : "Drag a picture here, or choose a file"}</p>
+              <Button ref={chooseRef} variant="outline" disabled={blocked !== null} onClick={() => fileRef.current?.click()}>
+                {several ? "Choose files" : "Choose file"}
+              </Button>
+              <p className="text-sm text-muted-foreground">JPG or PNG, up to {MEDIA_MAX_BYTES / 1024 / 1024} MB{several ? " each" : ""}</p>
+            </>
+          ) : null}
+          <StatusLines status={[status, lostStatus(lost)].filter(Boolean).join(" ")} percent={percent} error={error} />
+        </div>
       </DialogHeader>
+      {/* On the page itself: in the dialog it would scroll away with the photos. */}
+      {over
+        ? createPortal(
+            <div
+              aria-hidden="true"
+              style={{ left: over.left, top: over.top, width: over.width, height: over.height }}
+              className="pointer-events-none fixed z-[60] flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-card/85 p-6"
+            >
+              <p className="flex items-center gap-2 rounded-control bg-primary px-5 py-3 text-center font-medium text-primary-foreground">
+                <Upload className="size-5 shrink-0" />
+                {blocked ?? "Drop to upload"}
+              </p>
+            </div>,
+            document.body,
+          )
+        : null}
 
       {!view ? (
         failed ? <LoadError message="Couldn't load your photos." onRetry={() => void reload()} /> : <PickerLoading />
