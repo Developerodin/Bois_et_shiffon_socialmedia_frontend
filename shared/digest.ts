@@ -63,7 +63,7 @@ export type DigestSection =
       moreAlerts?: number;
       /**
        * Days of the week with purchases but no purchase value, of the days with figures: return on ads can't be worked
-       * out. Null: on some days, how many isn't known (digests built before 2026-12-29).
+       * out (shown from 2 days). Null: on some days, how many isn't known (digests built before 2026-12-29).
        */
       noValue?: Partial<Record<AdBudgetPlatform, { days: number; of: number } | null>>;
       /** Stored only, never sent: each day's figures from the first day `was` covers, so a read converts each day at its own rate. Absent before 2026-12-29. */

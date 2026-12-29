@@ -141,17 +141,17 @@ export function alertFacts(a: Pick<DigestAlert, "kind" | "text">): DigestAlertFa
 
 /**
  * The section without its false "ROAS down 100%" alerts (raised until 2026-12-29 on days whose purchases came without
- * an amount): their platform goes to `noValue` instead, as does one whose whole week has purchases and no value.
- * With the stored days (`daily`, on the server only) a 0.00 whose day has an amount is a real, very low return and stays;
- * older digests have only the text to go by.
+ * an amount). In a digest without the stored days their platform goes to `noValue` instead, as does one whose whole week
+ * has purchases and no value; with them (`daily`, on the server only) the count of such days is already there.
+ * A 0.00 whose stored day has an amount is a real, very low return and stays; older digests have only the text to go by.
  */
 export function withoutFalseRoas(s: Ads): Ads {
   const alerts = (s.alerts ?? []).map((a) => ({ ...a, facts: a.facts ?? alertFacts(a) }));
   const isReal = (f: DigestAlertFacts) => s.daily?.some((r) => r.platform === f.platform && r.day === f.day && Number(r.purchaseValue) > 0 && Number(r.purchaseValue) / Number(r.spend) < 0.005);
   const isFalse = (a: (typeof alerts)[number]) => a.kind === "ROAS_DOWN" && a.facts.amount !== undefined && Number(a.facts.amount) === 0 && !isReal(a.facts);
-  const missing = platformsOf(s).filter((p) => {
+  const missing = s.daily ? [] : platformsOf(s).filter((p) => {
     const rows = rowsOf(s, p) ?? [];
-    return alerts.some((a) => isFalse(a) && a.facts.platform === p) || (!s.daily && rows.some((r) => r.purchases > 0) && rows.every((r) => !Number(r.purchaseValue)));
+    return alerts.some((a) => isFalse(a) && a.facts.platform === p) || (rows.some((r) => r.purchases > 0) && rows.every((r) => !Number(r.purchaseValue)));
   });
   const noValue = { ...Object.fromEntries(missing.map((p) => [p, null])), ...s.noValue };
   return { ...s, ...(s.alerts && { alerts: alerts.filter((a) => !isFalse(a)) }), ...(Object.keys(noValue).length ? { noValue } : {}) };
@@ -214,7 +214,8 @@ function adMatters(s: Ads, week: DateRange): { before: DigestMatter[]; after: Di
     before.push(matter(days.size === 1 ? `Ad spend jumped on ${weekday([...days][0])}` : days.size ? `Ad spend jumped on ${n(days.size)} days` : "Ad spend jumped", lines.length ? firstOf(lines, jumps.length, 3, " · ") : LOOK, jumps[0].platform));
   }
 
-  const missing = (Object.entries(s.noValue ?? {}) as [AdBudgetPlatform, { days: number; of: number } | null][]);
+  // One day alone can be a hiccup (owner 2026-12-29); null: an older digest, how many days isn't known.
+  const missing = (Object.entries(s.noValue ?? {}) as [AdBudgetPlatform, { days: number; of: number } | null][]).filter(([, d]) => !d || d.days >= 2);
   if (missing.length) {
     const lines = missing.map(([p, d]) => `${NAME[p]} reported purchases without a sale amount${d ? ` on ${d.days} of ${count(d.of, "day")}` : ""}.`);
     before.push(matter("Return on ads can’t be worked out", `${lines.join(" ")} Check the purchase tracking.`, missing[0][0]));
