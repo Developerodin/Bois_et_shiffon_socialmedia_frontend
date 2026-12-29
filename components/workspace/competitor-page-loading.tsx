@@ -23,7 +23,7 @@ export function CompetitorPageLoading() {
   return (
     <div className="flex w-full flex-col gap-5">
       <ViewSwitch view={view} />
-      {view === "catalogue" ? <PageSection {...CATALOGUE}><CatalogueSkeleton canEdit={false} theirs /></PageSection> : <Card><AuditSkeleton canRun full /></Card>}
+      {view === "catalogue" ? <PageSection {...CATALOGUE}><CatalogueSkeleton theirs /></PageSection> : <Card><AuditSkeleton canRun full /></Card>}
     </div>
   );
 }

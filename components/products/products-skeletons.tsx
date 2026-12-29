@@ -11,14 +11,14 @@ import { cn } from "@/lib/utils";
  * (loading.tsx), the board's list, the campaigns and the table's page draw the same ones, so nothing moves between them.
  */
 type May = { canEdit?: boolean };
-/** `theirs`: a competitor's products, which have no SKU or actions, and when each was read. */
+/** `theirs`: a competitor's products, which have no SKU, and when each was read. */
 type Theirs = { theirs?: boolean };
 
 export const CATALOGUE = { id: "catalogue", title: "Catalogue" };
 export const CAMPAIGNS = { id: "campaigns", title: "Campaigns and offers", className: "flex flex-col gap-3" };
 
 /** The column heads, stuck to the top as the page scrolls. `busy`: a bar under them pulses while a page loads. */
-export const CatalogueHead = ({ canEdit, busy = false, theirs = false }: { canEdit: boolean; busy?: boolean } & Theirs) => (
+export const CatalogueHead = ({ busy = false, theirs = false }: { busy?: boolean } & Theirs) => (
   <thead className="sticky -top-4 z-10 border-b border-border bg-card text-xs text-muted-foreground sm:-top-6">
     <tr>
       <th scope="col" className="px-3 py-3 sm:px-5 font-medium">Product</th>
@@ -26,11 +26,11 @@ export const CatalogueHead = ({ canEdit, busy = false, theirs = false }: { canEd
       <th scope="col" className="px-3 py-3 sm:px-5 text-right font-medium">Price</th>
       <th scope="col" className="px-3 py-3 sm:px-5 font-medium">Stock</th>
       {theirs ? <th scope="col" className="px-3 py-3 sm:px-5 font-medium whitespace-nowrap">Last read</th> : null}
-      {canEdit ? <th scope="col" className="px-3 py-3 sm:px-5"><span className="sr-only">Actions</span></th> : null}
+      <th scope="col" className="px-3 py-3 sm:px-5"><span className="sr-only">Actions</span></th>
     </tr>
     {/* It sticks with the heads, so it shows wherever the reader is. */}
     <tr aria-hidden="true">
-      <td colSpan={canEdit ? 5 : 4} className="p-0">
+      <td colSpan={5} className="p-0">
         <div className={cn("h-0.5", busy && "animate-pulse bg-primary motion-reduce:animate-none")} />
       </td>
     </tr>
@@ -38,10 +38,10 @@ export const CatalogueHead = ({ canEdit, busy = false, theirs = false }: { canEd
 );
 
 /** A page of the table to come. */
-export const CatalogueRows = ({ canEdit = true, theirs }: May & Theirs) => (
+export const CatalogueRows = ({ theirs }: Theirs) => (
   <div className="-mx-5 overflow-hidden">
     <table className="w-full text-left text-sm">
-      <CatalogueHead canEdit={canEdit} theirs={theirs} />
+      <CatalogueHead theirs={theirs} />
       <tbody className="divide-y divide-border">
         {Array.from({ length: 8 }, (_, r) => (
           <tr key={r}>
@@ -50,7 +50,7 @@ export const CatalogueRows = ({ canEdit = true, theirs }: May & Theirs) => (
             <td className="px-3 py-2 sm:px-5"><Bar className="ml-auto w-14" /></td>
             <td className="px-3 py-2 sm:px-5"><Bar className="w-16" /></td>
             {theirs ? <td className="px-3 py-2 sm:px-5"><Bar className="w-12" /></td> : null}
-            {canEdit ? <td className="px-3 py-2 sm:px-5"><div className="flex h-8 items-center justify-end px-3 pointer-coarse:min-h-11"><Bar className="h-2.5 w-6" /></div></td> : null}
+            <td className="px-3 py-2 sm:px-5"><div className="flex h-8 items-center justify-end px-3 pointer-coarse:min-h-11"><Bar className="h-2.5 w-6" /></div></td>
           </tr>
         ))}
       </tbody>
@@ -58,7 +58,7 @@ export const CatalogueRows = ({ canEdit = true, theirs }: May & Theirs) => (
   </div>
 );
 
-export const CatalogueSkeleton = ({ canEdit, theirs }: May & Theirs) => (
+export const CatalogueSkeleton = ({ theirs }: Theirs) => (
   <LoadingArea label="Loading products" className="flex flex-col gap-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Field className="w-full sm:max-w-xs" w="w-40" />
@@ -66,7 +66,7 @@ export const CatalogueSkeleton = ({ canEdit, theirs }: May & Theirs) => (
       {theirs ? <Field className="w-full sm:w-40" w="w-24" /> : null}
       <div className="ml-auto"><Line w="w-24" /></div>
     </div>
-    <CatalogueRows canEdit={canEdit} theirs={theirs} />
+    <CatalogueRows theirs={theirs} />
   </LoadingArea>
 );
 
