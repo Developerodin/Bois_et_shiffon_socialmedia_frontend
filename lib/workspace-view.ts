@@ -259,6 +259,8 @@ export function withoutOpenItem(search: string, pathname: string): string | null
     if (!new URLSearchParams(search).has("task")) return null;
     return viewToSearch({ kind: "home" }, search, pathname);
   }
+  // One competitor's page gives way to the new brand's list.
+  if (pathname.startsWith("/competitors/")) return "/competitors";
   // /competitors opens a competitor or the Competitors agent in its peek; the competitor belongs to the old brand.
   if (pathname === "/competitors") return namesItem(search) ? viewToSearch({ kind: "home" }, search, pathname) : null;
   if (pathname !== "/" && pathname !== "/calendar") return null;

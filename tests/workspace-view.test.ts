@@ -106,6 +106,9 @@ describe("brand switch", () => {
     expect(withoutOpenItem("?view=track&tk_idea=i1&tk_page=2&tk_step=brief", "/calendar")).toBe("?view=track&tk_step=brief");
     expect(withoutOpenItem("?view=track&tk_step=brief", "/calendar")).toBeNull();
   });
+  it("one competitor's page gives way to the new brand's list", () => {
+    expect(withoutOpenItem("?view=catalogue&q=x", "/competitors/c1")).toBe("/competitors");
+  });
   it("leaves the URL alone when nothing is open or the page isn't the Overview", () => {
     expect(withoutOpenItem("?panel=content", "/")).toBeNull();
     expect(withoutOpenItem("", "/")).toBeNull();
