@@ -1,4 +1,6 @@
 import { request } from "@/components/settings/api";
+import { dayGroup } from "@/components/shell/notification-item";
+import { formatter } from "@/lib/zoned-time";
 import { MEDIA_MAX_BYTES, normalizeHex, type BrandAssetsView, type BrandDetailsEdit, type LibraryPhoto, type libraryPhotos } from "@/shared";
 
 const enc = encodeURIComponent;
@@ -7,6 +9,9 @@ const base = (w: string, b: string) => `/api/v1/workspaces/${enc(w)}/brands/${en
 export const brandLookUrl = (w: string, b: string) => `${base(w, b)}/assets`;
 export const mediaUrl = (w: string, b: string) => `${base(w, b)}/media`;
 
+/** An upload's name in the library: its file's, without the extension. The server cleans and cuts it. */
+export const photoTitle = (file: File) => file.name.replace(/\.[^.]*$/, "").trim() || "Photo";
+
 export const libraryApi = {
   edit: (w: string, b: string, edit: BrandDetailsEdit) =>
     request<BrandAssetsView>(brandLookUrl(w, b), { method: "PATCH", body: JSON.stringify(edit) }),
@@ -14,7 +19,7 @@ export const libraryApi = {
     const body = new FormData();
     body.append("file", file);
     body.append("library", "1");
-    body.append("title", "Photo");
+    body.append("title", photoTitle(file));
     return request<{ key: string; previewUrl: string }>(mediaUrl(w, b), { method: "POST", body, headers: {}, timeoutMs: 60_000, onUpload });
   },
 };
@@ -44,6 +49,18 @@ export function initialSource(lib: ReturnType<typeof libraryPhotos>, selectedKey
 /** The photos with `extra` first when the list doesn't hold its key yet (an upload the library hasn't read back). */
 export function withFallback(photos: LibraryPhoto[], extra: LibraryPhoto | null): LibraryPhoto[] {
   return extra && !photos.some((p) => p.key === extra.key) ? [extra, ...photos] : photos;
+}
+
+/** The photos by the day they were added in `zone`, newest first: "Today", "Yesterday", "25 December". "Earlier", last, holds those without a readable date. */
+export function byDayAdded(photos: readonly LibraryPhoto[], now: Date, zone: string): { day: string; photos: LibraryPhoto[] }[] {
+  const at = (p: LibraryPhoto) => Date.parse(p.addedAt ?? "") || 0;
+  const days = new Map<string, LibraryPhoto[]>();
+  for (const p of [...photos].sort((a, b) => at(b) - at(a))) {
+    const group = at(p) ? dayGroup(p.addedAt!, now, zone) : "Earlier";
+    const day = group === "Earlier" && at(p) ? formatter("en-GB", { timeZone: zone, day: "numeric", month: "long" }).format(at(p)) : group;
+    days.set(day, [...(days.get(day) ?? []), p]);
+  }
+  return [...days].map(([day, list]) => ({ day, photos: list }));
 }
 
 /** The palette after setting slot `index` to `hex` (appending for "new"), or dropping it when `hex` is null. */

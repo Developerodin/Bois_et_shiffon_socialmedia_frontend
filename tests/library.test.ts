@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MEDIA_MAX_BYTES } from "@/shared";
-import { brandLookUrl, colorHint, initialSource, paletteAfter, photoCount, pickUploads, withFallback } from "@/components/library/api";
+import { brandLookUrl, byDayAdded, colorHint, initialSource, paletteAfter, photoCount, photoTitle, pickUploads, withFallback } from "@/components/library/api";
 
 const file = (name: string, type: string, size = 1) => ({ name, type, size }) as File;
 const photo = (key: string) => ({ key, url: `https://x/${key}`, title: "t", kind: null });
@@ -47,6 +47,25 @@ describe("withFallback", () => {
   it("leaves the list alone when it has the photo or there is none", () => {
     expect(withFallback(list, photo("a"))).toBe(list);
     expect(withFallback(list, null)).toBe(list);
+  });
+});
+
+describe("photoTitle", () => {
+  it("is the file's name without its extension", () => {
+    expect(["Oak table.final.JPG", "noext", ".jpg", ""].map((n) => photoTitle(file(n, "image/jpeg")))).toEqual(["Oak table.final", "noext", "Photo", "Photo"]);
+  });
+});
+
+describe("byDayAdded", () => {
+  const at = (key: string, addedAt?: string) => ({ ...photo(key), addedAt });
+  const days = (photos: ReturnType<typeof at>[], now: string, zone: string) => byDayAdded(photos, new Date(now), zone).map((d) => [d.day, d.photos.map((p) => p.key).join()]);
+  it("splits at the viewer's midnight, newest first, undated last", () => {
+    const list = [at("odd", "soon"), at("old", "2026-12-25T12:00:00Z"), at("before", "2026-12-28T22:59:59Z"), at("after", "2026-12-28T23:00:00Z"), at("none"), at("late", "2026-12-29T08:00:00Z")];
+    expect(days(list, "2026-12-29T09:00:00Z", "Europe/Paris")).toEqual([["Today", "late,after"], ["Yesterday", "before"], ["25 December", "old"], ["Earlier", "odd,none"]]);
+    expect(days(list, "2026-12-29T09:00:00Z", "UTC")).toEqual([["Today", "late"], ["Yesterday", "after,before"], ["25 December", "old"], ["Earlier", "odd,none"]]);
+    // A minute later it is the next day.
+    expect(days([at("a", "2026-12-29T22:59:00Z")], "2026-12-29T22:59:30Z", "Europe/Paris")).toEqual([["Today", "a"]]);
+    expect(days([at("a", "2026-12-29T22:59:00Z")], "2026-12-29T23:00:30Z", "Europe/Paris")).toEqual([["Yesterday", "a"]]);
   });
 });
 
