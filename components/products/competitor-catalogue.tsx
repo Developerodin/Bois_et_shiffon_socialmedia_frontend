@@ -40,11 +40,14 @@ export function CompetitorCatalogue({ base, site, link }: { base: string; site: 
 }
 
 function Row({ p, base }: { p: CompetitorProduct; base: string }) {
+  const similar = (className: string) => (p.similar ? <SimilarButton theirs title={p.title} href={`${base}/products/${encodeURIComponent(p.id)}`} className={className} /> : null);
   const off = p.price && p.oldPrice ? Math.round((1 - Number(p.price) / Number(p.oldPrice)) * 100) : 0;
   return (
     <tr>
-      <td className="min-w-60 px-3 py-2 sm:px-5">
-        <ProductCell title={p.title} url={p.url} picture={<Thumb url={p.imageUrl} />} facts={[p.category, p.versions > 1 ? `${p.versions} versions` : null]} />
+      <td className="min-w-60 px-3 lg:min-w-44 py-2 sm:px-5">
+        <ProductCell title={p.title} url={p.url} picture={<Thumb url={p.imageUrl} />} facts={[p.category, p.versions > 1 ? `${p.versions} versions` : null]}>
+          {similar("mt-1.5 sm:hidden")}
+        </ProductCell>
       </td>
       <td className="px-3 py-2 sm:px-5 text-right whitespace-nowrap tabular-nums">
         <p>
@@ -61,7 +64,7 @@ function Row({ p, base }: { p: CompetitorProduct; base: string }) {
       </td>
       <td className="px-3 py-2 sm:px-5 whitespace-nowrap">{p.inStock === null ? <span className="text-muted-foreground">Not given</span> : stockLabel({ inStock: p.inStock, stockQuantity: null })}</td>
       <td className="px-3 py-2 sm:px-5 whitespace-nowrap text-muted-foreground">{timeAgo(p.lastReadAt)}</td>
-      <td className="px-3 py-2 sm:px-5 text-right">{p.similar ? <SimilarButton theirs title={p.title} href={`${base}/products/${encodeURIComponent(p.id)}`} /> : null}</td>
+      <td className="px-3 py-2 sm:px-5 text-right">{similar("max-sm:hidden")}</td>
     </tr>
   );
 }

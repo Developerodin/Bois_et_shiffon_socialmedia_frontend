@@ -67,8 +67,8 @@ export type CompetitorProduct = {
   /** The brand has products like it. */
   similar?: boolean;
 };
-/** `price` is without VAT; `shopPrice` as a competitor's site shows it, VAT included. */
-export type SimilarItem = { id: string; title: string; url: string | null; imageUrl: string | null; price: string | null; shopPrice: string | null; currency: string | null };
+/** `price` is without VAT; `shopPrice` as a competitor's site shows it, VAT included; `from`: the lowest of several. */
+export type SimilarItem = { id: string; title: string; url: string | null; imageUrl: string | null; price: string | null; shopPrice: string | null; from: boolean; currency: string | null };
 /** GET …/similar of a product, the brand's or a competitor's: the other side's products like it, by shop, the closest first. */
 export type SimilarProducts = { product: SimilarItem; shops: { id: string; name: string; products: SimilarItem[] }[] };
 /** `total`: all of the competitor's, whatever the table filters. */

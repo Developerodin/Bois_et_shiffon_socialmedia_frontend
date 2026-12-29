@@ -377,6 +377,7 @@ const ProductRow = memo(function ProductRow({
           // The facts a person added; nothing when there are none, rather than a filler line on every row.
           facts={[OWNED_LINE[p.source], p.materials, p.dimensions]}
         >
+          {p.similar ? <SimilarButton title={p.title} href={href} className="mt-1.5 sm:hidden" /> : null}
           {loadError ? <p className="text-xs text-destructive">{loadError}</p> : null}
         </ProductCell>
       </td>
@@ -387,8 +388,8 @@ const ProductRow = memo(function ProductRow({
         {/* Synced stock is as of the last sync (shown once, in the header); only a hand-set check gets its own time. */}
         {personOwned(p.source) && p.stockCheckedAt ? <p className="text-xs whitespace-nowrap text-muted-foreground">checked {timeAgo(p.stockCheckedAt)}</p> : null}
       </td>
-      <td className="px-3 py-2 sm:px-5 text-right whitespace-nowrap">
-        {p.similar ? <SimilarButton title={p.title} href={href} /> : null}
+      <td className="px-3 py-2 sm:px-5 text-right whitespace-nowrap *:align-middle">
+        {p.similar ? <SimilarButton title={p.title} href={href} className="max-sm:hidden" /> : null}
         {canEdit ? (
           <Button size="sm" variant="ghost" aria-label={`Edit ${p.title}`} disabled={loading} onClick={() => void edit()}>
             {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}

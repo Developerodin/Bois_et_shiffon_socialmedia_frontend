@@ -14,24 +14,26 @@ import { safeHttpUrl } from "@/shared";
 
 /**
  * A row's Similar button and the panel it opens. `href`: the product's own address in the API; `theirs`: it is a
- * competitor's, so the panel shows ours.
+ * competitor's, so the panel shows ours. `className`: a row has two, under the name on a phone (its last column is out of
+ * sight there) and at the row's end from sm up.
  */
-export function SimilarButton({ href, title, theirs = false }: { href: string; title: string; theirs?: boolean }) {
+export function SimilarButton({ href, title, theirs = false, className }: { href: string; title: string; theirs?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button size="sm" variant="outline" aria-label={`Similar to ${title}`}>
+        <Button size="sm" variant="outline" aria-label={`Similar to ${title}`} className={className}>
           <ScanSearch aria-hidden="true" />
-          <span className="hidden sm:inline">Similar</span>
+          Similar
         </Button>
       </SheetTrigger>
-      <SheetContent className="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-md">
+      <SheetContent className="flex w-full flex-col gap-4 pb-0 sm:max-w-md">
         <SheetHeader className="pr-8 text-left">
           <SheetTitle>{theirs ? "Similar in our shop" : "Similar at competitors"}</SheetTitle>
           <SheetDescription>Prices without VAT, closest first.</SheetDescription>
         </SheetHeader>
-        <Matches href={href} />
+        {/* Only this part scrolls, so Close stays in reach. */}
+        <div className="-mx-6 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6"><Matches href={href} /></div>
       </SheetContent>
     </Sheet>
   );
@@ -63,14 +65,17 @@ function Matches({ href }: { href: string }) {
   );
 }
 
-/** "Chaise tissu marron (lot de 2)", "(x2)", "Lot de 2 chaises": how many the price is for, so one chair isn't compared with two. */
-const setOf = (title: string) => Number(/\b(?:lot|set) de (\d+)|\(x ?(\d+)\)/i.exec(title)?.slice(1).find(Boolean) ?? 1);
+/** "(lot de 2)", "(x2)", "(3 pièces)", "+ 6 chaises", "la paire": what the price is for, so one chair isn't compared with two. */
+const setOf = (title: string) => {
+  const found = /\b(?:lot|set) (?:de )?(\d+)|\(x ?(\d+)\)|\b(\d+) pi[eè]ces|\+ ?(\d+) \p{L}|\bla (paire)\b/iu.exec(title)?.slice(1).find(Boolean);
+  return found?.toLowerCase() === "paire" ? 2 : Number(found ?? 1);
+};
 
 /** `than`: the product the panel is about, to say how much this one's price differs. */
 function Item({ p, than }: { p: SimilarItem; than?: SimilarItem }) {
   const link = safeHttpUrl(p.url);
   const picture = p.imageUrl ? safeHttpUrl(p.imageUrl) : null;
-  const more = than?.price && p.price && than.currency === p.currency && setOf(than.title) === setOf(p.title) ? Math.round(Number(p.price) - Number(than.price)) : null;
+  const more = than?.price && p.price && than.currency === p.currency && !than.from && !p.from && setOf(than.title) === setOf(p.title) ? Math.round(Number(p.price) - Number(than.price)) : null;
   return (
     <div className="flex items-center gap-3">
       {picture ? (
@@ -86,14 +91,14 @@ function Item({ p, than }: { p: SimilarItem; than?: SimilarItem }) {
           <p className="line-clamp-2 font-medium text-foreground">{p.title}</p>
         )}
         <p className="mt-1 tabular-nums">
-          <span className="font-medium">{price(p)}</span>
+          <span className="font-medium">{p.from ? <span className="text-xs font-normal text-muted-foreground">From </span> : null}{price(p)}</span>
           {more !== null ? (
             <span className={cn("ml-2 text-xs", more ? "text-foreground" : "text-muted-foreground")}>
-              {more ? `${price({ price: String(Math.abs(more)), currency: p.currency })} ${more > 0 ? "more" : "less"}` : "Same price"}
+              {more ? `${price({ price: String(Math.abs(more)), currency: p.currency }).replace(/[.,]00(?!\d)/, "")} ${more > 0 ? "more" : "less"}` : "Same price"}
             </span>
           ) : null}
         </p>
-        {p.shopPrice ? <p className="text-xs text-muted-foreground tabular-nums">{price({ price: p.shopPrice, currency: p.currency })} in the shop, incl. VAT</p> : null}
+        {p.shopPrice ? <p className="text-xs text-muted-foreground tabular-nums">{p.from ? "From " : null}{price({ price: p.shopPrice, currency: p.currency })} in the shop, incl. VAT</p> : null}
       </div>
     </div>
   );
