@@ -12,7 +12,7 @@ import { LoadError } from "@/components/settings/shared";
 import { navFor } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { libraryPhotos, siteLabel, type LibraryPhoto } from "@/shared";
-import { initialSource, libraryApi, photoCount, pickUploads } from "./api";
+import { initialSource, libraryApi, photoCount, pickUploads, uploadedStatus } from "./api";
 import { RemovableGrid, SourceSwitch, UploadsKept, type Source } from "./photo-grid";
 import { BrandLook } from "./brand-look";
 import { LIBRARY_COLUMNS, LibraryLoading } from "./library-skeleton";
@@ -62,14 +62,16 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
     setPicked("uploads");
     setUploading(true);
     let added = 0;
+    let reused = 0;
     try {
       for (const [i, file] of files.entries()) {
         setStatus(`Uploading ${i + 1} of ${files.length}…`);
-        await libraryApi.upload(workspaceId, brandId, file, (p) => {
+        const up = await libraryApi.upload(workspaceId, brandId, file, (p) => {
           setPercent(p < 100 ? p : null);
           if (p >= 100) setStatus("Processing…");
         });
-        added += 1;
+        if (up.reused) reused += 1;
+        else added += 1;
       }
     } catch (err) {
       // The first refusal (too many this hour, too large) stops the rest: they would be refused the same way.
@@ -77,7 +79,7 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
     } finally {
       setPercent(null);
       await reload();
-      setStatus(added > 0 ? `Added ${photoCount(added)}.` : "");
+      setStatus(uploadedStatus((n) => `Added ${photoCount(n)}.`, added, reused));
       input.value = "";
       setUploading(false);
     }

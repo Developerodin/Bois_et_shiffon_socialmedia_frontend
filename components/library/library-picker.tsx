@@ -10,7 +10,7 @@ import { errorMessage } from "@/components/settings/api";
 import { LoadError } from "@/components/settings/shared";
 import { cn } from "@/lib/utils";
 import { libraryPhotos, siteLabel, type LibraryPhoto } from "@/shared";
-import { initialSource, libraryApi, photoTitle, pickUploads, pictureCount, withFallback } from "./api";
+import { initialSource, libraryApi, photoTitle, pickUploads, pictureCount, uploadedStatus, withFallback } from "./api";
 import { PickerLoading } from "./library-skeleton";
 import { RemovableGrid, SourceSwitch, UploadsKept, type Source } from "./photo-grid";
 import { PhotoFileInput, StatusLines } from "./upload-parts";
@@ -100,24 +100,28 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
     }
     setUploading(true);
     let added = 0;
+    let again = 0;
     const refused: string[] = [];
     let reason: string | null = null;
     try {
       // One by one, as the library page does.
       for (const [i, file] of files.entries()) {
         setStatus(several ? `Uploading ${i + 1} of ${files.length}…` : "Uploading…");
-        const { key, previewUrl } = await libraryApi.upload(workspaceId, brandId, file, (p) => {
+        const { key, previewUrl, reused } = await libraryApi.upload(workspaceId, brandId, file, (p) => {
           setPercent(p < 100 ? p : null);
           if (p >= 100) setStatus("Processing…");
         });
         added += 1;
+        if (reused) again += 1;
         setUploaded((list) => [...list, { key, url: previewUrl, title: photoTitle(file), kind: null, addedAt: new Date().toISOString() }]);
         setPicked("uploads");
+        // One the list had already can be in the post, or ticked: it stays so.
+        if (several?.taken.includes(key)) continue;
         const why = several?.refuse?.(key) ?? null;
         if (why) {
           reason = why;
           refused.push(file.name);
-        } else if (several) toggle(key);
+        } else if (several) setTicked((keys) => (keys.includes(key) ? keys : [...keys, key]));
         else setSelected(key);
       }
     } catch (err) {
@@ -128,7 +132,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
     if (reason) errors.push(`${reason}: ${refused.join(", ")} ${refused.length === 1 ? "is" : "are"} in your uploads but not selected.`);
     setError(errors.join(" "));
     if (added > 0) await reload();
-    setStatus(added === 0 ? "" : several ? `Uploaded ${pictureCount(added)}.` : "Added 1 photo.");
+    setStatus(uploadedStatus((n) => (several ? `Uploaded ${pictureCount(n)}.` : "Added 1 photo."), added - again, again));
     input.value = "";
     setUploading(false);
   }

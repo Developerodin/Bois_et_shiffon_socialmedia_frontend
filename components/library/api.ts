@@ -20,7 +20,8 @@ export const libraryApi = {
     body.append("file", file);
     body.append("library", "1");
     body.append("title", photoTitle(file));
-    return request<{ key: string; previewUrl: string }>(mediaUrl(w, b), { method: "POST", body, headers: {}, timeoutMs: 60_000, onUpload });
+    // `reused`: this very file was on the list already, and `key` is that photo (an older server never says so).
+    return request<{ key: string; previewUrl: string; reused?: boolean }>(mediaUrl(w, b), { method: "POST", body, headers: {}, timeoutMs: 60_000, onUpload });
   },
 };
 
@@ -78,3 +79,6 @@ export function colorHint(text: string, colors: readonly string[], index: number
 
 export const photoCount = (n: number) => (n === 1 ? "1 photo" : `${n} photos`);
 export const pictureCount = (n: number) => (n === 1 ? "1 picture" : `${n} pictures`);
+/** After uploading: what `added` says of the new photos, and how many were on the list already. */
+export const uploadedStatus = (added: (n: number) => string, fresh: number, reused: number) =>
+  [fresh ? added(fresh) : "", !reused ? "" : fresh ? `${reused} already in your uploads.` : "Already in your uploads."].filter(Boolean).join(" ");
