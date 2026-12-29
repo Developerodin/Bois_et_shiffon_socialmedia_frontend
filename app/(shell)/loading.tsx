@@ -17,7 +17,7 @@ import { AnalyticsLoading } from "@/components/social/analytics/analytics-skelet
 import { SocialLoading } from "@/components/social/social-skeletons";
 import { ProjectsLoading, TasksLoading } from "@/components/tasks/tasks-skeletons";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
-import { CompetitorPageLoading } from "@/components/workspace/competitor-page";
+import { CompetitorPageLoading } from "@/components/workspace/competitor-page-loading";
 import { CompetitorsLoading } from "@/components/workspace/competitors-skeletons";
 import { OverviewSkeleton } from "@/components/workspace/overview-skeletons";
 

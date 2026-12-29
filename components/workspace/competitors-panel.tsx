@@ -11,7 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useReveal } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { AuditSkeleton, COMPETITOR_ROW, CompetitorHead, CompetitorsSkeleton, SCORE_CELLS, SCORES } from "@/components/workspace/competitors-skeletons";
-import { LoadFailed } from "@/components/workspace/content-panels";
+import { LoadFailed } from "@/components/ui/load-failed";
 import { ScoreRing, scoreTone } from "@/components/workspace/score-ring";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { auditAllSummary, lastFailureNote, PARTIAL_AUDIT_NOTE, planAuditAll, readApproach, rowStatus } from "@/lib/competitor-audit";
