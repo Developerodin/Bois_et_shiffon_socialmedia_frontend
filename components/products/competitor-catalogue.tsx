@@ -46,7 +46,10 @@ function Row({ p }: { p: CompetitorProduct }) {
         <ProductCell title={p.title} url={p.url} picture={<Thumb url={p.imageUrl} />} facts={[p.category, p.versions > 1 ? `${p.versions} versions` : null]} />
       </td>
       <td className="px-3 py-2 sm:px-5 text-right whitespace-nowrap tabular-nums">
-        <p>{price(p)}</p>
+        <p>
+          {p.price && p.versions > 1 && !p.onePrice ? <span className="text-xs text-muted-foreground">From </span> : null}
+          {price(p)}
+        </p>
         {p.oldPrice ? (
           <p className="text-xs text-muted-foreground">
             <span className="sr-only">Before: </span>

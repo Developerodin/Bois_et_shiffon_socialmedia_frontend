@@ -55,6 +55,15 @@ it("the catalogue: versions, the old price and how much less, stock not given, a
   expect(window.location.pathname + window.location.search).toBe("/competitors/c1");
 });
 
+it("the price says From when versions cost different amounts, or that isn't known", async () => {
+  const p = (title: string, o: object) => ({ ...sofa, id: title, title, oldPrice: null, ...o });
+  answer = (url) => (url.endsWith("/competitors") ? [200, { competitors: [competitor] }] : [200, page([p("One", { versions: 1, onePrice: true }), p("Same", { onePrice: true }), p("Differ", { onePrice: false }), p("Unknown", {}), p("No price", { price: null, onePrice: false })])]);
+  open();
+  await screen.findByRole("link", { name: "One" });
+  const from = (name: string) => screen.getByRole("link", { name }).closest("tr")!.textContent!.includes("From");
+  expect(["One", "Same", "Differ", "Unknown", "No price"].map(from)).toEqual([false, false, true, true, false]);
+});
+
 it("no products, or a server without the route: says none were read, without guessing why", async () => {
   for (const a of [[200, page([], { categories: [] })], [404, { title: "Not found" }]] as [number, unknown][]) {
     n++;

@@ -58,6 +58,8 @@ export type CompetitorProduct = {
   inStock: boolean | null;
   imageUrl: string | null;
   versions: number;
+  /** Every version is known to cost `price`. */
+  onePrice: boolean;
   firstSeenAt: string;
   lastReadAt: string;
 };
