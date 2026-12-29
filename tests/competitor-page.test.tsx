@@ -161,3 +161,22 @@ it("/products: the category select shows with categories, filters in the URL, an
     expect(screen.queryByLabelText("Filter by category")).toBeNull();
   }
 });
+
+it("the filter for products with similar ones: its number, the address and what it asks; not there when none has any", async () => {
+  answer = (url) => (url.endsWith("/competitors") ? [200, { competitors: [competitor] }] : [200, page([sofa], { withSimilar: 1200 })]);
+  open();
+  fireEvent.click(await screen.findByRole("checkbox", { name: `With similar products (${(1200).toLocaleString()})` }));
+  expect(window.location.search).toBe("?view=catalogue&similar=1");
+  cleanup();
+  nav.search = "view=catalogue&similar=1";
+  open();
+  await waitFor(() => expect(asked.some((u) => u.includes("/products?") && u.includes("similar=1"))).toBe(true));
+  expect(((await screen.findByRole("checkbox")) as HTMLInputElement).checked).toBe(true);
+  cleanup();
+  n++;
+  nav.search = "view=catalogue";
+  answer = (url) => (url.endsWith("/competitors") ? [200, { competitors: [competitor] }] : [200, page([sofa], { withSimilar: 0 })]);
+  open();
+  await screen.findByRole("link", { name: "Sofa Aubin" });
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});

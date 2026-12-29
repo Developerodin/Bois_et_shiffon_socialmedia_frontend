@@ -17,6 +17,7 @@ function readQuery(sp: URLSearchParams): Required<PageQuery> {
     q: (sp.get("q") ?? "").trim().slice(0, 200),
     stock: (["in", "out"] as const).find((v) => v === sp.get("stock")) ?? "",
     category: (sp.get("category") ?? "").trim().slice(0, 120),
+    similar: sp.get("similar") === "1" ? "1" : "",
   };
 }
 
@@ -27,8 +28,8 @@ function readQuery(sp: URLSearchParams): Required<PageQuery> {
 export function useProductTable<T extends Paged<unknown>>(scope: string, load: (at: PageQuery) => Promise<T>) {
   const pathname = usePathname();
   const query = readQuery(useSearchParams());
-  const { page, limit, q, stock, category } = query;
-  const key = `${page}|${limit}|${q}|${stock}|${category}`;
+  const { page, limit, q, stock, category, similar } = query;
+  const key = `${page}|${limit}|${q}|${stock}|${category}|${similar}`;
   const [table, setTable] = useState<{ key: string; data: T } | null>(null);
   const [tableError, setTableError] = useState<{ key: string; message: string } | null>(null);
   const [tableNonce, setTableNonce] = useState(0);
@@ -45,6 +46,7 @@ export function useProductTable<T extends Paged<unknown>>(scope: string, load: (
       set("q", to.q.trim(), "");
       set("stock", to.stock, "");
       set("category", to.category, "");
+      set("similar", to.similar, "");
       // Native history, not router.push: Next syncs useSearchParams from it without re-rendering the page on the
       // server, which cost ~3 s a click (the page reloads the shell). The board fetches its own data.
       window.history[how === "push" ? "pushState" : "replaceState"](null, "", sp.size ? `${pathname}?${sp}` : pathname);
@@ -58,7 +60,7 @@ export function useProductTable<T extends Paged<unknown>>(scope: string, load: (
   const pages = useRef(new Map<string, Promise<T>>());
   const fetchPage = useCallback(
     (at: PageQuery) => {
-      const k = `${scope}|${at.page}|${at.limit}|${at.q}|${at.stock}|${at.category}`;
+      const k = `${scope}|${at.page}|${at.limit}|${at.q}|${at.stock}|${at.category}|${at.similar}`;
       let p = pages.current.get(k);
       if (!p) {
         p = load(at);
@@ -73,7 +75,7 @@ export function useProductTable<T extends Paged<unknown>>(scope: string, load: (
   // A newer page, size or filter cancels the reply still on its way, so a slow page can't land over a newer one.
   useEffect(() => {
     let cancelled = false;
-    fetchPage({ page, limit, q, stock, category }).then(
+    fetchPage({ page, limit, q, stock, category, similar }).then(
       (data) => {
         if (cancelled) return;
         setTable({ key, data });
@@ -82,14 +84,14 @@ export function useProductTable<T extends Paged<unknown>>(scope: string, load: (
         if (data.pagination.page !== page) return go({ page: data.pagination.page }, "replace");
         // The pages either side load in the background, so Next and Previous show at once.
         for (const n of [page + 1, page - 1])
-          if (n >= 1 && n <= data.pagination.totalPages) fetchPage({ page: n, limit, q, stock, category }).catch(() => {});
+          if (n >= 1 && n <= data.pagination.totalPages) fetchPage({ page: n, limit, q, stock, category, similar }).catch(() => {});
       },
       (err: unknown) => !cancelled && setTableError({ key, message: errorMessage(err, "Couldn't load this page. Try again.") }),
     );
     return () => {
       cancelled = true;
     };
-  }, [fetchPage, page, limit, q, stock, category, key, tableNonce, go]);
+  }, [fetchPage, page, limit, q, stock, category, similar, key, tableNonce, go]);
 
   // Typing settles for 300 ms before the search goes to the URL, back to page 1.
   useEffect(() => {
@@ -123,7 +125,7 @@ export function useProductTable<T extends Paged<unknown>>(scope: string, load: (
     failed: tableError?.key === key ? tableError.message : null,
     /** Fades the first page in. */
     revealRows,
-    filtered: !!(q || stock || category),
+    filtered: !!(q || stock || category || similar),
     retry,
     reload,
     /** Goes up with each reload or retry. */
