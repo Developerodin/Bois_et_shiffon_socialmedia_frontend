@@ -40,12 +40,12 @@ export type CatalogStatus = { total?: number; source: "WEBSITE" | "SHOPIFY" | "S
 export type Catalogue = CatalogStatus & { products: Product[] };
 /** The page sizes the server accepts (PRODUCT_PAGE_SIZES). */
 export const PAGE_SIZES = [20, 50, 100] as const;
-export type PageQuery = { page: number; limit: number; q: string; stock: "" | "in" | "out"; category?: string };
+export type PageQuery = { page: number; limit: number; q: string; stock: "" | "in" | "out"; category?: string; /** Only those with similar products. */ similar?: "" | "1" };
 /**
  * One page of a list of products, the brand's or a competitor's. `categories`: what the category filter offers, whatever
- * is filtered (an older server leaves it out).
+ * is filtered (an older server leaves it out). `withSimilar`: how many have similar products, whatever is filtered.
  */
-export type Paged<P> = { products: P[]; pagination: { page: number; limit: number; total: number; totalPages: number }; categories?: string[] };
+export type Paged<P> = { products: P[]; pagination: { page: number; limit: number; total: number; totalPages: number }; categories?: string[]; withSimilar?: number };
 /** `pagination.page` is the page served, which the server clamps to the last one. */
 export type ProductPage = Paged<Product>;
 /** A product on a competitor's site, all its sizes and colours in one (GET …/competitors/:id/products). */
@@ -86,8 +86,8 @@ export function importForm(file: File, mapping?: (ImportField | null)[]) {
   return body;
 }
 
-const pageParams = ({ page, limit, q, stock, category }: PageQuery) =>
-  new URLSearchParams({ page: String(page), limit: String(limit), ...(q ? { q } : {}), ...(stock ? { stock } : {}), ...(category ? { category } : {}) });
+const pageParams = ({ page, limit, q, stock, category, similar }: PageQuery) =>
+  new URLSearchParams({ page: String(page), limit: String(limit), ...(q ? { q } : {}), ...(stock ? { stock } : {}), ...(category ? { category } : {}), ...(similar ? { similar } : {}) });
 /** One page of a competitor's products; `competitorBase`: …/competitors/:id. A server without the route (404) has none yet. */
 export const competitorProducts = (competitorBase: string, at: PageQuery) =>
   request<CompetitorProductPage>(`${competitorBase}/products?${pageParams(at)}`).catch((e: unknown): CompetitorProductPage => {

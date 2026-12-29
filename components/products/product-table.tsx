@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { LoadingArea } from "@/components/ui/skeleton";
+import { ToggleChip } from "@/components/ui/toggle-chip";
 import { cn } from "@/lib/utils";
 import { safeHttpUrl } from "@/shared";
 
@@ -16,7 +17,7 @@ const count = (n: number) => n.toLocaleString();
 /**
  * The search, filters, table and pages of a list of products: the brand's own (/products) and a competitor's. Both give
  * their own column heads and rows. `all`: how many there are before any filter (undefined: not known).
- * The category filter is there only when the server sent some.
+ * The category and similar products filters are there only when the server says there are some.
  */
 export function ProductTable<P>({ table, all, searchHint, toolsClass, head, loading, row }: {
   table: ProductTableState<Paged<P>>;
@@ -29,7 +30,7 @@ export function ProductTable<P>({ table, all, searchHint, toolsClass, head, load
   row: (p: P) => ReactNode;
 }) {
   const { go, search, setSearch, shown, data: rows, failed, filtered, retry, revealRows } = table;
-  const { page, limit, stock, category } = table.query;
+  const { page, limit, stock, category, similar } = table.query;
   const paging = rows?.pagination ?? null;
   // A link's category the products no longer have stays in the list, so the box says what is filtered.
   const categories = rows?.categories;
@@ -73,6 +74,11 @@ export function ProductTable<P>({ table, all, searchHint, toolsClass, head, load
           ))}
         </select>
       ) : null}
+      {rows?.withSimilar || similar ? (
+        <ToggleChip checked={similar === "1"} onChange={() => go({ similar: similar ? "" : "1", page: 1 })} className="min-h-9 pointer-coarse:min-h-11">
+          With similar products{rows?.withSimilar ? ` (${count(rows.withSimilar)})` : ""}
+        </ToggleChip>
+      ) : null}
       <p className="ml-auto text-sm text-muted-foreground" aria-live="polite">
         {filtered && shown ? `${count(shown.pagination.total)}${all === undefined ? "" : ` of ${count(all)}`} products` : all === undefined ? null : `${count(all)} products`}
       </p>
@@ -84,7 +90,7 @@ export function ProductTable<P>({ table, all, searchHint, toolsClass, head, load
     ) : rows.products.length === 0 ? (
       <div className="flex flex-col items-center gap-3 py-10 text-center">
         <p className="text-sm text-muted-foreground">No products match this search and filter.</p>
-        <Button variant="outline" size="sm" onClick={() => (setSearch(""), go({ q: "", stock: "", category: "", page: 1 }))}>
+        <Button variant="outline" size="sm" onClick={() => (setSearch(""), go({ q: "", stock: "", category: "", similar: "", page: 1 }))}>
           Clear search and filter
         </Button>
       </div>
