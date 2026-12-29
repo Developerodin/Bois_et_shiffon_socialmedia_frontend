@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MEDIA_MAX_BYTES } from "@/shared";
-import { brandLookUrl, byDayAdded, colorHint, initialSource, paletteAfter, photoCount, photoTitle, pickUploads, withFallback } from "@/components/library/api";
+import { brandLookUrl, byDayAdded, colorHint, fileTitle, initialSource, paletteAfter, photoCount, pickUploads, withFallback } from "@/components/library/api";
 
 const file = (name: string, type: string, size = 1) => ({ name, type, size }) as File;
 const photo = (key: string) => ({ key, url: `https://x/${key}`, title: "t", kind: null });
@@ -50,9 +50,9 @@ describe("withFallback", () => {
   });
 });
 
-describe("photoTitle", () => {
+describe("fileTitle", () => {
   it("is the file's name without its extension", () => {
-    expect(["Oak table.final.JPG", "noext", ".jpg", ""].map((n) => photoTitle(file(n, "image/jpeg")))).toEqual(["Oak table.final", "noext", "Photo", "Photo"]);
+    expect(["Oak table.final.JPG", "noext", ".jpg", ""].map((n) => fileTitle(file(n, "image/jpeg")))).toEqual(["Oak table.final", "noext", "", ""]);
   });
 });
 

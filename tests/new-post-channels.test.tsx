@@ -6,9 +6,11 @@ vi.mock("@/components/shell/brand-zone", async (original) => ({ ...(await origin
 // Each opening of the picker hands over the next photo; `ext` is its type.
 let n = 0;
 let ext = "jpg";
+/** More of the photo, like an upload's file name. */
+let extra: object = {};
 vi.mock("@/components/library/library-picker", () => ({
   LibraryPicker: ({ open, onOpenChange, onUse }: { open: boolean; onOpenChange: (o: boolean) => void; onUse: (p: object) => void }) =>
-    open ? <button onClick={() => { n += 1; onUse({ key: `w/b/${n}.${ext}`, url: `https://s.example/${n}`, title: `Photo ${n}`, kind: null }); onOpenChange(false); }}>use next</button> : null,
+    open ? <button onClick={() => { n += 1; onUse({ key: `w/b/${n}.${ext}`, url: `https://s.example/${n}`, title: `Photo ${n}`, kind: null, ...extra }); onOpenChange(false); }}>use next</button> : null,
 }));
 
 import { NewPostDialog } from "@/components/workspace/new-post-dialog";
@@ -29,6 +31,7 @@ const problem = (status: number, detail: string, code?: string): Reply => ({ sta
 
 beforeEach(() => {
   n = 0;
+  extra = {};
   ext = "jpg";
   calls = [];
   answer = () => undefined;
@@ -662,6 +665,17 @@ describe("under the calendar's product filter", () => {
     fireEvent.click(button("Draft post"));
     await waitFor(() => expect(created).toHaveBeenCalled());
     expect(saves()[0]!.body).toMatchObject({ product: { title: "Photo 1" }, productId: "p1" });
+  });
+
+  it("an AI post is never told an upload's file name", async () => {
+    extra = { name: "IMG_4431" };
+    render(dialog(OAK));
+    fireEvent.click(button("Choose photo"));
+    fireEvent.click(screen.getByText("use next"));
+    fireEvent.click(button("Draft post"));
+    await waitFor(() => expect(created).toHaveBeenCalled());
+    expect(saves()[0]!.body).toMatchObject({ product: { title: "Photo 1" } });
+    expect(JSON.stringify(saves())).not.toContain("IMG_4431");
   });
 
   it("can be taken off, and is back at the next opening", async () => {

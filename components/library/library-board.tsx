@@ -12,7 +12,7 @@ import { LoadError } from "@/components/settings/shared";
 import { navFor } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { libraryPhotos, siteLabel, type LibraryPhoto } from "@/shared";
-import { initialSource, libraryApi, photoCount, pickUploads, uploadedStatus } from "./api";
+import { initialSource, libraryApi, photoCount, pickUploads, shownTitle, uploadedStatus } from "./api";
 import { RemovableGrid, SourceSwitch, UploadsKept, type Source } from "./photo-grid";
 import { BrandLook } from "./brand-look";
 import { LIBRARY_COLUMNS, LibraryLoading } from "./library-skeleton";
@@ -92,7 +92,7 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
     setBusyKey(p.key);
     try {
       set(await libraryApi.edit(workspaceId, brandId, { removeUpload: p.key }));
-      setStatus(`Removed ${p.title}.`);
+      setStatus(`Removed ${shownTitle(p)}.`);
       return true;
     } catch (err) {
       setError(errorMessage(err));

@@ -34,7 +34,7 @@ export type BrandAssetsView = {
     products: { title: string; kind: string | null; url: string; image: StoredImage | null }[];
   } | null;
   /** Photos the owner added to the library (Business M08), newest first. */
-  uploads: { title: string; addedAt: string; image: StoredImage | null }[];
+  uploads: { title: string; /** The file's name, to show it by; `title` is what a post is told. */ name?: string; addedAt: string; image: StoredImage | null }[];
   /** Whether this person may take uploads off the list; absent from a server older than 2026-12-29. */
   canRemoveUploads?: boolean;
   /** Research's short summary (A09); null until written. Tags and sentences are English, the tagline is the site's own. */
@@ -125,11 +125,11 @@ export function nearestHue(hex: string | null) {
   return best;
 }
 
-export type LibraryPhoto = { key: string; url: string; title: string; kind: string | null; /** Uploads only. */ addedAt?: string; blur?: string; smallUrl?: string };
+export type LibraryPhoto = { key: string; url: string; title: string; kind: string | null; /** Uploads only: when it was added, and its file's name to show it by (never sent on: `title` is). */ addedAt?: string; name?: string; blur?: string; smallUrl?: string };
 /** Website product photos and the owner's uploads (newest first, as the server sends them). */
 export function libraryPhotos(view: BrandAssetsView | null | undefined): { website: LibraryPhoto[]; uploads: LibraryPhoto[] } {
   return {
     website: (view?.assets?.products ?? []).flatMap((p) => (p.image ? [{ key: p.image.key, url: p.image.url, title: p.title, kind: p.kind, blur: p.image.blur, smallUrl: p.image.smallUrl }] : [])),
-    uploads: (view?.uploads ?? []).flatMap((u) => (u.image ? [{ key: u.image.key, url: u.image.url, title: u.title, kind: null, addedAt: u.addedAt, blur: u.image.blur, smallUrl: u.image.smallUrl }] : [])),
+    uploads: (view?.uploads ?? []).flatMap((u) => (u.image ? [{ key: u.image.key, url: u.image.url, title: u.title, ...(u.name ? { name: u.name } : {}), kind: null, addedAt: u.addedAt, blur: u.image.blur, smallUrl: u.image.smallUrl }] : [])),
   };
 }

@@ -3,15 +3,26 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LibraryBoard } from "@/components/library/library-board";
 import { LibraryPicker } from "@/components/library/library-picker";
+import { StubXhr } from "./stubs/xhr";
 
 /** Removing uploads and their day headings, in the picker and on the library page. */
-type Up = { title: string; addedAt?: string; key: string };
+type Up = { title: string; name?: string; addedAt?: string; key: string };
 let brand = 0;
 let brandId: string;
 let ups: Up[];
 let mayRemove: boolean | undefined;
 let fail: boolean;
 let removed: string[];
+/** What the next upload takes the place of. */
+let replaced: string[];
+let sent: FormData;
+class UploadViaFetch extends StubXhr {
+  send(body: unknown) {
+    super.send(body);
+    void fetch(this.url, { method: this.method, body: body as FormData }).then(async (r) => this.answer(r.status, await r.text()));
+  }
+}
+const addFile = (name: string) => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], name, { type: "image/jpeg" })] } });
 
 const today = new Date().toISOString();
 const old = new Date(Date.now() - 4 * 86_400_000);
@@ -23,8 +34,15 @@ beforeEach(() => {
   mayRemove = true;
   fail = false;
   removed = [];
-  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+  replaced = [];
+  vi.stubGlobal("XMLHttpRequest", UploadViaFetch);
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const json = (b: object, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+    if (url.endsWith("/media")) {
+      sent = init!.body as FormData;
+      ups = [{ key: "new.jpg", title: String(sent.get("title")), name: String(sent.get("name")), addedAt: today }, ...ups.filter((u) => !replaced.includes(u.key))];
+      return json({ key: "new.jpg", previewUrl: "https://s/new.jpg" }, 201);
+    }
     if (init?.method === "PATCH") {
       if (fail) return json({ title: "Try later" }, 500);
       const { removeUpload } = JSON.parse(String(init.body));
@@ -32,7 +50,7 @@ beforeEach(() => {
       ups = ups.filter((u) => u.key !== removeUpload);
     }
     const image = (key: string) => ({ key, url: `https://s/${key}` });
-    return json({ name: "Oak", website: "https://oak.example", canRemoveUploads: mayRemove, summary: null, preferences: { tones: null, contentLanguage: null }, assets: { logo: null, colors: [], colorsEditedAt: null, fonts: [], products: [{ title: "Web", kind: null, image: image("w1.jpg") }] }, uploads: ups.map((u) => ({ title: u.title, addedAt: u.addedAt, image: image(u.key) })) });
+    return json({ name: "Oak", website: "https://oak.example", canRemoveUploads: mayRemove, summary: null, preferences: { tones: null, contentLanguage: null }, assets: { logo: null, colors: [], colorsEditedAt: null, fonts: [], products: [{ title: "Web", kind: null, image: image("w1.jpg") }] }, uploads: ups.map((u) => ({ title: u.title, name: u.name, addedAt: u.addedAt, image: image(u.key) })) });
   }));
 });
 afterEach(() => {
@@ -87,6 +105,7 @@ describe("the picker", () => {
     confirm();
     expect(await screen.findByText("1 of 2 selected")).toBeTruthy();
     expect(screen.queryByText(/No more fit/)).toBeNull();
+    expect(screen.queryByText(/left your uploads/)).toBeNull(); // removed by hand: said as removed
     expect(input("u3.jpg").disabled).toBe(true);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Delete photo" })).toBeNull());
     fireEvent.click(removeOf("u3.jpg"));
@@ -96,6 +115,36 @@ describe("the picker", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Delete photo" })).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Add picture" }));
     expect(many.mock.calls[0]![0].map((p: { key: string }) => p.key)).toEqual(["u2.jpg"]);
+  });
+
+  it("several: says when an upload took a ticked photo's place, until the next upload", async () => {
+    await picker({ several: { taken: [], room: 5, onUse: vi.fn() } });
+    uploadsTab();
+    for (const k of ["u1.jpg", "u2.jpg", "u3.jpg"]) fireEvent.click(input(k));
+    replaced = ["u3.jpg"];
+    addFile("lamp.jpg");
+    expect(await screen.findByText("Uploaded 1 picture. 1 selected picture left your uploads and was unselected.")).toBeTruthy();
+    expect(screen.getByText("3 of 5 selected")).toBeTruthy();
+    replaced = ["u1.jpg", "u2.jpg", "new.jpg"];
+    addFile("vase.jpg");
+    expect(await screen.findByText("Uploaded 1 picture. 2 selected pictures left your uploads and were unselected.")).toBeTruthy();
+    replaced = ["new.jpg"];
+    addFile("vase.jpg");
+    expect(await screen.findByText("Uploaded 1 picture.")).toBeTruthy();
+  });
+
+  it("shows an upload by its file's name, which is sent beside the title a post is told", async () => {
+    await picker();
+    addFile("IMG_4431.JPG");
+    expect(await screen.findByText("Added 1 photo.")).toBeTruthy();
+    expect([sent.get("title"), sent.get("name")]).toEqual(["Photo", "IMG_4431"]);
+    expect(screen.getAllByText("IMG_4431")).toHaveLength(2); // the tile and the footer
+    fireEvent.click(screen.getByRole("button", { name: "Use photo" }));
+    expect(use.mock.calls[0]![0]).toMatchObject({ key: "new.jpg", title: "Photo", name: "IMG_4431" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove IMG_4431" }));
+    expect(screen.getByText(/^IMG_4431 is removed from your uploads\./)).toBeTruthy();
+    confirm();
+    expect(await screen.findByText("Removed IMG_4431.")).toBeTruthy();
   });
 
   it("cancelled or refused, the photo stays chosen and focus goes back to its own button, though names repeat", async () => {

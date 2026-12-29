@@ -10,7 +10,7 @@ import { errorMessage } from "@/components/settings/api";
 import { LoadError } from "@/components/settings/shared";
 import { cn } from "@/lib/utils";
 import { libraryPhotos, siteLabel, type LibraryPhoto } from "@/shared";
-import { initialSource, libraryApi, photoTitle, pickUploads, pictureCount, uploadedStatus, withFallback } from "./api";
+import { initialSource, fileTitle, libraryApi, lostStatus, pickUploads, pictureCount, shownTitle, uploadedStatus, withFallback } from "./api";
 import { PickerLoading } from "./library-skeleton";
 import { RemovableGrid, SourceSwitch, UploadsKept, type Source } from "./photo-grid";
 import { PhotoFileInput, StatusLines } from "./upload-parts";
@@ -82,8 +82,10 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
   const source = picked ?? initialSource(lib, selectedKey ?? undefined);
   const uploads = useMemo(() => uploaded.reduce<LibraryPhoto[]>(withFallback, lib.uploads), [lib, uploaded]);
   const all = useMemo(() => [...lib.website, ...uploads], [lib, uploads]);
-  // Without those that have left the list since (removed, or replaced by a new upload): they would take up a place unseen.
+  // Without those that have left the list since (replaced by a new upload, or removed elsewhere): they would take up a place unseen.
   const ticked = useMemo(() => tickedKeys.filter((key) => all.some((p) => p.key === key)), [all, tickedKeys]);
+  // Said until the next upload or removal, which forgets them.
+  const lost = tickedKeys.filter((key) => key !== removing && !ticked.includes(key)).length;
   const chosen = all.find((p) => p.key === selected);
   const chosenMany = ticked.flatMap((key) => all.find((p) => p.key === key) ?? []);
   const left = several ? several.room - ticked.length : 1;
@@ -93,6 +95,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
     const input = e.currentTarget;
     const { files, errors } = several ? pickUploads(Array.from(input.files ?? []), left) : pickUploads(Array.from(input.files ?? []).slice(0, 1));
     setStatus("");
+    setTicked(ticked);
     setError(errors.join(" "));
     if (files.length === 0) {
       input.value = "";
@@ -113,7 +116,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
         });
         added += 1;
         if (reused) again += 1;
-        setUploaded((list) => [...list, { key, url: previewUrl, title: photoTitle(file), kind: null, addedAt: new Date().toISOString() }]);
+        setUploaded((list) => [...list, { key, url: previewUrl, title: "Photo", name: fileTitle(file), kind: null, addedAt: new Date().toISOString() }]);
         setPicked("uploads");
         // One the list had already can be in the post, or ticked: it stays so.
         if (several?.taken.includes(key)) continue;
@@ -140,13 +143,16 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
   /** True when the photo is gone; it is then no longer selected or ticked either. */
   async function remove(p: LibraryPhoto): Promise<boolean> {
     setStatus("");
+    setTicked(ticked);
     setError("");
     setRemoving(p.key);
     try {
       set(await libraryApi.edit(workspaceId, brandId, { removeUpload: p.key }));
       setUploaded((list) => list.filter((u) => u.key !== p.key));
       setSelected((key) => (key === p.key ? null : key));
-      setStatus(`Removed ${p.title}.`);
+      // Before `removing` ends, or it would count as one that left by itself.
+      flushSync(() => setTicked((keys) => keys.filter((key) => key !== p.key)));
+      setStatus(`Removed ${shownTitle(p)}.`);
       return true;
     } catch (err) {
       setError(errorMessage(err));
@@ -187,7 +193,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
           ) : null}
         </div>
         {several ? <p className="text-sm font-medium">{several.taken.length} in this post · {several.room} more fit</p> : null}
-        <StatusLines status={status} percent={percent} error={error} />
+        <StatusLines status={[status, lostStatus(lost)].filter(Boolean).join(" ")} percent={percent} error={error} />
       </DialogHeader>
 
       {!view ? (
@@ -249,7 +255,7 @@ function PickerBody({ workspaceId, brandId, onOpenChange, selectedKey = null, ca
       ) : (
         <DialogFooter className="items-center sm:justify-between">
           <div className="min-w-0 text-sm">
-            <p className="truncate font-medium">{chosen ? chosen.title : "No photo selected"}</p>
+            <p className="truncate font-medium">{chosen ? shownTitle(chosen) : "No photo selected"}</p>
             <p className="text-muted-foreground">{chosen ? "1 photo selected" : "Select a photo"}</p>
           </div>
           <Button

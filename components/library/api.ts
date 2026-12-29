@@ -9,8 +9,10 @@ const base = (w: string, b: string) => `/api/v1/workspaces/${enc(w)}/brands/${en
 export const brandLookUrl = (w: string, b: string) => `${base(w, b)}/assets`;
 export const mediaUrl = (w: string, b: string) => `${base(w, b)}/media`;
 
-/** An upload's name in the library: its file's, without the extension. The server cleans and cuts it. */
-export const photoTitle = (file: File) => file.name.replace(/\.[^.]*$/, "").trim() || "Photo";
+/** An upload's name on screen: its file's, without the extension. The server cleans and cuts it. */
+export const fileTitle = (file: File) => file.name.replace(/\.[^.]*$/, "").trim();
+/** What a photo is called on screen. Never send this on: a post, and the AI that writes it, know an upload by its `title`. */
+export const shownTitle = (p: Pick<LibraryPhoto, "title" | "name">) => p.name || p.title;
 
 export const libraryApi = {
   edit: (w: string, b: string, edit: BrandDetailsEdit) =>
@@ -19,7 +21,8 @@ export const libraryApi = {
     const body = new FormData();
     body.append("file", file);
     body.append("library", "1");
-    body.append("title", photoTitle(file));
+    body.append("title", "Photo");
+    body.append("name", fileTitle(file));
     // `reused`: this very file was on the list already, and `key` is that photo (an older server never says so).
     return request<{ key: string; previewUrl: string; reused?: boolean }>(mediaUrl(w, b), { method: "POST", body, headers: {}, timeoutMs: 60_000, onUpload });
   },
@@ -51,6 +54,9 @@ export function initialSource(lib: ReturnType<typeof libraryPhotos>, selectedKey
 export function withFallback(photos: LibraryPhoto[], extra: LibraryPhoto | null): LibraryPhoto[] {
   return extra && !photos.some((p) => p.key === extra.key) ? [extra, ...photos] : photos;
 }
+
+/** Ticked photos that left the list while the picker was open. */
+export const lostStatus = (n: number) => (!n ? "" : n === 1 ? "1 selected picture left your uploads and was unselected." : `${n} selected pictures left your uploads and were unselected.`);
 
 /** The photos by the day they were added in `zone`, newest first: "Today", "Yesterday", "25 December". "Earlier", last, holds those without a readable date. */
 export function byDayAdded(photos: readonly LibraryPhoto[], now: Date, zone: string): { day: string; photos: LibraryPhoto[] }[] {

@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/settings/shared";
 import { cn } from "@/lib/utils";
 import { browserZone } from "@/lib/zoned-time";
 import { UPLOAD_DAYS, type LibraryPhoto } from "@/shared";
-import { byDayAdded } from "./api";
+import { byDayAdded, shownTitle } from "./api";
 import { PHOTO_GRID } from "./library-skeleton";
 
 export type Source = "website" | "uploads";
@@ -121,7 +121,7 @@ function RemoveButton({ photo, busyKey, onRemove }: { photo: LibraryPhoto; busyK
   return (
     <button
       type="button"
-      aria-label={`Remove ${photo.title}`}
+      aria-label={`Remove ${shownTitle(photo)}`}
       disabled={busyKey !== null}
       onClick={(e) => onRemove(photo, e.currentTarget)}
       className="absolute right-2 top-2 inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
@@ -180,7 +180,7 @@ export const PhotoGrid = memo(function PhotoGrid(props: Props) {
                   ) : null}
                   {why ? <span className="absolute inset-x-2 bottom-2 rounded-badge bg-foreground/80 px-2 py-0.5 text-center text-xs text-background">{why}</span> : null}
                 </span>
-                <span title={p.title} className="block truncate px-1 py-2 text-center text-xs">{p.title}</span>
+                <span title={shownTitle(p)} className="block truncate px-1 py-2 text-center text-xs">{shownTitle(p)}</span>
                 {many && checked ? <span className="sr-only">Number {order} to add</span> : null}
               </label>
               {/* Beside the label, not in it: pressing it must not choose the photo. The check has the other corner. */}
@@ -203,7 +203,7 @@ export const PhotoGrid = memo(function PhotoGrid(props: Props) {
               {p.kind ? <span className="absolute bottom-2 right-2 rounded-badge bg-foreground/80 px-2 text-xs text-background">{p.kind}</span> : null}
               {onRemove ? <RemoveButton photo={p} busyKey={busyKey} onRemove={onRemove} /> : null}
             </div>
-            <figcaption title={p.title} className="truncate pt-2 text-center text-xs">{p.title}</figcaption>
+            <figcaption title={shownTitle(p)} className="truncate pt-2 text-center text-xs">{shownTitle(p)}</figcaption>
           </figure>
         </li>
       ))}
@@ -236,7 +236,7 @@ export function RemovableGrid({ onRemove, afterRemove, ...grid }: GridProps & { 
           if (!open) setConfirming(null);
         }}
         title="Delete this photo from the library?"
-        description={confirming ? `${confirming.title} is removed from your uploads. Posts that use it keep it. This can't be undone.` : ""}
+        description={confirming ? `${shownTitle(confirming)} is removed from your uploads. Posts that use it keep it. This can't be undone.` : ""}
         confirmLabel="Delete photo"
         onConfirm={async () => {
           if (confirming && onRemove) deleted.current = await onRemove(confirming);
