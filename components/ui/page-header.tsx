@@ -24,7 +24,7 @@ function Crumbs({ items }: { items: { href?: string; label: string }[] }) {
  * Page header: crumbs or eyebrow and the page's actions. The title and its line of context are not shown (owner,
  * 2026-11-27: the sidebar already names the page); the title stays as the page's one h1 for screen readers.
  * `show` puts both on the page, the context line from `children`: agent pages, Business context and Connections only
- * (owner, 2026-12-14). Without it `children` isn't rendered.
+ * (owner, 2026-12-14), and the Weekly digest (2026-12-29). Without it `children` isn't rendered.
  */
 export function PageHeader({ eyebrow, title, crumbs, actions, show = false, children }: { eyebrow?: string; title: string; children?: ReactNode; crumbs?: { href?: string; label: string }[]; actions?: ReactNode; show?: boolean }) {
   const lead = crumbs ? <Crumbs items={crumbs} /> : eyebrow ? <p className="text-xs text-primary">{eyebrow}</p> : null;

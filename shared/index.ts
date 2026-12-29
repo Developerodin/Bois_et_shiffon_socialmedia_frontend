@@ -29,6 +29,7 @@ export * from "./api/post-messages";
 export * from "./notification-meta";
 export * from "./data-sources";
 export * from "./digest";
+export * from "./digest-card";
 export * from "./shopify-writes";
 export * from "./blog";
 export * from "./quotes";
