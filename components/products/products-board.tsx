@@ -9,12 +9,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { productsApi, stockLabel, thumbUrl, type CatalogSync, type FullProduct, type PageQuery, type Product } from "@/components/products/api";
+import { one, productsApi, stockLabel, thumbUrl, type CatalogSync, type FullProduct, type PageQuery, type Product } from "@/components/products/api";
 import { FixProblem } from "@/components/data/fix-problem";
 import { CampaignsSection } from "@/components/products/campaigns";
 import { CATALOGUE, CatalogueHead, CatalogueRows, CatalogueSkeleton, SyncBars } from "@/components/products/products-skeletons";
 import { ImportDialog } from "@/components/products/import-dialog";
 import { ProductCell, ProductTable } from "@/components/products/product-table";
+import { SimilarButton } from "@/components/products/similar";
 import { useProductTable } from "@/components/products/use-product-table";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage } from "@/components/settings/api";
@@ -179,7 +180,7 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
   // The status and the table's page are two reads: each shows in its own place as it comes.
   const revealTools = useReveal(!data);
   let body: React.ReactNode;
-  if (state.kind === "loading") body = <CatalogueSkeleton canEdit={canEdit} />;
+  if (state.kind === "loading") body = <CatalogueSkeleton />;
   else if (state.kind === "forbidden")
     body = <EmptyState icon={Package} title="You can't see this business's products" description="Your role doesn't include access to this business." />;
   else if (state.kind === "error") body = <LoadError message={state.message} onRetry={reload} />;
@@ -198,9 +199,9 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
         all={all}
         searchHint="Search by name or SKU"
         toolsClass={revealTools}
-        head={(busy) => <CatalogueHead canEdit={canEdit} busy={busy} />}
-        loading={<CatalogueRows canEdit={canEdit} />}
-        row={(p) => <ProductRow key={p.id} p={p} canEdit={canEdit} load={loadFull} onLoaded={setEditing} onRemove={setRemoving} />}
+        head={(busy) => <CatalogueHead busy={busy} />}
+        loading={<CatalogueRows />}
+        row={(p) => <ProductRow key={p.id} p={p} href={one(workspaceId, brandId, p.id)} canEdit={canEdit} load={loadFull} onLoaded={setEditing} onRemove={setRemoving} />}
       />
     );
 
@@ -330,12 +331,15 @@ type FieldKey = (typeof PERSON)[number][0] | (typeof STORE_TEXT)[number][0] | "d
  */
 const ProductRow = memo(function ProductRow({
   p,
+  href,
   canEdit,
   load,
   onLoaded,
   onRemove,
 }: {
   p: Product;
+  /** Its address in the API. */
+  href: string;
   canEdit: boolean;
   load: (p: Product) => Promise<FullProduct>;
   onLoaded: (p: FullProduct) => void;
@@ -383,17 +387,18 @@ const ProductRow = memo(function ProductRow({
         {/* Synced stock is as of the last sync (shown once, in the header); only a hand-set check gets its own time. */}
         {personOwned(p.source) && p.stockCheckedAt ? <p className="text-xs whitespace-nowrap text-muted-foreground">checked {timeAgo(p.stockCheckedAt)}</p> : null}
       </td>
-      {canEdit ? (
-        <td className="px-3 py-2 sm:px-5 text-right">
+      <td className="px-3 py-2 sm:px-5 text-right whitespace-nowrap">
+        {p.similar ? <SimilarButton title={p.title} href={href} /> : null}
+        {canEdit ? (
           <Button size="sm" variant="ghost" aria-label={`Edit ${p.title}`} disabled={loading} onClick={() => void edit()}>
             {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
             Edit
           </Button>
-          {personOwned(p.source) ? (
-            <Button size="sm" variant="ghost" aria-label={`Delete ${p.title}`} onClick={() => onRemove(p)}>Delete</Button>
-          ) : null}
-        </td>
-      ) : null}
+        ) : null}
+        {canEdit && personOwned(p.source) ? (
+          <Button size="sm" variant="ghost" aria-label={`Delete ${p.title}`} onClick={() => onRemove(p)}>Delete</Button>
+        ) : null}
+      </td>
     </tr>
   );
 });
