@@ -30,6 +30,12 @@ it("lists each shop's products with the price difference and the shop's own pric
   expect(screen.queryByRole("link", { name: "Table n" })).toBeNull();
   expect(screen.getByRole("heading", { name: "Similar at competitors" })).toBeTruthy();
 });
+it("shows how alike each one is, and nothing for one saved without a score", async () => {
+  answer = [200, { product: item("p1"), shops: [{ id: "c", name: "Camif", products: [item("a", { score: 82, shopPrice: "120.00" }), item("b", { score: null }), item("c")] }] }];
+  open();
+  expect((await screen.findByText("82% similar")).closest("li")!.textContent).toContain("Table a");
+  expect(screen.getAllByText(/% similar/)).toHaveLength(1);
+});
 it("says when there is nothing, from a competitor's product", async () => {
   answer = [200, { product: item("p1"), shops: [] }];
   open({ theirs: true });
