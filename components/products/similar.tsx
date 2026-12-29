@@ -24,7 +24,8 @@ export function SimilarButton({ href, title, theirs = false, className }: { href
       <SheetTrigger asChild>
         <Button size="sm" variant="outline" aria-label={`Similar to ${title}`} className={className}>
           <ScanSearch aria-hidden="true" />
-          Similar
+          {/* With the chat docked, a 1280 px screen has less room for the table than a 1024 px one. */}
+          <span className="xl:max-2xl:hidden">Similar</span>
         </Button>
       </SheetTrigger>
       <SheetContent className="flex w-full flex-col gap-4 pb-0 sm:max-w-md">
