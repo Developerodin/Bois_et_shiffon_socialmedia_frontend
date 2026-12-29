@@ -63,11 +63,14 @@ function Matches({ href }: { href: string }) {
   );
 }
 
+/** "Chaise tissu marron (lot de 2)", "(x2)", "Lot de 2 chaises": how many the price is for, so one chair isn't compared with two. */
+const setOf = (title: string) => Number(/\b(?:lot|set) de (\d+)|\(x ?(\d+)\)/i.exec(title)?.slice(1).find(Boolean) ?? 1);
+
 /** `than`: the product the panel is about, to say how much this one's price differs. */
 function Item({ p, than }: { p: SimilarItem; than?: SimilarItem }) {
   const link = safeHttpUrl(p.url);
   const picture = p.imageUrl ? safeHttpUrl(p.imageUrl) : null;
-  const more = than?.price && p.price && than.currency === p.currency ? Math.round(Number(p.price) - Number(than.price)) : null;
+  const more = than?.price && p.price && than.currency === p.currency && setOf(than.title) === setOf(p.title) ? Math.round(Number(p.price) - Number(than.price)) : null;
   return (
     <div className="flex items-center gap-3">
       {picture ? (

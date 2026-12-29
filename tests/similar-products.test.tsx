@@ -16,7 +16,7 @@ const open = (o: object = {}) => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); asked.length = 0; });
 
 it("lists each shop's products with the price difference and the shop's own price", async () => {
-  answer = [200, { product: item("p1"), shops: [{ id: "c", name: "Camif", products: [item("a", { price: "80.00", shopPrice: "96.00" }), item("b", { price: "150.00" }), item("s"), item("n", { price: null, url: "javascript:1" }), item("u", { currency: "USD" })] }] }];
+  answer = [200, { product: item("p1"), shops: [{ id: "c", name: "Camif", products: [item("a", { price: "80.00", shopPrice: "96.00" }), item("b", { price: "150.00" }), item("s"), item("n", { price: null, url: "javascript:1" }), item("u", { currency: "USD" }), item("x", { title: "Chaise (lot de 2)", price: "180.00" }), item("y", { title: "Chaise (x2) AUREN", price: "180.00" })] }] }];
   open();
   expect((await screen.findByRole("region", { name: "Camif" })).textContent).toMatch(/80\.00.*20\.00 less.*96\.00 in the shop, incl\. VAT/);
   expect(asked).toEqual(["/api/x/products/p1/similar"]);
@@ -25,6 +25,7 @@ it("lists each shop's products with the price difference and the shop's own pric
   expect(text("Table s")).toContain("Same price");
   expect(text("Table n")).toBe("Table n—");
   expect(text("Table u")).not.toMatch(/more|less|Same/); // another currency isn't compared
+  for (const t of ["Chaise (lot de 2)", "Chaise (x2) AUREN"]) expect(text(t)).not.toMatch(/more|less|Same/); // a set isn't compared with one
   expect(screen.queryByRole("link", { name: "Table n" })).toBeNull();
   expect(screen.getByRole("heading", { name: "Similar at competitors" })).toBeTruthy();
 });
