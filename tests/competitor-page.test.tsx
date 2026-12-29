@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 /** /competitors/:id (audit and catalogue), the peek's links to it, and the category filter on /products. */
@@ -88,9 +88,9 @@ it("a page that can't be read offers to try again", async () => {
 it("the overview is the peek's audit without its links; a filter with no match can be cleared", async () => {
   nav.search = "";
   open();
-  expect(await screen.findByText("No audit for this competitor yet.")).toBeTruthy();
+  expect(await screen.findByText("No audit for Camif yet.")).toBeTruthy();
   expect(screen.getByRole("heading", { level: 1, name: "Camif" })).toBeTruthy();
-  expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Competitors" }).getAttribute("href")).toBe("/competitors");
+  expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull(); // the top bar has it (owner, 2026-12-29)
   expect(screen.queryByRole("link", { name: "Full view" })).toBeNull();
   expect(asked.some((u) => u.includes("/products"))).toBe(false);
   cleanup();
@@ -107,6 +107,18 @@ it("an unknown or removed competitor is not found", async () => {
   expect(screen.queryByRole("radio")).toBeNull();
 });
 
+it("an audited competitor's own page has the site, the last check and Fresh audit in the card, once", async () => {
+  nav.search = "";
+  const audit = { id: "a1", createdAt: "2026-11-30T07:00:00Z", stale: false, partial: true, url: "https://camif.fr", pagesRead: 0, scores: {}, approach: null, socials: [], aiCrawlers: [], findings: [], seo: null };
+  answer = (url) => (url.endsWith("/competitors") ? [200, { competitors: [{ ...competitor, audit }], credits: { balance: 50, auditCost: 10, unlimited: false } }] : [200, { audit }]);
+  render(<CompetitorPage workspaceId={`w${n}`} brandId="b" id="c1" perms={["brand.read", "agents.run"]} />);
+  const button = await screen.findByRole("button", { name: /Fresh audit/ });
+  const card = button.closest(".bg-card")!;
+  expect(card.textContent!.replace(/\s+/g, " ")).toContain("camif.fr · last checked 29 Dec");
+  expect(card.querySelector("h1")).toBeNull();
+  expect(screen.getByRole("heading", { level: 1, name: "Camif" }).className).toBe("sr-only");
+});
+
 it("the peek links to the page's two views", async () => {
   render(<CompetitorView base={base()} canRun={false} id="c1" />);
   expect((await screen.findByRole("link", { name: "Full view" })).getAttribute("href")).toBe("/competitors/c1");
@@ -120,7 +132,7 @@ it.each(["", "view=catalogue"])("one skeleton from the click to the page's own l
   const areas = (h: string) => { const d = document.createElement("div"); d.innerHTML = h; return [...d.querySelectorAll('[role="status"][aria-busy="true"]')].map((e) => e.innerHTML); };
   const shell = html(<ShellLoading />);
   expect(html(<CompetitorPageLoading />)).toBe(shell);
-  expect(areas(shell)).toHaveLength(2);
+  expect(areas(shell)).toHaveLength(1);
   const own = render(<CompetitorPage workspaceId={`w${n}`} brandId="b" id="c1" perms={["brand.read", "agents.run"]} />);
   expect(areas(own.container.innerHTML)).toEqual(areas(shell));
 });

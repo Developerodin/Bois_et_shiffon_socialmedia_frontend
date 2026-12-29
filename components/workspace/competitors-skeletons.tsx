@@ -69,15 +69,13 @@ export const CompetitorsSkeleton = ({ canRun = true }: { canRun?: boolean }) => 
   </LoadingArea>
 );
 
-/** A competitor's audit, the same while the list and then the audit are read; `full` on its own page, which has its name above. */
+/** A competitor's audit, the same while the list and then the audit are read; `full` on its own page, without the name and links. */
 export const AuditSkeleton = ({ canRun, full = false }: { canRun: boolean; full?: boolean }) => (
   <LoadingArea label="Loading the audit" className="flex flex-col gap-6 px-6 py-6">
-    {full ? null : (
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div><Line w="w-48" h="h-8" /><div className="mt-1"><Line w="w-64" /></div></div>
-        <div className="flex flex-wrap gap-2"><Control className="h-8 w-24" w="w-14" /><Control className="h-8 w-24" w="w-14" />{canRun ? <Control className="h-8 w-44" w="w-32" /> : null}</div>
-      </div>
-    )}
+    <div className={cn("flex flex-wrap justify-between gap-4", full ? "items-center" : "items-start")}>
+      {full ? <Line w="w-64" /> : <div><Line w="w-48" h="h-8" /><div className="mt-1"><Line w="w-64" /></div></div>}
+      <div className="flex flex-wrap gap-2">{full ? null : <><Control className="h-8 w-24" w="w-14" /><Control className="h-8 w-24" w="w-14" /></>}{canRun ? <Control className="h-8 w-44" w="w-32" /> : null}</div>
+    </div>
     <div className="flex flex-wrap gap-5 rounded-xl border border-border p-4">{[0, 1, 2, 3, 4].map((i) => <Line key={i} w="w-24" h="h-[18px]" />)}</div>
     <div className="rounded-xl border border-border p-4">
       <Line w="w-28" />

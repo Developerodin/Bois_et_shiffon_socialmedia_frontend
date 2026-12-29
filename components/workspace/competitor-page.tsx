@@ -7,10 +7,10 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
-import { HeadLoading, useView, ViewSwitch } from "@/components/workspace/competitor-page-loading";
-import { CompetitorView, FreshAudit, SiteLine, StaleNote, useCompetitors } from "@/components/workspace/competitors-panel";
+import { useView, ViewSwitch } from "@/components/workspace/competitor-page-loading";
+import { CompetitorView, SiteLine, useCompetitors } from "@/components/workspace/competitors-panel";
 
-const LIST = { href: "/competitors", label: "Competitors" };
+const TITLE = "Competitors";
 
 /** /competitors/:id: a competitor's audit (as in the peek) or, with ?view=catalogue, its products. */
 export function CompetitorPage({ workspaceId, brandId, id, perms }: { workspaceId: string; brandId: string; id: string; perms: string[] }) {
@@ -24,7 +24,7 @@ export function CompetitorPage({ workspaceId, brandId, id, perms }: { workspaceI
   if (!c && (data || failed))
     return (
       <div className="flex w-full flex-col gap-5">
-        <PageHeader title={LIST.label} crumbs={[LIST]} />
+        <PageHeader title={TITLE} />
         {data ? (
           <EmptyState icon={SearchX} title="Competitor not found" description="This business doesn’t track it, or not any more." />
         ) : (
@@ -35,22 +35,10 @@ export function CompetitorPage({ workspaceId, brandId, id, perms }: { workspaceI
 
   return (
     <div className="flex w-full flex-col gap-5">
-      {c ? (
-        <PageHeader
-          show
-          title={c.name}
-          crumbs={[LIST, { label: c.name }]}
-          actions={c.audit && data?.credits && canRun ? <FreshAudit base={base} c={c} credits={data.credits} onDone={reload} /> : null}
-        >
-          <SiteLine domain={c.domain} url={`https://${c.domain}`} checked={c.audit?.createdAt ?? null} times={times} />
-          {c.audit?.stale && <StaleNote />}
-        </PageHeader>
-      ) : (
-        <HeadLoading />
-      )}
+      <PageHeader title={c?.name ?? TITLE} />
       <ViewSwitch view={view} />
       {view === "catalogue" ? (
-        <CompetitorCatalogue base={`${base}/competitors/${encodeURIComponent(id)}`} site={c?.domain ?? "their website"} />
+        <CompetitorCatalogue base={`${base}/competitors/${encodeURIComponent(id)}`} site={c?.domain ?? "their website"} link={c ? <SiteLine domain={c.domain} url={`https://${c.domain}`} checked={null} times={times} /> : null} />
       ) : (
         <Card>
           <CompetitorView base={base} canRun={canRun} id={id} full />

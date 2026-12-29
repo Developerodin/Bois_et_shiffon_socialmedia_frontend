@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, type ReactNode } from "react";
 import { Package } from "lucide-react";
 import { competitorProducts, stockLabel, type CompetitorProduct, type PageQuery } from "@/components/products/api";
 import { ProductCell, ProductTable } from "@/components/products/product-table";
@@ -13,13 +13,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageSection } from "@/components/ui/page-section";
 import { timeAgo } from "@/lib/time";
 
-/** What a competitor sells, as the Products page shows the brand's own catalogue: to read only. `base`: …/competitors/:id. */
-export function CompetitorCatalogue({ base, site }: { base: string; site: string }) {
+/** What a competitor sells, as the Products page shows the brand's own catalogue: to read only. `base`: …/competitors/:id; `link`: to their site. */
+export function CompetitorCatalogue({ base, site, link }: { base: string; site: string; link: ReactNode }) {
   const table = useProductTable(base, useCallback((at: PageQuery) => competitorProducts(base, at), [base]));
   const { data, failed } = table;
   if (data?.total === 0 && !failed) return <EmptyState icon={Package} title="No products yet" description={`No products read yet from ${site}.`} />;
   return (
-    <PageSection {...CATALOGUE}>
+    <PageSection {...CATALOGUE} actions={link && <span className="text-sm text-muted-foreground">{link}</span>}>
       {data ? (
         <ProductTable
           table={table}
