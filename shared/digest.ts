@@ -27,7 +27,7 @@ export type DigestSection =
       kind: "seo";
       key: "analytics.read";
       data: { range: DateRange; totals: SearchMetrics; previous?: SearchMetrics; previousCovered?: boolean; dataFrom?: string | null } | null;
-      declines?: { count: number; pages: string[] };
+      declines?: DigestDeclines;
     }
   /** The week's published posts with the most reach (reach null until read). */
   | { kind: "posts"; key: "analytics.read"; published: number; top: { title: string | null; channel: string; reach: number | null }[] }
@@ -71,6 +71,9 @@ export type DigestSection =
       rates?: DigestRate[];
     };
 
+/** `site`: the whole site fell too. Absent before 2026-12-29, when `count` was the alerts (up to two a page, and the site's own), not the pages. */
+export type DigestDeclines = { count: number; pages: string[]; site?: boolean };
+
 /** `facts`: set on read, `text`'s figures with the money in euros where there is a rate (alertFacts). */
 export type DigestAlert = { kind: AdAlertKind; text: string; firstDay: string; lastDay: string; facts?: DigestAlertFacts };
 export type DigestAdsDay = { platform: AdBudgetPlatform; currency: string; day: string; spend: string; purchases: string; purchaseValue: string };
@@ -84,9 +87,10 @@ export type DigestAds = { currency: string; spend: string; purchases: number; pu
  * One currency's week of sales. `netExVat`: net sales without VAT (from `exVatFrom` when set; null = not known for the
  * week, so no revenue figure); `exVatMissing` orders were left out of it (their VAT couldn't be read). `netSales` (VAT included where prices include it) only on digests built before
  * 2026-11-26; newer ones never carry it. `previous`: the week before's, without VAT; null when the stored orders don't
- * cover both weeks in full; absent before 2026-12-29.
+ * cover both weeks in full; absent before 2026-12-29. `previousCurrency`: set on read, its currency when
+ * only this week could be converted to euros.
  */
-export type DigestSales = { currency: string; orders: number; netExVat?: string | null; exVatFrom?: string | null; exVatMissing?: number; netSales?: string; previous?: string | null };
+export type DigestSales = { currency: string; orders: number; netExVat?: string | null; exVatFrom?: string | null; exVatMissing?: number; netSales?: string; previous?: string | null; previousCurrency?: string };
 
 export type DigestSectionKind = DigestSection["kind"];
 /** The key each section needs (the `key` it carries). */

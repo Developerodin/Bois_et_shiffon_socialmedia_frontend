@@ -1,5 +1,5 @@
 import { purchasesShown, type AdBudgetPlatform, type DateRange } from "./data-sources";
-import type { DigestAds, DigestAlert, DigestBrand, DigestRate, DigestSales, DigestSection } from "./digest";
+import type { DigestAds, DigestAlert, DigestBrand, DigestDeclines, DigestRate, DigestSales, DigestSection } from "./digest";
 
 /**
  * One business's week in words: the one text the digest page (web) and its email (server) both show, so they can't
@@ -62,8 +62,9 @@ export function digestDates(r: DateRange, year: number): string {
   return text.replace(/\s*–\s*/, r.from.slice(0, 7) === r.to.slice(0, 7) ? "–" : " – ");
 }
 
-/** `now` against `was`. No percentage from a zero base. `more`: which figure is good (left out: neither is). */
+/** `now` against `was`. No percentage from a zero or negative base. `more`: which figure is good (left out: neither is). */
 function compared(now: number, was: number, show: (v: number) => string, more?: "good", span = ""): Pick<DigestFigure, "move" | "tone" | "note"> {
+  if (was < 0) return { note: `From ${show(was)} ${span || "the week before"}` };
   if (!was) return { note: now ? `None ${span || "the week before"}` : `None ${span || "the week before"} either` };
   const pct = Math.round((now / was - 1) * 100);
   if (!pct) return { note: `About the same as ${show(was)}${span && ` ${span}`}` };
@@ -72,7 +73,7 @@ function compared(now: number, was: number, show: (v: number) => string, more?: 
 /** The same for money: only between two amounts in one currency. */
 function comparedMoney(now: Amount[], was: Amount[], more?: "good", span?: string) {
   const [a, b] = [now[0], was[0]];
-  if (now.length > 1 || was.length > 1 || (a.currency !== b.currency && a.value && b.value)) return { note: "No comparison: no euro rate for all of these days" };
+  if (now.length > 1 || was.length > 1 || (a.currency !== b.currency && a.value && b.value)) return { note: "No comparison: the two weeks aren't in one currency" };
   return compared(a.value, b.value, (value) => money({ currency: b.currency, value }), more, span);
 }
 const join = (parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" · ");
@@ -85,7 +86,7 @@ function salesFigure(data: DigestSales[] | null): DigestFigure {
   const known = data.flatMap((c) => { const amount = c.netExVat ?? c.netSales ?? (c.orders ? null : "0"); return amount === null ? [] : [{ currency: c.currency, amount }]; });
   const orders = data.reduce((sum, c) => sum + c.orders, 0);
   const now = amounts(known);
-  const previous = data.flatMap((c) => (c.previous == null ? [] : [{ currency: c.currency, amount: c.previous }]));
+  const previous = data.flatMap((c) => (c.previous == null ? [] : [{ currency: c.previousCurrency ?? c.currency, amount: c.previous }]));
   const change: Partial<DigestFigure> = !data.length || data.some((c) => c.previous === undefined) ? {}
     : previous.length < data.length || known.length < data.length ? { note: "No comparison: one of the two weeks isn't complete" }
     : comparedMoney(now, amounts(previous), "good");
@@ -141,13 +142,16 @@ export function alertFacts(a: Pick<DigestAlert, "kind" | "text">): DigestAlertFa
 /**
  * The section without its false "ROAS down 100%" alerts (raised until 2026-12-29 on days whose purchases came without
  * an amount): their platform goes to `noValue` instead, as does one whose whole week has purchases and no value.
+ * With the stored days (`daily`, on the server only) a 0.00 whose day has an amount is a real, very low return and stays;
+ * older digests have only the text to go by.
  */
 export function withoutFalseRoas(s: Ads): Ads {
   const alerts = (s.alerts ?? []).map((a) => ({ ...a, facts: a.facts ?? alertFacts(a) }));
-  const isFalse = (a: (typeof alerts)[number]) => a.kind === "ROAS_DOWN" && a.facts.amount !== undefined && Number(a.facts.amount) === 0;
+  const isReal = (f: DigestAlertFacts) => s.daily?.some((r) => r.platform === f.platform && r.day === f.day && Number(r.purchaseValue) > 0 && Number(r.purchaseValue) / Number(r.spend) < 0.005);
+  const isFalse = (a: (typeof alerts)[number]) => a.kind === "ROAS_DOWN" && a.facts.amount !== undefined && Number(a.facts.amount) === 0 && !isReal(a.facts);
   const missing = platformsOf(s).filter((p) => {
     const rows = rowsOf(s, p) ?? [];
-    return alerts.some((a) => isFalse(a) && a.facts.platform === p) || (rows.some((r) => r.purchases > 0) && rows.every((r) => !Number(r.purchaseValue)));
+    return alerts.some((a) => isFalse(a) && a.facts.platform === p) || (!s.daily && rows.some((r) => r.purchases > 0) && rows.every((r) => !Number(r.purchaseValue)));
   });
   const noValue = { ...Object.fromEntries(missing.map((p) => [p, null])), ...s.noValue };
   return { ...s, ...(s.alerts && { alerts: alerts.filter((a) => !isFalse(a)) }), ...(Object.keys(noValue).length ? { noValue } : {}) };
@@ -185,8 +189,16 @@ function adMatters(s: Ads, week: DateRange): { before: DigestMatter[]; after: Di
   const before: DigestMatter[] = [];
   const after: DigestMatter[] = [];
 
-  // A campaign that stopped, sold and stopped again in one week has two alerts: said once, its newest.
-  const idle = of("NO_PURCHASES").filter((f, i, all) => !f.campaign || all.findIndex((x) => x.campaign === f.campaign && x.platform === f.platform) === i);
+  // A campaign that stopped, sold and stopped again in one week has two alerts: said once, its newest. In overlapping
+  // days they are two campaigns with one name.
+  const overlap = (a: DigestAlertFacts, b: DigestAlertFacts) => Math.abs(date(a.day!).getTime() - date(b.day!).getTime()) < a.days! * 86_400_000;
+  const campaigns: DigestAlertFacts[][] = [];
+  for (const f of of("NO_PURCHASES")) {
+    const same = f.campaign && campaigns.find((c) => c[0].campaign === f.campaign && c[0].platform === f.platform && !c.some((x) => overlap(x, f)));
+    if (same) same.push(f);
+    else campaigns.push([f]);
+  }
+  const idle = campaigns.map((c) => c[0]);
   if (idle.length) {
     const lines = idle.flatMap((f) => (f.campaign && f.amount ? [`${oneLine(f.campaign)}: ${amount(f, f.amount)} in ${f.days} days`] : []));
     before.push(matter(`${count(idle.length, "ad campaign")} spent without a purchase`, lines.length ? firstOf(lines, idle.length, 3, " · ") : LOOK, idle[0].platform));
@@ -210,7 +222,7 @@ function adMatters(s: Ads, week: DateRange): { before: DigestMatter[]; after: Di
 
   const drops = of("ROAS_DOWN");
   if (drops.length) {
-    const lines = drops.flatMap((f) => (f.day ? [`${NAME[f.platform]}: ${f.amount} back for every 1 spent on ${weekday(f.day)}, ${f.baseline} the week before`] : []));
+    const lines = drops.flatMap((f) => (f.day ? [`${NAME[f.platform]}: ${Number(f.amount) ? f.amount : "less than 0.01"} back for every 1 spent on ${weekday(f.day)}, ${f.baseline} the week before`] : []));
     after.push(matter("Return on ads fell", lines.length ? firstOf(lines, drops.length, 3, " · ") : LOOK, drops[0].platform));
   }
   const fast = of("OVER_PACE");
@@ -222,21 +234,32 @@ function adMatters(s: Ads, week: DateRange): { before: DigestMatter[]; after: Di
   return { before, after };
 }
 
-function pagesMatter(d: { count: number; pages: string[] }): DigestMatter {
+function pagesMatters(d: DigestDeclines): DigestMatter[] {
   const link = { label: "See pages", href: "/performance?tab=search" };
-  // No path at all: the alert is the whole site's (then there are no page alerts).
-  if (!d.pages.length) return { urgent: false, title: "The whole website is losing search traffic", detail: "Clicks from Google fell across the site, not on single pages.", link };
-  return { urgent: false, title: d.count === 1 ? "1 page is losing search traffic" : `${n(d.count)} pages are losing search traffic`, detail: firstOf(d.pages, d.count, 2, ", "), link };
+  // Without `site` (before 2026-12-29) `count` is alerts, up to two a page and the site's own: only the paths are sure.
+  // They hold at most 3 pages, and none when the alert was the whole site's.
+  const old = d.site === undefined;
+  const count = old ? d.pages.length : d.count;
+  const atLeast = old && count === 3 && d.count > 3;
+  return [
+    ...(d.site || (old && !count) ? [{ urgent: false, title: "The whole website is losing search traffic", detail: "Clicks from Google fell across the whole site.", link }] : []),
+    ...(count ? [{
+      urgent: false,
+      title: count === 1 ? "1 page is losing search traffic" : `${atLeast ? "At least " : ""}${n(count)} pages are losing search traffic`,
+      detail: firstOf(d.pages, count, atLeast ? 3 : 2, ", "),
+      link,
+    }] : []),
+  ];
 }
 
 const ratesText = (what: string, rates: DigestRate[]) => {
   const text = rates.map((r) => Number(r.perEur).toLocaleString("en-GB", { style: "currency", currency: r.currency, minimumFractionDigits: 0, maximumFractionDigits: 6 }));
-  return `${what} converted at ${text.join(" and ")} per euro${rates.length > 1 ? ", each day at its own rate" : ""}.`;
+  return `${what} converted at ${text.join(" and ")} per euro${new Set(rates.map((r) => r.currency)).size < rates.length ? ", each day at its own rate" : ""}.`;
 };
 /** The currencies left as they are; why only where the server looked for a rate (`rates`), which an older one didn't. */
 const keptText = (what: string, currencies: string[], looked: boolean) => {
   const kept = [...new Set(currencies)].filter((c) => c !== "EUR");
-  return kept.length ? `${what} in ${kept.join(" and ")} ${looked ? "stays in it: there is no euro rate for all of these days" : "is not converted to euros"}.` : "";
+  return kept.length ? `${what} in ${kept.join(" and ")} ${looked ? "stays in it: no single euro rate covers all of these days" : "is not converted to euros"}.` : "";
 };
 
 function notesOf(sections: DigestSection[], year: number): string[] {
@@ -270,7 +293,7 @@ function notesOf(sections: DigestSection[], year: number): string[] {
         if (through && rowsOf(s, p)) out.push(`${NAME[p]} ad figures stop at ${dayText(through)}${s.was?.[p] && s.previousDays?.[p] ? `, so they are compared with ${daysBefore(s.previousDays[p])}` : ""}.`);
       }
       if (s.rates?.length) out.push(ratesText("Ad spend is", s.rates));
-      const rows = platformsOf(s).flatMap((p) => [...(rowsOf(s, p) ?? []), ...(s.was?.[p] ?? [])]);
+      const rows = platformsOf(s).flatMap((p) => rowsOf(s, p) ?? []);
       out.push(keptText("Ad spend", [...rows.map((r) => r.currency), ...(s.alerts ?? []).flatMap((a) => (a.facts ?? alertFacts(a)).currency ?? [])], !!s.rates));
     }
   }
@@ -279,7 +302,8 @@ function notesOf(sections: DigestSection[], year: number): string[] {
 
 /** `year`: the reader's current one. `older`: not the newest digest, so its week isn't "last week". */
 export function digestCard(b: DigestBrand, { year, older = false }: { year: number; older?: boolean }): DigestCard {
-  const sections = b.sections.map((s) => (s.kind === "ads" ? withoutFalseRoas(s) : s));
+  // `rates`: the read (euros.ts) already did it, with the stored days this no longer has.
+  const sections = b.sections.map((s) => (s.kind === "ads" && !s.rates ? withoutFalseRoas(s) : s));
   const get = <K extends DigestSection["kind"]>(kind: K) => sections.find((s) => s.kind === kind) as Extract<DigestSection, { kind: K }> | undefined;
   const [content, tasks, seo, sales, ads] = [get("content"), get("tasks"), get("seo"), get("sales"), get("ads")];
 
@@ -320,7 +344,7 @@ export function digestCard(b: DigestBrand, { year, older = false }: { year: numb
     }] : []),
     ...(tasks?.overdue ? [taskMatter(tasks)] : []),
     ...ad.before,
-    ...(seo?.declines?.count ? [pagesMatter(seo.declines)] : []),
+    ...(seo?.declines ? pagesMatters(seo.declines) : []),
     ...ad.after,
   ];
   return { brandId: b.brandId, brandName: oneLine(b.brandName), dates: digestDates(b.week, year), figures, matters, notes: notesOf(sections, year), summary: join(summary) || "Open to see the week" };
