@@ -1,7 +1,6 @@
 "use client";
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
 import { Loader2, Package, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,23 +9,24 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageSection } from "@/components/ui/page-section";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { PAGE_SIZES, productsApi, stockLabel, thumbUrl, type CatalogSync, type FullProduct, type PageQuery, type Product, type ProductPage } from "@/components/products/api";
+import { productsApi, stockLabel, thumbUrl, type CatalogSync, type FullProduct, type PageQuery, type Product } from "@/components/products/api";
 import { FixProblem } from "@/components/data/fix-problem";
 import { CampaignsSection } from "@/components/products/campaigns";
 import { CATALOGUE, CatalogueHead, CatalogueRows, CatalogueSkeleton, SyncBars } from "@/components/products/products-skeletons";
 import { ImportDialog } from "@/components/products/import-dialog";
+import { ProductCell, ProductTable } from "@/components/products/product-table";
+import { useProductTable } from "@/components/products/use-product-table";
 import { guardedNavigate, useUnsavedGuard } from "@/components/context/unsaved";
 import { ApiError, errorMessage } from "@/components/settings/api";
 import { ConfirmDialog, LoadError, selectClass, useLoad } from "@/components/settings/shared";
 import { useBrandTimes } from "@/components/shell/brand-zone";
-import { Pagination } from "@/components/ui/pagination";
-import { LoadingArea, useReveal } from "@/components/ui/skeleton";
+import { useReveal } from "@/components/ui/skeleton";
 import { brandApi } from "@/lib/data-api";
 import { knownProblem } from "@/lib/known-problem";
 import { pollDelay } from "@/lib/sync-poll";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { personOwned, safeHttpUrl, SYNC_PROVIDER } from "@/shared";
+import { personOwned, SYNC_PROVIDER } from "@/shared";
 
 const SOURCE_LINE = {
   SHOPIFY: "From your Shopify store",
@@ -77,19 +77,6 @@ export function price(p: Pick<Product, "price" | "currency">) {
 type Props = { workspaceId: string; brandId: string; canEdit: boolean; canVouch: boolean; canManageCommercial: boolean; canManage: boolean };
 const count = (n: number) => n.toLocaleString();
 
-/**
- * The table's place, read from the URL so refresh, Back/Forward and a shared link keep it. Anything unexpected falls
- * back to the default (page 1, 50 rows, no search, all stock) rather than an error.
- */
-function readQuery(sp: URLSearchParams): PageQuery {
-  return {
-    page: Math.min(100_000, Math.max(1, Math.floor(Number(sp.get("page"))) || 1)),
-    limit: PAGE_SIZES.find((n) => n === Number(sp.get("limit"))) ?? 50,
-    q: (sp.get("q") ?? "").trim().slice(0, 200),
-    stock: (["in", "out"] as const).find((v) => v === sp.get("stock")) ?? "",
-  };
-}
-
 export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canManageCommercial, canManage }: Props) {
   const { fmt } = useBrandTimes(brandApi(workspaceId, brandId));
   const fetcher = useCallback(() => productsApi.status(workspaceId, brandId), [workspaceId, brandId]);
@@ -104,90 +91,14 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
   const [error, setError] = useState<string | null>(null);
 
   // The table pages on the server (?page=); the status above has the count of the whole catalogue.
-  const pathname = usePathname();
-  const { page, limit, q, stock } = readQuery(useSearchParams());
-  const key = `${page}|${limit}|${q}|${stock}`;
-  const [table, setTable] = useState<{ key: string; data: ProductPage } | null>(null);
-  const [tableError, setTableError] = useState<{ key: string; message: string } | null>(null);
-  const [tableNonce, setTableNonce] = useState(0);
-  const [search, setSearch] = useState(q);
+  const table = useProductTable(`${workspaceId}|${brandId}`, useCallback((at: PageQuery) => productsApi.page(workspaceId, brandId, at), [workspaceId, brandId]));
+  const { shown } = table;
 
-  /** Moves the table: page, size and filter changes push (Back undoes them); typing replaces. Defaults leave the URL. */
-  const go = useCallback(
-    (next: Partial<PageQuery>, how: "push" | "replace" = "push") => {
-      const sp = new URLSearchParams(window.location.search);
-      const to = { ...readQuery(sp), ...next };
-      const set = (name: string, value: string, fallback: string) => (value === fallback ? sp.delete(name) : sp.set(name, value));
-      set("page", String(to.page), "1");
-      set("limit", String(to.limit), "50");
-      set("q", to.q.trim(), "");
-      set("stock", to.stock, "");
-      // Native history, not router.push: Next syncs useSearchParams from it without re-rendering the page on the
-      // server, which cost ~3 s a click (the page reloads the shell). The board fetches its own data.
-      window.history[how === "push" ? "pushState" : "replaceState"](null, "", sp.size ? `${pathname}?${sp}` : pathname);
-    },
-    [pathname],
-  );
-
-  // Pages already asked for, by query: turning back is instant, and a click on a page being prefetched reuses that
-  // request. Cleared whenever the catalogue changes (reloadAll). ponytail: unbounded, fine for the few dozen pages a
-  // session visits; cap it if catalogues reach thousands of pages.
-  const pages = useRef(new Map<string, Promise<ProductPage>>());
-  const fetchPage = useCallback(
-    (at: PageQuery) => {
-      const k = `${workspaceId}|${brandId}|${at.page}|${at.limit}|${at.q}|${at.stock}`;
-      let p = pages.current.get(k);
-      if (!p) {
-        p = productsApi.page(workspaceId, brandId, at);
-        pages.current.set(k, p);
-        p.catch(() => pages.current.delete(k)); // a failed page is asked again, not remembered
-      }
-      return p;
-    },
-    [workspaceId, brandId],
-  );
-
-  // A newer page, size or filter cancels the reply still on its way, so a slow page can't land over a newer one.
-  useEffect(() => {
-    let cancelled = false;
-    fetchPage({ page, limit, q, stock }).then(
-      (data) => {
-        if (cancelled) return;
-        setTable({ key, data });
-        setTableError(null);
-        // Past the end (a shared link, or the last row on the last page deleted): show the last page there is.
-        if (data.pagination.page !== page) return go({ page: data.pagination.page }, "replace");
-        // The pages either side load in the background, so Next and Previous show at once.
-        for (const n of [page + 1, page - 1])
-          if (n >= 1 && n <= data.pagination.totalPages) fetchPage({ page: n, limit, q, stock }).catch(() => {});
-      },
-      (err: unknown) => !cancelled && setTableError({ key, message: errorMessage(err, "Couldn't load this page. Try again.") }),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [fetchPage, page, limit, q, stock, key, tableNonce, go]);
-
-  // Typing settles for 300 ms before the search goes to the URL, back to page 1.
-  useEffect(() => {
-    if (search.trim() === q) return;
-    const t = setTimeout(() => go({ q: search, page: 1 }, "replace"), 300);
-    return () => clearTimeout(t);
-  }, [search, q, go]);
-  // Back/Forward changed the search: show it in the box.
-  useEffect(() => {
-    setSearch((s) => (s.trim() === q ? s : q));
-  }, [q]);
-
+  const { reload: reloadTable } = table;
   const reloadAll = useCallback(() => {
-    pages.current.clear();
     reload();
-    setTableNonce((n) => n + 1);
-  }, [reload]);
-  const turn = (to: number) => {
-    go({ page: to });
-    document.getElementById("catalogue")?.scrollIntoView({ block: "start" });
-  };
+    reloadTable();
+  }, [reload, reloadTable]);
 
   const data = state.kind === "ready" ? state.data : null;
   // The later of the two: a sync that just ended shows before the status has been read again.
@@ -256,19 +167,17 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
     [workspaceId, brandId],
   );
 
-  const shown = table?.key === key ? table.data : null;
   // The catalogue's size: the status says it, else (an older server) the table's page while nothing filters it.
-  const inTable = q || stock ? undefined : shown?.pagination.total;
+  const inTable = table.filtered ? undefined : shown?.pagination.total;
   const all = data?.total ?? inTable;
   // An empty page kept from before the first products came says nothing once reading it again failed.
-  const empty = all === 0 || (inTable === 0 && tableError?.key !== key);
+  const empty = all === 0 || (inTable === 0 && !table.failed);
   // Campaigns pick products, so they show only once there are some.
-  const campaignsShow = state.kind === "loading" || (data && all === undefined && !table && !tableError) ? "loading" : data && !empty ? "shown" : "hidden";
+  const campaignsShow = state.kind === "loading" || (data && all === undefined && !table.data && !table.failed) ? "loading" : data && !empty ? "shown" : "hidden";
   // Empty and error states are boxes of their own, so only the skeleton and the table go in the card.
   const inCard = state.kind === "loading" || (state.kind === "ready" && !empty);
   // The status and the table's page are two reads: each shows in its own place as it comes.
   const revealTools = useReveal(!data);
-  const revealRows = useReveal(!table);
   let body: React.ReactNode;
   if (state.kind === "loading") body = <CatalogueSkeleton canEdit={canEdit} />;
   else if (state.kind === "forbidden")
@@ -282,85 +191,18 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
         description="Products come from your Shopify store when it's connected (Connections), else from your website's public product feed, which Shopify stores publish. Each sync runs daily. You can also add products by hand."
       />
     );
-  else {
-    const failed = tableError?.key === key ? tableError.message : null;
-    // While the next page loads, the last one stays in place, dimmed, so the table doesn't jump.
-    const rows = shown ?? table?.data ?? null;
-    const paging = rows?.pagination ?? null;
+  else
     body = (
-      <div className="flex flex-col gap-3">
-      <div className={cn("flex flex-wrap items-center justify-between gap-3", revealTools)}>
-        <Input
-          type="search"
-          aria-label="Search products"
-          placeholder="Search by name or SKU"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full sm:max-w-xs"
-        />
-        <select
-          aria-label="Filter by stock"
-          value={stock}
-          onChange={(e) => go({ stock: e.target.value as PageQuery["stock"], page: 1 })}
-          className={cn(selectClass, "w-full sm:w-auto")}
-        >
-          <option value="">All stock</option>
-          <option value="in">In stock</option>
-          <option value="out">Out of stock or unknown</option>
-        </select>
-        <p className="ml-auto text-sm text-muted-foreground" aria-live="polite">
-          {(q || stock) && shown ? `${count(shown.pagination.total)}${all === undefined ? "" : ` of ${count(all)}`} products` : all === undefined ? null : `${count(all)} products`}
-        </p>
-      </div>
-      {failed ? (
-        <LoadError message={failed} onRetry={() => setTableNonce((n) => n + 1)} />
-      ) : !rows ? (
-        <LoadingArea label="Loading products"><CatalogueRows canEdit={canEdit} /></LoadingArea>
-      ) : rows.products.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 py-10 text-center">
-          <p className="text-sm text-muted-foreground">No products match this search and filter.</p>
-          <Button variant="outline" size="sm" onClick={() => (setSearch(""), go({ q: "", stock: "", page: 1 }))}>
-            Clear search and filter
-          </Button>
-        </div>
-      ) : (
-      /* The page scrolls, not this box (a second scrollbar otherwise): from lg up the column heads stick to the top
-          edge of <main>, the negative top cancelling its padding. Below lg the table can be wider than its box (636 px at its narrowest), so
-          it scrolls sideways there; overflow-x auto makes this box the heads' scroller, so they don't stick below lg. */
-      <div aria-busy={!shown} className={cn("-mx-5 overflow-x-auto lg:overflow-x-clip", revealRows)}>
-        <table className="w-full text-left text-sm">
-          <CatalogueHead canEdit={canEdit} busy={!shown} />
-          {/* The old rows fade and stop taking clicks until the new page lands (an Edit there would open a stale row). */}
-          <tbody
-            className={cn(
-              "divide-y divide-border transition-opacity motion-reduce:transition-none",
-              !shown && "pointer-events-none opacity-40",
-            )}
-          >
-            {rows.products.map((p) => (
-              <ProductRow key={p.id} p={p} canEdit={canEdit} load={loadFull} onLoaded={setEditing} onRemove={setRemoving} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-      )}
-      {paging && rows?.products.length ? (
-        <Pagination
-          label="Product pages"
-          page={paging.page}
-          loading={shown ? null : page}
-          totalPages={paging.totalPages}
-          total={paging.total}
-          pageSize={shown ? paging.limit : limit}
-          shown={rows.products.length}
-          onPage={turn}
-          sizes={PAGE_SIZES}
-          onSize={(n) => go({ limit: n, page: 1 })}
-        />
-      ) : null}
-      </div>
+      <ProductTable
+        table={table}
+        all={all}
+        searchHint="Search by name or SKU"
+        toolsClass={revealTools}
+        head={(busy) => <CatalogueHead canEdit={canEdit} busy={busy} />}
+        loading={<CatalogueRows canEdit={canEdit} />}
+        row={(p) => <ProductRow key={p.id} p={p} canEdit={canEdit} load={loadFull} onLoaded={setEditing} onRemove={setRemoving} />}
+      />
     );
-  }
 
   return (
     <div ref={board} tabIndex={-1} className="flex w-full flex-col gap-5 focus:outline-none">
@@ -428,7 +270,7 @@ export function ProductsBoard({ workspaceId, brandId, canEdit, canVouch, canMana
         </p>
       ) : null}
       <p aria-live="polite" className="text-sm text-destructive empty:hidden">{error}</p>
-      <CampaignsSection workspaceId={workspaceId} brandId={brandId} show={campaignsShow} version={tableNonce} canManage={canManageCommercial} />
+      <CampaignsSection workspaceId={workspaceId} brandId={brandId} show={campaignsShow} version={table.version} canManage={canManageCommercial} />
       {inCard ? (
         <PageSection {...CATALOGUE}>
           {body}
@@ -517,30 +359,22 @@ const ProductRow = memo(function ProductRow({
   return (
     <tr>
       <td className="px-3 py-2 sm:px-5">
-        <div className="flex items-center gap-3">
-          {p.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- store images come from any host; next/image needs each one allowed
-            <img src={thumbUrl(p.imageUrl, 64)} alt="" loading="lazy" className="size-8 shrink-0 rounded-md bg-muted object-cover" />
-          ) : (
-            <span className="size-8 shrink-0 rounded-md bg-muted" aria-hidden="true" />
-          )}
-          <div className="min-w-0">
-            {safeHttpUrl(p.url) ? (
-              <a href={safeHttpUrl(p.url)!.href} target="_blank" rel="noopener noreferrer" className="line-clamp-2 font-medium text-foreground hover:underline">
-                {p.title}
-              </a>
+        <ProductCell
+          title={p.title}
+          url={p.url}
+          picture={
+            p.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- store images come from any host; next/image needs each one allowed
+              <img src={thumbUrl(p.imageUrl, 64)} alt="" loading="lazy" className="size-8 shrink-0 rounded-md bg-muted object-cover" />
             ) : (
-              <p className="line-clamp-2 font-medium text-foreground">{p.title}</p>
-            )}
-            {/* The facts a person added; nothing when there are none, rather than a filler line on every row. */}
-            {OWNED_LINE[p.source] || p.materials || p.dimensions ? (
-              <p className="truncate text-xs text-muted-foreground">
-                {[OWNED_LINE[p.source], p.materials, p.dimensions].filter(Boolean).join(", ")}
-              </p>
-            ) : null}
-            {loadError ? <p className="text-xs text-destructive">{loadError}</p> : null}
-          </div>
-        </div>
+              <span className="size-8 shrink-0 rounded-md bg-muted" aria-hidden="true" />
+            )
+          }
+          // The facts a person added; nothing when there are none, rather than a filler line on every row.
+          facts={[OWNED_LINE[p.source], p.materials, p.dimensions]}
+        >
+          {loadError ? <p className="text-xs text-destructive">{loadError}</p> : null}
+        </ProductCell>
       </td>
       <td className="hidden px-3 py-2 sm:px-5 whitespace-nowrap text-muted-foreground md:table-cell">{p.sku ?? "—"}</td>
       <td className="px-3 py-2 sm:px-5 text-right whitespace-nowrap tabular-nums">{price(p)}</td>

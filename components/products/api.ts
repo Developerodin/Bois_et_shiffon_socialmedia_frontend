@@ -1,5 +1,5 @@
 // Client-side contract for the products API (app/api/v1/.../brands/[brandId]/products). Keep in sync with the routes.
-import { request } from "@/components/settings/api";
+import { ApiError, request } from "@/components/settings/api";
 import type { CatalogSync, ImportField, ImportPreviewDto, ImportResultDto } from "@/shared";
 /** Shared with the server (the chat says the same thing). */
 export { stockLabel } from "@/shared";
@@ -38,9 +38,33 @@ export type CatalogStatus = { total?: number; source: "WEBSITE" | "SHOPIFY" | "S
 export type Catalogue = CatalogStatus & { products: Product[] };
 /** The page sizes the server accepts (PRODUCT_PAGE_SIZES). */
 export const PAGE_SIZES = [20, 50, 100] as const;
-export type PageQuery = { page: number; limit: number; q: string; stock: "" | "in" | "out" };
+export type PageQuery = { page: number; limit: number; q: string; stock: "" | "in" | "out"; category?: string };
+/**
+ * One page of a list of products, the brand's or a competitor's. `categories`: what the category filter offers, whatever
+ * is filtered (an older server leaves it out).
+ */
+export type Paged<P> = { products: P[]; pagination: { page: number; limit: number; total: number; totalPages: number }; categories?: string[] };
 /** `pagination.page` is the page served, which the server clamps to the last one. */
-export type ProductPage = { products: Product[]; pagination: { page: number; limit: number; total: number; totalPages: number } };
+export type ProductPage = Paged<Product>;
+/** A product on a competitor's site, all its sizes and colours in one (GET …/competitors/:id/products). */
+export type CompetitorProduct = {
+  id: string;
+  url: string;
+  title: string;
+  category: string | null;
+  price: string | null;
+  oldPrice: string | null;
+  currency: string | null;
+  inStock: boolean | null;
+  imageUrl: string | null;
+  versions: number;
+  /** Every version is known to cost `price`. */
+  onePrice: boolean;
+  firstSeenAt: string;
+  lastReadAt: string;
+};
+/** `total`: all of the competitor's, whatever the table filters. */
+export type CompetitorProductPage = Paged<CompetitorProduct> & { total: number };
 
 const base = (w: string, b: string) => `/api/v1/workspaces/${encodeURIComponent(w)}/brands/${encodeURIComponent(b)}/products`;
 const one = (w: string, b: string, id: string) => `${base(w, b)}/${encodeURIComponent(id)}`;
@@ -53,11 +77,20 @@ export function importForm(file: File, mapping?: (ImportField | null)[]) {
   return body;
 }
 
+const pageParams = ({ page, limit, q, stock, category }: PageQuery) =>
+  new URLSearchParams({ page: String(page), limit: String(limit), ...(q ? { q } : {}), ...(stock ? { stock } : {}), ...(category ? { category } : {}) });
+/** One page of a competitor's products; `competitorBase`: …/competitors/:id. A server without the route (404) has none yet. */
+export const competitorProducts = (competitorBase: string, at: PageQuery) =>
+  request<CompetitorProductPage>(`${competitorBase}/products?${pageParams(at)}`).catch((e: unknown): CompetitorProductPage => {
+    if (e instanceof ApiError && e.status === 404) return { products: [], pagination: { page: 1, limit: at.limit, total: 0, totalPages: 1 }, total: 0 };
+    throw e;
+  });
+
 export const productsApi = {
   /** The whole list, for the campaign dialog's picker only. The table reads `page`. */
   list: (w: string, b: string) => request<Catalogue>(base(w, b)),
-  page: (w: string, b: string, { page, limit, q, stock }: PageQuery) =>
-    request<ProductPage>(`${base(w, b)}?${new URLSearchParams({ page: String(page), limit: String(limit), ...(q ? { q } : {}), ...(stock ? { stock } : {}) })}`),
+  /** A caller with a category filter (`category` given, "" for all) gets its choices too. */
+  page: (w: string, b: string, at: PageQuery) => request<ProductPage>(`${base(w, b)}?${pageParams(at)}${at.category === undefined ? "" : "&categories=1"}`),
   /** The sync status and the count, without the products: what the board opens with, and polls while a sync runs. */
   status: (w: string, b: string) => request<CatalogStatus>(`${base(w, b)}?status=1`),
   get: (w: string, b: string, id: string) => request<{ product: FullProduct }>(one(w, b, id)),

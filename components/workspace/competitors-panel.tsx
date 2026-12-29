@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Coins, ExternalLink, Loader2, MoreHorizontal, Plus, RotateCw, Search, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { Coins, ExternalLink, Loader2, Maximize2, MoreHorizontal, Package, Plus, RotateCw, Search, Trash2, X } from "lucide-react";
 import { ApiError, errorMessage, request } from "@/components/settings/api";
 import { useBrandTimes } from "@/components/shell/brand-zone";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useReveal } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { AuditSkeleton, COMPETITOR_ROW, CompetitorHead, CompetitorsSkeleton, SCORE_CELLS, SCORES } from "@/components/workspace/competitors-skeletons";
-import { LoadFailed } from "@/components/workspace/content-panels";
+import { LoadFailed } from "@/components/ui/load-failed";
 import { ScoreRing, scoreTone } from "@/components/workspace/score-ring";
 import { JOB_INTERVALS, useJob } from "@/components/workspace/use-job";
 import { auditAllSummary, lastFailureNote, PARTIAL_AUDIT_NOTE, planAuditAll, readApproach, rowStatus } from "@/lib/competitor-audit";
@@ -36,7 +37,7 @@ const STARTING_MS = 120_000;
  * after the person's own changes. Paused while the tab is hidden and read again when it shows (useJob). `starting()`
  * asks for the fast pace for STARTING_MS.
  */
-function useCompetitors(base: string) {
+export function useCompetitors(base: string) {
   const [starting, setStarting] = useState(false);
   const [running, setRunning] = useState(false);
   const { data, failed, reload } = useJob(`${base}/competitors`, {
@@ -54,7 +55,7 @@ function useCompetitors(base: string) {
 }
 
 /** Run a fresh audit: first click shows the price, second click spends. `compact` is the list row's icon form. */
-function FreshAudit({ base, c, credits, onDone, compact }: { base: string; c: Competitor; credits: CompetitorCredits; onDone: () => void; compact?: boolean }) {
+export function FreshAudit({ base, c, credits, onDone, compact }: { base: string; c: Competitor; credits: CompetitorCredits; onDone: () => void; compact?: boolean }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -474,7 +475,46 @@ function useFullAudit(base: string, competitorId: string, auditId: string | null
   };
 }
 
-export function CompetitorView({ base, canRun, id, onLoaded }: { base: string; canRun: boolean; id: string; onLoaded?: () => void }) {
+/** Their site and when it was last audited, the line under a competitor's name. */
+export function SiteLine({ domain, url, checked, times, children }: { domain: string; url: string; checked: string | null; times: ReturnType<typeof useBrandTimes>; children?: ReactNode }) {
+  const u = safeHttpUrl(url);
+  return (
+    <>
+      {u ? (
+        <a href={u.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-foreground">
+          {domain} <ExternalLink className="size-3" aria-hidden="true" />
+        </a>
+      ) : (
+        domain
+      )}
+      {checked && <> · last checked {times.fmt(checked, "date")}</>}
+      {children}
+    </>
+  );
+}
+
+export const StaleNote = () => <p className="mt-1 text-xs text-warning">Over 30 days old: run a fresh audit for current numbers.</p>;
+
+/** From a peek to the competitor's own page (/competitors/:id), on its overview or on its products. */
+function PageLinks({ id }: { id: string }) {
+  const page = `/competitors/${encodeURIComponent(id)}`;
+  return (
+    <>
+      <Button size="sm" variant="outline" asChild>
+        <Link href={page}><Maximize2 aria-hidden="true" /> Full view</Link>
+      </Button>
+      <Button size="sm" variant="outline" asChild>
+        <Link href={`${page}?view=catalogue`}><Package aria-hidden="true" /> Products</Link>
+      </Button>
+    </>
+  );
+}
+
+/**
+ * A competitor's audit: in a peek, with its name and the links to its own page; `full` on that page, whose header says
+ * the name and has the Fresh audit button.
+ */
+export function CompetitorView({ base, canRun, id, onLoaded, full = false }: { base: string; canRun: boolean; id: string; onLoaded?: () => void; full?: boolean }) {
   const { data, failed, reload } = useCompetitors(base);
   const times = useBrandTimes(base);
   const c = data?.competitors.find((x) => x.id === id);
@@ -491,42 +531,39 @@ export function CompetitorView({ base, canRun, id, onLoaded }: { base: string; c
   return (
     <div>
       {!data ? (
-        failed ? <LoadFailed what="competitors" onRetry={() => void reload()} className="p-6" /> : <AuditSkeleton canRun={canRun} />
+        failed ? <LoadFailed what="competitors" onRetry={() => void reload()} className="p-6" /> : <AuditSkeleton canRun={canRun} full={full} />
       ) : !c ? (
         <p className="p-6 text-sm text-muted-foreground">This competitor isn&rsquo;t tracked any more.</p>
       ) : !summary ? (
         <div className="flex flex-col items-start gap-3 p-6">
           <p className="text-sm text-muted-foreground">No audit for this competitor yet.</p>
           <LastFailure c={c} zones={times.zones} className="text-sm" />
-          {credits && <FreshAudit base={base} c={c} credits={credits} onDone={reload} />}
+          <div className="flex flex-wrap items-start gap-2">
+            {!full && <PageLinks id={c.id} />}
+            {credits && <FreshAudit base={base} c={c} credits={credits} onDone={reload} />}
+          </div>
         </div>
       ) : !a ? (
-        detail.failed ? <LoadFailed what="the audit" onRetry={detail.retry} className="p-6" /> : <AuditSkeleton canRun={canRun} />
+        detail.failed ? <LoadFailed what="the audit" onRetry={detail.retry} className="p-6" /> : <AuditSkeleton canRun={canRun} full={full} />
       ) : (
         <div className={cn("flex flex-col gap-6 px-6 py-6", reveal)}>
-          <div className="flex flex-wrap items-start justify-between gap-4">
+          {!full && <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="font-display text-2xl font-medium tracking-tight">{c.name}</h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                {(() => {
-                  const u = safeHttpUrl(a.url);
-                  return u ? (
-                    <a href={u.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-foreground">
-                      {c.domain} <ExternalLink className="size-3" aria-hidden="true" />
-                    </a>
-                  ) : (
-                    c.domain
-                  );
-                })()}{" "}
-                · last checked {times.fmt(a.createdAt, "date")}
-                {a.partial ? "" : ` · ${a.pagesRead} pages read`}
+                <SiteLine domain={c.domain} url={a.url} checked={a.createdAt} times={times}>
+                  {a.partial ? "" : ` · ${a.pagesRead} pages read`}
+                </SiteLine>
               </p>
-              {a.stale && <p className="mt-1 text-xs text-warning">Over 30 days old: run a fresh audit for current numbers.</p>}
+              {a.stale && <StaleNote />}
             </div>
-            {credits && <FreshAudit base={base} c={c} credits={credits} onDone={reload} />}
-          </div>
-          <LastFailure c={c} zones={times.zones} className="-mt-3 text-sm" />
-          {a.partial && <p className="-mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{PARTIAL_AUDIT_NOTE}</p>}
+            <div className="flex flex-wrap items-start gap-2">
+              <PageLinks id={c.id} />
+              {credits && <FreshAudit base={base} c={c} credits={credits} onDone={reload} />}
+            </div>
+          </div>}
+          <LastFailure c={c} zones={times.zones} className={cn("text-sm", !full && "-mt-3")} />
+          {a.partial && <p className={cn(!full && "-mt-3", "rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground")}>{PARTIAL_AUDIT_NOTE}</p>}
 
           <div className="flex flex-wrap gap-5 rounded-xl border border-border p-4">
             <ScoreRing value={a.scores.performance} label="Performance" />

@@ -241,6 +241,7 @@ describe("activeIdFor", () => {
 
   it("selects Drift on the Competitors page, and no longer on the Overview's old ?panel=competitors", () => {
     expect(at("/competitors", new Set())).toBe("drift");
+    expect(at("/competitors/c1?view=catalogue", new Set())).toBe("drift");
     expect(at("/?panel=competitors", new Set())).toBe("overview");
   });
 

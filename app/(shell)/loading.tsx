@@ -17,6 +17,7 @@ import { AnalyticsLoading } from "@/components/social/analytics/analytics-skelet
 import { SocialLoading } from "@/components/social/social-skeletons";
 import { ProjectsLoading, TasksLoading } from "@/components/tasks/tasks-skeletons";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { CompetitorPageLoading } from "@/components/workspace/competitor-page-loading";
 import { CompetitorsLoading } from "@/components/workspace/competitors-skeletons";
 import { OverviewSkeleton } from "@/components/workspace/overview-skeletons";
 
@@ -38,6 +39,7 @@ export default function Loading() {
   if (pathname === "/crm" || pathname.startsWith("/crm/")) return <CrmLoading />;
   if (pathname === "/products") return <ProductsLoading />;
   if (pathname === "/competitors") return <CompetitorsLoading />;
+  if (pathname.startsWith("/competitors/")) return <CompetitorPageLoading />;
   if (pathname === "/blog") return <BlogLoading />;
   if (pathname === "/calendar" || pathname.startsWith("/calendar/")) return <CalendarLoading />;
   if (pathname === "/tasks") return <TasksLoading />;

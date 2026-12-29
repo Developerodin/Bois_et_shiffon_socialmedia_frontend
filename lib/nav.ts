@@ -162,7 +162,7 @@ export function activeIdFor(pathname: string, search: { get(name: string): strin
   if (pathname === "/settings" && search.get("tab") === "members" && live.has("hum")) return "hum";
   if (pathname === "/tasks" || pathname === "/projects" || pathname.startsWith("/projects/")) return "beat";
   if (pathname === "/crm" || pathname.startsWith("/crm/")) return "spark";
-  if (pathname === "/competitors") return "drift";
+  if (pathname === "/competitors" || pathname.startsWith("/competitors/")) return "drift";
   if (pathname === "/calendar" || pathname === "/social") return "wave";
   return navFor(pathname).activeId;
 }
