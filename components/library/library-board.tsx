@@ -8,12 +8,12 @@ import { PageHeader } from "@/components/ui/page-header";
 import { focusSectionHeading, PageSection } from "@/components/ui/page-section";
 import { useReveal } from "@/components/ui/skeleton";
 import { errorMessage } from "@/components/settings/api";
-import { ConfirmDialog, LoadError } from "@/components/settings/shared";
+import { LoadError } from "@/components/settings/shared";
 import { navFor } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { libraryPhotos, siteLabel, type LibraryPhoto } from "@/shared";
-import { initialSource, libraryApi, photoCount, pickUploads } from "./api";
-import { PhotoGrid, SourceSwitch, type Source } from "./photo-grid";
+import { initialSource, libraryApi, photoCount, pickUploads, shownTitle, uploadedStatus } from "./api";
+import { RemovableGrid, SourceSwitch, UploadsKept, type Source } from "./photo-grid";
 import { BrandLook } from "./brand-look";
 import { LIBRARY_COLUMNS, LibraryLoading } from "./library-skeleton";
 import { PhotoFileInput, StatusLines } from "./upload-parts";
@@ -62,22 +62,24 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
     setPicked("uploads");
     setUploading(true);
     let added = 0;
+    let reused = 0;
     try {
       for (const [i, file] of files.entries()) {
         setStatus(`Uploading ${i + 1} of ${files.length}…`);
-        await libraryApi.upload(workspaceId, brandId, file, (p) => {
+        const up = await libraryApi.upload(workspaceId, brandId, file, (p) => {
           setPercent(p < 100 ? p : null);
           if (p >= 100) setStatus("Processing…");
         });
-        added += 1;
+        if (up.reused) reused += 1;
+        else added += 1;
       }
     } catch (err) {
-      // The first refusal (library full, too large) stops the rest: they would be refused the same way.
+      // The first refusal (too many this hour, too large) stops the rest: they would be refused the same way.
       setError((prev) => [prev, errorMessage(err)].filter(Boolean).join(" "));
     } finally {
       setPercent(null);
       await reload();
-      setStatus(added > 0 ? `Added ${photoCount(added)}.` : "");
+      setStatus(uploadedStatus((n) => `Added ${photoCount(n)}.`, added, reused));
       input.value = "";
       setUploading(false);
     }
@@ -90,7 +92,7 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
     setBusyKey(p.key);
     try {
       set(await libraryApi.edit(workspaceId, brandId, { removeUpload: p.key }));
-      setStatus(`Removed ${p.title}.`);
+      setStatus(`Removed ${shownTitle(p)}.`);
       return true;
     } catch (err) {
       setError(errorMessage(err));
@@ -143,7 +145,10 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
             ) : null}
             <SourceSwitch name="library-source" value={source} counts={{ website: lib.website.length, uploads: lib.uploads.length }} onChange={setPicked} />
             <StatusLines status={status} percent={percent} error={error} />
+            {source === "uploads" ? <UploadsKept /> : null}
             <RemovableGrid
+              mode="browse"
+              byDay={source === "uploads"}
               photos={shown}
               label={source === "website" ? "Website photos" : "Uploads"}
               empty={EMPTY[source]}
@@ -157,35 +162,5 @@ export function LibraryBoard({ workspaceId, brandId, canEdit, canUpload }: Props
         <BrandLook workspaceId={workspaceId} brandId={brandId} view={view} canEdit={canEdit} set={set} />
       </div>
     </div>
-  );
-}
-
-/** Asks before a photo is deleted. The "confirming" state lives here, so opening the dialog re-renders this wrapper but not the memoized grid. */
-function RemovableGrid({ onRemove, afterRemove, ...grid }: { photos: LibraryPhoto[]; label: string; empty: { title: string; body: string }; onRemove?: (p: LibraryPhoto) => Promise<boolean>; afterRemove: () => void; busyKey: string | null }) {
-  const [confirming, setConfirming] = useState<LibraryPhoto | null>(null);
-  const lastTitle = useRef<string | null>(null);
-  const deleted = useRef(false);
-  return (
-    <>
-      <PhotoGrid mode="browse" {...grid} onRemove={onRemove ? (p) => { lastTitle.current = p.title; deleted.current = false; setConfirming(p); } : undefined} />
-      <ConfirmDialog
-        open={confirming !== null}
-        onOpenChange={(open) => {
-          if (!open) setConfirming(null);
-        }}
-        title="Delete this photo from the library?"
-        description={confirming ? `${confirming.title} is removed from your uploads. This can't be undone.` : ""}
-        confirmLabel="Delete photo"
-        onConfirm={async () => {
-          if (confirming && onRemove) deleted.current = await onRemove(confirming);
-        }}
-        // The dialog has no trigger element, so focus would fall to <body>: place it ourselves.
-        onCloseAutoFocus={(e) => {
-          e.preventDefault();
-          if (deleted.current) afterRemove();
-          else [...document.querySelectorAll<HTMLButtonElement>("button[aria-label^='Remove ']")].find((b) => b.getAttribute("aria-label") === `Remove ${lastTitle.current}`)?.focus();
-        }}
-      />
-    </>
   );
 }

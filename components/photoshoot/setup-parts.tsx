@@ -6,6 +6,7 @@ import { ImageIcon } from "lucide-react";
 import { SHOOT_TIER_IDS, type ShootTier } from "@/shared";
 import { Button } from "@/components/ui/button";
 import { ChoiceCards } from "@/components/ui/choice-cards";
+import { shownTitle } from "@/components/library/api";
 import { useShootPrices } from "@/components/shell/use-plan-credits";
 import { creditsText } from "@/lib/plan-credits";
 import { LABELS } from "./labels";
@@ -67,7 +68,7 @@ export function SourceRow({ workspaceId, brandId, canUpload, label, required = f
           selectedKey={value.sourceKey}
           canUpload={canUpload}
           title="Choose source asset"
-          onUse={(p) => onChange({ sourceKey: p.key, sourceTitle: p.title, sourceUrl: p.smallUrl ?? p.url })}
+          onUse={(p) => onChange({ sourceKey: p.key, sourceTitle: shownTitle(p), sourceUrl: p.smallUrl ?? p.url })}
         >
           {note}
         </LibraryPicker>

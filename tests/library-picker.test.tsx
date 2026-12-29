@@ -174,7 +174,7 @@ describe("one picture", () => {
     await screen.findByText("Added 1 photo.");
     fireEvent.click(screen.getByRole("button", { name: "Use photo" }));
     expect(uploads).toEqual(["a.png"]);
-    expect(use).toHaveBeenCalledWith({ key: "up-a.png", url: "https://s/up-a.png", title: "Photo", kind: null });
+    expect(use).toHaveBeenCalledWith({ key: "up-a.png", url: "https://s/up-a.png", title: "Photo", name: "a", kind: null, addedAt: expect.any(String) });
   });
 });
 
