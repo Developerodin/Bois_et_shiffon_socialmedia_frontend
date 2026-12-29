@@ -511,8 +511,7 @@ function PageLinks({ id }: { id: string }) {
 }
 
 /**
- * A competitor's audit: in a peek, with its name and the links to its own page; `full` on that page, whose header says
- * the name and has the Fresh audit button.
+ * A competitor's audit: in a peek, with its name and the links to its own page; `full` on that page, without them.
  */
 export function CompetitorView({ base, canRun, id, onLoaded, full = false }: { base: string; canRun: boolean; id: string; onLoaded?: () => void; full?: boolean }) {
   const { data, failed, reload } = useCompetitors(base);
@@ -536,7 +535,7 @@ export function CompetitorView({ base, canRun, id, onLoaded, full = false }: { b
         <p className="p-6 text-sm text-muted-foreground">This competitor isn&rsquo;t tracked any more.</p>
       ) : !summary ? (
         <div className="flex flex-col items-start gap-3 p-6">
-          <p className="text-sm text-muted-foreground">No audit for this competitor yet.</p>
+          <p className="text-sm text-muted-foreground">No audit for {full ? c.name : "this competitor"} yet.</p>
           <LastFailure c={c} zones={times.zones} className="text-sm" />
           <div className="flex flex-wrap items-start gap-2">
             {!full && <PageLinks id={c.id} />}
@@ -547,10 +546,10 @@ export function CompetitorView({ base, canRun, id, onLoaded, full = false }: { b
         detail.failed ? <LoadFailed what="the audit" onRetry={detail.retry} className="p-6" /> : <AuditSkeleton canRun={canRun} full={full} />
       ) : (
         <div className={cn("flex flex-col gap-6 px-6 py-6", reveal)}>
-          {!full && <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className={cn("flex flex-wrap justify-between gap-4", full ? "items-center" : "items-start")}>
             <div>
-              <h1 className="font-display text-2xl font-medium tracking-tight">{c.name}</h1>
-              <p className="mt-1 text-sm text-muted-foreground">
+              {!full && <h1 className="font-display text-2xl font-medium tracking-tight">{c.name}</h1>}
+              <p className={cn("text-sm text-muted-foreground", !full && "mt-1")}>
                 <SiteLine domain={c.domain} url={a.url} checked={a.createdAt} times={times}>
                   {a.partial ? "" : ` · ${a.pagesRead} pages read`}
                 </SiteLine>
@@ -558,12 +557,12 @@ export function CompetitorView({ base, canRun, id, onLoaded, full = false }: { b
               {a.stale && <StaleNote />}
             </div>
             <div className="flex flex-wrap items-start gap-2">
-              <PageLinks id={c.id} />
+              {!full && <PageLinks id={c.id} />}
               {credits && <FreshAudit base={base} c={c} credits={credits} onDone={reload} />}
             </div>
-          </div>}
-          <LastFailure c={c} zones={times.zones} className={cn("text-sm", !full && "-mt-3")} />
-          {a.partial && <p className={cn(!full && "-mt-3", "rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground")}>{PARTIAL_AUDIT_NOTE}</p>}
+          </div>
+          <LastFailure c={c} zones={times.zones} className="-mt-3 text-sm" />
+          {a.partial && <p className="-mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{PARTIAL_AUDIT_NOTE}</p>}
 
           <div className="flex flex-wrap gap-5 rounded-xl border border-border p-4">
             <ScoreRing value={a.scores.performance} label="Performance" />
